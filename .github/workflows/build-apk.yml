@@ -69,11 +69,11 @@ jobs:
           subject=$(printf '%s' "${COMMIT_MSG:-manual run}" | head -n1 | cut -c1-200)
           caption=$(printf 'میرزا فلو %s (build %s)\n%s\n%s' \
             "$VERSION" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$subject")
+          # Encode the query separately: curl -G would move the body into the URL.
+          enc() { jq -rn --arg v "$1" '$v|@uri'; }
+          query="file_name=$(enc "$APK")&caption=$(enc "$caption")&platform=$(enc "$PLATFORM")"
           curl --fail-with-body -sS --max-time 180 --retry 2 --retry-all-errors \
-            -X POST "$BOT_URL/releases/artifact" \
+            -X POST "$BOT_URL/releases/artifact?$query" \
             -H "x-api-key: $RELEASE_NOTIFY_API_KEY" \
             -H "Content-Type: application/octet-stream" \
-            -G --data-urlencode "file_name=$APK" \
-               --data-urlencode "caption=$caption" \
-               --data-urlencode "platform=$PLATFORM" \
             --data-binary "@$APK"
