@@ -1,7 +1,9 @@
 package ir.getmirza.flow
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
 
@@ -25,6 +27,13 @@ class AuthTest {
     }
 
     @Test
+    fun `parses tokens from oauth standard response`() {
+        val raw = """{"access_token":"at_123","token_type":"Bearer","expires_in":3600,"refresh_token":"rt_456"}"""
+        val tokens = parseOAuthTokens(raw)
+        assertEquals(UssoTokens("at_123", "rt_456"), tokens)
+    }
+
+    @Test
     fun `parses tokens from refresh response`() {
         val tokens = parseRefreshTokens("""{"status":"refreshed","tokens":{"access":"a1","refresh":"r1"}}""")
         assertEquals(UssoTokens("a1", "r1"), tokens)
@@ -34,6 +43,29 @@ class AuthTest {
     fun `refresh response without tokens is null`() {
         assertNull(parseRefreshTokens("""{"status":"refreshed"}"""))
         assertNull(parseRefreshTokens("oops"))
+    }
+
+    @Test
+    fun `extracts user display name from jwt claims`() {
+        val token = jwt("""{"sub":"usr_1","name":"علی احمدی","phone_number":"09121112233"}""")
+        assertEquals("علی احمدی", extractUserDisplayName(token))
+
+        val phoneToken = jwt("""{"sub":"usr_2","phone_number":"09121112233"}""")
+        assertEquals("09121112233", extractUserDisplayName(phoneToken))
+    }
+
+    @Test
+    fun `pkce verifier and challenge generate valid formats`() {
+        val verifier = Pkce.generateVerifier()
+        assertEquals(43, verifier.length)
+        assertTrue(verifier.matches(Regex("[A-Za-z0-9_-]+")))
+
+        val challenge = Pkce.generateChallenge(verifier)
+        assertEquals(43, challenge.length)
+        assertTrue(challenge.matches(Regex("[A-Za-z0-9_-]+")))
+
+        val state = Pkce.generateState()
+        assertTrue(state.length >= 16)
     }
 
     @Test

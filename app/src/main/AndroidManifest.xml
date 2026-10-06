@@ -16,17 +16,21 @@
         <activity
             android:name=".SetupActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
 
-        <activity
-            android:name=".LoginActivity"
-            android:exported="false"
-            android:label="ورود به میرزا" />
+            <!-- RFC 8252 OAuth 2.0 PKCE redirect handler -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ir.getmirza.flow" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".FlowKeyboardService"

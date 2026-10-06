@@ -17,33 +17,44 @@ class MicRecorder(private val onFrame: (ByteArray, Int) -> Unit) {
         if (running) return true
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         if (minBuffer <= 0) return false
-        val record = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE,
-                CHANNEL,
-                ENCODING,
-                maxOf(minBuffer, FRAME_BYTES * 4),
-            )
-        } catch (_: Exception) {
-            return false
+        val sources = listOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+        )
+        var record: AudioRecord? = null
+        for (source in sources) {
+            try {
+                val candidate = AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    CHANNEL,
+                    ENCODING,
+                    maxOf(minBuffer, FRAME_BYTES * 4),
+                )
+                if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+                    record = candidate
+                    break
+                }
+                candidate.release()
+            } catch (_: Exception) {
+                // Try next source
+            }
         }
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            return false
-        }
+        val activeRecord = record ?: return false
         running = true
-        record.startRecording()
+        activeRecord.startRecording()
         worker = thread(name = "mirza-mic") {
             val buffer = ByteArray(FRAME_BYTES)
             try {
                 while (running) {
-                    val read = record.read(buffer, 0, buffer.size)
+                    val read = activeRecord.read(buffer, 0, buffer.size)
                     if (read > 0) onFrame(buffer, read)
                 }
             } finally {
-                record.stop()
-                record.release()
+                try {
+                    activeRecord.stop()
+                } catch (_: Exception) {}
+                activeRecord.release()
             }
         }
         return true

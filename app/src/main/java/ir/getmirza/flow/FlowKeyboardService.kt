@@ -81,6 +81,10 @@ class FlowKeyboardService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onEvaluateInputViewShown(): Boolean = true
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
