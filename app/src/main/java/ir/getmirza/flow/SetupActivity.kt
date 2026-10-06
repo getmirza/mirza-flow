@@ -154,7 +154,7 @@ class SetupActivity : Activity() {
             setOnClickListener {
                 requestFocus()
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showSoftInput(this, InputMethodManager.SHOW_FORCED)
+                imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
             }
         }
         step4.addView(testResultEdit)
