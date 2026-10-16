@@ -7,7 +7,10 @@ import android.media.MediaRecorder
 import kotlin.concurrent.thread
 
 /** Streams 16 kHz mono PCM16 frames from the microphone on a background thread. */
-class MicRecorder(private val onFrame: (ByteArray, Int) -> Unit) {
+class MicRecorder(
+    private val onError: (Throwable) -> Unit = {},
+    private val onFrame: (ByteArray, Int) -> Unit,
+) {
     @Volatile private var running = false
     private var worker: Thread? = null
 
@@ -41,14 +44,23 @@ class MicRecorder(private val onFrame: (ByteArray, Int) -> Unit) {
             }
         }
         val activeRecord = record ?: return false
+        // startRecording throws when another app (a call, a meeting) holds the microphone.
+        try {
+            activeRecord.startRecording()
+        } catch (_: Exception) {
+            activeRecord.release()
+            return false
+        }
         running = true
-        activeRecord.startRecording()
         worker = thread(name = "mirza-mic") {
             val buffer = ByteArray(FRAME_BYTES)
             try {
-                while (running) {
-                    val read = activeRecord.read(buffer, 0, buffer.size)
-                    if (read > 0) onFrame(buffer, read)
+                runCaptureLoop(buffer, { running }, { activeRecord.read(it, 0, it.size) }, onFrame) { error ->
+                    // A stop() in progress is not an error.
+                    if (running) {
+                        running = false
+                        onError(error)
+                    }
                 }
             } finally {
                 try {

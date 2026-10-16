@@ -1,7 +1,20 @@
-# Mirza Flow (Android keyboard)
+# Mirza Flow (Android)
 
-Persian keyboard with hold-to-talk dictation. Speech streams to Mirza, comes
-back as clean typed text, and is inserted into whatever field is focused.
+Persian dictation for any app. Speech streams to Mirza, comes back as clean
+typed text, and is inserted into whatever field is focused.
+
+Two modes:
+
+- **Floating bubble (primary, Wispr Flow style).** The user keeps their own
+  keyboard. `FlowAccessibilityService` sees when an editable field is focused
+  and `FlowBubbleService` shows a draggable mic bubble over the app. Tap to
+  start/stop, or hold to talk. Text goes in via `ACTION_SET_TEXT`; if the app
+  rejects it, via clipboard + `ACTION_PASTE`; if that fails, it stays on the
+  clipboard. Needs overlay ("draw over other apps") and accessibility
+  permissions. Sideloaded APKs on Android 13+ must first allow "restricted
+  settings" in App info before the accessibility switch can be turned on.
+- **Mirza keyboard (alternative).** An IME with a Persian layout and a
+  hold-to-talk key.
 
 ## How it works
 
@@ -24,10 +37,14 @@ Usage is billed to the signed-in account.
 ## Code
 
 - `DictationController` — UI-free state machine (unit-tested).
+- `FlowAccessibilityService` — tracks the focused editable field; inserts text.
+- `FlowBubbleService` — overlay mic bubble; drives `DictationController`.
+- `TextSplice` — where dictated text goes and its spacing (unit-tested).
 - `FlowKeyboardService` — the IME: Persian layout, ZWNJ key, mic key.
 - `MicRecorder` — AudioRecord → PCM frames.
 - `MirzaApi` — OkHttp REST + WebSocket.
-- `SetupActivity` — API key, mic permission, enable/select keyboard, try it.
+- `SetupActivity` — sign-in, mic, overlay and accessibility permissions,
+  bubble toggle, optional keyboard setup, try it.
 
 ## Build
 

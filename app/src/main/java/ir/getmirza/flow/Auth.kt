@@ -131,7 +131,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     /**
      * Builds the RFC 8252 authorization URI for opening in Custom Tabs or browser.
      */
-    fun createAuthorizationUri(): Uri {
+    fun createAuthorizationUri(provider: String? = null): Uri {
         val verifier = Pkce.generateVerifier()
         val challenge = Pkce.generateChallenge(verifier)
         val state = Pkce.generateState()
@@ -139,7 +139,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         prefs.oauthCodeVerifier = verifier
         prefs.oauthState = state
 
-        return Uri.parse(AUTHORIZE_URL).buildUpon()
+        val builder = Uri.parse(AUTHORIZE_URL).buildUpon()
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("client_id", CLIENT_ID)
             .appendQueryParameter("redirect_uri", REDIRECT_URI)
@@ -147,7 +147,12 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("state", state)
-            .build()
+
+        if (!provider.isNullOrEmpty()) {
+            builder.appendQueryParameter("provider", provider)
+        }
+
+        return builder.build()
     }
 
     /**

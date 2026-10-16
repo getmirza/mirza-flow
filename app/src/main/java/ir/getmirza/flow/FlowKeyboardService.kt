@@ -3,7 +3,9 @@ package ir.getmirza.flow
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -15,13 +17,19 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
-/** Persian keyboard with a hold-to-talk dictation key. */
+/** Persian keyboard with a tap-to-toggle dictation key. */
 class FlowKeyboardService : InputMethodService() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -31,7 +39,9 @@ class FlowKeyboardService : InputMethodService() {
     private var mic: MicRecorder? = null
 
     private var statusView: TextView? = null
-    private var micButton: Button? = null
+    private var micButton: ImageView? = null
+    private var theme = KeyboardTheme.LIGHT
+    private var keyboardRoot: View? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -40,10 +50,10 @@ class FlowKeyboardService : InputMethodService() {
         controller = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener) =
-                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener)
+                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(this@FlowKeyboardService))
 
-                override fun startMic(onFrame: (ByteArray, Int) -> Unit): Boolean {
-                    val recorder = MicRecorder(onFrame)
+                override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
+                    val recorder = MicRecorder(onError = onError, onFrame = onFrame)
                     mic = recorder
                     return recorder.start()
                 }
@@ -54,7 +64,7 @@ class FlowKeyboardService : InputMethodService() {
                 }
 
                 override fun cleanup(raw: String, taskUid: String?, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.cleanup(raw, taskUid).first }) }
+                    io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
                 override fun commit(text: String) {
@@ -63,6 +73,14 @@ class FlowKeyboardService : InputMethodService() {
 
                 override fun post(block: () -> Unit) {
                     main.post(block)
+                }
+
+                override fun postDelayed(delayMs: Long, block: () -> Unit) {
+                    main.postDelayed(block, delayMs)
+                }
+
+                override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
+                    io.execute { done(runCatching { api.transcribeBatch(audio) }) }
                 }
             },
             cleanupEnabled = { prefs.cleanupEnabled },
@@ -86,82 +104,212 @@ class FlowKeyboardService : InputMethodService() {
         return true
     }
 
-    override fun onEvaluateFullscreenMode(): Boolean = false
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        // Keep the window inside the system bounds so the system navigation bar
+        // (hide-keyboard arrow, IME switcher) renders below the input view, not under it.
+        win.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        win.navigationBarColor = resolveTheme().background
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        keyboardRoot?.let { root ->
+            val loc = IntArray(2)
+            root.getLocationInWindow(loc)
+            outInsets.contentTopInsets = loc[1]
+            outInsets.visibleTopInsets = loc[1]
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Day/night flipped while the keyboard exists: rebuild with the new palette.
+        setInputView(onCreateInputView())
+    }
+
+    private fun resolveTheme() = if (
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
 
     override fun onCreateInputView(): View {
+        theme = resolveTheme()
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.rgb(236, 239, 243))
-            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = GradientDrawable().apply {
+                setColor(theme.background)
+                val r = dp(24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp(20), dp(16), dp(20), dp(BOTTOM_PAD_DP))
+        }
+        // The system draws its navigation bar below this view; pad by exactly its inset, once.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val nav = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
+            insets
         }
 
-        root.addView(buildDictationBar())
-        for (row in LETTER_ROWS) {
-            root.addView(row(row.map { letterKey(it) }))
-        }
-        root.addView(
-            row(
-                listOf(
-                    actionKey("🌐", 1.2f, "کیبورد بعدی") { switchKeyboard() },
-                    actionKey("نیم‌فاصله", 1.6f, "نیم‌فاصله") { commit(ZWNJ) },
-                    actionKey("فاصله", 4f, "فاصله") { commit(" ") },
-                    actionKey("⌫", 1.4f, "پاک کردن", repeat = true) { deleteBack() },
-                    actionKey("⏎", 1.4f, "ورود") { enter() },
-                ),
-            ),
-        )
-        render(controller.state)
-        return root
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun buildDictationBar(): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), dp(6))
-        }
+        // 1. Subtle status / live transcript line.
         val status = TextView(this).apply {
             textSize = 14f
-            setTextColor(Color.rgb(60, 64, 72))
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            minLines = 2
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.START
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        val button = Button(this).apply {
-            text = "🎙  نگه دارید و حرف بزنید"
-            textSize = 15f
-            isAllCaps = false
-            contentDescription = "دیکته؛ نگه دارید و حرف بزنید"
-            setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startDictation()
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        controller.release()
-                        v.performClick()
-                        true
-                    }
-                    else -> false
+        root.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(12) })
+        statusView = status
+
+        // 2. Hero row. Forced LTR so the globe is physically left and backspace right;
+        // three equal-weight cells keep the FAB at the exact horizontal center.
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val fab = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            isClickable = true
+            isFocusable = true
+            elevation = dp(4).toFloat()
+            layoutParams = ViewGroup.LayoutParams(dp(FAB_DP), dp(FAB_DP))
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                when (controller.state) {
+                    DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
+                    DictationState.Idle, is DictationState.Failed -> startDictation()
+                    else -> Unit // finishing / cleaning: ignore taps
                 }
             }
-            // TalkBack: double-tap toggles start/stop.
+        }
+        val comma = textKey("،", "ویرگول", dp(SIDE_DP), dp(SIDE_DP)).apply {
             setOnClickListener {
-                if (controller.state is DictationState.Recording) controller.release()
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                commit("،")
             }
         }
-        bar.addView(button, LinearLayout.LayoutParams(0, dp(52), 1.3f))
-        bar.addView(status, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(8)
-        })
-        statusView = status
-        micButton = button
-        return bar
+        val backspace = sideButton(R.drawable.ic_kb_backspace, "پاک کردن").also(::attachRepeatDelete)
+        hero.addView(cell(comma, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+        hero.addView(cell(fab, Gravity.CENTER), cellParams())
+        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        root.addView(hero, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(FAB_DP + 8),
+        ))
+        micButton = fab
+
+        // 3. Bottom row (forced LTR): switch keyboard | wide space | enter.
+        val globe = sideButton(R.drawable.ic_kb_globe, "تغییر کیبورد").apply {
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                switchKeyboard()
+            }
+        }
+        val space = textKey("فاصله", "فاصله", 0, dp(KEY_H_DP), dp(22).toFloat()).apply {
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                commit(" ")
+            }
+        }
+        val enter = sideButton(R.drawable.ic_kb_enter, "اینتر").apply {
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                enter()
+            }
+        }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+            addView(globe)
+            addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply {
+                leftMargin = dp(12)
+                rightMargin = dp(12)
+            })
+            addView(enter)
+        }
+        root.addView(bottom, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(16) })
+
+        render(controller.state)
+        keyboardRoot = root
+        return root
+    }
+
+    private fun cell(child: View, gravity: Int) = FrameLayout(this).apply {
+        addView(child, FrameLayout.LayoutParams(child.layoutParams).apply { this.gravity = gravity })
+    }
+
+    private fun cellParams() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+
+    private fun sideButton(icon: Int, description: String) = ImageView(this).apply {
+        setImageResource(icon)
+        scaleType = ImageView.ScaleType.CENTER
+        background = keyBackground(dp(SIDE_DP) / 2f)
+        contentDescription = description
+        isClickable = true
+        isFocusable = true
+        layoutParams = ViewGroup.LayoutParams(dp(SIDE_DP), dp(SIDE_DP))
+        setColorFilter(theme.keyText)
+    }
+
+    private fun textKey(label: String, description: String, width: Int, height: Int, radius: Float = height / 2f) =
+        TextView(this).apply {
+            text = label
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(theme.keyText)
+            background = keyBackground(radius)
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            layoutParams = ViewGroup.LayoutParams(width, height)
+        }
+
+    private fun keyBackground(radius: Float) = GradientDrawable().apply {
+        setColor(theme.key)
+        setStroke(dp(1), theme.keyBorder)
+        cornerRadius = radius
+    }
+
+    /** Delete once on press, then repeat while held. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachRepeatDelete(view: View) {
+        val repeater = object : Runnable {
+            override fun run() {
+                deleteBack()
+                main.postDelayed(this, 60)
+            }
+        }
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    deleteBack()
+                    main.postDelayed(repeater, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(repeater)
+                    if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                }
+            }
+            true
+        }
     }
 
     private fun startDictation() {
@@ -181,71 +329,23 @@ class FlowKeyboardService : InputMethodService() {
             DictationState.Idle -> "" to false
             DictationState.Connecting -> "در حال اتصال…" to true
             is DictationState.Recording -> state.live.ifEmpty { "در حال شنیدن…" } to true
+            is DictationState.AsyncRecording -> state.message to true
             is DictationState.Finishing -> state.live.ifEmpty { "در حال تکمیل…" } to false
             DictationState.Cleaning -> "در حال پاک‌نویس…" to false
             is DictationState.Failed -> state.message to false
         }
         statusView?.text = label
         statusView?.setTextColor(
-            if (state is DictationState.Failed) Color.rgb(180, 35, 24) else Color.rgb(60, 64, 72),
+            if (state is DictationState.Failed) theme.error else theme.statusText,
         )
-        micButton?.background = rounded(if (recording) Color.rgb(220, 53, 69) else Color.rgb(31, 111, 235))
-        micButton?.setTextColor(Color.WHITE)
-        micButton?.text = if (recording) "● در حال ضبط… رها کنید" else "🎙  نگه دارید و حرف بزنید"
-    }
-
-    private fun row(keys: List<View>) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        keys.forEach { addView(it) }
-    }
-
-    private fun letterKey(ch: String) = actionKey(ch, 1f, ch) { commit(ch) }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun actionKey(
-        label: String,
-        weight: Float,
-        description: String,
-        repeat: Boolean = false,
-        onPress: () -> Unit,
-    ): View = TextView(this).apply {
-        text = label
-        textSize = if (label.length > 2) 13f else 20f
-        gravity = Gravity.CENTER
-        setTextColor(Color.rgb(28, 30, 34))
-        background = rounded(Color.WHITE)
-        contentDescription = description
-        isClickable = true
-        isFocusable = true
-        layoutParams = LinearLayout.LayoutParams(0, dp(46), weight).apply {
-            setMargins(dp(2), dp(3), dp(2), dp(3))
-        }
-        if (repeat) {
-            val repeater = object : Runnable {
-                override fun run() {
-                    onPress()
-                    main.postDelayed(this, 60)
-                }
+        val description = if (recording) RECORDING_LABEL else IDLE_LABEL
+        micButton?.apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (recording) RECORDING_RED else MIRZA_CYAN)
             }
-            setOnTouchListener { v, e ->
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onPress()
-                        main.postDelayed(repeater, 400)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        main.removeCallbacks(repeater)
-                        v.performClick()
-                    }
-                }
-                true
-            }
-        } else {
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onPress()
-            }
+            setImageResource(if (recording) R.drawable.ic_kb_stop else R.drawable.ic_kb_mic)
+            contentDescription = description
         }
     }
 
@@ -273,23 +373,47 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     private fun switchKeyboard() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            if (!switchToNextInputMethod(false)) switchToPreviousInputMethod()
-        } else {
-            @Suppress("DEPRECATION")
-            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                .showInputMethodPicker()
-        }
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        // Open the native system keyboard picker so user can explicitly pick Samsung / Gboard / etc.
+        imm.showInputMethodPicker()
     }
 
-    private fun rounded(color: Int) = GradientDrawable().apply {
+    private fun rounded(color: Int, radiusDp: Int = 8) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(8).toFloat()
+        cornerRadius = dp(radiusDp).toFloat()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private enum class KeyboardTheme(
+        val background: Int,
+        val key: Int,
+        val keyBorder: Int,
+        val keyText: Int,
+        val statusText: Int,
+        val error: Int,
+    ) {
+        LIGHT(
+            MirzaTokens.grey100, MirzaTokens.white, MirzaTokens.grey300, MirzaTokens.grey800,
+            MirzaTokens.grey600, MirzaTokens.error.dark,
+        ),
+        DARK(
+            MirzaTokens.grey900, MirzaTokens.grey800, MirzaTokens.grey700, MirzaTokens.white,
+            MirzaTokens.grey50, MirzaTokens.error.light,
+        ),
+    }
+
     companion object {
+        private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
+        private val RECORDING_RED = MirzaTokens.error.main
+        private const val FAB_DP = 68
+        private const val SIDE_DP = 48
+        // Set generous bottom padding (56dp) so the keys are completely elevated
+        // and never overlap or touch the Samsung keyboard navigation bar.
+        private const val BOTTOM_PAD_DP = 56
+        private const val KEY_H_DP = 48
+        private const val IDLE_LABEL = "شروع دیکته"
+        private const val RECORDING_LABEL = "پایان دیکته"
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),

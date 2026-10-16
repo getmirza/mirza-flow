@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">میرزا فلو</string>
-    <string name="ime_name">دیکته‌ی میرزا</string>
+    <string name="app_name">میرزا قلم</string>
+    <string name="ime_name">تایپ صوتی میرزا قلم</string>
+    <string name="accessibility_label">دیکته‌ی شناور میرزا قلم</string>
+    <string name="accessibility_summary">دکمه‌ی میکروفون شناور کنار هر کادر متن</string>
+    <string name="accessibility_description">میرزا قلم فقط تشخیص می‌دهد کدام کادر متنی فعال است تا دکمه‌ی شناور میکروفون را نشان دهد، و متن دیکته‌شده‌ی شما را در همان کادر می‌نویسد. محتوای صفحه ذخیره یا ارسال نمی‌شود؛ فقط صدایی که خودتان با دکمه ضبط می‌کنید برای تبدیل به متن به میرزا فرستاده می‌شود.</string>
 </resources>

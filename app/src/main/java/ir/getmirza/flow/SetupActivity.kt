@@ -3,86 +3,1092 @@ package ir.getmirza.flow
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.WindowManager
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.CheckBox
+import ir.getmirza.flow.UiStyle.applyTone
+import ir.getmirza.flow.UiStyle.applyType
+import ir.getmirza.flow.UiStyle.styleOutlined
+import ir.getmirza.flow.UiStyle.stylePrimary
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
 /**
- * Setup activity and in-app dictation playground.
+ * Mirza Flow home: four tabs on the Mirza dashboard palette.
  *
- * Provides a guided 4-step setup (OAuth sign-in, mic permission, keyboard
- * enablement, selection) and an interactive in-app speech-to-text test pad.
+ * Studio (voice pad + record), Meetings (long recording / shared audio → minutes,
+ * notes or summary), History (`/dictation/history`), Settings
+ * (sign-in, mic, overlay, accessibility, cleanup, keyboard).
+ * Root insets (system bars + IME) are applied as padding so the pad and the
+ * action buttons always sit above the software keyboard.
  */
 class SetupActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private lateinit var offlineStatus: TextView
+    private lateinit var offlineProgress: ProgressBar
+    private lateinit var offlineDownloadButton: Button
+    private lateinit var offlineSwitch: Switch
+    private lateinit var offlineDeleteButton: Button
+    @Volatile private var offlineDownloading = false
 
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private var testController: DictationController? = null
     private var testMic: MicRecorder? = null
 
-    // UI elements
+    private lateinit var tabBar: LinearLayout
+    private val tabViews = mutableListOf<View>()
+    private val tabButtons = mutableListOf<TextView>()
+    private val tabIcons = mutableListOf<ImageView>()
+
+    // Settings
     private lateinit var loginStatusBadge: TextView
+    private lateinit var walletInfo: TextView
     private lateinit var loginButton: Button
     private lateinit var micStatusBadge: TextView
     private lateinit var micButton: Button
+    private lateinit var overlayStatusBadge: TextView
+    private lateinit var overlayButton: Button
+    private lateinit var a11yStatusBadge: TextView
+    private lateinit var a11yButton: Button
+    private lateinit var bubbleSwitch: Switch
     private lateinit var imeEnableBadge: TextView
     private lateinit var imeSelectBadge: TextView
+    private lateinit var a11yHelp: LinearLayout
+    private lateinit var advancedHost: LinearLayout
+    private lateinit var advancedToggle: Button
 
+    // Guided onboarding
+    private lateinit var onboardingView: View
+    private lateinit var obProgress: TextView
+    private lateinit var obVisual: TextView
+    private lateinit var obTitle: TextView
+    private lateinit var obSubtitle: TextView
+    private lateinit var obNote: TextView
+    private lateinit var obButton: Button
+    private lateinit var obSkip: TextView
+    private var obStep = OnboardingStep.SIGN_IN
+
+    // Studio
     private lateinit var testMicButton: Button
     private lateinit var testStatusText: TextView
     private lateinit var testResultEdit: EditText
+    private lateinit var statsText: TextView
+
+    // Meetings
+    private lateinit var meeting: MeetingTranscriber
+    private lateinit var meetingStatus: TextView
+    private lateinit var meetingTimer: TextView
+    private lateinit var meetingWave: WaveView
+    private lateinit var meetingRecordButton: Button
+    private lateinit var meetingFinishButton: Button
+    private lateinit var meetingPickButton: Button
+    private lateinit var meetingTranscript: EditText
+    private lateinit var meetingProcessButton: Button
+    private lateinit var meetingResultHost: LinearLayout
+    private val templateButtons = mutableMapOf<MeetingTemplate, Button>()
+    private val systemAudioFlow = SystemAudioFlow()
+    private var meetingPhase = MeetingPhase.IDLE
+    private var meetingTemplate = MeetingTemplate.MINUTES
+    private var meetingResult = ""
+    private var meetingElapsedMs = 0L
+    private var meetingSegmentStart = 0L
+    private val meetingTick = object : Runnable {
+        override fun run() {
+            if (meetingPhase != MeetingPhase.RECORDING) return
+            renderMeetingTimer()
+            main.postDelayed(this, 500)
+        }
+    }
+
+    // History
+    private lateinit var historyList: LinearLayout
+    private lateinit var historyStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         api = MirzaApi(prefs)
 
+        // Check for updates asynchronously from backend
+        io.execute {
+            val config = api.fetchAppConfig()
+            val latest = config?.optString("latest_version")
+            if (!latest.isNullOrEmpty() && isNewerVersion(latest, BuildConfig.VERSION_NAME)) {
+                main.post {
+                    Toast.makeText(this, "نسخه جدید $latest میرزا قلم در دسترس است", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         initTestController()
+        SystemAudioHub.listener = systemAudioListener
+        meeting =MeetingTranscriber(this, api, main) { level -> main.post { meetingWave.push(level) } }
+        meeting.onConnectionLost = { micLost ->
+            if (meetingPhase == MeetingPhase.RECORDING) {
+                meetingStatus.text = if (micLost) {
+                    "میکروفون قطع شد؛ ضبط متوقف است. برای ارسال آنچه تا اینجا ضبط شده، پایان را بزنید"
+                } else {
+                    "ارتباط قطع شد؛ ضبط روی دستگاه ادامه دارد و پس از پایان ارسال می‌شود"
+                }
+            }
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.rgb(245, 247, 250))
-            setPadding(dp(16), dp(24), dp(16), dp(32))
+            setBackgroundColor(BG)
         }
 
-        // Header
-        val pkgInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
-        val versionText = pkgInfo?.versionName ?: "0.1.1"
-        root.addView(heading("میرزا فلو (Mirza Flow) v$versionText"))
-        root.addView(body("تبدیل سریع گفتار به متن تمیز فارسی؛ قابل استفاده در تمام برنامه‌ها و پیام‌رسان‌ها."))
+        val content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        tabViews += buildStudioTab()
+        tabViews += buildMeetingsTab()
+        tabViews += buildHistoryTab()
+        tabViews += buildSettingsTab()
+        tabViews.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        onboardingView = buildOnboarding()
+        content.addView(onboardingView, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // Step 1: Login
-        val step1 = cardView()
-        step1.addView(stepTitle("۱. حساب کاربری میرزا"))
-        step1.addView(body("ورود از طریق درگاه امن USSO میرزا. هزینه رونویسی از اعتبار حساب کسر می‌شود."))
-        loginStatusBadge = statusBadge("در حال بررسی…", Color.GRAY)
-        step1.addView(loginStatusBadge)
-        loginButton = primaryButton("ورود با حساب میرزا") {
+        tabBar = buildTabBar()
+        root.addView(tabBar)
+
+        // Keyboard fix: pad the root by the larger of system bars and IME so the
+        // pad and buttons stay above the keyboard; hide the tab bar while typing.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+            val pad = Insets.max(bars, Insets.of(0, 0, 0, ime.bottom))
+            v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+            tabBar.visibility = if (imeVisible || !prefs.onboardingCompleted) View.GONE else View.VISIBLE
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(root)
+        root.requestApplyInsets()
+
+        selectTab(0)
+        handleOAuthIntent(intent)
+    }
+
+    private fun toneColor(t: Tone) = when (t) {
+        Tone.MUTED -> MUTED
+        Tone.ACTIVE -> ACCENT_END
+        Tone.OK -> OK
+        Tone.WARN -> WARN
+        Tone.ERROR -> DANGER
+    }
+
+    private fun selectTab(index: Int) {
+        tabViews.forEachIndexed { i, v -> v.visibility = if (i == index) View.VISIBLE else View.GONE }
+        // Web mini nav: active item = primary.light label and icon on a 8 % primary wash; the rest are quiet grey.
+        tabButtons.forEachIndexed { i, b ->
+            val tone = tabTone(i, index)
+            val active = tone == Tone.ACTIVE
+            b.setTextColor(toneColor(tone))
+            b.typeface = UiStyle.typeface(if (active) 700 else 500)
+            tabIcons[i].setColorFilter(toneColor(tone))
+            (b.parent as View).background =
+                if (active) rounded(MirzaTokens.alpha(MirzaTokens.primary.main, 0.08f), dp(MirzaTokens.Radius.SHAPE)) else null
+        }
+        if (index != QalamTabs.DICTATION && index != QalamTabs.MEETINGS) hideKeyboard()
+        if (index == QalamTabs.HISTORY) loadHistory()
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    }
+
+    private fun buildTabBar() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setBackgroundColor(CARD)
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        elevation = dp(8).toFloat()
+        QalamTabs.labels.forEachIndexed { i, label ->
+            val tab = LinearLayout(this@SetupActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                contentDescription = label
+                setOnClickListener { selectTab(i) }
+            }
+            val icon = ImageView(this@SetupActivity).apply {
+                setImageResource(QalamTabs.icon)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val b = TextView(this@SetupActivity).apply {
+                text = label
+                applyType(MirzaTokens.Type.caption)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            }
+            tabIcons += icon
+            tabButtons += b
+            tab.addView(icon, LinearLayout.LayoutParams(dp(MirzaTokens.Size.NAV_ICON), dp(MirzaTokens.Size.NAV_ICON)))
+            tab.addView(b, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(tab, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.NAV_ITEM), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+    }
+
+    // ---- Guided onboarding ------------------------------------------------
+
+    /** Full-screen wizard: progress, visual, title, subtitle and exactly one primary CTA. */
+    private fun buildOnboarding() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setBackgroundColor(BG)
+        isClickable = true
+        setPadding(dp(24), dp(24), dp(24), dp(24))
+
+        obProgress = TextView(this@SetupActivity).apply { textSize = 14f; setTextColor(ACCENT_END); gravity = Gravity.CENTER }
+        addView(obProgress, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val middle = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        obVisual = TextView(this@SetupActivity).apply {
+            textSize = 72f
+            gravity = Gravity.CENTER
+            background = rounded(CARD, dp(MirzaTokens.Radius.CARD))
+        }
+        middle.addView(obVisual, LinearLayout.LayoutParams(dp(128), dp(128)).apply { setMargins(0, 0, 0, dp(32)) })
+        obTitle = TextView(this@SetupActivity).apply { applyType(MirzaTokens.TextStyle(24f, 700, 1.5f)); setTextColor(TEXT); gravity = Gravity.CENTER }
+        middle.addView(obTitle, LinearLayout.LayoutParams(MATCH, WRAP))
+        obSubtitle = TextView(this@SetupActivity).apply {
+            applyType(MirzaTokens.Type.body1)
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        }
+        middle.addView(obSubtitle, LinearLayout.LayoutParams(MATCH, WRAP))
+        obNote = TextView(this@SetupActivity).apply {
+            textSize = 13f
+            setTextColor(WARN)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        }
+        middle.addView(obNote, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        addView(
+            ScrollView(this@SetupActivity).apply { isFillViewport = true; addView(middle) },
+            LinearLayout.LayoutParams(MATCH, 0, 1f),
+        )
+
+        obButton = primaryButton("") { onOnboardingAction() }.apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_XLARGE))
+        }
+        addView(obButton)
+
+        obSkip = TextView(this@SetupActivity).apply {
+            text = "ورود به برنامه (تنظیم کیبورد بعداً در تنظیمات)"
+            applyType(MirzaTokens.Type.button)
+            setTextColor(TEXT)
+            gravity = Gravity.CENTER
+            minHeight = dp(MirzaTokens.Size.BUTTON_LARGE)
+            background = UiStyle.outlinedBg(this@SetupActivity)
+            setOnClickListener {
+                completeOnboarding()
+            }
+        }
+        addView(obSkip, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(12), 0, 0) })
+    }
+
+    private fun completeOnboarding() {
+        prefs.onboardingCompleted = true
+        renderOnboarding()
+        selectTab(0)
+    }
+
+    private fun onOnboardingAction() {
+        when (obStep) {
+            OnboardingStep.SIGN_IN -> startOAuthLogin()
+            OnboardingStep.MIC -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            OnboardingStep.ENABLE_KEYBOARD -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            OnboardingStep.SELECT_KEYBOARD ->
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            OnboardingStep.READY -> completeOnboarding()
+        }
+    }
+
+    /** Shows the first unmet step, or hides the wizard and reveals the tabs once completed. */
+    private fun renderOnboarding() {
+        val done = prefs.onboardingCompleted
+        onboardingView.visibility = if (done) View.GONE else View.VISIBLE
+        tabBar.visibility = if (done) View.VISIBLE else View.GONE
+        if (done) return
+
+        obStep = onboardingStep(
+            signedIn = api.auth.isSignedIn,
+            micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            imeEnabled = isImeEnabled(),
+            imeSelected = isImeSelected(),
+        )
+        obProgress.text = "گام ${obStep.number.toPersianDigits()} از ۳"
+        obNote.text = ""
+        obSkip.visibility = View.GONE
+        when (obStep) {
+            OnboardingStep.SIGN_IN -> {
+                obVisual.text = "〰️"
+                obTitle.text = "حرف بزن، میرزا می‌نویسد"
+                obSubtitle.text = "برای شروع وارد شوید."
+                obButton.text = "ورود به حساب میرزا"
+            }
+            OnboardingStep.MIC -> {
+                obVisual.text = "🎙"
+                obTitle.text = "اجازه‌ی میکروفون"
+                obSubtitle.text = "فقط هنگام ضبط گوش می‌دهد."
+                obButton.text = "اجازه‌ی میکروفون"
+            }
+            OnboardingStep.ENABLE_KEYBOARD, OnboardingStep.SELECT_KEYBOARD, OnboardingStep.READY -> {
+                obVisual.text = "⌨️"
+                obTitle.text = "کیبورد صوتی میرزا قلم (مثل کیبورد گوگل)"
+                obSubtitle.text = "دقیقاً مثل کیبورد صوتی گوگل؛ بدون نیاز به دسترسی‌های پیچیده، در هر برنامه‌ای صحبت کنید تا تایپ شود."
+                obButton.text = when (obStep) {
+                    OnboardingStep.ENABLE_KEYBOARD -> "روشن کردن کیبورد میرزا در تنظیمات"
+                    OnboardingStep.SELECT_KEYBOARD -> "انتخاب کیبورد میرزا برای تایپ"
+                    else -> "شروع به کار با میرزا قلم"
+                }
+                obSkip.visibility = if (obStep == OnboardingStep.READY) View.GONE else View.VISIBLE
+            }
+        }
+    }
+
+    private fun isImeEnabled() =
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun isImeSelected() =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty().startsWith("$packageName/")
+
+    private fun Int.toPersianDigits() = toString().map { '۰' + (it - '0') }.joinToString("")
+
+    // ---- Studio -----------------------------------------------------------
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildStudioTab() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(12))
+
+        addView(titleText("دیکته"))
+        addView(body("دکمه را نگه دارید و حرف بزنید."))
+
+        testStatusText = TextView(this@SetupActivity).apply { applyTone(Tone.MUTED) }
+        addView(testStatusText, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, dp(8), 0, dp(8)) })
+
+        // Pad sits at the top and takes all remaining height, so it shrinks with the IME.
+        testResultEdit = EditText(this@SetupActivity).apply {
+            hint = "متن اینجا نوشته می‌شود…"
+            styleOutlined()
+            gravity = Gravity.TOP or Gravity.START
+            minHeight = 0 // let the pad shrink under the IME instead of pushing the mic button off-screen
+            minimumHeight = dp(40)
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) = renderStats()
+            })
+        }
+        addView(testResultEdit, LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+        statsText = TextView(this@SetupActivity).apply { applyType(MirzaTokens.Type.caption); setTextColor(MUTED) }
+        addView(statsText, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(dp(4), dp(8), 0, dp(4)) })
+
+        val actions = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(
+            secondaryButton("کپی") { copyText(testResultEdit.text.toString()) },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), 0, dp(4), 0) },
+        )
+        actions.addView(
+            secondaryButton("پاک") { testResultEdit.setText("") },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), 0, dp(4), 0) },
+        )
+        addView(actions)
+
+        testMicButton = Button(this@SetupActivity).apply {
+            applyType(MirzaTokens.TextStyle(16f, 700, 24f / 16f))
+            isAllCaps = false
+            stateListAnimator = null
+            setTextColor(Color.WHITE)
+            // Mode tracking:
+            // - If the user taps (< HOLD_MS), it enters TOGGLE mode: stays recording after finger lifts.
+            // - If the user holds (>= HOLD_MS), it is PUSH-TO-TALK: releases as soon as finger lifts.
+            // - If already recording in toggle mode and tapped again, it stops.
+            var isToggleActive = false
+            var downTime = 0L
+            var wasRecordingOnDown = false
+
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        downTime = System.currentTimeMillis()
+                        val state = testController?.state
+                        wasRecordingOnDown = state is DictationState.Recording || state is DictationState.Connecting || state is DictationState.AsyncRecording
+
+                        if (state is DictationState.Connecting) {
+                            isToggleActive = false
+                            testController?.cancel()
+                        } else if (!wasRecordingOnDown) {
+                            // Start dictation right away so audio capture begins immediately
+                            startTestDictation()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val pressDuration = System.currentTimeMillis() - downTime
+                        if (wasRecordingOnDown) {
+                            // User tapped while already recording -> Stop recording
+                            isToggleActive = false
+                            testController?.release()
+                        } else {
+                            if (pressDuration < HOLD_MS) {
+                                // TAP -> User wants continuous recording without holding
+                                isToggleActive = true
+                            } else {
+                                // HOLD -> User held the button and just let go -> Stop recording
+                                isToggleActive = false
+                                testController?.release()
+                            }
+                        }
+                        v.performClick()
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        if (!isToggleActive) {
+                            testController?.release()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        addView(testMicButton, LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_XLARGE)).apply { setMargins(0, dp(12), 0, 0) })
+        renderTestState(DictationState.Idle)
+        renderStats()
+    }
+
+    private fun renderStats() {
+        val (words, minutes) = dictationStats(testResultEdit.text.toString())
+        statsText.text = if (words == 0) "" else "$words کلمه · حدود $minutes دقیقه صرفه‌جویی در تایپ"
+    }
+
+    private fun copyText(text: String) {
+        if (text.isBlank()) return toast("متنی برای کپی وجود ندارد")
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText("Mirza Flow", text))
+        toast("کپی شد")
+    }
+
+    // ---- Meetings ---------------------------------------------------------
+
+    private enum class MeetingPhase { IDLE, RECORDING, PAUSED, BUSY }
+
+    private fun buildMeetingsTab() = ScrollView(this).apply {
+        isFillViewport = true
+        clipToPadding = false
+        val col = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        col.addView(titleText("ضبط جلسه"))
+        meetingStatus = TextView(this@SetupActivity).apply {
+            applyType(MirzaTokens.Type.body2)
+            setTextColor(MUTED)
+            setPadding(0, dp(8), 0, 0)
+            text = "ضبط کنید یا فایل صوتی انتخاب کنید."
+        }
+        col.addView(meetingStatus)
+
+        val recorder = cardView()
+        meetingTimer = TextView(this@SetupActivity).apply {
+            textSize = 40f
+            typeface = Typeface.MONOSPACE
+            setTextColor(TEXT)
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            text = formatElapsed(0)
+        }
+        recorder.addView(meetingTimer, LinearLayout.LayoutParams(MATCH, WRAP))
+        meetingWave = WaveView(this@SetupActivity, ACCENT_END)
+        recorder.addView(meetingWave, LinearLayout.LayoutParams(MATCH, dp(56)).apply { setMargins(0, dp(8), 0, dp(12)) })
+        val controls = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        meetingRecordButton = primaryButton("🎙️ ضبط جلسه") { onMeetingRecordTapped() }
+        controls.addView(meetingRecordButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        val callRecordButton = secondaryButton("📞 تماس و میتینگ") { startOnlineCallRecording() }
+        controls.addView(callRecordButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        meetingFinishButton = primaryButton("■ پایان") { finishMeetingRecording() }.apply { background = UiStyle.filledBg(this@SetupActivity, MirzaTokens.primary.dark, MirzaTokens.primary.darker) }
+        controls.addView(meetingFinishButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        recorder.addView(controls)
+        col.addView(recorder)
+
+        meetingPickButton = secondaryButton("📁 انتخاب فایل صوتی") { pickAudioFile() }
+        col.addView(meetingPickButton)
+
+        meetingTranscript = EditText(this@SetupActivity).apply {
+            hint = "متن جلسه اینجا می‌آید…"
+            styleOutlined()
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 6
+            maxLines = 12
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        col.addView(meetingTranscript, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(12), 0, 0) })
+
+        col.addView(stepTitle("قالب خروجی").apply { setPadding(0, dp(16), 0, dp(4)) })
+        val templates = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        MeetingTemplate.entries.forEach { t ->
+            val b = secondaryButton(templateChip(t)) { meetingTemplate = t; renderTemplateButtons() }
+            templateButtons[t] = b
+            templates.addView(b, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(3), dp(8), dp(3), 0) })
+        }
+        col.addView(templates)
+
+        meetingProcessButton = primaryButton("✨ پردازش") { processMeetingText() }.apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(16), 0, 0) }
+        }
+        col.addView(meetingProcessButton)
+
+        meetingResultHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(meetingResultHost)
+        addView(col)
+
+        renderTemplateButtons()
+        renderMeetingControls()
+    }
+
+    private fun renderTemplateButtons() {
+        templateButtons.forEach { (t, b) ->
+            val selected = t == meetingTemplate
+            // Web chip, soft when selected: primary.light text on a 16 % primary tint; outlined otherwise.
+            b.background = if (selected) rounded(MirzaTokens.soft(Tone.ACTIVE).background, dp(MirzaTokens.Radius.CHIP))
+                else UiStyle.outlinedBg(this)
+            b.setTextColor(if (selected) MirzaTokens.primary.light else TEXT)
+        }
+    }
+
+    private fun renderMeetingControls() {
+        val phase = meetingPhase
+        meetingRecordButton.text = when (phase) {
+            MeetingPhase.RECORDING -> "⏸ مکث"
+            MeetingPhase.PAUSED -> "▶ ادامه"
+            else -> "🎙️ ضبط جلسه"
+        }
+        meetingRecordButton.isEnabled = phase != MeetingPhase.BUSY
+        meetingFinishButton.visibility = if (phase == MeetingPhase.RECORDING || phase == MeetingPhase.PAUSED) View.VISIBLE else View.GONE
+        meetingPickButton.isEnabled = phase == MeetingPhase.IDLE
+        meetingProcessButton.isEnabled = phase == MeetingPhase.IDLE
+    }
+
+    private fun renderMeetingTimer() {
+        val running = if (meetingPhase == MeetingPhase.RECORDING) System.currentTimeMillis() - meetingSegmentStart else 0L
+        meetingTimer.text = formatElapsed(meetingElapsedMs + running)
+    }
+
+    private fun setMeetingPhase(phase: MeetingPhase, status: String? = null) {
+        meetingPhase = phase
+        if (status != null) meetingStatus.text = status
+        // Foreground service + wake lock outlive screen-off and app switches while recording.
+        // A paused call recording keeps the service so the same projection can be reused on resume
+        // (Android 14+ grants one MediaProjection per consent).
+        if (phase == MeetingPhase.RECORDING) MeetingRecordingService.start(this)
+        else if (phase == MeetingPhase.PAUSED && SystemAudioHub.projection != null) Unit
+        else if (phase != MeetingPhase.BUSY) {
+            // Clear synchronously: the service stop is async and a new segment must not see a stale projection.
+            SystemAudioHub.clear()
+            MeetingRecordingService.stop(this)
+            if (systemAudioFlow.phase == SystemAudioFlow.Phase.READY) systemAudioFlow.reset()
+        }
+        if (phase == MeetingPhase.RECORDING) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            main.post(meetingTick)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            meetingWave.clear()
+        }
+        renderMeetingControls()
+    }
+
+    private fun appendMeetingText(text: String) {
+        meetingTranscript.setText(joinTranscript(listOf(meetingTranscript.text.toString(), text)))
+        meetingTranscript.setSelection(meetingTranscript.text.length)
+    }
+
+    private fun onMeetingRecordTapped() {
+        when (meetingPhase) {
+            MeetingPhase.IDLE, MeetingPhase.PAUSED -> startMeetingSegment()
+            MeetingPhase.RECORDING -> pauseMeetingRecording()
+            MeetingPhase.BUSY -> Unit
+        }
+    }
+
+    /** Returns true when a segment is recording. */
+    private fun startMeetingSegment(): Boolean {
+        if (!api.auth.isSignedIn) { toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید"); return false }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return false
+        }
+        val studio = testController?.state
+        if (studio != null && studio !is DictationState.Idle && studio !is DictationState.Failed) {
+            toast("ابتدا ضبط استودیو را تمام کنید")
+            return false
+        }
+        if (meetingPhase == MeetingPhase.IDLE) {
+            meetingElapsedMs = 0L
+            meetingTranscript.setText("")
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            // Fire-and-forget: recording works without it, but the notification stays hidden.
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        }
+        val projection = SystemAudioHub.projection
+        if (!meeting.startSegment(projection)) { toast("میکروفون در دسترس نیست"); return false }
+        meetingSegmentStart = System.currentTimeMillis()
+        val status = if (meeting.systemAudioActive) {
+            "در حال ضبط میکروفون و صدای پخش‌شده… صفحه را روشن نگه دارید و برنامه را نبندید"
+        } else {
+            if (projection != null) toast("ضبط صدای پخش‌شده راه‌اندازی نشد؛ فقط میکروفون ضبط می‌شود")
+            "در حال ضبط… صفحه را روشن نگه دارید و برنامه را نبندید"
+        }
+        setMeetingPhase(MeetingPhase.RECORDING, status)
+        return true
+    }
+
+    /** Ends the current socket segment, then lands in [next] with its text appended. */
+    private fun stopMeetingSegment(next: MeetingPhase, status: String) {
+        meetingElapsedMs += System.currentTimeMillis() - meetingSegmentStart
+        setMeetingPhase(MeetingPhase.BUSY, "در حال پایان بخش ضبط…")
+        meeting.stopSegment { result ->
+            result.onSuccess { appendMeetingText(it) }
+            val err = result.exceptionOrNull()?.message
+            setMeetingPhase(next, if (err != null) "خطا در رونویسی: $err" else status)
+            renderMeetingTimer()
+        }
+    }
+
+    private fun pauseMeetingRecording() =
+        stopMeetingSegment(MeetingPhase.PAUSED, "ضبط متوقف شد؛ برای ادامه دکمه‌ی ادامه را بزنید")
+
+    private fun finishMeetingRecording() {
+        if (meetingPhase == MeetingPhase.RECORDING) {
+            stopMeetingSegment(MeetingPhase.IDLE, "ضبط پایان یافت؛ قالب را انتخاب و پردازش کنید")
+        } else if (meetingPhase == MeetingPhase.PAUSED) {
+            setMeetingPhase(MeetingPhase.IDLE, "ضبط پایان یافت؛ قالب را انتخاب و پردازش کنید")
+        }
+    }
+
+    private fun pickAudioFile() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "audio/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            startActivityForResult(Intent.createChooser(intent, "انتخاب فایل صوتی"), REQ_PICK_AUDIO)
+        } catch (_: Exception) {
+            toast("برنامه‌ای برای انتخاب فایل پیدا نشد")
+        }
+    }
+
+    private fun startOnlineCallRecording() {
+        if (!api.auth.isSignedIn) {
+            toast("برای ضبط تماس ابتدا وارد حساب کاربری شوید")
+            return
+        }
+        if (meetingPhase != MeetingPhase.IDLE) {
+            toast("ابتدا ضبط جاری را پایان دهید")
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            toast("در این نسخهٔ اندروید ضبط صدای سیستم پشتیبانی نمی‌شود؛ ضبط با میکروفون شروع می‌شود")
+            startMeetingSegment()
+            return
+        }
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        performSystemAudioAction(systemAudioFlow.begin(micOk))
+    }
+
+    /** Carries out the step [SystemAudioFlow] asked for; every denial or failure ends with cleanup. */
+    private fun performSystemAudioAction(action: SystemAudioFlow.Action) {
+        when (action) {
+            SystemAudioFlow.Action.NONE, SystemAudioFlow.Action.START_SERVICE -> Unit
+            SystemAudioFlow.Action.REQUEST_MIC ->
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_CALL_MIC)
+            SystemAudioFlow.Action.REQUEST_CONSENT -> {
+                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+                try {
+                    startActivityForResult(manager!!.createScreenCaptureIntent(), REQ_MEDIA_PROJECTION)
+                } catch (_: Exception) {
+                    performSystemAudioAction(systemAudioFlow.onConsentResult(granted = false))
+                }
+            }
+            SystemAudioFlow.Action.START_RECORDING -> if (!startMeetingSegment()) releaseSystemAudio()
+            SystemAudioFlow.Action.ABORT_MIC_DENIED -> toast("برای ضبط تماس، اجازهٔ میکروفون لازم است")
+            SystemAudioFlow.Action.ABORT_CONSENT_DENIED -> {
+                releaseSystemAudio()
+                toast("مجوز ضبط صدای سیستم داده نشد؛ برای ضبط فقط با میکروفون، دکمهٔ ضبط با میکروفون را بزنید")
+            }
+            SystemAudioFlow.Action.ABORT_SERVICE_FAILED -> {
+                releaseSystemAudio()
+                toast("راه‌اندازی ضبط صدای سیستم ناموفق بود")
+            }
+            SystemAudioFlow.Action.NOTIFY_STOPPED ->
+                toast("ضبط صدای سیستم متوقف شد؛ ضبط میکروفون ادامه دارد")
+        }
+    }
+
+    /** Drops the projection, its foreground service and the flow state when no recording uses them. */
+    private fun releaseSystemAudio() {
+        SystemAudioHub.clear()
+        systemAudioFlow.reset()
+        if (meetingPhase == MeetingPhase.IDLE) MeetingRecordingService.stop(this)
+    }
+
+    private val systemAudioListener = object : SystemAudioHub.Listener {
+        override fun onServiceReady(ok: Boolean) =
+            performSystemAudioAction(systemAudioFlow.onServiceReady(ok))
+
+        override fun onProjectionStopped() =
+            performSystemAudioAction(systemAudioFlow.onProjectionStopped())
+    }
+
+    @Deprecated("Activity-based result API; this screen is a plain Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MEDIA_PROJECTION) {
+            val grant = data?.takeIf { resultCode == RESULT_OK }
+            val action = systemAudioFlow.onConsentResult(granted = grant != null)
+            if (action == SystemAudioFlow.Action.START_SERVICE && grant != null) {
+                try {
+                    MeetingRecordingService.startWithProjection(this, resultCode, grant)
+                } catch (_: Exception) {
+                    performSystemAudioAction(systemAudioFlow.onServiceReady(ok = false))
+                }
+            } else {
+                performSystemAudioAction(action)
+            }
+            return
+        }
+        if (requestCode != REQ_PICK_AUDIO || resultCode != RESULT_OK || data == null) return
+        val uris = buildList {
+            data.data?.let { add(it) }
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) add(clip.getItemAt(i).uri) }
+        }.distinct()
+        transcribeAudioFiles(uris)
+    }
+
+    /** ACTION_SEND / ACTION_SEND_MULTIPLE audio or video → Meetings tab. Returns true when consumed. */
+    private fun handleSharedAudio(intent: Intent?): Boolean {
+        val action = intent?.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return false
+        val uris = sharedStreamUris(intent)
+        // Consume it so a rotation / recreate does not transcribe the same file again.
+        intent.action = null
+        if (uris.isEmpty()) return false
+        selectTab(QalamTabs.MEETINGS)
+        meetingStatus.text = "فایل صوتی دریافت شد"
+        transcribeAudioFiles(uris)
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedStreamUris(intent: Intent): List<Uri> {
+        val tiramisu = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        return if (intent.action == Intent.ACTION_SEND) {
+            val one = if (tiramisu) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            listOfNotNull(one)
+        } else {
+            val many = if (tiramisu) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            many.orEmpty()
+        }
+    }
+
+    private fun displayName(uri: Uri): String = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }.getOrNull() ?: "فایل صوتی"
+
+    private fun transcribeAudioFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (meetingPhase != MeetingPhase.IDLE) return toast("ابتدا ضبط جاری را پایان دهید")
+        if (!api.auth.isSignedIn) {
+            meetingStatus.text = "فایل دریافت شد؛ برای رونویسی ابتدا در تنظیمات وارد شوید و دوباره بفرستید"
+            return
+        }
+        setMeetingPhase(MeetingPhase.BUSY, "در حال رونویسی فایل…")
+        io.execute {
+            uris.forEachIndexed { i, uri ->
+                val label = "${displayName(uri)} (${(i + 1).toPersianDigits()}/${uris.size.toPersianDigits()})"
+                val result = runCatching {
+                    meeting.transcribeFile(uri) { p ->
+                        runOnUiThread { meetingStatus.text = "رونویسی $label · ${(p * 100).toInt().toPersianDigits()}٪" }
+                    }
+                }
+                runOnUiThread {
+                    result.fold(
+                        onSuccess = { t ->
+                            if (t.text.isNotEmpty()) appendMeetingText(t.text)
+                            if (!t.complete) toast("رونویسی کامل نشد؛ متنِ دریافت‌شده درج شد")
+                        },
+                        onFailure = { toast(it.message ?: "خواندن فایل ناموفق بود") },
+                    )
+                }
+            }
+            runOnUiThread {
+                val has = meetingTranscript.text.isNotBlank()
+                setMeetingPhase(MeetingPhase.IDLE, if (has) "رونویسی آماده است؛ قالب را انتخاب و پردازش کنید" else "متنی از فایل استخراج نشد")
+            }
+        }
+    }
+
+    private fun processMeetingText() {
+        val text = meetingTranscript.text.toString().trim()
+        if (text.isEmpty()) return toast("ابتدا جلسه را ضبط یا فایل صوتی را انتخاب کنید")
+        if (!api.auth.isSignedIn) return toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید")
+        setMeetingPhase(MeetingPhase.BUSY, "در حال پردازش هوشمند جلسه…")
+        val template = meetingTemplate
+        io.execute {
+            val result = runCatching { api.processMeeting(text, template.key).first }
+            runOnUiThread {
+                result.fold(
+                    onSuccess = {
+                        meetingResult = it
+                        renderMeetingResult(it)
+                        setMeetingPhase(MeetingPhase.IDLE, "نتیجه آماده است")
+                    },
+                    onFailure = { setMeetingPhase(MeetingPhase.IDLE, it.message ?: "پردازش جلسه ناموفق بود") },
+                )
+            }
+        }
+    }
+
+    private fun renderMeetingResult(markdown: String) {
+        meetingResultHost.removeAllViews()
+        val card = cardView()
+        parseMarkdownBlocks(markdown).forEach { b ->
+            val tv = TextView(this).apply {
+                textDirection = View.TEXT_DIRECTION_ANY_RTL
+                setTextColor(TEXT)
+                setLineSpacing(0f, 1.25f)
+                when (b.kind) {
+                    MdKind.HEADING1 -> { text = b.text; textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ACCENT_END); setPadding(0, dp(10), 0, dp(6)) }
+                    MdKind.HEADING2 -> { text = b.text; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(10), 0, dp(4)) }
+                    MdKind.HEADING3 -> { text = b.text; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, dp(2)) }
+                    MdKind.BULLET -> { text = "• ${b.text}"; textSize = 15f; setPadding(dp(8), dp(2), 0, dp(2)) }
+                    MdKind.TABLE_HEADER -> { text = b.text; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; background = rounded(BORDER, dp(8)); setPadding(dp(8), dp(6), dp(8), dp(6)) }
+                    MdKind.TABLE_ROW -> { text = b.text; textSize = 14f; setPadding(dp(8), dp(6), dp(8), dp(6)) }
+                    MdKind.PARAGRAPH -> { text = b.text; textSize = 15f; setPadding(0, dp(4), 0, dp(4)) }
+                }
+            }
+            card.addView(tv, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(secondaryButton("کپی") { copyText(meetingResult) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) })
+        row.addView(secondaryButton("اشتراک‌گذاری") { shareText(meetingResult) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) })
+        card.addView(row)
+        meetingResultHost.addView(card)
+    }
+
+    private fun shareText(text: String) {
+        if (text.isBlank()) return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(send, "اشتراک‌گذاری"))
+    }
+
+    // ---- History ----------------------------------------------------------
+
+    private var currentSearchQuery = ""
+    private var currentSearchScope = "all"
+    private var searchDebounceRunnable: Runnable? = null
+    private val searchHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun buildHistoryTab() = ScrollView(this).apply {
+        isFillViewport = true
+        clipToPadding = false
+        val col = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        col.addView(titleText("تاریخچه"))
+
+        // Search Input Card
+        val searchCard = cardView()
+        searchCard.background = null
+        searchCard.elevation = 0f
+        searchCard.setPadding(0, 0, 0, 0)
+        val searchInput = EditText(this@SetupActivity).apply {
+            hint = "🔍 جستجو…"
+            styleOutlined()
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchDebounceRunnable?.let { searchHandler.removeCallbacks(it) }
+                    val r = Runnable {
+                        currentSearchQuery = s?.toString()?.trim().orEmpty()
+                        loadHistory()
+                    }
+                    searchDebounceRunnable = r
+                    searchHandler.postDelayed(r, 400)
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        searchCard.addView(searchInput)
+        col.addView(searchCard)
+
+        historyStatus = TextView(this@SetupActivity).apply { applyType(MirzaTokens.Type.body2); setTextColor(MUTED); setPadding(0, dp(12), 0, 0) }
+        col.addView(historyStatus)
+        historyList = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(historyList)
+        addView(col)
+    }
+
+    private var historyLoading = false
+
+    private fun loadHistory() {
+        if (!api.auth.isSignedIn) {
+            historyList.removeAllViews()
+            historyStatus.text = "برای دیدن تاریخچه وارد شوید."
+            return
+        }
+        if (historyLoading) return
+        historyLoading = true
+        historyStatus.text = if (currentSearchQuery.isEmpty()) "در حال بارگذاری…" else "در حال جستجو…"
+        io.execute {
+            val q = currentSearchQuery
+            val sc = currentSearchScope
+            val result = runCatching { api.fetchHistory(query = q, scope = sc) }
+            runOnUiThread {
+                historyLoading = false
+                if (isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { renderHistory(it) },
+                    onFailure = { historyStatus.text = it.message ?: "خطا در دریافت نتایج" },
+                )
+            }
+        }
+    }
+
+    private fun renderHistory(items: List<DictationItem>) {
+        historyList.removeAllViews()
+        historyStatus.text = if (items.isEmpty()) {
+            if (currentSearchQuery.isNotEmpty()) "موردی مطابق «$currentSearchQuery» یافت نشد" else "هنوز چیزی نیست."
+        } else ""
+        items.forEach { item ->
+            val card = cardView()
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(6))
+            }
+            val typeBadge = TextView(this).apply {
+                text = when (item.type) {
+                    "ocr" -> "📄 سند"
+                    "transcribe" -> "🎙️ صوت"
+                    else -> "✍️ دیکته"
+                }
+                applyTone(Tone.ACTIVE)
+            }
+            val timeView = TextView(this).apply {
+                text = formatTimestamp(item.createdAt)
+                applyType(MirzaTokens.Type.caption)
+                setTextColor(MUTED)
+                setPadding(dp(8), 0, 0, 0)
+            }
+            headerRow.gravity = Gravity.CENTER_VERTICAL
+            headerRow.addView(typeBadge)
+            headerRow.addView(timeView)
+            card.addView(headerRow)
+            card.addView(TextView(this).apply {
+                text = item.text
+                applyType(MirzaTokens.Type.body1)
+                setTextColor(TEXT)
+                textDirection = View.TEXT_DIRECTION_ANY_RTL
+                setPadding(0, 0, 0, dp(8))
+            })
+            val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            btnRow.addView(secondaryButton("کپی") { copyText(item.text) }, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, 0, 0) })
+            if (!item.audioUrl.isNullOrEmpty()) {
+                val durText = if (item.durationSeconds != null && item.durationSeconds > 0) " (${item.durationSeconds.toInt()}s)" else ""
+                btnRow.addView(secondaryButton("پخش صوت$durText") {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.audioUrl))
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "امکان پخش فایل وجود ندارد", Toast.LENGTH_SHORT).show()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(0, 0, dp(4), 0) })
+            }
+            card.addView(btnRow)
+            historyList.addView(card)
+        }
+    }
+
+    // ---- Settings ---------------------------------------------------------
+
+    private fun buildSettingsTab() = ScrollView(this).apply {
+        isFillViewport = true
+        clipToPadding = false
+        val col = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        col.addView(titleText("تنظیمات"))
+
+        // Account and credit (loaded in refresh()).
+        val account = cardView()
+        loginStatusBadge = statusBadge("در حال بررسی…", MUTED)
+        account.addView(loginStatusBadge)
+        walletInfo = TextView(this@SetupActivity).apply {
+            textSize = 14f
+            setTextColor(TEXT)
+            setPadding(0, 0, 0, dp(8))
+        }
+        account.addView(walletInfo)
+        loginButton = primaryButton("ورود به حساب میرزا") {
             if (api.auth.isSignedIn) {
                 api.auth.signOut()
                 refresh()
@@ -90,87 +1096,225 @@ class SetupActivity : Activity() {
                 startOAuthLogin()
             }
         }
-        step1.addView(loginButton)
-        root.addView(step1)
+        account.addView(loginButton)
+        account.addView(secondaryButton("افزایش اعتبار") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://getmirza.ir/dashboard/billing")))
+        })
+        col.addView(account)
 
-        // Step 2: Microphone
-        val step2 = cardView()
-        step2.addView(stepTitle("۲. دسترسی به میکروفون"))
-        step2.addView(body("برای ضبط و ارسال صدا به موتور تبدیل گفتار، دسترسی میکروفون الزامی است."))
-        micStatusBadge = statusBadge("بررسی دسترسی…", Color.GRAY)
-        step2.addView(micStatusBadge)
-        micButton = secondaryButton("اعطای دسترسی میکروفون") {
+        // Readiness: one line per permission; the fix button shows only while it is missing.
+        val ready = cardView()
+        ready.addView(stepTitle("آماده‌سازی"))
+        micStatusBadge = statusBadge("بررسی…", MUTED)
+        ready.addView(micStatusBadge)
+        micButton = secondaryButton("اجازه‌ی میکروفون") {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }
-        step2.addView(micButton)
-        root.addView(step2)
-
-        // Step 3 & 4: Keyboard Enable & Select
-        val step3 = cardView()
-        step3.addView(stepTitle("۳. فعال‌سازی و انتخاب کیبورد"))
-        step3.addView(body("کیبورد «دیکته‌ی میرزا» را در تنظیمات گوشی روشن کرده و آن را برگزینید."))
-        imeEnableBadge = statusBadge("بررسی وضعیت کیبورد…", Color.GRAY)
-        step3.addView(imeEnableBadge)
-        step3.addView(secondaryButton("⚙️ رفتن به تنظیمات کیبوردهای گوشی") {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        })
-        imeSelectBadge = statusBadge("", Color.GRAY)
-        step3.addView(imeSelectBadge)
-        step3.addView(secondaryButton("⌨️ انتخاب دیکته‌ی میرزا برای تایپ") {
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showInputMethodPicker()
-        })
-        root.addView(step3)
-
-        // Step 5: Test & Dictation Playground
-        val step4 = cardView()
-        step4.addView(stepTitle("۴. آزمایش مستقیم تبدیل گفتار به متن"))
-        step4.addView(body("همین‌جا صحبت کنید تا صدای شما زنده به متن تبدیل و پاک‌نویس شود:"))
-
-        step4.addView(
-            CheckBox(this).apply {
-                text = "پاک‌نویس هوشمند با هوش مصنوعی (حذف تپق، نیم‌فاصله‌گذاری و علائم)"
-                isChecked = prefs.cleanupEnabled
-                setOnCheckedChangeListener { _, checked -> prefs.cleanupEnabled = checked }
-            },
-        )
-
-        testMicButton = setupTestMicButton()
-        step4.addView(testMicButton)
-
-        testStatusText = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.rgb(100, 105, 115))
-            setPadding(0, dp(4), 0, dp(4))
+        ready.addView(micButton)
+        overlayStatusBadge = statusBadge("بررسی…", MUTED)
+        ready.addView(overlayStatusBadge)
+        overlayButton = secondaryButton("اجازه‌ی نمایش روی برنامه‌ها") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        step4.addView(testStatusText)
+        ready.addView(overlayButton)
+        a11yStatusBadge = statusBadge("بررسی…", MUTED)
+        ready.addView(a11yStatusBadge)
+        // Shown before the user enables the service: what it does, and the restricted-settings way out.
+        a11yHelp = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
+        a11yHelp.addView(body(getString(R.string.accessibility_description)))
+        a11yHelp.addView(body(
+            "اگر گزینه غیرفعال بود: «اطلاعات برنامه» ← ⋮ ← «اجازه به تنظیمات محدودشده».",
+        ))
+        a11yHelp.addView(secondaryButton("اطلاعات برنامه") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        })
+        ready.addView(a11yHelp)
+        a11yButton = secondaryButton("روشن کردن دسترس‌پذیری") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        ready.addView(a11yButton)
+        col.addView(ready)
 
-        testResultEdit = EditText(this).apply {
-            hint = "متن صحبت شما اینجا نوشته می‌شود (یا برای آزمایش کیبورد، اینجا ضربه بزنید)…"
-            minLines = 3
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = rounded(Color.rgb(238, 241, 246), dp(8), Color.rgb(205, 212, 222), dp(1))
-            textDirection = View.TEXT_DIRECTION_ANY_RTL
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setOnClickListener {
-                requestFocus()
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        // The two everyday choices.
+        val options = cardView()
+        options.addView(Switch(this@SetupActivity).apply {
+            text = "پاک‌نویس خودکار"
+            stylePrimary()
+            setPadding(0, 0, 0, dp(12))
+            isChecked = prefs.cleanupEnabled
+            setOnCheckedChangeListener { _, checked -> prefs.cleanupEnabled = checked }
+        })
+        bubbleSwitch = Switch(this@SetupActivity).apply {
+            text = "دکمه‌ی شناور"
+            stylePrimary()
+            isChecked = prefs.bubbleEnabled
+            setOnCheckedChangeListener { _, checked ->
+                prefs.bubbleEnabled = checked
+                FlowBubbleService.sync(this@SetupActivity)
             }
         }
-        step4.addView(testResultEdit)
-        root.addView(step4)
+        options.addView(bubbleSwitch)
+        col.addView(options)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        // Everything else stays one tap away.
+        advancedHost = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        advancedToggle = secondaryButton("پیشرفته ◂") {
+            val open = advancedHost.visibility != View.VISIBLE
+            advancedHost.visibility = if (open) View.VISIBLE else View.GONE
+            advancedToggle.text = if (open) "پیشرفته ▾" else "پیشرفته ◂"
+        }
+        col.addView(advancedToggle, LinearLayout.LayoutParams(MATCH, dp(46)).apply { setMargins(0, dp(12), 0, 0) })
 
-        handleOAuthIntent(intent)
+        val modes = cardView()
+        modes.addView(stepTitle("حالت پاک‌نویس"))
+        val modeGroup = RadioGroup(this@SetupActivity).apply {
+            orientation = RadioGroup.VERTICAL
+            val isSpeed = prefs.cleanupMode == "speed"
+            val rbSpeed = RadioButton(this@SetupActivity).apply {
+                id = View.generateViewId()
+                text = "⚡ سریع"
+                setTextColor(TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
+                isChecked = isSpeed
+            }
+            val rbAccuracy = RadioButton(this@SetupActivity).apply {
+                id = View.generateViewId()
+                text = "🧠 دقیق (گرامر و نیم‌فاصله)"
+                setTextColor(TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
+                isChecked = !isSpeed
+            }
+            addView(rbSpeed)
+            addView(rbAccuracy)
+            setOnCheckedChangeListener { _, checkedId ->
+                prefs.cleanupMode = if (checkedId == rbSpeed.id) "speed" else "accuracy"
+            }
+        }
+        modes.addView(modeGroup)
+        advancedHost.addView(modes)
+
+        val others = cardView()
+        others.addView(stepTitle("روش‌های دیگر ورود"))
+        others.addView(secondaryButton("🌐 گوگل") { if (!api.auth.isSignedIn) startOAuthLogin("google") })
+        others.addView(secondaryButton("✈️ تلگرام") { if (!api.auth.isSignedIn) startOAuthLogin("telegram") })
+        advancedHost.addView(others)
+
+        val ime = cardView()
+        ime.addView(stepTitle("کیبورد میرزا (اختیاری)"))
+        imeEnableBadge = statusBadge("بررسی…", MUTED)
+        ime.addView(imeEnableBadge)
+        ime.addView(secondaryButton("تنظیمات کیبورد") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
+        imeSelectBadge = statusBadge("", MUTED)
+        ime.addView(imeSelectBadge)
+        ime.addView(secondaryButton("انتخاب کیبورد میرزا") {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        })
+        advancedHost.addView(ime)
+
+        val offline = cardView()
+        offline.addView(stepTitle("تبدیل آفلاین"))
+        offlineStatus = body("")
+        offline.addView(offlineStatus)
+        offlineProgress = ProgressBar(this@SetupActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
+            visibility = View.GONE
+        }
+        offline.addView(offlineProgress)
+        offlineDownloadButton = primaryButton("📥 دانلود مدل (۳۳ مگابایت)") { startOfflineDownload() }
+        offline.addView(offlineDownloadButton)
+        offlineSwitch = Switch(this@SetupActivity).apply {
+            text = "حالت آفلاین"
+            stylePrimary()
+            setPadding(0, dp(10), 0, dp(6))
+            setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
+        }
+        offline.addView(offlineSwitch)
+        offlineDeleteButton = secondaryButton("حذف مدل") {
+            OfflineModel.delete(this@SetupActivity)
+            prefs.useOfflineModel = false
+            renderOfflineCard()
+        }
+        offline.addView(offlineDeleteButton)
+        renderOfflineCard()
+        advancedHost.addView(offline)
+
+        advancedHost.addView(TextView(this@SetupActivity).apply {
+            text = "میرزا قلم نسخه‌ی ${BuildConfig.VERSION_NAME}"
+            applyType(MirzaTokens.Type.caption)
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        })
+        col.addView(advancedHost)
+        addView(col)
     }
 
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleOAuthIntent(intent)
+    private fun renderOfflineCard() {
+        val ready = prefs.isOfflineModelDownloaded()
+        offlineDownloadButton.visibility = if (ready) View.GONE else View.VISIBLE
+        offlineDownloadButton.isEnabled = !offlineDownloading
+        offlineSwitch.visibility = if (ready) View.VISIBLE else View.GONE
+        offlineDeleteButton.visibility = if (ready) View.VISIBLE else View.GONE
+        if (ready) {
+            offlineSwitch.setOnCheckedChangeListener(null)
+            offlineSwitch.isChecked = prefs.useOfflineModel
+            offlineSwitch.setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
+            offlineStatus.text = "✓ مدل روی گوشی است."
+            offlineStatus.setTextColor(OK)
+        } else if (!offlineDownloading) {
+            offlineStatus.text = "مدل سبک برای تایپ بدون اینترنت."
+            offlineStatus.setTextColor(MUTED)
+        }
+    }
+
+    private fun startOfflineDownload() {
+        if (offlineDownloading) return
+        offlineDownloading = true
+        offlineProgress.isIndeterminate = true
+        offlineProgress.visibility = View.VISIBLE
+        offlineStatus.setTextColor(MUTED)
+        offlineStatus.text = "در حال دانلود مدل سبک ۳۳ مگابایتی…"
+        renderOfflineCard()
+        val dir = OfflineModel.targetDir(this)
+        val modelFile = java.io.File(dir, OfflineModel.MODEL_ONNX)
+        val tokensFile = java.io.File(dir, OfflineModel.TOKENS_TXT)
+        Thread({
+            val error = try {
+                // Download tokens first (~12KB)
+                OfflineModel.download(OfflineModel.TOKENS_DOWNLOAD_URL, tokensFile, isCancelled = { !offlineDownloading }) {}
+                // Download ONNX model (33MB)
+                OfflineModel.download(OfflineModel.DEFAULT_DOWNLOAD_URL, modelFile, isCancelled = { !offlineDownloading }) { p ->
+                    main.post {
+                        if (p >= 0f) {
+                            offlineProgress.isIndeterminate = false
+                            offlineProgress.progress = (p * 100).toInt()
+                            offlineStatus.text = "در حال دریافت بسته آفلاین… ${(p * 100).toInt().toPersianDigits()}٪"
+                        }
+                    }
+                }
+                null
+            } catch (e: Exception) {
+                e.message ?: "دانلود ناموفق بود"
+            }
+            main.post {
+                if (isDestroyed) return@post
+                offlineDownloading = false
+                offlineProgress.visibility = View.GONE
+                renderOfflineCard()
+                if (error != null) {
+                    offlineStatus.text = "خطا: $error"
+                    offlineStatus.setTextColor(DANGER)
+                } else {
+                    toast("بسته آفلاین ۳۳ مگابایتی با موفقیت ذخیره شد.")
+                }
+            }
+        }, "offline-model-download").start()
     }
 
     override fun onResume() {
@@ -180,19 +1324,43 @@ class SetupActivity : Activity() {
 
     override fun onDestroy() {
         testController?.cancel()
+        meeting.cancel()
+        if (SystemAudioHub.listener === systemAudioListener) SystemAudioHub.listener = null
+        SystemAudioHub.clear()
+        systemAudioFlow.reset()
+        MeetingRecordingService.stop(this)
+        offlineDownloading = false
         io.shutdownNow()
         super.onDestroy()
     }
 
+    /** True when dotted version [latest] is greater than [current]; non-numeric parts count as 0. */
+    private fun isNewerVersion(latest: String, current: String): Boolean {
+        val a = latest.split('.').map { it.toIntOrNull() ?: 0 }
+        val b = current.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val diff = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (diff != 0) return diff > 0
+        }
+        return false
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthIntent(intent)
+    }
+
     private fun handleOAuthIntent(intent: Intent?) {
+        if (handleSharedAudio(intent)) return
         val data = intent?.data ?: return
         if (data.scheme == "ir.getmirza.flow") {
             handleOAuthCallback(data)
         }
     }
 
-    private fun startOAuthLogin() {
-        val uri = api.auth.createAuthorizationUri()
+    private fun startOAuthLogin(provider: String? = null) {
+        val uri = api.auth.createAuthorizationUri(provider)
         val customTabs = CustomTabsIntent.Builder()
             .setShowTitle(true)
             .build()
@@ -256,7 +1424,7 @@ class SetupActivity : Activity() {
         }
 
         loginStatusBadge.text = "در حال تبادل کد و تأیید نشست…"
-        loginStatusBadge.setTextColor(Color.rgb(180, 110, 20))
+        loginStatusBadge.applyTone(Tone.WARN)
 
         io.execute {
             val result = runCatching {
@@ -282,10 +1450,10 @@ class SetupActivity : Activity() {
         testController = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener) =
-                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener)
+                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(this@SetupActivity))
 
-                override fun startMic(onFrame: (ByteArray, Int) -> Unit): Boolean {
-                    val recorder = MicRecorder(onFrame)
+                override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
+                    val recorder = MicRecorder(onError = onError, onFrame = onFrame)
                     testMic = recorder
                     return recorder.start()
                 }
@@ -296,7 +1464,7 @@ class SetupActivity : Activity() {
                 }
 
                 override fun cleanup(raw: String, taskUid: String?, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.cleanup(raw, taskUid).first }) }
+                    io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
                 override fun commit(text: String) {
@@ -313,49 +1481,23 @@ class SetupActivity : Activity() {
                 override fun post(block: () -> Unit) {
                     main.post(block)
                 }
+
+                override fun postDelayed(delayMs: Long, block: () -> Unit) {
+                    main.postDelayed(block, delayMs)
+                }
+
+                override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
+                    io.execute { done(runCatching { api.transcribeBatch(audio) }) }
+                }
             },
             cleanupEnabled = { prefs.cleanupEnabled },
             onState = ::renderTestState,
         )
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupTestMicButton(): Button = Button(this).apply {
-        text = "🎙  نگه‌دارید و صحبت کنید"
-        textSize = 16f
-        isAllCaps = false
-        setTextColor(Color.WHITE)
-        background = rounded(Color.rgb(31, 111, 235), dp(12))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(56),
-        ).apply {
-            setMargins(0, dp(12), 0, dp(8))
-        }
-
-        setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    startTestDictation()
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    testController?.release()
-                    v.performClick()
-                    true
-                }
-                else -> false
-            }
-        }
-        setOnClickListener {
-            if (testController?.state is DictationState.Recording) testController?.release()
-        }
-    }
-
     private fun startTestDictation() {
         if (!api.auth.isSignedIn) {
-            toast("ابتدا در مرحله ۱ وارد حساب میرزا شوید")
+            toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید")
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -366,51 +1508,108 @@ class SetupActivity : Activity() {
     }
 
     private fun renderTestState(state: DictationState) {
-        val (label, recording) = when (state) {
-            DictationState.Idle -> "" to false
-            DictationState.Connecting -> "در حال اتصال به سرور میرزا…" to true
-            is DictationState.Recording -> state.live.ifEmpty { "در حال گوش دادن به صدای شما…" } to true
-            is DictationState.Finishing -> state.live.ifEmpty { "در حال پایان ضبط…" } to false
-            DictationState.Cleaning -> "در حال پاک‌نویس و ویرایش با هوش مصنوعی…" to false
-            is DictationState.Failed -> state.message to false
-        }
-        testStatusText.text = label
-        testStatusText.setTextColor(
-            if (state is DictationState.Failed) Color.rgb(180, 35, 24) else Color.rgb(60, 64, 72),
+        val status = studioStatus(state)
+        testStatusText.text = status.label
+        testStatusText.applyTone(status.tone)
+        testMicButton.background = UiStyle.filledBg(
+            this,
+            if (status.recording) MirzaTokens.primary.dark else MirzaTokens.primary.main,
+            if (status.recording) MirzaTokens.primary.darker else MirzaTokens.primary.dark,
         )
-        testMicButton.background = rounded(
-            if (recording) Color.rgb(220, 53, 69) else Color.rgb(31, 111, 235),
-            dp(12),
-        )
-        testMicButton.text = if (recording) "● در حال ضبط… رها کنید" else "🎙  نگه‌دارید و صحبت کنید"
+        testMicButton.text = studioButtonLabel(status.recording)
     }
 
     private fun refresh() {
         val signedIn = api.auth.isSignedIn
         val userName = prefs.userDisplayName
+
+        // Refresh wallet
+        io.execute {
+            if (signedIn) {
+                try {
+                    val w = api.getWallet()
+                    val coins = w.optInt("coins", 0)
+                    val leftover = w.optDouble("leftover_coins", 0.0)
+                    val headroom = w.optDouble("headroom_coins", 0.0)
+                    val debt = w.optDouble("debt_coins", 0.0)
+                    val mins = w.optInt("minutes_remaining", 0)
+                    runOnUiThread {
+                        if (!isDestroyed && ::walletInfo.isInitialized) {
+                            val hours = mins / 60
+                            val hrText = if (hours > 0) "$hours ساعت و ${mins % 60} دقیقه" else "$mins دقیقه"
+                            val debtText = if (debt > 0) "\nمصرف پرداخت‌نشده: $debt سکه" else ""
+                            walletInfo.text = "🪙 $coins سکه (حدود $hrText)$debtText"
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        if (!isDestroyed && ::walletInfo.isInitialized) {
+                            walletInfo.text = "اعتبار دریافت نشد."
+                        }
+                    }
+                }
+            } else {
+                runOnUiThread {
+                    if (!isDestroyed && ::walletInfo.isInitialized) {
+                        walletInfo.text = ""
+                    }
+                }
+            }
+        }
         if (signedIn) {
-            val label = if (userName.isNotEmpty()) "✓ وارد شدید ($userName)" else "✓ وارد شدید"
+            val label = if (userName.isNotEmpty()) "✓ وارد شده · $userName" else "✓ وارد شده"
             loginStatusBadge.text = label
-            loginStatusBadge.setTextColor(Color.rgb(25, 135, 84))
-            loginButton.text = "خروج از حساب"
-            loginButton.background = rounded(Color.rgb(220, 53, 69), dp(8))
+            loginStatusBadge.applyTone(Tone.OK)
+            loginButton.text = "خروج"
+            loginButton.background = UiStyle.outlinedBg(this)
         } else {
             loginStatusBadge.text = "وارد نشده‌اید"
-            loginStatusBadge.setTextColor(Color.rgb(180, 35, 24))
-            loginButton.text = "ورود با حساب میرزا"
-            loginButton.background = rounded(Color.rgb(31, 111, 235), dp(8))
+            loginStatusBadge.applyTone(Tone.WARN)
+            loginButton.text = "ورود به حساب میرزا"
+            loginButton.background = UiStyle.filledBg(this)
         }
 
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micOk) {
-            micStatusBadge.text = "✓ دسترسی میکروفون فعال است"
-            micStatusBadge.setTextColor(Color.rgb(25, 135, 84))
+            micStatusBadge.text = "✓ میکروفون"
+            micStatusBadge.applyTone(Tone.OK)
             micButton.visibility = View.GONE
         } else {
-            micStatusBadge.text = "دسترسی میکروفون داده نشده است"
-            micStatusBadge.setTextColor(Color.rgb(180, 35, 24))
+            micStatusBadge.text = "میکروفون: اجازه داده نشده"
+            micStatusBadge.applyTone(Tone.WARN)
             micButton.visibility = View.VISIBLE
         }
+
+        val overlayOk = Settings.canDrawOverlays(this)
+        if (overlayOk) {
+            overlayStatusBadge.text = "✓ نمایش روی برنامه‌ها"
+            overlayStatusBadge.applyTone(Tone.OK)
+            overlayButton.visibility = View.GONE
+        } else {
+            overlayStatusBadge.text = "نمایش روی برنامه‌ها: خاموش"
+            overlayStatusBadge.applyTone(Tone.WARN)
+            overlayButton.visibility = View.VISIBLE
+        }
+
+        val a11yRunning = FlowAccessibilityService.instance != null
+        when {
+            a11yRunning -> {
+                a11yStatusBadge.text = "✓ دسترس‌پذیری"
+                a11yStatusBadge.applyTone(Tone.OK)
+            }
+            FlowAccessibilityService.isEnabled(this) -> {
+                a11yStatusBadge.text = "دسترس‌پذیری: چند لحظه صبر کنید"
+                a11yStatusBadge.applyTone(Tone.WARN)
+            }
+            else -> {
+                a11yStatusBadge.text = "دسترس‌پذیری: خاموش"
+                a11yStatusBadge.applyTone(Tone.WARN)
+            }
+        }
+        a11yButton.visibility = if (a11yRunning) View.GONE else View.VISIBLE
+        a11yHelp.visibility = a11yButton.visibility
+        bubbleSwitch.isChecked = prefs.bubbleEnabled
+        FlowBubbleService.sync(this)
 
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         val imeEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
@@ -418,114 +1617,135 @@ class SetupActivity : Activity() {
             .orEmpty().startsWith("$packageName/")
 
         if (imeEnabled) {
-            imeEnableBadge.text = "✓ کیبورد «دیکته‌ی میرزا» در تنظیمات فعال است"
-            imeEnableBadge.setTextColor(Color.rgb(25, 135, 84))
+            imeEnableBadge.text = "✓ کیبورد روشن است"
+            imeEnableBadge.applyTone(Tone.OK)
         } else {
-            imeEnableBadge.text = "هنوز در تنظیمات فعال نشده (کلید روبروی دیکته میرزا را روشن کنید)"
-            imeEnableBadge.setTextColor(Color.rgb(180, 35, 24))
+            imeEnableBadge.text = "کیبورد هنوز روشن نشده"
+            imeEnableBadge.applyTone(Tone.MUTED)
         }
 
         if (currentIme) {
-            imeSelectBadge.text = "✓ کیبورد «دیکته‌ی میرزا» کیبورد فعال گوشی شماست"
-            imeSelectBadge.setTextColor(Color.rgb(25, 135, 84))
+            imeSelectBadge.text = "✓ کیبورد انتخاب شده"
+            imeSelectBadge.applyTone(Tone.OK)
         } else if (imeEnabled) {
-            imeSelectBadge.text = "فعال است؛ با زدن دکمه زیر، «دیکته‌ی میرزا» را انتخاب کنید"
-            imeSelectBadge.setTextColor(Color.rgb(180, 110, 20))
+            imeSelectBadge.text = "برای تایپ، آن را انتخاب کنید"
+            imeSelectBadge.applyTone(Tone.WARN)
         } else {
-            imeSelectBadge.text = "پس از فعال‌سازی، آن را برای تایپ برگزینید"
-            imeSelectBadge.setTextColor(Color.GRAY)
+            imeSelectBadge.text = ""
+            imeSelectBadge.applyTone(Tone.MUTED)
         }
+        renderOnboarding()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Any microphone result (call-recording button, settings, onboarding) continues a pending
+        // call-recording flow: on grant it asks for MediaProjection consent without another tap.
+        val micIndex = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
+        if (micIndex >= 0) {
+            val granted = grantResults.getOrNull(micIndex) == PackageManager.PERMISSION_GRANTED
+            performSystemAudioAction(systemAudioFlow.onMicResult(granted))
+        }
         refresh()
     }
 
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
-
-    private fun heading(text: String) = TextView(this).apply {
+    private fun titleText(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 24f
-        setTextColor(Color.rgb(28, 30, 34))
-        setPadding(0, 0, 0, dp(4))
+        applyType(MirzaTokens.Type.h4)
+        setTextColor(TEXT)
     }
 
     private fun stepTitle(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 17f
-        setTextColor(Color.rgb(28, 30, 34))
-        setPadding(0, 0, 0, dp(4))
+        applyType(MirzaTokens.Type.h6)
+        setTextColor(TEXT)
+        setPadding(0, 0, 0, dp(8))
     }
 
     private fun body(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 14f
-        setTextColor(Color.rgb(90, 96, 106))
+        applyType(MirzaTokens.Type.body2)
+        setTextColor(MUTED)
         setPadding(0, 0, 0, dp(8))
     }
 
+    /** Web `Label` (soft). Tone is applied later through [applyTone]; the [color] parameter is kept for callers. */
+    @Suppress("UNUSED_PARAMETER")
     private fun statusBadge(text: String, color: Int) = TextView(this).apply {
         this.text = text
-        textSize = 14f
-        setTextColor(color)
-        setPadding(0, 0, 0, dp(8))
+        applyTone(Tone.MUTED)
+        layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, 0, 0, dp(8)) }
     }
 
+    /** Web Card: paper surface, radius 16, no border; a small elevation stands in for the card shadow. */
     private fun cardView() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(Color.WHITE, dp(12), Color.rgb(228, 232, 238), dp(1))
-        setPadding(dp(16), dp(16), dp(16), dp(16))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            setMargins(0, dp(12), 0, 0)
-        }
+        background = rounded(CARD, dp(MirzaTokens.Radius.CARD))
+        elevation = dp(MirzaTokens.CARD_ELEVATION_DP).toFloat()
+        val pad = dp(MirzaTokens.Size.CARD_PADDING)
+        setPadding(pad, pad, pad, pad)
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(16), 0, 0) }
     }
 
+    /** Web `contained primary`, size large (48 dp). */
     private fun primaryButton(text: String, onClick: () -> Unit) = Button(this).apply {
         this.text = text
         isAllCaps = false
-        textSize = 15f
-        setTextColor(Color.WHITE)
-        background = rounded(Color.rgb(31, 111, 235), dp(8))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(48),
-        )
+        applyType(MirzaTokens.Type.button)
+        setTextColor(android.content.res.ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(MirzaTokens.alpha(MirzaTokens.grey500, MirzaTokens.DISABLED_TEXT), Color.WHITE),
+        ))
+        background = UiStyle.filledBg(this@SetupActivity)
+        stateListAnimator = null
+        layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE))
         setOnClickListener { onClick() }
     }
 
+    /** Web `outlined inherit`, size large (48 dp). */
     private fun secondaryButton(text: String, onClick: () -> Unit) = Button(this).apply {
         this.text = text
         isAllCaps = false
-        textSize = 14f
-        setTextColor(Color.rgb(31, 111, 235))
-        background = rounded(Color.rgb(240, 245, 255), dp(8), Color.rgb(180, 205, 250), dp(1))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(46),
-        ).apply {
-            setMargins(0, dp(6), 0, 0)
-        }
+        applyType(MirzaTokens.Type.button)
+        setTextColor(TEXT)
+        background = UiStyle.outlinedBg(this@SetupActivity)
+        stateListAnimator = null
+        layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(8), 0, 0) }
         setOnClickListener { onClick() }
     }
 
-    private fun rounded(color: Int, radiusDp: Int, strokeColor: Int = 0, strokeWidthDp: Int = 0) =
+    private fun rounded(color: Int, radiusPx: Int, strokeColor: Int = 0, strokeWidthPx: Int = 0) =
         GradientDrawable().apply {
             setColor(color)
-            cornerRadius = dp(radiusDp).toFloat()
-            if (strokeWidthDp > 0) {
-                setStroke(dp(strokeWidthDp), strokeColor)
-            }
+            cornerRadius = radiusPx.toFloat()
+            if (strokeWidthPx > 0) setStroke(strokeWidthPx, strokeColor)
         }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val REQ_MIC = 1
+        private const val REQ_CALL_MIC = 102
+        private const val REQ_MEDIA_PROJECTION = 101
+        private const val REQ_PICK_AUDIO = 2
+        private const val REQ_NOTIF = 3
+        private const val HOLD_MS = 400L
+        private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+        private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+
+        // Mirza web dashboard tokens (dark mode); text-level status colours use the *.light shades.
+        private val BG = MirzaTokens.background
+        private val CARD = MirzaTokens.paper
+        private val BORDER = MirzaTokens.inputOutlined
+        private val TEXT = MirzaTokens.textPrimary
+        private val MUTED = MirzaTokens.textSecondary
+        private val ACCENT_START = MirzaTokens.primary.main
+        private val ACCENT_END = MirzaTokens.primary.light
+        private val OK = MirzaTokens.success.light
+        private val WARN = MirzaTokens.warning.light
+        private val DANGER = MirzaTokens.error.light
     }
 }
