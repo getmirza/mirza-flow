@@ -79,6 +79,7 @@ class SetupActivity : Activity() {
     private lateinit var loginStatusBadge: TextView
     private lateinit var walletInfo: TextView
     private lateinit var loginButton: Button
+    private lateinit var socialHost: LinearLayout
     private lateinit var micStatusBadge: TextView
     private lateinit var micButton: Button
     private lateinit var overlayStatusBadge: TextView
@@ -1097,6 +1098,14 @@ class SetupActivity : Activity() {
             }
         }
         account.addView(loginButton)
+        // Same providers as the web sign-in page, shown only while signed out.
+        socialHost = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(body("یا").apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) })
+            addView(socialButton("ورود با گوگل", R.drawable.ic_google) { startOAuthLogin("google") })
+            addView(socialButton("ورود با تلگرام", R.drawable.ic_telegram) { startOAuthLogin("telegram") })
+        }
+        account.addView(socialHost)
         account.addView(secondaryButton("افزایش اعتبار") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://getmirza.ir/dashboard/billing")))
         })
@@ -1135,15 +1144,7 @@ class SetupActivity : Activity() {
         ready.addView(a11yButton)
         col.addView(ready)
 
-        // The two everyday choices.
         val options = cardView()
-        options.addView(Switch(this@SetupActivity).apply {
-            text = "پاک‌نویس خودکار"
-            stylePrimary()
-            setPadding(0, 0, 0, dp(12))
-            isChecked = prefs.cleanupEnabled
-            setOnCheckedChangeListener { _, checked -> prefs.cleanupEnabled = checked }
-        })
         bubbleSwitch = Switch(this@SetupActivity).apply {
             text = "دکمه‌ی شناور"
             stylePrimary()
@@ -1172,35 +1173,30 @@ class SetupActivity : Activity() {
         modes.addView(stepTitle("حالت پاک‌نویس"))
         val modeGroup = RadioGroup(this@SetupActivity).apply {
             orientation = RadioGroup.VERTICAL
-            val isSpeed = prefs.cleanupMode == "speed"
-            val rbSpeed = RadioButton(this@SetupActivity).apply {
+            fun radio(label: String, checked: Boolean) = RadioButton(this@SetupActivity).apply {
                 id = View.generateViewId()
-                text = "⚡ سریع"
+                text = label
                 setTextColor(TEXT)
                 buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
-                isChecked = isSpeed
+                isChecked = checked
             }
-            val rbAccuracy = RadioButton(this@SetupActivity).apply {
-                id = View.generateViewId()
-                text = "🧠 دقیق (گرامر و نیم‌فاصله)"
-                setTextColor(TEXT)
-                buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
-                isChecked = !isSpeed
-            }
+            // One control: off inserts the raw transcript, the other two pick the cleanup mode.
+            val rbOff = radio("خاموش (متن خام، بدون پاک‌نویس)", !prefs.cleanupEnabled)
+            val rbSpeed = radio("سریع", prefs.cleanupEnabled && prefs.cleanupMode == "speed")
+            val rbAccuracy = radio("دقیق (گرامر و نیم‌فاصله)", prefs.cleanupEnabled && prefs.cleanupMode != "speed")
+            addView(rbOff)
             addView(rbSpeed)
             addView(rbAccuracy)
             setOnCheckedChangeListener { _, checkedId ->
-                prefs.cleanupMode = if (checkedId == rbSpeed.id) "speed" else "accuracy"
+                prefs.cleanupEnabled = checkedId != rbOff.id
+                when (checkedId) {
+                    rbSpeed.id -> prefs.cleanupMode = "speed"
+                    rbAccuracy.id -> prefs.cleanupMode = "accuracy"
+                }
             }
         }
         modes.addView(modeGroup)
         advancedHost.addView(modes)
-
-        val others = cardView()
-        others.addView(stepTitle("روش‌های دیگر ورود"))
-        others.addView(secondaryButton("🌐 گوگل") { if (!api.auth.isSignedIn) startOAuthLogin("google") })
-        others.addView(secondaryButton("✈️ تلگرام") { if (!api.auth.isSignedIn) startOAuthLogin("telegram") })
-        advancedHost.addView(others)
 
         val ime = cardView()
         ime.addView(stepTitle("کیبورد میرزا (اختیاری)"))
@@ -1562,7 +1558,9 @@ class SetupActivity : Activity() {
             loginStatusBadge.applyTone(Tone.OK)
             loginButton.text = "خروج"
             loginButton.background = UiStyle.outlinedBg(this)
+            socialHost.visibility = View.GONE
         } else {
+            socialHost.visibility = View.VISIBLE
             loginStatusBadge.text = "وارد نشده‌اید"
             loginStatusBadge.applyTone(Tone.WARN)
             loginButton.text = "ورود به حساب میرزا"
@@ -1714,6 +1712,27 @@ class SetupActivity : Activity() {
         background = UiStyle.outlinedBg(this@SetupActivity)
         stateListAnimator = null
         layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(8), 0, 0) }
+        setOnClickListener { onClick() }
+    }
+
+    /** Web `FormSocials`: outlined inherit button, brand icon (22 dp) at the start, then the label. */
+    private fun socialButton(text: String, iconRes: Int, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        contentDescription = text
+        isClickable = true
+        isFocusable = true
+        background = UiStyle.outlinedBg(this@SetupActivity)
+        layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(8), 0, 0) }
+        addView(ImageView(this@SetupActivity).apply {
+            setImageResource(iconRes)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+        addView(TextView(this@SetupActivity).apply {
+            this.text = text
+            applyType(MirzaTokens.Type.button)
+            setTextColor(TEXT)
+        })
         setOnClickListener { onClick() }
     }
 
