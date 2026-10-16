@@ -12,8 +12,8 @@ android {
         applicationId = "ir.getmirza.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 67
-        versionName = "0.9.28"
+        versionCode = 68
+        versionName = "0.9.29"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
     }

@@ -77,39 +77,35 @@ class UiModelTest {
         assertTrue(labels.all { it.length <= 12 })
     }
 
-    // ——— Mirza mark tab icon ———
+    // ——— Tab icons (Solar duotone, same set as the web dashboard) ———
 
-    private fun iconDoc() = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
-        .parse(java.io.File("src/main/res/drawable/ic_tab_mirza.xml"))
+    private val tabIconFiles = listOf("ic_tab_dictation", "ic_tab_meeting", "ic_tab_history", "ic_tab_settings")
+
+    private fun iconDoc(name: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
+        .parse(java.io.File("src/main/res/drawable/$name.xml"))
 
     @Test
-    fun `tab icon resource exists and is wired`() {
-        assertTrue(QalamTabs.icon != 0)
+    fun `every tab has its own icon`() {
+        assertEquals(QalamTabs.labels.size, QalamTabs.icons.size)
+        assertEquals(QalamTabs.icons.size, QalamTabs.icons.toSet().size)
+        assertTrue(QalamTabs.icons.all { it != 0 })
     }
 
     @Test
-    fun `tab icon is a tintable vector with cut-out holes`() {
-        val doc = iconDoc()
-        assertEquals("vector", doc.documentElement.tagName)
+    fun `tab icons are tintable square vectors`() {
         val ns = "http://schemas.android.com/apk/res/android"
-        val paths = doc.getElementsByTagName("path")
-        assertTrue(paths.length >= 2)
-        for (i in 0 until paths.length) {
-            val p = paths.item(i) as org.w3c.dom.Element
-            // Single white colour, so the tab tint decides the final colour.
-            assertEquals("#FFFFFFFF", p.getAttributeNS(ns, "fillColor"))
-            assertEquals("evenOdd", p.getAttributeNS(ns, "fillType"))
-            val data = p.getAttributeNS(ns, "pathData")
-            assertTrue(data.startsWith("M") && data.trim().endsWith("Z"))
+        for (name in tabIconFiles) {
+            val doc = iconDoc(name)
+            assertEquals(name, "vector", doc.documentElement.tagName)
+            assertEquals(name, doc.documentElement.getAttributeNS(ns, "viewportWidth"), doc.documentElement.getAttributeNS(ns, "viewportHeight"))
+            val paths = doc.getElementsByTagName("path")
+            assertTrue(name, paths.length >= 2)
+            for (i in 0 until paths.length) {
+                val p = paths.item(i) as org.w3c.dom.Element
+                // Single white colour (alpha only for the duotone layer), so the tab tint decides the final colour.
+                assertEquals(name, "#FFFFFFFF", p.getAttributeNS(ns, "fillColor"))
+                assertTrue(name, p.getAttributeNS(ns, "pathData").startsWith("M"))
+            }
         }
-        assertEquals(doc.documentElement.getAttributeNS(ns, "viewportWidth"), doc.documentElement.getAttributeNS(ns, "viewportHeight"))
-    }
-
-    @Test
-    fun `tab icon keeps the mark cut-outs as separate sub-paths`() {
-        val ns = "http://schemas.android.com/apk/res/android"
-        val first = (iconDoc().getElementsByTagName("path").item(0) as org.w3c.dom.Element).getAttributeNS(ns, "pathData")
-        // Left leg + right leg + the two bar cut-outs.
-        assertTrue(first.count { it == 'M' } >= 4)
     }
 }

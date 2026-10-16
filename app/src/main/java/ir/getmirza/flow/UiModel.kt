@@ -10,8 +10,13 @@ object QalamTabs {
     const val SETTINGS = 3
 
     val labels = listOf("دیکته", "جلسه", "تاریخچه", "تنظیمات")
-    /** One Mirza mark for every tab, tinted by tab tone; the label tells the tabs apart. */
-    val icon = R.drawable.ic_tab_mirza
+    /** One Solar duotone icon per tab (the set the web dashboard uses), tinted by tab tone. */
+    val icons = listOf(
+        R.drawable.ic_tab_dictation,
+        R.drawable.ic_tab_meeting,
+        R.drawable.ic_tab_history,
+        R.drawable.ic_tab_settings,
+    )
 }
 
 /** The active tab is the only one with the accent colour. */

@@ -249,7 +249,7 @@ class SetupActivity : Activity() {
                 setOnClickListener { selectTab(i) }
             }
             val icon = ImageView(this@SetupActivity).apply {
-                setImageResource(QalamTabs.icon)
+                setImageResource(QalamTabs.icons[i])
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val b = TextView(this@SetupActivity).apply {
