@@ -8,8 +8,4 @@
         android:imeSubtypeMode="keyboard"
         android:label="@string/ime_name"
         android:imeSubtypeExtraValue="TrySuppressingImeSwitcher=false" />
-    <subtype
-        android:imeSubtypeLocale="fa_IR"
-        android:imeSubtypeMode="voice"
-        android:label="@string/ime_name" />
 </input-method>
