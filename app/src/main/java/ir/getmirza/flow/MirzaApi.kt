@@ -24,6 +24,7 @@ class MirzaApi(private val prefs: Prefs) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
+        .addInterceptor(TraceInterceptor())
         .build()
 
     val auth = AuthManager(prefs, http)

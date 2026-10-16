@@ -1,0 +1,5 @@
+# Copy to ~/.mirza/signing/qalam.properties (chmod 600). Never commit the real file.
+storeFile=/home/USER/.mirza/signing/mirza-release.jks
+storePassword=CHANGE_ME
+keyAlias=mirza
+keyPassword=CHANGE_ME

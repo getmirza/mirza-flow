@@ -92,7 +92,7 @@ fun detectDeviceLanguageHints(context: Context): List<String> {
         }
     } catch (_: Exception) {}
 
-    // Ensure Persian is always available as top priority for Mirza Flow
+    // Ensure Persian is always available as top priority for Mirza Qalam
     val result = linkedSetOf<String>()
     if (hints.contains("fa")) result.add("fa")
     result.addAll(hints)

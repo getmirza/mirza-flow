@@ -102,7 +102,7 @@ fun cookieValue(cookies: String?, name: String): String? =
         ?.takeIf { it.isNotEmpty() }
 
 /**
- * Manages USSO authentication for Mirza Flow using OAuth 2.0 PKCE.
+ * Manages USSO authentication for Mirza Qalam using OAuth 2.0 PKCE.
  *
  * Implements RFC 7636 Authorization Code with PKCE (S256).
  * Access tokens are signed JWTs valid for ~1 hour. Refresh tokens allow

@@ -1,6 +1,6 @@
 name: Build APK
 
-# Build the Mirza Flow keyboard, run unit tests and lint, then send the APK to
+# Build the Mirza Qalam keyboard, run unit tests and lint, then send the APK to
 # the admin chat through mirza-bot (POST /api/bot/v1/releases/artifact).
 #
 # Required repository secret:
@@ -67,7 +67,7 @@ jobs:
             exit 0
           fi
           subject=$(printf '%s' "${COMMIT_MSG:-manual run}" | head -n1 | cut -c1-200)
-          caption=$(printf 'میرزا فلو %s (build %s)\n%s\n%s' \
+          caption=$(printf 'میرزا قلم %s (build %s)\n%s\n%s' \
             "$VERSION" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$subject")
           # Encode the query separately: curl -G would move the body into the URL.
           enc() { jq -rn --arg v "$1" '$v|@uri'; }

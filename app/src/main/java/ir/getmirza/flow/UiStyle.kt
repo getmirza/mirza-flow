@@ -1,5 +1,6 @@
 package ir.getmirza.flow
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -16,6 +17,7 @@ object UiStyle {
     fun px(context: Context, dp: Int) = (dp * context.resources.displayMetrics.density).toInt()
 
     /** System sans with the web weight; see [MirzaTokens.Type.WEB_FONT] for why Estedad is not used. */
+    @SuppressLint("NewApi") // guarded by supportsNumericWeight (API 28), a pure function the unit tests cover
     fun typeface(weight: Int): Typeface = when {
         MirzaTokens.Type.supportsNumericWeight(Build.VERSION.SDK_INT) -> Typeface.create(Typeface.DEFAULT, weight, false)
         MirzaTokens.Type.fallbackBold(weight) -> Typeface.DEFAULT_BOLD

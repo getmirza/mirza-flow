@@ -49,7 +49,12 @@ class MeetingRecordingService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         }
         try {
-            startForeground(NOTIFICATION_ID, buildNotification(isSystemAudio), serviceType)
+            val notification = buildNotification(isSystemAudio)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, serviceType)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         } catch (_: SecurityException) {
             // The mediaProjection type is rejected without a fresh user grant; never leave the Activity waiting.
             if (resultData != null) SystemAudioHub.fail()

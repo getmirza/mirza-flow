@@ -1,4 +1,4 @@
-# Mirza Flow (Android)
+# Mirza Qalam (Android)
 
 Persian dictation for any app. Speech streams to Mirza, comes back as clean
 typed text, and is inserted into whatever field is focused.
@@ -68,3 +68,18 @@ it, the APK is still kept as a workflow artifact for 14 days.
 
 - Release signing and Bazaar/Myket listing.
 - iOS (keyboard extensions cannot use the microphone).
+
+## امضای نسخهٔ release
+
+کلید و رمز امضا هرگز داخل مخزن نیستند. فایل  (دسترسی ، پوشه ) شامل
+، ،  و  است؛ نمونه در . مسیر دیگر را با
+متغیر  می‌توان داد. اگر فایل نباشد، build release بدون امضا ساخته می‌شود و build نمی‌شکند.
+CI فقط debug می‌سازد و کلید نمی‌خواهد.
+
+**نسخهٔ پشتیبان کلید  و رمزش را جدا از سرور نگه دارید.** با گم‌شدن کلید، نسخهٔ جدید روی نصب‌های فعلی
+به‌روزرسانی نمی‌شود.
+
+## ردیابی درخواست
+
+هر درخواست به هاست‌های میرزا (`getmirza.ir`، `uln.me`) هدر `X-Trace-ID` (UUID7) می‌گیرد، همان قرارداد سرویس‌های
+بک‌اند. هاست‌های بیرونی (مثل دانلود مدل) هرگز آن را نمی‌گیرند. کد: `Tracing.kt`.

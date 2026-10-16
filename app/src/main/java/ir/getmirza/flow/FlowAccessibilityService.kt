@@ -129,7 +129,7 @@ class FlowAccessibilityService : AccessibilityService() {
 
         fun copyToClipboard(context: Context, text: String) {
             val clipboard = context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Mirza Flow", text))
+            clipboard.setPrimaryClip(ClipData.newPlainText("Mirza Qalam", text))
         }
     }
 }

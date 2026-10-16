@@ -316,11 +316,11 @@ class FlowKeyboardService : InputMethodService() {
 
     private fun startDictation() {
         if (!api.auth.isSignedIn) {
-            render(DictationState.Failed("ابتدا اپ «میرزا فلو» را باز کنید و وارد حساب میرزا شوید"))
+            render(DictationState.Failed("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید"))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            render(DictationState.Failed("اجازه‌ی میکروفون را در اپ «میرزا فلو» بدهید"))
+            render(DictationState.Failed("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید"))
             return
         }
         controller.press()

@@ -47,7 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
 /**
- * Mirza Flow home: four tabs on the Mirza dashboard palette.
+ * Mirza Qalam home: four tabs on the Mirza dashboard palette.
  *
  * Studio (voice pad + record), Meetings (long recording / shared audio → minutes,
  * notes or summary), History (`/dictation/history`), Settings
@@ -513,7 +513,7 @@ class SetupActivity : Activity() {
     private fun copyText(text: String) {
         if (text.isBlank()) return toast("متنی برای کپی وجود ندارد")
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText("Mirza Flow", text))
+            .setPrimaryClip(ClipData.newPlainText("Mirza Qalam", text))
         toast("کپی شد")
     }
 

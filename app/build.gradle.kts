@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
@@ -16,20 +18,31 @@ android {
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
     }
 
+    // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
+    // (storeFile, storePassword, keyAlias, keyPassword), or the file named by
+    // MIRZA_SIGNING_PROPERTIES. Without it the release build is left unsigned.
+    val signing = Properties().apply {
+        val path = System.getenv("MIRZA_SIGNING_PROPERTIES")
+            ?: "${System.getProperty("user.home")}/.mirza/signing/qalam.properties"
+        file(path).takeIf { it.isFile }?.inputStream()?.use { load(it) }
+    }
+    val hasSigning = signing.getProperty("storeFile") != null
+
     signingConfigs {
-        create("release") {
-            // Release key password comes from ~/.gradle/gradle.properties (mirzaReleasePassword), never from the repo.
-            storeFile = file("mirza-release.jks")
-            storePassword = providers.gradleProperty("mirzaReleasePassword").getOrElse("")
-            keyAlias = "mirza"
-            keyPassword = providers.gradleProperty("mirzaReleasePassword").getOrElse("")
+        if (hasSigning) {
+            create("release") {
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (hasSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 
