@@ -51,6 +51,7 @@ class MicRecorder(
             activeRecord.release()
             return false
         }
+        val activeRecord = record ?: return false
         running = true
         worker = thread(name = "mirza-mic") {
             val buffer = ByteArray(FRAME_BYTES)

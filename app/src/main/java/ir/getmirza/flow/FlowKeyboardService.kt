@@ -104,6 +104,8 @@ class FlowKeyboardService : InputMethodService() {
         return true
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
         super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
         // Keep the window inside the system bounds so the system navigation bar
