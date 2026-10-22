@@ -1,0 +1,51 @@
+package app.getmirza.qalam
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TranscriptTest {
+    @Test
+    fun `parses each server message type`() {
+        assertEquals(ServerMessage.Partial("سل"), parseServerMessage("""{"type":"partial","text":"سل"}"""))
+        assertEquals(ServerMessage.Final("سلام"), parseServerMessage("""{"type":"final","text":"سلام"}"""))
+        assertEquals(ServerMessage.Finished("t1"), parseServerMessage("""{"type":"finished","task_uid":"t1"}"""))
+        assertEquals(ServerMessage.Finished(null), parseServerMessage("""{"type":"finished"}"""))
+        assertEquals(ServerMessage.Error("boom"), parseServerMessage("""{"type":"error","detail":"boom"}"""))
+        assertEquals(ServerMessage.Unknown, parseServerMessage("not json"))
+        assertEquals(ServerMessage.Unknown, parseServerMessage("""{"type":"other"}"""))
+    }
+
+    @Test
+    fun `accumulator keeps finals and replaces partial`() {
+        val acc = TranscriptAccumulator()
+        acc.apply(ServerMessage.Final("سلام "))
+        acc.apply(ServerMessage.Partial("دن"))
+        acc.apply(ServerMessage.Partial("دنیا"))
+        assertEquals("سلام دنیا", acc.liveText)
+        assertEquals("سلام ", acc.finalText)
+        acc.apply(ServerMessage.Final("دنیا"))
+        assertEquals("سلام دنیا", acc.finalText)
+        assertEquals("", acc.partial)
+        acc.reset()
+        assertEquals("", acc.liveText)
+    }
+
+    @Test
+    fun `realtime url swaps scheme and appends path`() {
+        assertEquals(
+            "wss://getmirza.ir/api/ai/v1/transcribes/realtime",
+            realtimeUrl("https://getmirza.ir/api/ai/v1/"),
+        )
+        assertEquals("ws://10.0.2.2:8000/api/transcribes/realtime", realtimeUrl("http://10.0.2.2:8000/api"))
+    }
+
+    @Test
+    fun `config declares raw pcm`() {
+        val cfg = JSONObject(realtimeConfigJson(16_000))
+        assertEquals("pcm_s16le", cfg.getString("audio_format"))
+        assertEquals(16_000, cfg.getInt("sample_rate"))
+        assertEquals(1, cfg.getInt("num_channels"))
+        assertEquals("fa", cfg.getJSONArray("language_hints").getString(0))
+    }
+}

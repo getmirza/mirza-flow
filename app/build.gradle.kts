@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "ir.getmirza.flow"
+    namespace = "app.getmirza.qalam"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "ir.getmirza.flow"
+        applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
         versionCode = 69
