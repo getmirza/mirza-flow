@@ -22,7 +22,7 @@ git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
-./gradlew --no-daemon -q :app:testReleaseUnitTest :app:assembleRelease
+./gradlew --no-daemon -q :app:testDebugUnitTest :app:assembleRelease
 
 apk=app/build/outputs/apk/release/app-release.apk
 [ -f "$apk" ] || { echo "no signed APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
