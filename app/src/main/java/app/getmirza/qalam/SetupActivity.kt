@@ -147,13 +147,15 @@ class SetupActivity : Activity() {
 
         // Check for updates asynchronously from backend
         io.execute {
-            val config = api.fetchAppConfig()
-            val latest = config?.optString("latest_version")
-            if (!latest.isNullOrEmpty() && isNewerVersion(latest, BuildConfig.VERSION_NAME)) {
-                main.post {
-                    Toast.makeText(this, "نسخه جدید $latest میرزا قلم در دسترس است", Toast.LENGTH_LONG).show()
-                }
-            }
+            val config = api.fetchAppConfig() ?: return@execute
+            val offer = UpdateCheck.offer(
+                latest = config.optString("latest_version"),
+                minVersion = config.optString("min_version"),
+                url = config.optString("update_url").ifEmpty { null },
+                changelog = config.optString("changelog"),
+                current = BuildConfig.VERSION_NAME,
+            ) ?: return@execute
+            main.post { if (!isDestroyed && !isFinishing) showUpdateDialog(offer) }
         }
 
         initTestController()
@@ -1330,15 +1332,28 @@ class SetupActivity : Activity() {
         super.onDestroy()
     }
 
-    /** True when dotted version [latest] is greater than [current]; non-numeric parts count as 0. */
-    private fun isNewerVersion(latest: String, current: String): Boolean {
-        val a = latest.split('.').map { it.toIntOrNull() ?: 0 }
-        val b = current.split('.').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val diff = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
-            if (diff != 0) return diff > 0
+    /** Offers the new APK; the download opens in the browser and Android installs it over this one. */
+    private fun showUpdateDialog(offer: UpdateCheck.Offer) {
+        val message = buildString {
+            val version = offer.version.map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
+            append("نسخه‌ی $version میرزا قلم آماده است.")
+            if (offer.changelog.isNotEmpty()) append("\n\n").append(offer.changelog)
+            if (offer.required) append("\n\nاین نسخه برای ادامه‌ی کار لازم است.")
         }
-        return false
+        android.app.AlertDialog.Builder(this)
+            .setTitle("به‌روزرسانی میرزا قلم")
+            .setMessage(message)
+            .setCancelable(!offer.required)
+            .setPositiveButton("دریافت") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.url)))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "مرورگری برای دریافت پیدا نشد", Toast.LENGTH_LONG).show()
+                }
+                if (offer.required) finish()
+            }
+            .apply { if (!offer.required) setNegativeButton("بعداً", null) }
+            .show()
     }
 
     override fun onNewIntent(intent: Intent?) {

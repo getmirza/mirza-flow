@@ -56,6 +56,14 @@ Builds run on `uln` (no local builds). Requires JDK 17+, Android SDK 36.
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Public release
+
+On uln, from this repo: `scripts/publish-release.sh origin/main [min_version]`. It builds a release-signed APK
+and writes it to `mirza-web/downloads/` (served at `https://getmirza.ir/app/` by the `downloads` service in
+`mirza-web/compose.yml`): `mirza-qalam-<version>.apk`, `mirza-qalam.apk` (latest) and `latest.json`.
+ai-toolkit `GET /api/ai/v1/dictation/config` reads `latest.json`, so the in-app update dialog picks the new
+version up within a minute; no backend deploy is needed per release.
+
 ## CI
 
 `.github/workflows/build-apk.yml` runs on every push to `main` (and manually):
