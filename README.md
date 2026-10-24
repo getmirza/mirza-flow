@@ -64,6 +64,10 @@ and writes it to `mirza-web/downloads/` (served at `https://getmirza.ir/app/` by
 ai-toolkit `GET /api/ai/v1/dictation/config` reads `latest.json`, so the in-app update dialog picks the new
 version up within a minute; no backend deploy is needed per release.
 
+The top `CHANGELOG.md` section is shown to users in that dialog: write it in plain Persian from the user's
+side, with no technical terms (rules at the top of `CHANGELOG.md`). To refresh only the notes of the
+version already published, without rebuilding: `scripts/publish-release.sh --notes-only`.
+
 ## CI
 
 `.github/workflows/build-apk.yml` runs on every push to `main` (and manually):

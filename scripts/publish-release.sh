@@ -4,16 +4,35 @@
 #   mirza-qalam.apk             stable "latest" link
 #   latest.json                 update_url = the versioned file (the Iranian CDN caches APKs), read by ai-toolkit GET /api/ai/v1/dictation/config (the in-app update check)
 # Usage: scripts/publish-release.sh <git-ref> [min_version]
+#        scripts/publish-release.sh --notes-only [git-ref]   refresh only the user notes in latest.json
 #   min_version: installs below it get a dialog they cannot dismiss. Default: keep the current value.
+#   The notes are the top CHANGELOG.md section; users see them in the update dialog.
 # Rollback: copy an older mirza-qalam-<v>.apk over mirza-qalam.apk and restore latest.json.bak.
 set -euo pipefail
-ref=${1:?usage: publish-release.sh <git-ref> [min_version]}
-min_arg=${2:-}
 DEST=${MIRZA_DOWNLOADS_DIR:-/home/mahdi/Projects/mirza/mirza-web/downloads}
 BASE_URL=${MIRZA_DOWNLOADS_URL:-https://getmirza.ir/app}
 repo=$(cd "$(dirname "$0")/.." && pwd)
-
 [ -d "$DEST" ] || { echo "downloads dir $DEST is missing" >&2; exit 1; }
+
+# Top changelog section (read from stdin), minus the build-file line and markdown marks.
+user_notes() { awk '/^## /{n++} n==1 && /^- /' | grep -v 'فایل بیلد' | sed -E 's/\*\*//g; s/`//g; s/^- /• /'; }
+
+if [ "${1:-}" = "--notes-only" ]; then
+  ref=${2:-origin/main}
+  git -C "$repo" fetch -q origin
+  top=$(git -C "$repo" show "$ref:CHANGELOG.md" | grep -m1 '^## ' | grep -oE 'v[0-9.]+' | tr -d v)
+  live=$(jq -r .latest_version "$DEST/latest.json")
+  [ "$top" = "$live" ] || { echo "top CHANGELOG version $top != published $live; publish a build instead" >&2; exit 1; }
+  notes=$(git -C "$repo" show "$ref:CHANGELOG.md" | user_notes)
+  cp "$DEST/latest.json" "$DEST/latest.json.bak"
+  jq --arg log "$notes" '.changelog = $log' "$DEST/latest.json" > "$DEST/.latest.json.tmp"
+  mv "$DEST/.latest.json.tmp" "$DEST/latest.json" && chmod 644 "$DEST/latest.json"
+  echo "notes for $live updated:"; jq -r .changelog "$DEST/latest.json"
+  exit 0
+fi
+
+ref=${1:?usage: publish-release.sh <git-ref> [min_version] | --notes-only [git-ref]}
+min_arg=${2:-}
 wt=$(mktemp -d /tmp/qalam-release.XXXXXX)
 cleanup() { git -C "$repo" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"; }
 trap cleanup EXIT
@@ -32,9 +51,7 @@ signer=$(ls -d "$sdk"/build-tools/*/apksigner | sort -V | tail -1)
 
 version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
 code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
-# Top changelog section, minus the build-file line and markdown marks.
-changelog=$(awk '/^## /{n++} n==1 && /^- /' CHANGELOG.md | grep -v 'فایل بیلد' \
-  | sed -E 's/\*\*//g; s/`//g; s/^- /• /')
+changelog=$(user_notes < CHANGELOG.md)
 min=$min_arg
 if [ -z "$min" ] && [ -f "$DEST/latest.json" ]; then min=$(jq -r '.min_version // empty' "$DEST/latest.json"); fi
 min=${min:-0.6.0}
