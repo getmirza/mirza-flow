@@ -36,7 +36,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ir.getmirza.flow" />
+                <data android:scheme="app.getmirza.qalam" />
             </intent-filter>
 
             <!-- Receive shared audio/video files from Telegram, WhatsApp, Voice Recorder -->

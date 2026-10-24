@@ -9,5 +9,5 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description"
     android:notificationTimeout="100"
-    android:settingsActivity="ir.getmirza.flow.SetupActivity"
+    android:settingsActivity="app.getmirza.qalam.SetupActivity"
     android:summary="@string/accessibility_summary" />

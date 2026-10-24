@@ -1,0 +1,234 @@
+package app.getmirza.qalam
+
+import android.net.Uri
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+/** USSO access/refresh pair taken from OAuth token endpoint or sign-in session. */
+data class UssoTokens(val access: String, val refresh: String)
+
+/** PKCE utilities for RFC 7636 OAuth 2.0 public client flow. */
+object Pkce {
+    private val secureRandom = SecureRandom()
+
+    /** 32 random bytes, URL-safe base64 without padding (43 chars). */
+    fun generateVerifier(): String {
+        val bytes = ByteArray(32)
+        secureRandom.nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    /** SHA-256 hash of verifier, URL-safe base64 without padding. */
+    fun generateChallenge(verifier: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(verifier.toByteArray(StandardCharsets.US_ASCII))
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
+    }
+
+    /** 24 random bytes, URL-safe base64 (at least 16 chars required by USSO). */
+    fun generateState(): String {
+        val bytes = ByteArray(24)
+        secureRandom.nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+}
+
+/** `exp` claim (epoch seconds) of a JWT, or null if it cannot be read. */
+fun jwtExpiry(token: String): Long? {
+    val part = token.split('.').getOrNull(1) ?: return null
+    return try {
+        val json = String(Base64.getUrlDecoder().decode(part.padEnd((part.length + 3) / 4 * 4, '=')))
+        JSONObject(json).optLong("exp").takeIf { it > 0 }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** Decodes payload of a JWT. */
+fun jwtPayload(token: String): JSONObject? {
+    val part = token.split('.').getOrNull(1) ?: return null
+    return try {
+        val json = String(Base64.getUrlDecoder().decode(part.padEnd((part.length + 3) / 4 * 4, '=')))
+        JSONObject(json)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** Extracts user label (name, phone, email, or sub) from a JWT access token. */
+fun extractUserDisplayName(token: String): String? {
+    val json = jwtPayload(token) ?: return null
+    return json.optString("name").takeIf { it.isNotBlank() }
+        ?: json.optString("preferred_username").takeIf { it.isNotBlank() }
+        ?: json.optString("phone_number").takeIf { it.isNotBlank() }
+        ?: json.optString("email").takeIf { it.isNotBlank() }
+        ?: json.optString("sub").takeIf { it.isNotBlank() }
+}
+
+/** Parses tokens from OAuth standard response or legacy response. */
+fun parseOAuthTokens(raw: String): UssoTokens? = try {
+    val root = JSONObject(raw)
+    val directAccess = root.optString("access_token").ifEmpty { null }
+    val directRefresh = root.optString("refresh_token").ifEmpty { null }
+    if (directAccess != null) {
+        UssoTokens(directAccess, directRefresh.orEmpty())
+    } else {
+        val tokens = root.optJSONObject("tokens")
+        val access = tokens?.optString("access").orEmpty()
+        val refresh = tokens?.optString("refresh").orEmpty()
+        if (access.isEmpty()) null else UssoTokens(access, refresh)
+    }
+} catch (_: Exception) {
+    null
+}
+
+/** Backward-compatible helper for legacy test suites. */
+fun parseRefreshTokens(raw: String): UssoTokens? = parseOAuthTokens(raw)
+
+/** Value of a cookie in a `CookieManager.getCookie` string (`a=1; b=2`). */
+fun cookieValue(cookies: String?, name: String): String? =
+    cookies?.split(';')
+        ?.map { it.trim() }
+        ?.firstOrNull { it.startsWith("$name=") }
+        ?.substringAfter('=')
+        ?.trim('"')
+        ?.takeIf { it.isNotEmpty() }
+
+/**
+ * Manages USSO authentication for Mirza Qalam using OAuth 2.0 PKCE.
+ *
+ * Implements RFC 7636 Authorization Code with PKCE (S256).
+ * Access tokens are signed JWTs valid for ~1 hour. Refresh tokens allow
+ * seamless offline renewal without re-prompting the user.
+ */
+class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
+    val isSignedIn: Boolean get() = prefs.refreshToken.isNotEmpty() || prefs.accessToken.isNotEmpty()
+
+    fun save(tokens: UssoTokens) {
+        prefs.accessToken = tokens.access
+        if (tokens.refresh.isNotEmpty()) prefs.refreshToken = tokens.refresh
+        val displayName = extractUserDisplayName(tokens.access)
+        if (!displayName.isNullOrBlank()) {
+            prefs.userDisplayName = displayName
+        }
+    }
+
+    fun signOut() {
+        prefs.accessToken = ""
+        prefs.refreshToken = ""
+        prefs.userDisplayName = ""
+        prefs.oauthState = ""
+        prefs.oauthCodeVerifier = ""
+    }
+
+    /**
+     * Builds the RFC 8252 authorization URI for opening in Custom Tabs or browser.
+     */
+    fun createAuthorizationUri(provider: String? = null): Uri {
+        val verifier = Pkce.generateVerifier()
+        val challenge = Pkce.generateChallenge(verifier)
+        val state = Pkce.generateState()
+
+        prefs.oauthCodeVerifier = verifier
+        prefs.oauthState = state
+
+        val builder = Uri.parse(AUTHORIZE_URL).buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", CLIENT_ID)
+            .appendQueryParameter("redirect_uri", REDIRECT_URI)
+            .appendQueryParameter("scope", SCOPES)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("state", state)
+
+        if (!provider.isNullOrEmpty()) {
+            builder.appendQueryParameter("provider", provider)
+        }
+
+        return builder.build()
+    }
+
+    /**
+     * Exchanges an authorization code and PKCE verifier for OAuth JWT tokens.
+     */
+    fun exchangeCode(code: String, verifier: String): UssoTokens {
+        val form = FormBody.Builder()
+            .add("grant_type", "authorization_code")
+            .add("client_id", CLIENT_ID)
+            .add("code", code)
+            .add("redirect_uri", REDIRECT_URI)
+            .add("code_verifier", verifier)
+            .build()
+
+        val req = Request.Builder()
+            .url(TOKEN_URL)
+            .header("User-Agent", USER_AGENT)
+            .post(form)
+            .build()
+
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                throw ApiException(res.code, "ورود با خطا مواجه شد (${res.code})")
+            }
+            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, "پاسخ ورود معتبر نبود")
+            save(tokens)
+            return tokens
+        }
+    }
+
+    /** Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). */
+    @Synchronized
+    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000): String {
+        val current = prefs.accessToken
+        val exp = jwtExpiry(current)
+        if (current.isNotEmpty() && exp != null && exp - nowSeconds > 60) return current
+        return refresh()
+    }
+
+    private fun refresh(): String {
+        val refreshToken = prefs.refreshToken
+        if (refreshToken.isEmpty()) throw ApiException(401, "وارد نشده‌اید")
+
+        val form = FormBody.Builder()
+            .add("grant_type", "refresh_token")
+            .add("client_id", CLIENT_ID)
+            .add("refresh_token", refreshToken)
+            .build()
+
+        val req = Request.Builder()
+            .url(TOKEN_URL)
+            .header("User-Agent", USER_AGENT)
+            .post(form)
+            .build()
+
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (res.code == 400 || res.code == 401 || res.code == 403) {
+                signOut()
+                throw ApiException(401, "نشست کاربری منقضی شده است")
+            }
+            if (!res.isSuccessful) throw ApiException(res.code, "تمدید نشست با خطا مواجه شد (${res.code})")
+            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, "پاسخ تمدید معتبر نبود")
+            save(tokens)
+            return tokens.access
+        }
+    }
+
+    companion object {
+        const val CLIENT_ID = "mirza-flow"
+        const val REDIRECT_URI = "app.getmirza.qalam:/oauth"
+        const val USSO_BASE = "https://sso.getmirza.ir/api/sso/v1"
+        const val AUTHORIZE_URL = "$USSO_BASE/oauth/authorize"
+        const val TOKEN_URL = "$USSO_BASE/oauth/token"
+        const val SCOPES = "openid profile read write"
+        const val USER_AGENT = "MirzaFlow/0.1 (Android)"
+    }
+}
