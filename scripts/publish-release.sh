@@ -20,6 +20,7 @@ trap cleanup EXIT
 git -C "$repo" fetch -q origin
 git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
+[ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
 ./gradlew --no-daemon -q :app:testReleaseUnitTest :app:assembleRelease
 
