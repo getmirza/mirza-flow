@@ -26,7 +26,8 @@ echo "building $(git log --oneline -1)"
 
 apk=app/build/outputs/apk/release/app-release.apk
 [ -f "$apk" ] || { echo "no signed APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
-signer=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/apksigner | sort -V | tail -1)
+sdk=${ANDROID_HOME:-$(grep -oP '^sdk.dir=\K.*' local.properties 2>/dev/null || echo "$HOME/Android/Sdk")}
+signer=$(ls -d "$sdk"/build-tools/*/apksigner | sort -V | tail -1)
 "$signer" verify --print-certs "$apk" | grep -m1 "certificate SHA-256"
 
 version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
