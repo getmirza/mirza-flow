@@ -2,7 +2,7 @@
 # Run on uln. Builds a release-signed APK from <git-ref> and publishes it at https://getmirza.ir/app/:
 #   mirza-qalam-<version>.apk   this version (kept for rollback)
 #   mirza-qalam.apk             stable "latest" link
-#   latest.json                 read by ai-toolkit GET /api/ai/v1/dictation/config (the in-app update check)
+#   latest.json                 update_url = the versioned file (the Iranian CDN caches APKs), read by ai-toolkit GET /api/ai/v1/dictation/config (the in-app update check)
 # Usage: scripts/publish-release.sh <git-ref> [min_version]
 #   min_version: installs below it get a dialog they cannot dismiss. Default: keep the current value.
 # Rollback: copy an older mirza-qalam-<v>.apk over mirza-qalam.apk and restore latest.json.bak.
@@ -42,12 +42,12 @@ name="mirza-qalam-$version.apk"
 cp "$apk" "$DEST/.$name.tmp" && mv "$DEST/.$name.tmp" "$DEST/$name"
 cp "$apk" "$DEST/.latest.apk.tmp" && mv "$DEST/.latest.apk.tmp" "$DEST/mirza-qalam.apk"
 [ -f "$DEST/latest.json" ] && cp "$DEST/latest.json" "$DEST/latest.json.bak"
-jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_URL/mirza-qalam.apk" \
-  --arg vurl "$BASE_URL/$name" --arg log "$changelog" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
+jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_URL/$name" --arg stable "$BASE_URL/mirza-qalam.apk" \
+  --arg log "$changelog" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
   --argjson size "$(stat -c %s "$apk")" --arg commit "$(git rev-parse --short HEAD)" \
-  '{latest_version:$v, version_code:$c, min_version:$min, update_url:$url, version_url:$vurl,
+  '{latest_version:$v, version_code:$c, min_version:$min, update_url:$url, stable_url:$stable,
     changelog:$log, sha256:$sha, size_bytes:$size, commit:$commit}' > "$DEST/.latest.json.tmp"
 mv "$DEST/.latest.json.tmp" "$DEST/latest.json"
 chmod 644 "$DEST"/*.apk "$DEST/latest.json"
-echo "published $version ($code) -> $BASE_URL/mirza-qalam.apk"
+echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/mirza-qalam.apk)"
 cat "$DEST/latest.json"
