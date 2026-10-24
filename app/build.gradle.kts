@@ -16,7 +16,7 @@ android {
         versionName = "0.9.31"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
-        // Crash reports go to the self-hosted GlitchTip (project mirza-qalam). Public DSN, not a secret;
+        // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
         // override with -PsentryDsn=... or pass -PsentryDsn= (empty) to turn reporting off.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
     }
