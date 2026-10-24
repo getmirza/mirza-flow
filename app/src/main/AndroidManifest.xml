@@ -14,12 +14,16 @@
 
     <!-- Credentials live in app-private prefs; keep them out of cloud backups. -->
     <application
+        android:name=".MirzaApp"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@drawable/ic_app_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <!-- Crash reporting is started by MirzaApp with our own privacy options. -->
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
 
         <activity
             android:name=".SetupActivity"
