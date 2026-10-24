@@ -12,10 +12,13 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 69
-        versionName = "0.9.30"
+        versionCode = 70
+        versionName = "0.9.31"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
+        // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
+        // override with -PsentryDsn=... or pass -PsentryDsn= (empty) to turn reporting off.
+        buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
     }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
@@ -60,6 +63,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core:1.13.1")
+    // Crash + ANR reporting (Sentry protocol, sent to GlitchTip). Core only: no NDK, replay or screenshots.
+    implementation("io.sentry:sentry-android-core:8.61.1")
 
     testImplementation("junit:junit:4.13.2")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
