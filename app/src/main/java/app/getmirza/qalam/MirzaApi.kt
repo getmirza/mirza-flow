@@ -135,45 +135,120 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
-    /**
-     * Blocking. Upload raw PCM audio (16 kHz mono s16le) for async batch transcription.
-     * Returns the transcript text.
-     */
-    fun transcribeBatch(audio: ByteArray): String =
-        transcribeBatch(audio.toRequestBody("application/octet-stream".toMediaType()))
+    /** `https://getmirza.ir` for an api base of `https://getmirza.ir/api/ai/v1`. */
+    private val siteRoot: String get() = prefs.apiBase.trimEnd('/').substringBefore("/api/")
 
-    /** Blocking. Same as [transcribeBatch], streaming a PCM file so a long recording is never held in memory. */
-    fun transcribeBatchFile(file: java.io.File): String {
-        val octet = "application/octet-stream".toMediaType()
-        return transcribeBatch(object : okhttp3.RequestBody() {
-            override fun contentType() = octet
+    /** Uploads can take minutes on a slow mobile link; no read/write deadline cuts them short. */
+    private val uploadHttp by lazy {
+        http.newBuilder()
+            .writeTimeout(15, TimeUnit.MINUTES)
+            .readTimeout(5, TimeUnit.MINUTES)
+            .build()
+    }
+
+    /**
+     * Blocking. Short dictation fallback when the live socket failed: uploads the PCM as WAV,
+     * creates a server transcription task and waits for it (at most [maxWaitMs]).
+     */
+    fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000): String {
+        val wav = wavHeader(audio.size.toLong()) + audio
+        val url = uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav")
+        val uid = createTranscribe(url, audio.size / Recording.BYTES_PER_SECOND.toDouble())
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        while (true) {
+            val s = transcribeStatus(uid)
+            when (s.state) {
+                TranscribeStatus.State.DONE -> return s.text.orEmpty()
+                TranscribeStatus.State.FAILED -> throw ApiException(0, s.error ?: "رونویسی ناموفق بود")
+                TranscribeStatus.State.RUNNING ->
+                    if (System.currentTimeMillis() > deadline) throw ApiException(408, "رونویسی طول کشید؛ دوباره تلاش کنید")
+            }
+            Thread.sleep(1_500)
+        }
+    }
+
+    /** Blocking. Uploads [file] to the media service (as the signed-in user); returns its URL. */
+    fun uploadMediaFile(file: java.io.File, mime: String): String {
+        val type = mime.toMediaType()
+        return uploadMedia(object : okhttp3.RequestBody() {
+            override fun contentType() = type
             override fun contentLength() = file.length()
             override fun writeTo(sink: okio.BufferedSink) {
                 file.source().use { sink.writeAll(it) }
             }
-        })
+        }, file.name)
     }
 
-    private fun transcribeBatch(audio: okhttp3.RequestBody): String {
-        val body = MultipartBody.Builder()
+    private fun uploadMedia(body: okhttp3.RequestBody, filename: String): String {
+        val form = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("audio", "recording.pcm", audio)
-            .addFormDataPart("audio_format", "pcm_s16le")
-            .addFormDataPart("sample_rate", "16000")
-            .addFormDataPart("language_hints", "fa,en")
+            .addFormDataPart("file", filename, body)
             .build()
-        val req = request("/transcribes")
-            .post(body)
+        val req = Request.Builder()
+            .url("$siteRoot/api/media/v1/f/upload")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(form)
             .build()
-        // Use a longer timeout for batch uploads
-        val longHttp = http.newBuilder()
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
-            .build()
-        longHttp.newCall(req).execute().use { res ->
+        uploadHttp.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
-            return JSONObject(raw).getString("text")
+            val out = JSONObject(raw)
+            return out.optString("url").ifEmpty { null }
+                ?: "$siteRoot/api/media/v1/f/${out.getString("uid")}"
+        }
+    }
+
+    /** Blocking. Starts a server-side transcription of [fileUrl]; returns the task uid. */
+    fun createTranscribe(fileUrl: String, durationSeconds: Double?): String {
+        val body = JSONObject().apply {
+            put("file_url", fileUrl)
+            if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
+            put("meta_data", JSONObject().put("source", "mirza-qalam").put("app_version", BuildConfig.VERSION_NAME))
+        }
+        val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).getString("uid")
+        }
+    }
+
+    /** Blocking. */
+    fun transcribeStatus(uid: String): TranscribeStatus {
+        http.newCall(request("/transcribes/$uid").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val o = JSONObject(raw)
+            return TranscribeStatus.parse(
+                o.optString("task_status").ifEmpty { null },
+                if (o.isNull("result")) null else o.optString("result"),
+                o.optString("failure_detail").ifEmpty { null },
+            )
+        }
+    }
+
+    /** Blocking. Sends a support message to the Mirza team (admin chat on Bale). */
+    fun sendSupport(text: String, contact: String?, device: String) {
+        val body = JSONObject().apply {
+            put("text", text)
+            if (!contact.isNullOrBlank()) put("contact", contact.trim())
+            put("app", "mirza-qalam")
+            put("app_version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            put("device", device)
+        }
+        val req = Request.Builder()
+            .url("$siteRoot/api/bot/v1/support/message")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) {
+                val raw = res.body?.string().orEmpty()
+                throw ApiException(
+                    res.code,
+                    if (res.code == 429) "چند دقیقه دیگر دوباره بفرستید" else errorMessage(res.code, raw),
+                )
+            }
         }
     }
 

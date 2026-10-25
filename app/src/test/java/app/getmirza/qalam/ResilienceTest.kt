@@ -206,5 +206,6 @@ internal class MemorySpool : AudioSpool {
     override val size: Long get() = chunks.sumOf { it.size.toLong() }
     override fun append(bytes: ByteArray, len: Int) { chunks.add(bytes.copyOf(len)) }
     override fun replay(sink: (ByteArray, Int) -> Unit) = chunks.forEach { sink(it, it.size) }
+    override fun close() = Unit
     override fun clear() = chunks.clear()
 }
