@@ -16,6 +16,12 @@ import java.util.concurrent.TimeUnit
 data class FileTranscript(val text: String, val complete: Boolean)
 
 /**
+ * Live text of one recorded segment. [complete] is false when the live socket was lost or not used
+ * (offline, signed out): the audio is on disk and the whole recording is transcribed in the background.
+ */
+data class SegmentResult(val text: String, val complete: Boolean, val error: String? = null)
+
+/**
  * Long-form transcription on top of the realtime socket.
  *
  * Recording is segmented: every pause/finish ends the current socket session and
@@ -34,9 +40,8 @@ class MeetingTranscriber(
     private var spool: FileSpool? = null
     private var segment = TranscriptAccumulator()
     private var generation = 0
-    private var pendingDone: ((Result<String>) -> Unit)? = null
+    private var pendingDone: ((SegmentResult) -> Unit)? = null
     private var segmentError: String? = null
-    private val batchIo = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     @Volatile private var cancelled = false
 
@@ -50,21 +55,22 @@ class MeetingTranscriber(
         private set
 
     /**
-     * Main thread. Returns false if the microphone cannot start. With a [projection], also
-     * captures other apps' playback; check [systemAudioActive] to see whether that worked.
+     * Main thread. Records into [file] (appending; the caller owns it and it is never deleted here).
+     * Returns false if the microphone cannot start. With a [projection], also captures other apps'
+     * playback; check [systemAudioActive] to see whether that worked.
      *
-     * Every frame is also written to a local file. If the socket fails, it is retried (three
-     * connection failures in total, replaying the file); after that recording continues locally
-     * and the file is sent for batch transcription when the segment ends.
+     * With [live], frames also stream to the realtime socket for live text. If the socket fails it
+     * is retried (three connection failures in total, replaying the file); after that recording just
+     * continues to disk. Without [live] (offline, signed out) the segment is recorded only.
      */
-    fun startSegment(projection: MediaProjection? = null): Boolean {
+    fun startSegment(file: java.io.File, live: Boolean, projection: MediaProjection? = null): Boolean {
         cancelled = false
         segment = TranscriptAccumulator()
         segmentError = null
         ++generation
-        val sp = FileSpool(java.io.File(context.cacheDir, SPOOL_NAME)).also { it.clear() }
+        val sp = FileSpool(file)
         spool = sp
-        val l = SegmentLink(
+        val l = if (!live) null else SegmentLink(
             open = { listener -> api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(context)) },
             spool = sp,
             post = { block -> main.post(block) },
@@ -78,10 +84,10 @@ class MeetingTranscriber(
             },
             // The replay covers the whole segment, so text from the dead socket would be duplicated.
             onRestart = { segment = TranscriptAccumulator() },
-            onLocalOnly = { if (pendingDone != null) deliverFromBatch() else onConnectionLost?.invoke(false) },
+            onLocalOnly = { if (pendingDone != null) deliverLocal() else onConnectionLost?.invoke(false) },
         )
         link = l
-        l.start()
+        l?.start()
         // The microphone clock drives the mix; captured playback is folded into each mic frame.
         // Playback is optional: if it cannot start, the segment runs on the microphone alone.
         val playbackBuffer = PlaybackBuffer(PLAYBACK_BUFFER_SAMPLES)
@@ -89,7 +95,8 @@ class MeetingTranscriber(
         val withPlayback = capture?.start() == true
         playback = if (withPlayback) capture else null
         systemAudioActive = withPlayback
-        val recorder = MicRecorder(onError = { main.post { onMicLost(l) } }) { buf, len ->
+        val gen = generation
+        val recorder = MicRecorder(onError = { main.post { onMicLost(gen) } }) { buf, len ->
             val frame = if (withPlayback) {
                 val micSamples = pcm16ToShorts(buf, len)
                 shortsToPcm16(mixPcm16(micSamples, playbackBuffer.read(micSamples.size)))
@@ -97,14 +104,14 @@ class MeetingTranscriber(
                 buf.copyOf(len)
             }
             onLevel(pcmLevel(frame, frame.size))
-            l.send(frame, frame.size)
+            if (l != null) l.send(frame, frame.size) else sp.append(frame, frame.size)
         }
         mic = recorder
         if (!recorder.start()) {
             stopPlayback()
-            l.cancel()
+            l?.cancel()
             link = null
-            sp.clear()
+            sp.close()
             spool = null
             mic = null
             return false
@@ -113,8 +120,8 @@ class MeetingTranscriber(
     }
 
     /** The microphone died mid-segment (taken by a call, revoked): keep what was recorded. */
-    private fun onMicLost(from: SegmentLink) {
-        if (link !== from) return
+    private fun onMicLost(gen: Int) {
+        if (gen != generation) return
         mic?.stop()
         mic = null
         stopPlayback()
@@ -128,15 +135,14 @@ class MeetingTranscriber(
         systemAudioActive = false
     }
 
-    /** Main thread. Stops capture and reports this segment's text; keeps partial text on error. */
-    fun stopSegment(done: (Result<String>) -> Unit) {
+    /** Main thread. Stops capture and reports this segment's live text; the audio stays on disk. */
+    fun stopSegment(done: (SegmentResult) -> Unit) {
         mic?.stop()
         mic = null
         stopPlayback()
         val l = link
-        if (l == null) { done(Result.success("")); return }
         pendingDone = done
-        if (l.localOnly) { deliverFromBatch(); return }
+        if (l == null || l.localOnly) { deliverLocal(); return }
         l.end()
         // The server normally answers "finished"; never wait longer than this for the tail.
         val gen = generation
@@ -149,36 +155,24 @@ class MeetingTranscriber(
         generation++
         link?.cancel()
         link = null
-        spool?.clear()
+        spool?.close()
         spool = null
         val text = cleanTranscript(segment.finalText.ifBlank { segment.liveText })
         val err = segmentError
-        done(if (err != null && text.isEmpty()) Result.failure(ApiException(0, err)) else Result.success(text))
+        done(SegmentResult(text, complete = err == null && text.isNotEmpty(), error = err))
     }
 
-    /** The live socket is gone: transcribe the locally saved audio in one batch request. */
-    private fun deliverFromBatch() {
+    /** No live text for (all of) this segment: report what arrived; the recording is transcribed later. */
+    private fun deliverLocal() {
         val done = pendingDone ?: return
         pendingDone = null
-        val gen = ++generation
+        generation++
         link?.cancel()
         link = null
-        val sp = spool
+        spool?.close()
         spool = null
-        if (sp == null || sp.size == 0L) { sp?.clear(); done(Result.success("")); return }
-        batchIo.execute {
-            val result = runCatching { api.transcribeBatchFile(sp.file) }
-            main.post {
-                if (gen != generation) return@post
-                result.onSuccess { sp.clear() }
-                done(
-                    result.fold(
-                        onSuccess = { Result.success(cleanTranscript(it)) },
-                        onFailure = { Result.failure(ApiException(0, "ارسال صدا ناموفق بود (${it.message ?: "اتصال برقرار نشد"})")) },
-                    ),
-                )
-            }
-        }
+        val text = cleanTranscript(segment.finalText.ifBlank { segment.liveText })
+        done(SegmentResult(text, complete = false, error = segmentError))
     }
 
     /** Blocking; run off the main thread. */
@@ -231,7 +225,7 @@ class MeetingTranscriber(
         stopPlayback()
         link?.cancel()
         link = null
-        spool?.clear()
+        spool?.close() // never delete recorded audio
         spool = null
         session?.cancel()
         session = null
@@ -310,7 +304,6 @@ class MeetingTranscriber(
 
     private companion object {
         const val PLAYBACK_BUFFER_SAMPLES = MicRecorder.SAMPLE_RATE * 2 // 2 s; older playback is dropped
-        const val SPOOL_NAME = "mirza-segment.pcm"
         const val END_WAIT_MS = 4_000L
         const val FILE_FINISH_WAIT_S = 180L
         const val TIMEOUT_US = 10_000L

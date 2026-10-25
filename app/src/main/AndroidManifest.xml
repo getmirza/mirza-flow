@@ -97,5 +97,15 @@
         <service
             android:name=".FlowBubbleService"
             android:exported="false" />
+        <!-- Share a recording's audio with other apps (read-only, per-share grant). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.recordings"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/recording_paths" />
+        </provider>
     </application>
 </manifest>

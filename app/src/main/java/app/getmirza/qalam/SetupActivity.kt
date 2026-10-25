@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -128,6 +129,12 @@ class SetupActivity : Activity() {
     private var meetingResult = ""
     private var meetingElapsedMs = 0L
     private var meetingSegmentStart = 0L
+    /** The recording being made; its audio is on disk from the first frame. */
+    private var currentRecording: Recording? = null
+    private lateinit var recordingsList: LinearLayout
+    /** Recording whose text is shown in the transcript box, so its batch result can land there. */
+    private var shownRecordingId: String? = null
+    private val recordingListener: (Recording) -> Unit = { rec -> main.post { onRecordingChanged(rec) } }
     private val meetingTick = object : Runnable {
         override fun run() {
             if (meetingPhase != MeetingPhase.RECORDING) return
@@ -166,10 +173,11 @@ class SetupActivity : Activity() {
                 meetingStatus.text = if (micLost) {
                     "میکروفون قطع شد؛ ضبط متوقف است. برای ارسال آنچه تا اینجا ضبط شده، پایان را بزنید"
                 } else {
-                    "ارتباط قطع شد؛ ضبط روی دستگاه ادامه دارد و پس از پایان ارسال می‌شود"
+                    "اینترنت قطع شد؛ ضبط روی گوشی ادامه دارد و هیچ‌چیز گم نمی‌شود. متن کامل بعد از پایان آماده می‌شود"
                 }
             }
         }
+        RecordingsHub.addListener(recordingListener)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -208,6 +216,8 @@ class SetupActivity : Activity() {
 
         selectTab(0)
         handleOAuthIntent(intent)
+        RecordingsHub.resumeAll(this)
+        renderRecordings()
     }
 
     private fun toneColor(t: Tone) = when (t) {
@@ -591,6 +601,15 @@ class SetupActivity : Activity() {
 
         meetingResultHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(meetingResultHost)
+
+        col.addView(stepTitle("ضبط‌های من").apply { setPadding(0, dp(24), 0, dp(4)) })
+        col.addView(TextView(this@SetupActivity).apply {
+            applyType(MirzaTokens.Type.body2)
+            setTextColor(MUTED)
+            text = "همه‌ی ضبط‌ها روی همین گوشی می‌مانند تا خودتان پاکشان کنید."
+        })
+        recordingsList = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(recordingsList)
         addView(col)
 
         renderTemplateButtons()
@@ -664,7 +683,6 @@ class SetupActivity : Activity() {
 
     /** Returns true when a segment is recording. */
     private fun startMeetingSegment(): Boolean {
-        if (!api.auth.isSignedIn) { toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید"); return false }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return false
@@ -682,27 +700,58 @@ class SetupActivity : Activity() {
             // Fire-and-forget: recording works without it, but the notification stays hidden.
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
         }
+        val store = RecordingsHub.store(this)
+        val rec = currentRecording ?: store.create().also {
+            currentRecording = it
+            RecordingsHub.activeId = it.id
+            shownRecordingId = it.id
+        }
+        val live = api.auth.isSignedIn
         val projection = SystemAudioHub.projection
-        if (!meeting.startSegment(projection)) { toast("میکروفون در دسترس نیست"); return false }
+        if (!meeting.startSegment(rec.newSegmentFile(), live, projection)) {
+            toast("میکروفون در دسترس نیست")
+            if (rec.pcmBytes() == 0L && meetingPhase == MeetingPhase.IDLE) {
+                rec.delete()
+                currentRecording = null
+                RecordingsHub.activeId = null
+            }
+            return false
+        }
         meetingSegmentStart = System.currentTimeMillis()
-        val status = if (meeting.systemAudioActive) {
-            "در حال ضبط میکروفون و صدای پخش‌شده… صفحه را روشن نگه دارید و برنامه را نبندید"
-        } else {
-            if (projection != null) toast("ضبط صدای پخش‌شده راه‌اندازی نشد؛ فقط میکروفون ضبط می‌شود")
-            "در حال ضبط… صفحه را روشن نگه دارید و برنامه را نبندید"
+        val saved = "صدا مستقیم روی گوشی ذخیره می‌شود"
+        val status = when {
+            meeting.systemAudioActive -> "در حال ضبط میکروفون و صدای پخش‌شده… $saved. برنامه را نبندید"
+            else -> {
+                if (projection != null) toast("ضبط صدای پخش‌شده راه‌اندازی نشد؛ فقط میکروفون ضبط می‌شود")
+                if (live) "در حال ضبط… $saved. برنامه را نبندید"
+                else "در حال ضبط بدون اینترنت… $saved. بعد از ورود به حساب، متن آماده می‌شود"
+            }
         }
         setMeetingPhase(MeetingPhase.RECORDING, status)
+        renderRecordings()
         return true
     }
 
-    /** Ends the current socket segment, then lands in [next] with its text appended. */
+    /** Ends the current segment, then lands in [next] with its live text appended. */
     private fun stopMeetingSegment(next: MeetingPhase, status: String) {
         meetingElapsedMs += System.currentTimeMillis() - meetingSegmentStart
         setMeetingPhase(MeetingPhase.BUSY, "در حال پایان بخش ضبط…")
         meeting.stopSegment { result ->
-            result.onSuccess { appendMeetingText(it) }
-            val err = result.exceptionOrNull()?.message
-            setMeetingPhase(next, if (err != null) "خطا در رونویسی: $err" else status)
+            appendMeetingText(result.text)
+            currentRecording?.update {
+                it.copy(
+                    transcript = meetingTranscript.text.toString(),
+                    durationMs = meetingElapsedMs,
+                    liveComplete = it.liveComplete && result.complete,
+                )
+            }
+            if (next == MeetingPhase.IDLE) {
+                setMeetingPhase(next)
+                currentRecording?.let { finalizeRecording(it, liveDone = true) }
+            } else {
+                val note = if (result.complete) status else "$status — متن این بخش بعداً کامل می‌شود"
+                setMeetingPhase(next, note)
+            }
             renderMeetingTimer()
         }
     }
@@ -712,10 +761,158 @@ class SetupActivity : Activity() {
 
     private fun finishMeetingRecording() {
         if (meetingPhase == MeetingPhase.RECORDING) {
-            stopMeetingSegment(MeetingPhase.IDLE, "ضبط پایان یافت؛ قالب را انتخاب و پردازش کنید")
+            stopMeetingSegment(MeetingPhase.IDLE, "")
         } else if (meetingPhase == MeetingPhase.PAUSED) {
-            setMeetingPhase(MeetingPhase.IDLE, "ضبط پایان یافت؛ قالب را انتخاب و پردازش کنید")
+            setMeetingPhase(MeetingPhase.IDLE)
+            currentRecording?.let { finalizeRecording(it, liveDone = true) }
         }
+    }
+
+    /**
+     * The recording is finished (or the screen is closing). When live text covered every segment
+     * it is done; otherwise the whole audio goes to background transcription. Never loses audio.
+     */
+    private fun finalizeRecording(rec: Recording, liveDone: Boolean) {
+        val text = meetingTranscript.text.toString()
+        val m = rec.update {
+            val complete = liveDone && it.liveComplete && text.isNotBlank()
+            it.copy(
+                state = if (complete) RecordingState.DONE else RecordingState.SAVED,
+                transcript = text,
+                durationMs = maxOf(meetingElapsedMs, rec.pcmDurationMs()),
+            )
+        }
+        currentRecording = null
+        RecordingsHub.activeId = null
+        RecordingsHub.processor(this).enqueue(rec)
+        if (!isDestroyed) {
+            meetingStatus.text = when {
+                m.state == RecordingState.DONE -> "ضبط و متن ذخیره شد؛ قالب را انتخاب و پردازش کنید"
+                !api.auth.isSignedIn -> "صدا روی گوشی ذخیره شد. برای رونویسی وارد حساب میرزا شوید"
+                else -> "صدا روی گوشی ذخیره شد؛ متن کامل در پس‌زمینه آماده می‌شود (حتی اگر اینترنت قطع باشد، بعداً ادامه می‌دهد)"
+            }
+            renderRecordings()
+        }
+    }
+
+    private fun onRecordingChanged(rec: Recording) {
+        if (isDestroyed) return
+        val m = rec.meta
+        if (rec.id == shownRecordingId && meetingPhase == MeetingPhase.IDLE && m.state == RecordingState.DONE &&
+            m.transcript.isNotBlank() && m.transcript != meetingTranscript.text.toString()
+        ) {
+            meetingTranscript.setText(m.transcript)
+            meetingStatus.text = "متن کامل جلسه آماده شد؛ قالب را انتخاب و پردازش کنید"
+        }
+        renderRecordings()
+    }
+
+    private val persianDate by lazy {
+        android.icu.text.SimpleDateFormat("yyyy/MM/dd HH:mm", android.icu.util.ULocale("fa_IR@calendar=persian"))
+    }
+
+    private fun recordingStatusText(rec: Recording, m: RecordingMeta): String = when (m.state) {
+        RecordingState.RECORDING -> if (rec.id == currentRecording?.id) "در حال ضبط" else "ضبط ناتمام (ذخیره شده)"
+        RecordingState.SAVED -> m.error ?: "در صف رونویسی"
+        RecordingState.UPLOADING -> m.error ?: "در حال ارسال صدا…"
+        RecordingState.TRANSCRIBING -> m.error ?: "در حال رونویسی روی سرور…"
+        RecordingState.DONE -> "✓ متن آماده است"
+        RecordingState.FAILED -> m.error ?: "ناموفق؛ صدا ذخیره است"
+    }
+
+    private fun renderRecordings() {
+        if (!::recordingsList.isInitialized) return
+        recordingsList.removeAllViews()
+        val all = RecordingsHub.store(this).list()
+        if (all.isEmpty()) {
+            recordingsList.addView(TextView(this).apply {
+                applyType(MirzaTokens.Type.body2)
+                setTextColor(MUTED)
+                setPadding(0, dp(8), 0, 0)
+                text = "هنوز ضبطی ندارید."
+            })
+            return
+        }
+        all.take(MAX_LISTED_RECORDINGS).forEach { recordingsList.addView(recordingRow(it)) }
+    }
+
+    private fun recordingRow(rec: Recording): View {
+        val m = rec.meta
+        val card = cardView()
+        val minutes = (maxOf(m.durationMs, rec.pcmDurationMs()) / 60_000).toInt()
+        val sizeMb = (rec.audioFile.length().takeIf { it > 0 } ?: rec.pcmBytes()) / 1_000_000.0
+        card.addView(TextView(this).apply {
+            applyType(MirzaTokens.Type.subtitle1)
+            setTextColor(TEXT)
+            text = "${persianDate.format(java.util.Date(m.createdAt))} · ${formatElapsed(maxOf(m.durationMs, rec.pcmDurationMs()))}"
+            contentDescription = "ضبط ${minutes} دقیقه"
+        })
+        card.addView(TextView(this).apply {
+            applyType(MirzaTokens.Type.body2)
+            setTextColor(if (m.state == RecordingState.FAILED) MirzaTokens.error.light else MUTED)
+            text = "${recordingStatusText(rec, m)} · ${"%.1f".format(sizeMb)} مگابایت"
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(label: String, onClick: () -> Unit) = actions.addView(
+            secondaryButton(label, onClick),
+            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_MEDIUM), 1f).apply { setMargins(dp(2), dp(8), dp(2), 0) },
+        )
+        val active = rec.id == currentRecording?.id
+        if (m.transcript.isNotBlank() && !active) action("نمایش متن") {
+            shownRecordingId = rec.id
+            meetingTranscript.setText(m.transcript)
+            meetingStatus.text = if (m.state == RecordingState.DONE) "متن این ضبط نمایش داده شد" else "متن زنده‌ی این ضبط (ممکن است ناقص باشد)"
+        }
+        val retryable = m.state == RecordingState.FAILED ||
+            (m.state == RecordingState.SAVED && !RecordingsHub.processor(this).isBusy(rec))
+        if (retryable && !active) action("دوباره") {
+            if (!api.auth.isSignedIn) { toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید"); return@action }
+            shownRecordingId = rec.id
+            RecordingsHub.processor(this).enqueue(rec, force = true)
+            toast("رونویسی دوباره شروع شد")
+        }
+        if (!active) action("اشتراک صدا") { shareRecording(rec) }
+        if (!active) action("حذف") { confirmDeleteRecording(rec) }
+        if (actions.childCount > 0) card.addView(actions)
+        return card
+    }
+
+    private fun shareRecording(rec: Recording) {
+        toast("در حال آماده‌سازی فایل صوتی…")
+        RecordingsHub.processor(this).withCompressedAudio(rec) { result ->
+            main.post {
+                if (isDestroyed) return@post
+                result.onFailure { toast("آماده‌سازی فایل ناموفق بود: ${it.message ?: ""}") }
+                result.onSuccess { file ->
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.recordings", file)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "audio/mp4"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "ضبط میرزا قلم ${persianDate.format(java.util.Date(rec.meta.createdAt))}")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, "اشتراک یا ذخیره‌ی فایل صوتی"))
+                    renderRecordings()
+                }
+            }
+        }
+    }
+
+    private fun confirmDeleteRecording(rec: Recording) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("حذف ضبط")
+            .setMessage("صدا و متن این ضبط برای همیشه از گوشی پاک می‌شود. مطمئنید؟")
+            .setPositiveButton("حذف") { _, _ ->
+                if (RecordingsHub.processor(this).isBusy(rec)) {
+                    toast("این ضبط در حال ارسال است؛ کمی بعد دوباره امتحان کنید")
+                } else {
+                    rec.delete()
+                    if (shownRecordingId == rec.id) shownRecordingId = null
+                    renderRecordings()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun pickAudioFile() {
@@ -1159,6 +1356,8 @@ class SetupActivity : Activity() {
         options.addView(bubbleSwitch)
         col.addView(options)
 
+        col.addView(buildSupportCard())
+
         // Everything else stays one tap away.
         advancedHost = LinearLayout(this@SetupActivity).apply {
             orientation = LinearLayout.VERTICAL
@@ -1253,6 +1452,72 @@ class SetupActivity : Activity() {
         addView(col)
     }
 
+    /** Support: a message straight to the team (admin chat on Bale), or Bale / email directly. */
+    private fun buildSupportCard() = cardView().apply {
+        addView(stepTitle("پشتیبانی"))
+        addView(TextView(this@SetupActivity).apply {
+            applyType(MirzaTokens.Type.body2)
+            setTextColor(MUTED)
+            text = "مشکل یا پیشنهادی دارید؟ همین‌جا بنویسید؛ پیام مستقیم به تیم میرزا می‌رسد."
+        })
+        val message = EditText(this@SetupActivity).apply {
+            hint = "پیام شما…"
+            styleOutlined()
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 3
+            maxLines = 8
+            filters = arrayOf(android.text.InputFilter.LengthFilter(2000))
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        addView(message, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(8), 0, 0) })
+        val contact = EditText(this@SetupActivity).apply {
+            hint = "راه تماس با شما (اختیاری: شماره یا آیدی بله)"
+            styleOutlined()
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(120))
+        }
+        addView(contact, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(8), 0, 0) })
+        lateinit var send: Button
+        send = primaryButton("ارسال پیام") {
+            val text = message.text.toString().trim()
+            if (text.isEmpty()) { toast("ابتدا پیام را بنویسید"); return@primaryButton }
+            if (!api.auth.isSignedIn) { toast("برای ارسال از اپ وارد حساب شوید، یا از بله پیام دهید"); return@primaryButton }
+            send.isEnabled = false
+            send.text = "در حال ارسال…"
+            val device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+            io.execute {
+                val result = runCatching { api.sendSupport(text, contact.text.toString(), device) }
+                main.post {
+                    if (isDestroyed) return@post
+                    send.isEnabled = true
+                    send.text = "ارسال پیام"
+                    result.onSuccess {
+                        message.setText("")
+                        toast("پیام شما رسید؛ به‌زودی پاسخ می‌دهیم")
+                    }
+                    result.onFailure { toast("ارسال نشد: ${it.message ?: "اتصال برقرار نشد"}. می‌توانید از بله پیام دهید") }
+                }
+            }
+        }
+        addView(send, LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(8), 0, 0) })
+        val links = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        links.addView(secondaryButton("پیام در بله") { openLink(SUPPORT_BALE_URL) },
+            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(0, dp(8), dp(4), 0) })
+        links.addView(secondaryButton("ایمیل") {
+            val body = "\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+            openLink("mailto:$SUPPORT_EMAIL?subject=${Uri.encode("پشتیبانی میرزا قلم")}&body=${Uri.encode(body)}")
+        }, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), dp(8), 0, 0) })
+        addView(links)
+    }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            toast("برنامه‌ای برای باز کردن این پیوند پیدا نشد")
+        }
+    }
+
     private fun renderOfflineCard() {
         val ready = prefs.isOfflineModelDownloaded()
         offlineDownloadButton.visibility = if (ready) View.GONE else View.VISIBLE
@@ -1323,6 +1588,12 @@ class SetupActivity : Activity() {
     override fun onDestroy() {
         testController?.cancel()
         meeting.cancel()
+        // The screen is going away mid-recording: keep what was recorded and transcribe it.
+        currentRecording?.let { rec ->
+            meetingElapsedMs += if (meetingPhase == MeetingPhase.RECORDING) System.currentTimeMillis() - meetingSegmentStart else 0L
+            finalizeRecording(rec, liveDone = false)
+        }
+        RecordingsHub.removeListener(recordingListener)
         if (SystemAudioHub.listener === systemAudioListener) SystemAudioHub.listener = null
         SystemAudioHub.clear()
         systemAudioFlow.reset()
@@ -1766,6 +2037,9 @@ class SetupActivity : Activity() {
         private const val REQ_MEDIA_PROJECTION = 101
         private const val REQ_PICK_AUDIO = 2
         private const val REQ_NOTIF = 3
+        private const val MAX_LISTED_RECORDINGS = 30
+        private const val SUPPORT_BALE_URL = "https://ble.ir/mirzabenevis_bot"
+        private const val SUPPORT_EMAIL = "support@getmirza.ir"
         private const val HOLD_MS = 400L
         private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT

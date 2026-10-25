@@ -8,10 +8,12 @@ interface AudioSpool {
     val size: Long
     fun append(bytes: ByteArray, len: Int)
     fun replay(sink: (ByteArray, Int) -> Unit)
+    /** Flushes and closes; the recorded audio stays on disk. */
+    fun close()
     fun clear()
 }
 
-/** Append-only file in the app cache, so a long meeting never has to fit in memory. */
+/** Append-only file on disk, so a long meeting never has to fit in memory. */
 class FileSpool(val file: File) : AudioSpool {
     private var out: FileOutputStream? = null
 
@@ -34,6 +36,12 @@ class FileSpool(val file: File) : AudioSpool {
                 sink(buf, n)
             }
         }
+    }
+
+    @Synchronized
+    override fun close() {
+        out?.run { flush(); fd.sync(); close() }
+        out = null
     }
 
     @Synchronized
