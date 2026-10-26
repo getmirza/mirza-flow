@@ -867,7 +867,7 @@ class SetupActivity : Activity() {
         val card = cardView()
         val durationMs = maxOf(m.durationMs, rec.pcmDurationMs())
         val minutes = (durationMs / 60_000).toInt()
-        val sizeMb = (rec.audioFile.length().takeIf { it > 0 } ?: rec.pcmBytes()) / 1_000_000.0
+        val size = formatFileSize(rec.audioFile.length().takeIf { it > 0 } ?: rec.pcmBytes())
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.subtitle1)
             setTextColor(TEXT)
@@ -878,7 +878,7 @@ class SetupActivity : Activity() {
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.body2)
             setTextColor(if (m.state == RecordingState.FAILED) MirzaTokens.error.light else MUTED)
-            text = "${recordingStatusText(rec, m)} · ${"%.1f".format(sizeMb)} مگابایت"
+            text = "${recordingStatusText(rec, m)} · $size"
         })
         val active = rec.id == currentRecording?.id
         if (active) return card

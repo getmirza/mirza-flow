@@ -152,3 +152,10 @@ fun nextRecordingStep(meta: RecordingMeta, hasCompressed: Boolean, hasPcm: Boole
     hasPcm -> RecordingStep.COMPRESS
     else -> RecordingStep.NONE
 }
+
+/** "۳۴ کیلوبایت" / "۱۲٫۵ مگابایت", Persian digits. */
+fun formatFileSize(bytes: Long): String {
+    val latin = if (bytes < 1_000_000) "${maxOf(1L, bytes / 1_000)} کیلوبایت"
+    else "%.1f مگابایت".format(java.util.Locale.US, bytes / 1_000_000.0).replace('.', '٫')
+    return latin.map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
+}
