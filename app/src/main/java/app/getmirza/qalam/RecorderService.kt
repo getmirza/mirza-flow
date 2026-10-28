@@ -110,6 +110,7 @@ class RecorderService : Service() {
     private fun finishWith(notice: String?) {
         val s = RecorderHub.session ?: return
         val plan = RecorderHub.state.edit
+        if (notice != null) Report.problem("recorder_ended_early", notice)
         RecorderHub.session = null // a second stop (button + failure at once) finds nothing to do
         // Off the caller's thread: stopping waits for the disk thread, which may be the one calling.
         Thread({

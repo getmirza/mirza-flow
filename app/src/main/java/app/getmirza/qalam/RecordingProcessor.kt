@@ -123,6 +123,7 @@ class RecordingProcessor(
     }
 
     private fun fail(rec: Recording, message: String) {
+        Report.problem("recording_processing_failed", message, tags = mapOf("operation_id" to rec.id))
         rec.update { it.copy(state = RecordingState.FAILED, error = message) }
         onChange(rec)
     }

@@ -60,6 +60,12 @@ class DictationController(
     /** Connection-retry bookkeeping. */
     private var retryCount = 0
 
+    /** One id per dictation, kept across retries and the batch fallback, so a report can be followed end to end. */
+    private var operationId = Report.newOperationId()
+
+    private fun report(kind: String, detail: String, error: Throwable? = null) =
+        Report.problem(kind, detail, error, mapOf("operation_id" to operationId, "retries" to retryCount.toString()))
+
     /** Accumulates raw PCM frames for async fallback upload. */
     private val asyncAudioBuffer = mutableListOf<ByteArray>()
     @Volatile private var inAsyncMode = false
@@ -88,6 +94,7 @@ class DictationController(
     fun press() {
         if (state !is DictationState.Idle && state !is DictationState.Failed) return
         transcript.reset()
+        operationId = Report.newOperationId()
         releasedWhileConnecting = false
         hasOpenedSession = false
         retryCount = 0
@@ -128,7 +135,8 @@ class DictationController(
      * The microphone died mid-recording (taken by a call or another app, or revoked).
      * Treated like a release: what was recorded so far is still transcribed.
      */
-    private fun micFailed(@Suppress("UNUSED_PARAMETER") error: Throwable) {
+    private fun micFailed(error: Throwable) {
+        report("dictation_mic", "microphone stopped during ${state::class.simpleName}", error)
         when (state) {
             is DictationState.Recording -> if (hasOpenedSession) finish() else {
                 releasedWhileConnecting = true
@@ -169,6 +177,7 @@ class DictationController(
     }
 
     private fun handleConnectionFailure(error: Throwable) {
+        report("dictation_connection", "realtime link failed in state ${state::class.simpleName}", error)
         // Auth errors are not retriable
         if (error is ApiException && error.code == 401) {
             fail(errorText(error))
@@ -317,6 +326,7 @@ class DictationController(
             }
             is ServerMessage.Finished -> onFinished(message.taskUid)
             is ServerMessage.Error -> {
+                report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
                 val raw = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
                 if (raw.isNotEmpty()) {
@@ -367,6 +377,7 @@ class DictationController(
 
     private fun fail(message: String) {
         if (state is DictationState.Failed) return
+        report("dictation_failed", message)
         ports.stopMic()
         generation++
         session?.cancel()

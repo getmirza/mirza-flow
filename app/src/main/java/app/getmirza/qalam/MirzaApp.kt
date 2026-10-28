@@ -1,6 +1,8 @@
 package app.getmirza.qalam
 
 import android.app.Application
+import io.sentry.Sentry
+import io.sentry.SentryLevel
 import io.sentry.android.core.SentryAndroid
 
 /**
@@ -33,6 +35,17 @@ class MirzaApp : Application() {
             o.setBeforeBreadcrumb { crumb, _ ->
                 crumb.message = CrashScrub.scrub(crumb.message)
                 crumb
+            }
+        }
+        Report.sink = Report.Sink { kind, detail, error, tags ->
+            Sentry.withScope { scope ->
+                scope.setTag("problem", kind)
+                tags.forEach { (k, v) -> scope.setTag(k, v) }
+                scope.level = SentryLevel.WARNING
+                // One issue per kind, whatever the wording, so the list stays readable.
+                scope.fingerprint = listOf("problem", kind)
+                Sentry.captureMessage("$kind: $detail".take(300))
+                if (error != null) Sentry.captureException(error)
             }
         }
     }
