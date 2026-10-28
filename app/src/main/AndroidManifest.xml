@@ -94,6 +94,16 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection" />
 
+        <activity
+            android:name=".RecorderActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <service
+            android:name=".RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <service
             android:name=".FlowBubbleService"
             android:exported="false" />

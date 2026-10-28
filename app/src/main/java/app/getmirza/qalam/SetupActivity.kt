@@ -573,6 +573,15 @@ class SetupActivity : Activity() {
         meetingFinishButton = primaryButton("■ پایان") { finishMeetingRecording() }.apply { background = UiStyle.filledBg(this@SetupActivity, MirzaTokens.primary.dark, MirzaTokens.primary.darker) }
         controls.addView(meetingFinishButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         recorder.addView(controls)
+        if (OpusEncoder.isSupported) {
+            // The Meetings page is a voice recorder: recording lives on its own screen and saves into a visible folder.
+            recorder.visibility = View.GONE
+            col.addView(cardView().apply {
+                addView(stepTitle("🎙️ ضبط‌کننده"))
+                addView(body("ضبط فشرده (Opus)، مستقیم در پوشهٔ «${RecordingLibrary.APP_FOLDER}»؛ پخش، تغییر نام، انتقال به پوشهٔ دیگر و اشتراک."))
+                addView(primaryButton("باز کردن ضبط‌کننده") { startActivity(Intent(this@SetupActivity, RecorderActivity::class.java)) })
+            })
+        }
         col.addView(recorder)
         // The just-finished recording, right where the user pressed stop, with Save first.
         lastRecordingHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }

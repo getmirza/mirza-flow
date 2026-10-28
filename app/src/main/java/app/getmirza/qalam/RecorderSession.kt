@@ -1,0 +1,114 @@
+package app.getmirza.qalam
+
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/**
+ * One voice recording: microphone → Opus → Ogg file in the visible folder. Pausing keeps the file
+ * open and continues the same stream. Everything that touches the disk runs on a single thread,
+ * so a slow write never blocks the microphone thread.
+ */
+class RecorderSession(
+    private val library: RecordingLibrary,
+    private val onProgress: (elapsedMs: Long, level: Float) -> Unit,
+    private val onFailed: (String) -> Unit,
+) {
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-recorder-io") }
+    private var open: OpenRecording? = null
+    private var writer: OggOpusWriter? = null
+    private var encoder: OpusEncoder? = null
+    private var mic: MicRecorder? = null
+    @Volatile private var samples = 0L
+    @Volatile private var failed = false
+
+    val item: LibraryItem? get() = open?.item
+    val elapsedMs: Long get() = samples * 1000 / MicRecorder.SAMPLE_RATE
+
+    /** Creates the file and starts the microphone; throws when either cannot start. */
+    fun start(folder: String = library.defaultFolder): LibraryItem {
+        val file = library.create(folder = folder)
+        try {
+            val w = OggOpusWriter(file.out)
+            encoder = OpusEncoder(
+                onHeader = { w.writeHeaders(it) },
+                onPacket = { p, n -> w.addPacket(p, n) },
+            )
+            writer = w
+            open = file
+            if (!startMic()) throw IOException("microphone is busy")
+        } catch (e: Exception) {
+            runCatching { encoder?.finish() }
+            file.close()
+            runCatching { library.delete(file.item) }
+            open = null; writer = null; encoder = null
+            throw e
+        }
+        return file.item
+    }
+
+    fun pause() {
+        mic?.stop()
+        mic = null
+    }
+
+    /** Returns false when the microphone is taken by another app; the recording stays paused. */
+    fun resume(): Boolean = mic != null || startMic()
+
+    /** Ends the recording and returns the saved file, or null when nothing was recorded. */
+    fun stop(): LibraryItem? {
+        mic?.stop()
+        mic = null
+        val file = open ?: return null
+        val result = io.submit<Boolean> {
+            try {
+                runCatching { encoder?.finish() }
+                runCatching { writer?.finish() }
+            } finally {
+                file.close()
+            }
+            samples > 0
+        }.let { runCatching { it.get(10, TimeUnit.SECONDS) }.getOrDefault(true) }
+        io.shutdown()
+        open = null; writer = null; encoder = null
+        return if (result) file.item else null.also { runCatching { library.delete(file.item) } }
+    }
+
+    private fun startMic(): Boolean {
+        val recorder = MicRecorder(onError = { fail("میکروفون قطع شد؛ ضبط تا همین‌جا ذخیره شد.") }) { frame, size ->
+            // The frame buffer is reused by the capture loop, so it is copied before it is queued.
+            val copy = frame.copyOf(size)
+            samples += size / 2
+            io.execute {
+                if (failed) return@execute
+                try {
+                    encoder?.encode(copy)
+                } catch (e: Exception) {
+                    fail("نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.")
+                }
+            }
+            onProgress(elapsedMs, peak(copy))
+        }
+        if (!recorder.start()) return false
+        mic = recorder
+        return true
+    }
+
+    private fun fail(message: String) {
+        if (failed) return
+        failed = true
+        onFailed(message)
+    }
+
+    private fun peak(pcm: ByteArray): Float {
+        var max = 0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val s = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
+            max = maxOf(max, abs(s.toShort().toInt()))
+            i += 2
+        }
+        return max / 32768f
+    }
+}
