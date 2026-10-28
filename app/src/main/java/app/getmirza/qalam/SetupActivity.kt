@@ -132,6 +132,9 @@ class SetupActivity : Activity() {
     /** The recording being made; its audio is on disk from the first frame. */
     private var currentRecording: Recording? = null
     private lateinit var recordingsList: LinearLayout
+    private lateinit var lastRecordingHost: LinearLayout
+    /** Recording and kind ("audio" / "text") waiting for the system save dialog's answer. */
+    private var pendingSave: Pair<String, String>? = null
     /** Recording whose text is shown in the transcript box, so its batch result can land there. */
     private var shownRecordingId: String? = null
     private val recordingListener: (Recording) -> Unit = { rec -> main.post { onRecordingChanged(rec) } }
@@ -571,6 +574,9 @@ class SetupActivity : Activity() {
         controls.addView(meetingFinishButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         recorder.addView(controls)
         col.addView(recorder)
+        // The just-finished recording, right where the user pressed stop, with Save first.
+        lastRecordingHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(lastRecordingHost)
 
         meetingPickButton = secondaryButton("📁 انتخاب فایل صوتی") { pickAudioFile() }
         col.addView(meetingPickButton)
@@ -579,8 +585,9 @@ class SetupActivity : Activity() {
             hint = "متن جلسه اینجا می‌آید…"
             styleOutlined()
             gravity = Gravity.TOP or Gravity.START
+            // No maxLines: inside the page ScrollView an inner scroll never gets the gesture, so
+            // the box grows with the text and the page scrolls instead.
             minLines = 6
-            maxLines = 12
             textDirection = View.TEXT_DIRECTION_ANY_RTL
         }
         col.addView(meetingTranscript, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(12), 0, 0) })
@@ -786,10 +793,11 @@ class SetupActivity : Activity() {
         RecordingsHub.activeId = null
         RecordingsHub.processor(this).enqueue(rec)
         if (!isDestroyed) {
+            val save = "برای نگه‌داشتن فایل در پوشه‌ی دلخواه، «ذخیره فایل صوتی» را در کارت زیر بزنید."
             meetingStatus.text = when {
-                m.state == RecordingState.DONE -> "ضبط و متن ذخیره شد؛ قالب را انتخاب و پردازش کنید"
-                !api.auth.isSignedIn -> "صدا روی گوشی ذخیره شد. برای رونویسی وارد حساب میرزا شوید"
-                else -> "صدا روی گوشی ذخیره شد؛ متن کامل در پس‌زمینه آماده می‌شود (حتی اگر اینترنت قطع باشد، بعداً ادامه می‌دهد)"
+                m.state == RecordingState.DONE -> "✓ ضبط و متن ذخیره شد. $save"
+                !api.auth.isSignedIn -> "✓ صدا ذخیره شد. $save برای متن، وارد حساب میرزا شوید."
+                else -> "✓ صدا ذخیره شد؛ متن کامل در پس‌زمینه آماده می‌شود. $save"
             }
             renderRecordings()
         }
@@ -833,48 +841,127 @@ class SetupActivity : Activity() {
             })
             return
         }
-        all.take(MAX_LISTED_RECORDINGS).forEach { recordingsList.addView(recordingRow(it)) }
+        // The newest finished recording sits under the recorder; the list holds the rest.
+        val latest = all.firstOrNull { it.id != currentRecording?.id }
+        renderLastRecording(latest)
+        val rest = all.filter { it.id != latest?.id }
+        if (rest.isEmpty()) {
+            recordingsList.addView(TextView(this).apply {
+                applyType(MirzaTokens.Type.body2)
+                setTextColor(MUTED)
+                setPadding(0, dp(8), 0, 0)
+                text = "ضبط دیگری ندارید."
+            })
+        }
+        rest.take(MAX_LISTED_RECORDINGS).forEach { recordingsList.addView(recordingRow(it)) }
     }
 
-    private fun recordingRow(rec: Recording): View {
+    private fun renderLastRecording(rec: Recording?) {
+        if (!::lastRecordingHost.isInitialized) return
+        lastRecordingHost.removeAllViews()
+        if (rec != null) lastRecordingHost.addView(recordingRow(rec, prominent = true))
+    }
+
+    private fun recordingRow(rec: Recording, prominent: Boolean = false): View {
         val m = rec.meta
         val card = cardView()
-        val minutes = (maxOf(m.durationMs, rec.pcmDurationMs()) / 60_000).toInt()
-        val sizeMb = (rec.audioFile.length().takeIf { it > 0 } ?: rec.pcmBytes()) / 1_000_000.0
+        val durationMs = maxOf(m.durationMs, rec.pcmDurationMs())
+        val minutes = (durationMs / 60_000).toInt()
+        val size = formatFileSize(rec.audioFile.length().takeIf { it > 0 } ?: rec.pcmBytes())
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.subtitle1)
             setTextColor(TEXT)
-            text = "${persianDate.format(java.util.Date(m.createdAt))} · ${formatElapsed(maxOf(m.durationMs, rec.pcmDurationMs()))}"
-            contentDescription = "ضبط ${minutes} دقیقه"
+            val prefix = if (prominent) "✓ آخرین ضبط، ذخیره شد · " else ""
+            text = "$prefix${persianDate.format(java.util.Date(m.createdAt))} · ${formatElapsed(durationMs)}"
+            contentDescription = "ضبط $minutes دقیقه"
         })
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.body2)
             setTextColor(if (m.state == RecordingState.FAILED) MirzaTokens.error.light else MUTED)
-            text = "${recordingStatusText(rec, m)} · ${"%.1f".format(sizeMb)} مگابایت"
+            text = "${recordingStatusText(rec, m)} · $size"
         })
+        val active = rec.id == currentRecording?.id
+        if (active) return card
+
+        // Row 1: save to the phone (the user picks where: Downloads, Drive, …).
+        val save = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        save.addView(
+            primaryButton("💾 ذخیره فایل صوتی") { startSave(rec, "audio") },
+            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(2), dp(10), dp(2), 0) },
+        )
+        if (m.transcript.isNotBlank()) save.addView(
+            secondaryButton("ذخیره متن") { startSave(rec, "text") },
+            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(2), dp(10), dp(2), 0) },
+        )
+        card.addView(save)
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun action(label: String, onClick: () -> Unit) = actions.addView(
             secondaryButton(label, onClick),
-            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_MEDIUM), 1f).apply { setMargins(dp(2), dp(8), dp(2), 0) },
+            LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_MEDIUM), 1f).apply { setMargins(dp(2), dp(6), dp(2), 0) },
         )
-        val active = rec.id == currentRecording?.id
-        if (m.transcript.isNotBlank() && !active) action("نمایش متن") {
+        if (m.transcript.isNotBlank()) action("نمایش متن") {
             shownRecordingId = rec.id
             meetingTranscript.setText(m.transcript)
             meetingStatus.text = if (m.state == RecordingState.DONE) "متن این ضبط نمایش داده شد" else "متن زنده‌ی این ضبط (ممکن است ناقص باشد)"
         }
         val retryable = m.state == RecordingState.FAILED ||
             (m.state == RecordingState.SAVED && !RecordingsHub.processor(this).isBusy(rec))
-        if (retryable && !active) action("دوباره") {
+        if (retryable) action("دوباره") {
             if (!api.auth.isSignedIn) { toast("ابتدا در تب تنظیمات وارد حساب میرزا شوید"); return@action }
             shownRecordingId = rec.id
             RecordingsHub.processor(this).enqueue(rec, force = true)
             toast("رونویسی دوباره شروع شد")
         }
-        if (!active) action("اشتراک صدا") { shareRecording(rec) }
-        if (!active) action("حذف") { confirmDeleteRecording(rec) }
-        if (actions.childCount > 0) card.addView(actions)
+        action("اشتراک") { shareRecording(rec) }
+        action("حذف") { confirmDeleteRecording(rec) }
+        card.addView(actions)
         return card
+    }
+
+    /** Opens the system "save as" screen; [kind] is "audio" (.m4a) or "text" (.txt). */
+    private fun startSave(rec: Recording, kind: String) {
+        val stamp = persianDate.format(java.util.Date(rec.meta.createdAt)).replace('/', '-').replace(':', '-')
+        val (mime, name) = if (kind == "audio") "audio/mp4" to "میرزا قلم $stamp.m4a" else "text/plain" to "میرزا قلم $stamp.txt"
+        pendingSave = rec.id to kind
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        try {
+            startActivityForResult(intent, REQ_SAVE_FILE)
+        } catch (e: Exception) {
+            pendingSave = null
+            toast("صفحه‌ی ذخیره باز نشد؛ از «اشتراک» استفاده کنید")
+        }
+    }
+
+    private fun finishSave(target: Uri) {
+        val (id, kind) = pendingSave ?: return
+        pendingSave = null
+        val rec = RecordingsHub.store(this).get(id) ?: return toast("این ضبط دیگر وجود ندارد")
+        fun write(from: (java.io.OutputStream) -> Unit) {
+            io.execute {
+                val ok = runCatching {
+                    contentResolver.openOutputStream(target, "w")!!.use(from)
+                }
+                main.post {
+                    if (isDestroyed) return@post
+                    ok.onSuccess { toast(if (kind == "audio") "فایل صوتی ذخیره شد" else "متن ذخیره شد") }
+                    ok.onFailure { toast("ذخیره نشد: ${it.message ?: ""}") }
+                }
+            }
+        }
+        if (kind == "text") {
+            write { it.write(rec.meta.transcript.toByteArray(Charsets.UTF_8)) }
+            return
+        }
+        toast("در حال آماده‌سازی فایل صوتی…")
+        RecordingsHub.processor(this).withCompressedAudio(rec) { result ->
+            result.onSuccess { file -> write { out -> file.inputStream().use { it.copyTo(out) } } }
+            result.onFailure { main.post { toast("آماده‌سازی فایل ناموفق بود: ${it.message ?: ""}") } }
+        }
     }
 
     private fun shareRecording(rec: Recording) {
@@ -1005,6 +1092,11 @@ class SetupActivity : Activity() {
             } else {
                 performSystemAudioAction(action)
             }
+            return
+        }
+        if (requestCode == REQ_SAVE_FILE) {
+            val target = data?.data
+            if (resultCode == RESULT_OK && target != null) finishSave(target) else pendingSave = null
             return
         }
         if (requestCode != REQ_PICK_AUDIO || resultCode != RESULT_OK || data == null) return
@@ -2037,6 +2129,7 @@ class SetupActivity : Activity() {
         private const val REQ_MEDIA_PROJECTION = 101
         private const val REQ_PICK_AUDIO = 2
         private const val REQ_NOTIF = 3
+        private const val REQ_SAVE_FILE = 4
         private const val MAX_LISTED_RECORDINGS = 30
         private const val SUPPORT_BALE_URL = "https://ble.ir/mirzabenevis_bot"
         private const val SUPPORT_EMAIL = "support@getmirza.ir"

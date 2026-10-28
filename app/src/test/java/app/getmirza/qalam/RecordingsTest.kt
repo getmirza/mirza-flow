@@ -75,6 +75,12 @@ class RecordingsTest {
         assertTrue(r.hasAudio())
     }
 
+    @Test fun fileSizesReadNaturallyInPersian() {
+        assertEquals("۳۴ کیلوبایت", formatFileSize(34_721))
+        assertEquals("۱ کیلوبایت", formatFileSize(200))
+        assertEquals("۱۲٫۵ مگابایت", formatFileSize(12_500_000))
+    }
+
     @Test fun stepsResumeWhereTheyStopped() {
         val m = RecordingMeta(id = "a", createdAt = 0, state = RecordingState.SAVED)
         assertEquals(RecordingStep.COMPRESS, nextRecordingStep(m, hasCompressed = false, hasPcm = true))
