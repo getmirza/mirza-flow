@@ -31,6 +31,13 @@ object TranscriptDoc {
     /** A name every file system accepts, without a trailing extension or stray spaces. */
     fun safeName(raw: String) = raw.replace(unsafe, " ").replace(Regex("\\s+"), " ").trim().trim('.')
 
+    /** The spoken text of a file made by [markdown]: without its title line and its recorded-at line. */
+    fun body(markdown: String): String {
+        val lines = markdown.trim().lines().toMutableList()
+        if (lines.firstOrNull()?.startsWith("# ") == true) lines.removeAt(0)
+        return lines.filterNot { it.startsWith("> ") }.joinToString("\n").trim()
+    }
+
     fun markdown(title: String, transcript: String, recordedAt: String, duration: String): String =
         buildString {
             append("# ").append(title).append("\n\n")

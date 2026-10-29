@@ -1,0 +1,846 @@
+package app.getmirza.qalam
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import app.getmirza.qalam.UiStyle.applyType
+import app.getmirza.qalam.UiStyle.styleOutlined
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * One recording, laid out in time: a zoomable waveform with sections, marks and voice notes, the
+ * transcript under the playhead, and big controls within thumb reach. Meant for going through a
+ * meeting, not for editing audio. Marks, sections and notes are kept apart from the audio file, so
+ * nothing here can damage the recording.
+ */
+class RecordingReviewActivity : Activity(), TimelineView.Listener {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var library: RecordingLibrary
+    private lateinit var store: ReviewStore
+    private val texts by lazy { LibraryTranscriber.get(this) }
+
+    private var item: LibraryItem? = null
+    private var review = Review()
+    private var peaks: Peaks? = null
+    private var durationMs = 0L
+    private var positionMs = 0L
+
+    private var player: MediaPlayer? = null
+    private var notePlayer: MediaPlayer? = null
+    private var recorder: MediaRecorder? = null
+    private var noteFile: File? = null
+    private var noteStartedAt = 0L
+    private var noteStartMs = 0L
+
+    private var sentences: List<String> = emptyList()
+    private var starts = LongArray(0)
+    private var ranges: List<IntRange> = emptyList()
+    private var activeSentence = -1
+    private var suggestionDismissed = false
+    private var syncingZoom = false
+
+    private lateinit var titleView: TextView
+    private lateinit var metaView: TextView
+    private lateinit var suggestion: LinearLayout
+    private lateinit var suggestionText: TextView
+    private lateinit var overview: OverviewView
+    private lateinit var timeline: TimelineView
+    private lateinit var zoom: SeekBar
+    private lateinit var play: IconView
+    private lateinit var holdButton: LinearLayout
+    private lateinit var holdLabel: TextView
+    private lateinit var transcriptScroll: ScrollView
+    private lateinit var transcriptView: TextView
+    private lateinit var transcriptEmpty: LinearLayout
+    private lateinit var transcriptEmptyText: TextView
+    private lateinit var transcriptAction: TextView
+    private lateinit var hint: TextView
+
+    private val textListener: () -> Unit = { main.post { loadTranscript(); renderTranscriptState() } }
+    private val ticker = object : Runnable {
+        override fun run() {
+            tick()
+            main.postDelayed(this, 100)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        library = RecordingLibrary(this)
+        store = ReviewStore(File(filesDir, "review"))
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        val id = intent.getLongExtra(EXTRA_ID, -1)
+        positionMs = savedInstanceState?.getLong(STATE_POSITION) ?: 0L
+        setContentView(buildUi())
+        texts.addListener(textListener)
+        io.execute {
+            val found = library.get(id)
+            if (found == null) { main.post { toast("این ضبط پیدا نشد"); finish() }; return@execute }
+            val loaded = store.load(id)
+            val duration = library.durationMs(found)
+            main.post {
+                if (isDestroyed) return@post
+                item = found; review = loaded; durationMs = duration
+                bindItem(); bindReview()
+                loadTranscript()
+            }
+            val p = PeakExtractor.load(this, found)
+            main.post {
+                if (isDestroyed) return@post
+                peaks = p
+                if (p != null && durationMs <= 0) durationMs = p.durationMs
+                if (p == null) timeline.emptyMessage = "موج صدا ساخته نشد؛ پخش و نشانه‌ها کار می‌کنند"
+                bindItem(); loadTranscript()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_POSITION, positionMs)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val vp = timelineViewport()
+        setContentView(buildUi())
+        timelineRestore(vp)
+        bindItem(); bindReview(); renderTranscriptState(); renderTranscript()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        main.post(ticker)
+    }
+
+    override fun onPause() {
+        main.removeCallbacks(ticker)
+        player?.takeIf { it.isPlaying }?.pause()
+        notePlayer?.takeIf { it.isPlaying }?.stop()
+        updatePlayIcon()
+        if (recorder != null) finishNote()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        texts.removeListener(textListener)
+        runCatching { player?.release() }
+        runCatching { notePlayer?.release() }
+        io.shutdown()
+        super.onDestroy()
+    }
+
+    // ---- UI -------------------------------------------------------------------------------
+
+    private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun buildUi(): View {
+        val root = LinearLayout(this).apply {
+            orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(BG)
+            setPadding(dp(16), 0, dp(16), dp(8))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val top: Int; val bottom: Int; val left: Int; val right: Int
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    top = b.top; bottom = b.bottom; left = b.left; right = b.right
+                } else {
+                    @Suppress("DEPRECATION") run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom; left = insets.systemWindowInsetLeft; right = insets.systemWindowInsetRight }
+                }
+                v.setPadding(dp(16) + left, top, dp(16) + right, bottom + dp(8))
+                insets
+            }
+        }
+
+        val timelineColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        timelineColumn.addView(topBar())
+        suggestion = suggestionRow()
+        timelineColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+
+        overview = OverviewView(this).apply {
+            onMove = { ms -> timeline.viewport.centerOn(ms); timeline.invalidate(); refreshViews() }
+        }
+        timelineColumn.addView(overview, LinearLayout.LayoutParams(MATCH, dp(32)).apply { topMargin = dp(10) })
+
+        timeline = TimelineView(this).apply { listener = this@RecordingReviewActivity }
+        overview.viewport = timeline.viewport
+        timelineColumn.addView(timeline, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        timelineColumn.addView(zoomRow(), LinearLayout.LayoutParams(MATCH, dp(36)).apply { topMargin = dp(4) })
+
+        if (landscape) {
+            timelineColumn.addView(controlsRow(single = true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            root.addView(timelineColumn, LinearLayout.LayoutParams(0, MATCH, 3f))
+            root.addView(transcriptCard(), LinearLayout.LayoutParams(0, MATCH, 2f).apply { marginStart = dp(12); topMargin = dp(8) })
+        } else {
+            root.addView(timelineColumn, LinearLayout.LayoutParams(MATCH, 0, 5f))
+            root.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 3f).apply { topMargin = dp(10) })
+            root.addView(controlsRow(single = false), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
+        return root
+    }
+
+    private fun topBar(): View {
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(iconButton(Icon.ARROW_START, 44) { finish() })
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), 0, dp(4), 0) }
+        titleView = label("", MirzaTokens.Type.subtitle1, TEXT).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setOnClickListener { askRename() }
+        }
+        metaView = label("", MirzaTokens.Type.caption, MUTED).apply { maxLines = 1 }
+        column.addView(titleView); column.addView(metaView)
+        bar.addView(column, LinearLayout.LayoutParams(0, WRAP, 1f))
+        bar.addView(iconButton(Icon.SHARE, 44) { share() })
+        bar.addView(iconButton(Icon.MORE, 44) { showMenu() })
+        return bar
+    }
+
+    private fun suggestionRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.SHAPE))
+            setPadding(dp(12), dp(4), dp(4), dp(4))
+            visibility = View.GONE
+        }
+        suggestionText = label("", MirzaTokens.Type.body2, MirzaTokens.primary.light).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        row.addView(suggestionText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.primary.light) { applySuggestion() })
+        row.addView(iconButton(Icon.CLOSE, 40, MUTED) { suggestionDismissed = true; renderSuggestion() })
+        return row
+    }
+
+    private fun zoomRow(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        row.addView(iconButton(Icon.MINUS, 36, MUTED) { zoom.progress = (zoom.progress - 150).coerceAtLeast(0) })
+        zoom = SeekBar(this).apply {
+            max = 1000
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                    if (syncingZoom) return
+                    val vp = timeline.viewport
+                    val anchor = if (positionMs in vp.startMs..vp.endMs) positionMs else vp.startMs + vp.spanMs / 2
+                    vp.setZoomLevel(p / 1000f, anchor)
+                    timeline.invalidate(); overview.invalidate()
+                }
+                override fun onStartTrackingTouch(s: SeekBar) = Unit
+                override fun onStopTrackingTouch(s: SeekBar) = Unit
+            })
+        }
+        row.addView(zoom, LinearLayout.LayoutParams(0, MATCH, 1f))
+        row.addView(iconButton(Icon.PLUS, 36, MUTED) { zoom.progress = (zoom.progress + 150).coerceAtMost(1000) })
+        return row
+    }
+
+    private fun controlsRow(single: Boolean): View {
+        val transport = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        transport.addView(iconButton(Icon.BACK15, 48) { seekBy(-15_000) })
+        play = IconView(this, Icon.PLAY, Color.WHITE).apply {
+            background = UiStyle.rect(MirzaTokens.primary.main, dp(32))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setOnClickListener { togglePlay() }
+        }
+        transport.addView(play, LinearLayout.LayoutParams(dp(60), dp(60)).apply { setMargins(dp(14), 0, dp(14), 0) })
+        transport.addView(iconButton(Icon.FORWARD15, 48) { seekBy(15_000) })
+
+        val markButton = pill(Icon.FLAG, "نشانه", outlined = true).apply { setOnClickListener { addMark() } }
+        holdButton = pill(Icon.MIC, "نگه دارید: یادداشت", outlined = false)
+        holdLabel = holdButton.getChildAt(1) as TextView
+        wireHold(holdButton)
+
+        if (single) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(markButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+            row.addView(transport, LinearLayout.LayoutParams(WRAP, WRAP))
+            row.addView(holdButton, LinearLayout.LayoutParams(0, dp(48), 1.4f).apply { marginStart = dp(8) })
+            return row
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(transport, LinearLayout.LayoutParams(MATCH, WRAP))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(markButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+        row.addView(holdButton, LinearLayout.LayoutParams(0, dp(48), 1.5f))
+        col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        return col
+    }
+
+    private fun transcriptCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiStyle.rect(CARD, dp(MirzaTokens.Radius.CARD))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label("متن جلسه", MirzaTokens.Type.subtitle2, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+        hint = label("", MirzaTokens.Type.caption, MirzaTokens.grey500)
+        head.addView(hint)
+        card.addView(head)
+
+        transcriptView = TextView(this).apply {
+            applyType(MirzaTokens.Type.body1)
+            setTextColor(MirzaTokens.grey400)
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setLineSpacing(dp(4).toFloat(), 1f)
+            isClickable = true
+            val tap = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(e: MotionEvent): Boolean { tappedTranscript(e.x, e.y); return true }
+            })
+            setOnTouchListener { _, e -> tap.onTouchEvent(e); false }
+        }
+        transcriptScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(transcriptView) }
+        card.addView(transcriptScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+
+        transcriptEmpty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE }
+        transcriptEmptyText = label("", MirzaTokens.Type.body2, MUTED).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_ANY_RTL }
+        transcriptAction = label("", MirzaTokens.Type.button, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = UiStyle.filledBg(this@RecordingReviewActivity)
+            setPadding(dp(20), 0, dp(20), 0)
+            setOnClickListener { item?.let { texts.start(it) } }
+        }
+        transcriptEmpty.addView(transcriptEmptyText, LinearLayout.LayoutParams(MATCH, WRAP))
+        transcriptEmpty.addView(transcriptAction, LinearLayout.LayoutParams(WRAP, dp(40)).apply { topMargin = dp(10) })
+        card.addView(transcriptEmpty, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        return card
+    }
+
+    // ---- Binding --------------------------------------------------------------------------
+
+    private fun bindItem() {
+        val it = item ?: return
+        titleView.text = RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg"))
+        metaView.text = RecorderActivity.isolateDigits(
+            (if (durationMs > 0) RecorderActivity.formatClock(durationMs) + " · " else "") + formatFileSize(it.sizeBytes),
+        )
+        timeline.setDuration(durationMs)
+        timeline.peaks = peaks
+        overview.peaks = peaks
+        zoom.isEnabled = durationMs > Viewport.MIN_SPAN_MS
+        zoom.progress = (timeline.viewport.zoomLevel() * 1000).toInt()
+        refreshViews()
+        renderSuggestion()
+    }
+
+    private fun bindReview() {
+        timeline.review = review
+    }
+
+    private fun refreshViews() {
+        timeline.playheadMs = positionMs
+        overview.playheadMs = positionMs
+        overview.invalidate()
+        highlight()
+    }
+
+    private fun updatePlayIcon() {
+        if (::play.isInitialized) play.set(if (player?.isPlaying == true) Icon.PAUSE else Icon.PLAY)
+    }
+
+    private fun timelineViewport(): Pair<Long, Long>? = if (::timeline.isInitialized) timeline.viewport.startMs to timeline.viewport.spanMs else null
+
+    private fun timelineRestore(vp: Pair<Long, Long>?) {
+        timeline.setDuration(durationMs)
+        if (vp != null) timeline.viewport.restore(vp.first, vp.second)
+    }
+
+    // ---- Playback -------------------------------------------------------------------------
+
+    private fun tick() {
+        val mp = player ?: return
+        if (mp.isPlaying) {
+            positionMs = mp.currentPosition.toLong()
+            timeline.viewport.follow(positionMs)
+            refreshViews()
+        } else {
+            updatePlayIcon()
+        }
+    }
+
+    private fun togglePlay() {
+        val it = item ?: return
+        stopNote()
+        var mp = player
+        if (mp == null) {
+            mp = try {
+                MediaPlayer().apply {
+                    setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
+                    setDataSource(this@RecordingReviewActivity, it.uri)
+                    setOnCompletionListener { positionMs = durationMs; updatePlayIcon(); refreshViews() }
+                    prepare()
+                }
+            } catch (e: Exception) {
+                AppLog.e("review", "player failed", e)
+                toast("پخش این فایل ممکن نشد")
+                return
+            }
+            if (durationMs <= 0) { durationMs = mp.duration.toLong(); bindItem() }
+            player = mp
+        }
+        if (mp.isPlaying) {
+            mp.pause()
+        } else {
+            if (positionMs >= durationMs - 200) positionMs = 0
+            mp.seekTo(positionMs.toInt())
+            mp.start()
+        }
+        updatePlayIcon()
+    }
+
+    private fun seekTo(ms: Long) {
+        positionMs = ms.coerceIn(0, durationMs.coerceAtLeast(0))
+        player?.seekTo(positionMs.toInt())
+        refreshViews()
+    }
+
+    private fun seekBy(deltaMs: Long) = seekTo(positionMs + deltaMs)
+
+    // ---- Timeline callbacks ---------------------------------------------------------------
+
+    override fun onSeek(ms: Long) = seekTo(ms)
+
+    override fun onViewportChanged() {
+        overview.invalidate()
+        if (::zoom.isInitialized && !zoom.isPressed) {
+            syncingZoom = true
+            zoom.progress = (timeline.viewport.zoomLevel() * 1000).toInt()
+            syncingZoom = false
+        }
+    }
+
+    override fun onMark(mark: Mark) {
+        val items = arrayOf("رفتن به این نقطه", if (mark.note.isBlank()) "افزودن یادداشت" else "ویرایش یادداشت", "حذف نشانه")
+        AlertDialog.Builder(this)
+            .setTitle(RecorderActivity.formatClock(mark.atMs) + if (mark.note.isNotBlank()) " · ${mark.note}" else "")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> seekTo(mark.atMs)
+                    1 -> askText("یادداشت نشانه", mark.note, "ذخیره") { changeReview { r -> r.editMark(mark.id, it) } }
+                    2 -> changeReview { it.removeMark(mark.id) }
+                }
+            }.show()
+    }
+
+    override fun onNote(note: VoiceNote) {
+        AlertDialog.Builder(this).setTitle("یادداشت صوتی · " + RecorderActivity.formatClock(note.durationMs))
+            .setItems(arrayOf("پخش", "رفتن به این نقطه", "حذف")) { _, which ->
+                when (which) {
+                    0 -> playNote(note)
+                    1 -> seekTo(note.atMs)
+                    2 -> { stopNote(); changeReview { it.removeNote(note.id) }; item?.let { i -> store.noteFile(i.id, note.fileName).delete() } }
+                }
+            }.show()
+    }
+
+    override fun onSection(section: Section) {
+        AlertDialog.Builder(this).setTitle(section.title)
+            .setItems(arrayOf("رفتن به ابتدای بخش", "تغییر نام", "حذف بخش")) { _, which ->
+                when (which) {
+                    0 -> seekTo(section.atMs)
+                    1 -> askText("نام بخش", section.title, "ذخیره") { changeReview { r -> r.renameSection(section.id, it.ifBlank { section.title }) } }
+                    2 -> changeReview { it.removeSection(section.id) }
+                }
+            }.show()
+    }
+
+    // ---- Marks, sections, voice notes -----------------------------------------------------
+
+    private fun changeReview(block: (Review) -> Review) {
+        review = block(review)
+        timeline.review = review
+        val id = item?.id ?: return
+        val snapshot = review
+        io.execute { runCatching { store.save(id, snapshot) }.onFailure { AppLog.e("review", "saving marks failed", it) } }
+    }
+
+    private fun addMark() {
+        if (item == null) return
+        val at = positionMs
+        changeReview { it.addMark(at) }
+        timeline.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+        toast("نشانه در ${RecorderActivity.formatClock(at)} گذاشته شد؛ برای افزودن یادداشت روی آن بزنید")
+    }
+
+    private fun addSection() {
+        val at = positionMs
+        askText("نام بخش تازه از ${RecorderActivity.formatClock(at)}", "بخش ${review.sections.size + 1}", "افزودن") { name ->
+            changeReview { it.addSection(at, name.ifBlank { "بخش ${review.sections.size + 1}" }) }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun wireHold(button: View) {
+        button.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { v.parent?.requestDisallowInterceptTouchEvent(true); startNote(); true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { finishNote(); true }
+                else -> true
+            }
+        }
+    }
+
+    private fun startNote() {
+        val it = item ?: return
+        if (RecorderHub.state.phase != RecorderHub.Phase.IDLE) { toast("ضبط دیگری در جریان است؛ آن را تمام کنید"); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        player?.takeIf { p -> p.isPlaying }?.pause()
+        updatePlayIcon()
+        stopNote()
+        val file = store.noteFile(it.id, "n-${System.currentTimeMillis()}.m4a")
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else MediaRecorder()
+        try {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1); r.setAudioSamplingRate(16_000); r.setAudioEncodingBitRate(32_000)
+            r.setOutputFile(file.absolutePath)
+            r.prepare(); r.start()
+        } catch (e: Exception) {
+            AppLog.e("review", "voice note could not start", e)
+            runCatching { r.release() }; file.delete()
+            toast("میکروفون در دسترس نیست")
+            return
+        }
+        recorder = r; noteFile = file; noteStartedAt = System.currentTimeMillis(); noteStartMs = positionMs
+        holdButton.background = UiStyle.rect(MirzaTokens.error.main, dp(MirzaTokens.Radius.SHAPE))
+        holdLabel.text = "در حال ضبط… رها کنید"
+        holdButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun finishNote() {
+        val r = recorder ?: return
+        recorder = null
+        val file = noteFile; noteFile = null
+        val length = System.currentTimeMillis() - noteStartedAt
+        val ok = runCatching { r.stop() }.isSuccess
+        runCatching { r.release() }
+        holdButton.background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, 0.28f), dp(MirzaTokens.Radius.SHAPE))
+        holdLabel.text = "نگه دارید: یادداشت"
+        if (file == null) return
+        if (!ok || length < MIN_NOTE_MS) {
+            file.delete()
+            toast("برای یادداشت صوتی، دکمه را نگه دارید و حرف بزنید")
+            return
+        }
+        val at = noteStartMs
+        changeReview { it.addNote(at, length, file.name) }
+    }
+
+    private fun playNote(note: VoiceNote) {
+        val it = item ?: return
+        player?.takeIf { p -> p.isPlaying }?.pause()
+        updatePlayIcon()
+        stopNote()
+        val file = store.noteFile(it.id, note.fileName)
+        if (!file.isFile) { toast("فایل این یادداشت پیدا نشد"); return }
+        notePlayer = runCatching {
+            MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                setOnCompletionListener { timeline.playingNoteId = null }
+                prepare(); start()
+            }
+        }.getOrNull()
+        timeline.playingNoteId = if (notePlayer != null) note.id else null
+    }
+
+    private fun stopNote() {
+        runCatching { notePlayer?.release() }
+        notePlayer = null
+        if (::timeline.isInitialized) timeline.playingNoteId = null
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) toast("برای یادداشت صوتی، دسترسی به میکروفون لازم است")
+        else if (requestCode == REQ_MIC) toast("حالا دکمهٔ یادداشت را نگه دارید")
+    }
+
+    // ---- Transcript -----------------------------------------------------------------------
+
+    private fun loadTranscript() {
+        val it = item ?: return
+        io.execute {
+            val job = texts.job(it)
+            val body = job.mdUri?.let { uri ->
+                runCatching { contentResolver.openInputStream(Uri.parse(uri))?.use { s -> s.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            }?.let { TranscriptDoc.body(it) }.orEmpty()
+            main.post {
+                if (isDestroyed) return@post
+                setTranscript(body)
+                renderTranscriptState()
+            }
+        }
+    }
+
+    private fun setTranscript(body: String) {
+        sentences = TranscriptSync.sentences(body)
+        starts = TranscriptSync.starts(sentences, durationMs, peaks)
+        var at = 0
+        ranges = sentences.map { s -> (at until at + s.length).also { at += s.length + 1 } }
+        activeSentence = -1
+        renderTranscript()
+        renderSuggestion()
+    }
+
+    private fun renderTranscript() {
+        if (!::transcriptView.isInitialized) return
+        val sb = SpannableStringBuilder(sentences.joinToString(" "))
+        val i = activeSentence
+        if (i in ranges.indices) {
+            val r = ranges[i]
+            sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(MirzaTokens.primary.main, 0.22f)), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(Color.WHITE), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        transcriptView.text = sb
+    }
+
+    private fun renderTranscriptState() {
+        if (!::transcriptView.isInitialized) return
+        val it = item
+        val has = sentences.isNotEmpty()
+        transcriptScroll.visibility = if (has) View.VISIBLE else View.GONE
+        transcriptEmpty.visibility = if (has) View.GONE else View.VISIBLE
+        hint.text = if (has) "هم‌زمانی تقریبی" else ""
+        if (has || it == null) return
+        val job = texts.job(it)
+        val busy = texts.isRunning(it)
+        transcriptEmptyText.text = when {
+            busy -> "در حال گرفتن متن… می‌توانید صفحه را ببندید."
+            job.error != null -> job.error
+            job.done -> "متن این ضبط خالی است."
+            else -> "هنوز متنی برای این ضبط گرفته نشده."
+        }
+        transcriptAction.visibility = if (busy || job.done) View.GONE else View.VISIBLE
+        transcriptAction.text = if (job.error != null) "دوباره امتحان کنید" else "گرفتن متن"
+    }
+
+    private fun highlight() {
+        if (sentences.isEmpty()) return
+        val i = TranscriptSync.indexAt(starts, positionMs)
+        if (i == activeSentence) return
+        activeSentence = i
+        renderTranscript()
+        if (player?.isPlaying == true) transcriptView.post {
+            val layout = transcriptView.layout ?: return@post
+            val r = ranges.getOrNull(i) ?: return@post
+            val y = layout.getLineTop(layout.getLineForOffset(r.first))
+            transcriptScroll.smoothScrollTo(0, (y - transcriptScroll.height / 3).coerceAtLeast(0))
+        }
+    }
+
+    private fun tappedTranscript(x: Float, y: Float) {
+        val layout = transcriptView.layout ?: return
+        val line = layout.getLineForVertical((y - transcriptView.totalPaddingTop).toInt())
+        val offset = layout.getOffsetForHorizontal(line, x - transcriptView.totalPaddingLeft)
+        val i = ranges.indexOfFirst { offset in it.first..it.last + 1 }
+        if (i >= 0) seekTo(starts[i])
+    }
+
+    // ---- Title, menu, actions -------------------------------------------------------------
+
+    private fun currentSuggestion(): String? {
+        val it = item ?: return null
+        if (suggestionDismissed || sentences.isEmpty() || !TranscriptDoc.hasDefaultName(it.name.removeSuffix(".ogg"))) return null
+        return TranscriptDoc.suggestTitle(sentences.joinToString(" "))
+    }
+
+    private fun renderSuggestion() {
+        if (!::suggestion.isInitialized) return
+        val s = currentSuggestion()
+        suggestion.visibility = if (s == null) View.GONE else View.VISIBLE
+        if (s != null) suggestionText.text = "عنوان پیشنهادی: «$s»"
+    }
+
+    private fun applySuggestion() {
+        val s = currentSuggestion() ?: return
+        rename(s)
+    }
+
+    private fun showMenu() {
+        val it = item ?: return
+        val job = texts.job(it)
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        fun add(text: String, action: () -> Unit) { labels.add(text); actions.add(action) }
+        add("افزودن بخش از این نقطه") { addSection() }
+        if (job.done) add("باز کردن متن") { openText(job) }
+        else if (!texts.isRunning(it)) add("گرفتن متن") { texts.start(it) }
+        add("ضبط از این نقطه") { askRecordFrom() }
+        add("تغییر نام") { askRename() }
+        add("انتقال به پوشهٔ دیگر") { askMove() }
+        add("حذف ضبط") { confirmDelete() }
+        AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, which -> actions[which]() }.show()
+    }
+
+    private fun openText(job: TextJob) {
+        val uri = job.mdUri ?: return
+        startActivity(Intent(this, MarkdownActivity::class.java).setData(Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+    }
+
+    private fun share() {
+        val it = item ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = RecordingLibrary.MIME
+            putExtra(Intent.EXTRA_STREAM, it.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "اشتراک ضبط"))
+    }
+
+    private fun askRename() {
+        val it = item ?: return
+        askText("تغییر نام", currentSuggestion() ?: it.name.removeSuffix(".ogg"), "ذخیره") { rename(it) }
+    }
+
+    private fun rename(newName: String) {
+        val it = item ?: return
+        io.execute {
+            val error = runCatching { library.rename(it, newName) }.exceptionOrNull()
+            val updated = library.get(it.id)
+            main.post {
+                if (isDestroyed) return@post
+                if (error != null) toast("نام عوض نشد: ${error.message}") else { item = updated ?: item; bindItem() }
+            }
+        }
+    }
+
+    private fun askMove() {
+        val it = item ?: return
+        val input = EditText(this).apply { styleOutlined(); setText(it.folder); layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        AlertDialog.Builder(this).setTitle("انتقال به پوشهٔ دیگر")
+            .setMessage("پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.")
+            .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, ViewGroup.LayoutParams(MATCH, WRAP)) })
+            .setPositiveButton("انتقال") { _, _ ->
+                val folder = RecordingLibrary.normalize(input.text.toString())
+                if (folder.substringBefore('/') !in library.roots) toast("پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
+                else io.execute {
+                    val error = runCatching { library.move(it, folder) }.exceptionOrNull()
+                    main.post { if (error != null) toast("انتقال نشد: ${error.message}") else toast("منتقل شد") }
+                }
+            }
+            .setNegativeButton("لغو", null).show()
+    }
+
+    private fun askRecordFrom() {
+        val it = item ?: return
+        val at = positionMs
+        fun go(overwrite: Boolean) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                return
+            }
+            RecorderService.start(this, EditPlan(it.id, at, overwrite))
+            finish()
+        }
+        AlertDialog.Builder(this).setTitle("ضبط از لحظهٔ ${RecorderActivity.formatClock(at)}")
+            .setMessage("درج: صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود.\nجایگزینی: صدای جدید روی همان بخش از ضبط می‌نشیند.")
+            .setPositiveButton("درج") { _, _ -> go(false) }
+            .setNegativeButton("جایگزینی") { _, _ -> go(true) }
+            .setNeutralButton("لغو", null).show()
+    }
+
+    private fun confirmDelete() {
+        val it = item ?: return
+        AlertDialog.Builder(this).setTitle("حذف ضبط؟")
+            .setMessage("«${it.name.removeSuffix(".ogg")}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.")
+            .setPositiveButton("حذف") { _, _ ->
+                runCatching { player?.release() }; player = null
+                io.execute {
+                    runCatching { library.delete(it); texts.forget(it); store.forget(it.id) }
+                    main.post { finish() }
+                }
+            }
+            .setNegativeButton("لغو", null).show()
+    }
+
+    private fun askText(titleText: String, initial: String, positive: String, onDone: (String) -> Unit) {
+        val input = EditText(this).apply { styleOutlined(); setText(initial); setSelection(text.length); textDirection = View.TEXT_DIRECTION_ANY_RTL }
+        AlertDialog.Builder(this).setTitle(titleText)
+            .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, ViewGroup.LayoutParams(MATCH, WRAP)) })
+            .setPositiveButton(positive) { _, _ -> onDone(input.text.toString().trim()) }
+            .setNegativeButton("لغو", null).show()
+    }
+
+    // ---- Small helpers --------------------------------------------------------------------
+
+    private fun label(text: String, style: MirzaTokens.TextStyle, color: Int) = TextView(this).apply {
+        this.text = text
+        applyType(style)
+        setTextColor(color)
+    }
+
+    private fun iconButton(icon: Icon, sizeDp: Int, tint: Int = TEXT, onClick: () -> Unit) = IconView(this, icon, tint).apply {
+        val pad = dp(sizeDp / 4 + 2)
+        setPadding(pad, pad, pad, pad)
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        setOnClickListener { onClick() }
+    }
+
+    private fun pill(icon: Icon, text: String, outlined: Boolean) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        isClickable = true
+        background = if (outlined) UiStyle.outlinedBg(this@RecordingReviewActivity) else UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, 0.28f), dp(MirzaTokens.Radius.SHAPE))
+        addView(IconView(this@RecordingReviewActivity, icon, if (outlined) TEXT else MirzaTokens.primary.light).apply { isClickable = false }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        addView(label(text, MirzaTokens.Type.button, if (outlined) TEXT else MirzaTokens.primary.light).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1 })
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_ID = "recording_id"
+        private const val STATE_POSITION = "position"
+        private const val REQ_MIC = 12
+        private const val MIN_NOTE_MS = 600L
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        private val BG = MirzaTokens.background
+        private val CARD = MirzaTokens.paper
+        private val TEXT = MirzaTokens.textPrimary
+        private val MUTED = MirzaTokens.textSecondary
+    }
+}
