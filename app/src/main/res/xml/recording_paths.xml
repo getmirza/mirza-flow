@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the compressed recordings may be shared; nothing else in filesDir is exposed. -->
+<!-- Only the compressed recordings and the diagnostic log may be shared; nothing else is exposed. -->
 <paths>
     <files-path name="recordings" path="recordings/" />
+    <external-files-path name="logs" path="logs/" />
 </paths>

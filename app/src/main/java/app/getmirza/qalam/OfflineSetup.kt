@@ -22,13 +22,16 @@ object OfflineSetup {
      */
     fun download(context: Context, isCancelled: () -> Boolean, onProgress: (Float) -> Unit) {
         val abi = EnginePack.abi() ?: throw IOException("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.")
+        AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, modelReady=${OfflineModel.isReady(context)}")
         if (!EnginePack.isInstalled(context)) {
             val zip = File(context.cacheDir, "engine-pack.zip")
             try {
                 OfflineModel.downloadVerified(listOf(EnginePack.url(abi)), zip, EnginePack.expectedSha256(abi), isCancelled = isCancelled) { p ->
                     onProgress(if (p < 0) -1f else p * PACK_SHARE)
                 }
+                AppLog.d("offline-setup", "engine pack downloaded and verified (${zip.length()} bytes)")
                 EnginePack.install(context, zip, abi)
+                AppLog.d("offline-setup", "engine pack installed")
             } finally {
                 zip.delete()
             }
@@ -46,6 +49,7 @@ object OfflineSetup {
                 onProgress(if (p < 0) -1f else PACK_SHARE + (1 - PACK_SHARE) * p)
             }
         }
+        AppLog.d("offline-setup", "download finished: ready=${isReady(context)}")
         onProgress(1f)
     }
 

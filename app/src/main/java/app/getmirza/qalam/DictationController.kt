@@ -108,6 +108,8 @@ class DictationController(
     private var finishedViaAsync = false
 
     private fun set(next: DictationState) {
+        // Only the kind of state is logged, never the text it carries.
+        if (next::class != state::class) AppLog.d("dictation", "${state::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
         state = next
         onState(next)
     }

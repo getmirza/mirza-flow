@@ -32,13 +32,26 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         if (bridge != null) return
         val model = OfflineModel.find(context) ?: throw IllegalStateException("مدل آفلاین دانلود نشده است")
         val tokens = File(model.parentFile, OfflineModel.TOKENS_TXT)
-        bridge = SherpaBridge(EnginePack.classLoader(context), model.absolutePath, tokens.absolutePath)
+        val started = System.currentTimeMillis()
+        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model (${model.length()} bytes)")
+        try {
+            bridge = SherpaBridge(EnginePack.classLoader(context), model.absolutePath, tokens.absolutePath)
+        } catch (e: Throwable) {
+            // Reflection wraps the real cause; the log should show it.
+            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+            AppLog.e("engine", "loading the offline engine failed", real)
+            throw real
+        }
+        AppLog.d("engine", "offline engine ready in ${System.currentTimeMillis() - started} ms")
     }
 
     @Synchronized
     override fun decode(samples: FloatArray): String {
         val b = bridge ?: run { prepare(); bridge!! }
-        return b.decode(samples)
+        val started = System.currentTimeMillis()
+        val text = b.decode(samples)
+        AppLog.d("engine", "decoded ${samples.size / 16} ms of audio in ${System.currentTimeMillis() - started} ms -> ${text.length} characters")
+        return text
     }
 
     /** Frees the model's memory (e.g. after the user deletes it). */
@@ -85,6 +98,11 @@ object DictationEngines {
             online = OfflineEngine.isOnline(context),
         )
         lastWasOffline = engine == Engine.OFFLINE
+        AppLog.d(
+            "engine",
+            "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +
+                "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=${OfflineEngine.isOnline(context)})",
+        )
         return if (engine == Engine.OFFLINE) OfflineSession(OfflineEngine.get(context), listener)
         else api.openRealtime(sampleRate, listener, languageHints)
     }

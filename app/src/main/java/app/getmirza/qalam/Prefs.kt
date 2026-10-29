@@ -63,6 +63,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_OFFLINE, false)
         set(value) = prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
 
+    /** Write the diagnostic log to a file. On by default in debug builds, off in releases until the user turns it on. */
+    var debugLog: Boolean
+        get() = prefs.getBoolean(KEY_DEBUG_LOG, BuildConfig.DEBUG)
+        set(value) = prefs.edit().putBoolean(KEY_DEBUG_LOG, value).apply()
+
     /** True when the model file exists in the external models dir or internal storage. */
     fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
 
@@ -80,6 +85,7 @@ class Prefs(private val context: Context) {
         private const val KEY_BUBBLE_X = "bubble_x"
         private const val KEY_BUBBLE_Y = "bubble_y"
         private const val KEY_OFFLINE = "use_offline_model"
+        private const val KEY_DEBUG_LOG = "debug_log"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     }
 }

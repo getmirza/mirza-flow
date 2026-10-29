@@ -13,7 +13,11 @@ import io.sentry.android.core.SentryAndroid
 class MirzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this, Prefs(this).debugLog)
         initReporting()
+        // What the app did just before a crash or a reported problem shows up on that report (already scrubbed).
+        AppLog.breadcrumb = { Sentry.addBreadcrumb(it) }
+        AppLog.d("app", "started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), android ${android.os.Build.VERSION.SDK_INT}, abi ${android.os.Build.SUPPORTED_ABIS.firstOrNull()}")
         recoverInterruptedDictations()
     }
 

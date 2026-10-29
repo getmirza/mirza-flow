@@ -1547,6 +1547,25 @@ class SetupActivity : Activity() {
         renderOfflineCard()
         advancedHost.addView(offline)
 
+        // Diagnostic log: for finding out why something did not work on this phone.
+        val logCard = cardView()
+        logCard.addView(stepTitle("گزارش عیب‌یابی"))
+        logCard.addView(body("وقتی روشن باشد، اپ مراحل کارش (انتخاب موتور، دانلود، خطاها) را در یک فایل روی همین گوشی می‌نویسد؛ بدون متن دیکته و بدون صدا. اگر مشکلی دیدید، روشنش کنید، کار را تکرار کنید و فایل را برای ما بفرستید."))
+        logCard.addView(Switch(this@SetupActivity).apply {
+            text = "ثبت گزارش عیب‌یابی"
+            stylePrimary()
+            setPadding(0, dp(10), 0, dp(6))
+            isChecked = prefs.debugLog
+            setOnCheckedChangeListener { _, checked ->
+                prefs.debugLog = checked
+                AppLog.fileEnabled = checked
+                if (checked) AppLog.d("log", "diagnostic log turned on, app ${BuildConfig.VERSION_NAME}")
+            }
+        })
+        logCard.addView(secondaryButton("ارسال فایل گزارش") { shareLog() })
+        logCard.addView(secondaryButton("پاک کردن گزارش") { AppLog.clear(); toast("گزارش پاک شد.") })
+        advancedHost.addView(logCard)
+
         advancedHost.addView(TextView(this@SetupActivity).apply {
             text = "میرزا قلم نسخه‌ی ${BuildConfig.VERSION_NAME}"
             applyType(MirzaTokens.Type.caption)
@@ -1640,6 +1659,22 @@ class SetupActivity : Activity() {
             offlineStatus.text = if (OfflineSetup.isSupported()) "برای تایپ بدون اینترنت، موتور و مدل سبک (حدود ۴۲ مگابایت) فقط وقتی بخواهید دانلود می‌شوند و جزو خود اپ نیستند. سریع است ولی دقتش از موتور آنلاین کمتر است." else "این گوشی از موتور آفلاین پشتیبانی نمی‌کند."
             offlineStatus.setTextColor(MUTED)
         }
+    }
+
+    /** Shares the diagnostic log through the system share sheet (Bale, Telegram, email…). */
+    private fun shareLog() {
+        val file = AppLog.file()
+        if (file == null) {
+            toast("هنوز گزارشی ثبت نشده. اول کلید را روشن کنید و کار را تکرار کنید.")
+            return
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.recordings", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, "گزارش میرزا قلم ${BuildConfig.VERSION_NAME}")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, "ارسال گزارش"))
     }
 
     private fun startOfflineDownload() {

@@ -19,6 +19,7 @@ object Report {
     fun newOperationId(): String = Tracing.newTraceId()
 
     fun problem(kind: String, detail: String, error: Throwable? = null, tags: Map<String, String> = emptyMap()) {
+        AppLog.e("problem", "$kind: $detail ${tags.entries.joinToString(" ") { "${it.key}=${it.value}" }}".trim(), error)
         runCatching { sink?.send(kind, CrashScrub.scrub(detail).orEmpty(), error, tags) }
     }
 }
