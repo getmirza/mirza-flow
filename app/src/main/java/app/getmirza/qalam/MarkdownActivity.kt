@@ -83,7 +83,7 @@ class MarkdownActivity : Activity() {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
                 override fun afterTextChanged(s: Editable?) {
-                    if (editing && s?.toString() != text) markDirty()
+                    if (editing && s?.toString() != this@MarkdownActivity.text) markDirty()
                 }
             })
         }
