@@ -1,3 +1,5 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -11,7 +13,7 @@ val sherpaSha256 = "a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf
 val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
 
 fun sha256Of(file: File): String =
-    java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+    MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
 val fetchSherpa by tasks.registering {
     outputs.file(sherpaAar)
@@ -19,7 +21,7 @@ val fetchSherpa by tasks.registering {
         if (sherpaAar.isFile && sha256Of(sherpaAar) == sherpaSha256) return@doLast
         sherpaAar.parentFile.mkdirs()
         val part = File(sherpaAar.path + ".part")
-        java.net.URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar")
+        URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar")
             .toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         check(sha256Of(part) == sherpaSha256) { "sherpa-onnx AAR checksum mismatch; refusing to use it" }
         check(part.renameTo(sherpaAar)) { "could not store the sherpa-onnx AAR" }
