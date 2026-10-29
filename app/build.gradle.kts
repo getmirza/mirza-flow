@@ -80,6 +80,12 @@ android {
         buildConfig = true
     }
 
+    // Keep native libraries compressed inside the APK: the speech engine's libraries are ~55 MB raw
+    // and ~20 MB compressed, and the download size is what users feel.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
