@@ -48,7 +48,28 @@ class DictationController(
     private val ports: DictationPorts,
     private val cleanupEnabled: () -> Boolean,
     private val onState: (DictationState) -> Unit,
+    /** When set, every frame is also written to disk so no dictation depends on memory alone. */
+    private val spoolStore: DictationSpoolStore? = null,
 ) {
+    private var spool: FileSpool? = null
+
+    /** Closes the audio file but keeps it: the text did not reach the user, so recovery may still use it. */
+    private fun keepSpool() {
+        synchronized(audioLock) { runCatching { spool?.close() }; spool = null }
+    }
+
+    /** The audio is no longer needed (text delivered, or nothing was said). */
+    private fun discardSpool() {
+        val id = operationId
+        keepSpool()
+        runCatching { spoolStore?.delete(id) }
+    }
+
+    private fun deliver(text: String) {
+        ports.commit(text)
+        discardSpool()
+    }
+
     var state: DictationState = DictationState.Idle
         private set
 
@@ -98,7 +119,11 @@ class DictationController(
         releasedWhileConnecting = false
         hasOpenedSession = false
         retryCount = 0
-        synchronized(audioLock) { asyncAudioBuffer.clear() }
+        synchronized(audioLock) {
+            asyncAudioBuffer.clear()
+            runCatching { spool?.close() }
+            spool = runCatching { spoolStore?.open(operationId) }.getOrNull()
+        }
         inAsyncMode = false
         finishedViaAsync = false
 
@@ -116,6 +141,7 @@ class DictationController(
             val copy = buf.copyOf(len)
             synchronized(audioLock) {
                 asyncAudioBuffer.add(copy)
+                runCatching { spool?.append(copy, len) }.onFailure { spool = null }
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
         }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
@@ -155,6 +181,7 @@ class DictationController(
         session?.cancel()
         session = null
         synchronized(audioLock) { asyncAudioBuffer.clear() }
+        keepSpool() // aborted before any text was inserted: recovery may still turn it into text
         inAsyncMode = false
         if (state !is DictationState.Idle) set(DictationState.Idle)
     }
@@ -258,7 +285,7 @@ class DictationController(
     private fun sendBufferedAudio() {
         val audio = collectAsyncAudio()
         if (audio.isEmpty()) {
-            fail("صدایی ضبط نشد")
+            discardSpool().also { fail("صدایی ضبط نشد") }
             return
         }
         set(DictationState.Finishing("در حال ارسال صدا…"))
@@ -269,7 +296,7 @@ class DictationController(
                     onSuccess = { text ->
                         val cleaned = cleanText(text.trim())
                         if (cleaned.isEmpty()) {
-                            fail("صدایی شنیده نشد")
+                            discardSpool().also { fail("صدایی شنیده نشد") }
                         } else if (cleanupEnabled()) {
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
@@ -277,18 +304,18 @@ class DictationController(
                                     if (state != DictationState.Cleaning) return@post
                                     cleanResult.fold(
                                         onSuccess = {
-                                            ports.commit(cleanText(it))
+                                            deliver(cleanText(it))
                                             set(DictationState.Idle)
                                         },
                                         onFailure = {
-                                            ports.commit(cleaned)
+                                            deliver(cleaned)
                                             fail("پاک‌نویس انجام نشد؛ متن خام درج شد (${errorText(it)})")
                                         },
                                     )
                                 }
                             }
                         } else {
-                            ports.commit(cleaned)
+                            deliver(cleaned)
                             set(DictationState.Idle)
                         }
                     },
@@ -331,7 +358,7 @@ class DictationController(
                 val raw = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
-                    ports.commit(raw)
+                    deliver(raw)
                     set(DictationState.Idle)
                 } else {
                     fail(message.detail)
@@ -348,11 +375,11 @@ class DictationController(
         ports.stopMic()
         val raw = cleanText(transcript.finalText.trim().ifEmpty { transcript.liveText.trim() })
         if (raw.isEmpty()) {
-            fail("صدایی شنیده نشد")
+            discardSpool().also { fail("صدایی شنیده نشد") }
             return
         }
         if (!cleanupEnabled()) {
-            ports.commit(raw)
+            deliver(raw)
             set(DictationState.Idle)
             return
         }
@@ -362,12 +389,12 @@ class DictationController(
                 if (state != DictationState.Cleaning) return@post
                 result.fold(
                     onSuccess = {
-                        ports.commit(cleanText(it))
+                        deliver(cleanText(it))
                         set(DictationState.Idle)
                     },
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
-                        ports.commit(raw)
+                        deliver(raw)
                         fail("پاک‌نویس انجام نشد؛ متن خام درج شد (${errorText(it)})")
                     },
                 )
@@ -383,6 +410,7 @@ class DictationController(
         session?.cancel()
         session = null
         synchronized(audioLock) { asyncAudioBuffer.clear() }
+        keepSpool()
         inAsyncMode = false
         set(DictationState.Failed(message))
     }

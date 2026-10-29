@@ -13,6 +13,18 @@ import io.sentry.android.core.SentryAndroid
 class MirzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        initReporting()
+        recoverInterruptedDictations()
+    }
+
+    /** Dictation audio left on disk by a killed app or a failed upload becomes text again. */
+    private fun recoverInterruptedDictations() {
+        val prefs = Prefs(this)
+        if (prefs.accessToken.isBlank() && prefs.refreshToken.isBlank()) return
+        Thread({ runCatching { DictationRecovery.run(this, MirzaApi(prefs)) } }, "mirza-dictation-recovery").start()
+    }
+
+    private fun initReporting() {
         val dsn = BuildConfig.SENTRY_DSN
         if (dsn.isBlank()) return
         SentryAndroid.init(this) { o ->

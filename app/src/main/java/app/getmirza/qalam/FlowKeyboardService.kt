@@ -11,7 +11,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -85,6 +84,7 @@ class FlowKeyboardService : InputMethodService() {
             },
             cleanupEnabled = { prefs.cleanupEnabled },
             onState = ::render,
+            spoolStore = DictationRecovery.spoolStore(this),
         )
     }
 
@@ -161,9 +161,8 @@ class FlowKeyboardService : InputMethodService() {
             textSize = 14f
             setTextColor(theme.statusText)
             gravity = Gravity.CENTER
-            minLines = 2
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.START
+            minLines = STATUS_LINES
+            maxLines = STATUS_LINES
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -336,7 +335,7 @@ class FlowKeyboardService : InputMethodService() {
             DictationState.Cleaning -> "در حال پاک‌نویس…" to false
             is DictationState.Failed -> state.message to false
         }
-        statusView?.text = label
+        statusView?.showTail(label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed) theme.error else theme.statusText,
         )
@@ -408,6 +407,8 @@ class FlowKeyboardService : InputMethodService() {
     companion object {
         private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
         private val RECORDING_RED = MirzaTokens.error.main
+        /** Live text shows this many lines; earlier ones scroll up and out as the sentence grows. */
+        private const val STATUS_LINES = 3
         private const val FAB_DP = 68
         private const val SIDE_DP = 48
         // Set generous bottom padding (56dp) so the keys are completely elevated

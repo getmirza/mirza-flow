@@ -129,6 +129,7 @@ class FlowBubbleService : Service() {
             },
             cleanupEnabled = { prefs.cleanupEnabled },
             onState = ::render,
+            spoolStore = DictationRecovery.spoolStore(this),
         )
         buildViews()
         api.logTelemetry("bubble_started")
