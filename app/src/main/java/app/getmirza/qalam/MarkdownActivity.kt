@@ -45,6 +45,7 @@ class MarkdownActivity : Activity() {
         super.onCreate(savedInstanceState)
         markwon = Markwon.create(this)
         buildUi()
+        registerBack()
         val incoming = intent?.data ?: intent?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         if (incoming != null) load(incoming) else pickFile()
     }
@@ -244,11 +245,19 @@ class MarkdownActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    /** Android 13+ delivers back through this callback (the app opts into predictive back); older versions use [onBackPressed]. */
+    private fun registerBack() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "GestureBackNavigation")
+    override fun onBackPressed() = handleBack()
+
+    private fun handleBack() {
         if (!dirty) {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+            finish()
             return
         }
         AlertDialog.Builder(this)
