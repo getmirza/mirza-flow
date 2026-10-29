@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -59,6 +60,8 @@ class RecorderActivity : Activity() {
     private var lastPhase = RecorderHub.Phase.IDLE
 
     private val listener: (RecorderHub.State) -> Unit = { s -> main.post { render(s) } }
+    private val texts by lazy { LibraryTranscriber.get(this) }
+    private val textListener: () -> Unit = { main.post { renderList() } }
     private val ticker = object : Runnable {
         override fun run() {
             updatePlayback()
@@ -74,6 +77,8 @@ class RecorderActivity : Activity() {
         window.navigationBarColor = BG
         setContentView(buildUi())
         RecorderHub.addListener(listener)
+        texts.addListener(textListener)
+        io.execute { runCatching { texts.resumePending() } }
         render(RecorderHub.state)
         refreshList()
     }
@@ -92,6 +97,7 @@ class RecorderActivity : Activity() {
 
     override fun onDestroy() {
         RecorderHub.removeListener(listener)
+        texts.removeListener(textListener)
         releasePlayer()
         io.shutdown()
         super.onDestroy()
@@ -234,6 +240,15 @@ class RecorderActivity : Activity() {
         val dur = durations[item.durationKey()]?.takeIf { it > 0 }?.let { formatClock(it) + " · " }.orEmpty()
         val where = item.folder.trimEnd('/').substringAfterLast('/') // the folder's own name reads cleanly in RTL
         card.addView(label(if (active) "در حال ضبط…" else "$dur${formatFileSize(item.sizeBytes)} · $where", MirzaTokens.Type.caption, MUTED))
+        val job = if (active) TextJob() else texts.job(item)
+        val busy = texts.isRunning(item)
+        val textStatus = when {
+            job.done -> "📄 متن آماده است"
+            busy -> "در حال گرفتن متن…"
+            job.error != null -> job.error
+            else -> null
+        }
+        if (textStatus != null) card.addView(label(textStatus, MirzaTokens.Type.caption, if (job.error != null && !busy) MirzaTokens.error.main else MUTED))
         if (!active) {
             card.isClickable = true
             card.setOnClickListener {
@@ -265,6 +280,8 @@ class RecorderActivity : Activity() {
             fun act(text: String, onClick: () -> Unit) = actions.addView(
                 small(text, onClick), LinearLayout.LayoutParams(WRAP, dp(MirzaTokens.Size.BUTTON_MEDIUM)).apply { marginEnd = dp(8) },
             )
+            if (job.done) act("📄 متن") { openText(job) }
+            else if (!busy) act(if (job.error != null) "↻ دوباره متن" else "📝 گرفتن متن") { texts.start(item) }
             act("🎙 ضبط از اینجا") { askRecordFrom(item) }
             act("✏️ نام") { askRename(item) }
             act("📂 انتقال") { askMove(item) }
@@ -276,6 +293,11 @@ class RecorderActivity : Activity() {
     }
 
     // ---- Playback -------------------------------------------------------------------------
+
+    private fun openText(job: TextJob) {
+        val uri = job.mdUri ?: return
+        startActivity(Intent(this, MarkdownActivity::class.java).setData(Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+    }
 
     private fun togglePlay(item: LibraryItem) {
         val mp = player
@@ -373,7 +395,8 @@ class RecorderActivity : Activity() {
         AlertDialog.Builder(this).setTitle("حذف ضبط؟").setMessage("«${item.name.removeSuffix(".ogg")}» برای همیشه از گوشی پاک می‌شود.")
             .setPositiveButton("حذف") { _, _ ->
                 if (playerId == item.id) releasePlayer()
-                change { library.delete(item) }
+                // The text file the user may already have is theirs and stays; only our bookkeeping goes.
+                change { library.delete(item); texts.forget(item) }
             }
             .setNegativeButton("لغو", null).show()
     }
