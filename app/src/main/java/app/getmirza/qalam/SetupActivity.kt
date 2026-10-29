@@ -72,6 +72,16 @@ class SetupActivity : Activity() {
     private var testMic: MicRecorder? = null
 
     private lateinit var tabBar: LinearLayout
+
+    // The new pages (see QalamTabs); the old ones are still built below and opened from them.
+    private lateinit var home: HomeScreen
+    private lateinit var files: FilesScreen
+
+    /** The bar with "back" that shows on top of the old pages that are no longer in the bottom menu. */
+    private lateinit var backBar: TextView
+    private var currentPage = QalamTabs.HOME
+
+    /** One view per page, in the order of the numbers in [QalamTabs]. */
     private val tabViews = mutableListOf<View>()
     private val tabButtons = mutableListOf<TextView>()
     private val tabIcons = mutableListOf<ImageView>()
@@ -188,12 +198,19 @@ class SetupActivity : Activity() {
             setBackgroundColor(BG)
         }
 
+        backBar = buildBackBar()
+        root.addView(backBar)
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        home = buildHome()
+        files = buildFiles()
+        // Same order as the numbers in QalamTabs: HOME, FILES, ACCOUNT, then the old pages.
+        tabViews += home.view
+        tabViews += files.view
+        tabViews += buildSettingsTab()
         tabViews += buildStudioTab()
         tabViews += buildMeetingsTab()
         tabViews += buildHistoryTab()
-        tabViews += buildSettingsTab()
         tabViews.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         onboardingView = buildOnboarding()
         content.addView(onboardingView, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -217,10 +234,92 @@ class SetupActivity : Activity() {
         setContentView(root)
         root.requestApplyInsets()
 
-        selectTab(0)
+        selectTab(QalamTabs.HOME)
         handleOAuthIntent(intent)
         RecordingsHub.resumeAll(this)
         renderRecordings()
+    }
+
+    // ---- New pages: Home and Files ---------------------------------------------------------
+
+    private fun buildHome() = HomeScreen(
+        context = this,
+        onRecord = { startOrReturnToRecording() },
+        onRecordChoices = {
+            RecordChoices.show(
+                context = this,
+                onInPerson = { startOrReturnToRecording() },
+                onOnline = { startOldOnlineRecording() },
+                onCall = { startOldOnlineRecording() },
+            )
+        },
+        onShowAllFiles = { selectTab(QalamTabs.FILES) },
+        onOpenFile = { openFile(it) },
+    )
+
+    private fun buildFiles() = FilesScreen(
+        context = this,
+        onOpenFile = { openFile(it) },
+        onOpenDictationHistory = { selectTab(QalamTabs.DICTATION_HISTORY) },
+    )
+
+    /** The recorder starts at once; if a recording is already running, the recorder page just opens. */
+    private fun startOrReturnToRecording() {
+        val running = RecorderHub.state.phase != RecorderHub.Phase.IDLE
+        startActivity(
+            Intent(this, RecorderActivity::class.java).putExtra(RecorderActivity.EXTRA_START_NOW, !running),
+        )
+    }
+
+    /** Until the new online-meeting pages exist, online meetings and calls use the old meeting recorder. */
+    private fun startOldOnlineRecording() {
+        selectTab(QalamTabs.MEETINGS)
+        startOnlineCallRecording()
+    }
+
+    private fun openFile(item: LibraryItem) {
+        startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
+    }
+
+    /** Reads the recordings on a background thread, then fills Home and Files. */
+    private fun refreshFiles() {
+        io.execute {
+            val newest = runCatching { RecordingLibrary(this).list() }.getOrDefault(emptyList())
+            main.post {
+                if (isDestroyed) return@post
+                home.showFiles(newest)
+                files.showFiles(newest)
+                home.showRecordingState(RecorderHub.state.phase != RecorderHub.Phase.IDLE)
+            }
+        }
+    }
+
+    /** A card on the Account page that opens one of the old pages. */
+    private fun openPageCard(title: String, hint: String, page: Int) = cardView().apply {
+        isClickable = true
+        setOnClickListener { selectTab(page) }
+        addView(TextView(this@SetupActivity).apply {
+            text = title
+            applyType(MirzaTokens.Type.subtitle2)
+            setTextColor(TEXT)
+        })
+        addView(TextView(this@SetupActivity).apply {
+            text = hint
+            applyType(MirzaTokens.Type.caption)
+            setTextColor(MUTED)
+        })
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }
+    }
+
+    private fun buildBackBar() = TextView(this).apply {
+        text = "‹  بازگشت"
+        applyType(MirzaTokens.Type.subtitle2)
+        setTextColor(ACCENT_END)
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(48)
+        setPadding(dp(16), 0, dp(16), 0)
+        visibility = View.GONE
+        setOnClickListener { selectTab(QalamTabs.menuItemFor(currentPage)) }
     }
 
     private fun toneColor(t: Tone) = when (t) {
@@ -231,11 +330,15 @@ class SetupActivity : Activity() {
         Tone.ERROR -> DANGER
     }
 
+    /** Shows one page. An old page that is not in the menu lights the menu item it was opened from. */
     private fun selectTab(index: Int) {
+        currentPage = index
         tabViews.forEachIndexed { i, v -> v.visibility = if (i == index) View.VISIBLE else View.GONE }
+        backBar.visibility = if (QalamTabs.isSubPage(index)) View.VISIBLE else View.GONE
         // Web mini nav: active item = primary.light label and icon on a 8 % primary wash; the rest are quiet grey.
+        val lit = QalamTabs.menuItemFor(index)
         tabButtons.forEachIndexed { i, b ->
-            val tone = tabTone(i, index)
+            val tone = tabTone(i, lit)
             val active = tone == Tone.ACTIVE
             b.setTextColor(toneColor(tone))
             b.typeface = UiStyle.typeface(if (active) 700 else 500)
@@ -243,8 +346,9 @@ class SetupActivity : Activity() {
             (b.parent as View).background =
                 if (active) rounded(MirzaTokens.alpha(MirzaTokens.primary.main, 0.08f), dp(MirzaTokens.Radius.SHAPE)) else null
         }
-        if (index != QalamTabs.DICTATION && index != QalamTabs.MEETINGS) hideKeyboard()
-        if (index == QalamTabs.HISTORY) loadHistory()
+        if (index != QalamTabs.STUDIO && index != QalamTabs.MEETINGS) hideKeyboard()
+        if (index == QalamTabs.DICTATION_HISTORY) loadHistory()
+        if (index == QalamTabs.HOME || index == QalamTabs.FILES) refreshFiles()
     }
 
     private fun hideKeyboard() {
@@ -349,7 +453,7 @@ class SetupActivity : Activity() {
     private fun completeOnboarding() {
         prefs.onboardingCompleted = true
         renderOnboarding()
-        selectTab(0)
+        selectTab(QalamTabs.HOME)
     }
 
     private fun onOnboardingAction() {
@@ -421,7 +525,7 @@ class SetupActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(12))
 
-        addView(titleText("دیکته"))
+        addView(titleText("کیبرد و حباب"))
         addView(body("دکمه را نگه دارید و حرف بزنید."))
 
         testStatusText = TextView(this@SetupActivity).apply { applyTone(Tone.MUTED) }
@@ -1259,7 +1363,7 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        col.addView(titleText("تاریخچه"))
+        col.addView(titleText("تاریخچهٔ دیکته"))
 
         // Search Input Card
         val searchCard = cardView()
@@ -1382,7 +1486,8 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(24))
         }
-        col.addView(titleText("تنظیمات"))
+        col.addView(titleText("حساب"))
+        col.addView(openPageCard("کیبرد و حباب", "راه‌اندازی کیبرد و حباب، و آزمون دیکته", QalamTabs.STUDIO))
 
         // Account and credit (loaded in refresh()).
         val account = cardView()
@@ -1720,6 +1825,8 @@ class SetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        // Back from the recorder or a file: the lists may have changed.
+        if (currentPage == QalamTabs.HOME || currentPage == QalamTabs.FILES) refreshFiles()
     }
 
     override fun onDestroy() {

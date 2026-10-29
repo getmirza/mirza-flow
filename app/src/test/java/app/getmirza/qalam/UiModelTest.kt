@@ -6,13 +6,25 @@ import org.junit.Test
 
 class UiModelTest {
     @Test
-    fun `tabs are dictation meeting history settings with short Persian labels`() {
-        assertEquals(listOf("دیکته", "جلسه", "تاریخچه", "تنظیمات"), QalamTabs.labels)
-        assertEquals(4, QalamTabs.labels.size)
-        assertEquals(0, QalamTabs.DICTATION)
-        assertEquals(1, QalamTabs.MEETINGS)
-        assertEquals(2, QalamTabs.HISTORY)
-        assertEquals(3, QalamTabs.SETTINGS)
+    fun `the bottom menu is home files account, named like the Mirza panel`() {
+        assertEquals(listOf("خانه", "فایل‌ها", "حساب"), QalamTabs.labels)
+        assertEquals(0, QalamTabs.HOME)
+        assertEquals(1, QalamTabs.FILES)
+        assertEquals(2, QalamTabs.ACCOUNT)
+    }
+
+    @Test
+    fun `old pages are sub pages that light the menu item they were opened from`() {
+        for (menuPage in listOf(QalamTabs.HOME, QalamTabs.FILES, QalamTabs.ACCOUNT)) {
+            assertEquals(false, QalamTabs.isSubPage(menuPage))
+            assertEquals(menuPage, QalamTabs.menuItemFor(menuPage))
+        }
+        assertEquals(true, QalamTabs.isSubPage(QalamTabs.STUDIO))
+        assertEquals(true, QalamTabs.isSubPage(QalamTabs.MEETINGS))
+        assertEquals(true, QalamTabs.isSubPage(QalamTabs.DICTATION_HISTORY))
+        assertEquals(QalamTabs.ACCOUNT, QalamTabs.menuItemFor(QalamTabs.STUDIO))
+        assertEquals(QalamTabs.HOME, QalamTabs.menuItemFor(QalamTabs.MEETINGS))
+        assertEquals(QalamTabs.FILES, QalamTabs.menuItemFor(QalamTabs.DICTATION_HISTORY))
     }
 
     @Test
@@ -79,7 +91,7 @@ class UiModelTest {
 
     // ——— Tab icons (Solar duotone, same set as the web dashboard) ———
 
-    private val tabIconFiles = listOf("ic_tab_dictation", "ic_tab_meeting", "ic_tab_history", "ic_tab_settings")
+    private val tabIconFiles = listOf("ic_nav_home", "ic_nav_files", "ic_nav_account", "ic_rec_person", "ic_rec_online", "ic_rec_call")
 
     private fun iconDoc(name: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
         .parse(java.io.File("src/main/res/drawable/$name.xml"))
@@ -99,10 +111,10 @@ class UiModelTest {
             assertEquals(name, "vector", doc.documentElement.tagName)
             assertEquals(name, doc.documentElement.getAttributeNS(ns, "viewportWidth"), doc.documentElement.getAttributeNS(ns, "viewportHeight"))
             val paths = doc.getElementsByTagName("path")
-            assertTrue(name, paths.length >= 2)
+            assertTrue(name, paths.length >= 1)
             for (i in 0 until paths.length) {
                 val p = paths.item(i) as org.w3c.dom.Element
-                // Single white colour (alpha only for the duotone layer), so the tab tint decides the final colour.
+                // Plain white, so the tint set in code decides the final colour.
                 assertEquals(name, "#FFFFFFFF", p.getAttributeNS(ns, "fillColor"))
                 assertTrue(name, p.getAttributeNS(ns, "pathData").startsWith("M"))
             }

@@ -129,6 +129,13 @@ class RecorderActivity : Activity() {
         lastPhase = RecorderHub.state.phase
         render(RecorderHub.state)
         refreshList()
+        // Opened from the red button on Home: start at once. Only on a fresh open (not after a
+        // rotation, which would otherwise press "pause" on the recording that is now running).
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_NOW, false) &&
+            RecorderHub.state.phase == RecorderHub.Phase.IDLE
+        ) {
+            onRecordTapped()
+        }
     }
 
     override fun onResume() {
@@ -882,6 +889,9 @@ class RecorderActivity : Activity() {
     }
 
     companion object {
+        /** Boolean extra: start recording as soon as the page opens (the red button on Home). */
+        const val EXTRA_START_NOW = "start_now"
+
         private const val REQ_MIC = 11
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT

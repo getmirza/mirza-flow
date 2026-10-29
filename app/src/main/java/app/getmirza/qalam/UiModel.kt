@@ -3,20 +3,43 @@ package app.getmirza.qalam
 /** Semantic colour roles of the Qalam UI; the Activity maps them to the Mirza palette. */
 enum class Tone { MUTED, ACTIVE, OK, WARN, ERROR }
 
+/**
+ * The pages of the main screen.
+ *
+ * The first three are the bottom menu (same sections as the Mirza panel: home, files, account).
+ * The rest are pages from the old design that still do real work; they are not in the menu, they
+ * open from a button inside a menu page and show a back bar on top. They go away one by one as
+ * the new pages replace them.
+ */
 object QalamTabs {
-    const val DICTATION = 0
-    const val MEETINGS = 1
-    const val HISTORY = 2
-    const val SETTINGS = 3
+    const val HOME = 0
+    const val FILES = 1
+    const val ACCOUNT = 2
 
-    val labels = listOf("دیکته", "جلسه", "تاریخچه", "تنظیمات")
-    /** One Solar duotone icon per tab (the set the web dashboard uses), tinted by tab tone. */
+    /** Keyboard setup and the dictation test. Opened from the Account page. */
+    const val STUDIO = 3
+    /** The old meeting recorder (online meetings, calls). Opened from the record choices on Home. */
+    const val MEETINGS = 4
+    /** The old dictation history. Opened from the Files page. */
+    const val DICTATION_HISTORY = 5
+
+    /** Only the menu pages have a label and an icon. */
+    val labels = listOf("خانه", "فایل‌ها", "حساب")
     val icons = listOf(
-        R.drawable.ic_tab_dictation,
-        R.drawable.ic_tab_meeting,
-        R.drawable.ic_tab_history,
-        R.drawable.ic_tab_settings,
+        R.drawable.ic_nav_home,
+        R.drawable.ic_nav_files,
+        R.drawable.ic_nav_account,
     )
+
+    fun isSubPage(page: Int) = page >= STUDIO
+
+    /** The menu page a sub page belongs to; for a menu page, itself. The menu lights this item. */
+    fun menuItemFor(page: Int) = when (page) {
+        STUDIO -> ACCOUNT
+        MEETINGS -> HOME
+        DICTATION_HISTORY -> FILES
+        else -> page
+    }
 }
 
 /** The active tab is the only one with the accent colour. */
