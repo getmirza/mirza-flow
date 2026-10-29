@@ -1594,6 +1594,15 @@ class SetupActivity : Activity() {
             }
         }
         options.addView(bubbleSwitch)
+        options.addView(
+            Switch(this@SetupActivity).apply {
+                text = "متن زنده حین ضبط"
+                stylePrimary()
+                isChecked = prefs.liveTextWhileRecording
+                setOnCheckedChangeListener { _, checked -> prefs.liveTextWhileRecording = checked }
+            },
+        )
+        options.addView(body("برای نشان دادن متن زنده، صدای ضبط هم‌زمان به سرور میرزا فرستاده می‌شود. ضبط همیشه روی گوشی ذخیره می‌شود."))
         col.addView(options)
 
         col.addView(buildSupportCard())

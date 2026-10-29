@@ -309,6 +309,7 @@ class MirzaApi(private val prefs: Prefs) {
                 webSocket.close(1000, null)
                 if (code == 4401) listener.onFailure(ApiException(401, "unauthorized"))
                 else if (code == 4403) listener.onFailure(ApiException(403, "service unavailable"))
+                else listener.onClosed()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -337,6 +338,9 @@ interface RealtimeListener {
     fun onOpen()
     fun onMessage(message: ServerMessage)
     fun onFailure(error: Throwable)
+
+    /** The server closed the connection normally (a time limit, a restart). Most listeners do not need to know. */
+    fun onClosed() {}
 }
 
 open class RealtimeSession {

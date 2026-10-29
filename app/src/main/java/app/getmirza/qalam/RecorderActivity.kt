@@ -3,6 +3,10 @@ package app.getmirza.qalam
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import android.view.Window
+import android.view.WindowManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -44,7 +48,7 @@ import kotlin.math.sqrt
 
 /**
  * The recorder page, in three states of one screen: ready (the recordings and one big button), recording
- * (a live timeline with flags and voice notes, nothing else) and just saved (a sheet with what to do next).
+ * (the timer, a live draft of the words, and four buttons: pause, mark, end, note) and just saved (a sheet with what to do next).
  * The recording itself lives in [RecorderService], so closing or leaving this screen never stops it.
  */
 class RecorderActivity : Activity() {
@@ -80,14 +84,17 @@ class RecorderActivity : Activity() {
     private lateinit var clock: TextView
     private lateinit var clockSub: TextView
     private lateinit var recordBanner: TextView
-    private lateinit var timeline: TimelineView
     private lateinit var overview: OverviewView
+    private lateinit var liveScroll: ScrollView
+    private lateinit var liveText: TextView
+    private lateinit var liveNote: TextView
+    private var shownLiveText = ""
+    private lateinit var marksScroll: ScrollView
     private lateinit var marksHost: LinearLayout
     private lateinit var controlsDock: LinearLayout
     private lateinit var flagCtl: Ctl
     private lateinit var pauseCtl: Ctl
     private lateinit var noteCtl: Ctl
-    private lateinit var endButton: Button
 
     // saved sheet
     private lateinit var sheetLayer: FrameLayout
@@ -110,6 +117,10 @@ class RecorderActivity : Activity() {
     private var lastSnapshotAt = 0L
     private var noteFile: File? = null
     private var noteActive = false
+    /** Where the recording was when the note button went down; a written note belongs to that moment. */
+    private var noteTapAtMs = 0L
+    /** Fires when the note button is held long enough: from then on it records a voice note. */
+    private val holdForVoiceNote = Runnable { beginNote(noteCtl.circle) }
 
     private val listener: (RecorderHub.State) -> Unit = { s -> main.post { render(s) } }
     private val textListener: () -> Unit = { main.post { refreshList() } }
@@ -309,42 +320,67 @@ class RecorderActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
 
-        timeline = TimelineView(this).apply {
-            live = true
-            emptyMessage = "موج صدا با اولین صدا شروع می‌شود"
-            listener = object : TimelineView.Listener {
-                override fun onSeek(ms: Long) {}
-                override fun onMark(mark: Mark) = editMark(mark)
-                override fun onNote(note: VoiceNote) {}
-                override fun onSection(section: Section) {}
-                override fun onViewportChanged() {}
-            }
-        }
+        // The small whole-session wave under the timer, with a tick where each mark was set.
         overview = OverviewView(this).apply { viewport = overviewViewport }
-        val timelineCard = FrameLayout(this).apply {
-            background = UiStyle.rect(CARD, dp(14))
-            addView(timeline, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // The draft of what is being said. Only the end of it, scrolled to the newest words.
+        liveText = label("", MirzaTokens.Type.body1, TEXT).apply {
+            setLineSpacing(0f, 1.3f)
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        liveNote = label("", MirzaTokens.Type.caption, MUTED).apply { visibility = View.GONE }
+        liveScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(liveText, LinearLayout.LayoutParams(MATCH, WRAP))
+                    addView(liveNote, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+                },
+            )
+        }
+        val liveCard = FrameLayout(this).apply {
+            background = UiStyle.rect(CARD, dp(MirzaTokens.Radius.CARD))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(liveScroll, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
+        // Marks and notes of this recording, newest first. Hidden until there is one.
         marksHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val marksScroll = ScrollView(this).apply { addView(marksHost) }
+        marksScroll = ScrollView(this).apply { addView(marksHost); visibility = View.GONE }
 
+        // Right to left: pause, mark, end, note.
+        pauseCtl = control(Icon.PAUSE, "مکث", 56, CARD, Color.WHITE) { onRecordTapped() }
         flagCtl = control(Icon.FLAG, "نشانه", 56, CARD, MirzaTokens.warning.light) { addMark() }
-        pauseCtl = control(Icon.PAUSE, "مکث", 72, MirzaTokens.primary.main, Color.WHITE) { onRecordTapped() }
-        noteCtl = control(Icon.MIC, "نگه دارید: یادداشت", 56, CARD, Color.WHITE) {}
+        val end = endControl()
+        noteCtl = control(Icon.PLUS, "یادداشت", 56, CARD, Color.WHITE) {}
+        // A tap opens the text note; holding the button records a voice note for as long as it is held.
         noteCtl.circle.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { v.parent.requestDisallowInterceptTouchEvent(true); beginNote(v); true }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { endNote(); true }
+                MotionEvent.ACTION_DOWN -> {
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                    noteTapAtMs = RecorderHub.state.elapsedMs
+                    main.postDelayed(holdForVoiceNote, HOLD_FOR_VOICE_MS)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    main.removeCallbacks(holdForVoiceNote)
+                    if (noteActive) endNote() else openNoteSheet(noteTapAtMs)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(holdForVoiceNote)
+                    endNote()
+                    true
+                }
                 else -> true
             }
         }
         val ctlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        listOf(flagCtl, pauseCtl, noteCtl).forEach { ctlRow.addView(it.root, LinearLayout.LayoutParams(0, WRAP, 1f)) }
-        endButton = outlined("پایان و ذخیره") { RecorderService.stop(this) }
+        listOf(pauseCtl.root, flagCtl.root, end, noteCtl.root).forEach { ctlRow.addView(it, LinearLayout.LayoutParams(0, WRAP, 1f)) }
         controlsDock = dockBox()
+        controlsDock.setPadding(dp(8), dp(16), dp(8), dp(20))
         controlsDock.addView(ctlRow, LinearLayout.LayoutParams(MATCH, WRAP))
-        controlsDock.addView(endButton, LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { topMargin = dp(12) })
 
         if (landscape) {
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -352,8 +388,8 @@ class RecorderActivity : Activity() {
             left.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP))
             left.addView(clockSub, LinearLayout.LayoutParams(MATCH, WRAP))
             left.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(6), dp(12), 0) })
-            left.addView(timelineCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(8), dp(12), 0) })
-            left.addView(overview, LinearLayout.LayoutParams(MATCH, dp(24)).apply { setMargins(dp(12), dp(8), dp(12), dp(12)) })
+            left.addView(overview, LinearLayout.LayoutParams(MATCH, dp(24)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
+            left.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(8), dp(12), dp(12)) })
             val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             right.addView(marksScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(12), dp(12), 0) })
             right.addView(controlsDock, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -364,10 +400,51 @@ class RecorderActivity : Activity() {
             recordPage.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             recordPage.addView(clockSub, LinearLayout.LayoutParams(MATCH, WRAP))
             recordPage.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(6), dp(12), 0) })
-            recordPage.addView(timelineCard, LinearLayout.LayoutParams(MATCH, dp(170)).apply { setMargins(dp(12), dp(12), dp(12), 0) })
             recordPage.addView(overview, LinearLayout.LayoutParams(MATCH, dp(24)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
-            recordPage.addView(marksScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(10), dp(12), 0) })
-            recordPage.addView(controlsDock, LinearLayout.LayoutParams(MATCH, WRAP))
+            recordPage.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(8), dp(12), 0) })
+            recordPage.addView(marksScroll, LinearLayout.LayoutParams(MATCH, dp(MARKS_HEIGHT_DP)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
+            recordPage.addView(controlsDock, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+    }
+
+    /** The big red "end" button: a white rounded square on a red circle, with its caption. */
+    private fun endControl(): View {
+        val circle = FrameLayout(this).apply {
+            background = ovalBg(MirzaTokens.error.main)
+            isClickable = true
+            contentDescription = "پایان و ذخیره"
+            setOnClickListener { RecorderService.stop(this@RecorderActivity) }
+            addView(
+                View(context).apply { background = UiStyle.rect(Color.WHITE, dp(4)) },
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER),
+            )
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(circle, LinearLayout.LayoutParams(dp(72), dp(72)))
+            addView(label("پایان", MirzaTokens.Type.caption, MUTED).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        }
+    }
+
+    /** What the page shows of the draft; called on every state change, redraws only what changed. */
+    private fun renderLive(s: RecorderHub.State) {
+        val draft = s.liveText
+        val shown = when {
+            draft.isNotEmpty() -> draft
+            s.liveNote == null -> "متن زنده با اولین کلمه‌ها اینجا می‌آید…"
+            else -> ""
+        }
+        if (shown != shownLiveText) {
+            shownLiveText = shown
+            liveText.text = shown
+            liveText.setTextColor(if (draft.isEmpty()) MUTED else TEXT)
+            liveScroll.post { liveScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+        val note = s.liveNote ?: if (draft.isNotEmpty()) "پیش‌نویس زنده · متن نهایی با گوینده‌ها بعد از پایان می‌آید" else ""
+        if (note != liveNote.text.toString()) {
+            liveNote.text = note
+            liveNote.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
@@ -422,8 +499,7 @@ class RecorderActivity : Activity() {
         val canMark = s.edit == null
         flagCtl.root.visibility = if (canMark) View.VISIBLE else View.INVISIBLE
         noteCtl.root.visibility = if (canMark) View.VISIBLE else View.INVISIBLE
-        noteCtl.circle.isEnabled = recording
-        noteCtl.root.alpha = if (recording) 1f else 0.4f
+        // A written note is possible while paused too; only the voice note needs the microphone running.
         if (!recording && noteActive) endNote()
         setBanner(recordBanner, if (active) s.notice ?: s.edit?.let { "این ضبط به ضبط قبلی اضافه می‌شود" } else null)
         if (showRecord) updateLive(s)
@@ -446,21 +522,16 @@ class RecorderActivity : Activity() {
         if (!text.isNullOrBlank()) view.text = text
     }
 
-    /** The timeline follows "now" a little right of the middle; the overview strip holds the whole session. */
+    /** The strip under the timer holds the whole session; the last 40 seconds are lit. Then the draft of the words. */
     private fun updateLive(s: RecorderHub.State) {
         val now = SystemClock.uptimeMillis()
         if (peaksSnapshot == null || now - lastSnapshotAt >= 250) {
             peaksSnapshot = RecorderHub.live.snapshot()
             lastSnapshotAt = now
-            timeline.peaks = peaksSnapshot
             overview.peaks = peaksSnapshot
         }
+        renderLive(s)
         val span = LIVE_SPAN_MS
-        val total = maxOf(span, s.elapsedMs + span * 22 / 100)
-        timeline.setDuration(total)
-        timeline.viewport.restore(total - span, span)
-        timeline.playheadMs = s.elapsedMs
-        timeline.review = liveReview
         val whole = maxOf(1L, s.elapsedMs)
         overviewViewport.setDuration(whole)
         overviewViewport.restore(maxOf(0L, s.elapsedMs - span), span)
@@ -471,10 +542,7 @@ class RecorderActivity : Activity() {
     private fun renderMarks() {
         marksHost.removeAllViews()
         val rows = liveReview.marks.map { it.atMs to markRow(it) } + liveReview.notes.map { it.atMs to noteRow(it) }
-        if (rows.isEmpty()) {
-            marksHost.addView(label("با «نشانه» لحظه‌های مهم را علامت بزنید.", MirzaTokens.Type.caption, MUTED).apply { setPadding(dp(4), dp(4), dp(4), 0) })
-            return
-        }
+        marksScroll.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
         rows.sortedByDescending { it.first }.forEach { marksHost.addView(it.second) }
     }
 
@@ -522,11 +590,7 @@ class RecorderActivity : Activity() {
     private fun addMark() {
         val s = RecorderHub.state
         if (s.phase == RecorderHub.Phase.IDLE || s.edit != null || liveItemId == 0L) return
-        liveReview = liveReview.addMark(s.elapsedMs)
-        persistReview()
-        renderMarks()
-        timeline.review = liveReview
-        overview.markTimes = liveReview.marks.map { it.atMs }
+        addMarkAt(s.elapsedMs, "")
         flagCtl.root.performHapticFeedback(HapticFeedbackConstants.CONFIRM.takeIf { Build.VERSION.SDK_INT >= 30 } ?: HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
@@ -541,11 +605,72 @@ class RecorderActivity : Activity() {
             .show()
     }
 
+    /** Puts a mark (with a note, or without) on the moment [atMs] of the running recording. */
+    private fun addMarkAt(atMs: Long, note: String) {
+        if (liveItemId == 0L) return
+        liveReview = liveReview.addMark(atMs, note)
+        afterMarksChanged()
+    }
+
     private fun afterMarksChanged() {
         persistReview()
         renderMarks()
-        timeline.review = liveReview
         overview.markTimes = liveReview.marks.map { it.atMs }
+    }
+
+    /**
+     * The sheet for a written note. The note belongs to the moment the button was pressed ([atMs]),
+     * not to the moment the typing ends; the recording and the draft go on while it is open.
+     */
+    private fun openNoteSheet(atMs: Long) {
+        if (RecorderHub.state.phase == RecorderHub.Phase.IDLE || RecorderHub.state.edit != null || liveItemId == 0L) return
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val input = EditText(this).apply {
+            styleOutlined()
+            hint = "یادداشت برای این لحظه…"
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+        }
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = topRounded(CARD)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(label("یادداشت", MirzaTokens.Type.h6, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+                    addView(chip(isolateDigits(formatClock(atMs)), MirzaTokens.alpha(MirzaTokens.warning.main, 0.2f), MirzaTokens.warning.light))
+                },
+            )
+            addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            addView(
+                label("برای یادداشت صوتی، دکمهٔ «یادداشت» را نگه دارید.", MirzaTokens.Type.caption, MUTED),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+            )
+            addView(
+                filled("ذخیره") {
+                    val text = input.text.toString().trim()
+                    if (text.isEmpty()) {
+                        toast("چیزی بنویسید")
+                    } else {
+                        addMarkAt(atMs, text)
+                        dialog.dismiss()
+                    }
+                },
+                LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { topMargin = dp(12) },
+            )
+        }
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.show()
     }
 
     private fun persistReview() {
@@ -571,7 +696,7 @@ class RecorderActivity : Activity() {
         if (!noteActive) return
         noteActive = false
         noteCtl.circle.background = ovalBg(CARD)
-        noteCtl.caption.text = "نگه دارید: یادداشت"
+        noteCtl.caption.text = "یادداشت"
         val file = noteFile
         noteFile = null
         val result = RecorderHub.session?.stopNote()
@@ -897,6 +1022,8 @@ class RecorderActivity : Activity() {
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private const val LIVE_SPAN_MS = 40_000L
         private const val MIN_NOTE_MS = 600L
+        private const val HOLD_FOR_VOICE_MS = 450L
+        private const val MARKS_HEIGHT_DP = 112
         private const val BYTES_PER_SECOND = 3_000L // Opus at 24 kbit/s
         private const val THUMB_LIMIT = 30
         private const val DECODE_PER_VISIT = 6

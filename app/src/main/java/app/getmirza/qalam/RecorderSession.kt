@@ -18,6 +18,8 @@ class RecorderSession(
     private val onFailed: (String) -> Unit,
 ) {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-recorder-io") }
+    /** Called with every block of microphone audio (a copy), e.g. to feed a live draft. Must be quick; failures are ignored. */
+    @Volatile var onAudio: ((ByteArray, Int) -> Unit)? = null
     private var open: OpenRecording? = null
     private var writer: OggOpusWriter? = null
     private var encoder: OpusEncoder? = null
@@ -133,6 +135,7 @@ class RecorderSession(
                     fail("نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.")
                 }
             }
+            onAudio?.let { send -> runCatching { send(copy, size) } }
             onProgress(elapsedMs, peak(copy))
         }
         if (!recorder.start()) return false

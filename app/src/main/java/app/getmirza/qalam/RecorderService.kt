@@ -28,11 +28,17 @@ object RecorderHub {
         val lastSaved: LibraryItem? = null,
         /** Set while the recording is a clip to be joined into an existing one. */
         val edit: EditPlan? = null,
+        /** The draft of what is being said (the end of it), or empty while there is none. */
+        val liveText: String = "",
+        /** Why the draft is missing or stopped, for the page to show; null when all is well. */
+        val liveNote: String? = null,
     )
 
     @Volatile var state = State()
         private set
     internal var session: RecorderSession? = null
+    /** The live-text connection of the recording in progress. */
+    internal var liveFeed: LiveTextFeed? = null
 
     /** Loudness of the recording in progress, so a screen opened late still draws the whole timeline. */
     val live = LivePeaks()
@@ -88,10 +94,42 @@ class RecorderService : Service() {
             RecorderHub.session = session
             val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
             RecorderHub.publish { RecorderHub.State(RecorderHub.Phase.RECORDING, item, lastSaved = it.lastSaved, edit = plan) }
+            startLiveText(session, plan)
         } catch (e: Exception) {
             RecorderHub.publish { it.copy(notice = "ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.") }
             shutDown()
         }
+    }
+
+    /**
+     * Starts the draft of the words for the recording page. It is skipped, with a note the page shows,
+     * when it is switched off or the user is signed out, and for a clip that will be joined to another recording.
+     * Nothing in here can stop or slow the recording: the draft only reads copies of the audio.
+     */
+    private fun startLiveText(session: RecorderSession, plan: EditPlan?) {
+        if (plan != null) return
+        val prefs = Prefs(this)
+        if (!prefs.liveTextWhileRecording) {
+            RecorderHub.publish { it.copy(liveNote = "متن زنده خاموش است؛ از صفحهٔ حساب روشنش کنید.") }
+            return
+        }
+        val api = MirzaApi(prefs)
+        if (!api.auth.isSignedIn) {
+            RecorderHub.publish { it.copy(liveNote = "برای متن زنده وارد حساب میرزا شوید.") }
+            return
+        }
+        val feed = LiveTextFeed(api, detectDeviceLanguageHints(this)) { text, note ->
+            // A late message after the recording ended must not touch the next one.
+            if (RecorderHub.session === session) RecorderHub.publish { it.copy(liveText = text, liveNote = note) }
+        }
+        RecorderHub.liveFeed = feed
+        session.onAudio = feed::feed
+        feed.start()
+    }
+
+    private fun stopLiveText() {
+        RecorderHub.liveFeed?.stop()
+        RecorderHub.liveFeed = null
     }
 
     private fun pause() {
@@ -119,6 +157,7 @@ class RecorderService : Service() {
         val plan = RecorderHub.state.edit
         if (notice != null) Report.problem("recorder_ended_early", notice)
         RecorderHub.session = null // a second stop (button + failure at once) finds nothing to do
+        stopLiveText()
         // Off the caller's thread: stopping waits for the disk thread, which may be the one calling.
         Thread({
             var saved = runCatching { s.stop() }.getOrNull()
@@ -139,6 +178,7 @@ class RecorderService : Service() {
 
     private fun shutDown() {
         RecorderHub.session = null
+        stopLiveText()
         release()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -146,6 +186,7 @@ class RecorderService : Service() {
 
     override fun onDestroy() {
         // Android took the service away: keep the file that is already on disk.
+        stopLiveText()
         RecorderHub.session?.let { s ->
             runCatching { s.stop() }
             RecorderHub.session = null

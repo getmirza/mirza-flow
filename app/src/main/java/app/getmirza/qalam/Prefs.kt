@@ -45,6 +45,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_BUBBLE, true)
         set(value) = prefs.edit().putBoolean(KEY_BUBBLE, value).apply()
 
+    /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
+    var liveTextWhileRecording: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
+        set(value) = prefs.edit().putBoolean(KEY_LIVE_TEXT, value).apply()
+
     /** Last dragged bubble position in pixels; -1 means default placement. */
     var bubbleX: Int
         get() = prefs.getInt(KEY_BUBBLE_X, -1)
@@ -82,6 +87,7 @@ class Prefs(private val context: Context) {
         private const val KEY_OAUTH_VERIFIER = "oauth_code_verifier"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_BUBBLE = "bubble_enabled"
+        private const val KEY_LIVE_TEXT = "live_text_while_recording"
         private const val KEY_BUBBLE_X = "bubble_x"
         private const val KEY_BUBBLE_Y = "bubble_y"
         private const val KEY_OFFLINE = "use_offline_model"
