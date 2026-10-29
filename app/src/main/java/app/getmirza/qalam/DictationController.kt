@@ -269,7 +269,7 @@ class DictationController(
         session?.end()
 
         // Fallback: If server/network fails or delays ending, commit text after 1.5s
-        ports.postDelayed(1500) {
+        ports.postDelayed(session?.finishGraceMs ?: 1500) {
             if (state is DictationState.Finishing && !finishedViaAsync) {
                 onFinished(null)
             }

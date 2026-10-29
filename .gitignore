@@ -12,3 +12,4 @@ out/
 *.apk
 *.aab
 signing.properties
+app/libs/

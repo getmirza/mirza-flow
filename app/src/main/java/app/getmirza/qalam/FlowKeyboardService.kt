@@ -49,7 +49,7 @@ class FlowKeyboardService : InputMethodService() {
         controller = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener) =
-                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(this@FlowKeyboardService))
+                    DictationEngines.open(this@FlowKeyboardService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowKeyboardService))
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -82,7 +82,7 @@ class FlowKeyboardService : InputMethodService() {
                     io.execute { done(runCatching { api.transcribeBatch(audio) }) }
                 }
             },
-            cleanupEnabled = { prefs.cleanupEnabled },
+            cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
             onState = ::render,
             spoolStore = DictationRecovery.spoolStore(this),
         )

@@ -1838,7 +1838,7 @@ class SetupActivity : Activity() {
         testController = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener) =
-                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(this@SetupActivity))
+                    DictationEngines.open(this@SetupActivity, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@SetupActivity))
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -1878,7 +1878,7 @@ class SetupActivity : Activity() {
                     io.execute { done(runCatching { api.transcribeBatch(audio) }) }
                 }
             },
-            cleanupEnabled = { prefs.cleanupEnabled },
+            cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
             onState = ::renderTestState,
         )
     }

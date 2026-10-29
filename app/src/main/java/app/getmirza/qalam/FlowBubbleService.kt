@@ -90,7 +90,7 @@ class FlowBubbleService : Service() {
         controller = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener) =
-                    api.openRealtime(MicRecorder.SAMPLE_RATE, listener, detectDeviceLanguageHints(this@FlowBubbleService))
+                    DictationEngines.open(this@FlowBubbleService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowBubbleService))
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -127,7 +127,7 @@ class FlowBubbleService : Service() {
                     io.execute { done(runCatching { api.transcribeBatch(audio) }) }
                 }
             },
-            cleanupEnabled = { prefs.cleanupEnabled },
+            cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
             onState = ::render,
             spoolStore = DictationRecovery.spoolStore(this),
         )

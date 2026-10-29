@@ -359,6 +359,9 @@ open class RealtimeSession {
         }
     }
 
+    /** How long, after the user stops, to wait for the last words before inserting what is already there. */
+    open val finishGraceMs: Long get() = 1500
+
     open fun sendAudio(buffer: ByteArray, length: Int) {
         val bytes = buffer.toByteString(0, length)
         val ws = socket
