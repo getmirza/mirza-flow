@@ -524,14 +524,14 @@ class DictationControllerTest {
     }
 }
 
-private class FakeSession {
+internal class FakeSession {
     var ended = false
     var cancelled = false
     var frames = 0
     val audio = java.io.ByteArrayOutputStream()
 }
 
-private class FakePorts : DictationPorts {
+internal class FakePorts : DictationPorts {
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0
