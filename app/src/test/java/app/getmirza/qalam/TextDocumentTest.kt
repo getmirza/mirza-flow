@@ -16,7 +16,9 @@ class TextDocumentTest {
     }
 
     @Test fun `json is indented and bad json is left alone`() {
-        assertEquals("{\n  \"a\": 1\n}", TextDocs.prettyJson("{\"a\":1}"))
+        // Single-key objects stay on one line in the JVM org.json, so use two keys.
+        val pretty = TextDocs.prettyJson("{\"a\":1,\"b\":[2]}")!!
+        assertEquals(true, pretty.lines().size > 1 && pretty.contains("  \"a\": 1"))
         assertNull(TextDocs.prettyJson("{not json"))
         assertNull(TextDocs.prettyJson("42"))
     }
