@@ -1634,10 +1634,10 @@ class SetupActivity : Activity() {
             offlineSwitch.setOnCheckedChangeListener(null)
             offlineSwitch.isChecked = prefs.useOfflineModel
             offlineSwitch.setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
-            offlineStatus.text = "✓ مدل روی گوشی است."
+            offlineStatus.text = "✓ مدل روی گوشی است. با روشن بودن کلید، دیکته بدون اینترنت و روی خود گوشی انجام می‌شود؛ اگر خاموش باشد و اینترنت یا حساب نباشد، خودکار از همین مدل استفاده می‌شود. دقتش از موتور آنلاین کمتر است و متن «پاک‌نویس» نمی‌شود."
             offlineStatus.setTextColor(OK)
         } else if (!offlineDownloading) {
-            offlineStatus.text = "مدل سبک برای تایپ بدون اینترنت."
+            offlineStatus.text = "مدل سبک (۳۳ مگابایت) برای تایپ بدون اینترنت؛ سریع است ولی دقتش از موتور آنلاین کمتر است."
             offlineStatus.setTextColor(MUTED)
         }
     }
