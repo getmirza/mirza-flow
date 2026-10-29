@@ -38,6 +38,8 @@ class TimelineView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var playingNoteId: String? = null
         set(value) { field = value; invalidate() }
+    /** A recording in progress: the view only shows, it does not pan, zoom or seek, and drops the empty-lane hints. */
+    var live: Boolean = false
     var emptyMessage: String = "در حال آماده‌سازی موج صدا…"
         set(value) { field = value; invalidate() }
 
@@ -69,7 +71,7 @@ class TimelineView(context: Context) : View(context) {
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (scale.isInProgress || !viewport.zoomed) return false
+            if (live || scale.isInProgress || !viewport.zoomed) return false
             viewport.panBy((dx * viewport.spanMs / width.coerceAtLeast(1)).toLong())
             invalidate(); listener?.onViewportChanged()
             return true
@@ -86,7 +88,7 @@ class TimelineView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        scale.onTouchEvent(e)
+        if (!live) scale.onTouchEvent(e)
         gestures.onTouchEvent(e)
         return true
     }
@@ -151,7 +153,7 @@ class TimelineView(context: Context) : View(context) {
                 c.drawText(label, left + dp(9f), sectionsTop + sectionsH / 2 + dp(4f), text)
             }
         }
-        if (list.isEmpty()) {
+        if (list.isEmpty() && !live) {
             text.color = MirzaTokens.grey500
             text.textSize = dp(11f)
             c.drawText("بخش‌ها اینجا نشان داده می‌شوند", dp(4f), sectionsTop + sectionsH / 2 + dp(4f), text)
@@ -224,7 +226,7 @@ class TimelineView(context: Context) : View(context) {
             text.color = MirzaTokens.info.lighter
             c.drawText(RecorderActivity.formatClock(n.durationMs), left + dp(18f), rect.centerY() + dp(3.5f), text)
         }
-        if (review.notes.isEmpty()) {
+        if (review.notes.isEmpty() && !live) {
             text.color = MirzaTokens.grey500
             text.textSize = dp(11f)
             c.drawText("یادداشت‌های صوتی شما اینجا می‌نشینند", dp(4f), voiceTop + voiceH / 2 + dp(4f), text)
@@ -281,6 +283,9 @@ class OverviewView(context: Context) : View(context) {
     var playheadMs: Long = 0
         set(value) { field = value; invalidate() }
     var onMove: ((centerMs: Long) -> Unit)? = null
+    /** Instants the user flagged, drawn as thin ticks. */
+    var markTimes: List<Long> = emptyList()
+        set(value) { field = value; invalidate() }
 
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -308,6 +313,8 @@ class OverviewView(context: Context) : View(context) {
                 px += step
             }
         }
+        paint.color = MirzaTokens.warning.light
+        markTimes.forEach { m -> val mx = m.toFloat() / vp.durationMs * w; c.drawRect(mx - d, 0f, mx + d, h, paint) }
         val left = vp.startMs.toFloat() / vp.durationMs * w
         val right = vp.endMs.toFloat() / vp.durationMs * w
         rect.set(left, 1.5f * d, maxOf(right, left + 6 * d), h - 1.5f * d)

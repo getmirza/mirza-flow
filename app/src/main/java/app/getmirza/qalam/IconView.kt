@@ -7,7 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 
-enum class Icon { PLAY, PAUSE, BACK15, FORWARD15, FLAG, MIC, SHARE, MORE, ARROW_START, PLUS, MINUS, CHECK, CLOSE }
+enum class Icon { PLAY, PAUSE, BACK15, FORWARD15, FLAG, MIC, SHARE, MORE, ARROW_START, PLUS, MINUS, CHECK, CLOSE, CHEVRON_DOWN }
 
 /** A small drawn icon (no font or image files needed), tinted with [tint] and centred in its view. */
 class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.textPrimary) : View(context) {
@@ -101,6 +101,10 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
             Icon.CHECK -> {
                 paint.style = Paint.Style.STROKE
                 path.reset(); path.moveTo(px(5f), py(12.5f)); path.lineTo(px(10f), py(17.5f)); path.lineTo(px(19f), py(7f)); c.drawPath(path, paint)
+            }
+            Icon.CHEVRON_DOWN -> {
+                paint.style = Paint.Style.STROKE
+                path.reset(); path.moveTo(px(6f), py(9f)); path.lineTo(px(12f), py(15f)); path.lineTo(px(18f), py(9f)); c.drawPath(path, paint)
             }
             Icon.CLOSE -> {
                 paint.style = Paint.Style.STROKE

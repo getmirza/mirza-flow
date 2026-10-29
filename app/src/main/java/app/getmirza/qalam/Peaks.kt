@@ -90,3 +90,23 @@ class PeakBuilder(private val sampleRate: Int, private val channels: Int, privat
         return Peaks(perSecond, out.toFloatArray())
     }
 }
+
+/** Loudness of a recording that is still being made; the recorder adds to it, screens read a copy. */
+class LivePeaks(private val perSecond: Int = Peaks.PER_SECOND) {
+    private var values = FloatArray(4096)
+    private var size = 0
+
+    @Synchronized fun add(elapsedMs: Long, level: Float) {
+        val i = (elapsedMs * perSecond / 1000).toInt().coerceAtLeast(0)
+        if (i >= values.size) values = values.copyOf(maxOf(values.size * 2, i + 1))
+        if (i + 1 > size) size = i + 1
+        if (level > values[i]) values[i] = level
+    }
+
+    @Synchronized fun snapshot() = Peaks(perSecond, values.copyOf(size))
+
+    @Synchronized fun clear() {
+        values.fill(0f)
+        size = 0
+    }
+}

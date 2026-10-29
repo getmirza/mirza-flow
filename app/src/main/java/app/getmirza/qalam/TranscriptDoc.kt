@@ -55,6 +55,8 @@ data class TextJob(
     val mdUri: String? = null,
     val mdName: String? = null,
     val error: String? = null,
+    /** The name the recording had before the title was put on it, so the change can be undone. */
+    val renamedFrom: String? = null,
 ) {
     val done get() = mdUri != null
 
@@ -65,6 +67,7 @@ data class TextJob(
         mdUri?.let { put("md_uri", it) }
         mdName?.let { put("md_name", it) }
         error?.let { put("error", it) }
+        renamedFrom?.let { put("renamed_from", it) }
     }
 
     companion object {
@@ -75,6 +78,7 @@ data class TextJob(
             mdUri = o.optString("md_uri").ifEmpty { null },
             mdName = o.optString("md_name").ifEmpty { null },
             error = o.optString("error").ifEmpty { null },
+            renamedFrom = o.optString("renamed_from").ifEmpty { null },
         )
     }
 }

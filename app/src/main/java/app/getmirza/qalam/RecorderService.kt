@@ -34,6 +34,9 @@ object RecorderHub {
         private set
     internal var session: RecorderSession? = null
 
+    /** Loudness of the recording in progress, so a screen opened late still draws the whole timeline. */
+    val live = LivePeaks()
+
     private val listeners = CopyOnWriteArraySet<(State) -> Unit>()
 
     fun addListener(l: (State) -> Unit) = listeners.add(l)
@@ -70,10 +73,14 @@ class RecorderService : Service() {
         createChannel()
         enterForeground()
         acquire()
+        RecorderHub.live.clear()
         val library = RecordingLibrary(this)
         val session = RecorderSession(
             library,
-            onProgress = { ms, level -> RecorderHub.publish { it.copy(elapsedMs = ms, level = level) } },
+            onProgress = { ms, level ->
+                RecorderHub.live.add(ms, level)
+                RecorderHub.publish { it.copy(elapsedMs = ms, level = level) }
+            },
             onFailed = { message -> finishWith(message) },
         )
         try {
@@ -123,6 +130,7 @@ class RecorderService : Service() {
                     message = "افزودن به ضبط اصلی ناموفق بود؛ ضبط جدید جدا ذخیره شد و ضبط اصلی دست‌نخورده است."
                 }
             }
+            if (plan == null) saved?.let { done -> runCatching { RecordingLibrary(this).get(done.id)?.let { PeakExtractor.store(this, it, RecorderHub.live.snapshot()) } } }
             val result = saved
             RecorderHub.publish { RecorderHub.State(lastSaved = result ?: it.lastSaved, notice = message) }
             shutDown()

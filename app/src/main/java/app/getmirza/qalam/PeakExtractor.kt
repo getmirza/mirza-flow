@@ -11,9 +11,21 @@ import java.nio.ByteOrder
 object PeakExtractor {
     private const val TIMEOUT_US = 10_000L
 
+    private fun cacheFile(context: Context, item: LibraryItem) =
+        File(File(context.cacheDir, "peaks").also { it.mkdirs() }, "${item.id}-${item.sizeBytes}.bin")
+
+    /** Keeps loudness measured while recording, so the file never has to be decoded again. */
+    fun store(context: Context, item: LibraryItem, peaks: Peaks) {
+        if (peaks.values.isNotEmpty()) cacheFile(context, item).writeBytes(peaks.toBytes())
+    }
+
+    /** The cached loudness if there is one; cheap enough for a list. */
+    fun cached(context: Context, item: LibraryItem): Peaks? =
+        cacheFile(context, item).takeIf { it.isFile }?.let { runCatching { Peaks.fromBytes(it.readBytes()) }.getOrNull() }
+
     /** Blocking; run off the main thread. Returns null when the file cannot be decoded. */
     fun load(context: Context, item: LibraryItem): Peaks? {
-        val cache = File(File(context.cacheDir, "peaks").also { it.mkdirs() }, "${item.id}-${item.sizeBytes}.bin")
+        val cache = cacheFile(context, item)
         if (cache.isFile) Peaks.fromBytes(cache.readBytes())?.let { return it }
         val peaks = runCatching { decode(context, item) }.onFailure { AppLog.e("peaks", "decoding ${item.id} failed", it) }.getOrNull() ?: return null
         runCatching { cache.writeBytes(peaks.toBytes()) }

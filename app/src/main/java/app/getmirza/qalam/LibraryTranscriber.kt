@@ -40,6 +40,15 @@ class LibraryTranscriber private constructor(context: Context) {
 
     fun forget(item: LibraryItem) = jobs.delete(item.id)
 
+    /** Puts the recording's previous name back after an automatic title; the text file keeps its own name. */
+    fun undoTitle(item: LibraryItem) {
+        val job = jobs.load(item.id)
+        val from = job.renamedFrom ?: return
+        runCatching { library.rename(item, from) }
+        jobs.save(item.id, job.copy(renamedFrom = null))
+        notifyChanged()
+    }
+
     /** Starts (or retries) the text for [item]; does nothing when it is already running or done. */
     fun start(item: LibraryItem) {
         if (jobs.load(item.id).done || !running.add(item.id)) return
@@ -140,10 +149,15 @@ class LibraryTranscriber private constructor(context: Context) {
         )
         val saved = writeMarkdown(finalBase, md)
         // Save the text's location first: from here on the job is done, whatever the rename does.
-        jobs.save(item.id, job.copy(mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null))
-        if (finalBase != baseName) {
+        val renamed = finalBase != baseName
+        val done = job.copy(mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null, renamedFrom = if (renamed) baseName else null)
+        jobs.save(item.id, done)
+        if (renamed) {
             runCatching { library.rename(item, finalBase) }
-                .onFailure { Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it) }
+                .onFailure {
+                    jobs.save(item.id, done.copy(renamedFrom = null))
+                    Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
+                }
         }
     }
 

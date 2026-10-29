@@ -127,3 +127,26 @@ class ReviewTest {
         assertEquals("سلام دنیا. خوش آمدید.", TranscriptDoc.body(md))
     }
 }
+
+class LiveRecordingTest {
+    @Test fun `live peaks keep the loudest value of each slice and grow without limit`() {
+        val live = LivePeaks()
+        live.add(0, 0.2f)
+        live.add(30, 0.5f)
+        live.add(100, 0.3f)
+        live.add(3_600_000, 0.9f)
+        val p = live.snapshot()
+        assertEquals(0.5f, p.values[0], 0.001f)
+        assertEquals(0.3f, p.values[2], 0.001f)
+        assertEquals(0.9f, p.values[72_000], 0.001f)
+        assertEquals(3_600_050L, p.durationMs)
+        live.clear()
+        assertTrue(live.snapshot().values.isEmpty())
+    }
+
+    @Test fun `the title that was put on a recording is remembered so it can be undone`() {
+        val job = TextJob(mdUri = "content://x", renamedFrom = "ضبط 2026-10-29 12.52")
+        assertEquals("ضبط 2026-10-29 12.52", TextJob.fromJson(job.toJson()).renamedFrom)
+        assertNull(TextJob.fromJson(TextJob(mdUri = "content://x").toJson()).renamedFrom)
+    }
+}

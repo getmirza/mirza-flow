@@ -1,5 +1,7 @@
 package app.getmirza.qalam
 
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -22,9 +24,47 @@ class RecorderSession(
     private var mic: MicRecorder? = null
     @Volatile private var samples = 0L
     @Volatile private var failed = false
+    @Volatile private var note: NoteSink? = null
 
     val item: LibraryItem? get() = open?.item
     val elapsedMs: Long get() = samples * 1000 / MicRecorder.SAMPLE_RATE
+
+    /**
+     * A voice note is a second copy of the same microphone stream, written to its own small file while
+     * the main recording carries on untouched: holding the note button never costs a second of the meeting.
+     */
+    private class NoteSink(val file: File, val startMs: Long) {
+        val out = FileOutputStream(file)
+        val writer = OggOpusWriter(out)
+        val encoder = OpusEncoder(onHeader = { writer.writeHeaders(it) }, onPacket = { p, n -> writer.addPacket(p, n) })
+        @Volatile var samples = 0L
+    }
+
+    /** Starts copying the microphone into [file]; false when a note is already running or the file cannot be made. */
+    fun startNote(file: File): Boolean {
+        if (note != null || mic == null) return false
+        return try {
+            note = NoteSink(file, elapsedMs)
+            true
+        } catch (e: Exception) {
+            runCatching { file.delete() }
+            false
+        }
+    }
+
+    /** Ends the running note; returns where it started and how long it lasted, or null when none was running. */
+    fun stopNote(): Pair<Long, Long>? {
+        val n = note ?: return null
+        note = null
+        runCatching {
+            io.submit {
+                runCatching { n.encoder.finish() }
+                runCatching { n.writer.finish() }
+                runCatching { n.out.close() }
+            }.get(5, TimeUnit.SECONDS)
+        }
+        return n.startMs to n.samples * 1000 / MicRecorder.SAMPLE_RATE
+    }
 
     /** Creates the file and starts the microphone; throws when either cannot start. */
     fun start(folder: String = library.defaultFolder): LibraryItem {
@@ -60,6 +100,7 @@ class RecorderSession(
     fun stop(): LibraryItem? {
         mic?.stop()
         mic = null
+        stopNote()
         val file = open ?: return null
         val result = io.submit<Boolean> {
             try {
@@ -80,6 +121,10 @@ class RecorderSession(
             // The frame buffer is reused by the capture loop, so it is copied before it is queued.
             val copy = frame.copyOf(size)
             samples += size / 2
+            note?.let { n ->
+                n.samples += size / 2
+                io.execute { runCatching { n.encoder.encode(copy) } }
+            }
             io.execute {
                 if (failed) return@execute
                 try {
