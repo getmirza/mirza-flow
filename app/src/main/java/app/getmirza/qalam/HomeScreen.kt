@@ -24,7 +24,7 @@ class HomeScreen(
     private val onRecordChoices: () -> Unit,
     /** "همه": the Files page. */
     private val onShowAllFiles: () -> Unit,
-    private val onOpenFile: (LibraryItem) -> Unit,
+    private val onOpenFile: (FileEntry) -> Unit,
 ) {
     private val buttonTitle = text("ضبط جلسه", MirzaTokens.Type.h6, MirzaTokens.textPrimary)
     private val buttonHint = text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
@@ -44,9 +44,9 @@ class HomeScreen(
     }
 
     /** The newest files, newest first. Only the first three are shown. */
-    fun showFiles(items: List<LibraryItem>) {
+    fun showFiles(entries: List<FileEntry>) {
         lastFiles.removeAllViews()
-        if (items.isEmpty()) {
+        if (entries.isEmpty()) {
             lastFiles.addView(
                 text(
                     "اولین جلسه را ضبط کنید یا یک ویس را با میرزا به اشتراک بگذارید.",
@@ -56,9 +56,9 @@ class HomeScreen(
             )
             return
         }
-        items.take(SHOWN_FILES).forEachIndexed { i, item ->
+        entries.take(SHOWN_FILES).forEachIndexed { i, entry ->
             if (i > 0) lastFiles.addView(divider(context))
-            lastFiles.addView(fileRow(context, item) { onOpenFile(item) })
+            lastFiles.addView(fileRow(context, entry) { onOpenFile(entry) })
         }
     }
 

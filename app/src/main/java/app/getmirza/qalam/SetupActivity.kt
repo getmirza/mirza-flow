@@ -254,13 +254,13 @@ class SetupActivity : Activity() {
             )
         },
         onShowAllFiles = { selectTab(QalamTabs.FILES) },
-        onOpenFile = { openFile(it) },
+        onOpenFile = { openEntry(it) },
     )
 
     private fun buildFiles() = FilesScreen(
         context = this,
-        onOpenFile = { openFile(it) },
-        onOpenDictationHistory = { selectTab(QalamTabs.DICTATION_HISTORY) },
+        onOpen = { openEntry(it) },
+        onOpenAccountHistory = { selectTab(QalamTabs.DICTATION_HISTORY) },
     )
 
     /** The recorder starts at once; if a recording is already running, the recorder page just opens. */
@@ -277,21 +277,50 @@ class SetupActivity : Activity() {
         startOnlineCallRecording()
     }
 
-    private fun openFile(item: LibraryItem) {
-        startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
+    /** A recording opens its page; a dictation shows its text with a copy button. */
+    private fun openEntry(entry: FileEntry) {
+        entry.recording?.let { item ->
+            startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
+            return
+        }
+        val text = entry.dictation?.text ?: return
+        android.app.AlertDialog.Builder(this)
+            .setTitle(entry.title)
+            .setMessage(text)
+            .setPositiveButton("کپی") { _, _ -> copyText(text) }
+            .setNegativeButton("بستن", null)
+            .show()
     }
 
-    /** Reads the recordings on a background thread, then fills Home and Files. */
+    // What the lists currently hold. The recordings come first and fast; the dictations follow from the network.
+    private var recordingEntries = emptyList<FileEntry>()
+    private var dictationEntries = emptyList<FileEntry>()
+    private val filesIo = Executors.newSingleThreadExecutor { Thread(it, "mirza-files") }
+    private val filesLoader by lazy { FilesLoader(this, api) }
+
+    /** Reloads both lists in the background; Home and Files redraw after each part arrives. */
     private fun refreshFiles() {
-        io.execute {
-            val newest = runCatching { RecordingLibrary(this).list() }.getOrDefault(emptyList())
+        filesIo.execute {
+            val recordings = runCatching { filesLoader.recordings() }.getOrDefault(emptyList())
             main.post {
                 if (isDestroyed) return@post
-                home.showFiles(newest)
-                files.showFiles(newest)
-                home.showRecordingState(RecorderHub.state.phase != RecorderHub.Phase.IDLE)
+                recordingEntries = recordings
+                showFileEntries()
+            }
+            val dictations = runCatching { filesLoader.dictations() }.getOrDefault(emptyList())
+            main.post {
+                if (isDestroyed) return@post
+                dictationEntries = dictations
+                showFileEntries()
             }
         }
+    }
+
+    private fun showFileEntries() {
+        val all = FileEntries.newestFirst(recordingEntries + dictationEntries)
+        home.showFiles(all)
+        files.show(all)
+        home.showRecordingState(RecorderHub.state.phase != RecorderHub.Phase.IDLE)
     }
 
     /** A card on the Account page that opens one of the old pages. */
