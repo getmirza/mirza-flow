@@ -64,7 +64,7 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
 
     /** True when the model file exists in the external models dir or internal storage. */
-    fun isOfflineModelDownloaded(): Boolean = OfflineModel.isReady(context)
+    fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
 
     companion object {
         const val DEFAULT_API_BASE = "https://getmirza.ir/api/ai/v1"

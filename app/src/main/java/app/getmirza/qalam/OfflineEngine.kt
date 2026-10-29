@@ -3,11 +3,6 @@ package app.getmirza.qalam
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import java.io.File
 
 /** Which speech engine a dictation uses. */
@@ -25,52 +20,35 @@ fun chooseEngine(preferOffline: Boolean, modelReady: Boolean, signedIn: Boolean,
     else -> Engine.ONLINE // nothing better: the usual retry and error path explains what is wrong
 }
 
-/** Loads the downloaded model once and decodes utterances with sherpa-onnx; one decode at a time. */
+/**
+ * Loads the downloaded speech model once and decodes utterances with the engine pack (see
+ * [EnginePack]); one decode at a time. The engine's classes come from the pack, not from the app.
+ */
 class OfflineEngine private constructor(private val context: Context) : OfflineDecoder {
-    @Volatile private var recognizer: OfflineRecognizer? = null
+    @Volatile private var bridge: SherpaBridge? = null
 
     @Synchronized
     override fun prepare() {
-        if (recognizer != null) return
+        if (bridge != null) return
         val model = OfflineModel.find(context) ?: throw IllegalStateException("مدل آفلاین دانلود نشده است")
         val tokens = File(model.parentFile, OfflineModel.TOKENS_TXT)
-        val config = OfflineRecognizerConfig(
-            featConfig = FeatureConfig(sampleRate = MicRecorder.SAMPLE_RATE, featureDim = 80),
-            modelConfig = OfflineModelConfig(
-                nemo = OfflineNemoEncDecCtcModelConfig(model = model.absolutePath),
-                tokens = tokens.absolutePath,
-                numThreads = THREADS,
-                debug = false,
-                provider = "cpu",
-            ),
-            decodingMethod = "greedy_search",
-        )
-        recognizer = OfflineRecognizer(null, config)
+        bridge = SherpaBridge(EnginePack.classLoader(context), model.absolutePath, tokens.absolutePath)
     }
 
     @Synchronized
     override fun decode(samples: FloatArray): String {
-        val r = recognizer ?: run { prepare(); recognizer!! }
-        val stream = r.createStream()
-        try {
-            stream.acceptWaveform(samples, MicRecorder.SAMPLE_RATE)
-            r.decode(stream)
-            return r.getResult(stream).text
-        } finally {
-            stream.release()
-        }
+        val b = bridge ?: run { prepare(); bridge!! }
+        return b.decode(samples)
     }
 
     /** Frees the model's memory (e.g. after the user deletes it). */
     @Synchronized
     fun release() {
-        recognizer?.release()
-        recognizer = null
+        runCatching { bridge?.close() }
+        bridge = null
     }
 
     companion object {
-        private const val THREADS = 2
-
         @Volatile private var instance: OfflineEngine? = null
 
         fun get(context: Context): OfflineEngine =

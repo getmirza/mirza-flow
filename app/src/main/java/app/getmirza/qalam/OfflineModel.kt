@@ -10,8 +10,14 @@ import okhttp3.Request
 object OfflineModel {
     const val MODEL_ONNX = "model.onnx"
     const val TOKENS_TXT = "tokens.txt"
-    const val DEFAULT_DOWNLOAD_URL = "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/model.onnx"
-    const val TOKENS_DOWNLOAD_URL = "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/tokens.txt"
+    private const val HF_BASE = "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main"
+
+    /** Our own copy first (Hugging Face is slow or blocked for many users in Iran), the original as a fallback. */
+    val MODEL_URLS = listOf("${EnginePack.BASE_URL}/model/$MODEL_ONNX", "$HF_BASE/$MODEL_ONNX")
+    val TOKENS_URLS = listOf("${EnginePack.BASE_URL}/model/$TOKENS_TXT", "$HF_BASE/$TOKENS_TXT")
+    const val MODEL_SHA256 = "b1478bd8894558c26f0ce8fdd4a52afcc586ed03422510550425f24b21f68f66"
+    const val TOKENS_SHA256 = "8e192963f6e666dfa5721e5cbd4710bc1ef592460a45f08cefc94b2db16a6954"
+    const val MODEL_BYTES = 33_201_018L
     private const val DIR = "models/shenava-rizeh-pizeh"
 
     /** Candidate locations in priority order: external app dir, then internal storage. */
@@ -40,6 +46,33 @@ object OfflineModel {
         val dir = context.getExternalFilesDir(DIR) ?: File(context.filesDir, DIR)
         dir.mkdirs()
         return dir
+    }
+
+    /**
+     * Tries each of [urls] in turn until one delivers a file whose SHA-256 is [sha256]. A file that
+     * downloads fine but has the wrong content counts as a failed attempt, never as a ready model.
+     */
+    fun downloadVerified(
+        urls: List<String>,
+        dest: File,
+        sha256: String,
+        client: OkHttpClient = OkHttpClient(),
+        isCancelled: () -> Boolean,
+        onProgress: (Float) -> Unit,
+    ) {
+        var last: Exception? = null
+        for (url in urls) {
+            try {
+                download(url, dest, client, isCancelled, onProgress)
+                if (EnginePackFiles.sha256(dest).equals(sha256, ignoreCase = true)) return
+                dest.delete()
+                last = IOException("فایل دانلودشده سالم نیست")
+            } catch (e: Exception) {
+                if (isCancelled()) throw e
+                last = e
+            }
+        }
+        throw last ?: IOException("دانلود ناموفق بود")
     }
 
     /**

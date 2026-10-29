@@ -1529,7 +1529,7 @@ class SetupActivity : Activity() {
             visibility = View.GONE
         }
         offline.addView(offlineProgress)
-        offlineDownloadButton = primaryButton("📥 دانلود مدل (۳۳ مگابایت)") { startOfflineDownload() }
+        offlineDownloadButton = primaryButton("📥 دانلود موتور و مدل آفلاین (حدود ۴۲ مگابایت)") { startOfflineDownload() }
         offline.addView(offlineDownloadButton)
         offlineSwitch = Switch(this@SetupActivity).apply {
             text = "حالت آفلاین"
@@ -1538,8 +1538,8 @@ class SetupActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
         }
         offline.addView(offlineSwitch)
-        offlineDeleteButton = secondaryButton("حذف مدل") {
-            OfflineModel.delete(this@SetupActivity)
+        offlineDeleteButton = secondaryButton("حذف موتور و مدل") {
+            OfflineSetup.delete(this@SetupActivity)
             prefs.useOfflineModel = false
             renderOfflineCard()
         }
@@ -1637,7 +1637,7 @@ class SetupActivity : Activity() {
             offlineStatus.text = "✓ مدل روی گوشی است. با روشن بودن کلید، دیکته بدون اینترنت و روی خود گوشی انجام می‌شود؛ اگر خاموش باشد و اینترنت یا حساب نباشد، خودکار از همین مدل استفاده می‌شود. دقتش از موتور آنلاین کمتر است و متن «پاک‌نویس» نمی‌شود."
             offlineStatus.setTextColor(OK)
         } else if (!offlineDownloading) {
-            offlineStatus.text = "مدل سبک (۳۳ مگابایت) برای تایپ بدون اینترنت؛ سریع است ولی دقتش از موتور آنلاین کمتر است."
+            offlineStatus.text = if (OfflineSetup.isSupported()) "برای تایپ بدون اینترنت، موتور و مدل سبک (حدود ۴۲ مگابایت) فقط وقتی بخواهید دانلود می‌شوند و جزو خود اپ نیستند. سریع است ولی دقتش از موتور آنلاین کمتر است." else "این گوشی از موتور آفلاین پشتیبانی نمی‌کند."
             offlineStatus.setTextColor(MUTED)
         }
     }
@@ -1648,17 +1648,12 @@ class SetupActivity : Activity() {
         offlineProgress.isIndeterminate = true
         offlineProgress.visibility = View.VISIBLE
         offlineStatus.setTextColor(MUTED)
-        offlineStatus.text = "در حال دانلود مدل سبک ۳۳ مگابایتی…"
+        offlineStatus.text = "در حال دانلود موتور و مدل آفلاین…"
         renderOfflineCard()
-        val dir = OfflineModel.targetDir(this)
-        val modelFile = java.io.File(dir, OfflineModel.MODEL_ONNX)
-        val tokensFile = java.io.File(dir, OfflineModel.TOKENS_TXT)
         Thread({
             val error = try {
-                // Download tokens first (~12KB)
-                OfflineModel.download(OfflineModel.TOKENS_DOWNLOAD_URL, tokensFile, isCancelled = { !offlineDownloading }) {}
-                // Download ONNX model (33MB)
-                OfflineModel.download(OfflineModel.DEFAULT_DOWNLOAD_URL, modelFile, isCancelled = { !offlineDownloading }) { p ->
+                // Engine pack first (~9 MB), then the speech model (~33 MB); each is checked against its pinned hash.
+                OfflineSetup.download(this, isCancelled = { !offlineDownloading }) { p ->
                     main.post {
                         if (p >= 0f) {
                             offlineProgress.isIndeterminate = false
@@ -1669,6 +1664,7 @@ class SetupActivity : Activity() {
                 }
                 null
             } catch (e: Exception) {
+                Report.problem("offline_download_failed", e.message ?: e::class.java.simpleName, e)
                 e.message ?: "دانلود ناموفق بود"
             }
             main.post {
@@ -1680,7 +1676,7 @@ class SetupActivity : Activity() {
                     offlineStatus.text = "خطا: $error"
                     offlineStatus.setTextColor(DANGER)
                 } else {
-                    toast("بسته آفلاین ۳۳ مگابایتی با موفقیت ذخیره شد.")
+                    toast("موتور و مدل آفلاین ذخیره شد.")
                 }
             }
         }, "offline-model-download").start()
