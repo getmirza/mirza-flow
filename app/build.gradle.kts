@@ -65,6 +65,8 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     // Crash + ANR reporting (Sentry protocol, sent to GlitchTip). Core only: no NDK, replay or screenshots.
     implementation("io.sentry:sentry-android-core:8.61.1")
+    // Renders the Markdown the app produces (minutes, summaries) and opens from other apps.
+    implementation("io.noties.markwon:core:4.6.2")
 
     testImplementation("junit:junit:4.13.2")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.

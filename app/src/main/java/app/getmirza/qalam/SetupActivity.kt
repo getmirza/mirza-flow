@@ -583,6 +583,11 @@ class SetupActivity : Activity() {
             })
         }
         col.addView(recorder)
+        col.addView(cardView().apply {
+            addView(stepTitle("📝 متن و Markdown"))
+            addView(body("باز کردن، خواندن و ویرایش فایل‌های md، txt، json، srt و html؛ ذخیره و اشتراک."))
+            addView(secondaryButton("باز کردن فایل متنی") { startActivity(Intent(this@SetupActivity, MarkdownActivity::class.java)) })
+        })
         // The just-finished recording, right where the user pressed stop, with Save first.
         lastRecordingHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(lastRecordingHost)

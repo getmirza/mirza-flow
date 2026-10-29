@@ -94,6 +94,24 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection" />
 
+        <!-- "Open with" for text the user keeps: Markdown (rendered), plain text, JSON, SRT, HTML (as text). -->
+        <activity
+            android:name=".MarkdownActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/html" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".RecoveredActivity"
             android:exported="false" />
