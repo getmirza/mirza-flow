@@ -1086,7 +1086,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val it = item ?: return
         MirzaDialog.show(
             this, "حذف ضبط؟",
-            "«${it.name.removeSuffix(".ogg")}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            "«${RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg"))}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
             listOf(
                 DialogButton("لغو"),
                 DialogButton("حذف", DialogButton.Style.DANGER) {
