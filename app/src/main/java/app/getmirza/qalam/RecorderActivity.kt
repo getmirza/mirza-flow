@@ -395,7 +395,7 @@ class RecorderActivity : Activity() {
         pauseCtl = control(Icon.PAUSE, "مکث", 56, CARD, TEXT) { onRecordTapped() }
         flagCtl = control(Icon.FLAG, "نشانه", 56, CARD, MirzaTokens.Accent.warning) { addMark() }
         val end = endControl()
-        noteCtl = control(Icon.PLUS, "یادداشت", 56, CARD, TEXT) {}
+        noteCtl = control(Icon.NOTE, "یادداشت", 56, CARD, TEXT) {}
         // A tap opens the text note; holding the button records a voice note for as long as it is held.
         noteCtl.circle.setOnTouchListener { v, e ->
             when (e.actionMasked) {

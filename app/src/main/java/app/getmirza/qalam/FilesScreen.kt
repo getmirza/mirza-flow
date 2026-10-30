@@ -40,12 +40,22 @@ fun fileRow(context: Context, entry: FileEntry, onClick: () -> Unit): View {
         addView(title)
         addView(details)
     }
+    // The design's small tile: a microphone for a recording, a keyboard for a dictation.
+    val tile = android.widget.FrameLayout(context).apply {
+        background = UiStyle.rect(MirzaTokens.neutral, UiStyle.px(context, MirzaTokens.Radius.SHAPE))
+        addView(
+            IconView(context, if (entry.kind == FileKind.RECORDING) Icon.MIC else Icon.KEYBOARD, MirzaTokens.textSecondary).apply { isClickable = false },
+            android.widget.FrameLayout.LayoutParams(UiStyle.px(context, 20), UiStyle.px(context, 20), Gravity.CENTER),
+        )
+    }
     return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = UiStyle.px(context, 56)
+        minimumHeight = UiStyle.px(context, 64)
         isClickable = true
+        background = pressable(context)
         setOnClickListener { onClick() }
+        addView(tile, LinearLayout.LayoutParams(UiStyle.px(context, 40), UiStyle.px(context, 40)).apply { marginEnd = UiStyle.px(context, 12) })
         addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
         statusLabel(context, entry.status)?.let { addView(it) }
     }
@@ -164,6 +174,7 @@ class FilesScreen(
         styleOutlined()
         maxLines = 1
         isSingleLine = true
+        startIcon(Icon.SEARCH, MirzaTokens.textSecondary)
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -175,13 +186,18 @@ class FilesScreen(
     }
 
     private fun accountHistoryRow() = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(56)
         isClickable = true
+        background = pressable(context)
         setOnClickListener { onOpenAccountHistory() }
-        addView(text("تاریخچهٔ حساب", MirzaTokens.Type.subtitle2, MirzaTokens.textPrimary))
-        addView(text("همهٔ متن‌هایی که میرزا برای حساب شما ساخته (نمای قدیمی)", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text("تاریخچهٔ حساب", MirzaTokens.Type.subtitle2, MirzaTokens.textPrimary))
+            addView(text("همهٔ متن‌هایی که میرزا برای حساب شما ساخته (نمای قدیمی)", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)))
     }
 
     private fun message(value: String) = text(value, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
