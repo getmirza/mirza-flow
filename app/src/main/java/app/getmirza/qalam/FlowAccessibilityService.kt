@@ -23,7 +23,9 @@ import java.lang.ref.WeakReference
 class FlowAccessibilityService : AccessibilityService() {
     var editableFocused = false
         private set
-    private var frontApp: String? = null
+    /** The app in front as last seen; the bubble reads it when it starts so it need not wait for the next switch. */
+    var frontApp: String? = null
+        private set
 
     override fun onServiceConnected() {
         super.onServiceConnected()

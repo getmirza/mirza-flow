@@ -257,11 +257,11 @@ class TimelineView(context: Context) : View(context) {
         val px = x(playheadMs)
         if (px < -dp(2f) || px > w + dp(2f)) return
         paint.style = Paint.Style.FILL
-        paint.color = MirzaTokens.white
+        paint.color = MirzaTokens.textPrimary
         c.drawRect(px - dp(1f), chipH - dp(2f), px + dp(1f), rulerTop, paint)
         val label = RecorderActivity.formatClock(playheadMs)
         text.textSize = dp(11f)
-        text.color = MirzaTokens.grey900
+        text.color = MirzaTokens.background
         val cw = text.measureText(label) + dp(14f)
         val left = (px - cw / 2).coerceIn(0f, w - cw)
         rect.set(left, 0f, left + cw, chipH - dp(2f))
@@ -325,7 +325,7 @@ class OverviewView(context: Context) : View(context) {
         paint.color = MirzaTokens.Accent.primary
         c.drawRoundRect(rect, 5 * d, 5 * d, paint)
         paint.style = Paint.Style.FILL
-        paint.color = MirzaTokens.white
+        paint.color = MirzaTokens.textPrimary
         val ph = playheadMs.toFloat() / vp.durationMs * w
         c.drawRect(ph - d, 0f, ph + d, h, paint)
     }

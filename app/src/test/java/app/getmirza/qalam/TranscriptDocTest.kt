@@ -36,6 +36,11 @@ class TranscriptDocTest {
         assertEquals("متن تازه\nخط دوم", TranscriptDoc.body(edited))
     }
 
+    @Test fun `a quoted line typed in the text is kept`() {
+        val md = "# عنوان\n\n> ضبط: 2026\n\nسلام\n> نقل قول\nپایان\n"
+        assertEquals("سلام\n> نقل قول\nپایان", TranscriptDoc.body(md))
+    }
+
     @Test fun `a file without a header just gets the new text`() {
         assertEquals("فقط متن\n", TranscriptDoc.withBody("متن قدیمی", "فقط متن"))
     }

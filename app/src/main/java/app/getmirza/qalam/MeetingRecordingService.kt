@@ -150,10 +150,10 @@ class MeetingRecordingService : Service() {
             context.startForegroundService(i)
         }
 
+        /** Lets go of the share and stops the service. stopService works from the background; its onDestroy releases everything. */
         fun stop(context: Context) {
-            context.startService(Intent(context, MeetingRecordingService::class.java).apply {
-                action = ACTION_STOP
-            })
+            SystemAudioHub.clear()
+            runCatching { context.stopService(Intent(context, MeetingRecordingService::class.java)) }
         }
     }
 }

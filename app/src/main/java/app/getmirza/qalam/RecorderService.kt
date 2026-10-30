@@ -107,16 +107,24 @@ class RecorderService : Service() {
             },
             onFailed = { message -> finishWith(message) },
         )
+        val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
         try {
             val item = session.start()
             RecorderHub.session = session
-            val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
             RecorderHub.publish { RecorderHub.State(RecorderHub.Phase.RECORDING, item, lastSaved = it.lastSaved, edit = plan) }
-            if (intent.getBooleanExtra(EXTRA_ONLINE, false) && plan == null) startOnline(session)
-            startLiveText(session, plan)
         } catch (e: Exception) {
             RecorderHub.publish { it.copy(notice = "ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.") }
             shutDown()
+            return
+        }
+        // The recording is running. Whatever goes wrong in the extras below must never end it.
+        if (intent.getBooleanExtra(EXTRA_ONLINE, false) && plan == null) {
+            runCatching { startOnline(session) }.onFailure {
+                RecorderHub.publish { s -> s.copy(online = true, systemNote = NOTE_NO_SHARE) }
+            }
+        }
+        runCatching { startLiveText(session, plan) }.onFailure {
+            RecorderHub.publish { s -> s.copy(liveNote = "متن زنده شروع نشد؛ ضبط ادامه دارد.") }
         }
     }
 

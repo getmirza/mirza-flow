@@ -1285,7 +1285,10 @@ class SetupActivity : Activity() {
             }
             SystemAudioFlow.Action.START_RECORDING ->
                 if (onlineViaRecorder) openRecorderForOnline() else if (!startMeetingSegment()) releaseSystemAudio()
-            SystemAudioFlow.Action.ABORT_MIC_DENIED -> toast("برای ضبط تماس، اجازهٔ میکروفون لازم است")
+            SystemAudioFlow.Action.ABORT_MIC_DENIED -> {
+                onlineViaRecorder = false
+                toast("برای ضبط تماس، اجازهٔ میکروفون لازم است")
+            }
             SystemAudioFlow.Action.ABORT_CONSENT_DENIED -> {
                 releaseSystemAudio()
                 toast("مجوز ضبط صدای سیستم داده نشد؛ برای ضبط فقط با میکروفون، دکمهٔ ضبط با میکروفون را بزنید")

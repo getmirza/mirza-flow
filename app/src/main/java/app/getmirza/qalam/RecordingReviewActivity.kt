@@ -157,8 +157,17 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        rebuildUi()
+    }
+
+    /** Rebuilds the whole page (rotation, or a changed light/dark choice) and keeps the half-typed text. */
+    private fun rebuildUi() {
         val vp = timelineViewport()
         val draft = if (editing && ::editor.isInitialized) editor.text.toString() else null
+        appliedDark = Appearance.apply(this)
+        Appearance.styleBars(window, appliedDark)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
         setContentView(buildUi())
         timelineRestore(vp)
         bindItem(); bindReview(); renderTranscriptState(); renderTranscript()
@@ -167,7 +176,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     override fun onResume() {
         super.onResume()
-        if (Appearance.changed(this, appliedDark)) { recreate(); return }
+        if (Appearance.changed(this, appliedDark)) rebuildUi()
         main.post(ticker)
     }
 
@@ -707,8 +716,12 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     // ---- Transcript -----------------------------------------------------------------------
 
+    /** Each load gets a number; a saved edit bumps it, so a load that started earlier cannot bring the old text back. */
+    private var loadTicket = 0
+
     private fun loadTranscript() {
         val it = item ?: return
+        val ticket = ++loadTicket
         io.execute {
             val job = texts.job(it)
             val body = job.mdUri?.let { uri ->
@@ -716,7 +729,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             }?.let { TranscriptDoc.body(it) }.orEmpty()
             main.post {
                 // While the user is typing, a refresh must not pull the text out from under them.
-                if (isDestroyed || editing) return@post
+                if (isDestroyed || editing || ticket != loadTicket) return@post
                 setTranscript(body)
                 renderTranscriptState()
             }
@@ -887,9 +900,16 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             val failure = runCatching {
                 val uri = Uri.parse(texts.job(it).mdUri ?: error("no text file"))
                 val old = contentResolver.openInputStream(uri)?.use { s -> s.readBytes().toString(Charsets.UTF_8) } ?: error("cannot read the text file")
-                File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "${it.id}.md").writeText(old) }
+                // A blank file (left by an earlier failed save) must never replace the good copy.
+                if (old.isNotBlank()) File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "${it.id}.md").writeText(old) }
                 val updated = TranscriptDoc.withBody(old, newBody)
-                contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(updated.toByteArray(Charsets.UTF_8)) } ?: error("cannot write the text file")
+                try {
+                    contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(updated.toByteArray(Charsets.UTF_8)) } ?: error("cannot write the text file")
+                } catch (e: Exception) {
+                    // "wt" empties the file first; put the old text back so a failed save leaves the file as it was.
+                    runCatching { contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(old.toByteArray(Charsets.UTF_8)) } }
+                    throw e
+                }
             }.onFailure { e -> Report.problem("text_save_failed", e.message ?: e::class.java.simpleName, e) }.exceptionOrNull()
             main.post {
                 saving = false
@@ -899,6 +919,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                     return@post
                 }
                 bodyText = newBody
+                loadTicket++
                 leaveEditor()
                 toast("ذخیره شد")
                 then?.invoke()

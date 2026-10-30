@@ -77,6 +77,8 @@ class LiveTextFeed(
             override fun onClosed() = lost(mine, java.io.IOException("connection closed"))
         }
         session = api.openRealtime(MicRecorder.SAMPLE_RATE, listener, languageHints)
+        // stop() may have run while the connection was being opened; then this one must not stay open.
+        if (stopped) { runCatching { session?.cancel() }; session = null }
     }
 
     @Synchronized private fun isCurrent(id: Int) = id == connection

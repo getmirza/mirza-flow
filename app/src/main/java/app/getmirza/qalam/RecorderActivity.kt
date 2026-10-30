@@ -167,7 +167,16 @@ class RecorderActivity : Activity() {
         updateStorage()
     }
 
+    /** An online meeting was asked for but the recording never started: let go of the screen share. */
+    private fun releaseOnlineShare() {
+        if (!onlineRequested) return
+        onlineRequested = false
+        SystemAudioHub.clear()
+        MeetingRecordingService.stop(this)
+    }
+
     override fun onDestroy() {
+        if (isFinishing && RecorderHub.state.phase == RecorderHub.Phase.IDLE) releaseOnlineShare()
         if (noteActive) runCatching { RecorderHub.session?.stopNote() }
         RecorderHub.removeListener(listener)
         texts.removeListener(textListener)
@@ -630,7 +639,10 @@ class RecorderActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) onRecordTapped()
-        else toast("برای ضبط، دسترسی به میکروفون لازم است")
+        else {
+            toast("برای ضبط، دسترسی به میکروفون لازم است")
+            releaseOnlineShare()
+        }
     }
 
     private fun addMark() {

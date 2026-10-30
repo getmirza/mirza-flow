@@ -137,6 +137,8 @@ class FlowBubbleService : Service() {
         FlowAccessibilityService.focusListener = ::onEditableFocus
         FlowAccessibilityService.appListener = ::onForegroundApp
         RecorderHub.addListener(hubListener)
+        foregroundApp = FlowAccessibilityService.instance?.frontApp
+        updateChip()
         editableFocused = FlowAccessibilityService.instance?.editableFocused == true
         updateVisibility()
     }
@@ -167,7 +169,11 @@ class FlowBubbleService : Service() {
     private var chipAttached = false
     private var foregroundApp: String? = null
     private var chipDismissedFor: String? = null
-    private val hubListener: (RecorderHub.State) -> Unit = { main.post { updateChip() } }
+    private var lastHubPhase = RecorderHub.Phase.IDLE
+    private val hubListener: (RecorderHub.State) -> Unit = { state ->
+        // The state changes with every audio block; only a start or an end of recording matters here.
+        if (state.phase != lastHubPhase) { lastHubPhase = state.phase; main.post { updateChip() } }
+    }
 
     private fun onForegroundApp(pkg: String) {
         foregroundApp = pkg
@@ -234,7 +240,7 @@ class FlowBubbleService : Service() {
 
     /** Opens the app at the online-meeting steps (explanation once, then Android's own window). */
     private fun startMeetingRecording() {
-        detachChip()
+        // Open the app first: the button is the overlay that lets this service start an activity from the background.
         runCatching {
             startActivity(
                 Intent(this, SetupActivity::class.java)
@@ -242,6 +248,7 @@ class FlowBubbleService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
+        detachChip()
     }
 
     private fun onEditableFocus(focused: Boolean) {

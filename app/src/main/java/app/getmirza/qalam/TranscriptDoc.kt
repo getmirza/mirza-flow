@@ -33,9 +33,11 @@ object TranscriptDoc {
 
     /** The spoken text of a file made by [markdown]: without its title line and its recorded-at line. */
     fun body(markdown: String): String {
-        val lines = markdown.trim().lines().toMutableList()
-        if (lines.firstOrNull()?.startsWith("# ") == true) lines.removeAt(0)
-        return lines.filterNot { it.startsWith("> ") }.joinToString("\n").trim()
+        val lines = markdown.trim().lines()
+        var i = if (lines.firstOrNull()?.startsWith("# ") == true) 1 else 0
+        // Only the lines at the top are the file's own; a quoted line the user typed later in the text stays.
+        while (i < lines.size && (lines[i].startsWith("> ") || lines[i].isBlank())) i++
+        return lines.drop(i).joinToString("\n").trim()
     }
 
     /**
