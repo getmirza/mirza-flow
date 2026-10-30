@@ -50,6 +50,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_TEXT, value).apply()
 
+    /** The first time, the online-meeting steps are explained before Android asks for the screen-share permission. */
+    var onlineMeetingExplained: Boolean
+        get() = prefs.getBoolean("online_meeting_explained", false)
+        set(value) = prefs.edit().putBoolean("online_meeting_explained", value).apply()
+
     /** Last dragged bubble position in pixels; -1 means default placement. */
     var bubbleX: Int
         get() = prefs.getInt(KEY_BUBBLE_X, -1)

@@ -84,6 +84,12 @@ class RecorderActivity : Activity() {
     private lateinit var clock: TextView
     private lateinit var clockSub: TextView
     private lateinit var recordBanner: TextView
+    private lateinit var sourcesCard: LinearLayout
+    private lateinit var systemMeter: MeterBar
+    private lateinit var micMeter: MeterBar
+    private lateinit var sourceNote: TextView
+    /** Set by the Home screen for an online meeting; used once, when the recording starts. */
+    private var onlineRequested = false
     private lateinit var overview: OverviewView
     private lateinit var liveScroll: ScrollView
     private lateinit var liveText: TextView
@@ -137,6 +143,7 @@ class RecorderActivity : Activity() {
         RecorderHub.addListener(listener)
         texts.addListener(textListener)
         io.execute { runCatching { texts.resumePending() } }
+        onlineRequested = savedInstanceState == null && intent.getBooleanExtra(EXTRA_ONLINE, false)
         lastPhase = RecorderHub.state.phase
         render(RecorderHub.state)
         refreshList()
@@ -320,6 +327,30 @@ class RecorderActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
 
+        // Online meeting: one meter per source, so it is clear that both voices are being heard.
+        systemMeter = MeterBar(this)
+        micMeter = MeterBar(this).apply { tint = MirzaTokens.success.light }
+        sourceNote = label("", MirzaTokens.Type.body2, MirzaTokens.warning.light).apply {
+            visibility = View.GONE
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.warning.main, 0.16f), dp(12))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        sourcesCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            background = UiStyle.rect(CARD, dp(MirzaTokens.Radius.CARD))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            fun row(name: String, meter: MeterBar) = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label(name, MirzaTokens.Type.caption, MUTED), LinearLayout.LayoutParams(dp(84), WRAP))
+                addView(meter, LinearLayout.LayoutParams(0, dp(6), 1f))
+            }
+            addView(row("صدای جلسه", systemMeter))
+            addView(row("میکروفون", micMeter), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            addView(sourceNote, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        }
+
         // The small whole-session wave under the timer, with a tick where each mark was set.
         overview = OverviewView(this).apply { viewport = overviewViewport }
 
@@ -388,6 +419,7 @@ class RecorderActivity : Activity() {
             left.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP))
             left.addView(clockSub, LinearLayout.LayoutParams(MATCH, WRAP))
             left.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(6), dp(12), 0) })
+            left.addView(sourcesCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(8), dp(12), 0) })
             left.addView(overview, LinearLayout.LayoutParams(MATCH, dp(24)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
             left.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(8), dp(12), dp(12)) })
             val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -400,6 +432,7 @@ class RecorderActivity : Activity() {
             recordPage.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             recordPage.addView(clockSub, LinearLayout.LayoutParams(MATCH, WRAP))
             recordPage.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(6), dp(12), 0) })
+            recordPage.addView(sourcesCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(8), dp(12), 0) })
             recordPage.addView(overview, LinearLayout.LayoutParams(MATCH, dp(24)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
             recordPage.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(12), dp(8), dp(12), 0) })
             recordPage.addView(marksScroll, LinearLayout.LayoutParams(MATCH, dp(MARKS_HEIGHT_DP)).apply { setMargins(dp(12), dp(8), dp(12), 0) })
@@ -502,6 +535,12 @@ class RecorderActivity : Activity() {
         // A written note is possible while paused too; only the voice note needs the microphone running.
         if (!recording && noteActive) endNote()
         setBanner(recordBanner, if (active) s.notice ?: s.edit?.let { "این ضبط به ضبط قبلی اضافه می‌شود" } else null)
+        sourcesCard.visibility = if (s.online && active) View.VISIBLE else View.GONE
+        systemMeter.level = s.systemMeter
+        systemMeter.dimmed = s.systemNote != null
+        micMeter.level = s.micMeter
+        sourceNote.text = s.systemNote.orEmpty()
+        sourceNote.visibility = if (s.systemNote == null) View.GONE else View.VISIBLE
         if (showRecord) updateLive(s)
 
         if (lastPhase != RecorderHub.Phase.IDLE && !active) {
@@ -575,7 +614,8 @@ class RecorderActivity : Activity() {
                     return
                 }
                 minimized = false
-                RecorderService.start(this)
+                RecorderService.start(this, online = onlineRequested)
+                onlineRequested = false
             }
         }
     }
@@ -1016,6 +1056,7 @@ class RecorderActivity : Activity() {
     companion object {
         /** Boolean extra: start recording as soon as the page opens (the red button on Home). */
         const val EXTRA_START_NOW = "start_now"
+        const val EXTRA_ONLINE = "online_meeting"
 
         private const val REQ_MIC = 11
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

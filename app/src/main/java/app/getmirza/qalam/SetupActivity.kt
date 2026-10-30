@@ -249,8 +249,8 @@ class SetupActivity : Activity() {
             RecordChoices.show(
                 context = this,
                 onInPerson = { startOrReturnToRecording() },
-                onOnline = { startOldOnlineRecording() },
-                onCall = { startOldOnlineRecording() },
+                onOnline = { startOnlineMeeting() },
+                onCall = { startPhoneCall() },
             )
         },
         onShowAllFiles = { selectTab(QalamTabs.FILES) },
@@ -272,9 +272,59 @@ class SetupActivity : Activity() {
     }
 
     /** Until the new online-meeting pages exist, online meetings and calls use the old meeting recorder. */
-    private fun startOldOnlineRecording() {
-        selectTab(QalamTabs.MEETINGS)
-        startOnlineCallRecording()
+    /** Set while the permission steps run for an online meeting that records on the new recording page. */
+    private var onlineViaRecorder = false
+
+    /** Online meeting: explain the steps once, then ask Android for the screen-share permission (sound only). */
+    private fun startOnlineMeeting() {
+        if (RecorderHub.state.phase != RecorderHub.Phase.IDLE) { startOrReturnToRecording(); return }
+        if (meetingPhase != MeetingPhase.IDLE) { toast("ابتدا ضبط جاری را پایان دهید"); return }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            toast("در این نسخهٔ اندروید ضبط صدای گوشی ممکن نیست؛ ضبط با میکروفون شروع می‌شود")
+            startOrReturnToRecording()
+            return
+        }
+        val go = { beginOnlinePermission() }
+        if (Prefs(this).onlineMeetingExplained) { go(); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ضبط جلسهٔ آنلاین")
+            .setMessage(
+                "۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و اپ جلسه (میت، بله، اسکای‌روم) را انتخاب کنید.\n\n" +
+                    "۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را.\n\n" +
+                    "۳. صدای خودتان همیشه از میکروفون ضبط می‌شود.\n\n" +
+                    "بعضی اپ‌ها صدای تماس را قفل می‌کنند. اگر صدا نیامد، میرزا خودش می‌گوید بلندگو را روشن کنید.",
+            )
+            .setPositiveButton("ادامه") { _, _ -> Prefs(this).onlineMeetingExplained = true; go() }
+            .setNegativeButton("لغو", null)
+            .show()
+    }
+
+    private fun beginOnlinePermission() {
+        onlineViaRecorder = true
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        performSystemAudioAction(systemAudioFlow.begin(micOk))
+    }
+
+    /** A phone call: Android does not give call sound to apps, so the call is recorded through the microphone. */
+    private fun startPhoneCall() {
+        if (RecorderHub.state.phase != RecorderHub.Phase.IDLE) { startOrReturnToRecording(); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ضبط تماس تلفنی")
+            .setMessage("اندروید صدای تماس را به برنامه‌ها نمی‌دهد. بلندگوی گوشی را روشن کنید تا صدای طرف مقابل هم از میکروفون ضبط شود.")
+            .setPositiveButton("شروع ضبط") { _, _ -> startOrReturnToRecording() }
+            .setNegativeButton("لغو", null)
+            .show()
+    }
+
+    /** The permission steps are done: the recording page starts the recording and takes over the share. */
+    private fun openRecorderForOnline() {
+        onlineViaRecorder = false
+        systemAudioFlow.reset()
+        startActivity(
+            Intent(this, RecorderActivity::class.java)
+                .putExtra(RecorderActivity.EXTRA_START_NOW, true)
+                .putExtra(RecorderActivity.EXTRA_ONLINE, true),
+        )
     }
 
     /** A recording opens its page; a dictation shows its text with a copy button. */
@@ -1194,7 +1244,8 @@ class SetupActivity : Activity() {
                     performSystemAudioAction(systemAudioFlow.onConsentResult(granted = false))
                 }
             }
-            SystemAudioFlow.Action.START_RECORDING -> if (!startMeetingSegment()) releaseSystemAudio()
+            SystemAudioFlow.Action.START_RECORDING ->
+                if (onlineViaRecorder) openRecorderForOnline() else if (!startMeetingSegment()) releaseSystemAudio()
             SystemAudioFlow.Action.ABORT_MIC_DENIED -> toast("برای ضبط تماس، اجازهٔ میکروفون لازم است")
             SystemAudioFlow.Action.ABORT_CONSENT_DENIED -> {
                 releaseSystemAudio()
@@ -1211,6 +1262,7 @@ class SetupActivity : Activity() {
 
     /** Drops the projection, its foreground service and the flow state when no recording uses them. */
     private fun releaseSystemAudio() {
+        onlineViaRecorder = false
         SystemAudioHub.clear()
         systemAudioFlow.reset()
         if (meetingPhase == MeetingPhase.IDLE) MeetingRecordingService.stop(this)
@@ -1877,9 +1929,12 @@ class SetupActivity : Activity() {
         }
         RecordingsHub.removeListener(recordingListener)
         if (SystemAudioHub.listener === systemAudioListener) SystemAudioHub.listener = null
-        SystemAudioHub.clear()
+        // A recording on the recorder page may be using the share; only the recorder lets go of it.
+        if (RecorderHub.state.phase == RecorderHub.Phase.IDLE) {
+            SystemAudioHub.clear()
+            MeetingRecordingService.stop(this)
+        }
         systemAudioFlow.reset()
-        MeetingRecordingService.stop(this)
         offlineDownloading = false
         io.shutdownNow()
         super.onDestroy()

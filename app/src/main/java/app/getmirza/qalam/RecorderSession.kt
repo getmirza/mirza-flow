@@ -20,6 +20,10 @@ class RecorderSession(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-recorder-io") }
     /** Called with every block of microphone audio (a copy), e.g. to feed a live draft. Must be quick; failures are ignored. */
     @Volatile var onAudio: ((ByteArray, Int) -> Unit)? = null
+    /** The meeting's sound (online meetings); mixed into every microphone block when set. */
+    @Volatile var system: OnlineSource? = null
+    /** Called with the loudness of the microphone and of the meeting's sound for every block. */
+    @Volatile var onSources: ((mic: Float, system: Float) -> Unit)? = null
     private var open: OpenRecording? = null
     private var writer: OggOpusWriter? = null
     private var encoder: OpusEncoder? = null
@@ -121,11 +125,14 @@ class RecorderSession(
     private fun startMic(): Boolean {
         val recorder = MicRecorder(onError = { fail("میکروفون قطع شد؛ ضبط تا همین‌جا ذخیره شد.") }) { frame, size ->
             // The frame buffer is reused by the capture loop, so it is copied before it is queued.
-            val copy = frame.copyOf(size)
+            val micCopy = frame.copyOf(size)
+            // With an online meeting the file gets both voices; a failure in the mix falls back to the microphone alone.
+            val source = system
+            val copy = if (source != null) runCatching { source.mix(micCopy, size) }.getOrDefault(micCopy) else micCopy
             samples += size / 2
             note?.let { n ->
                 n.samples += size / 2
-                io.execute { runCatching { n.encoder.encode(copy) } }
+                io.execute { runCatching { n.encoder.encode(micCopy) } } // a voice note is always the microphone only
             }
             io.execute {
                 if (failed) return@execute
@@ -136,6 +143,7 @@ class RecorderSession(
                 }
             }
             onAudio?.let { send -> runCatching { send(copy, size) } }
+            onSources?.let { report -> runCatching { report(peak(micCopy), source?.systemPeak ?: 0f) } }
             onProgress(elapsedMs, peak(copy))
         }
         if (!recorder.start()) return false

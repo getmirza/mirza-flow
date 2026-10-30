@@ -32,6 +32,13 @@ object RecorderHub {
         val liveText: String = "",
         /** Why the draft is missing or stopped, for the page to show; null when all is well. */
         val liveNote: String? = null,
+        /** True for an online meeting: the meeting's sound is recorded together with the microphone. */
+        val online: Boolean = false,
+        /** How loud each source is right now, 0..1; for the two meters on the recording page. */
+        val micMeter: Float = 0f,
+        val systemMeter: Float = 0f,
+        /** Why the meeting's sound is missing, for the page to show; null when all is well. */
+        val systemNote: String? = null,
     )
 
     @Volatile var state = State()
@@ -61,6 +68,15 @@ object RecorderHub {
 class RecorderService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
+    // Online meeting: the source of the meeting's sound, and what the page should say about it.
+    private var onlineSource: OnlineSource? = null
+    private var onlineRun = false
+    private val sourceWatch = SourceWatch()
+    @Volatile private var micNow = 0f
+    @Volatile private var systemNow = 0f
+    @Volatile private var silentWarning = false
+    @Volatile private var shareEnded = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,6 +92,8 @@ class RecorderService : Service() {
 
     private fun start(intent: Intent) {
         if (RecorderHub.session != null) return
+        // Set first, so that even a failed start lets go of the screen-share permission.
+        onlineRun = intent.getBooleanExtra(EXTRA_ONLINE, false)
         createChannel()
         enterForeground()
         acquire()
@@ -85,7 +103,7 @@ class RecorderService : Service() {
             library,
             onProgress = { ms, level ->
                 RecorderHub.live.add(ms, level)
-                RecorderHub.publish { it.copy(elapsedMs = ms, level = level) }
+                RecorderHub.publish { it.copy(elapsedMs = ms, level = level, micMeter = micNow, systemMeter = systemNow, systemNote = onlineNote(it.online, it.systemNote)) }
             },
             onFailed = { message -> finishWith(message) },
         )
@@ -94,6 +112,7 @@ class RecorderService : Service() {
             RecorderHub.session = session
             val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
             RecorderHub.publish { RecorderHub.State(RecorderHub.Phase.RECORDING, item, lastSaved = it.lastSaved, edit = plan) }
+            if (intent.getBooleanExtra(EXTRA_ONLINE, false) && plan == null) startOnline(session)
             startLiveText(session, plan)
         } catch (e: Exception) {
             RecorderHub.publish { it.copy(notice = "ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.") }
@@ -127,6 +146,47 @@ class RecorderService : Service() {
         feed.start()
     }
 
+    /**
+     * Adds the meeting's sound to the recording. If it cannot start, the recording carries on with the microphone
+     * alone and the page says so. Nothing here can stop the recording.
+     */
+    private fun startOnline(session: RecorderSession) {
+        onlineRun = true
+        micNow = 0f; systemNow = 0f; silentWarning = false; shareEnded = false
+        val projection = SystemAudioHub.projection
+        val source = projection?.let { p -> OnlineSource(p) { shareEnded = true } }
+        if (source != null && source.start()) {
+            onlineSource = source
+            session.system = source
+            session.onSources = { mic, system ->
+                micNow = mic; systemNow = system
+                silentWarning = sourceWatch.update(session.elapsedMs, mic, system)
+            }
+            RecorderHub.publish { it.copy(online = true) }
+        } else {
+            shareEnded = true
+            RecorderHub.publish { it.copy(online = true, systemNote = NOTE_NO_SHARE) }
+        }
+    }
+
+    private fun onlineNote(online: Boolean, previous: String?): String? = when {
+        !online -> null
+        shareEnded -> if (onlineSource == null) previous ?: NOTE_NO_SHARE else NOTE_SHARE_ENDED
+        silentWarning -> NOTE_SILENT
+        else -> null
+    }
+
+    /** Stops the meeting's sound and lets go of the screen-share permission; safe to call twice. */
+    private fun stopOnline() {
+        val source = onlineSource
+        onlineSource = null
+        runCatching { source?.stop() }
+        if (onlineRun) {
+            onlineRun = false
+            runCatching { MeetingRecordingService.stop(this) }
+        }
+    }
+
     private fun stopLiveText() {
         RecorderHub.liveFeed?.stop()
         RecorderHub.liveFeed = null
@@ -142,6 +202,7 @@ class RecorderService : Service() {
     private fun resume() {
         val s = RecorderHub.session ?: return
         if (s.resume()) {
+            onlineSource?.flush()
             RecorderHub.publish { it.copy(phase = RecorderHub.Phase.RECORDING) }
             updateNotification()
         } else {
@@ -170,6 +231,7 @@ class RecorderService : Service() {
                 }
             }
             if (plan == null) saved?.let { done -> runCatching { RecordingLibrary(this).get(done.id)?.let { PeakExtractor.store(this, it, RecorderHub.live.snapshot()) } } }
+            stopOnline()
             val result = saved
             RecorderHub.publish { RecorderHub.State(lastSaved = result ?: it.lastSaved, notice = message) }
             shutDown()
@@ -179,6 +241,7 @@ class RecorderService : Service() {
     private fun shutDown() {
         RecorderHub.session = null
         stopLiveText()
+        stopOnline()
         release()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -187,6 +250,7 @@ class RecorderService : Service() {
     override fun onDestroy() {
         // Android took the service away: keep the file that is already on disk.
         stopLiveText()
+        stopOnline()
         RecorderHub.session?.let { s ->
             runCatching { s.stop() }
             RecorderHub.session = null
@@ -257,11 +321,16 @@ class RecorderService : Service() {
         private const val EXTRA_TARGET = "edit_target"
         private const val EXTRA_AT_MS = "edit_at_ms"
         private const val EXTRA_OVERWRITE = "edit_overwrite"
+        private const val EXTRA_ONLINE = "online"
+        private const val NOTE_NO_SHARE = "صدای جلسه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد."
+        private const val NOTE_SHARE_ENDED = "اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد."
+        private const val NOTE_SILENT = "صدای جلسه نمی‌آید. بلندگوی تماس را روشن کنید تا میرزا صدای طرف مقابل را از میکروفون بگیرد؛ ضبط ادامه دارد."
         private const val CHANNEL_ID = "voice_recorder"
         private const val NOTIFICATION_ID = 2051
         private const val MAX_HOLD_MS = 12 * 60 * 60 * 1000L
 
-        fun start(context: Context, edit: EditPlan? = null) = send(context, ACTION_START, foreground = true) {
+        fun start(context: Context, edit: EditPlan? = null, online: Boolean = false) = send(context, ACTION_START, foreground = true) {
+            if (online) putExtra(EXTRA_ONLINE, true)
             edit?.let { putExtra(EXTRA_TARGET, it.targetId); putExtra(EXTRA_AT_MS, it.atMs); putExtra(EXTRA_OVERWRITE, it.overwrite) }
         }
         fun pause(context: Context) = send(context, ACTION_PAUSE)
