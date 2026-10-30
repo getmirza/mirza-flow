@@ -135,6 +135,8 @@ class FlowBubbleService : Service() {
         buildViews()
         api.logTelemetry("bubble_started")
         FlowAccessibilityService.focusListener = ::onEditableFocus
+        FlowAccessibilityService.appListener = ::onForegroundApp
+        RecorderHub.addListener(hubListener)
         editableFocused = FlowAccessibilityService.instance?.editableFocused == true
         updateVisibility()
     }
@@ -147,6 +149,9 @@ class FlowBubbleService : Service() {
 
     override fun onDestroy() {
         FlowAccessibilityService.focusListener = null
+        FlowAccessibilityService.appListener = null
+        RecorderHub.removeListener(hubListener)
+        detachChip()
         main.removeCallbacksAndMessages(null)
         controller.cancel()
         pulse?.cancel()
@@ -154,6 +159,89 @@ class FlowBubbleService : Service() {
         detachWindow()
         io.shutdownNow()
         super.onDestroy()
+    }
+
+    // ---- The "ضبط جلسه" button, shown while a meeting or call app is in front ----------------------
+
+    private var chip: View? = null
+    private var chipAttached = false
+    private var foregroundApp: String? = null
+    private var chipDismissedFor: String? = null
+    private val hubListener: (RecorderHub.State) -> Unit = { main.post { updateChip() } }
+
+    private fun onForegroundApp(pkg: String) {
+        foregroundApp = pkg
+        // A wave-away lasts only while that same app stays in front.
+        if (pkg != chipDismissedFor) chipDismissedFor = null
+        updateChip()
+    }
+
+    private fun updateChip() {
+        val show = MeetingApps.shouldShowChip(foregroundApp, RecorderHub.state.phase != RecorderHub.Phase.IDLE, chipDismissedFor)
+        if (show) attachChip() else detachChip()
+    }
+
+    private fun attachChip() {
+        if (chipAttached || !Settings.canDrawOverlays(this)) return
+        val view = chip ?: buildChip().also { chip = it }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = screenSize().second / 3
+        }
+        runCatching { windowManager.addView(view, lp) }.onSuccess { chipAttached = true }
+    }
+
+    private fun detachChip() {
+        val view = chip ?: return
+        if (!chipAttached) return
+        runCatching { windowManager.removeView(view) }
+        chipAttached = false
+    }
+
+    /** A red microphone (the recording element everywhere in the app) and its name. Tap starts; hold waves it away. */
+    private fun buildChip(): View {
+        val dot = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(COLOR_ERROR) }
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_kb_mic) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(4), dp(4), dp(14), dp(4))
+            elevation = dp(8).toFloat()
+            background = GradientDrawable().apply {
+                setColor(MirzaTokens.alpha(MirzaTokens.grey800, 0.94f))
+                cornerRadius = dp(28).toFloat()
+            }
+            contentDescription = "ضبط این جلسه؛ ضربه بزنید. برای پنهان کردن نگه دارید"
+            addView(dot, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(
+                TextView(context).apply { text = "ضبط جلسه"; textSize = 13f; setTextColor(Color.WHITE) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) },
+            )
+            setOnClickListener { startMeetingRecording() }
+            setOnLongClickListener { chipDismissedFor = foregroundApp; updateChip(); true }
+        }
+    }
+
+    /** Opens the app at the online-meeting steps (explanation once, then Android's own window). */
+    private fun startMeetingRecording() {
+        detachChip()
+        runCatching {
+            startActivity(
+                Intent(this, SetupActivity::class.java)
+                    .putExtra(SetupActivity.EXTRA_START_ONLINE, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
     }
 
     private fun onEditableFocus(focused: Boolean) {

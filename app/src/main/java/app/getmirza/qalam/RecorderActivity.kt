@@ -619,6 +619,8 @@ class RecorderActivity : Activity() {
                 }
                 minimized = false
                 RecorderService.start(this, online = onlineRequested)
+                // Back to the meeting app that was just chosen to share; the recording goes on from the notification.
+                if (onlineRequested) main.postDelayed({ moveTaskToBack(true) }, 800)
                 onlineRequested = false
             }
         }

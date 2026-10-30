@@ -23,6 +23,7 @@ import java.lang.ref.WeakReference
 class FlowAccessibilityService : AccessibilityService() {
     var editableFocused = false
         private set
+    private var frontApp: String? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -54,7 +55,18 @@ class FlowAccessibilityService : AccessibilityService() {
         FlowBubbleService.sync(this)
     }
 
+    /** The app whose window is in front now (not the keyboard or system bars), or null when unknown. */
+    private fun frontPackage(): String? = runCatching {
+        windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
+            ?.root?.packageName?.toString()
+    }.getOrNull()
+
     private fun updateFocus() {
+        val front = frontPackage()
+        if (front != null && front != frontApp) {
+            frontApp = front
+            appListener?.invoke(front)
+        }
         val focused = focusedEditable() != null
         if (focused == editableFocused) return
         editableFocused = focused
@@ -113,6 +125,9 @@ class FlowAccessibilityService : AccessibilityService() {
 
         /** Running instance in this process, or null when the service is off. */
         val instance: FlowAccessibilityService? get() = current.get()
+
+        /** Called on the main thread when another app comes to the front; gets its package name. */
+        var appListener: ((String) -> Unit)? = null
 
         /** Called on the main thread when an editable field gains or loses focus. */
         var focusListener: ((Boolean) -> Unit)? = null

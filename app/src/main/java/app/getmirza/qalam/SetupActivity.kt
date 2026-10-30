@@ -2012,6 +2012,11 @@ class SetupActivity : Activity() {
     }
 
     private fun handleOAuthIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_START_ONLINE, false) == true) {
+            intent.removeExtra(EXTRA_START_ONLINE) // so a rebuild of this screen does not start it again
+            main.post { startOnlineMeeting() }
+            return
+        }
         if (handleSharedAudio(intent)) return
         val data = intent?.data ?: return
         if (data.scheme == "app.getmirza.qalam") {
@@ -2410,6 +2415,8 @@ class SetupActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** Set by the bubble's "ضبط جلسه" button: open straight at the online-meeting steps. */
+        const val EXTRA_START_ONLINE = "start_online_meeting"
         private const val REQ_MIC = 1
         private const val REQ_CALL_MIC = 102
         private const val REQ_MEDIA_PROJECTION = 101
