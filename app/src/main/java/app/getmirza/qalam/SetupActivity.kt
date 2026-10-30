@@ -64,7 +64,7 @@ class SetupActivity : Activity() {
     private lateinit var offlineStatus: TextView
     private lateinit var offlineProgress: ProgressBar
     private lateinit var offlineDownloadButton: Button
-    private lateinit var offlineSwitch: Switch
+    private lateinit var offlineSwitch: ToggleRow
     private lateinit var offlineDeleteButton: Button
     @Volatile private var offlineDownloading = false
 
@@ -99,17 +99,18 @@ class SetupActivity : Activity() {
     private lateinit var overlayButton: Button
     private lateinit var a11yStatusBadge: TextView
     private lateinit var a11yButton: Button
-    private lateinit var bubbleSwitch: Switch
+    private lateinit var bubbleSwitch: ToggleRow
+    private lateinit var readyCard: LinearLayout
     private lateinit var imeEnableBadge: TextView
     private lateinit var imeSelectBadge: TextView
     private lateinit var a11yHelp: LinearLayout
     private lateinit var advancedHost: LinearLayout
-    private lateinit var advancedToggle: Button
+    private lateinit var advancedToggle: LinearLayout
 
     // Guided onboarding
     private lateinit var onboardingView: View
     private lateinit var obProgress: TextView
-    private lateinit var obVisual: TextView
+    private lateinit var obVisual: IconView
     private lateinit var obTitle: TextView
     private lateinit var obSubtitle: TextView
     private lateinit var obNote: TextView
@@ -292,17 +293,17 @@ class SetupActivity : Activity() {
         }
         val go = { beginOnlinePermission() }
         if (Prefs(this).onlineMeetingExplained) { go(); return }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("ضبط جلسهٔ آنلاین")
-            .setMessage(
-                "۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و اپ جلسه (میت، بله، اسکای‌روم) را انتخاب کنید.\n\n" +
-                    "۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را.\n\n" +
-                    "۳. صدای خودتان همیشه از میکروفون ضبط می‌شود.\n\n" +
-                    "بعضی اپ‌ها صدای تماس را قفل می‌کنند. اگر صدا نیامد، میرزا خودش می‌گوید بلندگو را روشن کنید.",
-            )
-            .setPositiveButton("ادامه") { _, _ -> Prefs(this).onlineMeetingExplained = true; go() }
-            .setNegativeButton("لغو", null)
-            .show()
+        MirzaDialog.show(
+            this, "ضبط جلسهٔ آنلاین",
+            "۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و اپ جلسه (میت، بله، اسکای‌روم) را انتخاب کنید.\n\n" +
+                "۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را.\n\n" +
+                "۳. صدای خودتان همیشه از میکروفون ضبط می‌شود.\n\n" +
+                "بعضی اپ‌ها صدای تماس را قفل می‌کنند. اگر صدا نیامد، میرزا خودش می‌گوید بلندگو را روشن کنید.",
+            listOf(
+                DialogButton("لغو"),
+                DialogButton("ادامه", DialogButton.Style.PRIMARY) { Prefs(this).onlineMeetingExplained = true; go() },
+            ),
+        )
     }
 
     private fun beginOnlinePermission() {
@@ -314,12 +315,11 @@ class SetupActivity : Activity() {
     /** A phone call: Android does not give call sound to apps, so the call is recorded through the microphone. */
     private fun startPhoneCall() {
         if (RecorderHub.state.phase != RecorderHub.Phase.IDLE) { startOrReturnToRecording(); return }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("ضبط تماس تلفنی")
-            .setMessage("اندروید صدای تماس را به برنامه‌ها نمی‌دهد. بلندگوی گوشی را روشن کنید تا صدای طرف مقابل هم از میکروفون ضبط شود.")
-            .setPositiveButton("شروع ضبط") { _, _ -> startOrReturnToRecording() }
-            .setNegativeButton("لغو", null)
-            .show()
+        MirzaDialog.show(
+            this, "ضبط تماس تلفنی",
+            "اندروید صدای تماس را به برنامه‌ها نمی‌دهد. بلندگوی گوشی را روشن کنید تا صدای طرف مقابل هم از میکروفون ضبط شود.",
+            listOf(DialogButton("لغو"), DialogButton("شروع ضبط", DialogButton.Style.PRIMARY) { startOrReturnToRecording() }),
+        )
     }
 
     /** The permission steps are done: the recording page starts the recording and takes over the share. */
@@ -340,12 +340,10 @@ class SetupActivity : Activity() {
             return
         }
         val text = entry.dictation?.text ?: return
-        android.app.AlertDialog.Builder(this)
-            .setTitle(entry.title)
-            .setMessage(text)
-            .setPositiveButton("کپی") { _, _ -> copyText(text) }
-            .setNegativeButton("بستن", null)
-            .show()
+        MirzaDialog.show(
+            this, entry.title, text,
+            listOf(DialogButton("بستن"), DialogButton("کپی", DialogButton.Style.PRIMARY) { copyText(text) }),
+        )
     }
 
     // What the lists currently hold. The recordings come first and fast; the dictations follow from the network.
@@ -379,38 +377,46 @@ class SetupActivity : Activity() {
         home.showRecordingState(RecorderHub.state.phase != RecorderHub.Phase.IDLE)
     }
 
-    /** A card on the Account page that opens one of the old pages. */
-    /** «ظاهر»: like the phone, light, or dark. Choosing rebuilds this screen with the new colours. */
-    private fun appearanceCard() = cardView().apply {
-        addView(TextView(this@SetupActivity).apply {
-            text = "ظاهر"
-            applyType(MirzaTokens.Type.subtitle2)
-            setTextColor(TEXT)
+    /**
+     * The everyday settings, one row each as in the design: appearance, keyboard and bubble,
+     * the floating button, the call offer, and live text.
+     */
+    private fun generalCard() = cardView().apply {
+        setPadding(dp(16), dp(4), dp(16), dp(4))
+
+        // «ظاهر»: like the phone, light, or dark. Choosing rebuilds this screen with the new colours.
+        val modes = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK)
+        addView(LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
+            addView(TextView(this@SetupActivity).apply { text = "ظاهر"; applyType(MirzaTokens.Type.body1); setTextColor(TEXT) },
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(segmented(this@SetupActivity, listOf("مثل گوشی", "روشن", "تاریک"), modes.indexOf(prefs.appearance)) { i ->
+                if (modes[i] != prefs.appearance) { prefs.appearance = modes[i]; recreate() }
+            })
         })
-        val row = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
-        val chosen = prefs.appearance
-        listOf(AppearanceMode.SYSTEM to "مثل گوشی", AppearanceMode.LIGHT to "روشن", AppearanceMode.DARK to "تاریک").forEach { (mode, name) ->
-            row.addView(
-                TextView(this@SetupActivity).apply {
-                    text = name
-                    applyType(MirzaTokens.Type.subtitle2)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(14), 0, dp(14), 0)
-                    val selected = mode == chosen
-                    setTextColor(if (selected) TEXT else MUTED)
-                    background = UiStyle.rect(
-                        color = if (selected) MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG) else Color.TRANSPARENT,
-                        radiusPx = dp(MirzaTokens.Radius.SHAPE),
-                        strokeColor = if (selected) MirzaTokens.primary.main else MirzaTokens.buttonOutlined,
-                        strokeWidthPx = dp(1),
-                    )
-                    setOnClickListener { if (mode != prefs.appearance) { prefs.appearance = mode; recreate() } }
-                },
-                LinearLayout.LayoutParams(WRAP, dp(36)).apply { marginEnd = dp(8) },
-            )
+        addView(rowDivider(this@SetupActivity))
+        addView(navRow(this@SetupActivity, Icon.KEYBOARD, "کیبرد و حباب") { selectTab(QalamTabs.STUDIO) })
+        addView(rowDivider(this@SetupActivity))
+        bubbleSwitch = ToggleRow(this@SetupActivity, "دکمهٔ شناور", "حباب دیکته کنار هر کادر نوشتن").apply {
+            isChecked = prefs.bubbleEnabled
+            onChange = { checked ->
+                prefs.bubbleEnabled = checked
+                FlowBubbleService.sync(this@SetupActivity)
+            }
         }
-        addView(row)
-        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }
+        addView(bubbleSwitch)
+        addView(rowDivider(this@SetupActivity))
+        addView(ToggleRow(this@SetupActivity, "پیشنهاد ضبط تماس", "وقتی تماس یا جلسه‌ای واقعاً شروع شود، یک بار کنار حباب می‌پرسد").apply {
+            isChecked = prefs.callOffer
+            onChange = { checked -> prefs.callOffer = checked }
+        })
+        addView(rowDivider(this@SetupActivity))
+        addView(ToggleRow(this@SetupActivity, "متن زنده حین ضبط", "صدای ضبط هم‌زمان به سرور میرزا فرستاده می‌شود؛ ضبط همیشه روی گوشی هم ذخیره می‌شود").apply {
+            isChecked = prefs.liveTextWhileRecording
+            onChange = { checked -> prefs.liveTextWhileRecording = checked }
+        })
     }
 
     private fun openPageCard(title: String, hint: String, page: Int) = cardView().apply {
@@ -430,9 +436,10 @@ class SetupActivity : Activity() {
     }
 
     private fun buildBackBar() = TextView(this).apply {
-        text = "‹  بازگشت"
+        text = "بازگشت"
         applyType(MirzaTokens.Type.subtitle2)
         setTextColor(ACCENT_END)
+        startIcon(Icon.ARROW_START, ACCENT_END)
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(48)
         setPadding(dp(16), 0, dp(16), 0)
@@ -521,9 +528,9 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        obVisual = TextView(this@SetupActivity).apply {
-            textSize = 72f
-            gravity = Gravity.CENTER
+        obVisual = IconView(this@SetupActivity, Icon.WAVE, MirzaTokens.Accent.primary).apply {
+            isClickable = false
+            setPadding(dp(36), dp(36), dp(36), dp(36))
             background = rounded(CARD, dp(MirzaTokens.Radius.CARD))
         }
         middle.addView(obVisual, LinearLayout.LayoutParams(dp(128), dp(128)).apply { setMargins(0, 0, 0, dp(32)) })
@@ -603,19 +610,19 @@ class SetupActivity : Activity() {
         obSkip.visibility = View.GONE
         when (obStep) {
             OnboardingStep.SIGN_IN -> {
-                obVisual.text = "〰️"
+                obVisual.set(Icon.WAVE)
                 obTitle.text = "حرف بزن، میرزا می‌نویسد"
                 obSubtitle.text = "برای شروع وارد شوید."
                 obButton.text = "ورود به حساب میرزا"
             }
             OnboardingStep.MIC -> {
-                obVisual.text = "🎙"
+                obVisual.set(Icon.MIC)
                 obTitle.text = "اجازه‌ی میکروفون"
                 obSubtitle.text = "فقط هنگام ضبط گوش می‌دهد."
                 obButton.text = "اجازه‌ی میکروفون"
             }
             OnboardingStep.ENABLE_KEYBOARD, OnboardingStep.SELECT_KEYBOARD, OnboardingStep.READY -> {
-                obVisual.text = "⌨️"
+                obVisual.set(Icon.KEYBOARD)
                 obTitle.text = "کیبورد صوتی میرزا قلم (مثل کیبورد گوگل)"
                 obSubtitle.text = "دقیقاً مثل کیبورد صوتی گوگل؛ بدون نیاز به دسترسی‌های پیچیده، در هر برنامه‌ای صحبت کنید تا تایپ شود."
                 obButton.text = when (obStep) {
@@ -788,25 +795,25 @@ class SetupActivity : Activity() {
         meetingWave = WaveView(this@SetupActivity, ACCENT_END)
         recorder.addView(meetingWave, LinearLayout.LayoutParams(MATCH, dp(56)).apply { setMargins(0, dp(8), 0, dp(12)) })
         val controls = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL }
-        meetingRecordButton = primaryButton("🎙️ ضبط جلسه") { onMeetingRecordTapped() }
+        meetingRecordButton = primaryButton("ضبط جلسه") { onMeetingRecordTapped() }
         controls.addView(meetingRecordButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-        val callRecordButton = secondaryButton("📞 تماس و میتینگ") { startOnlineCallRecording() }
+        val callRecordButton = secondaryButton("تماس و میتینگ") { startOnlineCallRecording() }
         controls.addView(callRecordButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-        meetingFinishButton = primaryButton("■ پایان") { finishMeetingRecording() }.apply { background = UiStyle.filledBg(this@SetupActivity, MirzaTokens.primary.dark, MirzaTokens.primary.darker) }
+        meetingFinishButton = primaryButton("پایان") { finishMeetingRecording() }.apply { background = UiStyle.filledBg(this@SetupActivity, MirzaTokens.primary.dark, MirzaTokens.primary.darker) }
         controls.addView(meetingFinishButton, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         recorder.addView(controls)
         if (OpusEncoder.isSupported) {
             // The Meetings page is a voice recorder: recording lives on its own screen and saves into a visible folder.
             recorder.visibility = View.GONE
             col.addView(cardView().apply {
-                addView(stepTitle("🎙️ ضبط‌کننده"))
+                addView(stepTitle("ضبط‌کننده"))
                 addView(body("ضبط فشرده (Opus)، مستقیم در پوشهٔ «${RecordingLibrary.APP_FOLDER}»؛ پخش، تغییر نام، انتقال به پوشهٔ دیگر و اشتراک."))
                 addView(primaryButton("باز کردن ضبط‌کننده") { startActivity(Intent(this@SetupActivity, RecorderActivity::class.java)) })
             })
         }
         col.addView(recorder)
         col.addView(cardView().apply {
-            addView(stepTitle("📝 متن و Markdown"))
+            addView(stepTitle("متن و Markdown"))
             addView(body("باز کردن، خواندن و ویرایش فایل‌های md، txt، json، srt و html؛ ذخیره و اشتراک."))
             addView(secondaryButton("باز کردن فایل متنی") { startActivity(Intent(this@SetupActivity, MarkdownActivity::class.java)) })
         })
@@ -814,7 +821,7 @@ class SetupActivity : Activity() {
         lastRecordingHost = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(lastRecordingHost)
 
-        meetingPickButton = secondaryButton("📁 انتخاب فایل صوتی") { pickAudioFile() }
+        meetingPickButton = secondaryButton("انتخاب فایل صوتی") { pickAudioFile() }
         col.addView(meetingPickButton)
 
         meetingTranscript = EditText(this@SetupActivity).apply {
@@ -837,7 +844,7 @@ class SetupActivity : Activity() {
         }
         col.addView(templates)
 
-        meetingProcessButton = primaryButton("✨ پردازش") { processMeetingText() }.apply {
+        meetingProcessButton = primaryButton("پردازش") { processMeetingText() }.apply {
             layoutParams = LinearLayout.LayoutParams(MATCH, dp(MirzaTokens.Size.BUTTON_LARGE)).apply { setMargins(0, dp(16), 0, 0) }
         }
         col.addView(meetingProcessButton)
@@ -872,9 +879,9 @@ class SetupActivity : Activity() {
     private fun renderMeetingControls() {
         val phase = meetingPhase
         meetingRecordButton.text = when (phase) {
-            MeetingPhase.RECORDING -> "⏸ مکث"
-            MeetingPhase.PAUSED -> "▶ ادامه"
-            else -> "🎙️ ضبط جلسه"
+            MeetingPhase.RECORDING -> "مکث"
+            MeetingPhase.PAUSED -> "ادامه"
+            else -> "ضبط جلسه"
         }
         meetingRecordButton.isEnabled = phase != MeetingPhase.BUSY
         meetingFinishButton.visibility = if (phase == MeetingPhase.RECORDING || phase == MeetingPhase.PAUSED) View.VISIBLE else View.GONE
@@ -1031,9 +1038,9 @@ class SetupActivity : Activity() {
         if (!isDestroyed) {
             val save = "برای نگه‌داشتن فایل در پوشه‌ی دلخواه، «ذخیره فایل صوتی» را در کارت زیر بزنید."
             meetingStatus.text = when {
-                m.state == RecordingState.DONE -> "✓ ضبط و متن ذخیره شد. $save"
-                !api.auth.isSignedIn -> "✓ صدا ذخیره شد. $save برای متن، وارد حساب میرزا شوید."
-                else -> "✓ صدا ذخیره شد؛ متن کامل در پس‌زمینه آماده می‌شود. $save"
+                m.state == RecordingState.DONE -> "ضبط و متن ذخیره شد. $save"
+                !api.auth.isSignedIn -> "صدا ذخیره شد. $save برای متن، وارد حساب میرزا شوید."
+                else -> "صدا ذخیره شد؛ متن کامل در پس‌زمینه آماده می‌شود. $save"
             }
             renderRecordings()
         }
@@ -1060,7 +1067,7 @@ class SetupActivity : Activity() {
         RecordingState.SAVED -> m.error ?: "در صف رونویسی"
         RecordingState.UPLOADING -> m.error ?: "در حال ارسال صدا…"
         RecordingState.TRANSCRIBING -> m.error ?: "در حال رونویسی روی سرور…"
-        RecordingState.DONE -> "✓ متن آماده است"
+        RecordingState.DONE -> "متن آماده است"
         RecordingState.FAILED -> m.error ?: "ناموفق؛ صدا ذخیره است"
     }
 
@@ -1107,7 +1114,7 @@ class SetupActivity : Activity() {
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.subtitle1)
             setTextColor(TEXT)
-            val prefix = if (prominent) "✓ آخرین ضبط، ذخیره شد · " else ""
+            val prefix = if (prominent) "آخرین ضبط، ذخیره شد · " else ""
             text = "$prefix${persianDate.format(java.util.Date(m.createdAt))} · ${formatElapsed(durationMs)}"
             contentDescription = "ضبط $minutes دقیقه"
         })
@@ -1122,7 +1129,7 @@ class SetupActivity : Activity() {
         // Row 1: save to the phone (the user picks where: Downloads, Drive, …).
         val save = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         save.addView(
-            primaryButton("💾 ذخیره فایل صوتی") { startSave(rec, "audio") },
+            primaryButton("ذخیره فایل صوتی") { startSave(rec, "audio") },
             LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(dp(2), dp(10), dp(2), 0) },
         )
         if (m.transcript.isNotBlank()) save.addView(
@@ -1222,20 +1229,21 @@ class SetupActivity : Activity() {
     }
 
     private fun confirmDeleteRecording(rec: Recording) {
-        android.app.AlertDialog.Builder(this)
-            .setTitle("حذف ضبط")
-            .setMessage("صدا و متن این ضبط برای همیشه از گوشی پاک می‌شود. مطمئنید؟")
-            .setPositiveButton("حذف") { _, _ ->
-                if (RecordingsHub.processor(this).isBusy(rec)) {
-                    toast("این ضبط در حال ارسال است؛ کمی بعد دوباره امتحان کنید")
-                } else {
-                    rec.delete()
-                    if (shownRecordingId == rec.id) shownRecordingId = null
-                    renderRecordings()
-                }
-            }
-            .setNegativeButton("انصراف", null)
-            .show()
+        MirzaDialog.show(
+            this, "حذف ضبط؟", "صدا و متن این ضبط برای همیشه از گوشی پاک می‌شود.",
+            listOf(
+                DialogButton("لغو"),
+                DialogButton("حذف", DialogButton.Style.DANGER) {
+                    if (RecordingsHub.processor(this).isBusy(rec)) {
+                        toast("این ضبط در حال ارسال است؛ کمی بعد دوباره امتحان کنید")
+                    } else {
+                        rec.delete()
+                        if (shownRecordingId == rec.id) shownRecordingId = null
+                        renderRecordings()
+                    }
+                },
+            ),
+        )
     }
 
     private fun pickAudioFile() {
@@ -1494,7 +1502,7 @@ class SetupActivity : Activity() {
         searchCard.elevation = 0f
         searchCard.setPadding(0, 0, 0, 0)
         val searchInput = EditText(this@SetupActivity).apply {
-            hint = "🔍 جستجو…"
+            hint = "جستجو…"
             styleOutlined()
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1559,9 +1567,9 @@ class SetupActivity : Activity() {
             }
             val typeBadge = TextView(this).apply {
                 text = when (item.type) {
-                    "ocr" -> "📄 سند"
-                    "transcribe" -> "🎙️ صوت"
-                    else -> "✍️ دیکته"
+                    "ocr" -> "سند"
+                    "transcribe" -> "صوت"
+                    else -> "دیکته"
                 }
                 applyTone(Tone.ACTIVE)
             }
@@ -1591,7 +1599,7 @@ class SetupActivity : Activity() {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.audioUrl))
                         startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(this, "امکان پخش فایل وجود ندارد", Toast.LENGTH_SHORT).show()
+                        toast("امکان پخش فایل وجود ندارد")
                     }
                 }, LinearLayout.LayoutParams(0, dp(MirzaTokens.Size.BUTTON_LARGE), 1f).apply { setMargins(0, 0, dp(4), 0) })
             }
@@ -1609,12 +1617,10 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(24))
         }
-        col.addView(titleText("حساب"))
-        col.addView(openPageCard("کیبرد و حباب", "راه‌اندازی کیبرد و حباب، و آزمون دیکته", QalamTabs.STUDIO))
-        col.addView(appearanceCard())
+        col.addView(titleText("تنظیمات"))
 
         // Account and credit (loaded in refresh()).
-        val account = cardView()
+        val account = cardView().apply { layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) } }
         loginStatusBadge = statusBadge("در حال بررسی…", MUTED)
         account.addView(loginStatusBadge)
         walletInfo = TextView(this@SetupActivity).apply {
@@ -1644,9 +1650,12 @@ class SetupActivity : Activity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://getmirza.ir/dashboard/billing")))
         })
         col.addView(account)
+        col.addView(generalCard())
 
         // Readiness: one line per permission; the fix button shows only while it is missing.
+        // The whole card hides once everything is on (see refresh()).
         val ready = cardView()
+        readyCard = ready
         ready.addView(stepTitle("آماده‌سازی"))
         micStatusBadge = statusBadge("بررسی…", MUTED)
         ready.addView(micStatusBadge)
@@ -1678,28 +1687,6 @@ class SetupActivity : Activity() {
         ready.addView(a11yButton)
         col.addView(ready)
 
-        val options = cardView()
-        bubbleSwitch = Switch(this@SetupActivity).apply {
-            text = "دکمه‌ی شناور"
-            stylePrimary()
-            isChecked = prefs.bubbleEnabled
-            setOnCheckedChangeListener { _, checked ->
-                prefs.bubbleEnabled = checked
-                FlowBubbleService.sync(this@SetupActivity)
-            }
-        }
-        options.addView(bubbleSwitch)
-        options.addView(
-            Switch(this@SetupActivity).apply {
-                text = "متن زنده حین ضبط"
-                stylePrimary()
-                isChecked = prefs.liveTextWhileRecording
-                setOnCheckedChangeListener { _, checked -> prefs.liveTextWhileRecording = checked }
-            },
-        )
-        options.addView(body("برای نشان دادن متن زنده، صدای ضبط هم‌زمان به سرور میرزا فرستاده می‌شود. ضبط همیشه روی گوشی ذخیره می‌شود."))
-        col.addView(options)
-
         col.addView(buildSupportCard())
 
         // Everything else stays one tap away.
@@ -1707,40 +1694,34 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        advancedToggle = secondaryButton("پیشرفته ◂") {
-            val open = advancedHost.visibility != View.VISIBLE
-            advancedHost.visibility = if (open) View.VISIBLE else View.GONE
-            advancedToggle.text = if (open) "پیشرفته ▾" else "پیشرفته ◂"
+        val advancedChevron = IconView(this@SetupActivity, Icon.CHEVRON_DOWN, MUTED).apply { isClickable = false }
+        advancedToggle = LinearLayout(this@SetupActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            background = pressable(this@SetupActivity)
+            setPadding(dp(8), 0, dp(8), 0)
+            addView(TextView(this@SetupActivity).apply { text = "پیشرفته"; applyType(MirzaTokens.Type.subtitle2); setTextColor(MUTED) },
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(advancedChevron, LinearLayout.LayoutParams(dp(20), dp(20)))
+            setOnClickListener {
+                val open = advancedHost.visibility != View.VISIBLE
+                advancedHost.visibility = if (open) View.VISIBLE else View.GONE
+                advancedChevron.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
+            }
         }
-        col.addView(advancedToggle, LinearLayout.LayoutParams(MATCH, dp(46)).apply { setMargins(0, dp(12), 0, 0) })
+        col.addView(advancedToggle, LinearLayout.LayoutParams(MATCH, dp(48)).apply { setMargins(0, dp(16), 0, 0) })
 
         val modes = cardView()
-        modes.addView(stepTitle("حالت پاک‌نویس"))
-        val modeGroup = RadioGroup(this@SetupActivity).apply {
-            orientation = RadioGroup.VERTICAL
-            fun radio(label: String, checked: Boolean) = RadioButton(this@SetupActivity).apply {
-                id = View.generateViewId()
-                text = label
-                setTextColor(TEXT)
-                buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
-                isChecked = checked
-            }
-            // One control: off inserts the raw transcript, the other two pick the cleanup mode.
-            val rbOff = radio("خاموش (متن خام، بدون پاک‌نویس)", !prefs.cleanupEnabled)
-            val rbSpeed = radio("سریع", prefs.cleanupEnabled && prefs.cleanupMode == "speed")
-            val rbAccuracy = radio("دقیق (گرامر و نیم‌فاصله)", prefs.cleanupEnabled && prefs.cleanupMode != "speed")
-            addView(rbOff)
-            addView(rbSpeed)
-            addView(rbAccuracy)
-            setOnCheckedChangeListener { _, checkedId ->
-                prefs.cleanupEnabled = checkedId != rbOff.id
-                when (checkedId) {
-                    rbSpeed.id -> prefs.cleanupMode = "speed"
-                    rbAccuracy.id -> prefs.cleanupMode = "accuracy"
-                }
-            }
-        }
-        modes.addView(modeGroup)
+        modes.addView(stepTitle("پاک‌نویس دیکته"))
+        modes.addView(body("خاموش: متن خام. سریع: فقط درست کردن جمله‌ها. دقیق: گرامر و نیم‌فاصله هم."))
+        // One control: off inserts the raw transcript, the other two pick the cleanup mode.
+        val modeIndex = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
+        modes.addView(segmented(this@SetupActivity, listOf("خاموش", "سریع", "دقیق"), modeIndex) { i ->
+            prefs.cleanupEnabled = i != 0
+            if (i == 1) prefs.cleanupMode = "speed"
+            if (i == 2) prefs.cleanupMode = "accuracy"
+        })
         advancedHost.addView(modes)
 
         val ime = cardView()
@@ -1763,17 +1744,14 @@ class SetupActivity : Activity() {
         offline.addView(offlineStatus)
         offlineProgress = ProgressBar(this@SetupActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progressTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
+            styleMirza()
             visibility = View.GONE
         }
         offline.addView(offlineProgress)
-        offlineDownloadButton = primaryButton("📥 دانلود موتور و مدل آفلاین (حدود ۴۲ مگابایت)") { startOfflineDownload() }
+        offlineDownloadButton = primaryButton("دانلود موتور آفلاین (حدود ۴۲ مگابایت)") { startOfflineDownload() }
         offline.addView(offlineDownloadButton)
-        offlineSwitch = Switch(this@SetupActivity).apply {
-            text = "حالت آفلاین"
-            stylePrimary()
-            setPadding(0, dp(10), 0, dp(6))
-            setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
+        offlineSwitch = ToggleRow(this@SetupActivity, "حالت آفلاین", "دیکته بدون اینترنت، روی خود گوشی").apply {
+            onChange = { checked -> prefs.useOfflineModel = checked }
         }
         offline.addView(offlineSwitch)
         offlineDeleteButton = secondaryButton("حذف موتور و مدل") {
@@ -1789,12 +1767,9 @@ class SetupActivity : Activity() {
         val logCard = cardView()
         logCard.addView(stepTitle("گزارش عیب‌یابی"))
         logCard.addView(body("وقتی روشن باشد، اپ مراحل کارش (انتخاب موتور، دانلود، خطاها) را در یک فایل روی همین گوشی می‌نویسد؛ بدون متن دیکته و بدون صدا. اگر مشکلی دیدید، روشنش کنید، کار را تکرار کنید و فایل را برای ما بفرستید."))
-        logCard.addView(Switch(this@SetupActivity).apply {
-            text = "ثبت گزارش عیب‌یابی"
-            stylePrimary()
-            setPadding(0, dp(10), 0, dp(6))
+        logCard.addView(ToggleRow(this@SetupActivity, "ثبت گزارش عیب‌یابی").apply {
             isChecked = prefs.debugLog
-            setOnCheckedChangeListener { _, checked ->
+            onChange = { checked ->
                 prefs.debugLog = checked
                 AppLog.fileEnabled = checked
                 if (checked) AppLog.d("log", "diagnostic log turned on, app ${BuildConfig.VERSION_NAME}")
@@ -1888,10 +1863,8 @@ class SetupActivity : Activity() {
         offlineSwitch.visibility = if (ready) View.VISIBLE else View.GONE
         offlineDeleteButton.visibility = if (ready) View.VISIBLE else View.GONE
         if (ready) {
-            offlineSwitch.setOnCheckedChangeListener(null)
             offlineSwitch.isChecked = prefs.useOfflineModel
-            offlineSwitch.setOnCheckedChangeListener { _, checked -> prefs.useOfflineModel = checked }
-            offlineStatus.text = "✓ مدل روی گوشی است. با روشن بودن کلید، دیکته بدون اینترنت و روی خود گوشی انجام می‌شود؛ اگر خاموش باشد و اینترنت یا حساب نباشد، خودکار از همین مدل استفاده می‌شود. دقتش از موتور آنلاین کمتر است و متن «پاک‌نویس» نمی‌شود."
+            offlineStatus.text = "مدل روی گوشی است. با روشن بودن کلید، دیکته بدون اینترنت و روی خود گوشی انجام می‌شود؛ اگر خاموش باشد و اینترنت یا حساب نباشد، خودکار از همین مدل استفاده می‌شود. دقتش از موتور آنلاین کمتر است و متن «پاک‌نویس» نمی‌شود."
             offlineStatus.setTextColor(OK)
         } else if (!offlineDownloading) {
             offlineStatus.text = if (OfflineSetup.isSupported()) "برای تایپ بدون اینترنت، موتور و مدل سبک (حدود ۴۲ مگابایت) فقط وقتی بخواهید دانلود می‌شوند و جزو خود اپ نیستند. سریع است ولی دقتش از موتور آنلاین کمتر است." else "این گوشی از موتور آفلاین پشتیبانی نمی‌کند."
@@ -1992,20 +1965,19 @@ class SetupActivity : Activity() {
             if (offer.changelog.isNotEmpty()) append("\n\n").append(offer.changelog)
             if (offer.required) append("\n\nاین نسخه برای ادامه‌ی کار لازم است.")
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("به‌روزرسانی میرزا قلم")
-            .setMessage(message)
-            .setCancelable(!offer.required)
-            .setPositiveButton("دریافت") { _, _ ->
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.url)))
-                } catch (e: Exception) {
-                    Toast.makeText(this, "مرورگری برای دریافت پیدا نشد", Toast.LENGTH_LONG).show()
-                }
-                if (offer.required) finish()
+        val get = DialogButton("دریافت", DialogButton.Style.PRIMARY) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.url)))
+            } catch (e: Exception) {
+                Toast.makeText(this, "مرورگری برای دریافت پیدا نشد", Toast.LENGTH_LONG).show()
             }
-            .apply { if (!offer.required) setNegativeButton("بعداً", null) }
-            .show()
+            if (offer.required) finish()
+        }
+        MirzaDialog.show(
+            this, "به‌روزرسانی میرزا قلم", message,
+            if (offer.required) listOf(get) else listOf(DialogButton("بعداً"), get),
+            cancelable = !offer.required,
+        )
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -2018,6 +1990,11 @@ class SetupActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_START_ONLINE, false) == true) {
             intent.removeExtra(EXTRA_START_ONLINE) // so a rebuild of this screen does not start it again
             main.post { startOnlineMeeting() }
+            return
+        }
+        if (intent?.getBooleanExtra(EXTRA_START_CALL, false) == true) {
+            intent.removeExtra(EXTRA_START_CALL)
+            main.post { startPhoneCall() }
             return
         }
         if (handleSharedAudio(intent)) return
@@ -2206,7 +2183,7 @@ class SetupActivity : Activity() {
                             val hours = mins / 60
                             val hrText = if (hours > 0) "$hours ساعت و ${mins % 60} دقیقه" else "$mins دقیقه"
                             val debtText = if (debt > 0) "\nمصرف پرداخت‌نشده: $debt سکه" else ""
-                            walletInfo.text = "🪙 $coins سکه (حدود $hrText)$debtText"
+                            walletInfo.text = "$coins سکه · حدود $hrText$debtText"; walletInfo.startIcon(Icon.COIN, MirzaTokens.Accent.warning)
                         }
                     }
                 } catch (e: Exception) {
@@ -2225,7 +2202,7 @@ class SetupActivity : Activity() {
             }
         }
         if (signedIn) {
-            val label = if (userName.isNotEmpty()) "✓ وارد شده · $userName" else "✓ وارد شده"
+            val label = if (userName.isNotEmpty()) "وارد شده · $userName" else "وارد شده"
             loginStatusBadge.text = label
             loginStatusBadge.applyTone(Tone.OK)
             loginButton.text = "خروج"
@@ -2241,7 +2218,7 @@ class SetupActivity : Activity() {
 
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micOk) {
-            micStatusBadge.text = "✓ میکروفون"
+            micStatusBadge.text = "میکروفون"
             micStatusBadge.applyTone(Tone.OK)
             micButton.visibility = View.GONE
         } else {
@@ -2252,7 +2229,7 @@ class SetupActivity : Activity() {
 
         val overlayOk = Settings.canDrawOverlays(this)
         if (overlayOk) {
-            overlayStatusBadge.text = "✓ نمایش روی برنامه‌ها"
+            overlayStatusBadge.text = "نمایش روی برنامه‌ها"
             overlayStatusBadge.applyTone(Tone.OK)
             overlayButton.visibility = View.GONE
         } else {
@@ -2264,7 +2241,7 @@ class SetupActivity : Activity() {
         val a11yRunning = FlowAccessibilityService.instance != null
         when {
             a11yRunning -> {
-                a11yStatusBadge.text = "✓ دسترس‌پذیری"
+                a11yStatusBadge.text = "دسترس‌پذیری"
                 a11yStatusBadge.applyTone(Tone.OK)
             }
             FlowAccessibilityService.isEnabled(this) -> {
@@ -2278,6 +2255,8 @@ class SetupActivity : Activity() {
         }
         a11yButton.visibility = if (a11yRunning) View.GONE else View.VISIBLE
         a11yHelp.visibility = a11yButton.visibility
+        // Nothing to fix: the readiness card has nothing to say, so it steps aside.
+        readyCard.visibility = if (micOk && overlayOk && a11yRunning) View.GONE else View.VISIBLE
         bubbleSwitch.isChecked = prefs.bubbleEnabled
         FlowBubbleService.sync(this)
 
@@ -2287,7 +2266,7 @@ class SetupActivity : Activity() {
             .orEmpty().startsWith("$packageName/")
 
         if (imeEnabled) {
-            imeEnableBadge.text = "✓ کیبورد روشن است"
+            imeEnableBadge.text = "کیبورد روشن است"
             imeEnableBadge.applyTone(Tone.OK)
         } else {
             imeEnableBadge.text = "کیبورد هنوز روشن نشده"
@@ -2295,7 +2274,7 @@ class SetupActivity : Activity() {
         }
 
         if (currentIme) {
-            imeSelectBadge.text = "✓ کیبورد انتخاب شده"
+            imeSelectBadge.text = "کیبورد انتخاب شده"
             imeSelectBadge.applyTone(Tone.OK)
         } else if (imeEnabled) {
             imeSelectBadge.text = "برای تایپ، آن را انتخاب کنید"
@@ -2319,9 +2298,7 @@ class SetupActivity : Activity() {
         refresh()
     }
 
-    private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-    }
+    private fun toast(msg: String) = Snack.show(this, msg)
     private fun titleText(text: String) = TextView(this).apply {
         this.text = text
         applyType(MirzaTokens.Type.h4)
@@ -2418,8 +2395,10 @@ class SetupActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        /** Set by the bubble's "ضبط جلسه" button: open straight at the online-meeting steps. */
+        /** Set by the call offer beside the bubble: open straight at the online-meeting steps (an app call). */
         const val EXTRA_START_ONLINE = "start_online_meeting"
+        /** Set by the call offer during a phone call: open at the phone-call recording. */
+        const val EXTRA_START_CALL = "start_phone_call"
         private const val REQ_MIC = 1
         private const val REQ_CALL_MIC = 102
         private const val REQ_MEDIA_PROJECTION = 101

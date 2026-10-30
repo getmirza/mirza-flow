@@ -118,7 +118,7 @@ class MeetingRecordingService : Service() {
             this, 0, Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = if (isSystemAudio) "🔴 میرزا قلم در حال ضبط تماس و میتینگ…" else "🔴 میرزا قلم در حال ضبط جلسه…"
+        val title = if (isSystemAudio) "میرزا قلم در حال ضبط تماس و میتینگ…" else "میرزا قلم در حال ضبط جلسه…"
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(title)

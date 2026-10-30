@@ -2,7 +2,6 @@ package app.getmirza.qalam
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Dialog
 import android.graphics.drawable.ColorDrawable
 import android.view.Window
@@ -34,7 +33,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import app.getmirza.qalam.UiStyle.applyType
 import app.getmirza.qalam.UiStyle.styleOutlined
 import java.io.File
@@ -652,13 +650,14 @@ class RecorderActivity : Activity() {
 
     private fun editMark(m: Mark) {
         val input = EditText(this).apply { styleOutlined(); setText(m.note); hint = "یادداشت (اختیاری)"; setSingleLine(false); minLines = 2 }
-        AlertDialog.Builder(this)
-            .setTitle("نشانه در " + isolateDigits(formatClock(m.atMs)))
-            .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, ViewGroup.LayoutParams(MATCH, WRAP)) })
-            .setPositiveButton("ذخیره") { _, _ -> liveReview = liveReview.editMark(m.id, input.text.toString().trim()); afterMarksChanged() }
-            .setNeutralButton("حذف") { _, _ -> liveReview = liveReview.removeMark(m.id); afterMarksChanged() }
-            .setNegativeButton("بستن", null)
-            .show()
+        MirzaDialog.show(
+            this, "نشانه در " + isolateDigits(formatClock(m.atMs)), null,
+            listOf(
+                DialogButton("حذف نشانه", DialogButton.Style.PLAIN) { liveReview = liveReview.removeMark(m.id); afterMarksChanged() },
+                DialogButton("ذخیره", DialogButton.Style.PRIMARY) { liveReview = liveReview.editMark(m.id, input.text.toString().trim()); afterMarksChanged() },
+            ),
+            content = input,
+        )
     }
 
     /** Puts a mark (with a note, or without) on the moment [atMs] of the running recording. */
@@ -1044,7 +1043,7 @@ class RecorderActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(this, msg)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /** A recording's loudness drawn as a few small bars. */

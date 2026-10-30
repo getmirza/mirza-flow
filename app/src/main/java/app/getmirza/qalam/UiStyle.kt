@@ -82,6 +82,18 @@ object UiStyle {
         val h = px(context, 6)
         setPadding(h, 0, h, 0)
         gravity = android.view.Gravity.CENTER_VERTICAL
+        // A done or a warning label carries its icon (set the text first; an empty label stays bare).
+        val icon = when (tone) {
+            Tone.OK -> Icon.CHECK
+            Tone.WARN, Tone.ERROR -> Icon.WARNING
+            else -> null
+        }
+        if (icon != null && text.isNotBlank()) {
+            setCompoundDrawablesRelative(iconDrawable(context, icon, soft.text, 14), null, null, null)
+            compoundDrawablePadding = px(context, 4)
+        } else {
+            setCompoundDrawablesRelative(null, null, null, null)
+        }
     }
 
     /** Web switch: primary track and thumb when on, grey when off. */

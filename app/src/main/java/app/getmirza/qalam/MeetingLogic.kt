@@ -4,9 +4,9 @@ import kotlin.math.sqrt
 
 /** Output structure requested from `POST /dictation/meeting/process`. */
 enum class MeetingTemplate(val key: String, val label: String) {
-    MINUTES("minutes", "📋 صورت‌جلسه رسمی"),
-    PAMPHLET("pamphlet", "🎓 جزوه آموزشی"),
-    SUMMARY("summary", "⚡ خلاصه مدیریتی"),
+    MINUTES("minutes", "صورت‌جلسه رسمی"),
+    PAMPHLET("pamphlet", "جزوه آموزشی"),
+    SUMMARY("summary", "خلاصه مدیریتی"),
 }
 
 fun formatElapsed(ms: Long): String {

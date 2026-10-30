@@ -16,7 +16,7 @@ object QalamTabs {
     const val FILES = 1
     const val ACCOUNT = 2
 
-    /** Keyboard setup and the dictation test. Opened from the Account page. */
+    /** Keyboard setup and the dictation test. Opened from the Settings page. */
     const val STUDIO = 3
     /** The old meeting recorder (online meetings, calls). Opened from the record choices on Home. */
     const val MEETINGS = 4
@@ -24,11 +24,11 @@ object QalamTabs {
     const val DICTATION_HISTORY = 5
 
     /** Only the menu pages have a label and an icon. */
-    val labels = listOf("خانه", "فایل‌ها", "حساب")
+    val labels = listOf("خانه", "فایل‌ها", "تنظیمات")
     val icons = listOf(
-        R.drawable.ic_nav_home,
-        R.drawable.ic_nav_files,
-        R.drawable.ic_nav_account,
+        R.drawable.ti_home,
+        R.drawable.ti_folder,
+        R.drawable.ti_settings,
     )
 
     fun isSubPage(page: Int) = page >= STUDIO
@@ -58,7 +58,7 @@ fun studioStatus(state: DictationState): StudioStatus = when (state) {
     is DictationState.Failed -> StudioStatus(state.message, Tone.ERROR, false)
 }
 
-fun studioButtonLabel(recording: Boolean) = if (recording) "■ پایان" else "🎙  شروع دیکته"
+fun studioButtonLabel(recording: Boolean) = if (recording) "پایان" else "شروع دیکته"
 
 fun templateChip(t: MeetingTemplate) = when (t) {
     MeetingTemplate.MINUTES -> "صورت‌جلسه"

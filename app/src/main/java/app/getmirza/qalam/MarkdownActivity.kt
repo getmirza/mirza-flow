@@ -1,7 +1,6 @@
 package app.getmirza.qalam
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -201,7 +200,7 @@ class MarkdownActivity : Activity() {
                     text = content
                     dirty = false
                     saveButton.isEnabled = false
-                    Toast.makeText(this, "ذخیره شد", Toast.LENGTH_SHORT).show()
+                    Snack.show(this, "ذخیره شد")
                     then?.invoke()
                 } else {
                     saveAsNewFile(content, then)
@@ -220,7 +219,7 @@ class MarkdownActivity : Activity() {
             .setType("*/*")
             .putExtra(Intent.EXTRA_TITLE, TextDocs.saveAsName(name, kind))
         runCatching { startActivityForResult(create, REQUEST_SAVE_AS) }
-            .onFailure { Toast.makeText(this, "ذخیره ممکن نشد؛ متن را با «اشتراک» جای دیگر بفرستید.", Toast.LENGTH_LONG).show() }
+            .onFailure { Snack.show(this, "ذخیره ممکن نشد؛ متن را با «اشتراک» جای دیگر بفرستید.", long = true) }
     }
 
     private fun share() {
@@ -266,12 +265,11 @@ class MarkdownActivity : Activity() {
             finish()
             return
         }
-        AlertDialog.Builder(this)
-            .setMessage("تغییرات ذخیره نشده‌اند.")
-            .setPositiveButton("ذخیره و خروج") { _, _ -> save { finish() } }
-            .setNegativeButton("دور انداختن") { _, _ -> dirty = false; finish() }
-            .setNeutralButton("ادامه", null)
-            .show()
+        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
+            DialogButton("ذخیره و خروج", DialogButton.Style.PRIMARY) { save { finish() } },
+            DialogButton("دور انداختن", DialogButton.Style.DANGER) { dirty = false; finish() },
+            DialogButton("ادامهٔ ویرایش"),
+        ))
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

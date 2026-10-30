@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -135,10 +136,8 @@ class FlowBubbleService : Service() {
         buildViews()
         api.logTelemetry("bubble_started")
         FlowAccessibilityService.focusListener = ::onEditableFocus
-        FlowAccessibilityService.appListener = ::onForegroundApp
         RecorderHub.addListener(hubListener)
-        foregroundApp = FlowAccessibilityService.instance?.frontApp
-        updateChip()
+        watchCalls()
         editableFocused = FlowAccessibilityService.instance?.editableFocused == true
         updateVisibility()
     }
@@ -151,9 +150,9 @@ class FlowBubbleService : Service() {
 
     override fun onDestroy() {
         FlowAccessibilityService.focusListener = null
-        FlowAccessibilityService.appListener = null
         RecorderHub.removeListener(hubListener)
-        detachChip()
+        stopWatchingCalls()
+        detachOffer()
         main.removeCallbacksAndMessages(null)
         controller.cancel()
         pulse?.cancel()
@@ -163,33 +162,72 @@ class FlowBubbleService : Service() {
         super.onDestroy()
     }
 
-    // ---- The "ضبط جلسه" button, shown while a meeting or call app is in front ----------------------
+    // ---- "ضبط این تماس؟": a small card, once per real call -----------------------------------------
+    // The phone's sound mode says when a call is really running (see CallOffer); an open app alone does not.
 
-    private var chip: View? = null
-    private var chipAttached = false
-    private var foregroundApp: String? = null
-    private var chipDismissedFor: String? = null
+    private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    private val callOffer = CallOffer()
+    private var lastInCall = false
+    /** An AudioManager.OnModeChangedListener (Android 12+); typed loosely so older phones never load the class. */
+    private var modeListener: Any? = null
+    private var offer: View? = null
+    private var offerAttached = false
+    /** True while the call is a phone call (sound mode IN_CALL); its recording takes another path. */
+    private var phoneCall = false
+
     private var lastHubPhase = RecorderHub.Phase.IDLE
     private val hubListener: (RecorderHub.State) -> Unit = { state ->
         // The state changes with every audio block; only a start or an end of recording matters here.
-        if (state.phase != lastHubPhase) { lastHubPhase = state.phase; main.post { updateChip() } }
+        if (state.phase != lastHubPhase) { lastHubPhase = state.phase; main.post { onSoundMode() } }
     }
 
-    private fun onForegroundApp(pkg: String) {
-        foregroundApp = pkg
-        // A wave-away lasts only while that same app stays in front.
-        if (pkg != chipDismissedFor) chipDismissedFor = null
-        updateChip()
+    private val settledCall = Runnable {
+        val mode = audio.mode
+        phoneCall = mode == AudioManager.MODE_IN_CALL
+        if (callOffer.shouldOffer(CallOffer.isCallMode(mode), recording(), prefs.callOffer)) attachOffer()
     }
 
-    private fun updateChip() {
-        val show = MeetingApps.shouldShowChip(foregroundApp, RecorderHub.state.phase != RecorderHub.Phase.IDLE, chipDismissedFor)
-        if (show) attachChip() else detachChip()
+    /** Android 12+ tells us when the sound mode changes; older phones are asked every few seconds. */
+    private val pollMode = object : Runnable {
+        override fun run() {
+            onSoundMode()
+            main.postDelayed(this, POLL_MS)
+        }
     }
 
-    private fun attachChip() {
-        if (chipAttached || !Settings.canDrawOverlays(this)) return
-        val view = chip ?: buildChip().also { chip = it }
+    private val hideOffer = Runnable { detachOffer() }
+
+    private fun recording() = RecorderHub.state.phase != RecorderHub.Phase.IDLE
+
+    private fun watchCalls() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val listener = AudioManager.OnModeChangedListener { onSoundMode() }
+            runCatching { audio.addOnModeChangedListener(mainExecutor, listener) }.onSuccess { modeListener = listener }
+        }
+        if (modeListener == null) main.post(pollMode) else onSoundMode()
+    }
+
+    private fun stopWatchingCalls() {
+        if (Build.VERSION.SDK_INT >= 31) (modeListener as? AudioManager.OnModeChangedListener)?.let { runCatching { audio.removeOnModeChangedListener(it) } }
+        modeListener = null
+        main.removeCallbacks(pollMode)
+        main.removeCallbacks(settledCall)
+    }
+
+    private fun onSoundMode() {
+        val inCall = CallOffer.isCallMode(audio.mode)
+        if (offerAttached && callOffer.shouldHide(inCall, recording())) detachOffer()
+        if (inCall == lastInCall) return
+        lastInCall = inCall
+        main.removeCallbacks(settledCall)
+        // Wait a moment: a call that lasts is offered; a short blip of the sound mode is not.
+        if (inCall) main.postDelayed(settledCall, CallOffer.SETTLE_MS)
+        else callOffer.shouldOffer(inCall = false, recording = recording(), enabled = prefs.callOffer)
+    }
+
+    private fun attachOffer() {
+        if (offerAttached || !Settings.canDrawOverlays(this)) return
+        val view = buildOffer().also { offer = it }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -197,58 +235,91 @@ class FlowBubbleService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = screenSize().second / 3
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(40)
+            windowAnimations = android.R.style.Animation_Toast
         }
-        runCatching { windowManager.addView(view, lp) }.onSuccess { chipAttached = true }
+        runCatching { windowManager.addView(view, lp) }.onSuccess {
+            offerAttached = true
+            main.postDelayed(hideOffer, CallOffer.SHOW_MS)
+        }
     }
 
-    private fun detachChip() {
-        val view = chip ?: return
-        if (!chipAttached) return
-        runCatching { windowManager.removeView(view) }
-        chipAttached = false
+    private fun detachOffer() {
+        main.removeCallbacks(hideOffer)
+        val view = offer ?: return
+        if (offerAttached) runCatching { windowManager.removeView(view) }
+        offerAttached = false
+        offer = null
     }
 
-    /** A red microphone (the recording element everywhere in the app) and its name. Tap starts; hold waves it away. */
-    private fun buildChip(): View {
+    /**
+     * Red microphone, the question, a «ضبط» button and a close. It is a question, not an alarm:
+     * it leaves by itself after a few seconds and never comes back during the same call.
+     */
+    private fun buildOffer(): View {
         val dot = FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(COLOR_ERROR) }
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_kb_mic) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            addView(IconView(context, Icon.MIC, Color.WHITE).apply { isClickable = false }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(context).apply {
+                text = "ضبط این تماس؟"
+                textSize = 14f
+                typeface = UiStyle.typeface(600)
+                setTextColor(Color.WHITE)
+            })
+            addView(TextView(context).apply {
+                text = if (phoneCall) "با بلندگوی روشن، از میکروفون" else "صدای تماس و میکروفون"
+                textSize = 12f
+                setTextColor(MirzaTokens.grey400)
+            })
+        }
+        val record = TextView(this).apply {
+            text = "ضبط"
+            textSize = 14f
+            typeface = UiStyle.typeface(600)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = GradientDrawable().apply { setColor(MirzaTokens.primary.main); cornerRadius = dp(8).toFloat() }
+            setOnClickListener { startMeetingRecording() }
+        }
+        val close = IconView(this, Icon.CLOSE, MirzaTokens.grey400).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "نه، ممنون"
+            setOnClickListener { detachOffer() }
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(4), dp(4), dp(14), dp(4))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             elevation = dp(8).toFloat()
             background = GradientDrawable().apply {
-                setColor(MirzaTokens.alpha(MirzaTokens.grey800, 0.94f))
-                cornerRadius = dp(28).toFloat()
+                setColor(MirzaTokens.alpha(MirzaTokens.grey800, 0.97f))
+                cornerRadius = dp(16).toFloat()
             }
-            contentDescription = "ضبط این جلسه؛ ضربه بزنید. برای پنهان کردن نگه دارید"
-            addView(dot, LinearLayout.LayoutParams(dp(44), dp(44)))
-            addView(
-                TextView(context).apply { text = "ضبط جلسه"; textSize = 13f; setTextColor(Color.WHITE) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) },
-            )
+            addView(dot, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+            addView(texts, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(16) })
+            addView(record, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(4) })
+            addView(close, LinearLayout.LayoutParams(dp(36), dp(36)))
             setOnClickListener { startMeetingRecording() }
-            setOnLongClickListener { chipDismissedFor = foregroundApp; updateChip(); true }
         }
     }
 
-    /** Opens the app at the online-meeting steps (explanation once, then Android's own window). */
+    /** Opens the app at the right steps: an app call records the phone's sound, a phone call the microphone. */
     private fun startMeetingRecording() {
-        // Open the app first: the button is the overlay that lets this service start an activity from the background.
+        // Open the app first: the card is the overlay that lets this service start an activity from the background.
         runCatching {
             startActivity(
                 Intent(this, SetupActivity::class.java)
-                    .putExtra(SetupActivity.EXTRA_START_ONLINE, true)
+                    .putExtra(if (phoneCall) SetupActivity.EXTRA_START_CALL else SetupActivity.EXTRA_START_ONLINE, true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
-        detachChip()
+        detachOffer()
     }
 
     private fun onEditableFocus(focused: Boolean) {
@@ -600,6 +671,8 @@ class FlowBubbleService : Service() {
         private val COLOR_PROCESSING = MirzaTokens.primary.dark
         private val COLOR_RING = MirzaTokens.grey700
         private val COLOR_ERROR = MirzaTokens.error.main
+        /** Phones older than Android 12 have no sound-mode callback; they are checked this often. */
+        private const val POLL_MS = 3_000L
 
         /** True when every permission the bubble needs is in place. */
         fun canRun(context: Context) =

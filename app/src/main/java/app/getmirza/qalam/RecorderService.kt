@@ -293,7 +293,7 @@ class RecorderService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(if (paused) "⏸ ضبط متوقف است" else "🔴 در حال ضبط…")
+            .setContentTitle(if (paused) "ضبط متوقف است" else "در حال ضبط…")
             .setContentText("برای بازکردن ضبط‌کننده ضربه بزنید")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "پایان و ذخیره", stop).build())

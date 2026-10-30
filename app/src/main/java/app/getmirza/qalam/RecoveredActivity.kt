@@ -10,7 +10,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 
 /** Lists dictation texts that were recovered after an interruption, each with copy and delete. */
 class RecoveredActivity : Activity() {
@@ -50,7 +49,7 @@ class RecoveredActivity : Activity() {
                     this.text = "کپی"
                     setOnClickListener {
                         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("dictation", text))
-                        Toast.makeText(this@RecoveredActivity, "کپی شد", Toast.LENGTH_SHORT).show()
+                        Snack.show(this@RecoveredActivity, "کپی شد")
                     }
                 })
                 addView(Button(this@RecoveredActivity).apply {

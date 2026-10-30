@@ -3,7 +3,6 @@ package app.getmirza.qalam
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -34,7 +33,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import app.getmirza.qalam.UiStyle.applyType
 import app.getmirza.qalam.UiStyle.styleOutlined
 import java.io.File
@@ -250,6 +248,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
         timeLabel = label("", MirzaTokens.Type.caption, MUTED).apply { textDirection = View.TEXT_DIRECTION_LTR }
         seek = SeekBar(this).apply {
+            styleMirza()
             max = 1000
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -296,7 +295,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun topBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(iconButton(Icon.ARROW_START, 44) { handleBack() })
+        bar.addView(iconButton(Icon.ARROW_START, 44, description = "بازگشت") { handleBack() })
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), 0, dp(4), 0) }
         titleView = label("", MirzaTokens.Type.subtitle1, TEXT).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -306,8 +305,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         metaView = label("", MirzaTokens.Type.caption, MUTED).apply { maxLines = 1 }
         column.addView(titleView); column.addView(metaView)
         bar.addView(column, LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(iconButton(Icon.SHARE, 44) { share() })
-        bar.addView(iconButton(Icon.MORE, 44) { showMenu() })
+        bar.addView(iconButton(Icon.SHARE, 44, description = "اشتراک") { share() })
+        bar.addView(iconButton(Icon.MORE, 44, description = "گزینه‌های بیشتر") { showMenu() })
         return bar
     }
 
@@ -323,15 +322,16 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL
         }
         row.addView(suggestionText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.Accent.primary) { applySuggestion() })
-        row.addView(iconButton(Icon.CLOSE, 40, MUTED) { suggestionDismissed = true; renderSuggestion() })
+        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.Accent.primary, iconDp = 22, description = "گذاشتن این عنوان") { applySuggestion() })
+        row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = "نه، ممنون") { suggestionDismissed = true; renderSuggestion() })
         return row
     }
 
     private fun zoomRow(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        row.addView(iconButton(Icon.MINUS, 36, MUTED) { zoom.progress = (zoom.progress - 150).coerceAtLeast(0) })
+        row.addView(iconButton(Icon.MINUS, 36, MUTED, iconDp = 20, description = "کوچک‌نمایی") { zoom.progress = (zoom.progress - 150).coerceAtLeast(0) })
         zoom = SeekBar(this).apply {
+            styleMirza()
             max = 1000
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -347,7 +347,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             })
         }
         row.addView(zoom, LinearLayout.LayoutParams(0, MATCH, 1f))
-        row.addView(iconButton(Icon.PLUS, 36, MUTED) { zoom.progress = (zoom.progress + 150).coerceAtMost(1000) })
+        row.addView(iconButton(Icon.PLUS, 36, MUTED, iconDp = 20, description = "بزرگ‌نمایی") { zoom.progress = (zoom.progress + 150).coerceAtMost(1000) })
         return row
     }
 
@@ -355,14 +355,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val transport = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        transport.addView(iconButton(Icon.BACK15, 48) { seekBy(-15_000) })
+        transport.addView(iconButton(Icon.BACK15, 48, iconDp = 32, description = "۱۵ ثانیه عقب") { seekBy(-15_000) })
         play = IconView(this, Icon.PLAY, Color.WHITE).apply {
             background = UiStyle.rect(MirzaTokens.primary.main, dp(32))
             setPadding(dp(16), dp(16), dp(16), dp(16))
             setOnClickListener { togglePlay() }
         }
         transport.addView(play, LinearLayout.LayoutParams(dp(60), dp(60)).apply { setMargins(dp(14), 0, dp(14), 0) })
-        transport.addView(iconButton(Icon.FORWARD15, 48) { seekBy(15_000) })
+        transport.addView(iconButton(Icon.FORWARD15, 48, iconDp = 32, description = "۱۵ ثانیه جلو") { seekBy(15_000) })
 
         val markButton = pill(Icon.FLAG, "نشانه", outlined = true).apply { setOnClickListener { addMark() } }
         holdButton = pill(Icon.MIC, "نگه دارید: یادداشت", outlined = false)
@@ -563,38 +563,46 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     }
 
     override fun onMark(mark: Mark) {
-        val items = arrayOf("رفتن به این نقطه", if (mark.note.isBlank()) "افزودن یادداشت" else "ویرایش یادداشت", "حذف نشانه")
-        AlertDialog.Builder(this)
-            .setTitle(RecorderActivity.formatClock(mark.atMs) + if (mark.note.isNotBlank()) " · ${mark.note}" else "")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> seekTo(mark.atMs)
-                    1 -> askText("یادداشت نشانه", mark.note, "ذخیره") { changeReview { r -> r.editMark(mark.id, it) } }
-                    2 -> changeReview { it.removeMark(mark.id) }
-                }
-            }.show()
+        MirzaSheet.show(
+            this,
+            "نشانه · " + RecorderActivity.formatClock(mark.atMs),
+            listOf(
+                SheetItem(Icon.PLAY_LINE, "رفتن به این نقطه") { seekTo(mark.atMs) },
+                SheetItem(Icon.PENCIL, if (mark.note.isBlank()) "افزودن یادداشت" else "ویرایش یادداشت") {
+                    askText("یادداشت نشانه", mark.note, "ذخیره") { changeReview { r -> r.editMark(mark.id, it) } }
+                },
+                SheetItem(Icon.TRASH, "حذف نشانه", danger = true) { changeReview { it.removeMark(mark.id) } },
+            ),
+            subtitle = mark.note.ifBlank { null },
+        )
     }
 
     override fun onNote(note: VoiceNote) {
-        AlertDialog.Builder(this).setTitle("یادداشت صوتی · " + RecorderActivity.formatClock(note.durationMs))
-            .setItems(arrayOf("پخش", "رفتن به این نقطه", "حذف")) { _, which ->
-                when (which) {
-                    0 -> playNote(note)
-                    1 -> seekTo(note.atMs)
-                    2 -> { stopNote(); changeReview { it.removeNote(note.id) }; item?.let { i -> store.noteFile(i.id, note.fileName).delete() } }
-                }
-            }.show()
+        MirzaSheet.show(
+            this,
+            "یادداشت صوتی · " + RecorderActivity.formatClock(note.durationMs),
+            listOf(
+                SheetItem(Icon.PLAY_LINE, "پخش یادداشت") { playNote(note) },
+                SheetItem(Icon.ARROW_START, "رفتن به این نقطه") { seekTo(note.atMs) },
+                SheetItem(Icon.TRASH, "حذف یادداشت", danger = true) {
+                    stopNote(); changeReview { it.removeNote(note.id) }; item?.let { i -> store.noteFile(i.id, note.fileName).delete() }
+                },
+            ),
+        )
     }
 
     override fun onSection(section: Section) {
-        AlertDialog.Builder(this).setTitle(section.title)
-            .setItems(arrayOf("رفتن به ابتدای بخش", "تغییر نام", "حذف بخش")) { _, which ->
-                when (which) {
-                    0 -> seekTo(section.atMs)
-                    1 -> askText("نام بخش", section.title, "ذخیره") { changeReview { r -> r.renameSection(section.id, it.ifBlank { section.title }) } }
-                    2 -> changeReview { it.removeSection(section.id) }
-                }
-            }.show()
+        MirzaSheet.show(
+            this,
+            section.title,
+            listOf(
+                SheetItem(Icon.PLAY_LINE, "رفتن به ابتدای بخش") { seekTo(section.atMs) },
+                SheetItem(Icon.RENAME, "تغییر نام بخش") {
+                    askText("نام بخش", section.title, "ذخیره") { changeReview { r -> r.renameSection(section.id, it.ifBlank { section.title }) } }
+                },
+                SheetItem(Icon.TRASH, "حذف بخش", danger = true) { changeReview { it.removeSection(section.id) } },
+            ),
+        )
     }
 
     // ---- Marks, sections, voice notes -----------------------------------------------------
@@ -881,9 +889,10 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun cancelEdit() {
         if (!hasUnsavedEdit()) { leaveEditor(); return }
-        AlertDialog.Builder(this).setMessage("تغییرات ذخیره نشده‌اند.")
-            .setPositiveButton("دور انداختن") { _, _ -> leaveEditor() }
-            .setNegativeButton("ادامهٔ ویرایش", null).show()
+        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
+            DialogButton("ادامهٔ ویرایش"),
+            DialogButton("دور انداختن", DialogButton.Style.DANGER) { leaveEditor() },
+        ))
     }
 
     /**
@@ -944,10 +953,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun handleBack() {
         if (!hasUnsavedEdit()) { finish(); return }
-        AlertDialog.Builder(this).setMessage("تغییرات ذخیره نشده‌اند.")
-            .setPositiveButton("ذخیره و خروج") { _, _ -> saveEdit { finish() } }
-            .setNegativeButton("دور انداختن") { _, _ -> editing = false; finish() }
-            .setNeutralButton("ادامه", null).show()
+        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
+            DialogButton("ذخیره و خروج", DialogButton.Style.PRIMARY) { saveEdit { finish() } },
+            DialogButton("دور انداختن", DialogButton.Style.DANGER) { editing = false; finish() },
+            DialogButton("ادامهٔ ویرایش"),
+        ))
     }
 
     // ---- Title, menu, actions -------------------------------------------------------------
@@ -973,29 +983,50 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun showMenu() {
         val it = item ?: return
         val job = texts.job(it)
-        val labels = ArrayList<String>()
-        val actions = ArrayList<() -> Unit>()
-        fun add(text: String, action: () -> Unit) { labels.add(text); actions.add(action) }
-        add("افزودن بخش از این نقطه") { addSection() }
-        if (job.done) { if (bodyText.isNotBlank()) add("اشتراک متن") { shareText() } }
-        else if (!texts.isRunning(it)) add("گرفتن متن") { texts.start(it) }
-        add("ضبط از این نقطه") { askRecordFrom() }
-        add("تغییر نام") { askRename() }
-        add("انتقال به پوشهٔ دیگر") { askMove() }
-        add("حذف ضبط") { confirmDelete() }
-        AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, which -> actions[which]() }.show()
+        val at = RecorderActivity.formatClock(positionMs)
+        val items = ArrayList<SheetItem>()
+        if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, "کپی متن") { copyText() }) }
+        else if (!texts.isRunning(it)) items.add(SheetItem(Icon.TEXT, "گرفتن متن") { texts.start(it) })
+        items.add(SheetItem(Icon.SECTION, "افزودن بخش از $at") { addSection() })
+        items.add(SheetItem(Icon.RECORD, "ضبط از $at") { askRecordFrom() })
+        items.add(SheetItem(Icon.RENAME, "تغییر نام") { askRename() })
+        items.add(SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { askMove() })
+        items.add(SheetItem(Icon.TRASH, "حذف ضبط", danger = true) { confirmDelete() })
+        MirzaSheet.show(this, it.name.removeSuffix(".ogg"), items)
+    }
+
+    private fun copyText() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(item?.name ?: "متن", bodyText))
+        toast("متن کپی شد")
+    }
+
+    /** Share: the audio, the text, or both, from one small sheet. */
+    private fun share() {
+        val it = item ?: return
+        if (!texts.job(it).done || bodyText.isBlank()) { shareAudio(); return }
+        MirzaSheet.show(this, "اشتراک", listOf(
+            SheetItem(Icon.TEXT, "متن") { shareText() },
+            SheetItem(Icon.AUDIO_FILE, "فایل صوتی") { shareAudio() },
+        ))
     }
 
     private fun shareText() {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, bodyText)
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, bodyText)
+            .putExtra(Intent.EXTRA_SUBJECT, item?.name?.removeSuffix(".ogg"))
         startActivity(Intent.createChooser(send, "اشتراک متن"))
     }
 
-    private fun share() {
+    private fun shareAudio() {
         val it = item ?: return
         val send = Intent(Intent.ACTION_SEND).apply {
             type = RecordingLibrary.MIME
             putExtra(Intent.EXTRA_STREAM, it.uri)
+            // The receiving app shows this name instead of the file's number.
+            putExtra(Intent.EXTRA_TITLE, it.name)
+            putExtra(Intent.EXTRA_SUBJECT, it.name.removeSuffix(".ogg"))
+            clipData = android.content.ClipData(it.name, arrayOf(RecordingLibrary.MIME), android.content.ClipData.Item(it.uri))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, "اشتراک ضبط"))
@@ -1020,19 +1051,18 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun askMove() {
         val it = item ?: return
-        val input = EditText(this).apply { styleOutlined(); setText(it.folder); layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        AlertDialog.Builder(this).setTitle("انتقال به پوشهٔ دیگر")
-            .setMessage("پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.")
-            .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, ViewGroup.LayoutParams(MATCH, WRAP)) })
-            .setPositiveButton("انتقال") { _, _ ->
-                val folder = RecordingLibrary.normalize(input.text.toString())
-                if (folder.substringBefore('/') !in library.roots) toast("پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
-                else io.execute {
-                    val error = runCatching { library.move(it, folder) }.exceptionOrNull()
-                    main.post { if (error != null) toast("انتقال نشد: ${error.message}") else toast("منتقل شد") }
-                }
+        MirzaDialog.askText(
+            this, "انتقال به پوشهٔ دیگر", it.folder, "انتقال",
+            message = "پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.",
+            leftToRight = true,
+        ) { text ->
+            val folder = RecordingLibrary.normalize(text)
+            if (folder.substringBefore('/') !in library.roots) toast("پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
+            else io.execute {
+                val error = runCatching { library.move(it, folder) }.exceptionOrNull()
+                main.post { if (error != null) toast("انتقال نشد: ${error.message}") else toast("منتقل شد") }
             }
-            .setNegativeButton("لغو", null).show()
+        }
     }
 
     private fun askRecordFrom() {
@@ -1046,34 +1076,32 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             RecorderService.start(this, EditPlan(it.id, at, overwrite))
             finish()
         }
-        AlertDialog.Builder(this).setTitle("ضبط از لحظهٔ ${RecorderActivity.formatClock(at)}")
-            .setMessage("درج: صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود.\nجایگزینی: صدای جدید روی همان بخش از ضبط می‌نشیند.")
-            .setPositiveButton("درج") { _, _ -> go(false) }
-            .setNegativeButton("جایگزینی") { _, _ -> go(true) }
-            .setNeutralButton("لغو", null).show()
+        MirzaSheet.show(this, "ضبط از لحظهٔ ${RecorderActivity.formatClock(at)}", listOf(
+            SheetItem(Icon.PLUS, "درج", "صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود") { go(false) },
+            SheetItem(Icon.REFRESH, "جایگزینی", "صدای جدید روی همان بخش از ضبط می‌نشیند") { go(true) },
+        ))
     }
 
     private fun confirmDelete() {
         val it = item ?: return
-        AlertDialog.Builder(this).setTitle("حذف ضبط؟")
-            .setMessage("«${it.name.removeSuffix(".ogg")}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.")
-            .setPositiveButton("حذف") { _, _ ->
-                runCatching { player?.release() }; player = null
-                io.execute {
-                    runCatching { library.delete(it); texts.forget(it); store.forget(it.id) }
-                    main.post { finish() }
-                }
-            }
-            .setNegativeButton("لغو", null).show()
+        MirzaDialog.show(
+            this, "حذف ضبط؟",
+            "«${it.name.removeSuffix(".ogg")}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            listOf(
+                DialogButton("لغو"),
+                DialogButton("حذف", DialogButton.Style.DANGER) {
+                    runCatching { player?.release() }; player = null
+                    io.execute {
+                        runCatching { library.delete(it); texts.forget(it); store.forget(it.id) }
+                        main.post { finish() }
+                    }
+                },
+            ),
+        )
     }
 
-    private fun askText(titleText: String, initial: String, positive: String, onDone: (String) -> Unit) {
-        val input = EditText(this).apply { styleOutlined(); setText(initial); setSelection(text.length); textDirection = View.TEXT_DIRECTION_ANY_RTL }
-        AlertDialog.Builder(this).setTitle(titleText)
-            .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, ViewGroup.LayoutParams(MATCH, WRAP)) })
-            .setPositiveButton(positive) { _, _ -> onDone(input.text.toString().trim()) }
-            .setNegativeButton("لغو", null).show()
-    }
+    private fun askText(titleText: String, initial: String, positive: String, onDone: (String) -> Unit) =
+        MirzaDialog.askText(this, titleText, initial, positive, onDone = onDone)
 
     // ---- Small helpers --------------------------------------------------------------------
 
@@ -1083,9 +1111,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         setTextColor(color)
     }
 
-    private fun iconButton(icon: Icon, sizeDp: Int, tint: Int = TEXT, onClick: () -> Unit) = IconView(this, icon, tint).apply {
-        val pad = dp(sizeDp / 4 + 2)
+    private fun iconButton(icon: Icon, sizeDp: Int, tint: Int = TEXT, iconDp: Int = 24, description: String? = null, onClick: () -> Unit) = IconView(this, icon, tint).apply {
+        val pad = dp((sizeDp - iconDp) / 2)
         setPadding(pad, pad, pad, pad)
+        contentDescription = description
+        background = pressable(this@RecordingReviewActivity)
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
         setOnClickListener { onClick() }
     }
@@ -1099,7 +1129,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         addView(label(text, MirzaTokens.Type.button, if (outlined) TEXT else MirzaTokens.Accent.primary).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1 })
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(this, msg)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {

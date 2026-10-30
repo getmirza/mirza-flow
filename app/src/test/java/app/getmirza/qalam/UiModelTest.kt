@@ -7,7 +7,7 @@ import org.junit.Test
 class UiModelTest {
     @Test
     fun `the bottom menu is home files account, named like the Mirza panel`() {
-        assertEquals(listOf("خانه", "فایل‌ها", "حساب"), QalamTabs.labels)
+        assertEquals(listOf("خانه", "فایل‌ها", "تنظیمات"), QalamTabs.labels)
         assertEquals(0, QalamTabs.HOME)
         assertEquals(1, QalamTabs.FILES)
         assertEquals(2, QalamTabs.ACCOUNT)
@@ -49,8 +49,8 @@ class UiModelTest {
             assertTrue(st.recording)
             assertEquals(Tone.ACTIVE, st.tone)
         }
-        assertEquals("■ پایان", studioButtonLabel(recording = true))
-        assertEquals("🎙  شروع دیکته", studioButtonLabel(recording = false))
+        assertEquals("پایان", studioButtonLabel(recording = true))
+        assertEquals("شروع دیکته", studioButtonLabel(recording = false))
     }
 
     @Test
@@ -89,9 +89,7 @@ class UiModelTest {
         assertTrue(labels.all { it.length <= 12 })
     }
 
-    // ——— Tab icons (Solar duotone, same set as the web dashboard) ———
-
-    private val tabIconFiles = listOf("ic_nav_home", "ic_nav_files", "ic_nav_account", "ic_rec_person", "ic_rec_online", "ic_rec_call")
+    // ——— Icons (Tabler outline, the set the design uses) ———
 
     private fun iconDoc(name: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
         .parse(java.io.File("src/main/res/drawable/$name.xml"))
@@ -104,20 +102,24 @@ class UiModelTest {
     }
 
     @Test
-    fun `tab icons are tintable square vectors`() {
+    fun `set icons are tintable white outlines on a 24 grid`() {
         val ns = "http://schemas.android.com/apk/res/android"
-        for (name in tabIconFiles) {
+        val files = java.io.File("src/main/res/drawable").listFiles { f -> f.name.startsWith("ti_") }!!.map { it.nameWithoutExtension }
+        assertTrue(files.size >= 40)
+        for (name in files) {
             val doc = iconDoc(name)
             assertEquals(name, "vector", doc.documentElement.tagName)
-            assertEquals(name, doc.documentElement.getAttributeNS(ns, "viewportWidth"), doc.documentElement.getAttributeNS(ns, "viewportHeight"))
+            assertEquals(name, "24", doc.documentElement.getAttributeNS(ns, "viewportWidth"))
+            assertEquals(name, "24", doc.documentElement.getAttributeNS(ns, "viewportHeight"))
             val paths = doc.getElementsByTagName("path")
             assertTrue(name, paths.length >= 1)
             for (i in 0 until paths.length) {
                 val p = paths.item(i) as org.w3c.dom.Element
-                // Plain white, so the tint set in code decides the final colour.
-                assertEquals(name, "#FFFFFFFF", p.getAttributeNS(ns, "fillColor"))
-                assertTrue(name, p.getAttributeNS(ns, "pathData").startsWith("M"))
+                // White strokes, no fill: the tint set in code decides the final colour.
+                assertEquals(name, "#FFFFFFFF", p.getAttributeNS(ns, "strokeColor"))
+                assertEquals(name, "#00000000", p.getAttributeNS(ns, "fillColor"))
             }
         }
     }
+
 }
