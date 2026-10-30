@@ -29,6 +29,17 @@ class TranscriptDocTest {
         assertFalse(TranscriptDoc.hasDefaultName("جلسه بودجه"))
     }
 
+    @Test fun `a new text goes into the file under the same title lines`() {
+        val md = TranscriptDoc.markdown("جلسه", "متن قدیمی", "2026-10-28 18:32", "۰۵:۰۰")
+        val edited = TranscriptDoc.withBody(md, "  متن تازه\nخط دوم  ")
+        assertEquals("# جلسه\n\n> ضبط: 2026-10-28 18:32 · مدت: ۰۵:۰۰\n\nمتن تازه\nخط دوم\n", edited)
+        assertEquals("متن تازه\nخط دوم", TranscriptDoc.body(edited))
+    }
+
+    @Test fun `a file without a header just gets the new text`() {
+        assertEquals("فقط متن\n", TranscriptDoc.withBody("متن قدیمی", "فقط متن"))
+    }
+
     @Test fun `markdown has title, header line and the text`() {
         val md = TranscriptDoc.markdown("جلسه", " سلام دنیا ", "2026-10-28 18:32", "۰۵:۰۰")
         assertEquals("# جلسه\n\n> ضبط: 2026-10-28 18:32 · مدت: ۰۵:۰۰\n\nسلام دنیا\n", md)

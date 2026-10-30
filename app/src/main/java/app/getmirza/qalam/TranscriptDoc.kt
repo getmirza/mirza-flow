@@ -38,6 +38,24 @@ object TranscriptDoc {
         return lines.filterNot { it.startsWith("> ") }.joinToString("\n").trim()
     }
 
+    /**
+     * The same file with a new spoken text. The title line and the recorded-at lines at the top
+     * stay as they were, so [body] of the result is the new text.
+     */
+    fun withBody(markdown: String, newBody: String): String {
+        val lines = markdown.trim().lines()
+        var headerEnd = 0
+        while (headerEnd < lines.size) {
+            val line = lines[headerEnd]
+            val isHeader = (headerEnd == 0 && line.startsWith("# ")) || line.startsWith("> ") || (headerEnd > 0 && line.isBlank())
+            if (!isHeader) break
+            headerEnd++
+        }
+        val header = lines.take(headerEnd).joinToString("\n").trim()
+        val text = newBody.trim()
+        return if (header.isEmpty()) text + "\n" else header + "\n\n" + text + "\n"
+    }
+
     fun markdown(title: String, transcript: String, recordedAt: String, duration: String): String =
         buildString {
             append("# ").append(title).append("\n\n")

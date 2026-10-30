@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -20,6 +21,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -66,10 +68,18 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private var sentences: List<String> = emptyList()
     private var starts = LongArray(0)
-    private var ranges: List<IntRange> = emptyList()
+    /** The text as saved in the file (without title lines); what the editor starts from. */
+    private var bodyText = ""
+    private var blocks: List<FileText.Block> = emptyList()
+    private var blockRanges: List<IntRange> = emptyList()
+    private var sentenceBlock = IntArray(0)
     private var activeSentence = -1
     private var suggestionDismissed = false
     private var syncingZoom = false
+    private var syncingSeek = false
+    private var editing = false
+    private var waveOpen = false
+    private var saving = false
 
     private lateinit var titleView: TextView
     private lateinit var metaView: TextView
@@ -87,6 +97,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var transcriptEmptyText: TextView
     private lateinit var transcriptAction: TextView
     private lateinit var hint: TextView
+    private lateinit var editor: EditText
+    private lateinit var editorScroll: ScrollView
+    private lateinit var editAction: TextView
+    private lateinit var cancelAction: TextView
+    private lateinit var waveBox: LinearLayout
+    private lateinit var waveToggle: TextView
+    private lateinit var seek: SeekBar
+    private lateinit var timeLabel: TextView
 
     private val textListener: () -> Unit = { main.post { loadTranscript(); renderTranscriptState() } }
     private val ticker = object : Runnable {
@@ -105,6 +123,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val id = intent.getLongExtra(EXTRA_ID, -1)
         positionMs = savedInstanceState?.getLong(STATE_POSITION) ?: 0L
         setContentView(buildUi())
+        registerBack()
         texts.addListener(textListener)
         io.execute {
             val found = library.get(id)
@@ -136,9 +155,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val vp = timelineViewport()
+        val draft = if (editing && ::editor.isInitialized) editor.text.toString() else null
         setContentView(buildUi())
         timelineRestore(vp)
         bindItem(); bindReview(); renderTranscriptState(); renderTranscript()
+        if (draft != null) showEditor(draft)
     }
 
     override fun onResume() {
@@ -186,36 +207,83 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             }
         }
 
-        val timelineColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        timelineColumn.addView(topBar())
+        // The text comes first; the player (with the full waveform on demand) sits under it.
+        // Spacing: 16 at the edges, 12 between the parts.
+        val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        textColumn.addView(topBar())
         suggestion = suggestionRow()
-        timelineColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        textColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+        textColumn.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(GAP) })
 
-        overview = OverviewView(this).apply {
-            onMove = { ms -> timeline.viewport.centerOn(ms); timeline.invalidate(); refreshViews() }
-        }
-        timelineColumn.addView(overview, LinearLayout.LayoutParams(MATCH, dp(32)).apply { topMargin = dp(10) })
-
-        timeline = TimelineView(this).apply { listener = this@RecordingReviewActivity }
-        overview.viewport = timeline.viewport
-        timelineColumn.addView(timeline, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
-        timelineColumn.addView(zoomRow(), LinearLayout.LayoutParams(MATCH, dp(36)).apply { topMargin = dp(4) })
-
+        val player = playerCard()
         if (landscape) {
-            timelineColumn.addView(controlsRow(single = true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
-            root.addView(timelineColumn, LinearLayout.LayoutParams(0, MATCH, 3f))
-            root.addView(transcriptCard(), LinearLayout.LayoutParams(0, MATCH, 2f).apply { marginStart = dp(12); topMargin = dp(8) })
+            root.addView(textColumn, LinearLayout.LayoutParams(0, MATCH, 3f))
+            val side = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(player) }
+            root.addView(side, LinearLayout.LayoutParams(0, MATCH, 2f).apply { marginStart = dp(GAP); topMargin = dp(GAP) })
         } else {
-            root.addView(timelineColumn, LinearLayout.LayoutParams(MATCH, 0, 5f))
-            root.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 3f).apply { topMargin = dp(10) })
-            root.addView(controlsRow(single = false), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            root.addView(textColumn, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            root.addView(player, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
         }
         return root
     }
 
+    /** Position bar, the full waveform (hidden until asked for), and the buttons. */
+    private fun playerCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiStyle.rect(CARD, dp(MirzaTokens.Radius.CARD))
+            setPadding(dp(GAP), dp(GAP), dp(GAP), dp(GAP))
+        }
+
+        timeLabel = label("", MirzaTokens.Type.caption, MUTED).apply { textDirection = View.TEXT_DIRECTION_LTR }
+        seek = SeekBar(this).apply {
+            max = 1000
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                    if (syncingSeek || !fromUser || durationMs <= 0) return
+                    seekTo(durationMs * p / 1000)
+                }
+                override fun onStartTrackingTouch(s: SeekBar) = Unit
+                override fun onStopTrackingTouch(s: SeekBar) = Unit
+            })
+        }
+        waveToggle = label(if (waveOpen) "بستن موج" else "موج کامل", MirzaTokens.Type.button, MirzaTokens.primary.light).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            setOnClickListener { setWaveOpen(!waveOpen) }
+        }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(timeLabel)
+        bar.addView(seek, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        bar.addView(waveToggle, LinearLayout.LayoutParams(WRAP, dp(40)))
+        card.addView(bar)
+
+        overview = OverviewView(this).apply {
+            onMove = { ms -> timeline.viewport.centerOn(ms); timeline.invalidate(); refreshViews() }
+        }
+        timeline = TimelineView(this).apply { listener = this@RecordingReviewActivity }
+        overview.viewport = timeline.viewport
+        waveBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (waveOpen) View.VISIBLE else View.GONE }
+        waveBox.addView(overview, LinearLayout.LayoutParams(MATCH, dp(32)).apply { topMargin = dp(4) })
+        waveBox.addView(timeline, LinearLayout.LayoutParams(MATCH, dp(WAVE_HEIGHT_DP)).apply { topMargin = dp(8) })
+        waveBox.addView(zoomRow(), LinearLayout.LayoutParams(MATCH, dp(36)).apply { topMargin = dp(4) })
+        card.addView(waveBox, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        card.addView(controlsRow(single = false), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+        return card
+    }
+
+    private fun setWaveOpen(open: Boolean) {
+        waveOpen = open
+        waveBox.visibility = if (open) View.VISIBLE else View.GONE
+        waveToggle.text = if (open) "بستن موج" else "موج کامل"
+        if (open) { timeline.invalidate(); overview.invalidate() }
+    }
+
     private fun topBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(iconButton(Icon.ARROW_START, 44) { finish() })
+        bar.addView(iconButton(Icon.ARROW_START, 44) { handleBack() })
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), 0, dp(4), 0) }
         titleView = label("", MirzaTokens.Type.subtitle1, TEXT).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -308,12 +376,26 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = UiStyle.rect(CARD, dp(MirzaTokens.Radius.CARD))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(GAP), dp(GAP), dp(GAP), dp(GAP))
         }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label("متن جلسه", MirzaTokens.Type.subtitle2, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(label("متن", MirzaTokens.Type.subtitle2, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
         hint = label("", MirzaTokens.Type.caption, MirzaTokens.grey500)
-        head.addView(hint)
+        head.addView(hint, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(GAP) })
+        cancelAction = label("لغو", MirzaTokens.Type.button, MUTED).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            visibility = View.GONE
+            setOnClickListener { cancelEdit() }
+        }
+        editAction = label("ویرایش", MirzaTokens.Type.button, MirzaTokens.primary.light).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            visibility = View.GONE
+            setOnClickListener { if (editing) saveEdit() else startEdit() }
+        }
+        head.addView(cancelAction, LinearLayout.LayoutParams(WRAP, dp(40)))
+        head.addView(editAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         card.addView(head)
 
         transcriptView = TextView(this).apply {
@@ -328,7 +410,19 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setOnTouchListener { _, e -> tap.onTouchEvent(e); false }
         }
         transcriptScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(transcriptView) }
-        card.addView(transcriptScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+        card.addView(transcriptScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+
+        editor = EditText(this).apply {
+            applyType(MirzaTokens.Type.body1)
+            setTextColor(TEXT)
+            background = null
+            gravity = Gravity.TOP
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, 0, 0, 0)
+        }
+        editorScroll = ScrollView(this).apply { visibility = View.GONE; addView(editor, ViewGroup.LayoutParams(MATCH, WRAP)) }
+        card.addView(editorScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
 
         transcriptEmpty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE }
         transcriptEmptyText = label("", MirzaTokens.Type.body2, MUTED).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_ANY_RTL }
@@ -357,18 +451,26 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         overview.peaks = peaks
         zoom.isEnabled = durationMs > Viewport.MIN_SPAN_MS
         zoom.progress = (timeline.viewport.zoomLevel() * 1000).toInt()
+        seek.isEnabled = durationMs > 0
         refreshViews()
         renderSuggestion()
     }
 
     private fun bindReview() {
         timeline.review = review
+        rebuildBlocks()
     }
 
     private fun refreshViews() {
         timeline.playheadMs = positionMs
         overview.playheadMs = positionMs
         overview.invalidate()
+        if (::seek.isInitialized) {
+            syncingSeek = true
+            seek.progress = if (durationMs > 0) (positionMs * 1000 / durationMs).toInt().coerceIn(0, 1000) else 0
+            syncingSeek = false
+            timeLabel.text = RecorderActivity.formatClock(positionMs) + " / " + RecorderActivity.formatClock(durationMs.coerceAtLeast(0))
+        }
         highlight()
     }
 
@@ -487,6 +589,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun changeReview(block: (Review) -> Review) {
         review = block(review)
         timeline.review = review
+        rebuildBlocks()
         val id = item?.id ?: return
         val snapshot = review
         io.execute { runCatching { store.save(id, snapshot) }.onFailure { AppLog.e("review", "saving marks failed", it) } }
@@ -608,7 +711,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 runCatching { contentResolver.openInputStream(Uri.parse(uri))?.use { s -> s.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
             }?.let { TranscriptDoc.body(it) }.orEmpty()
             main.post {
-                if (isDestroyed) return@post
+                // While the user is typing, a refresh must not pull the text out from under them.
+                if (isDestroyed || editing) return@post
                 setTranscript(body)
                 renderTranscriptState()
             }
@@ -616,23 +720,61 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     }
 
     private fun setTranscript(body: String) {
-        sentences = TranscriptSync.sentences(body)
+        bodyText = body
+        rebuildBlocks()
+    }
+
+    /** Recomputes what the page shows: the sentences with the marks, sections and notes between them. */
+    private fun rebuildBlocks() {
+        sentences = TranscriptSync.sentences(bodyText)
         starts = TranscriptSync.starts(sentences, durationMs, peaks)
-        var at = 0
-        ranges = sentences.map { s -> (at until at + s.length).also { at += s.length + 1 } }
+        blocks = FileText.blocks(sentences, starts, review)
         activeSentence = -1
         renderTranscript()
         renderSuggestion()
     }
 
+    private fun markerText(block: FileText.Block): String {
+        val clock = RecorderActivity.formatClock(block.atMs)
+        val text = when (block.kind) {
+            FileText.Kind.SECTION -> block.text
+            FileText.Kind.MARK -> "نشانه · $clock" + if (block.text.isNotBlank()) " — ${block.text}" else ""
+            FileText.Kind.NOTE -> {
+                val length = review.notes.firstOrNull { it.id == block.ref }?.durationMs ?: 0L
+                "یادداشت صوتی · $clock" + if (length > 0) " · ${RecorderActivity.formatClock(length)}" else ""
+            }
+            FileText.Kind.SENTENCE -> block.text
+        }
+        return RecorderActivity.isolateDigits(text)
+    }
+
     private fun renderTranscript() {
         if (!::transcriptView.isInitialized) return
-        val sb = SpannableStringBuilder(sentences.joinToString(" "))
-        val i = activeSentence
-        if (i in ranges.indices) {
-            val r = ranges[i]
-            sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(MirzaTokens.primary.main, 0.22f)), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(ForegroundColorSpan(Color.WHITE), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val sb = SpannableStringBuilder()
+        val ranges = ArrayList<IntRange>(blocks.size)
+        val sentenceAt = IntArray(sentences.size) { -1 }
+        blocks.forEachIndexed { n, block ->
+            val isSentence = block.kind == FileText.Kind.SENTENCE
+            if (sb.isNotEmpty() && sb.last() != '\n') sb.append(if (isSentence) " " else "\n")
+            val start = sb.length
+            sb.append(if (isSentence) block.text else markerText(block))
+            val end = sb.length
+            ranges += start until end
+            if (isSentence) sentenceAt[block.index] = n
+            else {
+                val color = if (block.kind == FileText.Kind.MARK) MirzaTokens.warning.light else MirzaTokens.primary.light
+                sb.setSpan(ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(color, 0.14f)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (block.kind == FileText.Kind.SECTION) sb.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.append('\n')
+            }
+        }
+        blockRanges = ranges
+        sentenceBlock = sentenceAt
+        val active = sentenceBlock.getOrNull(activeSentence)?.let { blockRanges.getOrNull(it) }
+        if (active != null && !active.isEmpty()) {
+            sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(MirzaTokens.primary.main, 0.22f)), active.first, active.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(Color.WHITE), active.first, active.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         transcriptView.text = sb
     }
@@ -641,42 +783,146 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         if (!::transcriptView.isInitialized) return
         val it = item
         val has = sentences.isNotEmpty()
-        transcriptScroll.visibility = if (has) View.VISIBLE else View.GONE
-        transcriptEmpty.visibility = if (has) View.GONE else View.VISIBLE
-        hint.text = if (has) "هم‌زمانی تقریبی" else ""
-        if (has || it == null) return
-        val job = texts.job(it)
+        val job = it?.let { i -> texts.job(i) }
+        val showText = has && !editing
+        transcriptScroll.visibility = if (showText) View.VISIBLE else View.GONE
+        editorScroll.visibility = if (editing) View.VISIBLE else View.GONE
+        transcriptEmpty.visibility = if (has || editing) View.GONE else View.VISIBLE
+        hint.text = if (has && !editing) "هم‌زمانی تقریبی" else ""
+        // Editing needs a text file to write into; a recording without one has nothing to edit yet.
+        editAction.visibility = if (has && job?.mdUri != null || editing) View.VISIBLE else View.GONE
+        editAction.text = if (editing) "ذخیره" else "ویرایش"
+        cancelAction.visibility = if (editing) View.VISIBLE else View.GONE
+        if (has || it == null || editing) return
         val busy = texts.isRunning(it)
         transcriptEmptyText.text = when {
             busy -> "در حال گرفتن متن… می‌توانید صفحه را ببندید."
-            job.error != null -> job.error
-            job.done -> "متن این ضبط خالی است."
+            job?.error != null -> job.error
+            job?.done == true -> "متن این ضبط خالی است."
             else -> "هنوز متنی برای این ضبط گرفته نشده."
         }
-        transcriptAction.visibility = if (busy || job.done) View.GONE else View.VISIBLE
-        transcriptAction.text = if (job.error != null) "دوباره امتحان کنید" else "گرفتن متن"
+        transcriptAction.visibility = if (busy || job?.done == true) View.GONE else View.VISIBLE
+        transcriptAction.text = if (job?.error != null) "دوباره امتحان کنید" else "گرفتن متن"
     }
 
     private fun highlight() {
-        if (sentences.isEmpty()) return
+        if (sentences.isEmpty() || editing) return
         val i = TranscriptSync.indexAt(starts, positionMs)
         if (i == activeSentence) return
         activeSentence = i
         renderTranscript()
         if (player?.isPlaying == true) transcriptView.post {
             val layout = transcriptView.layout ?: return@post
-            val r = ranges.getOrNull(i) ?: return@post
+            val r = sentenceBlock.getOrNull(i)?.let { blockRanges.getOrNull(it) } ?: return@post
             val y = layout.getLineTop(layout.getLineForOffset(r.first))
             transcriptScroll.smoothScrollTo(0, (y - transcriptScroll.height / 3).coerceAtLeast(0))
         }
     }
 
+    /** A tap on a sentence plays from there; a tap on a mark, section or voice note opens its menu. */
     private fun tappedTranscript(x: Float, y: Float) {
         val layout = transcriptView.layout ?: return
         val line = layout.getLineForVertical((y - transcriptView.totalPaddingTop).toInt())
         val offset = layout.getOffsetForHorizontal(line, x - transcriptView.totalPaddingLeft)
-        val i = ranges.indexOfFirst { offset in it.first..it.last + 1 }
-        if (i >= 0) seekTo(starts[i])
+        val n = blockRanges.indexOfFirst { offset in it.first..it.last + 1 }
+        val block = blocks.getOrNull(n) ?: return
+        when (block.kind) {
+            FileText.Kind.SENTENCE -> starts.getOrNull(block.index)?.let { seekTo(it) }
+            FileText.Kind.MARK -> review.marks.firstOrNull { it.id == block.ref }?.let { onMark(it) }
+            FileText.Kind.NOTE -> review.notes.firstOrNull { it.id == block.ref }?.let { onNote(it) }
+            FileText.Kind.SECTION -> review.sections.firstOrNull { it.id == block.ref }?.let { onSection(it) }
+        }
+    }
+
+    // ---- Editing the text -----------------------------------------------------------------
+
+    private fun startEdit() {
+        val job = item?.let { texts.job(it) }
+        if (job?.mdUri == null) { toast("هنوز فایل متنی برای ویرایش نیست"); return }
+        player?.takeIf { it.isPlaying }?.pause()
+        updatePlayIcon()
+        showEditor(bodyText)
+        editor.requestFocus()
+    }
+
+    /** Shows the editor with [draft]; also used to bring a half-typed text back after a rotation. */
+    private fun showEditor(draft: String) {
+        editing = true
+        editor.setText(draft)
+        editor.setSelection(editor.text.length)
+        renderTranscriptState()
+    }
+
+    private fun hasUnsavedEdit() = editing && editor.text.toString().trim() != bodyText.trim()
+
+    private fun leaveEditor() {
+        editing = false
+        hideKeyboard()
+        rebuildBlocks()
+        renderTranscriptState()
+    }
+
+    private fun cancelEdit() {
+        if (!hasUnsavedEdit()) { leaveEditor(); return }
+        AlertDialog.Builder(this).setMessage("تغییرات ذخیره نشده‌اند.")
+            .setPositiveButton("دور انداختن") { _, _ -> leaveEditor() }
+            .setNegativeButton("ادامهٔ ویرایش", null).show()
+    }
+
+    /**
+     * Writes the edited text into the file, keeping its title lines. The old file is copied aside
+     * first, and a failed write leaves the typed text on the page so nothing is lost.
+     */
+    private fun saveEdit(then: (() -> Unit)? = null) {
+        val it = item ?: return
+        if (saving) return
+        val newBody = editor.text.toString().trim()
+        if (newBody == bodyText.trim()) { leaveEditor(); then?.invoke(); return }
+        saving = true
+        io.execute {
+            val failure = runCatching {
+                val uri = Uri.parse(texts.job(it).mdUri ?: error("no text file"))
+                val old = contentResolver.openInputStream(uri)?.use { s -> s.readBytes().toString(Charsets.UTF_8) } ?: error("cannot read the text file")
+                File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "${it.id}.md").writeText(old) }
+                val updated = TranscriptDoc.withBody(old, newBody)
+                contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(updated.toByteArray(Charsets.UTF_8)) } ?: error("cannot write the text file")
+            }.onFailure { e -> Report.problem("text_save_failed", e.message ?: e::class.java.simpleName, e) }.exceptionOrNull()
+            main.post {
+                saving = false
+                if (isDestroyed) return@post
+                if (failure != null) {
+                    toast("ذخیره نشد؛ متن شما همین‌جا مانده. دوباره امتحان کنید.")
+                    return@post
+                }
+                bodyText = newBody
+                leaveEditor()
+                toast("ذخیره شد")
+                then?.invoke()
+            }
+        }
+    }
+
+    private fun hideKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+            ?.hideSoftInputFromWindow(editor.windowToken, 0)
+    }
+
+    /** Android 13+ delivers back through this callback (the app opts into predictive back); older versions use [onBackPressed]. */
+    private fun registerBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "GestureBackNavigation")
+    override fun onBackPressed() = handleBack()
+
+    private fun handleBack() {
+        if (!hasUnsavedEdit()) { finish(); return }
+        AlertDialog.Builder(this).setMessage("تغییرات ذخیره نشده‌اند.")
+            .setPositiveButton("ذخیره و خروج") { _, _ -> saveEdit { finish() } }
+            .setNegativeButton("دور انداختن") { _, _ -> editing = false; finish() }
+            .setNeutralButton("ادامه", null).show()
     }
 
     // ---- Title, menu, actions -------------------------------------------------------------
@@ -706,7 +952,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val actions = ArrayList<() -> Unit>()
         fun add(text: String, action: () -> Unit) { labels.add(text); actions.add(action) }
         add("افزودن بخش از این نقطه") { addSection() }
-        if (job.done) add("باز کردن متن") { openText(job) }
+        if (job.done) { if (bodyText.isNotBlank()) add("اشتراک متن") { shareText() } }
         else if (!texts.isRunning(it)) add("گرفتن متن") { texts.start(it) }
         add("ضبط از این نقطه") { askRecordFrom() }
         add("تغییر نام") { askRename() }
@@ -715,9 +961,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, which -> actions[which]() }.show()
     }
 
-    private fun openText(job: TextJob) {
-        val uri = job.mdUri ?: return
-        startActivity(Intent(this, MarkdownActivity::class.java).setData(Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+    private fun shareText() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, bodyText)
+        startActivity(Intent.createChooser(send, "اشتراک متن"))
     }
 
     private fun share() {
@@ -836,6 +1082,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         private const val STATE_POSITION = "position"
         private const val REQ_MIC = 12
         private const val MIN_NOTE_MS = 600L
+        private const val GAP = 12
+        private const val WAVE_HEIGHT_DP = 160
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private val BG = MirzaTokens.background
