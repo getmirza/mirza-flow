@@ -68,7 +68,7 @@ object RecordChoices {
                 addView(
                     ImageView(context).apply {
                         setImageResource(icon)
-                        setColorFilter(MirzaTokens.primary.light)
+                        setColorFilter(MirzaTokens.Accent.primary)
                     },
                     FrameLayout.LayoutParams(dp(context, 20), dp(context, 20), Gravity.CENTER),
                 )

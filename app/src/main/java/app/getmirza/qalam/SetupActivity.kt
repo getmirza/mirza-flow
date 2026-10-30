@@ -57,6 +57,8 @@ import java.util.concurrent.Executors
  * action buttons always sit above the software keyboard.
  */
 class SetupActivity : Activity() {
+    /** The look this screen was built with; a different choice rebuilds it in onResume. */
+    private var appliedDark = true
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var offlineStatus: TextView
@@ -161,7 +163,11 @@ class SetupActivity : Activity() {
     private lateinit var historyStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
         prefs = Prefs(this)
         api = MirzaApi(prefs)
 
@@ -374,6 +380,39 @@ class SetupActivity : Activity() {
     }
 
     /** A card on the Account page that opens one of the old pages. */
+    /** «ظاهر»: like the phone, light, or dark. Choosing rebuilds this screen with the new colours. */
+    private fun appearanceCard() = cardView().apply {
+        addView(TextView(this@SetupActivity).apply {
+            text = "ظاهر"
+            applyType(MirzaTokens.Type.subtitle2)
+            setTextColor(TEXT)
+        })
+        val row = LinearLayout(this@SetupActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
+        val chosen = prefs.appearance
+        listOf(AppearanceMode.SYSTEM to "مثل گوشی", AppearanceMode.LIGHT to "روشن", AppearanceMode.DARK to "تاریک").forEach { (mode, name) ->
+            row.addView(
+                TextView(this@SetupActivity).apply {
+                    text = name
+                    applyType(MirzaTokens.Type.subtitle2)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(14), 0, dp(14), 0)
+                    val selected = mode == chosen
+                    setTextColor(if (selected) TEXT else MUTED)
+                    background = UiStyle.rect(
+                        color = if (selected) MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG) else Color.TRANSPARENT,
+                        radiusPx = dp(MirzaTokens.Radius.SHAPE),
+                        strokeColor = if (selected) MirzaTokens.primary.main else MirzaTokens.buttonOutlined,
+                        strokeWidthPx = dp(1),
+                    )
+                    setOnClickListener { if (mode != prefs.appearance) { prefs.appearance = mode; recreate() } }
+                },
+                LinearLayout.LayoutParams(WRAP, dp(36)).apply { marginEnd = dp(8) },
+            )
+        }
+        addView(row)
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }
+    }
+
     private fun openPageCard(title: String, hint: String, page: Int) = cardView().apply {
         isClickable = true
         setOnClickListener { selectTab(page) }
@@ -826,7 +865,7 @@ class SetupActivity : Activity() {
             // Web chip, soft when selected: primary.light text on a 16 % primary tint; outlined otherwise.
             b.background = if (selected) rounded(MirzaTokens.soft(Tone.ACTIVE).background, dp(MirzaTokens.Radius.CHIP))
                 else UiStyle.outlinedBg(this)
-            b.setTextColor(if (selected) MirzaTokens.primary.light else TEXT)
+            b.setTextColor(if (selected) MirzaTokens.Accent.primary else TEXT)
         }
     }
 
@@ -1074,7 +1113,7 @@ class SetupActivity : Activity() {
         })
         card.addView(TextView(this).apply {
             applyType(MirzaTokens.Type.body2)
-            setTextColor(if (m.state == RecordingState.FAILED) MirzaTokens.error.light else MUTED)
+            setTextColor(if (m.state == RecordingState.FAILED) MirzaTokens.Accent.error else MUTED)
             text = "${recordingStatusText(rec, m)} · $size"
         })
         val active = rec.id == currentRecording?.id
@@ -1569,6 +1608,7 @@ class SetupActivity : Activity() {
         }
         col.addView(titleText("حساب"))
         col.addView(openPageCard("کیبرد و حباب", "راه‌اندازی کیبرد و حباب، و آزمون دیکته", QalamTabs.STUDIO))
+        col.addView(appearanceCard())
 
         // Account and credit (loaded in refresh()).
         val account = cardView()
@@ -1914,6 +1954,7 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Appearance.changed(this, appliedDark)) { recreate(); return }
         refresh()
         // Back from the recorder or a file: the lists may have changed.
         if (currentPage == QalamTabs.HOME || currentPage == QalamTabs.FILES) refreshFiles()
@@ -2383,15 +2424,15 @@ class SetupActivity : Activity() {
         private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
 
         // Mirza web dashboard tokens (dark mode); text-level status colours use the *.light shades.
-        private val BG = MirzaTokens.background
-        private val CARD = MirzaTokens.paper
-        private val BORDER = MirzaTokens.inputOutlined
-        private val TEXT = MirzaTokens.textPrimary
-        private val MUTED = MirzaTokens.textSecondary
-        private val ACCENT_START = MirzaTokens.primary.main
-        private val ACCENT_END = MirzaTokens.primary.light
-        private val OK = MirzaTokens.success.light
-        private val WARN = MirzaTokens.warning.light
-        private val DANGER = MirzaTokens.error.light
+        private val BG get() = MirzaTokens.background
+        private val CARD get() = MirzaTokens.paper
+        private val BORDER get() = MirzaTokens.inputOutlined
+        private val TEXT get() = MirzaTokens.textPrimary
+        private val MUTED get() = MirzaTokens.textSecondary
+        private val ACCENT_START get() = MirzaTokens.primary.main
+        private val ACCENT_END get() = MirzaTokens.Accent.primary
+        private val OK get() = MirzaTokens.Accent.success
+        private val WARN get() = MirzaTokens.Accent.warning
+        private val DANGER get() = MirzaTokens.Accent.error
     }
 }

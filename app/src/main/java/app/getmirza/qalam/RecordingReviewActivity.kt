@@ -47,6 +47,7 @@ import java.util.concurrent.Executors
  * nothing here can damage the recording.
  */
 class RecordingReviewActivity : Activity(), TimelineView.Listener {
+    private var appliedDark = true
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var library: RecordingLibrary
@@ -115,7 +116,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
         library = RecordingLibrary(this)
         store = ReviewStore(File(filesDir, "review"))
         window.statusBarColor = BG
@@ -164,6 +167,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     override fun onResume() {
         super.onResume()
+        if (Appearance.changed(this, appliedDark)) { recreate(); return }
         main.post(ticker)
     }
 
@@ -248,7 +252,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 override fun onStopTrackingTouch(s: SeekBar) = Unit
             })
         }
-        waveToggle = label(if (waveOpen) "بستن موج" else "موج کامل", MirzaTokens.Type.button, MirzaTokens.primary.light).apply {
+        waveToggle = label(if (waveOpen) "بستن موج" else "موج کامل", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(GAP), 0, dp(GAP), 0)
             setOnClickListener { setWaveOpen(!waveOpen) }
@@ -306,11 +310,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setPadding(dp(12), dp(4), dp(4), dp(4))
             visibility = View.GONE
         }
-        suggestionText = label("", MirzaTokens.Type.body2, MirzaTokens.primary.light).apply {
+        suggestionText = label("", MirzaTokens.Type.body2, MirzaTokens.Accent.primary).apply {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL
         }
         row.addView(suggestionText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.primary.light) { applySuggestion() })
+        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.Accent.primary) { applySuggestion() })
         row.addView(iconButton(Icon.CLOSE, 40, MUTED) { suggestionDismissed = true; renderSuggestion() })
         return row
     }
@@ -388,7 +392,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             visibility = View.GONE
             setOnClickListener { cancelEdit() }
         }
-        editAction = label("ویرایش", MirzaTokens.Type.button, MirzaTokens.primary.light).apply {
+        editAction = label("ویرایش", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(GAP), 0, dp(GAP), 0)
             visibility = View.GONE
@@ -400,7 +404,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
         transcriptView = TextView(this).apply {
             applyType(MirzaTokens.Type.body1)
-            setTextColor(MirzaTokens.grey400)
+            setTextColor(MirzaTokens.textSecondary)
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             setLineSpacing(dp(4).toFloat(), 1f)
             isClickable = true
@@ -762,7 +766,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             ranges += start until end
             if (isSentence) sentenceAt[block.index] = n
             else {
-                val color = if (block.kind == FileText.Kind.MARK) MirzaTokens.warning.light else MirzaTokens.primary.light
+                val color = if (block.kind == FileText.Kind.MARK) MirzaTokens.Accent.warning else MirzaTokens.Accent.primary
                 sb.setSpan(ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(color, 0.14f)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (block.kind == FileText.Kind.SECTION) sb.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -774,7 +778,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val active = sentenceBlock.getOrNull(activeSentence)?.let { blockRanges.getOrNull(it) }
         if (active != null && !active.isEmpty()) {
             sb.setSpan(BackgroundColorSpan(MirzaTokens.alpha(MirzaTokens.primary.main, 0.22f)), active.first, active.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(ForegroundColorSpan(Color.WHITE), active.first, active.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(TEXT), active.first, active.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         transcriptView.text = sb
     }
@@ -1070,8 +1074,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         gravity = Gravity.CENTER
         isClickable = true
         background = if (outlined) UiStyle.outlinedBg(this@RecordingReviewActivity) else UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, 0.28f), dp(MirzaTokens.Radius.SHAPE))
-        addView(IconView(this@RecordingReviewActivity, icon, if (outlined) TEXT else MirzaTokens.primary.light).apply { isClickable = false }, LinearLayout.LayoutParams(dp(22), dp(22)))
-        addView(label(text, MirzaTokens.Type.button, if (outlined) TEXT else MirzaTokens.primary.light).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1 })
+        addView(IconView(this@RecordingReviewActivity, icon, if (outlined) TEXT else MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        addView(label(text, MirzaTokens.Type.button, if (outlined) TEXT else MirzaTokens.Accent.primary).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1 })
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -1086,9 +1090,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         private const val WAVE_HEIGHT_DP = 160
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-        private val BG = MirzaTokens.background
-        private val CARD = MirzaTokens.paper
-        private val TEXT = MirzaTokens.textPrimary
-        private val MUTED = MirzaTokens.textSecondary
+        private val BG get() = MirzaTokens.background
+        private val CARD get() = MirzaTokens.paper
+        private val TEXT get() = MirzaTokens.textPrimary
+        private val MUTED get() = MirzaTokens.textSecondary
     }
 }

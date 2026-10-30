@@ -45,6 +45,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_BUBBLE, true)
         set(value) = prefs.edit().putBoolean(KEY_BUBBLE, value).apply()
 
+    /** Light or dark screens. Dark is the default, as the app always was; the choice is in the account page. */
+    var appearance: AppearanceMode
+        get() = AppearanceMode.entries.getOrElse(prefs.getInt("appearance", AppearanceMode.DARK.ordinal)) { AppearanceMode.DARK }
+        set(value) = prefs.edit().putInt("appearance", value.ordinal).apply()
+
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)

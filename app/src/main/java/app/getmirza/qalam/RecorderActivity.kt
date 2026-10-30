@@ -52,6 +52,7 @@ import kotlin.math.sqrt
  * The recording itself lives in [RecorderService], so closing or leaving this screen never stops it.
  */
 class RecorderActivity : Activity() {
+    private var appliedDark = true
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val thumbs = Executors.newSingleThreadExecutor()
@@ -132,7 +133,9 @@ class RecorderActivity : Activity() {
     private val textListener: () -> Unit = { main.post { refreshList() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
         library = RecordingLibrary(this)
         reviewStore = ReviewStore(File(filesDir, "review"))
         io.execute { runCatching { RecordingEditor(this, library).recover() } }
@@ -158,6 +161,7 @@ class RecorderActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Appearance.changed(this, appliedDark)) { recreate(); return }
         render(RecorderHub.state)
         refreshList()
         updateStorage()
@@ -236,7 +240,7 @@ class RecorderActivity : Activity() {
         bar.addView(storageChip)
         listPage.addView(bar)
 
-        listBanner = label("", MirzaTokens.Type.body2, MirzaTokens.warning.light).apply {
+        listBanner = label("", MirzaTokens.Type.body2, MirzaTokens.Accent.warning).apply {
             visibility = View.GONE
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.warning.main, 0.16f), dp(12))
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -251,7 +255,7 @@ class RecorderActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            background = UiStyle.rect(MirzaTokens.grey700, dp(14))
+            background = UiStyle.rect(if (MirzaTokens.dark) MirzaTokens.grey700 else MirzaTokens.grey200, dp(14))
             setPadding(dp(14), dp(10), dp(8), dp(10))
         }
         undoBar.addView(undoText, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -283,7 +287,7 @@ class RecorderActivity : Activity() {
         }
         miniBar.addView(dot(RED), LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) })
         miniBar.addView(miniText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        miniBar.addView(label("بازگشت به ضبط", MirzaTokens.Type.caption, MirzaTokens.error.light))
+        miniBar.addView(label("بازگشت به ضبط", MirzaTokens.Type.caption, MirzaTokens.Accent.error))
         listDock.addView(miniBar, LinearLayout.LayoutParams(MATCH, WRAP))
         listPage.addView(listDock, LinearLayout.LayoutParams(MATCH, WRAP))
     }
@@ -306,10 +310,10 @@ class RecorderActivity : Activity() {
         val status = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         statusDot = dot(RED)
         status.addView(statusDot, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(6) })
-        statusText = label("در حال ضبط", MirzaTokens.Type.body2, MirzaTokens.error.light)
+        statusText = label("در حال ضبط", MirzaTokens.Type.body2, MirzaTokens.Accent.error)
         status.addView(statusText)
         top.addView(status, LinearLayout.LayoutParams(0, WRAP, 1f))
-        top.addView(chip("روی گوشی ذخیره می‌شود", MirzaTokens.alpha(MirzaTokens.success.main, 0.2f), MirzaTokens.success.light))
+        top.addView(chip("روی گوشی ذخیره می‌شود", MirzaTokens.alpha(MirzaTokens.success.main, 0.2f), MirzaTokens.Accent.success))
 
         clock = TextView(this).apply {
             textSize = if (landscape) 40f else 48f
@@ -320,7 +324,7 @@ class RecorderActivity : Activity() {
             text = formatClock(0)
         }
         clockSub = label("", MirzaTokens.Type.caption, MUTED).apply { gravity = Gravity.CENTER }
-        recordBanner = label("", MirzaTokens.Type.body2, MirzaTokens.warning.light).apply {
+        recordBanner = label("", MirzaTokens.Type.body2, MirzaTokens.Accent.warning).apply {
             visibility = View.GONE
             gravity = Gravity.CENTER
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.warning.main, 0.16f), dp(12))
@@ -329,8 +333,8 @@ class RecorderActivity : Activity() {
 
         // Online meeting: one meter per source, so it is clear that both voices are being heard.
         systemMeter = MeterBar(this)
-        micMeter = MeterBar(this).apply { tint = MirzaTokens.success.light }
-        sourceNote = label("", MirzaTokens.Type.body2, MirzaTokens.warning.light).apply {
+        micMeter = MeterBar(this).apply { tint = MirzaTokens.Accent.success }
+        sourceNote = label("", MirzaTokens.Type.body2, MirzaTokens.Accent.warning).apply {
             visibility = View.GONE
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.warning.main, 0.16f), dp(12))
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -381,10 +385,10 @@ class RecorderActivity : Activity() {
         marksScroll = ScrollView(this).apply { addView(marksHost); visibility = View.GONE }
 
         // Right to left: pause, mark, end, note.
-        pauseCtl = control(Icon.PAUSE, "مکث", 56, CARD, Color.WHITE) { onRecordTapped() }
-        flagCtl = control(Icon.FLAG, "نشانه", 56, CARD, MirzaTokens.warning.light) { addMark() }
+        pauseCtl = control(Icon.PAUSE, "مکث", 56, CARD, TEXT) { onRecordTapped() }
+        flagCtl = control(Icon.FLAG, "نشانه", 56, CARD, MirzaTokens.Accent.warning) { addMark() }
         val end = endControl()
-        noteCtl = control(Icon.PLUS, "یادداشت", 56, CARD, Color.WHITE) {}
+        noteCtl = control(Icon.PLUS, "یادداشت", 56, CARD, TEXT) {}
         // A tap opens the text note; holding the button records a voice note for as long as it is held.
         noteCtl.circle.setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -489,7 +493,7 @@ class RecorderActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         sheetHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = topRounded(MirzaTokens.grey800)
+            background = topRounded(MirzaTokens.paper)
             isClickable = true
         }
         sheetLayer.addView(sheetHost, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
@@ -525,8 +529,8 @@ class RecorderActivity : Activity() {
         clock.text = formatClock(s.elapsedMs)
         clockSub.text = isolateDigits("حدود ${formatFileSize(s.elapsedMs / 1000 * BYTES_PER_SECOND)} · ${hoursLeftText()}")
         statusText.text = if (recording) "در حال ضبط" else "مکث"
-        statusText.setTextColor(if (recording) MirzaTokens.error.light else MirzaTokens.warning.light)
-        statusDot.background = ovalBg(if (recording) RED else MirzaTokens.warning.light)
+        statusText.setTextColor(if (recording) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
+        statusDot.background = ovalBg(if (recording) RED else MirzaTokens.Accent.warning)
         pauseCtl.icon.set(if (recording) Icon.PAUSE else Icon.PLAY)
         pauseCtl.caption.text = if (recording) "مکث" else "ادامه"
         val canMark = s.edit == null
@@ -585,8 +589,8 @@ class RecorderActivity : Activity() {
         rows.sortedByDescending { it.first }.forEach { marksHost.addView(it.second) }
     }
 
-    private fun markRow(m: Mark): View = infoRow(formatClock(m.atMs), MirzaTokens.warning.light, m.note.ifBlank { "نشانه" }) { editMark(m) }
-    private fun noteRow(n: VoiceNote): View = infoRow(formatClock(n.atMs), MirzaTokens.info.light, "یادداشت صوتی · ${formatClock(n.durationMs)}") {}
+    private fun markRow(m: Mark): View = infoRow(formatClock(m.atMs), MirzaTokens.Accent.warning, m.note.ifBlank { "نشانه" }) { editMark(m) }
+    private fun noteRow(n: VoiceNote): View = infoRow(formatClock(n.atMs), MirzaTokens.Accent.info, "یادداشت صوتی · ${formatClock(n.durationMs)}") {}
 
     private fun infoRow(time: String, color: Int, text: String, onClick: () -> Unit): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -682,7 +686,7 @@ class RecorderActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(label("یادداشت", MirzaTokens.Type.h6, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
-                    addView(chip(isolateDigits(formatClock(atMs)), MirzaTokens.alpha(MirzaTokens.warning.main, 0.2f), MirzaTokens.warning.light))
+                    addView(chip(isolateDigits(formatClock(atMs)), MirzaTokens.alpha(MirzaTokens.warning.main, 0.2f), MirzaTokens.Accent.warning))
                 },
             )
             addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
@@ -768,7 +772,7 @@ class RecorderActivity : Activity() {
     private fun showSheet(item: LibraryItem, durationMs: Long) {
         sheetHost.removeAllViews()
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(IconView(this, Icon.CHECK, MirzaTokens.success.light).apply { isClickable = false }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+        head.addView(IconView(this, Icon.CHECK, MirzaTokens.Accent.success).apply { isClickable = false }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
         head.addView(label("ذخیره شد", MirzaTokens.Type.h6, TEXT))
         sheetHost.addView(head)
         val meta = listOfNotNull(durationMs.takeIf { it > 0 }?.let { formatClock(it) }, formatFileSize(item.sizeBytes), "پوشهٔ ${RecordingLibrary.APP_FOLDER}").joinToString(" · ")
@@ -875,9 +879,9 @@ class RecorderActivity : Activity() {
         val job = texts.job(item)
         val busy = texts.isRunning(item)
         val status = when {
-            job.done -> "متن آماده است" to MirzaTokens.success.light
-            busy -> "در حال گرفتن متن…" to MirzaTokens.primary.light
-            job.error != null -> job.error to MirzaTokens.error.light
+            job.done -> "متن آماده است" to MirzaTokens.Accent.success
+            busy -> "در حال گرفتن متن…" to MirzaTokens.Accent.primary
+            job.error != null -> job.error to MirzaTokens.Accent.error
             else -> null
         }
         if (status != null) col.addView(label(status.first, MirzaTokens.Type.caption, status.second).apply { setPadding(0, dp(2), 0, 0) })
@@ -912,7 +916,7 @@ class RecorderActivity : Activity() {
             text = "بازگردانی"
             isAllCaps = false
             applyType(MirzaTokens.Type.button)
-            setTextColor(MirzaTokens.primary.light)
+            setTextColor(MirzaTokens.Accent.primary)
             background = null
             setOnClickListener {
                 undoBar.visibility = View.GONE
@@ -943,7 +947,7 @@ class RecorderActivity : Activity() {
     private fun updateStorage() {
         val hours = hoursLeft()
         storageChip.text = isolateDigits(if (hours >= 1) "جا برای ${minOf(hours, 999)} ساعت" else "جای ضبط کم است")
-        storageChip.setTextColor(if (hours >= 1) MUTED else MirzaTokens.error.light)
+        storageChip.setTextColor(if (hours >= 1) MUTED else MirzaTokens.Accent.error)
     }
 
     // ---- Small helpers -----------------------------------------------------------------------
@@ -1072,11 +1076,11 @@ class RecorderActivity : Activity() {
         private const val SHEET_FRESH_SEC = 180L
         private const val STORAGE_CHECK_MS = 30_000L
         private const val KEY_TITLES_SEEN = "titles_seen"
-        private val BG = MirzaTokens.background
-        private val CARD = MirzaTokens.paper
-        private val TEXT = MirzaTokens.textPrimary
-        private val MUTED = MirzaTokens.textSecondary
-        private val DOCK = Color.parseColor("#0B1224")
+        private val BG get() = MirzaTokens.background
+        private val CARD get() = MirzaTokens.paper
+        private val TEXT get() = MirzaTokens.textPrimary
+        private val MUTED get() = MirzaTokens.textSecondary
+        private val DOCK get() = if (MirzaTokens.dark) Color.parseColor("#0B1224") else MirzaTokens.paper
         private val RED = Color.parseColor("#EF4444")
         private val RED_DARK = Color.parseColor("#7F1D1D")
 

@@ -38,13 +38,31 @@ object MirzaTokens {
     val grey900 = c(0x0F172A)
     val white = c(0xFFFFFF)
 
-    // Surfaces and text (palette.js, dark).
-    val background = grey900
-    val paper = grey800
-    val neutral = c(0x1A2332)
-    val textPrimary = white
-    val textSecondary = grey400
-    val textDisabled = grey600
+    /**
+     * Dark or light surfaces. Set once per screen by [Appearance.apply] before the screen builds its views;
+     * the keyboard and the bubble have their own theme and never read the surface colours below.
+     */
+    @Volatile var dark = true
+
+    // Surfaces and text (palette.js): the dark values above are the defaults, light ones are the site's light palette.
+    val background get() = if (dark) grey900 else grey50
+    val paper get() = if (dark) grey800 else white
+    val neutral get() = if (dark) c(0x1A2332) else grey100
+    val textPrimary get() = if (dark) white else grey800
+    val textSecondary get() = if (dark) grey400 else grey600
+    val textDisabled get() = if (dark) grey600 else grey400
+
+    /**
+     * The shade of a colour to use as text, icon or thin line on the current surface: the scale's light shade on dark,
+     * its dark shade on light (its main shade for the brand blue, which is already strong enough).
+     */
+    object Accent {
+        val primary get() = if (dark) MirzaTokens.primary.light else MirzaTokens.primary.main
+        val success get() = if (dark) MirzaTokens.success.light else MirzaTokens.success.dark
+        val warning get() = if (dark) MirzaTokens.warning.light else MirzaTokens.warning.dark
+        val error get() = if (dark) MirzaTokens.error.light else MirzaTokens.error.dark
+        val info get() = if (dark) MirzaTokens.info.light else MirzaTokens.info.dark
+    }
 
     /** Colour with its alpha replaced (web `varAlpha(channel, a)`). */
     fun alpha(color: Int, a: Float): Int = (color and 0x00FFFFFF) or ((a * 255f).roundToInt() shl 24)
@@ -66,11 +84,11 @@ object MirzaTokens {
     class Soft(val text: Int, val background: Int)
 
     fun soft(tone: Tone) = when (tone) {
-        Tone.ACTIVE -> Soft(primary.light, alpha(primary.main, SOFT_BG))
-        Tone.OK -> Soft(success.light, alpha(success.main, SOFT_BG))
-        Tone.WARN -> Soft(warning.light, alpha(warning.main, SOFT_BG))
-        Tone.ERROR -> Soft(error.light, alpha(error.main, SOFT_BG))
-        Tone.MUTED -> Soft(grey400, alpha(grey500, SOFT_BG))
+        Tone.ACTIVE -> Soft(Accent.primary, alpha(primary.main, SOFT_BG))
+        Tone.OK -> Soft(Accent.success, alpha(success.main, SOFT_BG))
+        Tone.WARN -> Soft(Accent.warning, alpha(warning.main, SOFT_BG))
+        Tone.ERROR -> Soft(Accent.error, alpha(error.main, SOFT_BG))
+        Tone.MUTED -> Soft(textSecondary, alpha(grey500, SOFT_BG))
     }
 
     /** Radii in dp: theme `shape.borderRadius` = 8; Card = 2x; Label = 0.75x; Chip medium = 10. */

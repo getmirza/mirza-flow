@@ -60,6 +60,7 @@ class FlowBubbleService : Service() {
     private lateinit var bubble: FrameLayout
     /** Inner disc; the only view that is coloured and animated. */
     private lateinit var core: FrameLayout
+    private lateinit var waveIcon: ImageView
     private lateinit var label: TextView
     private lateinit var labelScroll: ScrollView
     private lateinit var params: WindowManager.LayoutParams
@@ -193,12 +194,9 @@ class FlowBubbleService : Service() {
                 shape = GradientDrawable.OVAL
                 setColor(COLOR_IDLE)
             }
-            addView(
-                ImageView(context).apply {
-                    setImageResource(R.drawable.ic_bubble_wave)
-                },
-                FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER),
-            )
+            // Ready: the five colours of the app icon on the dark core. While working the wave is white on the state colour.
+            waveIcon = ImageView(context).apply { setImageResource(R.drawable.ic_bubble_wave_color) }
+            addView(waveIcon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         }
         bubble = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -221,7 +219,7 @@ class FlowBubbleService : Service() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = GradientDrawable().apply {
-                setColor(MirzaTokens.alpha(MirzaTokens.paper, 0.92f))
+                setColor(MirzaTokens.alpha(MirzaTokens.grey800, 0.92f))
                 cornerRadius = dp(MirzaTokens.Radius.SHAPE).toFloat()
             }
             visibility = View.GONE
@@ -355,6 +353,7 @@ class FlowBubbleService : Service() {
             is DictationState.Failed -> if (flashing()) COLOR_ERROR else COLOR_IDLE
         }
         (core.background as GradientDrawable).setColor(color)
+        waveIcon.setImageResource(if (color == COLOR_IDLE) R.drawable.ic_bubble_wave_color else R.drawable.ic_bubble_wave)
         keepAwake.update(state)
         // Live transcript updates must not restart the pulse.
         if (phaseChanged) animateFor(state)
@@ -377,7 +376,7 @@ class FlowBubbleService : Service() {
         labelScroll.visibility = label.visibility
         labelScroll.post { labelScroll.fullScroll(View.FOCUS_DOWN) }
         (label.background as GradientDrawable).setColor(
-            if (error) MirzaTokens.alpha(MirzaTokens.error.main, 0.94f) else MirzaTokens.alpha(MirzaTokens.paper, 0.92f),
+            if (error) MirzaTokens.alpha(MirzaTokens.error.main, 0.94f) else MirzaTokens.alpha(MirzaTokens.grey800, 0.92f),
         )
     }
 

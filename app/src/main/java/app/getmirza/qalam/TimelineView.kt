@@ -146,7 +146,7 @@ class TimelineView(context: Context) : View(context) {
             c.drawRoundRect(rect, dp(6f), dp(6f), paint)
             paint.color = color
             c.drawRoundRect(rect.left, rect.top, rect.left + dp(3f), rect.bottom, dp(1.5f), dp(1.5f), paint)
-            text.color = MirzaTokens.grey100
+            text.color = MirzaTokens.textPrimary
             val room = right - left - dp(14f)
             if (room > dp(24f)) {
                 val label = TextUtils.ellipsize(s.title, android.text.TextPaint(text), room, TextUtils.TruncateAt.END).toString()
@@ -171,7 +171,7 @@ class TimelineView(context: Context) : View(context) {
         paint.color = MirzaTokens.alpha(MirzaTokens.grey500, 0.25f)
         c.drawRect(0f, mid - dp(0.5f), w, mid + dp(0.5f), paint)
         if (p == null) {
-            text.color = MirzaTokens.grey400
+            text.color = MirzaTokens.textSecondary
             text.textSize = dp(12f)
             c.drawText(emptyMessage, (w / 2 - text.measureText(emptyMessage) / 2).coerceAtLeast(0f), mid + dp(4f), text)
             return
@@ -185,7 +185,7 @@ class TimelineView(context: Context) : View(context) {
             val to = viewport.xToMs(px + step, w)
             val v = p.maxBetween(from, to)
             val h = maxOf(dp(1.5f), sqrt(v) * half * 0.95f)
-            paint.color = if (px + barW / 2 <= playedX) MirzaTokens.primary.light else MirzaTokens.alpha(MirzaTokens.grey400, 0.55f)
+            paint.color = if (px + barW / 2 <= playedX) MirzaTokens.Accent.primary else MirzaTokens.alpha(MirzaTokens.grey400, 0.55f)
             c.drawRoundRect(px, mid - h, px + barW, mid + h, barW / 2, barW / 2, paint)
             px += step
         }
@@ -194,7 +194,7 @@ class TimelineView(context: Context) : View(context) {
     private fun drawRuler(c: Canvas, w: Float) {
         val step = Viewport.tickStepMs(viewport.spanMs, w, dp(64f))
         text.textSize = dp(10f)
-        text.color = MirzaTokens.grey400
+        text.color = MirzaTokens.textSecondary
         paint.style = Paint.Style.FILL
         paint.color = MirzaTokens.alpha(MirzaTokens.grey500, 0.5f)
         var t = (viewport.startMs / step) * step
@@ -221,7 +221,7 @@ class TimelineView(context: Context) : View(context) {
             rect.set(left, voiceTop + dp(2f), right, voiceTop + voiceH - dp(2f))
             paint.color = MirzaTokens.alpha(MirzaTokens.info.main, if (playing) 0.55f else 0.32f)
             c.drawRoundRect(rect, dp(7f), dp(7f), paint)
-            paint.color = MirzaTokens.info.light
+            paint.color = MirzaTokens.Accent.info
             c.drawCircle(left + dp(10f), rect.centerY(), dp(3.5f), paint)
             text.color = MirzaTokens.info.lighter
             c.drawText(RecorderActivity.formatClock(n.durationMs), left + dp(18f), rect.centerY() + dp(3.5f), text)
@@ -239,7 +239,7 @@ class TimelineView(context: Context) : View(context) {
             if (px < -dp(10f) || px > w + dp(10f)) return@forEach
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1.5f)
-            paint.color = MirzaTokens.warning.light
+            paint.color = MirzaTokens.Accent.warning
             paint.pathEffect = dash
             val path = Path().apply { moveTo(px, sectionsTop + sectionsH); lineTo(px, rulerTop) }
             c.drawPath(path, paint)
@@ -313,7 +313,7 @@ class OverviewView(context: Context) : View(context) {
                 px += step
             }
         }
-        paint.color = MirzaTokens.warning.light
+        paint.color = MirzaTokens.Accent.warning
         markTimes.forEach { m -> val mx = m.toFloat() / vp.durationMs * w; c.drawRect(mx - d, 0f, mx + d, h, paint) }
         val left = vp.startMs.toFloat() / vp.durationMs * w
         val right = vp.endMs.toFloat() / vp.durationMs * w
@@ -322,7 +322,7 @@ class OverviewView(context: Context) : View(context) {
         c.drawRoundRect(rect, 5 * d, 5 * d, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f * d
-        paint.color = MirzaTokens.primary.light
+        paint.color = MirzaTokens.Accent.primary
         c.drawRoundRect(rect, 5 * d, 5 * d, paint)
         paint.style = Paint.Style.FILL
         paint.color = MirzaTokens.white

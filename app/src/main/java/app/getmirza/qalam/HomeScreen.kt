@@ -76,7 +76,7 @@ class HomeScreen(
         // The app icon, from the same drawable the launcher uses.
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_app_icon) }, LinearLayout.LayoutParams(dp(32), dp(32)))
         addView(
-            text("میرزا", MirzaTokens.Type.h5, MirzaTokens.primary.light),
+            text("میرزا", MirzaTokens.Type.h5, MirzaTokens.Accent.primary),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) },
         )
     }
@@ -118,7 +118,7 @@ class HomeScreen(
                 minimumHeight = dp(40)
                 addView(text("آخرین فایل‌ها", MirzaTokens.Type.subtitle2, MirzaTokens.textPrimary), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(
-                    text("همه", MirzaTokens.Type.subtitle2, MirzaTokens.primary.light).apply {
+                    text("همه", MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary).apply {
                         gravity = Gravity.CENTER
                         minimumHeight = dp(40)
                         minimumWidth = dp(48)

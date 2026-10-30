@@ -26,6 +26,7 @@ import io.noties.markwon.Markwon
  * back. If the original cannot be written (read-only provider), the text is saved as a new file.
  */
 class MarkdownActivity : Activity() {
+    private var appliedDark = true
     private var uri: Uri? = null
     private var name: String? = null
     private var kind = DocKind.TEXT
@@ -42,7 +43,9 @@ class MarkdownActivity : Activity() {
     private class FrameBody(val scroll: ScrollView, val viewer: TextView, val editor: EditText)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
         markwon = Markwon.create(this)
         buildUi()
         registerBack()

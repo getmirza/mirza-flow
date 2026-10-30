@@ -89,7 +89,7 @@ class SourceWatch(private val quietMs: Long = 10_000) {
 class MeterBar(context: Context) : View(context) {
     var level = 0f
         set(value) { field = value.coerceIn(0f, 1f); invalidate() }
-    var tint = MirzaTokens.primary.light
+    var tint = MirzaTokens.Accent.primary
         set(value) { field = value; invalidate() }
     var dimmed = false
         set(value) { field = value; invalidate() }
