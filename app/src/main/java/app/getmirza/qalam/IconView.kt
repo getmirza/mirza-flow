@@ -46,7 +46,6 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
 
     init {
         isClickable = true
-        layoutDirection = LAYOUT_DIRECTION_LTR
     }
 
     fun set(icon: Icon, tint: Int = this.tint) { this.icon = icon; this.tint = tint; invalidate() }

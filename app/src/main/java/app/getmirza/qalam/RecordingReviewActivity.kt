@@ -992,7 +992,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         items.add(SheetItem(Icon.RENAME, "تغییر نام") { askRename() })
         items.add(SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { askMove() })
         items.add(SheetItem(Icon.TRASH, "حذف ضبط", danger = true) { confirmDelete() })
-        MirzaSheet.show(this, it.name.removeSuffix(".ogg"), items)
+        MirzaSheet.show(this, RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg")), items)
     }
 
     private fun copyText() {

@@ -397,7 +397,7 @@ class SetupActivity : Activity() {
             })
         })
         addView(rowDivider(this@SetupActivity))
-        addView(navRow(this@SetupActivity, Icon.KEYBOARD, "کیبرد و حباب") { selectTab(QalamTabs.STUDIO) })
+        addView(navRow(this@SetupActivity, null, "کیبرد و حباب") { selectTab(QalamTabs.STUDIO) })
         addView(rowDivider(this@SetupActivity))
         bubbleSwitch = ToggleRow(this@SetupActivity, "دکمهٔ شناور", "حباب دیکته کنار هر کادر نوشتن").apply {
             isChecked = prefs.bubbleEnabled
