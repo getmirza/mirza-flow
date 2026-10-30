@@ -42,6 +42,14 @@ object Appearance {
     /** Dark icons on the status and navigation bars when the surface is light. */
     @Suppress("DEPRECATION")
     fun styleBars(window: Window, dark: Boolean) {
+        // Cosmetic only: it must never be able to stop a screen from opening. The decor view is created first,
+        // because the window has none yet when this is called at the start of onCreate.
+        runCatching { styleBarsNow(window, dark) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun styleBarsNow(window: Window, dark: Boolean) {
+        window.decorView
         if (Build.VERSION.SDK_INT >= 30) {
             val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)

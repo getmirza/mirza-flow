@@ -91,10 +91,13 @@ class MarkdownActivity : Activity() {
                 }
             })
         }
-        val scroll = ScrollView(this).apply {
+        // A ScrollView takes one child only; the viewer and the editor (one of them hidden) share a column.
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             addView(viewer, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(editor, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        val scroll = ScrollView(this).apply { addView(column, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         body = FrameBody(scroll, viewer, editor)
         root.addView(titleView)
         root.addView(android.widget.HorizontalScrollView(this).apply { addView(bar) })

@@ -194,7 +194,7 @@ class MirzaApi(private val prefs: Prefs) {
     private fun uploadMedia(body: okhttp3.RequestBody, filename: String): String {
         val form = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("file", filename, body)
+            .addFormDataPart("file", MediaNames.uploadName(filename), body)
             .build()
         val req = Request.Builder()
             .url("$siteRoot/api/media/v1/f/upload")
@@ -213,7 +213,7 @@ class MirzaApi(private val prefs: Prefs) {
     /** Blocking. Starts a server-side transcription of [fileUrl]; returns the task uid. */
     fun createTranscribe(fileUrl: String, durationSeconds: Double?): String {
         val body = JSONObject().apply {
-            put("file_url", fileUrl)
+            put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
             put("meta_data", JSONObject().put("source", "mirza-qalam").put("app_version", BuildConfig.VERSION_NAME))
         }
@@ -388,4 +388,15 @@ open class RealtimeSession {
         pendingAudio.clear()
         socket?.cancel()
     }
+}
+
+/**
+ * Names and links of uploaded recordings. A recording is called e.g. "ضبط 2026-10-30 13.12.ogg"; the server puts
+ * that name into the file's link as it is, and the transcription service rejects a link with a space in it.
+ * So the upload goes without spaces, and a link saved earlier (with spaces) is fixed before it is used.
+ */
+object MediaNames {
+    fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }
+
+    fun safeUrl(url: String): String = url.trim().replace(Regex("\\s"), "%20")
 }
