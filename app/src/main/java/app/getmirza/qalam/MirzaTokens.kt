@@ -3,16 +3,10 @@ package app.getmirza.qalam
 import kotlin.math.roundToInt
 
 /**
- * Design tokens of the Mirza web dashboard, dark mode.
- * Source: user-dashboard/src/theme/theme-config.js (palette), core/palette.js (surfaces, text),
- * core/opacity.js, core/typography.js, core/components/{button,card,chip,tabs,text-field,switch}.jsx and
- * components/nav-section/styles/css-vars.js (mini nav). MirzaTokensTest compares the palette with
- * theme-config.js whenever the dashboard sources are next to this repository.
- *
- * Deliberate deviations (accessibility/mobile), each listed in the v0.9.27 report:
- * - text.secondary is grey400, not grey500 (grey500 on #0F172A is below 4.5:1);
- * - screen/card padding is 16 dp, not the web's 24 px card padding;
- * - the Estedad font is not bundled (see [Type]).
+ * Design tokens: the Mirza panel's palette (user-dashboard/src/theme) and the numbers of the app design
+ * (docs/design/qalam-app.html, version 5, and the visual rules in REDESIGN_AUDIT §2).
+ * Every screen takes its colours, sizes and text styles from here and nowhere else.
+ * MirzaTokensTest compares the palette with the panel's theme-config.js when the panel sources are next to this repo.
  */
 object MirzaTokens {
     class Scale(val lighter: Int, val light: Int, val main: Int, val dark: Int, val darker: Int)
@@ -38,19 +32,33 @@ object MirzaTokens {
     val grey900 = c(0x0F172A)
     val white = c(0xFFFFFF)
 
+    /** The five colours of the app icon, left to right; waves and progress bars use them. */
+    val wave = listOf(c(0x075DF0), c(0x049AFD), c(0x14C5E4), c(0x09D0CB), c(0x13D8B8))
+
+    /** The red of recording (the record button, the live dot). Red means "recording" or "error", nothing else. */
+    val record = c(0xDC2626)
+
     /**
      * Dark or light surfaces. Set once per screen by [Appearance.apply] before the screen builds its views;
      * the keyboard and the bubble have their own theme and never read the surface colours below.
      */
-    @Volatile var dark = true
+    @Volatile var dark = false
 
-    // Surfaces and text (palette.js): the dark values above are the defaults, light ones are the site's light palette.
+    // Surfaces and text (the panel's palette.js): light values first, as light is what most phones show.
     val background get() = if (dark) grey900 else grey50
     val paper get() = if (dark) grey800 else white
     val neutral get() = if (dark) c(0x1A2332) else grey100
     val textPrimary get() = if (dark) white else grey800
     val textSecondary get() = if (dark) grey400 else grey600
     val textDisabled get() = if (dark) grey600 else grey400
+
+    /**
+     * The fill of a main button, a chosen chip and the play circle: the panel's navy ink. On dark surfaces navy
+     * would vanish into the cards, so there it turns into a light fill with navy text.
+     */
+    val ink get() = if (dark) grey100 else grey800
+    val inkPressed get() = if (dark) grey300 else grey900
+    val onInk get() = if (dark) grey800 else white
 
     /**
      * The shade of a colour to use as text, icon or thin line on the current surface: the scale's light shade on dark,
@@ -60,7 +68,7 @@ object MirzaTokens {
         val primary get() = if (dark) MirzaTokens.primary.light else MirzaTokens.primary.main
         val success get() = if (dark) MirzaTokens.success.light else MirzaTokens.success.dark
         val warning get() = if (dark) MirzaTokens.warning.light else MirzaTokens.warning.dark
-        val error get() = if (dark) MirzaTokens.error.light else MirzaTokens.error.dark
+        val error get() = if (dark) MirzaTokens.error.light else MirzaTokens.error.main
         val info get() = if (dark) MirzaTokens.info.light else MirzaTokens.info.dark
     }
 
@@ -80,69 +88,77 @@ object MirzaTokens {
     val inputOutlined get() = alpha(grey500, 0.2f)
     val buttonOutlined get() = alpha(grey500, 0.32f)
 
-    /** Dark-mode soft label colours: text is the scale's light shade on a 16% tint of its main shade. */
+    /** Soft label colours: the tone's text shade on a 16 % tint of its main shade. */
     class Soft(val text: Int, val background: Int)
 
     fun soft(tone: Tone) = when (tone) {
-        Tone.ACTIVE -> Soft(Accent.primary, alpha(primary.main, SOFT_BG))
+        Tone.ACTIVE -> Soft(if (dark) primary.light else primary.dark, alpha(primary.main, SOFT_BG))
         Tone.OK -> Soft(Accent.success, alpha(success.main, SOFT_BG))
         Tone.WARN -> Soft(Accent.warning, alpha(warning.main, SOFT_BG))
         Tone.ERROR -> Soft(Accent.error, alpha(error.main, SOFT_BG))
-        Tone.MUTED -> Soft(textSecondary, alpha(grey500, SOFT_BG))
+        Tone.MUTED -> Soft(textSecondary, neutral)
     }
 
-    /** Radii in dp: theme `shape.borderRadius` = 8; Card = 2x; Label = 0.75x; Chip medium = 10. */
+    /** Radii in dp: controls 8, cards 16, labels 6. */
     object Radius {
         const val SHAPE = 8
         const val CARD = 16
         const val LABEL = 6
-        const val CHIP = 10
+        const val CHIP = 8
     }
 
-    /** Sizes in dp: MUI spacing unit 8; Button DIMENSIONS; mini nav item. */
+    /** Sizes in dp (REDESIGN_AUDIT §2.4). Everything is a multiple of 4, most of 8. */
     object Size {
         const val UNIT = 8
         const val SCREEN_PADDING = 16
         const val CARD_PADDING = 16
+        const val CARD_GAP = 12
+        const val HEADER = 56
+        const val NAV_BAR = 64
+        const val NAV_ICON = 24
+        /** The red record button in the middle of the bottom menu, and how far it rises above the menu's top line. */
+        const val RECORD_BUTTON = 56
+        const val RECORD_BUTTON_RISE = 28
+        const val LIST_ROW = 64
+        const val CHIP = 24
+        const val ICON_BUTTON = 40
+        const val ICON = 24
+        const val TILE = 40
+        const val CONTROL = 56
+        const val END_CONTROL = 72
+        const val CONTROL_ROW = 120
+        const val PLAYER = 72
         const val BUTTON_SMALL = 30
         const val BUTTON_MEDIUM = 36
         const val BUTTON_LARGE = 48
         const val BUTTON_XLARGE = 56
-        const val NAV_ITEM = 56
-        const val NAV_ICON = 22
         const val LABEL_HEIGHT = 24
-        const val INPUT_PAD_V = 16
-        const val INPUT_PAD_H = 14
+        const val INPUT_PAD_V = 12
+        const val INPUT_PAD_H = 16
     }
 
-    /** Elevation in dp standing in for customShadows.card (a soft shadow that is hard to see on dark surfaces). */
-    const val CARD_ELEVATION_DP = 2
+    /** Elevation in dp standing in for the panel's soft card shadow. */
+    const val CARD_ELEVATION_DP = 1
 
-    /** Typography (typography.js): size in sp, weight, line height as a multiple of the font size. */
+    /** Text style: size in sp, weight, line height as a multiple of the size. */
     class TextStyle(val sp: Float, val weight: Int, val lineHeight: Float)
 
+    /** Type scale of the design (REDESIGN_AUDIT §2.5), set in Estedad (res/font). */
     object Type {
-        val h4 = TextStyle(20f, 700, 1.5f)
-        val h5 = TextStyle(18f, 700, 1.5f)
-        val h6 = TextStyle(17f, 600, 28f / 18f)
-        val subtitle1 = TextStyle(16f, 600, 1.5f)
+        val h4 = TextStyle(20f, 700, 30f / 20f)
+        val h5 = TextStyle(18f, 700, 28f / 18f)
+        val h6 = TextStyle(17f, 600, 26f / 17f)
+        val subtitle1 = TextStyle(16f, 600, 24f / 16f)
         val subtitle2 = TextStyle(14f, 600, 22f / 14f)
-        val body1 = TextStyle(16f, 400, 1.5f)
+        val body1 = TextStyle(16f, 400, 26f / 16f)
         val body2 = TextStyle(14f, 400, 22f / 14f)
-        val caption = TextStyle(12f, 400, 1.5f)
+        val caption = TextStyle(12f, 400, 18f / 12f)
+        val navLabel = TextStyle(11f, 500, 16f / 11f)
         val button = TextStyle(14f, 700, 24f / 14f)
-        val label = TextStyle(12f, 700, 18f / 12f)
-
-        /**
-         * Web font is Estedad Variable. It ships only as WOFF2 (an ignored npm dependency), which Android cannot
-         * load, so the app uses the system sans (Persian-capable) and maps the web weights onto it.
-         */
-        const val WEB_FONT = "Estedad Variable"
-
-        /** True when [weight] can be applied exactly (variable weights need API 28). */
-        fun supportsNumericWeight(sdk: Int) = sdk >= 28
-
-        /** Below API 28 only normal/bold exist: semi-bold and heavier become bold. */
-        fun fallbackBold(weight: Int) = weight >= 600
+        val label = TextStyle(12f, 600, 18f / 12f)
+        /** The words of a file: larger line height for long reading. */
+        val reading = TextStyle(15f, 400, 30f / 15f)
+        /** The recording timer. */
+        val timer = TextStyle(32f, 600, 40f / 32f)
     }
 }

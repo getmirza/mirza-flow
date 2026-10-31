@@ -1,29 +1,41 @@
 package app.getmirza.qalam
 
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** How a file is described in a list. Pure functions, so the unit tests do not need a phone. */
 object FileMeta {
-    /** The name shown to the user: our files end in ".ogg", the user does not need to see that. */
-    fun title(name: String) = name.removeSuffix(".ogg")
+    private val AUDIO_EXTENSION = Regex("\\.(ogg|opus|m4a|mp4|aac|wav|mp3)$", RegexOption.IGNORE_CASE)
+
+    /** The name a new recording file gets: "ضبط 2026-10-31 15.10" (+ ".ogg"). Stable, sortable and safe on any disk. */
+    private val DEFAULT_NAME = Regex("^ضبط (\\d{4})-(\\d{2})-(\\d{2}) (\\d{2})\\.(\\d{2})( \\(\\d+\\))?$")
+
+    /** The file name without its audio extension. */
+    fun baseName(name: String) = name.replace(AUDIO_EXTENSION, "")
 
     /**
-     * When the file was made: "امروز 10:20", "دیروز 10:20", or the date and time for older files.
-     * [now] is a parameter so a test can fix the clock.
+     * The name shown to the user. A recording that still has its automatic file name is shown with a readable
+     * date in the user's calendar ("ضبط ۹ آبان، ۱۵:۱۰"); any other name is shown as it is, without the extension.
      */
-    fun whenLabel(modifiedSec: Long, now: Calendar = Calendar.getInstance()): String {
-        val then = Calendar.getInstance(now.timeZone).apply { timeInMillis = modifiedSec * 1000 }
-        val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val time = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = now.timeZone }.format(then.time)
-        return when {
-            sameDay(then, now) -> "امروز $time"
-            sameDay(then, yesterday) -> "دیروز $time"
-            else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = now.timeZone }.format(then.time) + " $time"
-        }
+    fun title(name: String, jalali: Boolean, today: LocalDate = LocalDate.now()): String {
+        val base = baseName(name)
+        val m = DEFAULT_NAME.matchEntire(base) ?: return base
+        val (y, mo, d, h, mi) = m.destructured
+        val date = runCatching { LocalDate.of(y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() ?: return base
+        val copy = m.groupValues[6]
+        return "ضبط " + Dates.dayMonth(date, today, jalali) + "، " + Dates.persianDigits("$h:$mi$copy")
     }
 
-    private fun sameDay(a: Calendar, b: Calendar) =
-        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    /**
+     * When a recording was made, in seconds since 1970. A recording with its automatic name says it in the name
+     * (the moment recording started), which no later edit can change; otherwise [fallback] (what Android says).
+     */
+    fun madeSec(name: String, fallback: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long {
+        val m = DEFAULT_NAME.matchEntire(baseName(name)) ?: return fallback
+        val (y, mo, d, h, mi) = m.destructured
+        return runCatching { ZonedDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), 0, 0, zone).toEpochSecond() }.getOrDefault(fallback)
+    }
+
+    /** When the file was made: "امروز ۱۰:۲۰"، "دیروز ۱۰:۲۰"، "۸ آبان، ۱۰:۲۰". */
+    fun whenLabel(epochSec: Long, jalali: Boolean, now: ZonedDateTime = Dates.now()) = Dates.whenLabel(epochSec, now, jalali)
 }

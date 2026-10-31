@@ -71,7 +71,7 @@ object DictationRecovery {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_kb_mic)
+            .setSmallIcon(R.drawable.sol_mic)
             .setContentTitle("دیکتهٔ ناتمام بازیابی شد")
             .setContentText("متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.")
             .setContentIntent(open)

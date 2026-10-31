@@ -115,12 +115,12 @@ class MeetingRecordingService : Service() {
 
     private fun buildNotification(isSystemAudio: Boolean = false): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = if (isSystemAudio) "میرزا قلم در حال ضبط تماس و میتینگ…" else "میرزا قلم در حال ضبط جلسه…"
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.sol_mic)
             .setContentTitle(title)
             .setContentText("برای پایان ضبط و تبدیل به متن، ضربه بزنید")
             .setContentIntent(open)

@@ -1,0 +1,403 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import java.util.concurrent.Executors
+
+/**
+ * The app's main screen: four pages and the bottom menu with the record button in the middle.
+ *
+ * This class only wires things together. Each page draws itself (HomeScreen, FilesScreen, KeyboardScreen,
+ * AccountScreen); recordings are started by RecordStarter and live in RecorderService; files come from
+ * FileRepository. What is left here: which page is showing, handing each page its data, and what Android
+ * sends to the app (sign-in coming back, a shared file, a permission answer).
+ */
+class MainActivity : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-main") }
+    private var appliedDark = false
+    private lateinit var prefs: Prefs
+    private lateinit var api: MirzaApi
+    private lateinit var files: FileRepository
+    private lateinit var starter: RecordStarter
+
+    private lateinit var navBar: NavBar
+    private lateinit var home: HomeScreen
+    private lateinit var filesPage: FilesScreen
+    private lateinit var keyboardPage: KeyboardScreen
+    private lateinit var accountPage: AccountScreen
+    private var signInView: View? = null
+    private val pages = HashMap<Page, View>()
+    private var page = Page.HOME
+
+    private var recordings = emptyList<FileEntry>()
+    private var dictations = emptyList<FileEntry>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
+        super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
+        window.statusBarColor = MirzaTokens.background
+        window.navigationBarColor = MirzaTokens.paper
+        prefs = Prefs(this)
+        api = MirzaApi(prefs)
+        files = FileRepository(this, api)
+        starter = RecordStarter(this)
+
+        setContentView(buildScreen())
+        page = savedInstanceState?.getString(KEY_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
+        show(page)
+        RecorderHub.addListener(recorderListener)
+        LibraryTranscriber.get(this).addListener(textsListener)
+        handle(intent)
+        checkForUpdate()
+    }
+
+    private fun buildScreen(): View {
+        home = HomeScreen(this, homeActions)
+        filesPage = FilesScreen(this) { openFile(it) }
+        keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions)
+        accountPage = AccountScreen(this, prefs, api, accountActions)
+        pages[Page.HOME] = home.view
+        pages[Page.FILES] = filesPage.view
+        pages[Page.KEYBOARD] = keyboardPage.view
+        pages[Page.ACCOUNT] = accountPage.view
+        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() })
+
+        val content = FrameLayout(this)
+        pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        val root = FrameLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(MirzaTokens.background)
+            // The pages end at the menu's top line; the record button rises over the last bit of the page.
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = dp(MirzaTokens.Size.NAV_BAR) })
+            addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
+        }
+        if (!prefs.onboardingCompleted && !api.auth.isSignedIn) {
+            signInView = SignInScreen(this, onSignIn = { SignIn.start(this, api, it) }, onSkip = { finishSignInPage() }).view
+            root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
+            Monitoring.screen("sign_in")
+        }
+        // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the menu while typing.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val typing = insets.isVisible(WindowInsetsCompat.Type.ime())
+            val pad = Insets.max(bars, Insets.of(0, 0, 0, ime.bottom))
+            v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+            navBar.visibility = if (typing) View.GONE else View.VISIBLE
+            (content.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (typing) 0 else dp(MirzaTokens.Size.NAV_BAR)
+            content.requestLayout()
+            WindowInsetsCompat.CONSUMED
+        }
+        return root
+    }
+
+    // ---- Pages ---------------------------------------------------------------------------------------
+
+    private fun show(target: Page) {
+        if (page == Page.KEYBOARD && target != Page.KEYBOARD) keyboardPage.onLeave()
+        page = target
+        pages.forEach { (p, v) -> v.visibility = if (p == target) View.VISIBLE else View.GONE }
+        navBar.select(target)
+        updateBack()
+        if (signInView == null) Monitoring.screen(target.screen)
+        currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
+        when (target) {
+            Page.HOME, Page.FILES -> loadFiles()
+            Page.KEYBOARD -> { keyboardPage.refresh(); loadFiles() }
+            Page.ACCOUNT -> accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
+        }
+    }
+
+    /** Reloads the lists in the background; the pages redraw after each part arrives. */
+    private fun loadFiles() {
+        val jalali = prefs.usesJalali()
+        io.execute {
+            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed) { recordings = found; showFiles() } }
+            val said = runCatching { files.dictations() }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed) { dictations = said; showFiles() } }
+        }
+    }
+
+    private fun showFiles() {
+        val jalali = prefs.usesJalali()
+        val all = FileEntries.newestFirst(recordings + dictations)
+        home.showFiles(all, jalali)
+        filesPage.show(all, jalali)
+        keyboardPage.showDictations(FileEntries.newestFirst(dictations), jalali)
+    }
+
+    private fun openFile(entry: FileEntry) {
+        Monitoring.event("file_open", mapOf("kind" to entry.kind.name.lowercase()))
+        entry.recording?.let { item ->
+            startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
+            return
+        }
+        val text = entry.dictation?.text ?: return
+        // A dictation's own page comes with the file page (step 5); until then its text with a copy button.
+        MirzaDialog.show(this, entry.title, text, listOf(
+            DialogButton("بستن"),
+            DialogButton("کپی", DialogButton.Style.PRIMARY) {
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("میرزا", text))
+                Snack.show(this, "کپی شد")
+            },
+        ))
+    }
+
+    private val homeActions = object : HomeScreen.Actions {
+        override fun openRecording() = starter.tap()
+        override fun stopRecording() {
+            openWhenSaved = true
+            RecorderService.stop(this@MainActivity)
+        }
+        override fun openFile(entry: FileEntry) = this@MainActivity.openFile(entry)
+        override fun showAllFiles() = show(Page.FILES)
+        override fun signIn() = SignIn.start(this@MainActivity, api)
+        override fun openKeyboardPage() = show(Page.KEYBOARD)
+        override fun closeSetupCard() {
+            prefs.setupCardClosed = true
+            refreshSetupCard()
+        }
+    }
+
+    private val keyboardActions = object : KeyboardScreen.Actions {
+        override fun openFile(entry: FileEntry) = this@MainActivity.openFile(entry)
+        override fun showAllDictations() {
+            filesPage.filter(FileKind.DICTATION)
+            show(Page.FILES)
+        }
+        override fun askMicrophone() = requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC)
+    }
+
+    private val accountActions = object : AccountScreen.Actions {
+        override fun signIn(provider: String?) = SignIn.start(this@MainActivity, api, provider)
+        override fun signedOut() {
+            dictations = emptyList()
+            showFiles()
+            home.showAccount(false, "", null)
+        }
+        override fun redraw() = recreate()
+    }
+
+    private fun refreshSetupCard() {
+        val bubbleOn = prefs.bubbleEnabled && Settings.canDrawOverlays(this) && FlowAccessibilityService.instance != null
+        val keyboardOn = getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == packageName }
+        home.showSetup(prefs.setupCardClosed, bubbleOn, keyboardOn)
+    }
+
+    private fun firstName() = prefs.userDisplayName.trim().substringBefore(' ').takeIf { it.isNotBlank() && !it.any(Char::isDigit) && '@' !in it }.orEmpty()
+
+    // ---- The recording in progress (every page shows it through the menu; Home also with a card) ----------
+
+    /** The recorder reports many times a second; the screen redraws at most every [RECORDER_FRAME_MS]. */
+    private var recorderRedrawPending = false
+    private var lastPhase = RecorderHub.state.phase
+    private val recorderListener: (RecorderHub.State) -> Unit = {
+        if (!recorderRedrawPending) {
+            recorderRedrawPending = true
+            main.postDelayed({ recorderRedrawPending = false; showRecorder() }, RECORDER_FRAME_MS)
+        }
+    }
+
+    private fun showRecorder() {
+        if (isDestroyed) return
+        val state = RecorderHub.state
+        navBar.showRecorder(state)
+        home.showRecorder(state, if (state.phase == RecorderHub.Phase.IDLE) null else RecorderHub.live.snapshot())
+        // A recording just ended or started: the lists change (the new file appears, or the running one leaves them).
+        if ((state.phase == RecorderHub.Phase.IDLE) != (lastPhase == RecorderHub.Phase.IDLE)) loadFiles()
+        // Ended from Home's card: open the new file, the same as ending on the recording page.
+        if (openWhenSaved && state.phase == RecorderHub.Phase.IDLE && state.lastSaved != null) {
+            openWhenSaved = false
+            startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, state.lastSaved.id))
+        }
+        lastPhase = state.phase
+    }
+
+    /** Set when the user ended the recording from Home's card; cleared once the saved file is opened. */
+    private var openWhenSaved = false
+
+    private val textsListener: () -> Unit = { main.post { if (!isDestroyed && page != Page.ACCOUNT) loadFiles() } }
+
+    // ---- What Android sends ----------------------------------------------------------------------------
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        intent ?: return
+        when {
+            SignIn.isCallback(intent.data) -> {
+                val uri = intent.data!!
+                intent.data = null // a rebuilt screen must not use the same code twice
+                SignIn.finish(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }
+            }
+            intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = SharedAudio.uris(intent)
+                intent.action = null
+                keepShared(uris)
+            }
+            // The call offer next to the bubble: straight to the online-meeting steps, or to a phone-call recording.
+            intent.getBooleanExtra(EXTRA_START_ONLINE, false) -> { intent.removeExtra(EXTRA_START_ONLINE); main.post { starter.start(RecordKind.ONLINE, "call_offer") } }
+            intent.getBooleanExtra(EXTRA_START_CALL, false) -> { intent.removeExtra(EXTRA_START_CALL); main.post { starter.start(RecordKind.CALL, "call_offer") } }
+        }
+    }
+
+    private fun afterSignIn(error: String?) {
+        if (isDestroyed) return
+        if (error != null) return Snack.show(this, error, long = true)
+        finishSignInPage()
+        Snack.show(this, "وارد شدید")
+        accountPage.refresh { home.showAccount(true, firstName(), it) }
+        loadFiles()
+    }
+
+    private fun finishSignInPage() {
+        prefs.onboardingCompleted = true
+        signInView?.let { (it.parent as? FrameLayout)?.removeView(it) }
+        signInView = null
+        updateBack()
+        Monitoring.event("onboarding_done", mapOf("signed_in" to api.auth.isSignedIn))
+        Monitoring.screen(page.screen)
+    }
+
+    /** A shared audio file is kept on the phone first; one file opens at once, several show in Files. */
+    private fun keepShared(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (!Recorder.isSupported) return Snack.show(this, "نگه داشتن فایل صوتی به اندروید ۱۰ یا بالاتر نیاز دارد", long = true)
+        Snack.show(this, "فایل به میرزا اضافه می‌شود…")
+        io.execute {
+            val (kept, failed) = SharedAudio.keep(this, uris)
+            main.post {
+                if (isDestroyed) return@post
+                if (failed > 0) Snack.show(this, if (kept.isEmpty()) "این فایل خوانده نشد؛ فقط فایل صوتی پشتیبانی می‌شود" else "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
+                when (kept.size) {
+                    0 -> Unit
+                    1 -> startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, kept[0].id))
+                    else -> show(Page.FILES)
+                }
+                loadFiles()
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        starter.onPermissionResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_DICTATION_MIC) keyboardPage.refresh()
+    }
+
+    @Deprecated("Activity-based result API; this screen is a plain Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        starter.onActivityResult(requestCode, resultCode, data)
+    }
+
+    // ---- Lifecycle ---------------------------------------------------------------------------------------
+
+    override fun onResume() {
+        super.onResume()
+        if (Appearance.changed(this, appliedDark)) { recreate(); return }
+        showRecorder()
+        refreshSetupCard()
+        if (page == Page.KEYBOARD) keyboardPage.refresh()
+        accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
+        loadFiles()
+        // A recording that ended by itself (microphone lost, the phone closed the service) says why, once.
+        RecorderHub.takeNotice()?.let { Snack.show(this, it, long = true) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PAGE, page.name)
+    }
+
+    /**
+     * Back goes to Home first; from Home it leaves the app (a recording keeps running). On Android 13+ back
+     * arrives through a callback that is registered only while another page is showing, so from Home the
+     * system's own back (with its animation) takes over.
+     */
+    private val backToHome by lazy(LazyThreadSafetyMode.NONE) {
+        if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { show(Page.HOME) } else null
+    }
+    private var backRegistered = false
+
+    private fun updateBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val wanted = page != Page.HOME && signInView == null
+        if (wanted == backRegistered) return
+        backRegistered = wanted
+        val callback = backToHome ?: return
+        if (wanted) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+    }
+
+    @Suppress("GestureBackNavigation")
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != Page.HOME && signInView == null) show(Page.HOME) else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        RecorderHub.removeListener(recorderListener)
+        LibraryTranscriber.get(this).removeListener(textsListener)
+        keyboardPage.destroy()
+        accountPage.destroy()
+        starter.destroy()
+        main.removeCallbacksAndMessages(null)
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    /** Offers a newer APK; the download opens in the browser and Android installs it over this one. */
+    private fun checkForUpdate() {
+        io.execute {
+            val config = api.fetchAppConfig() ?: return@execute
+            val offer = UpdateCheck.offer(
+                latest = config.optString("latest_version"),
+                minVersion = config.optString("min_version"),
+                url = config.optString("update_url").ifEmpty { null },
+                changelog = config.optString("changelog"),
+                current = BuildConfig.VERSION_NAME,
+            ) ?: return@execute
+            main.post {
+                if (isDestroyed || isFinishing) return@post
+                val message = "نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است." +
+                    (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
+                    (if (offer.required) "\n\nاین نسخه برای ادامهٔ کار لازم است." else "")
+                val get = DialogButton("دریافت", DialogButton.Style.PRIMARY) {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.url))) }
+                    if (offer.required) finish()
+                }
+                MirzaDialog.show(this, "به‌روزرسانی میرزا قلم", message, if (offer.required) listOf(get) else listOf(DialogButton("بعداً"), get), cancelable = !offer.required)
+            }
+        }
+    }
+
+    companion object {
+        /** Set by the call offer beside the bubble: open straight at the online-meeting steps (an app call). */
+        const val EXTRA_START_ONLINE = "start_online_meeting"
+        /** Set by the call offer during a phone call: open at the phone-call recording. */
+        const val EXTRA_START_CALL = "start_phone_call"
+        private const val KEY_PAGE = "page"
+        private const val REQ_DICTATION_MIC = 31
+        private const val RECORDER_FRAME_MS = 200L
+    }
+}

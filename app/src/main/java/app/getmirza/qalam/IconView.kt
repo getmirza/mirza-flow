@@ -2,50 +2,47 @@ package app.getmirza.qalam
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
 
 /**
- * Every icon in the app. All of them come from one set, the Tabler outline icons the design uses
- * (files `res/drawable/ti_*.xml`), except the four player icons, which are drawn here.
+ * Every icon in the app, all from one set: Solar, the set the Mirza panel uses (files `res/drawable/sol_*.xml`,
+ * made from the Solar SVGs; CC BY 4.0, 480 Design). Menu icons and file tiles use the two-tone "bold duotone"
+ * style, action icons the solid "bold" style. Brand marks (app icon, Google, Telegram) are separate files.
  */
-enum class Icon(val res: Int = 0) {
-    // Drawn in [IconView.onDraw].
-    PLAY, PAUSE, BACK15, FORWARD15,
+enum class Icon(val res: Int) {
+    // Menu and tiles (two-tone).
+    HOME(R.drawable.sol_home), FILES(R.drawable.sol_files), KEYBOARD(R.drawable.sol_keyboard), ACCOUNT(R.drawable.sol_account),
+    USERS(R.drawable.sol_users), LAPTOP(R.drawable.sol_laptop), PHONE(R.drawable.sol_phone), TEXT(R.drawable.sol_text),
+    AUDIO_FILE(R.drawable.sol_audio_file), SEARCH(R.drawable.sol_search), CREDIT(R.drawable.sol_credit), SHIELD(R.drawable.sol_shield),
+    BUBBLE(R.drawable.sol_bubble),
 
-    // From the Tabler set.
-    FLAG(R.drawable.ti_flag), MIC(R.drawable.ti_microphone), SHARE(R.drawable.ti_share), MORE(R.drawable.ti_dots_vertical),
-    ARROW_START(R.drawable.ti_arrow_right), PLUS(R.drawable.ti_plus), MINUS(R.drawable.ti_minus), CHECK(R.drawable.ti_check),
-    CLOSE(R.drawable.ti_x), CHEVRON_DOWN(R.drawable.ti_chevron_down), CHEVRON_START(R.drawable.ti_chevron_left),
-    HOME(R.drawable.ti_home), FOLDER(R.drawable.ti_folder), SETTINGS(R.drawable.ti_settings), USERS(R.drawable.ti_users),
-    LAPTOP(R.drawable.ti_device_laptop), PHONE(R.drawable.ti_phone), PENCIL(R.drawable.ti_pencil), TRASH(R.drawable.ti_trash),
-    MOVE(R.drawable.ti_folder_symlink), RENAME(R.drawable.ti_cursor_text), SECTION(R.drawable.ti_bookmark),
-    TEXT(R.drawable.ti_file_text), RECORD(R.drawable.ti_player_record), PLAY_LINE(R.drawable.ti_player_play),
-    SEARCH(R.drawable.ti_search), KEYBOARD(R.drawable.ti_keyboard), NOTE(R.drawable.ti_message), COPY(R.drawable.ti_copy),
-    DOWNLOAD(R.drawable.ti_download), LOGOUT(R.drawable.ti_logout), COIN(R.drawable.ti_coin), INFO(R.drawable.ti_info_circle),
-    MAIL(R.drawable.ti_mail), CHAT(R.drawable.ti_message_circle), SPARKLES(R.drawable.ti_sparkles), AUDIO_FILE(R.drawable.ti_file_music),
-    WARNING(R.drawable.ti_alert_triangle), REFRESH(R.drawable.ti_refresh), SUN(R.drawable.ti_sun), MOON(R.drawable.ti_moon),
-    DEVICE(R.drawable.ti_device_mobile), DONE(R.drawable.ti_circle_check), CLOUD_DOWNLOAD(R.drawable.ti_cloud_download),
-    BUG(R.drawable.ti_bug), UNDO(R.drawable.ti_arrow_back_up), LOCK(R.drawable.ti_lock), USER(R.drawable.ti_user),
-    PHONE_CALL(R.drawable.ti_phone_call), TELEGRAM(R.drawable.ti_brand_telegram), LINK_OUT(R.drawable.ti_external_link),
-    WAVE(R.drawable.ti_wave_sine),
+    // Actions (solid).
+    MIC(R.drawable.sol_mic), MARK(R.drawable.sol_mark), SHARE(R.drawable.sol_share), MORE(R.drawable.sol_more),
+    ARROW_START(R.drawable.sol_arrow_start), PLUS(R.drawable.sol_plus), MINUS(R.drawable.sol_minus), CHECK(R.drawable.sol_check),
+    CLOSE(R.drawable.sol_close), CHEVRON_DOWN(R.drawable.sol_chevron_down), CHEVRON_UP(R.drawable.sol_chevron_up),
+    CHEVRON_START(R.drawable.sol_chevron_start), SETTINGS(R.drawable.sol_settings), PENCIL(R.drawable.sol_pencil),
+    TRASH(R.drawable.sol_trash), MOVE(R.drawable.sol_move), RENAME(R.drawable.sol_rename), SECTION(R.drawable.sol_section),
+    RECORD(R.drawable.sol_record), PLAY(R.drawable.sol_play), PAUSE(R.drawable.sol_pause), STOP(R.drawable.sol_stop),
+    BACK15(R.drawable.sol_back15), FORWARD15(R.drawable.sol_forward15), NOTE(R.drawable.sol_note), COPY(R.drawable.sol_copy),
+    DOWNLOAD(R.drawable.sol_download), LOGOUT(R.drawable.sol_logout), INFO(R.drawable.sol_info), MAIL(R.drawable.sol_mail),
+    CHAT(R.drawable.sol_chat), SPARKLES(R.drawable.sol_sparkles), WARNING(R.drawable.sol_warning), REFRESH(R.drawable.sol_refresh),
+    SUN(R.drawable.sol_sun), MOON(R.drawable.sol_moon), DEVICE(R.drawable.sol_device), CLOUD_DOWNLOAD(R.drawable.sol_cloud_download),
+    BUG(R.drawable.sol_bug), UNDO(R.drawable.sol_undo), LOCK(R.drawable.sol_lock), USER(R.drawable.sol_user),
+    LINK_OUT(R.drawable.sol_link_out), WAVE(R.drawable.sol_wave), BELL(R.drawable.sol_bell), CALENDAR(R.drawable.sol_calendar),
+    GLOBE(R.drawable.sol_globe), TRANSLATE(R.drawable.sol_translate), BACKSPACE(R.drawable.sol_backspace), ENTER(R.drawable.sol_enter),
 }
 
-/** A small icon, tinted with [tint] and centred in its view (padding shrinks it). */
+/** One icon, tinted with [tint] and centred in its view (padding shrinks it). */
 class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.textPrimary) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
-    private val oval = RectF()
     private var drawable: Drawable? = null
     private var drawableFor: Icon? = null
 
     init {
         isClickable = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     fun set(icon: Icon, tint: Int = this.tint) { this.icon = icon; this.tint = tint; invalidate() }
@@ -53,51 +50,6 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
     override fun setEnabled(enabled: Boolean) { super.setEnabled(enabled); alpha = if (enabled) 1f else 0.4f }
 
     override fun onDraw(c: Canvas) {
-        if (icon.res != 0) { drawResource(c); return }
-        val inner = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom).coerceAtLeast(1)
-        val s = inner.toFloat()
-        val cx = paddingLeft + (width - paddingLeft - paddingRight) / 2f
-        val cy = paddingTop + (height - paddingTop - paddingBottom) / 2f
-        val u = s / 24f // the icons are drawn on a 24-unit grid
-        paint.color = tint
-        paint.strokeWidth = 1.75f * u
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeJoin = Paint.Join.ROUND
-        fun px(x: Float) = cx + (x - 12f) * u
-        fun py(y: Float) = cy + (y - 12f) * u
-        when (icon) {
-            Icon.PLAY -> {
-                paint.style = Paint.Style.FILL
-                path.reset(); path.moveTo(px(8f), py(5f)); path.lineTo(px(19f), py(12f)); path.lineTo(px(8f), py(19f)); path.close()
-                c.drawPath(path, paint)
-            }
-            Icon.PAUSE -> {
-                paint.style = Paint.Style.FILL
-                c.drawRoundRect(px(6.5f), py(5f), px(10.5f), py(19f), u, u, paint)
-                c.drawRoundRect(px(13.5f), py(5f), px(17.5f), py(19f), u, u, paint)
-            }
-            Icon.BACK15, Icon.FORWARD15 -> {
-                val back = icon == Icon.BACK15
-                paint.style = Paint.Style.STROKE
-                oval.set(px(4f), py(4.5f), px(20f), py(20.5f))
-                // an open ring with its gap at the top, and an arrow head at the end of the gap
-                c.drawArc(oval, if (back) -60f else -120f, if (back) -300f else 300f, false, paint)
-                val tipX = if (back) 12f - 0.5f else 12f + 0.5f
-                path.reset()
-                if (back) { path.moveTo(px(tipX + 3.5f), py(1.8f)); path.lineTo(px(tipX), py(4.5f)); path.lineTo(px(tipX + 3.5f), py(7.2f)) }
-                else { path.moveTo(px(tipX - 3.5f), py(1.8f)); path.lineTo(px(tipX), py(4.5f)); path.lineTo(px(tipX - 3.5f), py(7.2f)) }
-                c.drawPath(path, paint)
-                paint.style = Paint.Style.FILL
-                paint.textSize = 8f * u
-                paint.textAlign = Paint.Align.CENTER
-                paint.typeface = UiStyle.typeface(700)
-                c.drawText("15", cx, py(15.4f), paint)
-            }
-            else -> Unit
-        }
-    }
-
-    private fun drawResource(c: Canvas) {
         if (drawableFor != icon) {
             drawable = context.getDrawable(icon.res)?.mutate()
             drawableFor = icon
@@ -110,6 +62,8 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
         val top = paddingTop + (h - side) / 2
         d.setBounds(left, top, left + side, top + side)
         d.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
+        // The screens are right to left, and the arrows were chosen for that: ARROW_START (back) points right,
+        // CHEVRON_START (onward) points left. So nothing is mirrored here.
         d.draw(c)
     }
 }

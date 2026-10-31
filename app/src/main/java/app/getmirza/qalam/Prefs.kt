@@ -45,10 +45,39 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_BUBBLE, true)
         set(value) = prefs.edit().putBoolean(KEY_BUBBLE, value).apply()
 
-    /** Light or dark screens. Dark is the default, as the app always was; the choice is in the account page. */
+    /** Light or dark screens; by default the app follows the phone. The choice is in the account page. */
     var appearance: AppearanceMode
-        get() = AppearanceMode.entries.getOrElse(prefs.getInt("appearance", AppearanceMode.DARK.ordinal)) { AppearanceMode.DARK }
+        get() = AppearanceMode.entries.getOrElse(prefs.getInt("appearance", AppearanceMode.SYSTEM.ordinal)) { AppearanceMode.SYSTEM }
         set(value) = prefs.edit().putInt("appearance", value.ordinal).apply()
+
+    /** Which calendar dates are written in; by default it follows the phone's language and region. */
+    var calendar: CalendarMode
+        get() = CalendarMode.entries.getOrElse(prefs.getInt("calendar", CalendarMode.AUTO.ordinal)) { CalendarMode.AUTO }
+        set(value) = prefs.edit().putInt("calendar", value.ordinal).apply()
+
+    /** True when dates should be written in the Jalali calendar (see [Dates.usesJalali]). */
+    fun usesJalali(): Boolean = Dates.usesJalali(calendar, java.util.Locale.getDefault())
+
+    /** True once the user closed the "راه‌اندازی" card on Home (bubble and keyboard setup). */
+    var setupCardClosed: Boolean
+        get() = prefs.getBoolean("setup_card_closed", false)
+        set(value) = prefs.edit().putBoolean("setup_card_closed", value).apply()
+
+    /** True once the recordings of the old recorder (before 0.9.35) were moved into the recordings folder. */
+    var legacyRecordingsMoved: Boolean
+        get() = prefs.getBoolean("legacy_recordings_moved", false)
+        set(value) = prefs.edit().putBoolean("legacy_recordings_moved", value).apply()
+
+    /** A random id for this installation, for the usage events; it says nothing about the person. */
+    val installId: String
+        get() = prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("install_id", it).apply()
+        }
+
+    /** The account's user id (from the sign-in token), for error reports and usage events; never a name or number. */
+    var userId: String
+        get() = prefs.getString("user_id", "").orEmpty()
+        set(value) = prefs.edit().putString("user_id", value).apply()
 
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
@@ -65,6 +94,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("online_meeting_explained", false)
         set(value) = prefs.edit().putBoolean("online_meeting_explained", value).apply()
 
+    /** The first time, the phone-call recording explains the loudspeaker; after that it starts at once. */
+    var callExplained: Boolean
+        get() = prefs.getBoolean("call_explained", false)
+        set(value) = prefs.edit().putBoolean("call_explained", value).apply()
+
     /** Last dragged bubble position in pixels; -1 means default placement. */
     var bubbleX: Int
         get() = prefs.getInt(KEY_BUBBLE_X, -1)
@@ -74,6 +108,7 @@ class Prefs(private val context: Context) {
         get() = prefs.getInt(KEY_BUBBLE_Y, -1)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
 
+    /** True once the first-run sign-in page was answered (signed in, or "فعلاً بدون ورود"). */
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()

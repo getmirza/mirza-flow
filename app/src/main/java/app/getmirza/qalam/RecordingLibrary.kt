@@ -23,7 +23,17 @@ data class LibraryItem(
     val folder: String,
     val sizeBytes: Long,
     val modifiedSec: Long,
-)
+    /** Our own recordings are Ogg/Opus; recordings moved over from the old recorder are m4a or wav. */
+    val mime: String = RecordingLibrary.MIME,
+    /** When the file was made (0 when Android does not say); [modifiedSec] changes with every edit or rename. */
+    val addedSec: Long = 0,
+) {
+    /** When the recording was made, for lists and dates: its creation time, or its last change when that is unknown. */
+    val createdSec get() = if (addedSec > 0) addedSec else modifiedSec
+
+    /** Only Ogg/Opus recordings can have a clip spliced in ("ضبط از این نقطه"). */
+    val canSplice get() = mime == RecordingLibrary.MIME
+}
 
 /** A file being recorded: written straight into the visible folder from the first packet. */
 class OpenRecording(val item: LibraryItem, private val pfd: ParcelFileDescriptor) {
@@ -77,8 +87,34 @@ class RecordingLibrary(context: Context) {
     /** Newest first; only files this app created (after a reinstall Android hides them from the app, not from the user). */
     fun list(): List<LibraryItem> {
         val out = ArrayList<LibraryItem>()
-        query("${MediaStore.Audio.Media.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.Audio.Media.MIME_TYPE} = ?", arrayOf(app.packageName, MIME)) { out.add(it) }
-        return out.sortedByDescending { it.modifiedSec }
+        val marks = KNOWN_MIMES.joinToString(",") { "?" }
+        query(
+            "${MediaStore.Audio.Media.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.Audio.Media.MIME_TYPE} IN ($marks)",
+            arrayOf(app.packageName) + KNOWN_MIMES,
+        ) { out.add(it) }
+        return out.sortedByDescending { it.createdSec }
+    }
+
+    /**
+     * Copies an audio file into the recordings folder under [name] and returns it. The copy is checked
+     * byte for byte by size; if it is short, it is removed and an IOException is thrown, so the caller
+     * keeps its original.
+     */
+    fun import(name: String, mime: String, length: Long, open: () -> java.io.InputStream): LibraryItem {
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, name)
+            put(MediaStore.Audio.Media.MIME_TYPE, mime)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, defaultFolder)
+        }
+        val uri = resolver.insert(collection, values) ?: throw IOException("could not create the recording file")
+        try {
+            val written = resolver.openOutputStream(uri, "w")!!.use { out -> open().use { it.copyTo(out) } }
+            if (written != length) throw IOException("copied $written of $length bytes")
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        return get(ContentUris.parseId(uri)) ?: throw IOException("the copied recording is not visible")
     }
 
     fun get(id: Long): LibraryItem? {
@@ -88,8 +124,9 @@ class RecordingLibrary(context: Context) {
     }
 
     fun rename(item: LibraryItem, newName: String) {
-        val clean = newName.trim().replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { throw IOException("empty name") }
-        update(item, ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, if (clean.endsWith(".ogg")) clean else "$clean.ogg") })
+        val clean = FileMeta.baseName(newName.trim().replace(Regex("[\\\\/:*?\"<>|]"), " ").trim()).ifEmpty { throw IOException("empty name") }
+        val extension = item.name.substringAfterLast('.', "ogg")
+        update(item, ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, "$clean.$extension") })
     }
 
     /** [folder] is relative to the storage root; it is created when missing. */
@@ -129,11 +166,18 @@ class RecordingLibrary(context: Context) {
             MediaStore.Audio.Media.RELATIVE_PATH,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
         resolver.query(collection, cols, selection, args, null)?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
-                each(LibraryItem(id, ContentUris.withAppendedId(collection, id), c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getLong(3), c.getLong(4)))
+                each(
+                    LibraryItem(
+                        id, ContentUris.withAppendedId(collection, id), c.getString(1).orEmpty(), c.getString(2).orEmpty(),
+                        c.getLong(3), c.getLong(4), c.getString(5) ?: MIME, c.getLong(6),
+                    ),
+                )
             }
         }
     }
@@ -141,6 +185,11 @@ class RecordingLibrary(context: Context) {
     companion object {
         const val APP_FOLDER = "میرزا قلم"
         const val MIME = "audio/ogg"
+        const val MIME_M4A = "audio/mp4"
+        const val MIME_WAV = "audio/x-wav"
+
+        /** Every audio type the list shows: ours, and what the old recorder left (Android may label m4a and wav either way). */
+        val KNOWN_MIMES = arrayOf(MIME, MIME_M4A, "audio/x-m4a", "audio/m4a", "audio/aac", MIME_WAV, "audio/wav", "audio/mpeg")
 
         fun normalize(folder: String): String {
             val parts = folder.split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }

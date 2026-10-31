@@ -77,7 +77,7 @@ class LibraryTranscriber private constructor(context: Context) {
                     job.mediaUrl == null -> {
                         val url = api.uploadMediaStream(
                             { app.contentResolver.openInputStream(item.uri) ?: throw IOException("could not read the recording") },
-                            item.sizeBytes, RecordingLibrary.MIME, item.name,
+                            item.sizeBytes, item.mime, item.name,
                         )
                         job = job.copy(mediaUrl = url, attempts = 0).also { jobs.save(item.id, it) }
                     }
@@ -137,16 +137,11 @@ class LibraryTranscriber private constructor(context: Context) {
 
     private fun finish(item: LibraryItem, job: TextJob, transcript: String) {
         if (transcript.isBlank()) return fail(item, "در این صدا گفتاری پیدا نشد.", keep = job.copy(taskUid = null))
-        val baseName = item.name.removeSuffix(".ogg")
+        val baseName = FileMeta.baseName(item.name)
         val title = TranscriptDoc.suggestTitle(transcript)
         // Rename the recording only if the user never did; the text file gets the same name.
         val finalBase = if (title != null && TranscriptDoc.hasDefaultName(baseName)) title else baseName
-        val md = TranscriptDoc.markdown(
-            title ?: baseName,
-            transcript,
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(item.modifiedSec * 1000)),
-            RecorderActivity.formatClock(library.durationMs(item)),
-        )
+        val md = markdownFor(item, title ?: FileMeta.title(item.name, Prefs(app).usesJalali()), transcript)
         val saved = writeMarkdown(finalBase, md)
         // Save the text's location first: from here on the job is done, whatever the rename does.
         val renamed = finalBase != baseName
@@ -159,6 +154,25 @@ class LibraryTranscriber private constructor(context: Context) {
                     Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
                 }
         }
+    }
+
+    /** The text file of a recording: its title, when it was recorded and how long, then the words. */
+    private fun markdownFor(item: LibraryItem, title: String, transcript: String): String {
+        val at = java.time.Instant.ofEpochSecond(item.modifiedSec).atZone(java.time.ZoneId.systemDefault())
+        val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + "، " + Dates.time(at)
+        return TranscriptDoc.markdown(title, transcript, recordedAt, Dates.duration(library.durationMs(item)))
+    }
+
+    /**
+     * Keeps a text that already exists for [item] (a recording moved over from the old recorder, which had its text
+     * made back then): it is written as the recording's text file and the job is marked done, so it is never fetched again.
+     */
+    fun adopt(item: LibraryItem, transcript: String) {
+        if (transcript.isBlank() || jobs.load(item.id).done) return
+        val base = FileMeta.baseName(item.name)
+        val saved = writeMarkdown(base, markdownFor(item, FileMeta.title(item.name, Prefs(app).usesJalali()), transcript))
+        jobs.save(item.id, TextJob(mdUri = saved.first.toString(), mdName = saved.second))
+        notifyChanged()
     }
 
     /** Creates `Documents/میرزا قلم/<name>.md` through MediaStore (no storage permission); returns its Uri and final name. */

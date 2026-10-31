@@ -181,6 +181,7 @@ class FlowKeyboardService : InputMethodService() {
         }
         val fab = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER
+            setColorFilter(android.graphics.Color.WHITE) // the Solar icons are drawn black; the microphone sits on a coloured circle
             isClickable = true
             isFocusable = true
             elevation = dp(4).toFloat()
@@ -200,7 +201,7 @@ class FlowKeyboardService : InputMethodService() {
                 commit("،")
             }
         }
-        val backspace = sideButton(R.drawable.ic_kb_backspace, "پاک کردن").also(::attachRepeatDelete)
+        val backspace = sideButton(R.drawable.sol_backspace, "پاک کردن").also(::attachRepeatDelete)
         hero.addView(cell(comma, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
@@ -211,7 +212,7 @@ class FlowKeyboardService : InputMethodService() {
         micButton = fab
 
         // 3. Bottom row (forced LTR): switch keyboard | wide space | enter.
-        val globe = sideButton(R.drawable.ic_kb_globe, "تغییر کیبورد").apply {
+        val globe = sideButton(R.drawable.sol_globe, "تغییر کیبورد").apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 switchKeyboard()
@@ -225,7 +226,7 @@ class FlowKeyboardService : InputMethodService() {
                 commit(" ")
             }
         }
-        val enter = sideButton(R.drawable.ic_kb_enter, "اینتر").apply {
+        val enter = sideButton(R.drawable.sol_enter, "اینتر").apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 enter()
@@ -345,7 +346,7 @@ class FlowKeyboardService : InputMethodService() {
                 shape = GradientDrawable.OVAL
                 setColor(if (recording) RECORDING_RED else MIRZA_CYAN)
             }
-            setImageResource(if (recording) R.drawable.ic_kb_stop else R.drawable.ic_kb_mic)
+            setImageResource(if (recording) R.drawable.sol_stop else R.drawable.sol_mic)
             contentDescription = description
         }
     }

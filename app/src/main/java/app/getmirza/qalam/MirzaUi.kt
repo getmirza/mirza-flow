@@ -27,12 +27,9 @@ import app.getmirza.qalam.UiStyle.styleOutlined
 /*
  * The app's own menus, dialogs, messages and switches. Android's default ones (grey menus, square
  * dialogs, toasts, Material switches) do not match the design, so every screen uses these instead.
- * Colours, corners and type all come from MirzaTokens; icons come from the one Tabler set (Icon).
+ * Colours, corners and type all come from MirzaTokens; icons come from the one Solar set (Icon).
+ * dp(), MATCH and WRAP are the shared ones in Kit.kt.
  */
-
-private fun Context.dp(v: Int) = UiStyle.px(this, v)
-private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
-private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 /** One line of a menu sheet. A [hint] makes it a two-line row; [danger] paints it red (delete). */
 class SheetItem(
@@ -227,7 +224,7 @@ object MirzaDialog {
         isClickable = true
         setOnClickListener { onClick() }
         when (b.style) {
-            DialogButton.Style.PRIMARY -> { setTextColor(Color.WHITE); background = UiStyle.filledBg(context) }
+            DialogButton.Style.PRIMARY -> { setTextColor(MirzaTokens.onInk); background = UiStyle.filledBg(context) }
             DialogButton.Style.DANGER -> { setTextColor(Color.WHITE); background = UiStyle.filledBg(context, MirzaTokens.error.main, MirzaTokens.error.dark) }
             DialogButton.Style.PLAIN -> { setTextColor(MirzaTokens.textPrimary); background = pressable(context) }
         }
@@ -309,7 +306,7 @@ class MirzaToggle(context: Context) : View(context) {
         val left = (width - w) / 2f
         val top = (height - h) / 2f
         rect.set(left, top, left + w, top + h)
-        paint.color = if (isEnabled) blend(MirzaTokens.alpha(MirzaTokens.grey500, 0.48f), MirzaTokens.primary.main, position)
+        paint.color = if (isEnabled) blend(MirzaTokens.alpha(MirzaTokens.grey500, 0.48f), MirzaTokens.ink, position)
         else MirzaTokens.alpha(MirzaTokens.grey500, 0.24f)
         c.drawRoundRect(rect, h / 2, h / 2, paint)
         val knob = context.dp(16).toFloat()
@@ -317,7 +314,7 @@ class MirzaToggle(context: Context) : View(context) {
         val travel = w - knob - inset * 2
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val x = if (rtl) rect.right - inset - knob - travel * position else rect.left + inset + travel * position
-        paint.color = Color.WHITE
+        paint.color = if (position > 0.5f) MirzaTokens.onInk else Color.WHITE
         c.drawOval(x, top + inset, x + knob, top + inset + knob, paint)
     }
 
@@ -374,31 +371,31 @@ fun navRow(context: Context, icon: Icon?, title: String, value: String? = null, 
         LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
 }
 
-/** The design's segmented control: one rounded box per option, the chosen one outlined in blue. */
+/** The design's segmented control: options side by side in one outlined box, the chosen one filled navy. */
 fun segmented(context: Context, options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
-    val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    val row = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = UiStyle.rect(Color.TRANSPARENT, context.dp(MirzaTokens.Radius.SHAPE), MirzaTokens.divider, context.dp(1))
+        val pad = context.dp(2)
+        setPadding(pad, pad, pad, pad)
+    }
     fun paint(index: Int) {
         for (i in 0 until row.childCount) {
             val tv = row.getChildAt(i) as TextView
             val on = i == index
-            tv.setTextColor(if (on) MirzaTokens.textPrimary else MirzaTokens.textSecondary)
-            tv.background = UiStyle.rect(
-                color = if (on) MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG) else Color.TRANSPARENT,
-                radiusPx = context.dp(MirzaTokens.Radius.SHAPE),
-                strokeColor = if (on) MirzaTokens.primary.main else MirzaTokens.buttonOutlined,
-                strokeWidthPx = context.dp(1),
-            )
+            tv.setTextColor(if (on) MirzaTokens.onInk else MirzaTokens.textSecondary)
+            tv.background = UiStyle.rect(if (on) MirzaTokens.ink else Color.TRANSPARENT, context.dp(6))
         }
     }
     options.forEachIndexed { i, name ->
         row.addView(TextView(context).apply {
             text = name
-            applyType(MirzaTokens.Type.subtitle2)
+            applyType(MirzaTokens.Type.label)
             gravity = Gravity.CENTER
             setPadding(context.dp(12), 0, context.dp(12), 0)
             isClickable = true
             setOnClickListener { paint(i); onPick(i) }
-        }, LinearLayout.LayoutParams(WRAP, context.dp(36)).apply { if (i < options.size - 1) marginEnd = context.dp(8) })
+        }, LinearLayout.LayoutParams(WRAP, context.dp(32)))
     }
     paint(selected)
     return row

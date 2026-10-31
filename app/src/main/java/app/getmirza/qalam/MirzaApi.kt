@@ -153,7 +153,7 @@ class MirzaApi(private val prefs: Prefs) {
     fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000): String {
         val wav = wavHeader(audio.size.toLong()) + audio
         val url = uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav")
-        val uid = createTranscribe(url, audio.size / Recording.BYTES_PER_SECOND.toDouble())
+        val uid = createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0)) // 16 kHz mono, 2 bytes a sample
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (true) {
             val s = transcribeStatus(uid)

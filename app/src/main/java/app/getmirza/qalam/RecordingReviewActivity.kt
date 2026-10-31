@@ -51,6 +51,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var library: RecordingLibrary
     private lateinit var store: ReviewStore
     private val texts by lazy { LibraryTranscriber.get(this) }
+    private val jalali by lazy { Prefs(this).usesJalali() }
 
     private var item: LibraryItem? = null
     private var review = Review()
@@ -356,15 +357,15 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         transport.addView(iconButton(Icon.BACK15, 48, iconDp = 32, description = "۱۵ ثانیه عقب") { seekBy(-15_000) })
-        play = IconView(this, Icon.PLAY, Color.WHITE).apply {
-            background = UiStyle.rect(MirzaTokens.primary.main, dp(32))
+        play = IconView(this, Icon.PLAY, MirzaTokens.onInk).apply {
+            background = UiStyle.rect(MirzaTokens.ink, dp(32))
             setPadding(dp(16), dp(16), dp(16), dp(16))
             setOnClickListener { togglePlay() }
         }
         transport.addView(play, LinearLayout.LayoutParams(dp(60), dp(60)).apply { setMargins(dp(14), 0, dp(14), 0) })
         transport.addView(iconButton(Icon.FORWARD15, 48, iconDp = 32, description = "۱۵ ثانیه جلو") { seekBy(15_000) })
 
-        val markButton = pill(Icon.FLAG, "نشانه", outlined = true).apply { setOnClickListener { addMark() } }
+        val markButton = pill(Icon.MARK, "نشانه", outlined = true).apply { setOnClickListener { addMark() } }
         holdButton = pill(Icon.MIC, "نگه دارید: یادداشت", outlined = false)
         holdLabel = holdButton.getChildAt(1) as TextView
         wireHold(holdButton)
@@ -439,7 +440,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
         transcriptEmpty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE }
         transcriptEmptyText = label("", MirzaTokens.Type.body2, MUTED).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_ANY_RTL }
-        transcriptAction = label("", MirzaTokens.Type.button, Color.WHITE).apply {
+        transcriptAction = label("", MirzaTokens.Type.button, MirzaTokens.onInk).apply {
             gravity = Gravity.CENTER
             background = UiStyle.filledBg(this@RecordingReviewActivity)
             setPadding(dp(20), 0, dp(20), 0)
@@ -455,9 +456,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun bindItem() {
         val it = item ?: return
-        titleView.text = RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg"))
-        metaView.text = RecorderActivity.isolateDigits(
-            (if (durationMs > 0) RecorderActivity.formatClock(durationMs) + " · " else "") + formatFileSize(it.sizeBytes),
+        titleView.text = FileMeta.title(it.name, jalali)
+        metaView.text = isolateDigits(
+            listOf(FileMeta.whenLabel(FileMeta.madeSec(it.name, it.createdSec), jalali), Dates.duration(durationMs)).filter { s -> s.isNotEmpty() }.joinToString(Dates.SEPARATOR),
         )
         timeline.setDuration(durationMs)
         timeline.peaks = peaks
@@ -482,7 +483,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             syncingSeek = true
             seek.progress = if (durationMs > 0) (positionMs * 1000 / durationMs).toInt().coerceIn(0, 1000) else 0
             syncingSeek = false
-            timeLabel.text = RecorderActivity.formatClock(positionMs) + " / " + RecorderActivity.formatClock(durationMs.coerceAtLeast(0))
+            timeLabel.text = Dates.clock(positionMs) + " / " + Dates.clock(durationMs.coerceAtLeast(0))
         }
         highlight()
     }
@@ -565,9 +566,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onMark(mark: Mark) {
         MirzaSheet.show(
             this,
-            "نشانه · " + RecorderActivity.formatClock(mark.atMs),
+            "نشانه · " + Dates.clock(mark.atMs),
             listOf(
-                SheetItem(Icon.PLAY_LINE, "رفتن به این نقطه") { seekTo(mark.atMs) },
+                SheetItem(Icon.PLAY, "رفتن به این نقطه") { seekTo(mark.atMs) },
                 SheetItem(Icon.PENCIL, if (mark.note.isBlank()) "افزودن یادداشت" else "ویرایش یادداشت") {
                     askText("یادداشت نشانه", mark.note, "ذخیره") { changeReview { r -> r.editMark(mark.id, it) } }
                 },
@@ -580,9 +581,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onNote(note: VoiceNote) {
         MirzaSheet.show(
             this,
-            "یادداشت صوتی · " + RecorderActivity.formatClock(note.durationMs),
+            "یادداشت صوتی · " + Dates.clock(note.durationMs),
             listOf(
-                SheetItem(Icon.PLAY_LINE, "پخش یادداشت") { playNote(note) },
+                SheetItem(Icon.PLAY, "پخش یادداشت") { playNote(note) },
                 SheetItem(Icon.ARROW_START, "رفتن به این نقطه") { seekTo(note.atMs) },
                 SheetItem(Icon.TRASH, "حذف یادداشت", danger = true) {
                     stopNote(); changeReview { it.removeNote(note.id) }; item?.let { i -> store.noteFile(i.id, note.fileName).delete() }
@@ -596,7 +597,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             this,
             section.title,
             listOf(
-                SheetItem(Icon.PLAY_LINE, "رفتن به ابتدای بخش") { seekTo(section.atMs) },
+                SheetItem(Icon.PLAY, "رفتن به ابتدای بخش") { seekTo(section.atMs) },
                 SheetItem(Icon.RENAME, "تغییر نام بخش") {
                     askText("نام بخش", section.title, "ذخیره") { changeReview { r -> r.renameSection(section.id, it.ifBlank { section.title }) } }
                 },
@@ -621,12 +622,12 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val at = positionMs
         changeReview { it.addMark(at) }
         timeline.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
-        toast("نشانه در ${RecorderActivity.formatClock(at)} گذاشته شد؛ برای افزودن یادداشت روی آن بزنید")
+        toast("نشانه در ${Dates.clock(at)} گذاشته شد؛ برای افزودن یادداشت روی آن بزنید")
     }
 
     private fun addSection() {
         val at = positionMs
-        askText("نام بخش تازه از ${RecorderActivity.formatClock(at)}", "بخش ${review.sections.size + 1}", "افزودن") { name ->
+        askText("نام بخش تازه از ${Dates.clock(at)}", "بخش ${review.sections.size + 1}", "افزودن") { name ->
             changeReview { it.addSection(at, name.ifBlank { "بخش ${review.sections.size + 1}" }) }
         }
     }
@@ -760,17 +761,17 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     }
 
     private fun markerText(block: FileText.Block): String {
-        val clock = RecorderActivity.formatClock(block.atMs)
+        val clock = Dates.clock(block.atMs)
         val text = when (block.kind) {
             FileText.Kind.SECTION -> block.text
             FileText.Kind.MARK -> "نشانه · $clock" + if (block.text.isNotBlank()) " — ${block.text}" else ""
             FileText.Kind.NOTE -> {
                 val length = review.notes.firstOrNull { it.id == block.ref }?.durationMs ?: 0L
-                "یادداشت صوتی · $clock" + if (length > 0) " · ${RecorderActivity.formatClock(length)}" else ""
+                "یادداشت صوتی · $clock" + if (length > 0) " · ${Dates.clock(length)}" else ""
             }
             FileText.Kind.SENTENCE -> block.text
         }
-        return RecorderActivity.isolateDigits(text)
+        return isolateDigits(text)
     }
 
     private fun renderTranscript() {
@@ -964,7 +965,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun currentSuggestion(): String? {
         val it = item ?: return null
-        if (suggestionDismissed || sentences.isEmpty() || !TranscriptDoc.hasDefaultName(it.name.removeSuffix(".ogg"))) return null
+        if (suggestionDismissed || sentences.isEmpty() || !TranscriptDoc.hasDefaultName(it.name.let { n -> FileMeta.baseName(n) })) return null
         return TranscriptDoc.suggestTitle(sentences.joinToString(" "))
     }
 
@@ -983,7 +984,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun showMenu() {
         val it = item ?: return
         val job = texts.job(it)
-        val at = RecorderActivity.formatClock(positionMs)
+        val at = Dates.clock(positionMs)
         val items = ArrayList<SheetItem>()
         if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, "کپی متن") { copyText() }) }
         else if (!texts.isRunning(it)) items.add(SheetItem(Icon.TEXT, "گرفتن متن") { texts.start(it) })
@@ -992,7 +993,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         items.add(SheetItem(Icon.RENAME, "تغییر نام") { askRename() })
         items.add(SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { askMove() })
         items.add(SheetItem(Icon.TRASH, "حذف ضبط", danger = true) { confirmDelete() })
-        MirzaSheet.show(this, RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg")), items)
+        MirzaSheet.show(this, FileMeta.title(it.name, jalali), items)
     }
 
     private fun copyText() {
@@ -1014,19 +1015,19 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun shareText() {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, bodyText)
-            .putExtra(Intent.EXTRA_SUBJECT, item?.name?.removeSuffix(".ogg"))
+            .putExtra(Intent.EXTRA_SUBJECT, item?.name?.let { n -> FileMeta.baseName(n) })
         startActivity(Intent.createChooser(send, "اشتراک متن"))
     }
 
     private fun shareAudio() {
         val it = item ?: return
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = RecordingLibrary.MIME
+            type = it.mime
             putExtra(Intent.EXTRA_STREAM, it.uri)
             // The receiving app shows this name instead of the file's number.
             putExtra(Intent.EXTRA_TITLE, it.name)
-            putExtra(Intent.EXTRA_SUBJECT, it.name.removeSuffix(".ogg"))
-            clipData = android.content.ClipData(it.name, arrayOf(RecordingLibrary.MIME), android.content.ClipData.Item(it.uri))
+            putExtra(Intent.EXTRA_SUBJECT, it.name.let { n -> FileMeta.baseName(n) })
+            clipData = android.content.ClipData(it.name, arrayOf(it.mime), android.content.ClipData.Item(it.uri))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, "اشتراک ضبط"))
@@ -1034,7 +1035,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun askRename() {
         val it = item ?: return
-        askText("تغییر نام", currentSuggestion() ?: it.name.removeSuffix(".ogg"), "ذخیره") { rename(it) }
+        askText("تغییر نام", currentSuggestion() ?: FileMeta.title(it.name, jalali), "ذخیره") { rename(it) }
     }
 
     private fun rename(newName: String) {
@@ -1068,15 +1069,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun askRecordFrom() {
         val it = item ?: return
         val at = positionMs
+        if (!it.canSplice) return toast("این ضبط از نسخهٔ قدیمی اپ آمده و نمی‌شود وسطش ضبط کرد")
         fun go(overwrite: Boolean) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
-                return
-            }
-            RecorderService.start(this, EditPlan(it.id, at, overwrite))
+            if (Recorder.isActive) return toast("اول ضبطی را که در جریان است تمام کنید")
+            // The recording page asks for the microphone itself, records the clip, and comes back to this file when done.
+            startActivity(RecordActivity.recordInto(this, it, at, overwrite))
             finish()
         }
-        MirzaSheet.show(this, "ضبط از لحظهٔ ${RecorderActivity.formatClock(at)}", listOf(
+        MirzaSheet.show(this, "ضبط از لحظهٔ ${Dates.clock(at)}", listOf(
             SheetItem(Icon.PLUS, "درج", "صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود") { go(false) },
             SheetItem(Icon.REFRESH, "جایگزینی", "صدای جدید روی همان بخش از ضبط می‌نشیند") { go(true) },
         ))
@@ -1086,7 +1086,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val it = item ?: return
         MirzaDialog.show(
             this, "حذف ضبط؟",
-            "«${RecorderActivity.isolateDigits(it.name.removeSuffix(".ogg"))}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            "«${FileMeta.title(it.name, jalali)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
             listOf(
                 DialogButton("لغو"),
                 DialogButton("حذف", DialogButton.Style.DANGER) {

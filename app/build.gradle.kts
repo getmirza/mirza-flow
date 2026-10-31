@@ -15,13 +15,17 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 89
-        versionName = "0.9.50"
+        versionCode = 90
+        versionName = "0.9.51"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
         // override with -PsentryDsn=... or pass -PsentryDsn= (empty) to turn reporting off.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
+        // Usage events go to the self-hosted Rybbit (a "site" of its own for the app), through getmirza.ir like the
+        // crash reports. Empty turns them off.
+        buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")
+        buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
     }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties

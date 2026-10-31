@@ -59,6 +59,13 @@ object RecorderHub {
         synchronized(this) { state = change(state) }
         listeners.forEach { it(state) }
     }
+
+    /** The notice of a recording that ended by itself, once: the screen that shows it takes it away. */
+    fun takeNotice(): String? = synchronized(this) {
+        val notice = state.notice?.takeIf { state.phase == Phase.IDLE }
+        if (notice != null) state = state.copy(notice = null)
+        notice
+    }
 }
 
 /**
@@ -85,6 +92,8 @@ class RecorderService : Service() {
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
             ACTION_STOP -> stop()
+            // The user swiped the notification away (Android 14+ allows it): a recording must stay visible, so it comes back.
+            ACTION_SHOW -> if (RecorderHub.session != null) updateNotification()
             else -> if (RecorderHub.session == null) stopSelf()
         }
         return START_NOT_STICKY
@@ -204,6 +213,7 @@ class RecorderService : Service() {
         val s = RecorderHub.session ?: return
         s.pause()
         RecorderHub.publish { it.copy(phase = RecorderHub.Phase.PAUSED, level = 0f) }
+        Monitoring.event("record_pause")
         updateNotification()
     }
 
@@ -212,6 +222,7 @@ class RecorderService : Service() {
         if (s.resume()) {
             onlineSource?.flush()
             RecorderHub.publish { it.copy(phase = RecorderHub.Phase.RECORDING) }
+            Monitoring.event("record_resume")
             updateNotification()
         } else {
             RecorderHub.publish { it.copy(notice = "میکروفون در دسترس نیست؛ ضبط متوقف مانده است.") }
@@ -225,6 +236,10 @@ class RecorderService : Service() {
         val s = RecorderHub.session ?: return
         val plan = RecorderHub.state.edit
         if (notice != null) Report.problem("recorder_ended_early", notice)
+        Monitoring.event(
+            if (notice == null) "record_stop" else "record_interrupted",
+            mapOf("minutes" to RecorderHub.state.elapsedMs / 60_000, "online" to RecorderHub.state.online, "clip" to (plan != null)),
+        )
         RecorderHub.session = null // a second stop (button + failure at once) finds nothing to do
         stopLiveText()
         // Off the caller's thread: stopping waits for the disk thread, which may be the one calling.
@@ -281,29 +296,49 @@ class RecorderService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
     }
 
+    /**
+     * The recording's notification. It cannot be swiped away (and comes back if Android lets the user swipe it),
+     * shows a running timer, has "مکث/ادامه" and "پایان", and shows on the lock screen too (without any text
+     * of the meeting). A tap opens the recording page.
+     */
     private fun notification(): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, RecorderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val paused = RecorderHub.state.phase == RecorderHub.Phase.PAUSED
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, RecorderService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val state = RecorderHub.state
+        val paused = state.phase == RecorderHub.Phase.PAUSED
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(this, 0, Intent(this, RecordActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
+        fun action(code: Int, name: String) = PendingIntent.getService(this, code, Intent(this, RecorderService::class.java).setAction(name), flags)
+        val kind = if (state.online) "جلسهٔ آنلاین" else "جلسه"
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(if (paused) "ضبط متوقف است" else "در حال ضبط…")
-            .setContentText("برای بازکردن ضبط‌کننده ضربه بزنید")
+            .setSmallIcon(R.drawable.sol_mic)
+            .setColor(MirzaTokens.record)
+            .setContentTitle(if (paused) "ضبط $kind · مکث" else "در حال ضبط $kind")
+            .setContentText(if (paused) "مکث در ${Dates.clock(state.elapsedMs)} · برای ادامه «ادامه» را بزنید" else "ضبط روی گوشی ذخیره می‌شود")
+            // A live timer while recording; Android counts it on its own from the start time.
+            .setUsesChronometer(!paused)
+            .setWhen(System.currentTimeMillis() - state.elapsedMs)
+            .setShowWhen(!paused)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "پایان و ذخیره", stop).build())
+            .setDeleteIntent(action(3, ACTION_SHOW))
+            .addAction(Notification.Action.Builder(null, if (paused) "ادامه" else "مکث", action(2, if (paused) ACTION_RESUME else ACTION_PAUSE)).build())
+            .addAction(Notification.Action.Builder(null, "پایان", action(1, ACTION_STOP)).build())
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()
     }
 
     private fun createChannel() {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ضبط صدا", NotificationManager.IMPORTANCE_LOW),
+        val manager = getSystemService(NotificationManager::class.java)
+        // A channel's lock-screen setting cannot change after it is made, so the recording channel has a new id.
+        runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "ضبط", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setShowBadge(false)
+            },
         )
     }
 
@@ -326,6 +361,7 @@ class RecorderService : Service() {
         const val ACTION_PAUSE = "app.getmirza.qalam.RECORDER_PAUSE"
         const val ACTION_RESUME = "app.getmirza.qalam.RECORDER_RESUME"
         const val ACTION_STOP = "app.getmirza.qalam.RECORDER_STOP"
+        const val ACTION_SHOW = "app.getmirza.qalam.RECORDER_SHOW"
         private const val EXTRA_TARGET = "edit_target"
         private const val EXTRA_AT_MS = "edit_at_ms"
         private const val EXTRA_OVERWRITE = "edit_overwrite"
@@ -333,7 +369,8 @@ class RecorderService : Service() {
         private const val NOTE_NO_SHARE = "صدای جلسه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد."
         private const val NOTE_SHARE_ENDED = "اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد."
         private const val NOTE_SILENT = "صدای جلسه نمی‌آید. بلندگوی تماس را روشن کنید تا میرزا صدای طرف مقابل را از میکروفون بگیرد؛ ضبط ادامه دارد."
-        private const val CHANNEL_ID = "voice_recorder"
+        private const val CHANNEL_ID = "recording"
+        private const val OLD_CHANNEL_ID = "voice_recorder"
         private const val NOTIFICATION_ID = 2051
         private const val MAX_HOLD_MS = 12 * 60 * 60 * 1000L
 

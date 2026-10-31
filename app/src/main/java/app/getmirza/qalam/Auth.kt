@@ -118,12 +118,19 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         if (!displayName.isNullOrBlank()) {
             prefs.userDisplayName = displayName
         }
+        // Only the account id, for matching an error report or a usage event to a support message.
+        jwtPayload(tokens.access)?.optString("sub")?.takeIf { it.isNotBlank() }?.let {
+            prefs.userId = it
+            Monitoring.setUser(it)
+        }
     }
 
     fun signOut() {
         prefs.accessToken = ""
         prefs.refreshToken = ""
         prefs.userDisplayName = ""
+        prefs.userId = ""
+        Monitoring.setUser(null)
         prefs.oauthState = ""
         prefs.oauthCodeVerifier = ""
     }

@@ -314,8 +314,8 @@ class FlowBubbleService : Service() {
         // Open the app first: the card is the overlay that lets this service start an activity from the background.
         runCatching {
             startActivity(
-                Intent(this, SetupActivity::class.java)
-                    .putExtra(if (phoneCall) SetupActivity.EXTRA_START_CALL else SetupActivity.EXTRA_START_ONLINE, true)
+                Intent(this, MainActivity::class.java)
+                    .putExtra(if (phoneCall) MainActivity.EXTRA_START_CALL else MainActivity.EXTRA_START_ONLINE, true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }

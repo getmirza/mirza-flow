@@ -202,7 +202,7 @@ class TimelineView(context: Context) : View(context) {
             val px = x(t)
             if (px in 0f..w) {
                 c.drawRect(px - dp(0.5f), rulerTop, px + dp(0.5f), rulerTop + dp(4f), paint)
-                val label = RecorderActivity.formatClock(t)
+                val label = Dates.clock(t)
                 val lw = text.measureText(label)
                 c.drawText(label, (px - lw / 2).coerceIn(0f, w - lw), rulerTop + rulerH - dp(2f), text)
             }
@@ -224,7 +224,7 @@ class TimelineView(context: Context) : View(context) {
             paint.color = MirzaTokens.Accent.info
             c.drawCircle(left + dp(10f), rect.centerY(), dp(3.5f), paint)
             text.color = MirzaTokens.info.lighter
-            c.drawText(RecorderActivity.formatClock(n.durationMs), left + dp(18f), rect.centerY() + dp(3.5f), text)
+            c.drawText(Dates.clock(n.durationMs), left + dp(18f), rect.centerY() + dp(3.5f), text)
         }
         if (review.notes.isEmpty() && !live) {
             text.color = MirzaTokens.grey500
@@ -259,7 +259,7 @@ class TimelineView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.color = MirzaTokens.textPrimary
         c.drawRect(px - dp(1f), chipH - dp(2f), px + dp(1f), rulerTop, paint)
-        val label = RecorderActivity.formatClock(playheadMs)
+        val label = Dates.clock(playheadMs)
         text.textSize = dp(11f)
         text.color = MirzaTokens.background
         val cw = text.measureText(label) + dp(14f)

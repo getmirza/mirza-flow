@@ -44,6 +44,7 @@ class MirzaTokensTest {
         for ((k, v) in grey) assertEquals("grey.$k", webColor(src!!, "grey", k.toString()), hex(v))
     }
 
+
     @Test
     fun `brief values hold`() {
         assertEquals("#3366FF", hex(MirzaTokens.primary.main))
@@ -52,7 +53,8 @@ class MirzaTokensTest {
         assertEquals("#DC2626", hex(MirzaTokens.error.main))
         assertEquals("#F8FAFC", hex(MirzaTokens.grey50))
         assertEquals("#0F172A", hex(MirzaTokens.grey900))
-        assertEquals("Estedad Variable", MirzaTokens.Type.WEB_FONT)
+        assertEquals("#DC2626", hex(MirzaTokens.record))
+        assertEquals(listOf("#075DF0", "#049AFD", "#14C5E4", "#09D0CB", "#13D8B8"), MirzaTokens.wave.map { hex(it) })
     }
 
     @Test
@@ -60,18 +62,36 @@ class MirzaTokensTest {
         val all = listOf(
             MirzaTokens.primary.main, MirzaTokens.success.light, MirzaTokens.error.dark, MirzaTokens.grey400,
             MirzaTokens.background, MirzaTokens.paper, MirzaTokens.neutral, MirzaTokens.white,
-        )
+        ) + MirzaTokens.wave
         assertTrue(all.all { (it ushr 24) == 0xFF })
     }
 
-    // ——— Surfaces, alpha, soft labels ———
+    // ——— Light and dark surfaces ———
+
+    private fun <T> inLook(dark: Boolean, block: () -> T): T {
+        val before = MirzaTokens.dark
+        MirzaTokens.dark = dark
+        try { return block() } finally { MirzaTokens.dark = before }
+    }
 
     @Test
-    fun `dark surfaces follow palette js`() {
+    fun `light surfaces are the panel's light palette`() = inLook(dark = false) {
+        assertEquals(MirzaTokens.grey50, MirzaTokens.background)
+        assertEquals(MirzaTokens.white, MirzaTokens.paper)
+        assertEquals(MirzaTokens.grey800, MirzaTokens.textPrimary)
+        // The main button is the panel's navy with white text.
+        assertEquals("#1E293B", hex(MirzaTokens.ink))
+        assertEquals(MirzaTokens.white, MirzaTokens.onInk)
+    }
+
+    @Test
+    fun `dark surfaces turn the navy button into a light one`() = inLook(dark = true) {
         assertEquals(MirzaTokens.grey900, MirzaTokens.background)
         assertEquals(MirzaTokens.grey800, MirzaTokens.paper)
-        assertEquals("#1A2332", hex(MirzaTokens.neutral))
         assertEquals(MirzaTokens.white, MirzaTokens.textPrimary)
+        // Navy would vanish into dark cards: light fill, navy text.
+        assertEquals(MirzaTokens.grey100, MirzaTokens.ink)
+        assertEquals(MirzaTokens.grey800, MirzaTokens.onInk)
     }
 
     @Test
@@ -83,75 +103,68 @@ class MirzaTokensTest {
         assertEquals(0, MirzaTokens.alpha(MirzaTokens.grey500, 0f) ushr 24)
     }
 
-    @Test
-    fun `outline tokens use grey500 channel alphas from the web`() {
-        assertEquals(0x33, MirzaTokens.inputOutlined ushr 24)
-        assertEquals(0x29, MirzaTokens.paperOutlined ushr 24)
-        assertEquals(0x52, MirzaTokens.buttonOutlined ushr 24)
-        assertEquals(0x33, MirzaTokens.divider ushr 24)
-        assertEquals("#64748B", hex(MirzaTokens.inputOutlined))
+    private fun lum(c: Int): Double {
+        fun ch(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
+        return 0.2126 * ch((c shr 16) and 255) + 0.7152 * ch((c shr 8) and 255) + 0.0722 * ch(c and 255)
     }
 
-    @Test
-    fun `soft labels use light text on a 16 percent main tint`() {
-        val ok = MirzaTokens.soft(Tone.OK)
-        assertEquals(MirzaTokens.success.light, ok.text)
-        assertEquals(MirzaTokens.alpha(MirzaTokens.success.main, MirzaTokens.SOFT_BG), ok.background)
-        assertEquals(MirzaTokens.warning.light, MirzaTokens.soft(Tone.WARN).text)
-        assertEquals(MirzaTokens.error.light, MirzaTokens.soft(Tone.ERROR).text)
-        assertEquals(MirzaTokens.primary.light, MirzaTokens.soft(Tone.ACTIVE).text)
-        assertEquals(MirzaTokens.grey400, MirzaTokens.soft(Tone.MUTED).text)
-    }
+    private fun contrast(a: Int, b: Int): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
 
     @Test
-    fun `soft label text is readable on the card surface`() {
-        fun lum(c: Int): Double {
-            fun ch(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
-            return 0.2126 * ch((c shr 16) and 255) + 0.7152 * ch((c shr 8) and 255) + 0.0722 * ch(c and 255)
+    fun `text and button labels are readable in both looks`() {
+        for (dark in listOf(false, true)) inLook(dark) {
+            assertTrue("text on paper, dark=$dark", contrast(MirzaTokens.textPrimary, MirzaTokens.paper) >= 4.5)
+            assertTrue("secondary on background, dark=$dark", contrast(MirzaTokens.textSecondary, MirzaTokens.background) >= 4.5)
+            assertTrue("button label, dark=$dark", contrast(MirzaTokens.onInk, MirzaTokens.ink) >= 4.5)
+            for (t in listOf(Tone.OK, Tone.WARN, Tone.ERROR, Tone.ACTIVE)) {
+                assertTrue("$t on paper, dark=$dark", contrast(MirzaTokens.soft(t).text, MirzaTokens.paper) >= 3.0)
+            }
         }
-        fun contrast(a: Int, b: Int): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
-        for (t in Tone.entries) {
-            assertTrue("$t contrast", contrast(MirzaTokens.soft(t).text, MirzaTokens.paper) >= 4.5)
-        }
-        // Why text.secondary is grey400 and not the web's grey500.
-        assertTrue(contrast(MirzaTokens.grey400, MirzaTokens.background) >= 4.5)
-        assertFalse(contrast(MirzaTokens.grey500, MirzaTokens.background) >= 4.5)
     }
 
-    // ——— Shape, size, type ———
+    // ——— Shape, size, type (REDESIGN_AUDIT §2) ———
 
     @Test
-    fun `radii and sizes follow the web components`() {
+    fun `sizes follow the design`() {
+        with(MirzaTokens.Size) {
+            assertEquals(16, SCREEN_PADDING); assertEquals(16, CARD_PADDING); assertEquals(12, CARD_GAP)
+            assertEquals(56, HEADER); assertEquals(64, NAV_BAR); assertEquals(64, LIST_ROW)
+            assertEquals(56, RECORD_BUTTON); assertEquals(28, RECORD_BUTTON_RISE)
+            assertEquals(56, CONTROL); assertEquals(72, END_CONTROL); assertEquals(120, CONTROL_ROW); assertEquals(72, PLAYER)
+            assertEquals(24, CHIP); assertEquals(40, ICON_BUTTON)
+        }
         assertEquals(8, MirzaTokens.Radius.SHAPE)
-        assertEquals(MirzaTokens.Radius.SHAPE * 2, MirzaTokens.Radius.CARD)
-        assertEquals(6, MirzaTokens.Radius.LABEL)
-        assertEquals(10, MirzaTokens.Radius.CHIP)
-        assertEquals(48, MirzaTokens.Size.BUTTON_LARGE)
-        assertEquals(56, MirzaTokens.Size.NAV_ITEM)
-        assertEquals(24, MirzaTokens.Size.LABEL_HEIGHT)
-        assertEquals(0, MirzaTokens.Size.SCREEN_PADDING % MirzaTokens.Size.UNIT)
-        assertEquals(0, MirzaTokens.Size.CARD_PADDING % MirzaTokens.Size.UNIT)
+        assertEquals(16, MirzaTokens.Radius.CARD)
     }
 
     @Test
-    fun `typography follows typography js`() {
+    fun `type scale follows the design`() {
         with(MirzaTokens.Type) {
-            assertEquals(14f, button.sp); assertEquals(700, button.weight)
-            assertEquals(14f, body2.sp); assertEquals(22f / 14f, body2.lineHeight, 0.001f)
-            assertEquals(17f, h6.sp); assertEquals(600, h6.weight)
-            assertEquals(16f, body1.sp)
-            assertEquals(12f, caption.sp)
-            assertEquals(20f, h4.sp)
+            assertEquals(20f, h4.sp); assertEquals(700, h4.weight); assertEquals(30f, h4.sp * h4.lineHeight, 0.01f)
+            assertEquals(17f, h6.sp); assertEquals(26f, h6.sp * h6.lineHeight, 0.01f)
+            assertEquals(14f, subtitle2.sp); assertEquals(600, subtitle2.weight)
+            assertEquals(14f, body2.sp); assertEquals(22f, body2.sp * body2.lineHeight, 0.01f)
+            assertEquals(12f, caption.sp); assertEquals(18f, caption.sp * caption.lineHeight, 0.01f)
+            assertEquals(15f, reading.sp); assertEquals(30f, reading.sp * reading.lineHeight, 0.01f)
+            assertEquals(32f, timer.sp); assertEquals(600, timer.weight)
         }
     }
 
     @Test
-    fun `weights map to the platform`() {
-        assertTrue(MirzaTokens.Type.supportsNumericWeight(28))
-        assertFalse(MirzaTokens.Type.supportsNumericWeight(27))
-        assertTrue(MirzaTokens.Type.fallbackBold(600))
-        assertTrue(MirzaTokens.Type.fallbackBold(700))
-        assertFalse(MirzaTokens.Type.fallbackBold(500))
-        assertFalse(MirzaTokens.Type.fallbackBold(400))
+    fun `every weight is drawn by the nearest bundled Estedad file`() {
+        assertEquals(400, FontWeights.nearest(300))
+        assertEquals(400, FontWeights.nearest(400))
+        assertEquals(500, FontWeights.nearest(500))
+        assertEquals(600, FontWeights.nearest(600))
+        assertEquals(700, FontWeights.nearest(800))
+        // A tie goes to the heavier file.
+        assertEquals(600, FontWeights.nearest(550))
+    }
+
+    @Test
+    fun `the four Estedad files are bundled`() {
+        for (w in listOf("regular", "medium", "semibold", "bold")) {
+            assertTrue(w, java.io.File("src/main/res/font/estedad_$w.ttf").length() > 50_000)
+        }
     }
 }

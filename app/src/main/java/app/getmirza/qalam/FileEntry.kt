@@ -2,13 +2,13 @@ package app.getmirza.qalam
 
 import java.time.Instant
 
-/** What a row in the file lists is. Step 2 has two kinds; links, PDFs and voice messages come with the account step. */
-enum class FileKind(val label: String) {
-    RECORDING("ضبط"),
-    DICTATION("دیکته"),
+/** What a row in the file lists is. Links, documents and voice messages come with the Files step. */
+enum class FileKind(val label: String, val icon: Icon) {
+    RECORDING("جلسه", Icon.AUDIO_FILE),
+    DICTATION("دیکته", Icon.KEYBOARD),
 }
 
-/** Where a recording's text stands. Dictations always have their text, so they are NONE. */
+/** Where a recording's text stands. NONE: the recording is only on the phone, no text was made. */
 enum class FileStatus { NONE, WORKING, READY, FAILED }
 
 /**
@@ -20,6 +20,7 @@ data class FileEntry(
     val title: String,
     val whenSec: Long,
     val status: FileStatus = FileStatus.NONE,
+    val durationMs: Long = 0,
     /** The words of the text, used only for search. Empty while a recording has no text yet. */
     val text: String = "",
     val recording: LibraryItem? = null,
