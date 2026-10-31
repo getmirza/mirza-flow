@@ -12,7 +12,7 @@ import android.os.Build
 enum class RecordKind(val event: String) { IN_PERSON("in_person"), ONLINE("online"), CALL("call") }
 
 /**
- * Starts recordings, from the record button in the menu, its "what to record?" sheet, or the call offer next to the bubble.
+ * Starts recordings, from the record button in the menu or its "what to record?" sheet.
  * It asks for what is missing on the way (the microphone; the screen-share permission for an online meeting),
  * then opens the recording page, which starts the recording. The Activity forwards its permission and activity results.
  */

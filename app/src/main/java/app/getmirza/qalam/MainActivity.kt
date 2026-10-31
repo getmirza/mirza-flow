@@ -254,9 +254,6 @@ class MainActivity : Activity() {
                 intent.action = null
                 keepShared(uris)
             }
-            // The call offer next to the bubble: straight to the online-meeting steps, or to a phone-call recording.
-            intent.getBooleanExtra(EXTRA_START_ONLINE, false) -> { intent.removeExtra(EXTRA_START_ONLINE); main.post { starter.start(RecordKind.ONLINE, "call_offer") } }
-            intent.getBooleanExtra(EXTRA_START_CALL, false) -> { intent.removeExtra(EXTRA_START_CALL); main.post { starter.start(RecordKind.CALL, "call_offer") } }
         }
     }
 
@@ -392,10 +389,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        /** Set by the call offer beside the bubble: open straight at the online-meeting steps (an app call). */
-        const val EXTRA_START_ONLINE = "start_online_meeting"
-        /** Set by the call offer during a phone call: open at the phone-call recording. */
-        const val EXTRA_START_CALL = "start_phone_call"
         private const val KEY_PAGE = "page"
         private const val REQ_DICTATION_MIC = 31
         private const val RECORDER_FRAME_MS = 200L

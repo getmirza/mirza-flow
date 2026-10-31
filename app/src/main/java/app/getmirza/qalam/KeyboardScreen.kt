@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
  * The keyboard page (fourth in the menu): everything about dictation in other apps.
  * - a field to try dictation right here (hold the red microphone and speak);
  * - the bubble and the Mirza keyboard, each with what is still missing to turn it on;
- * - the call offer and the cleanup mode;
+ * - the cleanup mode;
  * - the last dictations and a line of numbers about them.
  */
 class KeyboardScreen(
@@ -270,11 +270,6 @@ class KeyboardScreen(
                 addView(keyboardValue)
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
-        })
-        addView(rowDivider(context))
-        addView(ToggleRow(context, "پیشنهاد ضبط تماس", "وقتی تماس یا جلسه‌ای شروع شود، یک بار کنار حباب می‌پرسد").apply {
-            isChecked = prefs.callOffer
-            onChange = { on -> prefs.callOffer = on }
         })
         addView(rowDivider(context))
         addView(LinearLayout(context).apply {
