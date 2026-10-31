@@ -280,8 +280,9 @@ class LibraryTranscriber private constructor(context: Context) {
             }
         } catch (e: ApiException) {
             // A busy or restarting server: try again later (the scheduler gives up after its attempts, see giveUp).
-            if (e.code in 500..504) return Outcome.LATER
-            // No credit, signed out, or a server without these yet: the text stays as it is.
+            // A server not updated yet (404) is the same: these come once it is (the scheduler tries for hours).
+            if (e.code in 500..504 || e.code == 404) return Outcome.LATER
+            // No credit or signed out: the text stays as it is.
             return extrasDone(item.id, mapOf("titled" to titled, "summary" to summarized, "skipped" to e.code))
         } catch (e: IOException) {
             return Outcome.LATER
