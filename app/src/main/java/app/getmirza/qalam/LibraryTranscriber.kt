@@ -81,7 +81,11 @@ class LibraryTranscriber private constructor(context: Context) {
     fun resumeUnfinished() {
         jobs.unfinished().forEach { id ->
             val job = jobs.load(id)
-            if (job.error == null && (job.queued || job.mediaUrl != null)) library.get(id)?.let { start(it) }
+            when {
+                // The text is there; its title and summary were cut off by a closed app or a lost connection.
+                job.done && job.extrasPending -> TextWorker.enqueue(app, id)
+                job.error == null && (job.queued || job.mediaUrl != null) -> library.get(id)?.let { start(it) }
+            }
         }
     }
 
@@ -130,7 +134,9 @@ class LibraryTranscriber private constructor(context: Context) {
             run(item, onPercent)
         } catch (e: Exception) {
             Report.problem("library_text_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString()))
-            fail(item, "رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.")
+            // A text that is already there stays good; only its title and summary are given up.
+            if (jobs.load(id).done) extrasDone(id, mapOf("skipped" to "crash"))
+            else fail(item, "رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.")
             Outcome.STOPPED
         } finally {
             running.remove(id)
@@ -141,14 +147,19 @@ class LibraryTranscriber private constructor(context: Context) {
 
     /** The scheduler tried many times without success: show the error and a «دوباره امتحان کنید» button. */
     fun giveUp(id: Long) {
+        if (jobs.load(id).done) {
+            extrasDone(id, mapOf("skipped" to "gave_up"))
+            return
+        }
         library.get(id)?.let { fail(it, "ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.") }
         notifyChanged()
     }
 
     private fun run(item: LibraryItem, onPercent: (Int) -> Unit): Outcome {
         val api = MirzaApi(Prefs(app))
-        if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR)
         var job = jobs.load(item.id)
+        if (job.done) return if (job.extrasPending) extras(item, job, api) else Outcome.DONE
+        if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR)
         // The scheduler gives one attempt about ten minutes; leave before that and continue in the next one.
         val deadline = System.currentTimeMillis() + MAX_RUN_MS
         while (true) {
@@ -171,7 +182,7 @@ class LibraryTranscriber private constructor(context: Context) {
                     else -> {
                         val status = api.transcribeStatus(job.taskUid!!)
                         when (status.state) {
-                            TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()))
+                            TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
                             // The uploaded file stays; a retry creates a fresh task from it.
                             TranscribeStatus.State.FAILED -> return stop(item, status.error ?: "رونویسی ناموفق بود", job.copy(taskUid = null))
                             TranscribeStatus.State.RUNNING -> {
@@ -212,29 +223,101 @@ class LibraryTranscriber private constructor(context: Context) {
         jobs.save(item.id, (keep ?: jobs.load(item.id)).copy(error = message, queued = false))
     }
 
-    private fun finish(item: LibraryItem, job: TextJob, transcript: String): Outcome {
+    private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi): Outcome {
         if (transcript.isBlank()) return stop(item, "در این صدا گفتاری پیدا نشد.", job.copy(taskUid = null))
         val baseName = FileMeta.baseName(item.name)
-        // A title from the content, only when nobody chose a real one (§4.3). Quick and on the phone for now;
-        // the model's title replaces it in step 2b, as long as it is still the app's title.
+        // A title from the content, only when nobody chose a real one (§4.3). This one is made on the phone at
+        // once; the server's title (a second later, in [extras]) replaces it while it is still the app's title.
         val suggested = TranscriptDoc.suggestTitle(transcript)?.takeIf { titles.mayRetitle(item.id, item.name) }
         val finalBase = suggested ?: baseName
         val title = suggested ?: FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec)
         val saved = writeMarkdown(finalBase, markdownFor(item, title, transcript))
         // Save the text's location first: from here on the job is done, whatever the rename does.
         val renamed = finalBase != baseName
-        val done = job.copy(mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null, queued = false, renamedFrom = if (renamed) baseName else null)
+        var done = job.copy(
+            mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null, queued = false,
+            renamedFrom = if (renamed) baseName else null, extrasPending = true,
+        )
         jobs.save(item.id, done)
         if (renamed) {
             runCatching { library.rename(item, finalBase) }
                 .onSuccess { titles.markAuto(item.id) }
                 .onFailure {
-                    jobs.save(item.id, done.copy(renamedFrom = null))
+                    done = done.copy(renamedFrom = null)
+                    jobs.save(item.id, done)
                     Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
                 }
         }
         Monitoring.event("text_ready", mapOf("titled" to renamed))
+        notifyChanged()
+        return extras(library.get(item.id) ?: item, done, api)
+    }
+
+    /**
+     * What comes after the text (step 2b): the server's title, while the app may still name the file, and a
+     * summary for a text long enough to need one, both saved into the text file. They never undo the text:
+     * without internet they wait ([Outcome.LATER]); without credit, signed out, or when the server could not
+     * make them, the file simply stays without them.
+     */
+    private fun extras(item: LibraryItem, job: TextJob, api: MirzaApi): Outcome {
+        val uri = job.mdUri?.let(Uri::parse) ?: return Outcome.DONE
+        val markdown = readText(uri)
+        if (markdown == null || !api.auth.isSignedIn) return extrasDone(item.id, mapOf("skipped" to "no_file_or_signed_out"))
+        val text = TranscriptDoc.body(markdown)
+        var titled = false
+        var summarized = false
+        try {
+            if (titles.mayRetitle(item.id, item.name)) {
+                val title = api.title(text)?.let { TranscriptDoc.safeName(it) }?.takeIf { FileNames.isMeaningful(it) }
+                if (title != null && title != FileMeta.baseName(item.name)) titled = retitle(item, title, uri)
+            }
+            val doc = readText(uri) ?: markdown
+            if (text.length >= SUMMARY_MIN_CHARS && TranscriptDoc.summary(doc) == null) {
+                val summary = api.processMeeting(text, "summary").first
+                // Read again: the user may have edited the text while the summary was being written.
+                writeText(uri, TranscriptDoc.withSummary(readText(uri) ?: doc, summary))
+                summarized = true
+            }
+        } catch (e: ApiException) {
+            // A busy or restarting server: try again later (the scheduler gives up after its attempts, see giveUp).
+            if (e.code in 500..504) return Outcome.LATER
+            // No credit, signed out, or a server without these yet: the text stays as it is.
+            return extrasDone(item.id, mapOf("titled" to titled, "summary" to summarized, "skipped" to e.code))
+        } catch (e: IOException) {
+            return Outcome.LATER
+        }
+        return extrasDone(item.id, mapOf("titled" to titled, "summary" to summarized))
+    }
+
+    /** Puts the server's [title] on the recording and in its text file; false when the rename failed. */
+    private fun retitle(item: LibraryItem, title: String, uri: Uri): Boolean {
+        val before = FileMeta.baseName(item.name)
+        runCatching { library.rename(item, title) }.onFailure {
+            Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
+            return false
+        }
+        titles.markAuto(item.id)
+        val job = jobs.load(item.id)
+        // «بازگردانی» goes back to the name the file had before the app named it, not to the quick title.
+        jobs.save(item.id, job.copy(renamedFrom = job.renamedFrom ?: before))
+        readText(uri)?.let { writeText(uri, TranscriptDoc.withTitle(it, title)) }
+        notifyChanged()
+        return true
+    }
+
+    private fun extrasDone(id: Long, data: Map<String, Any>): Outcome {
+        jobs.save(id, jobs.load(id).copy(extrasPending = false))
+        Monitoring.event("text_extras", data)
+        notifyChanged()
         return Outcome.DONE
+    }
+
+    private fun readText(uri: Uri): String? =
+        runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+
+    private fun writeText(uri: Uri, content: String) {
+        app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+            ?: throw IOException("could not open the text file")
     }
 
     /** The text file of a recording: its title, when it was recorded and how long, then the words. */
@@ -286,6 +369,11 @@ class LibraryTranscriber private constructor(context: Context) {
         private const val POLL_MS = 3_000L
         /** Below the scheduler's ten minutes for one attempt. */
         private const val MAX_RUN_MS = 8 * 60_000L
+        /**
+         * Texts shorter than this (about a minute of speech) get no summary: a short voice is its own summary,
+         * and a summary costs the user credit.
+         */
+        const val SUMMARY_MIN_CHARS = 600
 
         @Volatile private var instance: LibraryTranscriber? = null
 

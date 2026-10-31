@@ -26,6 +26,8 @@ class MirzaApi(private val prefs: Prefs) {
         .pingInterval(20, TimeUnit.SECONDS)
         .addInterceptor(TraceInterceptor())
         .build()
+    /** For answers a model writes from a whole text (summary, minutes): they can take minutes. */
+    private val slowHttp by lazy { http.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
 
     val auth = AuthManager(prefs, http)
     private val connector = Executors.newSingleThreadExecutor()
@@ -55,8 +57,12 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
-    /** Blocking. Process meeting transcript into minutes, pamphlet, or summary. */
-    fun processMeeting(text: String, template: String = "minutes"): Pair<String, String> {
+    /**
+     * Blocking. Turns a text into a summary, minutes (`meeting_minutes`) or a booklet (`framework`), written in the
+     * text's own language (the server decides it from the text). Returns the Markdown and the server's task id.
+     * A long text takes minutes, hence the long wait.
+     */
+    fun processMeeting(text: String, template: String = "meeting_minutes"): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("template", template)
@@ -64,11 +70,25 @@ class MirzaApi(private val prefs: Prefs) {
         val req = request("/dictation/meeting/process")
             .post(body.toString().toRequestBody(json))
             .build()
-        http.newCall(req).execute().use { res ->
+        slowHttp.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
             return out.getString("result") to out.getString("uid")
+        }
+    }
+
+    /**
+     * Blocking. A short title for a file from its text, in the text's language, or null when the server could not
+     * make one in time (it then answers with no title, never an error). About a second.
+     */
+    fun title(text: String): String? {
+        val body = JSONObject().put("text", text.take(TITLE_INPUT_CHARS))
+        val req = request("/dictation/title").post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).optString("title").trim().ifEmpty { null }
         }
     }
 
@@ -348,6 +368,11 @@ class MirzaApi(private val prefs: Prefs) {
             408 -> "زمان انتظار پاسخ سرور به پایان رسید (تایم‌اوت)"
             else -> "خطای سرور ($code)"
         }
+    }
+
+    private companion object {
+        /** The server reads only the opening of a text for its title; no need to send more. */
+        const val TITLE_INPUT_CHARS = 3000
     }
 }
 

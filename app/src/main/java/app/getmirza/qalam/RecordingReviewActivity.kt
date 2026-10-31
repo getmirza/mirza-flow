@@ -35,6 +35,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 import app.getmirza.qalam.UiStyle.styleOutlined
+import io.noties.markwon.Markwon
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -86,6 +87,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var metaView: TextView
     private lateinit var suggestion: LinearLayout
     private lateinit var suggestionText: TextView
+    private lateinit var summaryCard: LinearLayout
+    private lateinit var summaryScroll: ScrollView
+    private lateinit var summaryView: TextView
+    private lateinit var summaryToggle: TextView
+    private val markwon by lazy { Markwon.create(this) }
+    /** The summary saved in the text file (Markdown), or null. */
+    private var summary: String? = null
+    private var summaryOpen = false
     private lateinit var overview: OverviewView
     private lateinit var timeline: TimelineView
     private lateinit var zoom: SeekBar
@@ -239,6 +248,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         textColumn.addView(topBar())
         suggestion = suggestionRow()
         textColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+        textColumn.addView(buildSummaryCard(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
         textColumn.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(GAP) })
 
         val player = playerCard()
@@ -346,6 +356,73 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         }, LinearLayout.LayoutParams(WRAP, dp(40)))
         row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = "همین عنوان بماند") { keepTitle() })
         return row
+    }
+
+    /**
+     * The summary (plan §5.6): a pale blue card above the text, three lines until opened. It shows «خلاصه در راه
+     * است…» while the server writes it, and is hidden for a text without one (short, or no credit).
+     */
+    private fun buildSummaryCard(): LinearLayout {
+        summaryCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.CARD))
+            setPadding(dp(GAP), dp(8), dp(4), dp(GAP))
+            visibility = View.GONE
+            setOnClickListener { toggleSummary() }
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label("خلاصه", MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary), LinearLayout.LayoutParams(0, WRAP, 1f))
+        summaryToggle = label("بیشتر", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            background = pressable(this@RecordingReviewActivity)
+            setOnClickListener { toggleSummary() }
+        }
+        head.addView(summaryToggle, LinearLayout.LayoutParams(WRAP, dp(36)))
+        summaryCard.addView(head)
+        summaryView = label("", MirzaTokens.Type.body2, TEXT).apply {
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, 0, dp(8), 0)
+        }
+        summaryScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(summaryView) }
+        summaryCard.addView(summaryScroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        return summaryCard
+    }
+
+    private fun toggleSummary() {
+        if (summary == null) return
+        summaryOpen = !summaryOpen
+        renderSummary()
+    }
+
+    private fun renderSummary() {
+        if (!::summaryCard.isInitialized) return
+        val waiting = summary == null && item?.let { texts.job(it).extrasPending } == true &&
+            bodyText.length >= LibraryTranscriber.SUMMARY_MIN_CHARS
+        summaryCard.visibility = if ((summary != null || waiting) && !editing) View.VISIBLE else View.GONE
+        summaryToggle.visibility = if (summary != null) View.VISIBLE else View.GONE
+        val text = summary
+        if (text == null) {
+            summaryView.text = "خلاصه در راه است…"
+            summaryView.setTextColor(MUTED)
+            summaryView.maxLines = 1
+        } else {
+            markwon.setMarkdown(summaryView, text)
+            summaryView.setTextColor(TEXT)
+            // Closed: three lines. Open: the card shares the height with the text and scrolls.
+            summaryView.maxLines = if (summaryOpen) Int.MAX_VALUE else 3
+            summaryView.ellipsize = if (summaryOpen) null else android.text.TextUtils.TruncateAt.END
+        }
+        summaryToggle.text = if (summaryOpen) "کمتر" else "بیشتر"
+        summaryCard.layoutParams = (summaryCard.layoutParams as LinearLayout.LayoutParams).apply {
+            height = if (summaryOpen && text != null) 0 else WRAP
+            weight = if (summaryOpen && text != null) 1f else 0f
+        }
+        summaryScroll.layoutParams = (summaryScroll.layoutParams as LinearLayout.LayoutParams).apply {
+            height = if (summaryOpen && text != null) 0 else WRAP
+            weight = if (summaryOpen && text != null) 1f else 0f
+        }
     }
 
     private fun zoomRow(): View {
@@ -753,12 +830,15 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val ticket = ++loadTicket
         io.execute {
             val job = texts.job(it)
-            val body = job.mdUri?.let { uri ->
+            val markdown = job.mdUri?.let { uri ->
                 runCatching { contentResolver.openInputStream(Uri.parse(uri))?.use { s -> s.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-            }?.let { TranscriptDoc.body(it) }.orEmpty()
+            }
+            val body = markdown?.let { md -> TranscriptDoc.body(md) }.orEmpty()
+            val savedSummary = markdown?.let { md -> TranscriptDoc.summary(md) }
             main.post {
                 // While the user is typing, a refresh must not pull the text out from under them.
                 if (isDestroyed || editing || ticket != loadTicket) return@post
+                summary = savedSummary
                 setTranscript(body)
                 renderTranscriptState()
             }
@@ -827,6 +907,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun renderTranscriptState() {
         if (!::transcriptView.isInitialized) return
+        renderSummary()
         val it = item
         val has = sentences.isNotEmpty()
         val job = it?.let { i -> texts.job(i) }

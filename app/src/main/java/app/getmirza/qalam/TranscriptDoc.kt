@@ -31,31 +31,75 @@ object TranscriptDoc {
     /** A name every file system accepts, without a trailing extension or stray spaces. */
     fun safeName(raw: String) = raw.replace(unsafe, " ").replace(Regex("\\s+"), " ").trim().trim('.')
 
-    /** The spoken text of a file made by [markdown]: without its title line and its recorded-at line. */
+    /** The first line of the summary block; the summary is a quote under the recorded-at line. */
+    const val SUMMARY_LABEL = "> **خلاصه**"
+
+    /** A line of the file's own header: the title, the recorded-at quote, the summary quote, or a blank between them. */
+    private fun isHeaderLine(line: String, index: Int) =
+        (index == 0 && line.startsWith("# ")) || line.startsWith("> ") || line == ">" || (index > 0 && line.isBlank())
+
+    private fun headerEnd(lines: List<String>): Int {
+        var end = 0
+        while (end < lines.size && isHeaderLine(lines[end], end)) end++
+        return end
+    }
+
+    /** The spoken text of a file made by [markdown]: without its title line, recorded-at line and summary. */
     fun body(markdown: String): String {
-        val lines = markdown.trim().lines()
-        var i = if (lines.firstOrNull()?.startsWith("# ") == true) 1 else 0
         // Only the lines at the top are the file's own; a quoted line the user typed later in the text stays.
-        while (i < lines.size && (lines[i].startsWith("> ") || lines[i].isBlank())) i++
-        return lines.drop(i).joinToString("\n").trim()
+        val lines = markdown.trim().lines()
+        return lines.drop(headerEnd(lines)).joinToString("\n").trim()
     }
 
     /**
-     * The same file with a new spoken text. The title line and the recorded-at lines at the top
+     * The same file with a new spoken text. The title line, the recorded-at line and the summary at the top
      * stay as they were, so [body] of the result is the new text.
      */
     fun withBody(markdown: String, newBody: String): String {
         val lines = markdown.trim().lines()
-        var headerEnd = 0
-        while (headerEnd < lines.size) {
-            val line = lines[headerEnd]
-            val isHeader = (headerEnd == 0 && line.startsWith("# ")) || line.startsWith("> ") || (headerEnd > 0 && line.isBlank())
-            if (!isHeader) break
-            headerEnd++
-        }
-        val header = lines.take(headerEnd).joinToString("\n").trim()
+        val header = lines.take(headerEnd(lines)).joinToString("\n").trim()
         val text = newBody.trim()
         return if (header.isEmpty()) text + "\n" else header + "\n\n" + text + "\n"
+    }
+
+    /** The same file under a new title line. */
+    fun withTitle(markdown: String, title: String): String {
+        val lines = markdown.trim().lines()
+        val rest = if (lines.firstOrNull()?.startsWith("# ") == true) lines.drop(1) else listOf("") + lines
+        return (listOf("# $title") + rest).joinToString("\n").trimEnd() + "\n"
+    }
+
+    /** The summary saved in the file (Markdown, without the quote marks), or null when it has none. */
+    fun summary(markdown: String): String? {
+        val lines = markdown.trim().lines()
+        val header = lines.take(headerEnd(lines))
+        val start = header.indexOf(SUMMARY_LABEL).takeIf { it >= 0 } ?: return null
+        return header.drop(start + 1)
+            .takeWhile { it.startsWith("> ") || it == ">" }
+            .joinToString("\n") { it.removePrefix(">").removePrefix(" ") }
+            .trim()
+            .ifEmpty { null }
+    }
+
+    /**
+     * The same file with [summary] as a quote under the recorded-at line, replacing an older one. A quote keeps it
+     * out of [body] (the spoken text the page shows and the editor changes), and other Markdown apps show it apart.
+     */
+    fun withSummary(markdown: String, summary: String): String {
+        val lines = markdown.trim().lines()
+        val end = headerEnd(lines)
+        val header = lines.take(end)
+        val old = header.indexOf(SUMMARY_LABEL)
+        // The header without an older summary block (the label and the quote lines after it).
+        val kept = if (old < 0) header else {
+            val after = header.drop(old + 1)
+            val quoteLength = after.takeWhile { it.startsWith("> ") || it == ">" }.size
+            header.take(old) + after.drop(quoteLength)
+        }
+        val quote = listOf(SUMMARY_LABEL) + summary.trim().lines().map { if (it.isBlank()) ">" else "> $it" }
+        val newHeader = kept.joinToString("\n").trim() + "\n\n" + quote.joinToString("\n")
+        val text = lines.drop(end).joinToString("\n").trim()
+        return newHeader + "\n\n" + text + "\n"
     }
 
     fun markdown(title: String, transcript: String, recordedAt: String, duration: String): String =
@@ -79,6 +123,8 @@ data class TextJob(
     val renamedFrom: String? = null,
     /** Waiting in the job scheduler (or running): the file shows "در حال آماده شدن". */
     val queued: Boolean = false,
+    /** The text is ready; the title from the server and the summary are still to come (step 2b). */
+    val extrasPending: Boolean = false,
 ) {
     val done get() = mdUri != null
 
@@ -91,6 +137,7 @@ data class TextJob(
         error?.let { put("error", it) }
         renamedFrom?.let { put("renamed_from", it) }
         if (queued) put("queued", true)
+        if (extrasPending) put("extras_pending", true)
     }
 
     companion object {
@@ -103,6 +150,7 @@ data class TextJob(
             error = o.optString("error").ifEmpty { null },
             renamedFrom = o.optString("renamed_from").ifEmpty { null },
             queued = o.optBoolean("queued", false),
+            extrasPending = o.optBoolean("extras_pending", false),
         )
     }
 }
@@ -125,10 +173,10 @@ class TextJobStore(private val dir: File) {
         file(id).delete()
     }
 
-    /** Recording ids that were started but have no text file yet. */
+    /** Recording ids whose work is not finished: no text file yet, or the title and summary still to come. */
     fun unfinished(): List<Long> =
         dir.listFiles { f -> f.name.endsWith(".json") }
-            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { !load(it).done } }
+            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { load(it).let { j -> !j.done || j.extrasPending } } }
             .orEmpty()
 
     private fun file(id: Long) = File(dir, "$id.json")
