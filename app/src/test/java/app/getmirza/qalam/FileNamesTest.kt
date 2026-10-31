@@ -34,6 +34,10 @@ class FileNamesTest {
             "ضبط 2026-10-31 15.10.ogg",
             "ویس ۱۲.ogg",
             "x.m4a",
+            "BQACAgQAAxkBAAIBc2ZkX9.ogg",
+            "youtube_dQw4w9WgXcQ.m4a",
+            "Screenshot_20261031-151022_Chrome.png",
+            "IMG_20261031_Kitchen.jpg",
             "",
         ).forEach { assertFalse(it, FileNames.isMeaningful(it)) }
     }
@@ -47,6 +51,9 @@ class FileNamesTest {
             "ویس جلسهٔ هیئت مدیره.ogg",
             "Interview with Sara 2026.mp3",
             "درگاه. آخرین نسخه.pdf",
+            "Oh, oh.m4a",
+            "AI talk.ogg",
+            "UTI.m4a",
         ).forEach { assertTrue(it, FileNames.isMeaningful(it)) }
     }
 

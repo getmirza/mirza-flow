@@ -13,8 +13,12 @@ object FileNames {
     private val MACHINE_WORDS = setOf(
         "audio", "voice", "file", "document", "video", "image", "photo", "recording", "record", "screenshot",
         "screen", "whatsapp", "message", "sound", "track", "untitled", "telegram", "bale", "eitaa", "rubika", "new",
+        "youtube", "img", "vid", "aud", "ptt", "pxl", "dsc", "mvimg", "rec", "at",
         "ضبط", "صدا", "صوت", "ویس", "فایل", "سند", "بی‌نام", "جدید", "پیام", "صوتی",
     )
+
+    /** A name that starts with one of these is a camera's or phone's name, whatever follows («Screenshot_…_Chrome»). */
+    private val MACHINE_PREFIXES = setOf("screenshot", "img", "vid", "aud", "ptt", "pxl", "dsc", "mvimg", "whatsapp")
 
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val HEX = Regex("^[0-9a-f]{12,}$", RegexOption.IGNORE_CASE)
@@ -36,10 +40,24 @@ object FileNames {
         val stem = stem(name.trim()).trim()
         if (stem.isEmpty()) return false
         if (UUID.matches(stem) || HEX.matches(stem.replace(SEPARATORS, ""))) return false
-        // The words of the name, without digits and separators, and without the machine words and short Latin
-        // codes («IMG», «PXL», «WA», «at»). A real title is what is left.
-        val words = stem.replace(DIGITS, " ").split(SEPARATORS).filter { it.isNotBlank() }
-        val real = words.filter { w -> w.lowercase() !in MACHINE_WORDS && !(w.length <= 3 && w.all { it.code < 128 }) }
+        val tokens = stem.split(SEPARATORS).filter { it.isNotBlank() }
+        val first = tokens.firstOrNull()?.replace(DIGITS, "")?.lowercase()
+        if (first in MACHINE_PREFIXES) return false
+        // A real title is what is left after dropping what machines add: numbers, ids, codes and machine words.
+        // Short words without digits stay: «Oh, oh», «AI» and «Go» are real titles.
+        val real = tokens.mapNotNull { token ->
+            val hasDigits = DIGITS.containsMatchIn(token)
+            val word = token.replace(DIGITS, "")
+            when {
+                word.isEmpty() -> null
+                // A long Latin word with digits is an id: Telegram's «BQACAgQAAxkB…», YouTube's «dQw4w9WgXcQ».
+                hasDigits && token.length >= 10 && token.all { it.code < 128 } -> null
+                // A short code with digits: «WA0004», «360p».
+                hasDigits && word.length <= 3 -> null
+                word.lowercase() in MACHINE_WORDS -> null
+                else -> word
+            }
+        }
         return real.sumOf { w -> w.count { LETTER.matches(it.toString()) } } >= 2
     }
 }
