@@ -92,7 +92,8 @@ class MirzaApp : Application() {
     }
 
     private fun initUsageEvents(prefs: Prefs) {
-        if (BuildConfig.USAGE_URL.isBlank() || BuildConfig.USAGE_SITE_ID.isBlank()) return
+        // Test builds (emulator, development) never send: they would mix into the real usage numbers.
+        if (BuildConfig.DEBUG || BuildConfig.USAGE_URL.isBlank() || BuildConfig.USAGE_SITE_ID.isBlank()) return
         val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
         val json = "application/json".toMediaType()
         Monitoring.usage = UsageSender(
