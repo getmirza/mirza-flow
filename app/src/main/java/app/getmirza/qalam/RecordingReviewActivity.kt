@@ -35,7 +35,9 @@ import android.widget.SeekBar
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 import app.getmirza.qalam.UiStyle.styleOutlined
+import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
+import io.noties.markwon.core.MarkwonTheme
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -91,7 +93,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var summaryScroll: ScrollView
     private lateinit var summaryView: TextView
     private lateinit var summaryToggle: TextView
-    private val markwon by lazy { Markwon.create(this) }
+    /** Markdown for the summary card: its headings («در چند جمله») are bold lines of the text's size, not big titles. */
+    private val markwon by lazy {
+        Markwon.builder(this).usePlugin(object : AbstractMarkwonPlugin() {
+            override fun configureTheme(builder: MarkwonTheme.Builder) {
+                builder.headingBreakHeight(0).headingTextSizeMultipliers(floatArrayOf(1f, 1f, 1f, 1f, 1f, 1f))
+            }
+        }).build()
+    }
     /** The summary saved in the text file (Markdown), or null. */
     private var summary: String? = null
     private var summaryOpen = false
@@ -410,8 +419,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         } else {
             markwon.setMarkdown(summaryView, text)
             summaryView.setTextColor(TEXT)
-            // Closed: three lines. Open: the card shares the height with the text and scrolls.
-            summaryView.maxLines = if (summaryOpen) Int.MAX_VALUE else 3
+            // Closed: four lines (a heading and three of text). Open: the card shares the height with the text and scrolls.
+            summaryView.maxLines = if (summaryOpen) Int.MAX_VALUE else 4
             summaryView.ellipsize = if (summaryOpen) null else android.text.TextUtils.TruncateAt.END
         }
         summaryToggle.text = if (summaryOpen) "کمتر" else "بیشتر"
