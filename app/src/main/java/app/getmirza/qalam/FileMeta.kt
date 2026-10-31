@@ -17,9 +17,22 @@ object FileMeta {
      * The name shown to the user. A recording that still has its automatic file name is shown with a readable
      * date in the user's calendar ("ضبط ۹ آبان، ۱۵:۱۰"); any other name is shown as it is, without the extension.
      */
-    fun title(name: String, jalali: Boolean, today: LocalDate = LocalDate.now()): String {
+    fun title(
+        name: String,
+        jalali: Boolean,
+        today: LocalDate = LocalDate.now(),
+        madeSec: Long? = null,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): String {
         val base = baseName(name)
-        val m = DEFAULT_NAME.matchEntire(base) ?: return base
+        val m = DEFAULT_NAME.matchEntire(base)
+        if (m == null) {
+            // A made-up name from another app («audio_2026…», «AUD-2026…») is shown as a readable date until the
+            // title from its text arrives (§4.3).
+            if (madeSec == null || FileNames.isMeaningful(base)) return base
+            val at = java.time.Instant.ofEpochSecond(madeSec).atZone(zone)
+            return "ویس " + Dates.dayMonth(at.toLocalDate(), today, jalali) + "، " + Dates.time(at)
+        }
         val (y, mo, d, h, mi) = m.destructured
         val date = runCatching { LocalDate.of(y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() ?: return base
         val copy = m.groupValues[6]

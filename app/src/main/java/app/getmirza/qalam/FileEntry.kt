@@ -21,6 +21,8 @@ data class FileEntry(
     val whenSec: Long,
     val status: FileStatus = FileStatus.NONE,
     val durationMs: Long = 0,
+    /** Upload percent while the recording is being sent for its text. */
+    val percent: Int? = null,
     /** The words of the text, used only for search. Empty while a recording has no text yet. */
     val text: String = "",
     val recording: LibraryItem? = null,

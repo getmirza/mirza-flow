@@ -29,11 +29,12 @@ class FileRepository(context: Context, private val api: MirzaApi) {
             }
             FileEntry(
                 kind = FileKind.RECORDING,
-                title = FileMeta.title(item.name, jalali),
+                title = FileMeta.title(item.name, jalali, madeSec = item.createdSec),
                 // When it was made, not when it last changed: a rename or a new text must not move it to "today".
                 whenSec = FileMeta.madeSec(item.name, item.createdSec),
                 status = status,
                 durationMs = durationOf(item),
+                percent = texts.uploadPercent(item),
                 text = if (job.done) readTranscript(job.mdUri) else "",
                 recording = item,
             )

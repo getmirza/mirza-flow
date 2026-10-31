@@ -52,6 +52,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var store: ReviewStore
     private val texts by lazy { LibraryTranscriber.get(this) }
     private val jalali by lazy { Prefs(this).usesJalali() }
+    private val api by lazy { MirzaApi(Prefs(this)) }
 
     private var item: LibraryItem? = null
     private var review = Review()
@@ -106,7 +107,20 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var seek: SeekBar
     private lateinit var timeLabel: TextView
 
-    private val textListener: () -> Unit = { main.post { loadTranscript(); renderTranscriptState() } }
+    private val textListener: () -> Unit = {
+        // The text may have brought a new title (the file was renamed): read the file again too, off the main thread.
+        runCatching {
+            io.execute {
+                val fresh = item?.let { library.get(it.id) }
+                main.post {
+                    if (!isDestroyed) {
+                        if (fresh != null && fresh.name != item?.name) { item = fresh; bindItem() }
+                        loadTranscript(); renderTranscriptState(); renderSuggestion()
+                    }
+                }
+            }
+        }
+    }
     private val ticker = object : Runnable {
         override fun run() {
             tick()
@@ -323,8 +337,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL
         }
         row.addView(suggestionText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(iconButton(Icon.CHECK, 40, MirzaTokens.Accent.primary, iconDp = 22, description = "گذاشتن این عنوان") { applySuggestion() })
-        row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = "نه، ممنون") { suggestionDismissed = true; renderSuggestion() })
+        row.addView(label("بازگردانی", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            background = pressable(this@RecordingReviewActivity)
+            contentDescription = "نام قبلی را برگردان"
+            setOnClickListener { undoTitle() }
+        }, LinearLayout.LayoutParams(WRAP, dp(40)))
+        row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = "همین عنوان بماند") { keepTitle() })
         return row
     }
 
@@ -444,7 +464,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             gravity = Gravity.CENTER
             background = UiStyle.filledBg(this@RecordingReviewActivity)
             setPadding(dp(20), 0, dp(20), 0)
-            setOnClickListener { item?.let { texts.start(it) } }
+            setOnClickListener { if (api.auth.isSignedIn) item?.let { texts.start(it) } else SignIn.start(this@RecordingReviewActivity, api) }
         }
         transcriptEmpty.addView(transcriptEmptyText, LinearLayout.LayoutParams(MATCH, WRAP))
         transcriptEmpty.addView(transcriptAction, LinearLayout.LayoutParams(WRAP, dp(40)).apply { topMargin = dp(10) })
@@ -456,7 +476,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun bindItem() {
         val it = item ?: return
-        titleView.text = FileMeta.title(it.name, jalali)
+        titleView.text = FileMeta.title(it.name, jalali, madeSec = it.createdSec)
         metaView.text = isolateDigits(
             listOf(FileMeta.whenLabel(FileMeta.madeSec(it.name, it.createdSec), jalali), Dates.duration(durationMs)).filter { s -> s.isNotEmpty() }.joinToString(Dates.SEPARATOR),
         )
@@ -821,8 +841,18 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         cancelAction.visibility = if (editing) View.VISIBLE else View.GONE
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
+        val percent = texts.uploadPercent(it)
+        // Signed out: the button signs in; the text then comes by itself.
+        if (!busy && job?.done != true && !api.auth.isSignedIn) {
+            transcriptEmptyText.text = LibraryTranscriber.SIGN_IN_ERROR
+            transcriptAction.visibility = View.VISIBLE
+            transcriptAction.text = "ورود"
+            return
+        }
         transcriptEmptyText.text = when {
-            busy -> "در حال گرفتن متن… می‌توانید صفحه را ببندید."
+            percent != null -> "در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید."
+            busy && texts.isWorking(it) -> "در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید."
+            busy -> "منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید."
             job?.error != null -> job.error
             job?.done == true -> "متن این ضبط خالی است."
             else -> "هنوز متنی برای این ضبط گرفته نشده."
@@ -963,22 +993,32 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     // ---- Title, menu, actions -------------------------------------------------------------
 
-    private fun currentSuggestion(): String? {
-        val it = item ?: return null
-        if (suggestionDismissed || sentences.isEmpty() || !TranscriptDoc.hasDefaultName(it.name.let { n -> FileMeta.baseName(n) })) return null
-        return TranscriptDoc.suggestTitle(sentences.joinToString(" "))
-    }
-
+    /**
+     * After the app put a title from the text on this file (§4.3), one row says so, with «بازگردانی» to put the
+     * old name back and a close to keep the new one. Nothing shows when the user chose the name.
+     */
     private fun renderSuggestion() {
         if (!::suggestion.isInitialized) return
-        val s = currentSuggestion()
-        suggestion.visibility = if (s == null) View.GONE else View.VISIBLE
-        if (s != null) suggestionText.text = "عنوان پیشنهادی: «$s»"
+        val it = item
+        val previous = it?.let { i -> texts.job(i).renamedFrom }
+        suggestion.visibility = if (previous == null || suggestionDismissed) View.GONE else View.VISIBLE
+        if (previous != null) suggestionText.text = "عنوان از متن گذاشته شد"
     }
 
-    private fun applySuggestion() {
-        val s = currentSuggestion() ?: return
-        rename(s)
+    private fun undoTitle() {
+        val it = item ?: return
+        io.execute {
+            texts.undoTitle(it)
+            val updated = library.get(it.id)
+            main.post { if (!isDestroyed) { item = updated ?: item; bindItem() } }
+        }
+    }
+
+    private fun keepTitle() {
+        val it = item ?: return
+        suggestionDismissed = true
+        renderSuggestion()
+        io.execute { texts.keepTitle(it) }
     }
 
     private fun showMenu() {
@@ -993,7 +1033,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         items.add(SheetItem(Icon.RENAME, "تغییر نام") { askRename() })
         items.add(SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { askMove() })
         items.add(SheetItem(Icon.TRASH, "حذف ضبط", danger = true) { confirmDelete() })
-        MirzaSheet.show(this, FileMeta.title(it.name, jalali), items)
+        MirzaSheet.show(this, FileMeta.title(it.name, jalali, madeSec = it.createdSec), items)
     }
 
     private fun copyText() {
@@ -1035,13 +1075,15 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun askRename() {
         val it = item ?: return
-        askText("تغییر نام", currentSuggestion() ?: FileMeta.title(it.name, jalali), "ذخیره") { rename(it) }
+        askText("تغییر نام", FileMeta.title(it.name, jalali, madeSec = it.createdSec), "ذخیره") { rename(it) }
     }
 
     private fun rename(newName: String) {
         val it = item ?: return
         io.execute {
             val error = runCatching { library.rename(it, newName) }.exceptionOrNull()
+            // A name the user typed is theirs: the app never replaces it with a title from the text.
+            if (error == null) texts.userRenamed(it)
             val updated = library.get(it.id)
             main.post {
                 if (isDestroyed) return@post
@@ -1086,7 +1128,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val it = item ?: return
         MirzaDialog.show(
             this, "حذف ضبط؟",
-            "«${FileMeta.title(it.name, jalali)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            "«${FileMeta.title(it.name, jalali, madeSec = it.createdSec)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
             listOf(
                 DialogButton("لغو"),
                 DialogButton("حذف", DialogButton.Style.DANGER) {

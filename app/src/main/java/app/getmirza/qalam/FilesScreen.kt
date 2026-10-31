@@ -39,7 +39,7 @@ fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boole
 private fun statusChip(context: Context, entry: FileEntry): View? {
     if (entry.kind != FileKind.RECORDING) return null
     val (label, tone) = when (entry.status) {
-        FileStatus.WORKING -> "در حال آماده شدن" to Tone.ACTIVE
+        FileStatus.WORKING -> (entry.percent?.let { "در حال ارسال · ${Dates.persianDigits(it.toString())}٪" } ?: "در حال آماده شدن") to Tone.ACTIVE
         FileStatus.FAILED -> "خطا" to Tone.ERROR
         FileStatus.NONE -> "فقط روی گوشی" to Tone.MUTED
         FileStatus.READY -> return null

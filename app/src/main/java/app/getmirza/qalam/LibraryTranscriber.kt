@@ -6,70 +6,150 @@ import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.Executors
 
 /**
- * "Get the text" for a saved recording: upload → server transcription → a Markdown file in
- * `Documents/میرزا قلم` named after the recording, and the recording itself renamed with a
- * suggested title (only when the user never renamed it). Progress is saved after every step, so a
- * closed app or a dropped connection resumes from the last step; the audio is never touched.
+ * The text of a saved recording, without a tap (plan step 2): upload → server transcription → a Markdown file in
+ * `Documents/میرزا قلم`, and a title from the content when the file has no real title yet (§4.3).
+ *
+ * Android's job scheduler ([TextWorker]) runs the work, so it continues after the app is closed or the phone
+ * restarts, and waits for the internet when there is none. Each step is saved as soon as it is done
+ * ([TextJob]), so a new attempt continues from the last step. The audio is never touched.
  */
 class LibraryTranscriber private constructor(context: Context) {
     private val app = context.applicationContext
     private val library = RecordingLibrary(app)
     private val jobs = TextJobStore(File(app.filesDir, "library-text"))
-    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-library-text") }
+    private val titles = TitleSources(app)
+    /** Recordings whose work is running right now, in this app. */
     private val running = ConcurrentHashMap.newKeySet<Long>()
+    /** How much of each upload has gone, in percent. */
+    private val uploaded = ConcurrentHashMap<Long, Int>()
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+    enum class Outcome {
+        /** The text is ready. */
+        DONE,
+        /** Not now (no internet, server busy, still transcribing): try again later from where it stopped. */
+        LATER,
+        /** Stopped for a reason a new try cannot fix by itself (signed out, no credit, no speech). */
+        STOPPED,
+    }
 
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
     fun job(item: LibraryItem): TextJob = jobs.load(item.id)
-    fun isRunning(item: LibraryItem) = item.id in running
 
-    /** Picks up jobs left unfinished by a closed app. */
-    fun resumePending() {
-        jobs.unfinished().forEach { id -> library.get(id)?.let { start(it) } }
+    /** Waiting for its turn or the internet, or running now. */
+    fun isRunning(item: LibraryItem) = item.id in running || jobs.load(item.id).queued
+
+    /** Running right now (not only waiting). */
+    fun isWorking(item: LibraryItem) = item.id in running
+
+    /** Upload percent while the recording is being sent; null otherwise. */
+    fun uploadPercent(item: LibraryItem): Int? = uploaded[item.id]
+
+    fun forget(item: LibraryItem) {
+        jobs.delete(item.id)
+        titles.forget(item.id)
     }
 
-    fun forget(item: LibraryItem) = jobs.delete(item.id)
+    /** A new recording or a shared file: its text comes by itself when the user is signed in. */
+    fun auto(item: LibraryItem) {
+        if (!MirzaApi(Prefs(app)).auth.isSignedIn) return
+        start(item)
+    }
 
-    /** Puts the recording's previous name back after an automatic title; the text file keeps its own name. */
+    /**
+     * Just signed in: recordings made since automatic text began (this version), still without text, get it.
+     * Older recordings keep their «گرفتن متن» button: their text costs credit the user never asked to spend.
+     * Texts that stopped only because the user was signed out continue too, whatever their age.
+     */
+    fun catchUp() {
+        val since = Prefs(app).autoTextSinceSec
+        library.list().forEach { item ->
+            val job = jobs.load(item.id)
+            if (job.done || job.queued) return@forEach
+            val newAndWaiting = item.createdSec >= since && job.error == null
+            if (newAndWaiting || job.error == SIGN_IN_ERROR) start(item)
+        }
+    }
+
+    /** Work an older version left half done (it had no job scheduler) continues. */
+    fun resumeUnfinished() {
+        jobs.unfinished().forEach { id ->
+            val job = jobs.load(id)
+            if (job.error == null && (job.queued || job.mediaUrl != null)) library.get(id)?.let { start(it) }
+        }
+    }
+
+    /** Starts (or retries) the text for [item]; nothing happens when it is already waiting, running or done. */
+    fun start(item: LibraryItem) {
+        val job = jobs.load(item.id)
+        if (job.done) return
+        jobs.save(item.id, job.copy(queued = true, error = null))
+        TextWorker.enqueue(app, item.id)
+        notifyChanged()
+    }
+
+    /** Puts the recording's previous name back after an automatic title. From then on the app leaves the name alone. */
     fun undoTitle(item: LibraryItem) {
         val job = jobs.load(item.id)
         val from = job.renamedFrom ?: return
         runCatching { library.rename(item, from) }
+        titles.markUser(item.id)
         jobs.save(item.id, job.copy(renamedFrom = null))
         notifyChanged()
     }
 
-    /** Starts (or retries) the text for [item]; does nothing when it is already running or done. */
-    fun start(item: LibraryItem) {
-        if (jobs.load(item.id).done || !running.add(item.id)) return
+    /** The user closed the «عنوان از متن گذاشته شد» row: the title stays, and the row does not come back. */
+    fun keepTitle(item: LibraryItem) {
+        val job = jobs.load(item.id)
+        if (job.renamedFrom != null) jobs.save(item.id, job.copy(renamedFrom = null))
+    }
+
+    /** The user typed a new name: the app never changes it again. */
+    fun userRenamed(item: LibraryItem) {
+        titles.markUser(item.id)
+        val job = jobs.load(item.id)
+        if (job.renamedFrom != null) jobs.save(item.id, job.copy(renamedFrom = null))
+    }
+
+    /** One attempt at the text of recording [id]; called by [TextWorker]. [onPercent] gets the upload progress. */
+    fun work(id: Long, onPercent: (Int) -> Unit): Outcome {
+        val item = library.get(id) ?: run {
+            // The recording was deleted meanwhile: nothing to do.
+            jobs.delete(id)
+            return Outcome.STOPPED
+        }
+        running.add(id)
         notifyChanged()
-        io.execute {
-            try {
-                run(item)
-            } catch (e: Exception) {
-                Report.problem("library_text_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to item.id.toString()))
-                fail(item, "رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.")
-            } finally {
-                running.remove(item.id)
-                notifyChanged()
-            }
+        return try {
+            run(item, onPercent)
+        } catch (e: Exception) {
+            Report.problem("library_text_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString()))
+            fail(item, "رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.")
+            Outcome.STOPPED
+        } finally {
+            running.remove(id)
+            uploaded.remove(id)
+            notifyChanged()
         }
     }
 
-    private fun run(item: LibraryItem) {
+    /** The scheduler tried many times without success: show the error and a «دوباره امتحان کنید» button. */
+    fun giveUp(id: Long) {
+        library.get(id)?.let { fail(it, "ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.") }
+        notifyChanged()
+    }
+
+    private fun run(item: LibraryItem, onPercent: (Int) -> Unit): Outcome {
         val api = MirzaApi(Prefs(app))
-        if (!api.auth.isSignedIn) return fail(item, "برای گرفتن متن باید وارد حساب میرزا شوید.")
-        var job = jobs.load(item.id).copy(error = null)
+        if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR)
+        var job = jobs.load(item.id)
+        // The scheduler gives one attempt about ten minutes; leave before that and continue in the next one.
         val deadline = System.currentTimeMillis() + MAX_RUN_MS
         while (true) {
             try {
@@ -78,28 +158,24 @@ class LibraryTranscriber private constructor(context: Context) {
                         val url = api.uploadMediaStream(
                             { app.contentResolver.openInputStream(item.uri) ?: throw IOException("could not read the recording") },
                             item.sizeBytes, item.mime, item.name,
-                        )
-                        job = job.copy(mediaUrl = url, attempts = 0).also { jobs.save(item.id, it) }
+                        ) { sent -> reportUpload(item, sent, onPercent) }
+                        uploaded.remove(item.id)
+                        job = job.copy(mediaUrl = url).also { jobs.save(item.id, it) }
                     }
                     job.taskUid == null -> {
                         val seconds = library.durationMs(item) / 1000.0
                         val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 })
-                        job = job.copy(taskUid = uid, attempts = 0).also { jobs.save(item.id, it) }
+                        job = job.copy(taskUid = uid).also { jobs.save(item.id, it) }
+                        notifyChanged()
                     }
                     else -> {
                         val status = api.transcribeStatus(job.taskUid!!)
                         when (status.state) {
-                            TranscribeStatus.State.DONE -> {
-                                finish(item, job, cleanTranscript(status.text.orEmpty()))
-                                return
-                            }
-                            TranscribeStatus.State.FAILED -> {
-                                // The uploaded file stays; a retry creates a fresh task from it.
-                                jobs.save(item.id, job.copy(taskUid = null, error = status.error ?: "رونویسی ناموفق بود"))
-                                return
-                            }
+                            TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()))
+                            // The uploaded file stays; a retry creates a fresh task from it.
+                            TranscribeStatus.State.FAILED -> return stop(item, status.error ?: "رونویسی ناموفق بود", job.copy(taskUid = null))
                             TranscribeStatus.State.RUNNING -> {
-                                if (System.currentTimeMillis() > deadline) return fail(item, "رونویسی طول کشید؛ بعداً دوباره امتحان کنید.", keep = job)
+                                if (System.currentTimeMillis() > deadline) return Outcome.LATER
                                 Thread.sleep(POLL_MS)
                             }
                         }
@@ -107,58 +183,63 @@ class LibraryTranscriber private constructor(context: Context) {
                 }
             } catch (e: ApiException) {
                 when (e.code) {
-                    401, 403 -> return fail(item, "برای گرفتن متن باید دوباره وارد حساب میرزا شوید.", keep = job)
-                    402 -> return fail(item, "اعتبار کافی نیست.", keep = job)
-                    404 -> if (job.taskUid != null) job = job.copy(taskUid = null).also { jobs.save(item.id, it) } else job = backoff(item, job, e) ?: return
-                    else -> job = backoff(item, job, e) ?: return
+                    401, 403 -> return stop(item, SIGN_IN_ERROR, job)
+                    402 -> return stop(item, "اعتبار کافی نیست.", job)
+                    // The server forgot the task: make a new one from the same upload.
+                    404 -> if (job.taskUid != null) job = job.copy(taskUid = null).also { jobs.save(item.id, it) } else return Outcome.LATER
+                    else -> return Outcome.LATER
                 }
             } catch (e: IOException) {
-                job = backoff(item, job, e) ?: return
+                return Outcome.LATER
             }
         }
     }
 
-    /** Waits before the next try; returns null (stop) once the retries are used up. */
-    private fun backoff(item: LibraryItem, job: TextJob, e: Exception): TextJob? {
-        val next = job.copy(attempts = job.attempts + 1)
-        jobs.save(item.id, next)
-        if (next.attempts > MAX_ATTEMPTS) {
-            Report.problem("library_text_network", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to item.id.toString()))
-            fail(item, "ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.", keep = next)
-            return null
-        }
-        Thread.sleep(minOf(BASE_BACKOFF_MS shl (next.attempts - 1).coerceAtMost(5), MAX_BACKOFF_MS))
-        return next
+    private fun reportUpload(item: LibraryItem, sent: Long, onPercent: (Int) -> Unit) {
+        if (item.sizeBytes <= 0) return
+        val percent = (sent * 100 / item.sizeBytes).toInt().coerceIn(0, 100)
+        if (uploaded.put(item.id, percent) == percent) return
+        onPercent(percent)
+        notifyChanged()
+    }
+
+    private fun stop(item: LibraryItem, message: String, keep: TextJob? = null): Outcome {
+        fail(item, message, keep)
+        return Outcome.STOPPED
     }
 
     private fun fail(item: LibraryItem, message: String, keep: TextJob? = null) {
-        jobs.save(item.id, (keep ?: jobs.load(item.id)).copy(error = message))
+        jobs.save(item.id, (keep ?: jobs.load(item.id)).copy(error = message, queued = false))
     }
 
-    private fun finish(item: LibraryItem, job: TextJob, transcript: String) {
-        if (transcript.isBlank()) return fail(item, "در این صدا گفتاری پیدا نشد.", keep = job.copy(taskUid = null))
+    private fun finish(item: LibraryItem, job: TextJob, transcript: String): Outcome {
+        if (transcript.isBlank()) return stop(item, "در این صدا گفتاری پیدا نشد.", job.copy(taskUid = null))
         val baseName = FileMeta.baseName(item.name)
-        val title = TranscriptDoc.suggestTitle(transcript)
-        // Rename the recording only if the user never did; the text file gets the same name.
-        val finalBase = if (title != null && TranscriptDoc.hasDefaultName(baseName)) title else baseName
-        val md = markdownFor(item, title ?: FileMeta.title(item.name, Prefs(app).usesJalali()), transcript)
-        val saved = writeMarkdown(finalBase, md)
+        // A title from the content, only when nobody chose a real one (§4.3). Quick and on the phone for now;
+        // the model's title replaces it in step 2b, as long as it is still the app's title.
+        val suggested = TranscriptDoc.suggestTitle(transcript)?.takeIf { titles.mayRetitle(item.id, item.name) }
+        val finalBase = suggested ?: baseName
+        val title = suggested ?: FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec)
+        val saved = writeMarkdown(finalBase, markdownFor(item, title, transcript))
         // Save the text's location first: from here on the job is done, whatever the rename does.
         val renamed = finalBase != baseName
-        val done = job.copy(mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null, renamedFrom = if (renamed) baseName else null)
+        val done = job.copy(mdUri = saved.first.toString(), mdName = saved.second, taskUid = null, error = null, queued = false, renamedFrom = if (renamed) baseName else null)
         jobs.save(item.id, done)
         if (renamed) {
             runCatching { library.rename(item, finalBase) }
+                .onSuccess { titles.markAuto(item.id) }
                 .onFailure {
                     jobs.save(item.id, done.copy(renamedFrom = null))
                     Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
                 }
         }
+        Monitoring.event("text_ready", mapOf("titled" to renamed))
+        return Outcome.DONE
     }
 
     /** The text file of a recording: its title, when it was recorded and how long, then the words. */
     private fun markdownFor(item: LibraryItem, title: String, transcript: String): String {
-        val at = java.time.Instant.ofEpochSecond(item.modifiedSec).atZone(java.time.ZoneId.systemDefault())
+        val at = java.time.Instant.ofEpochSecond(FileMeta.madeSec(item.name, item.createdSec)).atZone(java.time.ZoneId.systemDefault())
         val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + "، " + Dates.time(at)
         return TranscriptDoc.markdown(title, transcript, recordedAt, Dates.duration(library.durationMs(item)))
     }
@@ -170,7 +251,7 @@ class LibraryTranscriber private constructor(context: Context) {
     fun adopt(item: LibraryItem, transcript: String) {
         if (transcript.isBlank() || jobs.load(item.id).done) return
         val base = FileMeta.baseName(item.name)
-        val saved = writeMarkdown(base, markdownFor(item, FileMeta.title(item.name, Prefs(app).usesJalali()), transcript))
+        val saved = writeMarkdown(base, markdownFor(item, FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec), transcript))
         jobs.save(item.id, TextJob(mdUri = saved.first.toString(), mdName = saved.second))
         notifyChanged()
     }
@@ -199,11 +280,12 @@ class LibraryTranscriber private constructor(context: Context) {
     private fun notifyChanged() = listeners.forEach { runCatching { it() } }
 
     companion object {
+        /** Shown when the text needs a signed-in account; signing in starts these texts again ([catchUp]). */
+        const val SIGN_IN_ERROR = "برای گرفتن متن وارد حساب میرزا شوید."
+
         private const val POLL_MS = 3_000L
-        private const val MAX_RUN_MS = 20 * 60_000L
-        private const val MAX_ATTEMPTS = 6
-        private const val BASE_BACKOFF_MS = 2_000L
-        private const val MAX_BACKOFF_MS = 60_000L
+        /** Below the scheduler's ten minutes for one attempt. */
+        private const val MAX_RUN_MS = 8 * 60_000L
 
         @Volatile private var instance: LibraryTranscriber? = null
 

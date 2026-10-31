@@ -180,13 +180,30 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. Uploads a stream of known [length] (e.g. a MediaStore recording) without copying it to a temp file. */
-    fun uploadMediaStream(open: () -> java.io.InputStream, length: Long, mime: String, filename: String): String {
+    fun uploadMediaStream(
+        open: () -> java.io.InputStream,
+        length: Long,
+        mime: String,
+        filename: String,
+        onSent: (Long) -> Unit = {},
+    ): String {
         val type = mime.toMediaType()
         return uploadMedia(object : okhttp3.RequestBody() {
             override fun contentType() = type
             override fun contentLength() = length
             override fun writeTo(sink: okio.BufferedSink) {
-                open().use { sink.writeAll(it.source()) }
+                // Copied in pieces so [onSent] can tell how much has gone (the upload percent).
+                open().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        sink.write(buffer, 0, n)
+                        sent += n
+                        onSent(sent)
+                    }
+                }
             }
         }, filename)
     }

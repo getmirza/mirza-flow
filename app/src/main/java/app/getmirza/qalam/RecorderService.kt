@@ -253,7 +253,11 @@ class RecorderService : Service() {
                     message = "افزودن به ضبط اصلی ناموفق بود؛ ضبط جدید جدا ذخیره شد و ضبط اصلی دست‌نخورده است."
                 }
             }
-            if (plan == null) saved?.let { done -> runCatching { RecordingLibrary(this).get(done.id)?.let { PeakExtractor.store(this, it, RecorderHub.live.snapshot()) } } }
+            if (plan == null) saved?.let { done ->
+                runCatching { RecordingLibrary(this).get(done.id)?.let { PeakExtractor.store(this, it, RecorderHub.live.snapshot()) } }
+                // A new recording: its text comes by itself (step 2). An edited one keeps its text as it was.
+                runCatching { LibraryTranscriber.get(this).auto(done) }
+            }
             stopOnline()
             val result = saved
             RecorderHub.publish { RecorderHub.State(lastSaved = result ?: it.lastSaved, notice = message) }

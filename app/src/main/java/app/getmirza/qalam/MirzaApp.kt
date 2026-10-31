@@ -33,6 +33,13 @@ class MirzaApp : Application() {
         Monitoring.event("app_open")
         recoverInterruptedDictations(prefs)
         LegacyRecordings.moveInBackground(this)
+        startAutomaticText(prefs)
+    }
+
+    /** Recordings from now on get their text by themselves (step 2); text an older version left half done continues. */
+    private fun startAutomaticText(prefs: Prefs) {
+        if (prefs.autoTextSinceSec == 0L) prefs.autoTextSinceSec = System.currentTimeMillis() / 1000
+        Thread({ runCatching { LibraryTranscriber.get(this).resumeUnfinished() } }, "mirza-text-resume").start()
     }
 
     /** Dictation audio left on disk by a killed app or a failed upload becomes text again. */

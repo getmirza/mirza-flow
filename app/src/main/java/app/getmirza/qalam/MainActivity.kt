@@ -231,7 +231,27 @@ class MainActivity : Activity() {
     /** Set when the user ended the recording from Home's card; cleared once the saved file is opened. */
     private var openWhenSaved = false
 
-    private val textsListener: () -> Unit = { main.post { if (!isDestroyed && page != Page.ACCOUNT) loadFiles() } }
+    /** A text changed (percent, ready, title): the recordings are read again, at most once a second. */
+    private var recordingsReloadPending = false
+    private val textsListener: () -> Unit = {
+        main.post {
+            if (!recordingsReloadPending) {
+                recordingsReloadPending = true
+                main.postDelayed({
+                    recordingsReloadPending = false
+                    if (!isDestroyed && page != Page.ACCOUNT) loadRecordings()
+                }, 1_000)
+            }
+        }
+    }
+
+    private fun loadRecordings() {
+        val jalali = prefs.usesJalali()
+        io.execute {
+            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed) { recordings = found; showFiles() } }
+        }
+    }
 
     // ---- What Android sends ----------------------------------------------------------------------------
 
@@ -262,6 +282,8 @@ class MainActivity : Activity() {
         if (error != null) return Snack.show(this, error, long = true)
         finishSignInPage()
         Snack.show(this, "وارد شدید")
+        // Recordings made before signing in (since automatic text began) get their text now.
+        io.execute { runCatching { LibraryTranscriber.get(this).catchUp() } }
         accountPage.refresh { home.showAccount(true, firstName(), it) }
         loadFiles()
     }

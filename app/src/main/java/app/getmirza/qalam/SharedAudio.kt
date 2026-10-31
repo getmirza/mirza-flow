@@ -40,7 +40,11 @@ object SharedAudio {
                     ?: error("not an audio type we keep: ${context.contentResolver.getType(uri)}")
                 library.import(name, mime, size) { context.contentResolver.openInputStream(uri) ?: error("cannot read the shared file") }
             }
-            result.onSuccess { kept += it }.onFailure {
+            result.onSuccess {
+                kept += it
+                // Its text and its title come by itself, as for a recording (step 2).
+                runCatching { LibraryTranscriber.get(context).auto(it) }
+            }.onFailure {
                 failed++
                 Report.problem("share_import_failed", it.message ?: it::class.java.simpleName, it)
             }

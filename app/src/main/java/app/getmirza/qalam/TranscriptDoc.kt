@@ -77,6 +77,8 @@ data class TextJob(
     val error: String? = null,
     /** The name the recording had before the title was put on it, so the change can be undone. */
     val renamedFrom: String? = null,
+    /** Waiting in the job scheduler (or running): the file shows "در حال آماده شدن". */
+    val queued: Boolean = false,
 ) {
     val done get() = mdUri != null
 
@@ -88,6 +90,7 @@ data class TextJob(
         mdName?.let { put("md_name", it) }
         error?.let { put("error", it) }
         renamedFrom?.let { put("renamed_from", it) }
+        if (queued) put("queued", true)
     }
 
     companion object {
@@ -99,6 +102,7 @@ data class TextJob(
             mdName = o.optString("md_name").ifEmpty { null },
             error = o.optString("error").ifEmpty { null },
             renamedFrom = o.optString("renamed_from").ifEmpty { null },
+            queued = o.optBoolean("queued", false),
         )
     }
 }

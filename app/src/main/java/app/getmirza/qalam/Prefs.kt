@@ -94,6 +94,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("call_explained", false)
         set(value) = prefs.edit().putBoolean("call_explained", value).apply()
 
+    /**
+     * When automatic text began on this phone (the first start of 0.10.2), in seconds. Recordings made after it get
+     * their text by themselves, also when the user signs in later; older ones keep their «گرفتن متن» button.
+     */
+    var autoTextSinceSec: Long
+        get() = prefs.getLong("auto_text_since", 0L)
+        set(value) = prefs.edit().putLong("auto_text_since", value).apply()
+
     /** Last dragged bubble position in pixels; -1 means default placement. */
     var bubbleX: Int
         get() = prefs.getInt(KEY_BUBBLE_X, -1)

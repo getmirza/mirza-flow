@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 92
-        versionName = "0.10.1"
+        versionCode = 93
+        versionName = "0.10.2"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -70,6 +70,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core:1.13.1")
+    // Android's job scheduler: a recording's text survives a closed app, a restart and a lost connection.
+    implementation("androidx.work:work-runtime:2.10.1")
     // Crash + ANR reporting (Sentry protocol, sent to GlitchTip). Core only: no NDK, replay or screenshots.
     implementation("io.sentry:sentry-android-core:8.61.1")
     // Renders the Markdown the app produces (minutes, summaries) and opens from other apps.
