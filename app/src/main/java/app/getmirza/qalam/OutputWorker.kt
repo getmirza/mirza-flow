@@ -42,14 +42,18 @@ class OutputWorker(context: Context, params: WorkerParameters) : Worker(context,
         /** Several hours of tries with growing waits; then the row shows the error and «دوباره». */
         private const val MAX_ATTEMPTS = 10
 
-        /** Queues output [key] of recording [id]; a second call while it waits or runs does nothing. */
-        fun enqueue(context: Context, id: Long, key: String) {
+        /**
+         * Queues output [key] of recording [id]. [afterRunning] (a new ask): runs after a run of the same output still
+         * going, so it is not dropped; otherwise (after a restart) a second call while one waits or runs does nothing.
+         */
+        fun enqueue(context: Context, id: Long, key: String, afterRunning: Boolean = false) {
             val request = OneTimeWorkRequest.Builder(OutputWorker::class.java)
                 .setInputData(Data.Builder().putLong(KEY_ID, id).putString(KEY_OUTPUT, key).build())
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("output-$id-$key", ExistingWorkPolicy.KEEP, request)
+            val policy = if (afterRunning) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork("output-$id-$key", policy, request)
         }
     }
 }

@@ -64,12 +64,20 @@ class MirzaApi(private val prefs: Prefs) {
      * the server's task id. A long text takes minutes, hence the long wait; asking again for the same thing does not
      * make (or charge for) it twice, the server hands back the first result.
      */
-    fun processMeeting(text: String, template: String = "meeting_minutes", language: String? = null, notes: String? = null): Pair<String, String> {
+    fun processMeeting(
+        text: String,
+        template: String = "meeting_minutes",
+        language: String? = null,
+        notes: String? = null,
+        notBeforeMs: Long? = null,
+    ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("template", template)
             language?.let { put("language", it) }
             notes?.let { put("notes", it) }
+            // «از نو»: a result the server made before this moment is not handed back.
+            notBeforeMs?.let { put("not_before_ms", it) }
         }
         val req = request("/dictation/meeting/process")
             .post(body.toString().toRequestBody(json))

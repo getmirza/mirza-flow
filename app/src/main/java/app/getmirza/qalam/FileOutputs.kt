@@ -8,19 +8,34 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
-/** An output asked for and not saved yet. [error] set: it stopped, and the page shows why with a retry. */
-data class PendingOutput(val key: String, val error: String? = null)
+/**
+ * An output asked for and not saved yet. [error] set: it stopped, and the page shows why with a retry. [asked]: when
+ * it was asked for, so an older run never clears or fails a newer ask. [notBefore] («از نو»): the server must not hand
+ * back a result it made before this time.
+ */
+data class PendingOutput(val key: String, val error: String? = null, val asked: Long = 0, val notBefore: Long = 0)
 
 /** The outputs still to come, one small JSON file per recording, written atomically. */
 class OutputJobStore(private val dir: File) {
     @Synchronized fun load(id: Long): List<PendingOutput> = runCatching {
         val o = JSONObject(file(id).readText())
-        o.keys().asSequence().map { k -> PendingOutput(k, o.optJSONObject(k)?.optString("error")?.ifEmpty { null }) }.toList()
+        o.keys().asSequence().map { k ->
+            val p = o.optJSONObject(k)
+            PendingOutput(k, p?.optString("error")?.ifEmpty { null }, p?.optLong("asked") ?: 0, p?.optLong("not_before") ?: 0)
+        }.toList()
     }.getOrDefault(emptyList())
 
     @Synchronized fun put(id: Long, pending: PendingOutput) = save(id, load(id).filterNot { it.key == pending.key } + pending)
 
     @Synchronized fun remove(id: Long, key: String) = save(id, load(id).filterNot { it.key == key })
+
+    /** Removes [key] only while it is still the ask made at [asked]; a newer ask stays. */
+    @Synchronized fun removeIfAsked(id: Long, key: String, asked: Long) =
+        save(id, load(id).filterNot { it.key == key && it.asked == asked })
+
+    /** Marks [key] stopped with [error], only while it is still the ask made at [asked]. */
+    @Synchronized fun failIfAsked(id: Long, key: String, asked: Long, error: String) =
+        save(id, load(id).map { if (it.key == key && it.asked == asked) it.copy(error = error) else it })
 
     @Synchronized fun forget(id: Long) {
         file(id).delete()
@@ -37,7 +52,13 @@ class OutputJobStore(private val dir: File) {
         if (list.isEmpty()) { file(id).delete(); return }
         dir.mkdirs()
         val o = JSONObject()
-        list.forEach { p -> o.put(p.key, JSONObject().apply { p.error?.let { put("error", it) } }) }
+        list.forEach { p ->
+            o.put(p.key, JSONObject().apply {
+                p.error?.let { put("error", it) }
+                put("asked", p.asked)
+                if (p.notBefore > 0) put("not_before", p.notBefore)
+            })
+        }
         val tmp = File(dir, "$id.json.tmp")
         tmp.writeText(o.toString())
         if (!tmp.renameTo(file(id))) {
@@ -71,10 +92,14 @@ class FileOutputs private constructor(context: Context) {
     /** Being made right now (not only waiting for the internet). */
     fun isWorking(item: LibraryItem, key: String) = "${item.id}/$key" in running
 
-    /** Queues [request] for [item]; asking again while it waits or runs does nothing more. */
-    fun request(item: LibraryItem, request: OutputRequest) {
-        store.put(item.id, PendingOutput(request.key))
-        OutputWorker.enqueue(app, item.id, request.key)
+    /**
+     * Queues [request] for [item]. [fresh] («از نو»): a new version, not the one the server already made. The job runs
+     * after any run of the same output still going, so a new ask is never dropped.
+     */
+    fun request(item: LibraryItem, request: OutputRequest, fresh: Boolean = false) {
+        val now = System.currentTimeMillis()
+        store.put(item.id, PendingOutput(request.key, asked = now, notBefore = if (fresh) now else 0))
+        OutputWorker.enqueue(app, item.id, request.key, afterRunning = true)
         Monitoring.event("output_requested", mapOf("kind" to request.kind.id, "target" to (request.target?.code ?: "")))
         notifyChanged()
     }
@@ -95,15 +120,15 @@ class FileOutputs private constructor(context: Context) {
         val item = library.get(id) ?: run { store.forget(id); return LibraryTranscriber.Outcome.STOPPED }
         val request = OutputRequest.fromKey(key) ?: run { store.remove(id, key); return LibraryTranscriber.Outcome.STOPPED }
         // Dismissed or already made meanwhile.
-        if (store.load(id).none { it.key == key && it.error == null }) return LibraryTranscriber.Outcome.STOPPED
+        val pending = store.load(id).firstOrNull { it.key == key && it.error == null } ?: return LibraryTranscriber.Outcome.STOPPED
         val tag = "$id/$key"
         running.add(tag)
         notifyChanged()
         return try {
-            make(item, request)
+            make(item, request, pending)
         } catch (e: Exception) {
             Report.problem("output_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to tag, "kind" to request.kind.id))
-            stop(item, request, "ساخته نشد. دوباره امتحان کنید.", "crash")
+            stop(item, request, pending, "ساخته نشد. دوباره امتحان کنید.", "crash")
         } finally {
             running.remove(tag)
             notifyChanged()
@@ -114,28 +139,30 @@ class FileOutputs private constructor(context: Context) {
     fun giveUp(id: Long, key: String) {
         val item = library.get(id) ?: return
         val request = OutputRequest.fromKey(key) ?: return
-        stop(item, request, "ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
+        val pending = store.load(id).firstOrNull { it.key == key && it.error == null } ?: return
+        stop(item, request, pending, "ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
     }
 
-    private fun make(item: LibraryItem, request: OutputRequest): LibraryTranscriber.Outcome {
+    private fun make(item: LibraryItem, request: OutputRequest, pending: PendingOutput): LibraryTranscriber.Outcome {
         val api = MirzaApi(Prefs(app))
-        if (!api.auth.isSignedIn) return stop(item, request, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
+        if (!api.auth.isSignedIn) return stop(item, request, pending, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
         val uri = LibraryTranscriber.get(app).job(item).mdUri?.let(Uri::parse)
-            ?: return stop(item, request, "این ضبط هنوز متن ندارد.", "no_text")
-        val markdown = TextFiles.read(app, uri) ?: return stop(item, request, "فایل متن پیدا نشد.", "no_file")
+            ?: return stop(item, request, pending, "این ضبط هنوز متن ندارد.", "no_text")
+        val markdown = TextFiles.read(app, uri) ?: return stop(item, request, pending, "فایل متن پیدا نشد.", "no_file")
         val text = TranscriptDoc.body(markdown)
-        if (text.isBlank()) return stop(item, request, "متن این ضبط خالی است.", "empty")
+        if (text.isBlank()) return stop(item, request, pending, "متن این ضبط خالی است.", "empty")
         val notes = if (request.kind.usesNotes) ProcessNotes.format(reviews.load(item.id)) else null
         val started = System.currentTimeMillis()
         val result = try {
-            api.processMeeting(text, request.kind.template, request.target?.server, notes).first
+            api.processMeeting(text, request.kind.template, request.target?.server, notes, pending.notBefore.takeIf { it > 0 }).first
         } catch (e: ApiException) {
             return when (e.code) {
-                401, 403 -> stop(item, request, LibraryTranscriber.SIGN_IN_ERROR, e.code)
-                402 -> stop(item, request, "اعتبار کافی نیست.", e.code)
-                // Busy, restarting, not updated yet, or the same request still running there: later.
+                401, 403 -> stop(item, request, pending, LibraryTranscriber.SIGN_IN_ERROR, e.code)
+                402 -> stop(item, request, pending, "اعتبار کافی نیست", e.code)
+                // Busy, restarting, not updated yet, or the same request still running there: later. A run that
+                // failed for good is 422 (below): it is not retried by itself, so it is never paid for twice.
                 404, 408, 429, in 500..504 -> LibraryTranscriber.Outcome.LATER
-                else -> stop(item, request, "ساخته نشد. دوباره امتحان کنید.", e.code)
+                else -> stop(item, request, pending, "ساخته نشد", e.code)
             }
         } catch (e: IOException) {
             return LibraryTranscriber.Outcome.LATER
@@ -145,7 +172,8 @@ class FileOutputs private constructor(context: Context) {
             if (request.kind == OutputKind.SUMMARY) TranscriptDoc.withSummary(doc, result)
             else TranscriptDoc.withOutput(doc, request.key, request.label, result)
         }
-        store.remove(item.id, request.key)
+        // A newer ask made while this one ran (say «از نو») stays and runs next.
+        store.removeIfAsked(item.id, request.key, pending.asked)
         Monitoring.event("output_ready", mapOf(
             "kind" to request.kind.id, "target" to (request.target?.code ?: ""), "chars" to text.length,
             "notes" to (notes?.lines()?.size ?: 0), "ms" to (System.currentTimeMillis() - started),
@@ -153,8 +181,8 @@ class FileOutputs private constructor(context: Context) {
         return LibraryTranscriber.Outcome.DONE
     }
 
-    private fun stop(item: LibraryItem, request: OutputRequest, message: String, reason: Any): LibraryTranscriber.Outcome {
-        store.put(item.id, PendingOutput(request.key, message))
+    private fun stop(item: LibraryItem, request: OutputRequest, pending: PendingOutput, message: String, reason: Any): LibraryTranscriber.Outcome {
+        store.failIfAsked(item.id, request.key, pending.asked, message)
         Monitoring.event("output_stopped", mapOf("kind" to request.kind.id, "reason" to reason))
         return LibraryTranscriber.Outcome.STOPPED
     }

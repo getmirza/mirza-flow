@@ -125,7 +125,8 @@ class OutputActivity : Activity() {
                 content = output.markdown
                 val name = FileMeta.title(found.name, Prefs(this).usesJalali(), madeSec = found.createdSec)
                 titleView.text = "${output.label} · $name"
-                markwon.setMarkdown(bodyView, content)
+                // Only the drawing is mirrored; copy and share keep the text as written.
+                markwon.setMarkdown(bodyView, RtlTables.mirror(content))
                 if (remaking) Snack.show(this, "نسخهٔ تازه در حال ساختن است")
             }
         }
@@ -150,7 +151,7 @@ class OutputActivity : Activity() {
         val request = OutputRequest.fromKey(key) ?: return
         MirzaSheet.show(this, label, listOf(
             SheetItem(Icon.REFRESH, "از نو بساز", "نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود") {
-                FileOutputs.get(this).request(it, request)
+                FileOutputs.get(this).request(it, request, fresh = true)
                 Snack.show(this, "نسخهٔ تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.")
             },
             SheetItem(Icon.TRASH, "حذف این خروجی", danger = true) { confirmDelete(it) },

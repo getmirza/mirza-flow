@@ -473,7 +473,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 val status = if (outputs.isWorking(it, p.key)) "در حال نوشتن…" else "منتظر اینترنت…"
                 rows += outputRow(request.kind.icon, request.label, status, failed = false, onClose = null) { toast("«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.") }
             } else {
-                rows += outputRow(request.kind.icon, request.label, p.error + " · دوباره", failed = true, onClose = { outputs.dismiss(it, p.key) }) { make(request) }
+                rows += outputRow(request.kind.icon, request.label, p.error.trimEnd('.', ' ') + " · دوباره بزنید", failed = true, onClose = { outputs.dismiss(it, p.key) }) { make(request) }
             }
         }
         rows.forEachIndexed { n, row -> outputsBox.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (n > 0) topMargin = dp(6) }) }
