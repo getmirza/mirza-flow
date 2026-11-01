@@ -445,10 +445,22 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     // ---- Outputs: minutes, booklet, translations (plan §5.6, step ۲ج) -------------------------------------
 
-    /** One row per output under the summary: ready ones open, ones being made say so, stopped ones say why. */
+    /**
+     * Under the summary: the «پردازش» button (full width and filled, so it is seen — a small text link next to
+     * «ویرایش» was missed), then one row per output: ready ones open, ones being made say so, stopped ones say why.
+     */
     private fun buildOutputsBox(): LinearLayout {
+        processAction = primaryButton("پردازش: صورت‌جلسه، جزوه، ترجمه", Icon.SPARKLES) { showProcess() }.apply {
+            minHeight = dp(48)
+            visibility = View.GONE
+            contentDescription = "پردازش"
+        }
         outputsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        return outputsBox
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(processAction, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(outputsBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
     }
 
     private fun renderOutputs() {
@@ -624,19 +636,12 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             visibility = View.GONE
             setOnClickListener { cancelEdit() }
         }
-        processAction = label("پردازش", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(GAP), 0, dp(GAP), 0)
-            visibility = View.GONE
-            setOnClickListener { showProcess() }
-        }
         editAction = label("ویرایش", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(GAP), 0, dp(GAP), 0)
             visibility = View.GONE
             setOnClickListener { if (editing) saveEdit() else startEdit() }
         }
-        head.addView(processAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(cancelAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(editAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         card.addView(head)
