@@ -1,0 +1,133 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.util.concurrent.Executor
+
+/**
+ * What can be done to a recording from anywhere: rename, move, share, delete. The file page («⋯») and the menu that
+ * opens when a row in «فایل‌ها» is held both use these, so they behave the same. Work on files runs on [io]; the
+ * answers come back on the main thread.
+ */
+class RecordingActions(private val activity: Activity, private val io: Executor) {
+    private val main = Handler(Looper.getMainLooper())
+    private val library = RecordingLibrary(activity)
+    private val texts = LibraryTranscriber.get(activity)
+    private val jalali get() = Prefs(activity).usesJalali()
+
+    fun title(item: LibraryItem) = FileMeta.title(item.name, jalali, madeSec = item.createdSec)
+
+    /** Asks for a new name. [onDone] gets the renamed recording (null when the rename failed). */
+    fun askRename(item: LibraryItem, onDone: (LibraryItem?) -> Unit) {
+        MirzaDialog.askText(activity, "تغییر نام", title(item), "ذخیره") { name -> rename(item, name, onDone) }
+    }
+
+    fun rename(item: LibraryItem, newName: String, onDone: (LibraryItem?) -> Unit) {
+        io.execute {
+            val error = runCatching { library.rename(item, newName) }.exceptionOrNull()
+            // A name the user typed is theirs: the app never replaces it with a title from the text.
+            if (error == null) texts.userRenamed(item)
+            val updated = library.get(item.id)
+            main.post {
+                if (activity.isDestroyed) return@post
+                if (error != null) Snack.show(activity, "نام عوض نشد: ${error.message}")
+                onDone(if (error == null) updated ?: item else null)
+            }
+        }
+    }
+
+    fun askMove(item: LibraryItem, onDone: () -> Unit = {}) {
+        MirzaDialog.askText(
+            activity, "انتقال به پوشهٔ دیگر", item.folder, "انتقال",
+            message = "پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.",
+            leftToRight = true,
+        ) { text ->
+            val folder = RecordingLibrary.normalize(text)
+            if (folder.substringBefore('/') !in library.roots) Snack.show(activity, "پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
+            else io.execute {
+                val error = runCatching { library.move(item, folder) }.exceptionOrNull()
+                main.post {
+                    if (activity.isDestroyed) return@post
+                    Snack.show(activity, if (error != null) "انتقال نشد: ${error.message}" else "منتقل شد")
+                    if (error == null) onDone()
+                }
+            }
+        }
+    }
+
+    /**
+     * Share: the audio, the text, or both, from one small sheet. [text] is the spoken text when the caller has it;
+     * otherwise it is read from the text file.
+     */
+    fun share(item: LibraryItem, text: String? = null) {
+        if (text != null) { shareSheet(item, text); return }
+        io.execute {
+            val body = texts.job(item).mdUri?.let { TextFiles.read(activity, Uri.parse(it)) }?.let(TranscriptDoc::body).orEmpty()
+            main.post { if (!activity.isDestroyed) shareSheet(item, body) }
+        }
+    }
+
+    private fun shareSheet(item: LibraryItem, text: String) {
+        if (text.isBlank()) { shareAudio(item); return }
+        MirzaSheet.show(activity, "اشتراک", listOf(
+            SheetItem(Icon.TEXT, "متن") { shareText(item, text) },
+            SheetItem(Icon.AUDIO_FILE, "فایل صوتی") { shareAudio(item) },
+        ))
+    }
+
+    fun shareText(item: LibraryItem, text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text)
+            .putExtra(Intent.EXTRA_SUBJECT, FileMeta.baseName(item.name))
+        activity.startActivity(Intent.createChooser(send, "اشتراک متن"))
+    }
+
+    fun shareAudio(item: LibraryItem) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = item.mime
+            putExtra(Intent.EXTRA_STREAM, item.uri)
+            // The receiving app shows this name instead of the file's number.
+            putExtra(Intent.EXTRA_TITLE, item.name)
+            putExtra(Intent.EXTRA_SUBJECT, FileMeta.baseName(item.name))
+            clipData = ClipData(item.name, arrayOf(item.mime), ClipData.Item(item.uri))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        activity.startActivity(Intent.createChooser(send, "اشتراک ضبط"))
+    }
+
+    /**
+     * Asks first, then deletes the recording with its marks, notes and queued work. [beforeDelete] runs on the main
+     * thread once the user said yes (the file page stops its player there); [onDeleted] after the files are gone.
+     */
+    fun confirmDelete(item: LibraryItem, beforeDelete: () -> Unit = {}, onDeleted: () -> Unit) {
+        MirzaDialog.show(
+            activity, "حذف ضبط؟",
+            "«${title(item)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            listOf(
+                DialogButton("لغو"),
+                DialogButton("حذف", DialogButton.Style.DANGER) {
+                    beforeDelete()
+                    io.execute {
+                        val error = runCatching {
+                            library.delete(item)
+                            texts.forget(item)
+                            FileOutputs.get(activity).forget(item)
+                            ReviewStore(File(activity.filesDir, "review")).forget(item.id)
+                        }.exceptionOrNull()
+                        if (error != null) Report.problem("recording_delete_failed", error.message ?: error::class.java.simpleName, error)
+                        Monitoring.event("file_delete", mapOf("ok" to (error == null)))
+                        main.post {
+                            if (activity.isDestroyed) return@post
+                            if (error != null) Snack.show(activity, "حذف نشد: ${error.message}") else onDeleted()
+                        }
+                    }
+                },
+            ),
+        )
+    }
+}

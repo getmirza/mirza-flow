@@ -31,6 +31,7 @@ class HomeScreen(
         fun openRecording()
         fun stopRecording()
         fun openFile(entry: FileEntry)
+        fun fileMenu(entry: FileEntry)
         fun showAllFiles()
         fun signIn()
         fun openKeyboardPage()
@@ -165,7 +166,7 @@ class HomeScreen(
         }
         entries.take(SHOWN_FILES).forEachIndexed { i, entry ->
             if (i > 0) lastFiles.addView(rowDivider(context))
-            lastFiles.addView(fileRow(context, entry, jalali, withTile = false) { actions.openFile(entry) })
+            lastFiles.addView(fileRow(context, entry, jalali, withTile = false, onHold = { actions.fileMenu(entry) }) { actions.openFile(entry) })
         }
     }
 

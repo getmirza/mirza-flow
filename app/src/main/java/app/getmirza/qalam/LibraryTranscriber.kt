@@ -275,7 +275,7 @@ class LibraryTranscriber private constructor(context: Context) {
             if (text.length >= SUMMARY_MIN_CHARS && TranscriptDoc.summary(doc) == null) {
                 val summary = api.processMeeting(text, "summary").first
                 // Read again: the user may have edited the text while the summary was being written.
-                writeText(uri, TranscriptDoc.withSummary(readText(uri) ?: doc, summary))
+                TextFiles.update(app, uri) { TranscriptDoc.withSummary(it, summary) }
                 summarized = true
             }
         } catch (e: ApiException) {
@@ -301,7 +301,7 @@ class LibraryTranscriber private constructor(context: Context) {
         val job = jobs.load(item.id)
         // «بازگردانی» goes back to the name the file had before the app named it, not to the quick title.
         jobs.save(item.id, job.copy(renamedFrom = job.renamedFrom ?: before))
-        readText(uri)?.let { writeText(uri, TranscriptDoc.withTitle(it, title)) }
+        runCatching { TextFiles.update(app, uri) { TranscriptDoc.withTitle(it, title) } }
         notifyChanged()
         return true
     }
@@ -313,13 +313,7 @@ class LibraryTranscriber private constructor(context: Context) {
         return Outcome.DONE
     }
 
-    private fun readText(uri: Uri): String? =
-        runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-
-    private fun writeText(uri: Uri, content: String) {
-        app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-            ?: throw IOException("could not open the text file")
-    }
+    private fun readText(uri: Uri): String? = TextFiles.read(app, uri)
 
     /** The text file of a recording: its title, when it was recorded and how long, then the words. */
     private fun markdownFor(item: LibraryItem, title: String, transcript: String): String {

@@ -44,11 +44,12 @@ object TranscriptDoc {
         return end
     }
 
-    /** The spoken text of a file made by [markdown]: without its title line, recorded-at line and summary. */
+    /** The spoken text of a file made by [markdown]: without its title line, recorded-at line, summary and outputs. */
     fun body(markdown: String): String {
         // Only the lines at the top are the file's own; a quoted line the user typed later in the text stays.
         val lines = markdown.trim().lines()
-        return lines.drop(headerEnd(lines)).joinToString("\n").trim()
+        val start = headerEnd(lines)
+        return lines.subList(start, outputsStart(lines, start)).joinToString("\n").trim()
     }
 
     /**
@@ -57,8 +58,11 @@ object TranscriptDoc {
      */
     fun withBody(markdown: String, newBody: String): String {
         val lines = markdown.trim().lines()
-        val header = lines.take(headerEnd(lines)).joinToString("\n").trim()
-        val text = newBody.trim()
+        val end = headerEnd(lines)
+        val header = lines.take(end).joinToString("\n").trim()
+        // The outputs (minutes, booklet, …) under the text stay as they are.
+        val tail = lines.drop(outputsStart(lines, end)).joinToString("\n").trim()
+        val text = newBody.trim() + if (tail.isEmpty()) "" else "\n\n" + tail
         return if (header.isEmpty()) text + "\n" else header + "\n\n" + text + "\n"
     }
 
@@ -100,6 +104,63 @@ object TranscriptDoc {
         val newHeader = kept.joinToString("\n").trim() + "\n\n" + quote.joinToString("\n")
         val text = lines.drop(end).joinToString("\n").trim()
         return newHeader + "\n\n" + text + "\n"
+    }
+
+    // ---- Outputs: minutes, booklet, translations (plan §5.6) ----------------------------------------------------
+    //
+    // Each output is a part of its own under the spoken text: a hidden marker line that names it, its heading, then
+    // its Markdown. Other Markdown apps show the heading and the text and hide the marker; [body] stops at the
+    // first marker, so the page, the editor and the summary never see the outputs as spoken text.
+
+    private const val OUTPUT_MARK = "<!-- mirza:output "
+    private const val OUTPUT_MARK_END = " -->"
+
+    /** One output saved in a text file. [key] says what it is ("minutes", "translate-en"), [label] its heading. */
+    data class Output(val key: String, val label: String, val markdown: String)
+
+    private fun outputKey(line: String): String? =
+        line.trim().takeIf { it.startsWith(OUTPUT_MARK) && it.endsWith(OUTPUT_MARK_END) }
+            ?.removePrefix(OUTPUT_MARK)?.removeSuffix(OUTPUT_MARK_END)?.trim()?.ifEmpty { null }
+
+    private fun outputsStart(lines: List<String>, from: Int): Int {
+        for (i in from until lines.size) if (outputKey(lines[i]) != null) return i
+        return lines.size
+    }
+
+    /** The outputs saved in the file, in their order. */
+    fun outputs(markdown: String): List<Output> {
+        val lines = markdown.trim().lines()
+        val found = ArrayList<Output>()
+        var i = outputsStart(lines, headerEnd(lines))
+        while (i < lines.size) {
+            val key = outputKey(lines[i]) ?: break
+            val end = outputsStart(lines, i + 1)
+            var part = lines.subList(i + 1, end).dropWhile { it.isBlank() }
+            val heading = part.firstOrNull()?.takeIf { it.startsWith("## ") }
+            if (heading != null) part = part.drop(1)
+            found += Output(key, heading?.removePrefix("## ")?.trim() ?: key, part.joinToString("\n").trim())
+            i = end
+        }
+        return found
+    }
+
+    /** The same file with output [key] set to [content]: an older one is replaced where it was, a new one goes last. */
+    fun withOutput(markdown: String, key: String, label: String, content: String): String {
+        val kept = outputs(markdown)
+        val fresh = Output(key, label, content.trim())
+        val all = if (kept.any { it.key == key }) kept.map { if (it.key == key) fresh else it } else kept + fresh
+        return withOutputs(markdown, all)
+    }
+
+    /** The same file without output [key]. */
+    fun withoutOutput(markdown: String, key: String): String = withOutputs(markdown, outputs(markdown).filterNot { it.key == key })
+
+    private fun withOutputs(markdown: String, outputs: List<Output>): String {
+        val lines = markdown.trim().lines()
+        val top = lines.take(outputsStart(lines, headerEnd(lines))).joinToString("\n").trimEnd()
+        if (outputs.isEmpty()) return top + "\n"
+        val parts = outputs.joinToString("\n\n") { "$OUTPUT_MARK${it.key}$OUTPUT_MARK_END\n## ${it.label}\n\n${it.markdown}" }
+        return top + "\n\n" + parts + "\n"
     }
 
     fun markdown(title: String, transcript: String, recordedAt: String, duration: String): String =

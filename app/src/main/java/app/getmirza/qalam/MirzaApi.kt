@@ -59,13 +59,17 @@ class MirzaApi(private val prefs: Prefs) {
 
     /**
      * Blocking. Turns a text into a summary, minutes (`meeting_minutes`) or a booklet (`framework`), written in the
-     * text's own language (the server decides it from the text). Returns the Markdown and the server's task id.
-     * A long text takes minutes, hence the long wait.
+     * text's own language (the server decides it from the text), or a translation (`translate`) into [language].
+     * [notes]: the user's marks and notes with their times, which the minutes give weight to. Returns the Markdown and
+     * the server's task id. A long text takes minutes, hence the long wait; asking again for the same thing does not
+     * make (or charge for) it twice, the server hands back the first result.
      */
-    fun processMeeting(text: String, template: String = "meeting_minutes"): Pair<String, String> {
+    fun processMeeting(text: String, template: String = "meeting_minutes", language: String? = null, notes: String? = null): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("template", template)
+            language?.let { put("language", it) }
+            notes?.let { put("notes", it) }
         }
         val req = request("/dictation/meeting/process")
             .post(body.toString().toRequestBody(json))

@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 95
-        versionName = "0.10.4"
+        versionCode = 96
+        versionName = "0.10.5"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -76,6 +76,7 @@ dependencies {
     implementation("io.sentry:sentry-android-core:8.61.1")
     // Renders the Markdown the app produces (minutes, summaries) and opens from other apps.
     implementation("io.noties.markwon:core:4.6.2")
+    implementation("io.noties.markwon:ext-tables:4.6.2")
     testImplementation("junit:junit:4.13.2")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")

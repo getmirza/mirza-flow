@@ -56,6 +56,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private val texts by lazy { LibraryTranscriber.get(this) }
     private val jalali by lazy { Prefs(this).usesJalali() }
     private val api by lazy { MirzaApi(Prefs(this)) }
+    private val actions by lazy { RecordingActions(this, io) }
+    private val outputs by lazy { FileOutputs.get(this) }
 
     private var item: LibraryItem? = null
     private var review = Review()
@@ -119,6 +121,10 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var editor: EditText
     private lateinit var editorScroll: ScrollView
     private lateinit var editAction: TextView
+    private lateinit var processAction: TextView
+    private lateinit var outputsBox: LinearLayout
+    /** The outputs saved in the text file (minutes, booklet, translations). */
+    private var savedOutputs: List<TranscriptDoc.Output> = emptyList()
     private lateinit var cancelAction: TextView
     private lateinit var waveBox: LinearLayout
     private lateinit var waveToggle: TextView
@@ -159,6 +165,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         setContentView(buildUi())
         registerBack()
         texts.addListener(textListener)
+        outputs.addListener(textListener)
         io.execute {
             val found = library.get(id)
             if (found == null) { main.post { toast("این ضبط پیدا نشد"); finish() }; return@execute }
@@ -222,6 +229,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     override fun onDestroy() {
         texts.removeListener(textListener)
+        outputs.removeListener(textListener)
         runCatching { player?.release() }
         runCatching { notePlayer?.release() }
         io.shutdown()
@@ -258,6 +266,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         suggestion = suggestionRow()
         textColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
         textColumn.addView(buildSummaryCard(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+        textColumn.addView(buildOutputsBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         textColumn.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(GAP) })
 
         val player = playerCard()
@@ -434,6 +443,113 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         }
     }
 
+    // ---- Outputs: minutes, booklet, translations (plan §5.6, step ۲ج) -------------------------------------
+
+    /** One row per output under the summary: ready ones open, ones being made say so, stopped ones say why. */
+    private fun buildOutputsBox(): LinearLayout {
+        outputsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        return outputsBox
+    }
+
+    private fun renderOutputs() {
+        if (!::outputsBox.isInitialized) return
+        outputsBox.removeAllViews()
+        val it = item
+        if (it == null || editing) { outputsBox.visibility = View.GONE; return }
+        val pending = outputs.pending(it).associateBy { p -> p.key }
+        val rows = ArrayList<View>()
+        savedOutputs.forEach { out ->
+            val again = pending[out.key]
+            val status = when {
+                again == null -> null
+                again.error != null -> again.error
+                else -> "در حال ساختن دوباره…"
+            }
+            rows += outputRow(OutputRequest.fromKey(out.key)?.kind?.icon ?: Icon.TEXT, out.label, status, again?.error != null, onClose = null) { openOutput(out.key) }
+        }
+        pending.values.filter { p -> savedOutputs.none { s -> s.key == p.key } }.forEach { p ->
+            val request = OutputRequest.fromKey(p.key) ?: return@forEach
+            if (p.error == null) {
+                val status = if (outputs.isWorking(it, p.key)) "در حال نوشتن…" else "منتظر اینترنت…"
+                rows += outputRow(request.kind.icon, request.label, status, failed = false, onClose = null) { toast("«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.") }
+            } else {
+                rows += outputRow(request.kind.icon, request.label, p.error + " · دوباره", failed = true, onClose = { outputs.dismiss(it, p.key) }) { make(request) }
+            }
+        }
+        rows.forEachIndexed { n, row -> outputsBox.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (n > 0) topMargin = dp(6) }) }
+        outputsBox.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun outputRow(icon: Icon, title: String, status: String?, failed: Boolean, onClose: (() -> Unit)?, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            isClickable = true
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.SHAPE))
+            setPadding(dp(12), dp(4), dp(4), dp(4))
+            contentDescription = title
+            setOnClickListener { onClick() }
+        }
+        row.addView(IconView(this, icon, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+        val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        words.addView(label(title, MirzaTokens.Type.subtitle2, TEXT).apply { maxLines = 1 })
+        if (status != null) words.addView(label(status, MirzaTokens.Type.caption, if (failed) MirzaTokens.Accent.error else MUTED).apply { maxLines = 2 })
+        row.addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (onClose != null) row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = "بستن") { onClose() })
+        else row.addView(IconView(this, Icon.CHEVRON_START, MUTED).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        return row
+    }
+
+    /** «پردازش»: what can be made from this text. Choosing one is the user's yes to sending the text and spending credit. */
+    private fun showProcess() {
+        val it = item ?: return
+        if (!api.auth.isSignedIn) return toast(LibraryTranscriber.SIGN_IN_ERROR)
+        if (bodyText.isBlank() || texts.job(it).mdUri == null) return toast("اول باید متن این ضبط بیاید")
+        val items = ArrayList<SheetItem>()
+        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), "چند جملهٔ اصلی، بالای متن")
+        items += requestItem(OutputRequest(OutputKind.MINUTES), "تصمیم‌ها، کارها و مسئول هرکدام")
+        items += requestItem(OutputRequest(OutputKind.BOOKLET), "مرتب و درس‌وار، با تیتر و فهرست")
+        items += SheetItem(Icon.TRANSLATE, "ترجمه", "زبانش را انتخاب می‌کنید") { askTranslate() }
+        val withNotes = !review.isEmpty()
+        MirzaSheet.show(
+            this, "پردازش", items,
+            subtitle = "متن" + (if (withNotes) "، با نشانه‌ها و یادداشت‌هایتان،" else "") + " به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.",
+        )
+    }
+
+    private fun askTranslate() {
+        val items = TargetLanguage.offeredFor(bodyText).map { target -> requestItem(OutputRequest(OutputKind.TRANSLATE, target), null, Icon.TRANSLATE) }
+        MirzaSheet.show(this, "ترجمه به", items)
+    }
+
+    /** A sheet row for [request]: a ready one opens, one being made says so, otherwise it is made. */
+    private fun requestItem(request: OutputRequest, hint: String?, icon: Icon = request.kind.icon): SheetItem {
+        val it = item
+        val busy = it != null && outputs.pending(it).any { p -> p.key == request.key && p.error == null }
+        val ready = savedOutputs.any { o -> o.key == request.key }
+        val title = if (request.kind == OutputKind.TRANSLATE) request.target?.label ?: request.label else request.label
+        return SheetItem(icon, title, when { busy -> "در حال ساختن…"; ready -> "آماده است؛ باز می‌شود"; else -> hint }) {
+            when {
+                busy -> toast("«${request.label}» در حال ساختن است")
+                ready -> openOutput(request.key)
+                else -> make(request)
+            }
+        }
+    }
+
+    private fun make(request: OutputRequest) {
+        val it = item ?: return
+        outputs.request(it, request)
+        renderOutputs()
+        toast("«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.")
+    }
+
+    private fun openOutput(key: String) {
+        val it = item ?: return
+        startActivity(OutputActivity.intent(this, it.id, key))
+    }
+
     private fun zoomRow(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
         row.addView(iconButton(Icon.MINUS, 36, MUTED, iconDp = 20, description = "کوچک‌نمایی") { zoom.progress = (zoom.progress - 150).coerceAtLeast(0) })
@@ -508,12 +624,19 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             visibility = View.GONE
             setOnClickListener { cancelEdit() }
         }
+        processAction = label("پردازش", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            visibility = View.GONE
+            setOnClickListener { showProcess() }
+        }
         editAction = label("ویرایش", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
             gravity = Gravity.CENTER
             setPadding(dp(GAP), 0, dp(GAP), 0)
             visibility = View.GONE
             setOnClickListener { if (editing) saveEdit() else startEdit() }
         }
+        head.addView(processAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(cancelAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(editAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         card.addView(head)
@@ -844,10 +967,12 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             }
             val body = markdown?.let { md -> TranscriptDoc.body(md) }.orEmpty()
             val savedSummary = markdown?.let { md -> TranscriptDoc.summary(md) }
+            val saved = markdown?.let { md -> TranscriptDoc.outputs(md) }.orEmpty()
             main.post {
                 // While the user is typing, a refresh must not pull the text out from under them.
                 if (isDestroyed || editing || ticket != loadTicket) return@post
                 summary = savedSummary
+                savedOutputs = saved
                 setTranscript(body)
                 renderTranscriptState()
             }
@@ -917,6 +1042,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun renderTranscriptState() {
         if (!::transcriptView.isInitialized) return
         renderSummary()
+        renderOutputs()
         val it = item
         val has = sentences.isNotEmpty()
         val job = it?.let { i -> texts.job(i) }
@@ -928,6 +1054,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         // Editing needs a text file to write into; a recording without one has nothing to edit yet.
         editAction.visibility = if (has && job?.mdUri != null || editing) View.VISIBLE else View.GONE
         editAction.text = if (editing) "ذخیره" else "ویرایش"
+        processAction.visibility = if (has && job?.mdUri != null && !editing) View.VISIBLE else View.GONE
         cancelAction.visibility = if (editing) View.VISIBLE else View.GONE
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
@@ -1029,16 +1156,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         io.execute {
             val failure = runCatching {
                 val uri = Uri.parse(texts.job(it).mdUri ?: error("no text file"))
-                val old = contentResolver.openInputStream(uri)?.use { s -> s.readBytes().toString(Charsets.UTF_8) } ?: error("cannot read the text file")
-                // A blank file (left by an earlier failed save) must never replace the good copy.
-                if (old.isNotBlank()) File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "${it.id}.md").writeText(old) }
-                val updated = TranscriptDoc.withBody(old, newBody)
-                try {
-                    contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(updated.toByteArray(Charsets.UTF_8)) } ?: error("cannot write the text file")
-                } catch (e: Exception) {
-                    // "wt" empties the file first; put the old text back so a failed save leaves the file as it was.
-                    runCatching { contentResolver.openOutputStream(uri, "wt")?.use { out -> out.write(old.toByteArray(Charsets.UTF_8)) } }
-                    throw e
+                // Through the shared writer: a summary or minutes being saved at this moment is kept, not overwritten.
+                TextFiles.update(this, uri) { old ->
+                    // A blank file (left by an earlier failed save) must never replace the good copy.
+                    if (old.isNotBlank()) File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "${it.id}.md").writeText(old) }
+                    TranscriptDoc.withBody(old, newBody)
                 }
             }.onFailure { e -> Report.problem("text_save_failed", e.message ?: e::class.java.simpleName, e) }.exceptionOrNull()
             main.post {
@@ -1117,6 +1239,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val at = Dates.clock(positionMs)
         val items = ArrayList<SheetItem>()
         if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, "کپی متن") { copyText() }) }
+        if (job.done && bodyText.isNotBlank()) items.add(SheetItem(Icon.SPARKLES, "پردازش", "صورت‌جلسه، جزوه، ترجمه") { showProcess() })
         else if (!texts.isRunning(it)) items.add(SheetItem(Icon.TEXT, "گرفتن متن") { texts.start(it) })
         items.add(SheetItem(Icon.SECTION, "افزودن بخش از $at") { addSection() })
         items.add(SheetItem(Icon.RECORD, "ضبط از $at") { askRecordFrom() })
@@ -1135,67 +1258,17 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** Share: the audio, the text, or both, from one small sheet. */
     private fun share() {
         val it = item ?: return
-        if (!texts.job(it).done || bodyText.isBlank()) { shareAudio(); return }
-        MirzaSheet.show(this, "اشتراک", listOf(
-            SheetItem(Icon.TEXT, "متن") { shareText() },
-            SheetItem(Icon.AUDIO_FILE, "فایل صوتی") { shareAudio() },
-        ))
-    }
-
-    private fun shareText() {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, bodyText)
-            .putExtra(Intent.EXTRA_SUBJECT, item?.name?.let { n -> FileMeta.baseName(n) })
-        startActivity(Intent.createChooser(send, "اشتراک متن"))
-    }
-
-    private fun shareAudio() {
-        val it = item ?: return
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = it.mime
-            putExtra(Intent.EXTRA_STREAM, it.uri)
-            // The receiving app shows this name instead of the file's number.
-            putExtra(Intent.EXTRA_TITLE, it.name)
-            putExtra(Intent.EXTRA_SUBJECT, it.name.let { n -> FileMeta.baseName(n) })
-            clipData = android.content.ClipData(it.name, arrayOf(it.mime), android.content.ClipData.Item(it.uri))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(send, "اشتراک ضبط"))
+        actions.share(it, if (texts.job(it).done) bodyText else "")
     }
 
     private fun askRename() {
         val it = item ?: return
-        askText("تغییر نام", FileMeta.title(it.name, jalali, madeSec = it.createdSec), "ذخیره") { rename(it) }
-    }
-
-    private fun rename(newName: String) {
-        val it = item ?: return
-        io.execute {
-            val error = runCatching { library.rename(it, newName) }.exceptionOrNull()
-            // A name the user typed is theirs: the app never replaces it with a title from the text.
-            if (error == null) texts.userRenamed(it)
-            val updated = library.get(it.id)
-            main.post {
-                if (isDestroyed) return@post
-                if (error != null) toast("نام عوض نشد: ${error.message}") else { item = updated ?: item; bindItem() }
-            }
-        }
+        actions.askRename(it) { updated -> if (updated != null) { item = updated; bindItem() } }
     }
 
     private fun askMove() {
         val it = item ?: return
-        MirzaDialog.askText(
-            this, "انتقال به پوشهٔ دیگر", it.folder, "انتقال",
-            message = "پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.",
-            leftToRight = true,
-        ) { text ->
-            val folder = RecordingLibrary.normalize(text)
-            if (folder.substringBefore('/') !in library.roots) toast("پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
-            else io.execute {
-                val error = runCatching { library.move(it, folder) }.exceptionOrNull()
-                main.post { if (error != null) toast("انتقال نشد: ${error.message}") else toast("منتقل شد") }
-            }
-        }
+        actions.askMove(it)
     }
 
     private fun askRecordFrom() {
@@ -1216,20 +1289,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun confirmDelete() {
         val it = item ?: return
-        MirzaDialog.show(
-            this, "حذف ضبط؟",
-            "«${FileMeta.title(it.name, jalali, madeSec = it.createdSec)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
-            listOf(
-                DialogButton("لغو"),
-                DialogButton("حذف", DialogButton.Style.DANGER) {
-                    runCatching { player?.release() }; player = null
-                    io.execute {
-                        runCatching { library.delete(it); texts.forget(it); store.forget(it.id) }
-                        main.post { finish() }
-                    }
-                },
-            ),
-        )
+        actions.confirmDelete(it, beforeDelete = { runCatching { player?.release() }; player = null }) { finish() }
     }
 
     private fun askText(titleText: String, initial: String, positive: String, onDone: (String) -> Unit) =

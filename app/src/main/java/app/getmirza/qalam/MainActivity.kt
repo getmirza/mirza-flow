@@ -67,7 +67,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this) { openFile(it) }
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.HOME] = home.view
@@ -158,6 +158,35 @@ class MainActivity : Activity() {
         ))
     }
 
+    private val recordingActions by lazy { RecordingActions(this, io) }
+
+    /** The menu of a held row: what can be done to a file without opening it. */
+    private fun fileMenu(entry: FileEntry) {
+        Monitoring.event("file_menu", mapOf("kind" to entry.kind.name.lowercase()))
+        entry.recording?.let { item ->
+            MirzaSheet.show(this, entry.title, listOf(
+                SheetItem(Icon.AUDIO_FILE, "باز کردن") { openFile(entry) },
+                SheetItem(Icon.RENAME, "تغییر نام") { recordingActions.askRename(item) { loadFiles() } },
+                SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { recordingActions.askMove(item) { loadFiles() } },
+                SheetItem(Icon.SHARE, "اشتراک") { recordingActions.share(item) },
+                SheetItem(Icon.TRASH, "حذف", danger = true) {
+                    recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, "حذف شد") }
+                },
+            ))
+            return
+        }
+        val text = entry.dictation?.text ?: return
+        MirzaSheet.show(this, entry.title, listOf(
+            SheetItem(Icon.COPY, "کپی") {
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("میرزا", text))
+                Snack.show(this, "کپی شد")
+            },
+            SheetItem(Icon.SHARE, "اشتراک") {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "اشتراک"))
+            },
+        ))
+    }
+
     private val homeActions = object : HomeScreen.Actions {
         override fun openRecording() = starter.tap()
         override fun stopRecording() {
@@ -165,6 +194,7 @@ class MainActivity : Activity() {
             RecorderService.stop(this@MainActivity)
         }
         override fun openFile(entry: FileEntry) = this@MainActivity.openFile(entry)
+        override fun fileMenu(entry: FileEntry) = this@MainActivity.fileMenu(entry)
         override fun showAllFiles() = show(Page.FILES)
         override fun signIn() = SignIn.start(this@MainActivity, api)
         override fun openKeyboardPage() = show(Page.KEYBOARD)

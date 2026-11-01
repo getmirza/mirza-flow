@@ -14,7 +14,7 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  * label only when there is something to say about the text (being made, failed, only on the phone).
  * Used on Home (without the tile, as in the design) and on the Files page.
  */
-fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boolean, onClick: () -> Unit): View {
+fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit): View {
     val meta = listOf(FileMeta.whenLabel(entry.whenSec, jalali), Dates.duration(entry.durationMs)).filter { it.isNotEmpty() }.joinToString(Dates.SEPARATOR)
     val words = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -29,6 +29,12 @@ fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boole
         background = pressable(context)
         contentDescription = entry.title
         setOnClickListener { onClick() }
+        // Holding a row opens its menu (rename, move, share, delete).
+        if (onHold != null) setOnLongClickListener {
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            onHold()
+            true
+        }
         if (withTile) addView(context.iconTile(entry.kind.icon), LinearLayout.LayoutParams(context.dp(MirzaTokens.Size.TILE), context.dp(MirzaTokens.Size.TILE)).apply { marginEnd = context.dp(12) })
         addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
         statusChip(context, entry)?.let { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(8) }) }
@@ -51,7 +57,11 @@ private fun statusChip(context: Context, entry: FileEntry): View? {
  * The Files page: search, kind filters, and every file, newest first, grouped under day headings.
  * It only draws; the Activity gives it the entries with [show] and decides what a tap opens.
  */
-class FilesScreen(private val context: Context, private val onOpen: (FileEntry) -> Unit) {
+class FilesScreen(
+    private val context: Context,
+    private val onOpen: (FileEntry) -> Unit,
+    private val onHold: (FileEntry) -> Unit = {},
+) {
     private var all: List<FileEntry> = emptyList()
     private var kind: FileKind? = null
     private var query = ""
@@ -103,7 +113,7 @@ class FilesScreen(private val context: Context, private val onOpen: (FileEntry) 
                 lastDay = day
                 list.addView(context.text(day, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { setPadding(0, context.dp(12), 0, context.dp(4)) })
             }
-            list.addView(fileRow(context, entry, jalali, withTile = true) { onOpen(entry) })
+            list.addView(fileRow(context, entry, jalali, withTile = true, onHold = { onHold(entry) }) { onOpen(entry) })
         }
     }
 
