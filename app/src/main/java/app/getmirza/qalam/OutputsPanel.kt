@@ -32,12 +32,22 @@ class OutputsPanel(private val activity: Activity) {
 
     private val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
-    val view: View = HorizontalScrollView(activity).apply {
+    /** «+ پردازش» stays at the end of the row, outside the part that scrolls, so it is never pushed off screen. */
+    private val processChip: TextView = chip(Icon.SPARKLES, "+ پردازش", Style.ACTION) { showProcess() }.apply {
+        contentDescription = "پردازش: صورت‌جلسه، جزوه، ترجمه"
+    }
+
+    val view: View = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
-        isHorizontalScrollBarEnabled = false
-        isFillViewport = false
         visibility = View.GONE
-        addView(chips)
+        addView(HorizontalScrollView(activity).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(processChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, activity.dp(40)).apply { marginStart = activity.dp(8) })
     }
 
     /**
@@ -97,7 +107,6 @@ class OutputsPanel(private val activity: Activity) {
         pending.values
             .filter { p -> p.key != OutputKind.SUMMARY.id && saved.none { s -> s.key == p.key } }
             .forEach { p -> OutputRequest.fromKey(p.key)?.let { add(waitingOrFailed(it, p, id)) } }
-        add(chip(Icon.SPARKLES, "+ پردازش", Style.ACTION) { showProcess() }.apply { contentDescription = "پردازش: صورت‌جلسه، جزوه، ترجمه" })
         view.visibility = View.VISIBLE
     }
 
