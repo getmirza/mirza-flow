@@ -136,30 +136,54 @@ class Sources private constructor(context: Context) {
      * A file from the phone (picked or shared): copied into the app first. Blocks: call off the main thread.
      * Pictures, PDF and Office files are read by the server; a plain text is read here.
      */
-    fun addFile(uri: Uri): SourceItem {
+    fun addFile(uri: Uri, typeHint: String? = null): SourceItem {
         val resolver = app.contentResolver
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val mime = resolver.getType(uri) ?: typeHint ?: "application/octet-stream"
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "file"
+        val kind = if (mime.startsWith("text/")) SourceKind.TEXT else SourceKind.DOCUMENT
+        val limit = if (kind == SourceKind.TEXT) MAX_TEXT_BYTES else MAX_FILE_BYTES
         val id = newId()
         files.mkdirs()
-        val copy = File(files, "$id-" + TranscriptDoc.safeName(name).ifBlank { "file" })
-        resolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } }
-            ?: throw IOException("could not read the file")
-        val kind = if (mime.startsWith("text/")) SourceKind.TEXT else SourceKind.DOCUMENT
-        val item = SourceItem(id, kind, FileMeta.baseName(name).ifBlank { name }, nowSec(), file = copy.path, mime = mime, fileName = name)
+        // Short private name (a long Persian name can pass the file system's limit); the real name is kept in the record.
+        val ext = name.substringAfterLast('.', "").take(8).filter { it.isLetterOrDigit() }
+        val copy = File(files, if (ext.isEmpty()) "$id" else "$id.$ext")
+        try {
+            val input = resolver.openInputStream(uri) ?: throw IOException("could not read the file")
+            input.use { src ->
+                copy.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > limit) throw TooLarge()
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            copy.delete() // nothing half-copied stays behind
+            throw e
+        }
+        val item = SourceItem(id, kind, FileMeta.baseName(name).ifBlank { name }, nowSec(), file = copy.path, mime = mime, fileName = name, queued = true)
         store.save(item)
         Monitoring.event("source_added", mapOf("kind" to kind.name.lowercase(), "mime" to mime, "bytes" to copy.length()))
-        // A plain text needs no server: it is ready at once, even without internet.
+        // A plain text needs no server: it is ready at once. It is saved as queued first, so a crash mid-way resumes it.
         if (kind == SourceKind.TEXT) work(item.id) else start(item.id)
         return store.get(id) ?: item
     }
+
+    /** A file over [MAX_FILE_BYTES] (or a text over [MAX_TEXT_BYTES]): not copied, so it never fills the phone. */
+    class TooLarge : IOException("file too large")
 
     /** Starts (or retries) reading a source; a second call while it waits or runs does nothing. */
     fun start(id: Long) {
         val item = store.get(id) ?: return
         if (item.done) return
-        store.save(item.copy(queued = true, error = null))
+        // A retry after a stop starts a fresh server task (the user asked); waiting or running ones keep theirs.
+        store.save(item.copy(queued = true, error = null, taskUid = if (item.error != null) null else item.taskUid))
         SourceWorker.enqueue(app, id)
         notifyChanged()
     }
@@ -180,6 +204,8 @@ class Sources private constructor(context: Context) {
     /** Removes the source, its copy of the file and its text file. Blocks. */
     fun delete(id: Long) {
         val item = store.get(id) ?: return
+        // Stop its reading first, so a running attempt cannot save it back.
+        WorkManager.getInstance(app).cancelUniqueWork("source-$id")
         item.file?.let { File(it).delete() }
         item.mdUri?.let { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         store.delete(id)
@@ -225,12 +251,13 @@ class Sources private constructor(context: Context) {
                     item.kind == SourceKind.DOCUMENT && item.mediaUrl == null -> {
                         val f = File(item.file ?: return fail(item.id, "فایل پیدا نشد.", "no_file"))
                         val url = api.uploadMediaFile(f, item.mime ?: "application/octet-stream")
-                        item = save(item.copy(mediaUrl = url))
+                        // Into the record as it is now; gone means it was deleted meanwhile.
+                        item = store.update(item.id) { it.copy(mediaUrl = url) } ?: return LibraryTranscriber.Outcome.STOPPED
                     }
                     item.taskUid == null -> {
                         val (path, body) = taskFor(item)
                         val uid = api.createSourceTask(path, body)
-                        item = save(item.copy(taskPath = path, taskUid = uid))
+                        item = store.update(item.id) { it.copy(taskPath = path, taskUid = uid) } ?: return LibraryTranscriber.Outcome.STOPPED
                         notifyChanged()
                     }
                     else -> {
@@ -242,12 +269,13 @@ class Sources private constructor(context: Context) {
                             }
                             // The upload stays; a retry makes a new task from it.
                             TranscribeStatus.State.FAILED -> {
-                                save(item.copy(taskUid = null))
+                                store.update(item.id) { it.copy(taskUid = null) }
                                 return fail(item.id, "خوانده نشد. دوباره امتحان کنید.", "server_failed")
                             }
                             TranscribeStatus.State.RUNNING -> {
                                 if (System.currentTimeMillis() > deadline) return LibraryTranscriber.Outcome.LATER
                                 Thread.sleep(POLL_MS)
+                                if (store.get(item.id) == null) return LibraryTranscriber.Outcome.STOPPED // deleted meanwhile
                             }
                         }
                     }
@@ -256,7 +284,8 @@ class Sources private constructor(context: Context) {
                 return when (e.code) {
                     401, 403 -> fail(item.id, LibraryTranscriber.SIGN_IN_ERROR, e.code)
                     402 -> fail(item.id, "اعتبار کافی نیست.", e.code)
-                    404 -> if (item.taskUid != null) { item = save(item.copy(taskUid = null)); continue } else LibraryTranscriber.Outcome.LATER
+                    // A restarting or not-updated server can answer 404 for a task that exists: try later with the
+                    // same task, never start a second (paid) one by itself. «دوباره امتحان کنید» starts afresh.
                     // The server cannot read this link or file: say so, without trying again (and paying) by itself.
                     400, 413, 415, 422 -> fail(item.id, "این را نمی‌شود خواند.", e.code)
                     else -> LibraryTranscriber.Outcome.LATER
@@ -278,7 +307,9 @@ class Sources private constructor(context: Context) {
     }
 
     /** Writes the text file: its title, where it came from, when it was added, then the text. A long one gets a summary. */
-    private fun finish(item: SourceItem, text: String, serverTitle: String?, api: MirzaApi): LibraryTranscriber.Outcome {
+    private fun finish(old: SourceItem, text: String, serverTitle: String?, api: MirzaApi): LibraryTranscriber.Outcome {
+        // The record as it is now: the user may have renamed it (their name stays) or deleted it meanwhile.
+        val item = store.get(old.id) ?: return LibraryTranscriber.Outcome.STOPPED
         val title = when {
             item.userTitle -> item.title
             serverTitle != null -> TranscriptDoc.safeName(serverTitle).take(80)
@@ -294,7 +325,13 @@ class Sources private constructor(context: Context) {
             append(text).append('\n')
         }
         val (uri, _) = TextFiles.create(app, title, markdown)
-        val done = save(item.copy(title = title, mdUri = uri.toString(), taskUid = null, error = null, queued = false))
+        val done = store.update(item.id) {
+            it.copy(title = if (it.userTitle) it.title else title, mdUri = uri.toString(), taskUid = null, error = null, queued = false)
+        } ?: run {
+            // Deleted while its text was being written: the new text file goes too.
+            runCatching { app.contentResolver.delete(uri, null, null) }
+            return LibraryTranscriber.Outcome.STOPPED
+        }
         Monitoring.event("source_ready", mapOf("kind" to item.kind.name.lowercase(), "chars" to text.length, "titled" to (title != item.title)))
         if (text.length >= LibraryTranscriber.SUMMARY_MIN_CHARS && api.auth.isSignedIn) {
             FileOutputs.get(app).request(done.id, OutputRequest(OutputKind.SUMMARY))
@@ -302,8 +339,6 @@ class Sources private constructor(context: Context) {
         notifyChanged()
         return LibraryTranscriber.Outcome.DONE
     }
-
-    private fun save(item: SourceItem): SourceItem = item.also { store.save(it) }
 
     private fun fail(id: Long, message: String, reason: Any): LibraryTranscriber.Outcome {
         store.update(id) { it.copy(error = message, queued = false) }
@@ -317,8 +352,17 @@ class Sources private constructor(context: Context) {
         private const val POLL_MS = 3_000L
         private const val MAX_RUN_MS = 8 * 60_000L
 
-        /** Far above MediaStore ids (recordings), so a source and a recording never share an id. */
-        private fun newId() = System.currentTimeMillis() * 10 + (0..9).random()
+        /** A picture or document larger than this is not copied (it would fill the phone and the reader limits pages). */
+        const val MAX_FILE_BYTES = 50L * 1024 * 1024
+        const val MAX_TEXT_BYTES = 2L * 1024 * 1024
+
+        private val lastId = java.util.concurrent.atomic.AtomicLong(0)
+
+        /**
+         * Far above MediaStore ids (recordings), so a source and a recording never share an id; always larger than the
+         * last one, so files added in the same millisecond never collide.
+         */
+        private fun newId(): Long = lastId.updateAndGet { prev -> maxOf(prev + 1, System.currentTimeMillis() * 10) }
         private fun nowSec() = System.currentTimeMillis() / 1000
 
         @Volatile private var instance: Sources? = null

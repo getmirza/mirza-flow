@@ -252,18 +252,32 @@ class MainActivity : Activity() {
     }
 
     /** Files picked or shared: audio and video join the recordings, the rest become sources. */
-    private fun addFiles(uris: List<Uri>) {
+    private fun displayName(uri: Uri): String = runCatching {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+
+    private fun addFiles(uris: List<Uri>, typeHint: String? = null) {
         if (uris.isEmpty()) return
-        val (audio, other) = uris.partition { (contentResolver.getType(it) ?: "").let { t -> t.startsWith("audio/") || t.startsWith("video/") } }
+        // By the file's own type, else the share's type, else its name (some apps report no type for a voice file).
+        val (audio, other) = uris.partition { uri ->
+            isAudioOrVideo(contentResolver.getType(uri)) || isAudioOrVideo(typeHint) || AUDIO_NAME.containsMatchIn(displayName(uri))
+        }
         if (audio.isNotEmpty()) keepShared(audio)
         if (other.isEmpty()) return
         Snack.show(this, "فایل به میرزا اضافه می‌شود…")
         io.execute {
             var failed = 0
-            other.forEach { uri -> runCatching { Sources.get(this).addFile(uri) }.onFailure { e -> failed++; Report.problem("source_add_failed", e.message ?: e::class.java.simpleName, e) } }
+            var tooLarge = 0
+            other.forEach { uri ->
+                runCatching { Sources.get(this).addFile(uri, typeHint?.takeUnless { it.endsWith("/*") }) }.onFailure { e ->
+                    if (e is Sources.TooLarge) tooLarge++ else { failed++; Report.problem("source_add_failed", e.message ?: e::class.java.simpleName, e) }
+                }
+            }
             main.post {
                 if (isDestroyed) return@post
-                if (failed > 0) Snack.show(this, "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
+                if (tooLarge > 0) Snack.show(this, "فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.", long = true)
+                else if (failed > 0) Snack.show(this, "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
                 else if (!api.auth.isSignedIn) Snack.show(this, "برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", long = true)
                 show(Page.FILES)
                 loadFiles()
@@ -387,11 +401,15 @@ class MainActivity : Activity() {
             }
             intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = SharedAudio.uris(intent)
-                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                // Formatted text arrives as a CharSequence, not a String.
+                val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val sharedType = intent.type
                 intent.action = null
                 // A shared link (from YouTube, Telegram, a browser…) comes as text; files come as streams.
                 when {
-                    uris.isNotEmpty() -> addFiles(uris)
+                    // Audio and video shares keep the path they always had, whatever type each file reports.
+                    uris.isNotEmpty() && isAudioOrVideo(sharedType) -> keepShared(uris)
+                    uris.isNotEmpty() -> addFiles(uris, sharedType)
                     sharedText != null -> addLink(sharedText)
                 }
             }
@@ -527,6 +545,9 @@ class MainActivity : Activity() {
         private const val KEY_PAGE = "page"
         private const val REQ_DICTATION_MIC = 31
         private const val REQ_PICK_FILE = 32
+        private val AUDIO_NAME = Regex("\\.(m4a|mp3|ogg|oga|opus|wav|aac|amr|flac|3gp|mp4|mkv|webm|mov)$", RegexOption.IGNORE_CASE)
+
+        private fun isAudioOrVideo(type: String?) = type != null && (type.startsWith("audio/") || type.startsWith("video/"))
         /** What «فایل از گوشی» offers; the server reads pictures, PDF and Office files, a text is read on the phone. */
         private val PICKABLE = arrayOf(
             "image/*", "application/pdf", "text/plain", "text/markdown", "audio/*", "video/*",
