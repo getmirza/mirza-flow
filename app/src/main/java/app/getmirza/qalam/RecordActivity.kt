@@ -34,7 +34,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * The recording page, and only that: what kind of recording, the timer, the live wave, the live words,
+ * The recording page, and only that: what kind of recording, the timer, the live timeline, the live words,
  * and four buttons from the right: pause, mark, end, note.
  *
  * The recording itself lives in [RecorderService], so leaving this page never stops it (the menu's record
@@ -52,7 +52,8 @@ class RecordActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var statusChip: TextView
     private lateinit var clock: TextView
-    private lateinit var wave: MiniLiveWave
+    private lateinit var timeline: LiveTimelineView
+    private lateinit var nowButton: TextView
     private lateinit var banner: TextView
     private lateinit var sourcesCard: LinearLayout
     private lateinit var systemMeter: MeterBar
@@ -76,7 +77,14 @@ class RecordActivity : Activity() {
     private var shownLiveText = ""
     private var liveItemId = 0L
     private var liveReview = Review()
-    private var waveAt = 0L
+    private var lastElapsedMs = 0L
+    private var lastElapsedAt = 0L
+
+    /** Where the recording is now, for the timeline: the last report, moved on smoothly while recording. */
+    private fun nowMs(): Long {
+        if (RecorderHub.state.phase != RecorderHub.Phase.RECORDING) return lastElapsedMs
+        return lastElapsedMs + (android.os.SystemClock.uptimeMillis() - lastElapsedAt).coerceIn(0, MAX_GLIDE_MS)
+    }
     private var noteFile: File? = null
     private var noteActive = false
     /** Where the recording was when the note button went down; a written note belongs to that moment. */
@@ -190,9 +198,27 @@ class RecordActivity : Activity() {
         statusChip = chipView()
         header.addView(statusChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) })
 
-        // The timer and the live wave of the last 40 seconds.
+        // The timer and the live timeline (plan §5.3): the last 30 seconds, pinch to zoom, drag to look back.
         clock = text("00:00", MirzaTokens.Type.timer).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER }
-        wave = MiniLiveWave(this)
+        timeline = LiveTimelineView(this, RecorderHub.levels) { nowMs() }
+        nowButton = chipView().apply {
+            text = "اکنون ›"
+            setTextColor(MirzaTokens.onInk)
+            background = UiStyle.rect(MirzaTokens.ink, dp(MirzaTokens.Radius.CHIP))
+            visibility = View.GONE
+            isClickable = true
+            contentDescription = "برگشت به اکنون"
+            setOnClickListener { timeline.backToNow() }
+        }
+        timeline.listener = object : LiveTimelineView.Listener {
+            override fun onMarkAt(ms: Long) = addMarkFromTimeline(ms)
+            override fun onMark(mark: Mark) = editMark(mark)
+            override fun onFollowChanged(following: Boolean) { nowButton.visibility = if (following) View.GONE else View.VISIBLE }
+        }
+        val wave = FrameLayout(this).apply {
+            addView(timeline, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(nowButton, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
+        }
         banner = text("", MirzaTokens.Type.body2, MirzaTokens.Accent.warning).apply {
             visibility = View.GONE
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.warning.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.SHAPE))
@@ -257,7 +283,7 @@ class RecordActivity : Activity() {
             val start = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             start.addView(header)
             start.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP))
-            start.addView(wave, LinearLayout.LayoutParams(MATCH, dp(40)).apply { setMargins(m, dp(8), m, 0) })
+            start.addView(wave, LinearLayout.LayoutParams(MATCH, dp(TIMELINE_LANDSCAPE_DP)).apply { setMargins(m, dp(8), m, 0) })
             start.addView(banner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(m, dp(8), m, 0) })
             start.addView(sourcesCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(m, dp(8), m, 0) })
             start.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(m, dp(8), m, m) })
@@ -269,7 +295,7 @@ class RecordActivity : Activity() {
         } else {
             page.addView(header)
             page.addView(clock, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-            page.addView(wave, LinearLayout.LayoutParams(MATCH, dp(48)).apply { setMargins(m, dp(12), m, 0) })
+            page.addView(wave, LinearLayout.LayoutParams(MATCH, dp(TIMELINE_DP)).apply { setMargins(m, dp(12), m, 0) })
             page.addView(banner, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(m, dp(8), m, 0) })
             page.addView(sourcesCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(m, dp(8), m, 0) })
             page.addView(liveCard, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(m, dp(12), m, 0) })
@@ -341,12 +367,12 @@ class RecordActivity : Activity() {
             liveReview = reviewStore.load(id)
             renderMarks()
         }
-        // The wave reads a copy of all the loudness so far; four times a second is plenty for a 40-second strip.
-        val now = System.currentTimeMillis()
-        if (active && now - waveAt >= WAVE_EVERY_MS) {
-            waveAt = now
-            wave.show(RecorderHub.live.snapshot(), s.elapsedMs)
-        }
+        // The timeline draws itself about 30 times a second; it only needs to know where the recording is.
+        lastElapsedMs = s.elapsedMs
+        lastElapsedAt = android.os.SystemClock.uptimeMillis()
+        val wasRunning = timeline.running
+        timeline.running = recording
+        if (recording && !wasRunning) timeline.invalidate()
         renderLive(s)
     }
 
@@ -382,6 +408,8 @@ class RecordActivity : Activity() {
     }
 
     private fun renderMarks() {
+        timeline.marks = liveReview.marks
+        timeline.notes = liveReview.notes
         marksHost.removeAllViews()
         val rows = liveReview.marks.map { it.atMs to markRow(it) } + liveReview.notes.map { it.atMs to noteRow(it) }
         marksScroll.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
@@ -412,6 +440,15 @@ class RecordActivity : Activity() {
             RecorderHub.Phase.PAUSED -> RecorderService.resume(this)
             RecorderHub.Phase.IDLE -> Unit
         }
+    }
+
+    /** A tap on the timeline: a mark at the moment under the finger (plan §5.3), not only at "now". */
+    private fun addMarkFromTimeline(ms: Long) {
+        val s = RecorderHub.state
+        if (s.phase == RecorderHub.Phase.IDLE || s.edit != null || liveItemId == 0L) return
+        addMarkAt(ms, "")
+        Monitoring.event("record_mark", mapOf("from" to "timeline"))
+        timeline.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
     private fun addMark() {
@@ -593,7 +630,10 @@ class RecordActivity : Activity() {
         private const val MIN_NOTE_MS = 600L
         private const val HOLD_FOR_VOICE_MS = 450L
         private const val MARKS_HEIGHT_DP = 112
-        private const val WAVE_EVERY_MS = 250L
+        private const val TIMELINE_DP = 96
+        private const val TIMELINE_LANDSCAPE_DP = 72
+        /** The recorder reports every 100 ms; between reports the timeline moves on by itself, at most this far. */
+        private const val MAX_GLIDE_MS = 150L
         private const val START_TIMEOUT_MS = 4_000L
         private const val SPACE_CHECK_MS = 30_000L
         private const val BYTES_PER_SECOND = 3_000L // Opus at 24 kbit/s

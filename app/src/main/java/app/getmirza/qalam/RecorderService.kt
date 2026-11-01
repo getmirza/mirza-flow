@@ -49,6 +49,8 @@ object RecorderHub {
 
     /** Loudness of the recording in progress, so a screen opened late still draws the whole timeline. */
     val live = LivePeaks()
+    /** The same in decibels every 50 ms (peak and RMS), for the live timeline (plan §5.3). */
+    val levels = LiveLevels()
 
     private val listeners = CopyOnWriteArraySet<(State) -> Unit>()
 
@@ -107,6 +109,7 @@ class RecorderService : Service() {
         enterForeground()
         acquire()
         RecorderHub.live.clear()
+        RecorderHub.levels.clear()
         val library = RecordingLibrary(this)
         val session = RecorderSession(
             library,
@@ -116,6 +119,8 @@ class RecorderService : Service() {
             },
             onFailed = { message -> finishWith(message) },
         )
+        // Every 50 ms in decibels, for the live timeline of the recording page.
+        session.onLevels = { startMs, levels -> levels.forEachIndexed { i, l -> RecorderHub.levels.add(startMs + i * Loudness.SLICE_MS, l) } }
         val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
         try {
             val item = session.start()

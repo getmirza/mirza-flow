@@ -24,6 +24,8 @@ class RecorderSession(
     @Volatile var system: OnlineSource? = null
     /** Called with the loudness of the microphone and of the meeting's sound for every block. */
     @Volatile var onSources: ((mic: Float, system: Float) -> Unit)? = null
+    /** Called for every block with where it starts in the recording and its 50 ms levels ([Loudness]). */
+    @Volatile var onLevels: ((startMs: Long, levels: List<Loudness.Level>) -> Unit)? = null
     private var open: OpenRecording? = null
     private var writer: OggOpusWriter? = null
     private var encoder: OpusEncoder? = null
@@ -129,6 +131,7 @@ class RecorderSession(
             // With an online meeting the file gets both voices; a failure in the mix falls back to the microphone alone.
             val source = system
             val copy = if (source != null) runCatching { source.mix(micCopy, size) }.getOrDefault(micCopy) else micCopy
+            val blockStartMs = elapsedMs
             samples += size / 2
             note?.let { n ->
                 n.samples += size / 2
@@ -144,6 +147,7 @@ class RecorderSession(
             }
             onAudio?.let { send -> runCatching { send(copy, size) } }
             onSources?.let { report -> runCatching { report(peak(micCopy), source?.systemPeak ?: 0f) } }
+            onLevels?.let { report -> runCatching { report(blockStartMs, Loudness.slices(copy, size)) } }
             onProgress(elapsedMs, peak(copy))
         }
         if (!recorder.start()) return false
