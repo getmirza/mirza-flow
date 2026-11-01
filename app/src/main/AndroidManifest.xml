@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- In-app update: hands the downloaded new version to Android's installer (AppUpdater). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Only to know whether to prefer the on-device engine; no data leaves the phone through it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -137,6 +139,11 @@
             android:name=".RecordActivity"
             android:exported="false"
             android:launchMode="singleTop" />
+
+        <!-- Android's installer reports the in-app update here (needs the user's «نصب», done, or failed). -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
 
         <activity
             android:name=".OutputActivity"

@@ -221,6 +221,7 @@ class MainActivity : Activity() {
             home.showAccount(false, "", null)
         }
         override fun redraw() = recreate()
+        override fun checkUpdate() = updater.check(manual = true)
     }
 
     private fun refreshSetupCard() {
@@ -369,6 +370,8 @@ class MainActivity : Activity() {
         if (page == Page.KEYBOARD) keyboardPage.refresh()
         accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
         loadFiles()
+        // Back from «اجازهٔ نصب» in the settings: the waiting update continues.
+        updater.onResume()
         // A recording that ended by itself (microphone lost, the phone closed the service) says why, once.
         RecorderHub.takeNotice()?.let { Snack.show(this, it, long = true) }
     }
@@ -416,29 +419,10 @@ class MainActivity : Activity() {
     }
 
     /** Offers a newer APK; the download opens in the browser and Android installs it over this one. */
-    private fun checkForUpdate() {
-        io.execute {
-            val config = api.fetchAppConfig() ?: return@execute
-            val offer = UpdateCheck.offer(
-                latest = config.optString("latest_version"),
-                minVersion = config.optString("min_version"),
-                url = config.optString("update_url").ifEmpty { null },
-                changelog = config.optString("changelog"),
-                current = BuildConfig.VERSION_NAME,
-            ) ?: return@execute
-            main.post {
-                if (isDestroyed || isFinishing) return@post
-                val message = "نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است." +
-                    (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
-                    (if (offer.required) "\n\nاین نسخه برای ادامهٔ کار لازم است." else "")
-                val get = DialogButton("دریافت", DialogButton.Style.PRIMARY) {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.url))) }
-                    if (offer.required) finish()
-                }
-                MirzaDialog.show(this, "به‌روزرسانی میرزا قلم", message, if (offer.required) listOf(get) else listOf(DialogButton("بعداً"), get), cancelable = !offer.required)
-            }
-        }
-    }
+    /** A newer version is downloaded and installed from inside the app (AppUpdater). */
+    private val updater by lazy { AppUpdater(this, io, api) }
+
+    private fun checkForUpdate() = updater.check(manual = false)
 
     companion object {
         private const val KEY_PAGE = "page"

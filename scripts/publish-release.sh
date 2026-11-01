@@ -8,11 +8,21 @@
 #   min_version: installs below it get a dialog they cannot dismiss. Default: keep the current value.
 #   The notes are the top CHANGELOG.md section; users see them in the update dialog.
 # Rollback: copy an older mirza-qalam-<v>.apk over mirza-qalam.apk and restore latest.json.bak.
+#
+# Test builds: scripts/publish-release.sh --beta <git-ref>
+#   publishes to .../app/beta/ instead (its own latest.json). Only test builds (built with
+#   -PupdateChannel=beta, which this does) look there; the public release above is untouched.
 set -euo pipefail
 DEST=${MIRZA_DOWNLOADS_DIR:-/home/mahdi/Projects/mirza/mirza-web/downloads}
 BASE_URL=${MIRZA_DOWNLOADS_URL:-https://getmirza.ir/app}
-repo=$(cd "$(dirname "$0")/.." && pwd)
+repo=${QALAM_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 [ -d "$DEST" ] || { echo "downloads dir $DEST is missing" >&2; exit 1; }
+channel=stable
+if [ "${1:-}" = "--beta" ]; then
+  channel=beta; shift
+  DEST="$DEST/beta"; BASE_URL="$BASE_URL/beta"
+  mkdir -p "$DEST"
+fi
 
 # Top changelog section (read from stdin), minus the build-file line and markdown marks.
 user_notes() { awk '/^## /{n++} n==1 && /^- /' | grep -v 'فایل بیلد' | sed -E 's/\*\*//g; s/`//g; s/^- /• /'; }
@@ -41,7 +51,7 @@ git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
-./gradlew --no-daemon -q :app:testDebugUnitTest :app:assembleRelease
+./gradlew --no-daemon -q -PupdateChannel="$channel" :app:testDebugUnitTest :app:assembleRelease
 
 apk=app/build/outputs/apk/release/app-release.apk
 [ -f "$apk" ] || { echo "no signed APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }

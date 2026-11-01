@@ -1,7 +1,9 @@
 package app.getmirza.qalam
 
 /**
- * Decides whether to offer an app update from the backend's `/dictation/config`.
+ * Decides whether to offer an app update. Two channels: the public one (the backend's `/dictation/config`, which
+ * reads `getmirza.ir/app/latest.json`) and, for test builds only, `getmirza.ir/app/beta/latest.json`. A test build
+ * looks at both and takes the newer, so it can also move on to a public release.
  * Pure Kotlin so it is unit-tested on the JVM.
  */
 object UpdateCheck {
@@ -11,17 +13,39 @@ object UpdateCheck {
         val changelog: String,
         /** The running version is below `min_version`: the dialog cannot be dismissed. */
         val required: Boolean,
+        /** The file's SHA-256 and size as published; the download is checked against them when given. */
+        val sha256: String? = null,
+        val sizeBytes: Long = 0,
+        val channel: String = STABLE,
     )
+
+    const val STABLE = "stable"
+    const val BETA = "beta"
 
     /** Only our own site may hand out APKs. */
     private val trustedUrl = Regex("^https://getmirza\\.ir/[^\\s]*\\.apk$")
+    private val sha = Regex("^[0-9a-f]{64}$")
 
-    fun offer(latest: String?, minVersion: String?, url: String?, changelog: String?, current: String): Offer? {
+    fun offer(
+        latest: String?,
+        minVersion: String?,
+        url: String?,
+        changelog: String?,
+        current: String,
+        sha256: String? = null,
+        sizeBytes: Long = 0,
+        channel: String = STABLE,
+    ): Offer? {
         if (latest.isNullOrBlank() || url == null || !trustedUrl.matches(url)) return null
         if (!isNewer(latest, current)) return null
         val required = !minVersion.isNullOrBlank() && isNewer(minVersion, current)
-        return Offer(latest.trim(), url, changelog.orEmpty().trim(), required)
+        val hash = sha256?.trim()?.lowercase()?.takeIf { sha.matches(it) }
+        return Offer(latest.trim(), url, changelog.orEmpty().trim(), required, hash, sizeBytes.coerceAtLeast(0), channel)
     }
+
+    /** The newest of the offers; on equal versions the public one wins. Null when there is none. */
+    fun newest(vararg offers: Offer?): Offer? =
+        offers.filterNotNull().fold(null as Offer?) { best, o -> if (best == null || isNewer(o.version, best.version)) o else best }
 
     /** True when [a] is a higher dotted version than [b] ("0.9.32" > "0.9.31", "1.0" > "0.9.99"). */
     fun isNewer(a: String, b: String): Boolean {

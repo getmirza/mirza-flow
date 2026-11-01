@@ -33,6 +33,8 @@ class AccountScreen(
         fun signedOut()
         /** The look or the calendar changed: the screens are drawn again. */
         fun redraw()
+        /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none. */
+        fun checkUpdate()
     }
 
     private val context get() = activity
@@ -62,8 +64,11 @@ class AccountScreen(
         advanced.addView(problemCard())
         advanced.addView(context.text("میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
-            setPadding(0, context.dp(8), 0, context.dp(16))
+            setPadding(0, context.dp(8), 0, 0)
         })
+        advanced.addView(context.textButton("بررسی به‌روزرسانی") { actions.checkUpdate() }.apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
     }
 
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */

@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 96
-        versionName = "0.10.5"
+        versionCode = 97
+        versionName = "0.10.6"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -25,6 +25,9 @@ android {
         // Usage events go to the self-hosted Rybbit (a "site" of its own for the app), through getmirza.ir like the
         // crash reports. Empty turns them off.
         buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")
+        // Which releases the in-app update looks at: "stable" (everyone) or "beta" (test builds; -PupdateChannel=beta),
+        // which also sees getmirza.ir/app/beta/. See AppUpdater.
+        buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
     }
 
