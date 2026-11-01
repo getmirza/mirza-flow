@@ -131,6 +131,8 @@ class FlowBubbleService : Service() {
             cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
             onState = ::render,
             spoolStore = DictationRecovery.spoolStore(this),
+            // Speech that did not become text now: sent again by itself once there is internet.
+            onAudioKept = { DictationRecoveryWorker.enqueue(this) },
         )
         buildViews()
         api.logTelemetry("bubble_started")

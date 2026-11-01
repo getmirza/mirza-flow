@@ -755,6 +755,13 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         else if (requestCode == REQ_MIC) toast("حالا دکمهٔ یادداشت را نگه دارید")
     }
 
+    @Deprecated("Activity-based result API; this screen is a plain Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        // Android's answer to «may میرزا قلم change this file?» (a recording from before a reinstall).
+        actions.onActivityResult(requestCode, resultCode)
+    }
+
     // ---- Transcript -----------------------------------------------------------------------
 
     /** Each load gets a number; a saved edit bumps it, so a load that started earlier cannot bring the old text back. */

@@ -35,10 +35,43 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
             val updated = library.get(item.id)
             main.post {
                 if (activity.isDestroyed) return@post
-                if (error != null) Snack.show(activity, "نام عوض نشد: ${error.message}")
+                if (error != null && askWriteAccess(item, error) { rename(item, newName, onDone) }) return@post
+                if (error != null) {
+                    Report.problem("rename_failed", error.message ?: error::class.java.simpleName, error)
+                    Snack.show(activity, "نام عوض نشد؛ دوباره امتحان کنید.")
+                }
                 onDone(if (error == null) updated ?: item else null)
             }
         }
+    }
+
+    /**
+     * A recording made before the app was installed again belongs, for Android, to the old install: the app may
+     * read it but not change it. On Android 11+ Android itself can ask the user once ("allow میرزا قلم to modify
+     * this file?"); after a yes, [retry] runs. True when the question was asked. The page forwards the answer
+     * to [onActivityResult].
+     */
+    private fun askWriteAccess(item: LibraryItem, error: Throwable, retry: () -> Unit): Boolean {
+        if (error !is SecurityException || android.os.Build.VERSION.SDK_INT < 30) return false
+        return runCatching {
+            val request = android.provider.MediaStore.createWriteRequest(activity.contentResolver, listOf(item.uri))
+            afterWriteAccess = retry
+            Monitoring.event("write_access_asked")
+            activity.startIntentSenderForResult(request.intentSender, REQ_WRITE_ACCESS, null, 0, 0, 0)
+        }.isSuccess
+    }
+
+    private var afterWriteAccess: (() -> Unit)? = null
+
+    /** True when the result was the answer to [askWriteAccess]. */
+    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
+        if (requestCode != REQ_WRITE_ACCESS) return false
+        val retry = afterWriteAccess
+        afterWriteAccess = null
+        Monitoring.event("write_access_answer", mapOf("allowed" to (resultCode == Activity.RESULT_OK)))
+        if (resultCode == Activity.RESULT_OK) retry?.invoke()
+        else Snack.show(activity, "بدون اجازهٔ اندروید، این فایل عوض نمی‌شود.")
+        return true
     }
 
     fun askMove(item: LibraryItem, onDone: () -> Unit = {}) {
@@ -49,13 +82,19 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
         ) { text ->
             val folder = RecordingLibrary.normalize(text)
             if (folder.substringBefore('/') !in library.roots) Snack.show(activity, "پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
-            else io.execute {
-                val error = runCatching { library.move(item, folder) }.exceptionOrNull()
-                main.post {
-                    if (activity.isDestroyed) return@post
-                    Snack.show(activity, if (error != null) "انتقال نشد: ${error.message}" else "منتقل شد")
-                    if (error == null) onDone()
-                }
+            else move(item, folder, onDone)
+        }
+    }
+
+    private fun move(item: LibraryItem, folder: String, onDone: () -> Unit) {
+        io.execute {
+            val error = runCatching { library.move(item, folder) }.exceptionOrNull()
+            main.post {
+                if (activity.isDestroyed) return@post
+                if (error != null && askWriteAccess(item, error) { move(item, folder, onDone) }) return@post
+                if (error != null) Report.problem("move_failed", error.message ?: error::class.java.simpleName, error)
+                Snack.show(activity, if (error != null) "انتقال نشد؛ دوباره امتحان کنید." else "منتقل شد")
+                if (error == null) onDone()
             }
         }
     }
@@ -129,5 +168,9 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                 },
             ),
         )
+    }
+
+    companion object {
+        const val REQ_WRITE_ACCESS = 41
     }
 }

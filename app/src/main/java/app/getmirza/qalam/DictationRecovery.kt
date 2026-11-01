@@ -37,11 +37,18 @@ object DictationRecovery {
 
     fun spoolStore(context: Context) = DictationSpoolStore(File(context.filesDir, "dictation-spool"))
 
-    /** Blocking; call off the main thread. */
-    fun run(context: Context, api: MirzaApi, now: Long = System.currentTimeMillis()) {
+    /** What a run did: texts saved, and audio files that could not be sent this time (try again later). */
+    data class Outcome(val recovered: Int, val left: Int, val signedOut: Boolean)
+
+    /**
+     * Blocking; call off the main thread. Each recovered text is also cleaned (بازنویسی) when the user has that on,
+     * the same as a dictation that went through; if the cleaning fails, the plain text is kept.
+     */
+    fun run(context: Context, api: MirzaApi, prefs: Prefs? = null, now: Long = System.currentTimeMillis()): Outcome {
         val spool = spoolStore(context)
         val saved = recoveredStore(context)
         var recovered = 0
+        var left = 0
         for (file in spool.orphans(now)) {
             if (now - file.lastModified() > DictationSpoolStore.MAX_AGE_MS || file.length() < DictationSpoolStore.MIN_USEFUL_BYTES) {
                 file.delete()
@@ -49,18 +56,25 @@ object DictationRecovery {
             }
             val id = file.nameWithoutExtension
             try {
-                val text = cleanTranscript(api.transcribeBatch(file.readBytes())).trim()
-                if (text.isNotEmpty()) {
+                val raw = cleanTranscript(api.transcribeBatch(file.readBytes())).trim()
+                if (raw.isNotEmpty()) {
+                    val text = if (prefs?.cleanupEnabled == true) {
+                        runCatching { cleanTranscript(api.cleanup(raw, null, prefs.cleanupMode).first).trim() }.getOrNull()?.ifEmpty { null } ?: raw
+                    } else raw
                     saved.add(id, text)
                     recovered++
                 }
                 file.delete()
+                Monitoring.event("dictation_recovered", mapOf("operation_id" to id, "chars" to raw.length))
             } catch (e: Exception) {
+                left++
                 Report.problem("dictation_recovery_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id))
-                if (e is ApiException && e.code == 401) return // signed out: keep the audio until the user signs in
+                // Signed out: keep the audio until the user signs in.
+                if (e is ApiException && e.code == 401) return Outcome(recovered, left, signedOut = true).also { if (recovered > 0) notify(context, recovered) }
             }
         }
         if (recovered > 0) notify(context, recovered)
+        return Outcome(recovered, left, signedOut = false)
     }
 
     private fun notify(context: Context, count: Int) {
@@ -78,5 +92,38 @@ object DictationRecovery {
             .setAutoCancel(true)
             .build()
         runCatching { nm.notify(7301, notification) }
+    }
+}
+
+/**
+ * Sends the audio of dictations that did not become text once there is internet again, so the text is not lost
+ * when the link dropped in the moment (2026-11-01: mobile data with a VPN). Started by the keyboard and the
+ * bubble right after such a dictation, and at app start. It retries with a growing wait, up to [MAX_ATTEMPTS].
+ */
+class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerParameters) : androidx.work.Worker(context, params) {
+    override fun doWork(): Result {
+        val prefs = Prefs(applicationContext)
+        if (prefs.accessToken.isBlank() && prefs.refreshToken.isBlank()) return Result.success() // after sign-in, app start tries again
+        val outcome = DictationRecovery.run(applicationContext, MirzaApi(prefs), prefs)
+        return if (outcome.left > 0 && !outcome.signedOut && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
+    }
+
+    companion object {
+        private const val NAME = "dictation-recovery"
+        private const val MAX_ATTEMPTS = 10
+
+        /**
+         * [delayMs]: a fresh dictation's file counts as left behind only after [DictationSpoolStore.MIN_ORPHAN_AGE_MS],
+         * so the first look waits a little longer than that.
+         */
+        fun enqueue(context: Context, delayMs: Long = DictationSpoolStore.MIN_ORPHAN_AGE_MS + 15_000) {
+            val request = androidx.work.OneTimeWorkRequest.Builder(DictationRecoveryWorker::class.java)
+                .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            // Queued after one that is running, so two never send the same file at once.
+            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(NAME, androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
     }
 }

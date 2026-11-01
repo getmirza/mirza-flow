@@ -522,6 +522,109 @@ class DictationControllerTest {
         assertTrue(controller.state is DictationState.Finishing)
         assertTrue(ports.committed.isEmpty())
     }
+
+    // ---- A slow link after release (2026-11-01: mobile data with a VPN; the server had the text, the app said
+    // «صدایی شنیده نشد» after 1.5 s and dropped the audio) -----------------------------------------------------
+
+    private fun talk(seconds: Int) {
+        val second = ByteArray(32_000) // one second of 16 kHz mono 16-bit
+        repeat(seconds) { ports.frameSink!!(second, second.size) }
+    }
+
+    @Test
+    fun `no text yet when the wait ends: the recorded audio is sent whole, then cleaned and inserted`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(5)
+        controller.release()
+        ports.runDelayed() // the server is slow: nothing came back in time
+
+        assertEquals(160_000, ports.asyncAudio?.size)
+        assertTrue(controller.state is DictationState.Finishing)
+        assertTrue(ports.committed.isEmpty())
+
+        ports.asyncDone!!(Result.success("سلام دنیا"))
+        assertEquals("سلام دنیا" to null, ports.cleanupArgs)
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `the live text arriving after the switch to sending the audio is not inserted twice`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(3)
+        controller.release()
+        ports.runDelayed()
+        speak(ServerMessage.Final("سلام"), ServerMessage.Finished("tr1")) // the old socket answers late
+
+        assertTrue(ports.committed.isEmpty())
+        assertEquals(null, ports.cleanupArgs)
+        ports.asyncDone!!(Result.success("سلام"))
+        ports.cleanupDone!!(Result.success("سلام."))
+        assertEquals(listOf("سلام."), ports.committed)
+    }
+
+    @Test
+    fun `some text when the wait ends is still inserted at once, as before`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(2)
+        speak(ServerMessage.Final("سلام"))
+        controller.release()
+        ports.runDelayed()
+
+        assertEquals(null, ports.asyncAudio)
+        assertEquals("سلام" to null, ports.cleanupArgs)
+    }
+
+    @Test
+    fun `a press too short to hold speech still says no sound was heard`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(3_200), 3_200) // a tenth of a second
+        controller.release()
+        ports.runDelayed()
+
+        assertEquals(null, ports.asyncAudio)
+        assertEquals(DictationState.Failed("صدایی شنیده نشد"), controller.state)
+    }
+
+    // ---- The audio kept on the phone when nothing worked is handed on for a later try ------------------------
+
+    @Test
+    fun `when the whole-audio send fails too, the audio is kept and a later try is asked for`() {
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, onAudioKept = { kept++ })
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(4)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
+
+        assertTrue(controller.state is DictationState.Failed)
+        assertEquals(1, kept)
+    }
+
+    @Test
+    fun `nothing is handed on when the text was inserted or nothing was said`() {
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, onAudioKept = { kept++ })
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+        ports.cleanupDone!!(Result.success("سلام."))
+        controller.press()
+        ports.listener!!.onOpen()
+        controller.release()
+        speak(ServerMessage.Finished("tr2"))
+
+        assertEquals(0, kept)
+    }
 }
 
 internal class FakeSession {

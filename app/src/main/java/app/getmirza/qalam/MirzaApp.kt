@@ -49,7 +49,7 @@ class MirzaApp : Application() {
     /** Dictation audio left on disk by a killed app or a failed upload becomes text again. */
     private fun recoverInterruptedDictations(prefs: Prefs) {
         if (prefs.accessToken.isBlank() && prefs.refreshToken.isBlank()) return
-        Thread({ runCatching { DictationRecovery.run(this, MirzaApi(prefs)) } }, "mirza-dictation-recovery").start()
+        DictationRecoveryWorker.enqueue(this, delayMs = 0)
     }
 
     private fun initErrorReports(prefs: Prefs) {

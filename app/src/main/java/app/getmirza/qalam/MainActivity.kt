@@ -470,6 +470,7 @@ class MainActivity : Activity() {
     @Deprecated("Activity-based result API; this screen is a plain Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (recordingActions.onActivityResult(requestCode, resultCode)) return
         starter.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data != null) {
             val picked = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)

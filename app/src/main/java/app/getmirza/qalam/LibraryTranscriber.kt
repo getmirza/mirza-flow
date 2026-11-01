@@ -245,7 +245,7 @@ class LibraryTranscriber private constructor(context: Context) {
                 .onFailure {
                     done = done.copy(renamedFrom = null)
                     jobs.save(item.id, done)
-                    Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
+                    renameFailed(it)
                 }
         }
         Monitoring.event("text_ready", mapOf("titled" to renamed))
@@ -290,11 +290,21 @@ class LibraryTranscriber private constructor(context: Context) {
         return extrasDone(item.id, mapOf("titled" to titled, "summary" to summarized))
     }
 
+    /**
+     * The automatic title could not be put on the file. A recording from before a reinstall is not the app's to
+     * change (Android asks the user only for a rename the user starts), so that case is expected: the file keeps its
+     * name and it is counted, not reported as an error. Anything else is a real failure.
+     */
+    private fun renameFailed(e: Throwable) {
+        if (e is SecurityException) Monitoring.event("auto_title_not_allowed")
+        else Report.problem("library_rename_failed", e.message ?: e::class.java.simpleName, e)
+    }
+
     /** Puts the server's [title] on the recording and in its text file; false when the rename failed. */
     private fun retitle(item: LibraryItem, title: String, uri: Uri): Boolean {
         val before = FileMeta.baseName(item.name)
         runCatching { library.rename(item, title) }.onFailure {
-            Report.problem("library_rename_failed", it.message ?: it::class.java.simpleName, it)
+            renameFailed(it)
             return false
         }
         titles.markAuto(item.id)

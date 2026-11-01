@@ -50,8 +50,17 @@ class DictationController(
     private val onState: (DictationState) -> Unit,
     /** When set, every frame is also written to disk so no dictation depends on memory alone. */
     private val spoolStore: DictationSpoolStore? = null,
+    /**
+     * A dictation that held speech ended without its text reaching the field (link down, upload failed, keyboard
+     * hidden): its audio stays on the phone, and the service asks for a later try ([DictationRecoveryWorker]).
+     */
+    private val onAudioKept: () -> Unit = {},
 ) {
     private var spool: FileSpool? = null
+    /** Bytes of microphone audio in this dictation; under [MIN_SPEECH_BYTES] there is nothing worth sending. */
+    private var recordedBytes = 0L
+    /** True once the audio of this dictation is no longer needed (text delivered, or nothing was said). */
+    private var audioDone = false
 
     /** Closes the audio file but keeps it: the text did not reach the user, so recovery may still use it. */
     private fun keepSpool() {
@@ -61,6 +70,7 @@ class DictationController(
     /** The audio is no longer needed (text delivered, or nothing was said). */
     private fun discardSpool() {
         val id = operationId
+        audioDone = true
         keepSpool()
         runCatching { spoolStore?.delete(id) }
     }
@@ -128,6 +138,8 @@ class DictationController(
         }
         inAsyncMode = false
         finishedViaAsync = false
+        recordedBytes = 0
+        audioDone = false
 
         // Immediate Zero-Delay Feedback: Enter Recording state immediately on UI (under 50ms)
         set(DictationState.Recording(""))
@@ -143,6 +155,7 @@ class DictationController(
             val copy = buf.copyOf(len)
             synchronized(audioLock) {
                 asyncAudioBuffer.add(copy)
+                recordedBytes += len
                 runCatching { spool?.append(copy, len) }.onFailure { spool = null }
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
@@ -184,6 +197,7 @@ class DictationController(
         session = null
         synchronized(audioLock) { asyncAudioBuffer.clear() }
         keepSpool() // aborted before any text was inserted: recovery may still turn it into text
+        handOnKeptAudio()
         inAsyncMode = false
         if (state !is DictationState.Idle) set(DictationState.Idle)
     }
@@ -214,11 +228,7 @@ class DictationController(
         }
         // Link lost after release: the audio is still buffered, so transcribe it in batch.
         if (state is DictationState.Finishing) {
-            generation++
-            session?.cancel()
-            session = null
-            finishedViaAsync = true
-            sendBufferedAudio()
+            if (!finishedViaAsync) sendWholeAudio("link lost after release")
             return
         }
         // Only retry while still recording (not cleaning/etc.)
@@ -270,12 +280,26 @@ class DictationController(
         set(DictationState.Finishing(textSoFar))
         session?.end()
 
-        // Fallback: If server/network fails or delays ending, commit text after 1.5s
+        // The server has a short while to send the end. After that: the text that came is used; if none came but
+        // speech was recorded, the link is too slow, so the whole recording is sent at once instead of giving up.
         ports.postDelayed(session?.finishGraceMs ?: 1500) {
             if (state is DictationState.Finishing && !finishedViaAsync) {
-                onFinished(null)
+                if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("no text within the wait")
+                else onFinished(null)
             }
         }
+    }
+
+    private fun hasText() = transcript.finalText.isNotBlank() || transcript.liveText.isNotBlank()
+
+    /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
+    private fun sendWholeAudio(why: String) {
+        AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")
+        generation++
+        session?.cancel()
+        session = null
+        finishedViaAsync = true
+        sendBufferedAudio()
     }
 
     /** Finish in async mode: stop mic, collect all buffered audio, send for batch transcription. */
@@ -413,8 +437,16 @@ class DictationController(
         session = null
         synchronized(audioLock) { asyncAudioBuffer.clear() }
         keepSpool()
+        handOnKeptAudio()
         inAsyncMode = false
         set(DictationState.Failed(message))
+    }
+
+    /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
+    private fun handOnKeptAudio() {
+        if (audioDone || recordedBytes < MIN_SPEECH_BYTES) return
+        audioDone = true
+        runCatching { onAudioKept() }
     }
 
     private fun errorText(error: Throwable): String = when {
@@ -427,5 +459,7 @@ class DictationController(
         /** Connection failures allowed in total before the recording is sent for batch transcription. */
         const val MAX_RETRIES = 3
         const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
+        /** Half a second of 16 kHz mono 16-bit audio: less than that holds no words. */
+        const val MIN_SPEECH_BYTES = 16_000L
     }
 }
