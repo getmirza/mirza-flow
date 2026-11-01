@@ -504,7 +504,6 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** «پردازش»: what can be made from this text. Choosing one is the user's yes to sending the text and spending credit. */
     private fun showProcess() {
         val it = item ?: return
-        if (!api.auth.isSignedIn) return toast(LibraryTranscriber.SIGN_IN_ERROR)
         if (bodyText.isBlank() || texts.job(it).mdUri == null) return toast("اول باید متن این ضبط بیاید")
         val items = ArrayList<SheetItem>()
         if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), "چند جملهٔ اصلی، بالای متن")
@@ -540,6 +539,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun make(request: OutputRequest) {
         val it = item ?: return
+        if (!api.auth.isSignedIn) return toast("برای ساختن «${request.label}» وارد حساب میرزا شوید.")
         outputs.request(it, request)
         renderOutputs()
         toast("«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.")
