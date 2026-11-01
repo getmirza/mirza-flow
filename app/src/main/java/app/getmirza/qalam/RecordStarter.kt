@@ -2,6 +2,8 @@ package app.getmirza.qalam
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.provider.Settings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +22,7 @@ class RecordStarter(private val activity: Activity) {
     private val prefs = Prefs(activity)
     private val shareSteps = SystemAudioFlow()
     private var pending: RecordKind? = null
+    private var pendingNotify: RecordKind? = null
     private var from = "menu"
 
     /** A recording can be made only on Android 10 or newer (the Opus encoder and the recordings folder). */
@@ -49,6 +52,10 @@ class RecordStarter(private val activity: Activity) {
             return
         }
         this.from = from
+        withNotifications(kind) { startKind(kind) }
+    }
+
+    private fun startKind(kind: RecordKind) {
         when (kind) {
             RecordKind.IN_PERSON -> withMicrophone(kind)
             RecordKind.CALL -> explainOnce(
@@ -67,6 +74,47 @@ class RecordStarter(private val activity: Activity) {
         }
     }
 
+    // ---- The recording's notification ---------------------------------------------------------------
+
+    /**
+     * The notification is how a running recording is seen (and ended) from outside the app, so it is checked
+     * before every recording, not only together with the microphone: a phone that gave the microphone to an
+     * older version was never asked about notifications. A recording still starts without them.
+     */
+    private fun withNotifications(kind: RecordKind, go: () -> Unit) {
+        if (notificationsOn()) return go()
+        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingNotify = kind
+            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+            return
+        }
+        explainNotifications(go)
+    }
+
+    /** Notifications are off in the phone's settings (or were refused): say what that means, once a day at most. */
+    private fun explainNotifications(go: () -> Unit) {
+        val now = System.currentTimeMillis()
+        if (now - prefs.notificationsExplainedAt < DAY_MS) return go()
+        prefs.notificationsExplainedAt = now
+        Monitoring.event("notifications_off_explained")
+        MirzaDialog.show(
+            activity, "اعلان ضبط خاموش است",
+            "ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمهٔ «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.",
+            listOf(
+                DialogButton("بدون اعلان ضبط کن") { go() },
+                DialogButton("روشن کردن", DialogButton.Style.PRIMARY) { openNotificationSettings() },
+            ),
+        )
+    }
+
+    private fun openNotificationSettings() {
+        runCatching {
+            activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+        }.onFailure { Snack.show(activity, "صفحهٔ تنظیمات باز نشد.") }
+    }
+
+    private fun notificationsOn() = activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
     // ---- In person and phone call: the microphone is all that is needed ------------------------------
 
     private fun withMicrophone(kind: RecordKind) {
@@ -76,7 +124,7 @@ class RecordStarter(private val activity: Activity) {
     }
 
     private fun open(kind: RecordKind) {
-        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from))
+        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from, "notifications" to notificationsOn()))
         openRecordingPage(start = true, online = kind == RecordKind.ONLINE, kind = kind)
     }
 
@@ -142,6 +190,14 @@ class RecordStarter(private val activity: Activity) {
     // ---- Results forwarded by the Activity ----------------------------------------------------------
 
     fun onPermissionResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        if (requestCode == REQ_NOTIFY) {
+            val kind = pendingNotify ?: return
+            pendingNotify = null
+            val on = notificationsOn()
+            Monitoring.event(if (on) "permission_granted" else "permission_denied", mapOf("which" to "notifications"))
+            if (on) startKind(kind) else explainNotifications { startKind(kind) }
+            return
+        }
         if (requestCode != REQ_MIC) return
         val i = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
         val granted = i >= 0 && results.getOrNull(i) == PackageManager.PERMISSION_GRANTED
@@ -175,10 +231,8 @@ class RecordStarter(private val activity: Activity) {
 
     private fun hasMicrophone() = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** The microphone, and on Android 13+ also notifications (so the recording notification with its stop button shows). */
-    private fun permissionsToAsk(): Array<String> =
-        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-        else arrayOf(Manifest.permission.RECORD_AUDIO)
+    /** The microphone; notifications were asked just before ([withNotifications]). */
+    private fun permissionsToAsk(): Array<String> = arrayOf(Manifest.permission.RECORD_AUDIO)
 
     /** A short explanation the first time only, then [go]. */
     private fun explainOnce(shown: Boolean, markShown: () -> Unit, title: String, message: String, go: () -> Unit) {
@@ -192,6 +246,8 @@ class RecordStarter(private val activity: Activity) {
     companion object {
         const val REQ_MIC = 21
         const val REQ_SHARE = 22
+        const val REQ_NOTIFY = 23
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
     }
 }
 

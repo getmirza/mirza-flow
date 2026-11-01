@@ -296,6 +296,7 @@ class MainActivity : Activity() {
         override fun showAllFiles() = show(Page.FILES)
         override fun signIn() = SignIn.start(this@MainActivity, api)
         override fun openKeyboardPage() = show(Page.KEYBOARD)
+        override fun update() = updater.updateNow()
         override fun closeSetupCard() {
             prefs.setupCardClosed = true
             refreshSetupCard()
@@ -486,7 +487,8 @@ class MainActivity : Activity() {
         if (page == Page.KEYBOARD) keyboardPage.refresh()
         accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
         loadFiles()
-        // Back from «اجازهٔ نصب» in the settings: the waiting update continues.
+        // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
+        // again when the last look is old.
         updater.onResume()
         // A recording that ended by itself (microphone lost, the phone closed the service) says why, once.
         RecorderHub.takeNotice()?.let { Snack.show(this, it, long = true) }
@@ -535,9 +537,8 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Offers a newer APK; the download opens in the browser and Android installs it over this one. */
     /** A newer version is downloaded and installed from inside the app (AppUpdater). */
-    private val updater by lazy { AppUpdater(this, io, api) }
+    private val updater by lazy { AppUpdater(this, io, api) { offer -> home.showUpdate(offer) } }
 
     private fun checkForUpdate() = updater.check(manual = false)
 

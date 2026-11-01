@@ -33,41 +33,79 @@ import java.util.concurrent.TimeUnit
  * Test builds (BuildConfig.UPDATE_CHANNEL = "beta") also look at getmirza.ir/app/beta/, where test versions are
  * published; ordinary installs only see the public release.
  */
-class AppUpdater(private val activity: Activity, private val io: Executor, private val api: MirzaApi) {
+class AppUpdater(
+    private val activity: Activity,
+    private val io: Executor,
+    private val api: MirzaApi,
+    /** The newer version, or null: Home shows a card «نسخهٔ تازه آماده است» while there is one. */
+    private val onOffer: (UpdateCheck.Offer?) -> Unit = {},
+) {
     private val main = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+    private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     /** Waiting for the user to allow installs from this app (they went to the settings screen). */
     private var waitingForPermission: UpdateCheck.Offer? = null
     @Volatile private var cancelled = false
-    private var shown = false
+    /** The update window on screen, if any; a second one never opens over it. */
+    private var dialog: Dialog? = null
+    private var offer: UpdateCheck.Offer? = null
+    private var lastCheck = 0L
 
-    /** At app start ([manual] false: quiet when there is nothing) or from «بررسی به‌روزرسانی» ([manual] true). */
+    /**
+     * At app start and when the app comes back ([manual] false: quiet when there is nothing, and no window while
+     * the user has said «بعداً» in the last hours), or from «بررسی به‌روزرسانی» ([manual] true: always answers).
+     */
     fun check(manual: Boolean) {
         reportFinishedUpdate()
+        lastCheck = System.currentTimeMillis()
         io.execute {
             val current = BuildConfig.VERSION_NAME
             val stable = api.fetchAppConfig()?.let { offerFrom(it, current, UpdateCheck.STABLE) }
             val beta = if (BuildConfig.UPDATE_CHANNEL == UpdateCheck.BETA) fetchBeta()?.let { offerFrom(it, current, UpdateCheck.BETA) } else null
-            val offer = UpdateCheck.newest(stable, beta)
+            val found = UpdateCheck.newest(stable, beta)
             main.post {
                 if (activity.isDestroyed || activity.isFinishing) return@post
+                offer = found
+                onOffer(found)
                 when {
-                    offer != null -> offerDialog(offer)
-                    manual -> Snack.show(activity, "نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.")
+                    found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
+                    found == null && manual -> Snack.show(activity, "نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.")
                 }
             }
         }
     }
 
-    /** The activity came back (perhaps from the settings screen): continue a waiting update. */
+    /** The «به‌روزرسانی» button of Home's card: straight to the download (or the install, if already downloaded). */
+    fun updateNow() {
+        val o = offer ?: return check(manual = true)
+        if (dialog?.isShowing == true) return
+        start(o)
+    }
+
+    /**
+     * The activity came back: continue an update that waited for «اجازهٔ نصب» in the settings, or look again
+     * when the last look is old (an app left open in the background never starts again, so a check only at
+     * start would miss new versions for days).
+     */
     fun onResume() {
-        val offer = waitingForPermission ?: return
-        if (!canInstall()) return
-        waitingForPermission = null
-        download(offer)
+        val waiting = waitingForPermission
+        if (waiting != null) {
+            if (!canInstall()) return
+            waitingForPermission = null
+            download(waiting)
+            return
+        }
+        if (System.currentTimeMillis() - lastCheck >= RECHECK_MS) check(manual = false)
+    }
+
+    private fun snoozed(o: UpdateCheck.Offer) =
+        prefs.getString(KEY_SNOOZED_VERSION, null) == o.version && System.currentTimeMillis() < prefs.getLong(KEY_SNOOZED_UNTIL, 0)
+
+    private fun snooze(o: UpdateCheck.Offer) {
+        prefs.edit().putString(KEY_SNOOZED_VERSION, o.version).putLong(KEY_SNOOZED_UNTIL, System.currentTimeMillis() + SNOOZE_MS).apply()
     }
 
     private fun offerFrom(o: JSONObject, current: String, channel: String) = UpdateCheck.offer(
@@ -88,26 +126,25 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
     }.getOrNull()
 
     private fun offerDialog(offer: UpdateCheck.Offer) {
-        if (shown) return
-        shown = true
+        if (dialog?.isShowing == true) return
         Monitoring.event("update_offered", mapOf("version" to offer.version, "channel" to offer.channel, "required" to offer.required))
         val message = "نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است." +
             (if (offer.channel == UpdateCheck.BETA) " (نسخهٔ آزمایشی)" else "") +
             (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
             (if (offer.required) "\n\nاین نسخه برای ادامهٔ کار لازم است." else "")
         val update = DialogButton("به‌روزرسانی", DialogButton.Style.PRIMARY) { start(offer) }
-        val buttons = if (offer.required) listOf(update) else listOf(DialogButton("بعداً") { shown = false }, update)
-        MirzaDialog.show(activity, "به‌روزرسانی میرزا قلم", message, buttons, cancelable = !offer.required)
+        val buttons = if (offer.required) listOf(update) else listOf(DialogButton("بعداً") { snooze(offer) }, update)
+        dialog = MirzaDialog.show(activity, "به‌روزرسانی میرزا قلم", message, buttons, cancelable = !offer.required)
     }
 
     private fun start(offer: UpdateCheck.Offer) {
         if (canInstall()) { download(offer); return }
         // Android asks once per app: «اجازهٔ نصب از این منبع».
-        MirzaDialog.show(
+        dialog = MirzaDialog.show(
             activity, "یک اجازه لازم است",
             "برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که میرزا قلم اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.",
             listOf(
-                DialogButton("بعداً") { shown = false },
+                DialogButton("بعداً"),
                 DialogButton("رفتن به تنظیمات", DialogButton.Style.PRIMARY) {
                     waitingForPermission = offer
                     Monitoring.event("update_permission_asked", mapOf("version" to offer.version))
@@ -130,24 +167,24 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
             addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(label, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }
-        val dialog = MirzaDialog.show(
+        val progress = MirzaDialog.show(
             activity, "دریافت نسخهٔ ${Dates.persianDigits(offer.version)}", null,
-            listOf(DialogButton("لغو") { cancelled = true; shown = false }), content = box, cancelable = false,
+            listOf(DialogButton("لغو") { cancelled = true }), content = box, cancelable = false,
         )
+        dialog = progress
         val started = System.currentTimeMillis()
         io.execute {
             val result = runCatching { fetch(offer) { percent -> main.post { showProgress(bar, label, percent) } } }
             main.post {
-                runCatching { dialog.dismiss() }
+                runCatching { progress.dismiss() }
                 if (activity.isDestroyed) return@post
-                result.onSuccess { file ->
-                    Monitoring.event("update_downloaded", mapOf("version" to offer.version, "ms" to (System.currentTimeMillis() - started)))
+                result.onSuccess { (file, reused) ->
+                    Monitoring.event("update_downloaded", mapOf("version" to offer.version, "ms" to (System.currentTimeMillis() - started), "reused" to reused))
                     install(offer, file)
                 }.onFailure { e ->
-                    shown = false
                     if (cancelled) return@onFailure
                     Monitoring.event("update_download_failed", mapOf("version" to offer.version, "error" to (e.message ?: e::class.java.simpleName)))
-                    MirzaDialog.show(
+                    dialog = MirzaDialog.show(
                         activity, "دریافت نشد",
                         if (e is BadFile) "فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید." else "اتصال را بررسی کنید و دوباره امتحان کنید.",
                         listOf(DialogButton("بستن"), DialogButton("دوباره", DialogButton.Style.PRIMARY) { download(offer) }),
@@ -166,9 +203,15 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
 
     private class BadFile(message: String) : IOException(message)
 
-    /** Downloads to the app's own cache, hashing on the way; the file is kept only when size and hash match. */
-    private fun fetch(offer: UpdateCheck.Offer, onPercent: (Int?) -> Unit): File {
+    /**
+     * Downloads to the app's own cache, hashing on the way; the file is kept only when size and hash match.
+     * A file of this version that was downloaded and checked before (the user closed Android's «نصب» screen)
+     * is used again after checking it once more; the second answer is true then.
+     */
+    private fun fetch(offer: UpdateCheck.Offer, onPercent: (Int?) -> Unit): Pair<File, Boolean> {
         val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+        val ready = File(dir, "qalam-${offer.version}.apk")
+        if (ready.isFile && offer.sha256 != null && sha256(ready) == offer.sha256) return ready to true
         dir.listFiles()?.forEach { it.delete() } // an older or half download
         val part = File(dir, "qalam-${offer.version}.apk.part")
         val digest = MessageDigest.getInstance("SHA-256")
@@ -197,7 +240,17 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
         }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         if (offer.sha256 != null && hash != offer.sha256) { part.delete(); throw BadFile("sha256 mismatch") }
-        return File(dir, "qalam-${offer.version}.apk").also { part.renameTo(it) }
+        part.renameTo(ready)
+        return ready to false
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Hands the file to Android's installer; its answer comes to [UpdateReceiver]. */
@@ -226,7 +279,6 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
                 .putString(KEY_FROM, BuildConfig.VERSION_NAME).putString(KEY_TO, offer.version).apply()
             Monitoring.event("update_install_started", mapOf("version" to offer.version))
         }.onFailure { e ->
-            shown = false
             Report.problem("update_install_failed", e.message ?: e::class.java.simpleName, e)
             Snack.show(activity, "نصب شروع نشد؛ دوباره امتحان کنید.")
         }
@@ -234,7 +286,6 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
 
     /** First start after an update: say so once, for the update log. */
     private fun reportFinishedUpdate() {
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val from = prefs.getString(KEY_FROM, null) ?: return
         val to = prefs.getString(KEY_TO, null)
         if (to != BuildConfig.VERSION_NAME) return
@@ -247,6 +298,12 @@ class AppUpdater(private val activity: Activity, private val io: Executor, priva
         private const val PREFS = "mirza_update"
         private const val KEY_FROM = "from"
         private const val KEY_TO = "to"
+        private const val KEY_SNOOZED_VERSION = "snoozed_version"
+        private const val KEY_SNOOZED_UNTIL = "snoozed_until"
+        /** «بعداً» keeps the window away for this long; Home's card stays. */
+        private const val SNOOZE_MS = 6 * 60 * 60 * 1000L
+        /** Coming back to the app looks again when the last look is older than this. */
+        private const val RECHECK_MS = 30 * 60 * 1000L
     }
 }
 

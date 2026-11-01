@@ -335,13 +335,17 @@ class RecorderService : Service() {
 
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
-        // A channel's lock-screen setting cannot change after it is made, so the recording channel has a new id.
-        runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+        // A channel's settings cannot change after it is made, so each change gets a new id. The first two were
+        // "silent" (IMPORTANCE_LOW), which many phones keep out of the status bar: a running recording had no icon.
+        OLD_CHANNEL_IDS.forEach { id -> runCatching { manager.deleteNotificationChannel(id) } }
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ضبط", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL_ID, "ضبط", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
+                // Seen, never heard: no sound and no buzz when a recording starts.
+                setSound(null, null)
+                enableVibration(false)
             },
         )
     }
@@ -373,8 +377,8 @@ class RecorderService : Service() {
         private const val NOTE_NO_SHARE = "صدای جلسه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد."
         private const val NOTE_SHARE_ENDED = "اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد."
         private const val NOTE_SILENT = "صدای جلسه نمی‌آید. بلندگوی تماس را روشن کنید تا میرزا صدای طرف مقابل را از میکروفون بگیرد؛ ضبط ادامه دارد."
-        private const val CHANNEL_ID = "recording"
-        private const val OLD_CHANNEL_ID = "voice_recorder"
+        private const val CHANNEL_ID = "recording_visible"
+        private val OLD_CHANNEL_IDS = listOf("voice_recorder", "recording")
         private const val NOTIFICATION_ID = 2051
         private const val MAX_HOLD_MS = 12 * 60 * 60 * 1000L
 

@@ -94,6 +94,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("call_explained", false)
         set(value) = prefs.edit().putBoolean("call_explained", value).apply()
 
+    /** When «اعلان ضبط خاموش است» was last shown (ms); it shows at most once a day. */
+    var notificationsExplainedAt: Long
+        get() = prefs.getLong("notifications_explained_at", 0L)
+        set(value) = prefs.edit().putLong("notifications_explained_at", value).apply()
+
     /**
      * When automatic text began on this phone (the first start of 0.10.2), in seconds. Recordings made after it get
      * their text by themselves, also when the user signs in later; older ones keep their «گرفتن متن» button.

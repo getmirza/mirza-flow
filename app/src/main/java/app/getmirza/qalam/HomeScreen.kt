@@ -36,7 +36,11 @@ class HomeScreen(
         fun signIn()
         fun openKeyboardPage()
         fun closeSetupCard()
+        fun update()
     }
+
+    private val updateLine: TextView
+    private val updateCard: LinearLayout
 
     private val creditHost = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val recordingCard: LinearLayout
@@ -122,8 +126,23 @@ class HomeScreen(
             addView(setupKeyboard)
         }
 
+        // 0. A newer version (only while there is one); the window at start can be put off, this card stays.
+        updateLine = context.text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
+        updateCard = context.card {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(IconView(context, Icon.CLOUD_DOWNLOAD, MirzaTokens.Accent.info), LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(8) })
+                addView(context.text("نسخهٔ تازهٔ میرزا آماده است", MirzaTokens.Type.subtitle1), LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+            addView(updateLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
+            addView(context.primaryButton("به‌روزرسانی", Icon.DOWNLOAD) { actions.update() }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
+            visibility = View.GONE
+        }
+
         view = context.scrollPage {
             addView(header())
+            addView(updateCard)
             addView(recordingCard)
             addView(welcomeCard)
             addView(preparingCard)
@@ -179,6 +198,15 @@ class HomeScreen(
             creditHost.addView(context.textButton("ورود") { actions.signIn() })
         }
         welcomeTitle.text = if (firstName.isBlank()) "سلام" else "سلام $firstName"
+    }
+
+    /** The newer version, or null to hide the card. */
+    fun showUpdate(offer: UpdateCheck.Offer?) {
+        updateCard.visibility = if (offer == null) View.GONE else View.VISIBLE
+        if (offer == null) return
+        updateLine.text = "نسخهٔ ${Dates.persianDigits(offer.version)}" +
+            (if (offer.channel == UpdateCheck.BETA) " (آزمایشی)" else "") +
+            " · دریافت و نصب از داخل برنامه، بی‌آنکه چیزی از فایل‌هایتان پاک شود."
     }
 
     /** The setup card: hidden once closed or once both are on. */
