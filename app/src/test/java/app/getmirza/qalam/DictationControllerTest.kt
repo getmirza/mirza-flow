@@ -532,7 +532,7 @@ class DictationControllerTest {
     }
 
     @Test
-    fun `no text yet when the wait ends: the recorded audio is sent whole, then cleaned and inserted`() {
+    fun `no text yet when the wait ends, so the recorded audio is sent whole, then cleaned and inserted`() {
         controller.press()
         ports.listener!!.onOpen()
         talk(5)
