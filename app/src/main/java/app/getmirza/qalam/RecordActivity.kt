@@ -202,7 +202,8 @@ class RecordActivity : Activity() {
         clock = text("00:00", MirzaTokens.Type.timer).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER }
         timeline = LiveTimelineView(this, RecorderHub.levels) { nowMs() }
         nowButton = chipView().apply {
-            text = "اکنون ›"
+            // Time runs left to right here, so "now" is to the right: the arrow points right, never mirrored.
+            text = "→ اکنون"
             setTextColor(MirzaTokens.onInk)
             background = UiStyle.rect(MirzaTokens.ink, dp(MirzaTokens.Radius.CHIP))
             visibility = View.GONE
@@ -217,7 +218,7 @@ class RecordActivity : Activity() {
         }
         val wave = FrameLayout(this).apply {
             addView(timeline, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(nowButton, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
+            addView(nowButton, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.RIGHT))
         }
         banner = text("", MirzaTokens.Type.body2, MirzaTokens.Accent.warning).apply {
             visibility = View.GONE
