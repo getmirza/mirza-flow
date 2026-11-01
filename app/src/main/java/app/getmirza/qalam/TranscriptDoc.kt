@@ -106,6 +106,18 @@ object TranscriptDoc {
         return newHeader + "\n\n" + text + "\n"
     }
 
+    /** The same file without its summary (the user deleted it on the summary's page). */
+    fun withoutSummary(markdown: String): String {
+        val lines = markdown.trim().lines()
+        val end = headerEnd(lines)
+        val header = lines.take(end)
+        val old = header.indexOf(SUMMARY_LABEL).takeIf { it >= 0 } ?: return markdown
+        val after = header.drop(old + 1)
+        val quoteLength = after.takeWhile { it.startsWith("> ") || it == ">" }.size
+        val kept = header.take(old) + after.drop(quoteLength)
+        return kept.joinToString("\n").trim() + "\n\n" + lines.drop(end).joinToString("\n").trim() + "\n"
+    }
+
     // ---- Outputs: minutes, booklet, translations (plan §5.6) ----------------------------------------------------
     //
     // Each output is a part of its own under the spoken text: a hidden marker line that names it, its heading, then

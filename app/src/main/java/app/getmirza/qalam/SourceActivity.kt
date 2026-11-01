@@ -23,7 +23,8 @@ import java.util.concurrent.Executors
 
 /**
  * The page of a link or a document the user added: its title and where it came from, how its reading stands, then —
- * once the text is there — the summary, «پردازش» with its outputs (the same as a meeting's), and the text itself.
+ * once the text is there — one row of buttons (the summary and other outputs, each on a page of its own, and «+ پردازش»;
+ * the same as a meeting's), and the text itself.
  */
 class SourceActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -32,8 +33,6 @@ class SourceActivity : Activity() {
     private val sources by lazy { Sources.get(this) }
     private var source: SourceItem? = null
     private var body = ""
-    private var summary: String? = null
-    private var summaryOpen = false
 
     private lateinit var titleView: TextView
     private lateinit var originView: TextView
@@ -41,9 +40,6 @@ class SourceActivity : Activity() {
     private lateinit var stateText: TextView
     private lateinit var stateProgress: ProgressBar
     private lateinit var stateAction: TextView
-    private lateinit var summaryCard: LinearLayout
-    private lateinit var summaryView: TextView
-    private lateinit var summaryToggle: TextView
     private lateinit var panel: OutputsPanel
     private lateinit var bodyView: TextView
 
@@ -117,22 +113,6 @@ class SourceActivity : Activity() {
         stateBox.addView(stateAction, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         column.addView(stateBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
-        summaryCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.CARD))
-            setPadding(dp(12), dp(8), dp(4), dp(12))
-            visibility = View.GONE
-            setOnClickListener { toggleSummary() }
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(text("خلاصه", MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary), LinearLayout.LayoutParams(0, WRAP, 1f))
-        summaryToggle = textButton("بیشتر") { toggleSummary() }
-        head.addView(summaryToggle)
-        summaryCard.addView(head)
-        summaryView = text("", MirzaTokens.Type.body2).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setPadding(0, 0, dp(8), 0) }
-        summaryCard.addView(summaryView)
-        column.addView(summaryCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
-
         panel = OutputsPanel(this)
         column.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
@@ -202,36 +182,10 @@ class SourceActivity : Activity() {
         }
 
         body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
-        summary = markdown?.let { TranscriptDoc.summary(it) }
         panel.update(item.id, markdown)
-        renderSummary()
         bodyView.visibility = if (body.isBlank()) View.GONE else View.VISIBLE
         (bodyView.parent as? View)?.visibility = bodyView.visibility
         if (body.isNotBlank()) markwon.setMarkdown(bodyView, RtlTables.mirror(body))
-    }
-
-    private fun renderSummary() {
-        val text = summary
-        val waiting = text == null && panel.summaryPending()
-        summaryCard.visibility = if (text != null || waiting) View.VISIBLE else View.GONE
-        summaryToggle.visibility = if (text != null) View.VISIBLE else View.GONE
-        if (text == null) {
-            summaryView.text = "خلاصه در راه است…"
-            summaryView.setTextColor(MirzaTokens.textSecondary)
-            summaryView.maxLines = 1
-            return
-        }
-        markwon.setMarkdown(summaryView, text)
-        summaryView.setTextColor(MirzaTokens.textPrimary)
-        summaryView.maxLines = if (summaryOpen) Int.MAX_VALUE else 4
-        summaryView.ellipsize = if (summaryOpen) null else android.text.TextUtils.TruncateAt.END
-        summaryToggle.text = if (summaryOpen) "کمتر" else "بیشتر"
-    }
-
-    private fun toggleSummary() {
-        if (summary == null) return
-        summaryOpen = !summaryOpen
-        renderSummary()
     }
 
     private fun retry() {

@@ -3,15 +3,19 @@ package app.getmirza.qalam
 import android.app.Activity
 import android.view.Gravity
 import android.view.View
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 
 /**
- * Under a file's summary: the «پردازش» button (full width and filled, so it is seen — a small text link was missed),
- * then one row per output: ready ones open, ones being made say so, stopped ones say why. Used by the meeting page and
- * the page of a link or document, so both behave the same. The page tells it what the file has ([update]) and draws
- * it again when something changes ([render]).
+ * One row of buttons above a file's text: «خلاصه», then each output (صورت‌جلسه، جزوه، ترجمه…), then «+ پردازش».
+ * A ready one opens on its own full page ([OutputActivity]: read, edit, share); one being made says «…»; one that
+ * stopped is red and a tap says why and offers to try again. The row scrolls sideways when there are many, so the
+ * page itself stays quiet: the text of the meeting starts right under it.
+ *
+ * Used by the meeting page and the page of a link or document, so both behave the same. The page tells it what the
+ * file has ([update]) and draws it again when something changes ([render]).
  */
 class OutputsPanel(private val activity: Activity) {
     private val outputs = FileOutputs.get(activity)
@@ -24,26 +28,26 @@ class OutputsPanel(private val activity: Activity) {
     private var hasTextFile = false
     private var withNotes = false
     private var hidden = false
+    private var summaryComing = false
 
-    private val processButton: TextView = activity.primaryButton("پردازش: صورت‌جلسه، جزوه، ترجمه", Icon.SPARKLES) { showProcess() }.apply {
-        minHeight = activity.dp(48)
+    private val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+    val view: View = HorizontalScrollView(activity).apply {
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        isHorizontalScrollBarEnabled = false
+        isFillViewport = false
         visibility = View.GONE
-        contentDescription = "پردازش"
-    }
-    private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-
-    val view: LinearLayout = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(processButton, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(rows, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        addView(chips)
     }
 
     /**
      * What the file has now. [markdown]: its text file (null while there is none); [withNotes]: the user's marks and
-     * notes go along (recordings); [hidden]: while the text is being edited.
+     * notes go along (recordings); [hidden]: while the text is being edited; [summaryComing]: the automatic summary
+     * is on its way (it is not one the user asked for, so [FileOutputs] does not know it).
      */
-    fun update(id: Long, markdown: String?, withNotes: Boolean = false, hidden: Boolean = false) {
+    fun update(id: Long, markdown: String?, withNotes: Boolean = false, hidden: Boolean = false, summaryComing: Boolean = false) {
         this.id = id
+        this.summaryComing = summaryComing
         this.hasTextFile = markdown != null
         this.saved = markdown?.let { TranscriptDoc.outputs(it) }.orEmpty()
         this.summary = markdown?.let { TranscriptDoc.summary(it) }
@@ -62,7 +66,7 @@ class OutputsPanel(private val activity: Activity) {
     fun showProcess() {
         if (body.isBlank() || !hasTextFile) return Snack.show(activity, "اول باید متن این فایل بیاید")
         val items = ArrayList<SheetItem>()
-        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), "چند جملهٔ اصلی، بالای متن")
+        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), "چند جملهٔ اصلی")
         items += requestItem(OutputRequest(OutputKind.MINUTES), "تصمیم‌ها، کارها و مسئول هرکدام")
         items += requestItem(OutputRequest(OutputKind.BOOKLET), "مرتب و درس‌وار، با تیتر و فهرست")
         items += SheetItem(Icon.TRANSLATE, "ترجمه", "زبانش را انتخاب می‌کنید") { askTranslate() }
@@ -74,62 +78,87 @@ class OutputsPanel(private val activity: Activity) {
 
     fun render() {
         val id = id
-        processButton.visibility = if (id != null && hasTextFile && body.isNotBlank() && !hidden) View.VISIBLE else View.GONE
-        rows.removeAllViews()
-        if (id == null || hidden) { rows.visibility = View.GONE; return }
+        chips.removeAllViews()
+        if (id == null || hidden || !hasTextFile || body.isBlank()) { view.visibility = View.GONE; return }
         val pending = outputs.pending(id).associateBy { p -> p.key }
-        val list = ArrayList<View>()
+
+        // The summary first: it is the one most people want.
+        val summaryJob = pending[OutputKind.SUMMARY.id]
+        when {
+            summary != null -> add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
+            summaryJob != null -> add(waitingOrFailed(OutputRequest(OutputKind.SUMMARY), summaryJob, id))
+            summaryComing -> add(chip(OutputKind.SUMMARY.icon, "${OutputKind.SUMMARY.label}…", Style.WORKING) {
+                Snack.show(activity, "خلاصه در راه است؛ می‌توانید صفحه را ببندید.")
+            })
+        }
         saved.forEach { out ->
-            val again = pending[out.key]
-            val status = when {
-                again == null -> null
-                again.error != null -> again.error
-                else -> "در حال ساختن دوباره…"
-            }
-            list += row(OutputRequest.fromKey(out.key)?.kind?.icon ?: Icon.TEXT, out.label, status, again?.error != null, onClose = null) { open(out.key) }
+            add(ready(OutputRequest.fromKey(out.key)?.kind?.icon ?: Icon.TEXT, out.label, again = pending[out.key]) { open(out.key) })
         }
-        pending.values.filter { p -> saved.none { s -> s.key == p.key } }.forEach { p ->
-            val request = OutputRequest.fromKey(p.key) ?: return@forEach
-            // A summary in the making shows in the summary card, not here.
-            if (request.kind == OutputKind.SUMMARY && p.error == null) return@forEach
-            if (p.error == null) {
-                val status = if (outputs.isWorking(id, p.key)) "در حال نوشتن…" else "منتظر اینترنت…"
-                list += row(request.kind.icon, request.label, status, failed = false, onClose = null) {
-                    Snack.show(activity, "«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.")
-                }
-            } else {
-                list += row(request.kind.icon, request.label, p.error.trimEnd('.', ' ') + " · دوباره بزنید", failed = true, onClose = { outputs.dismiss(id, p.key) }) { make(request) }
-            }
-        }
-        list.forEachIndexed { n, r -> rows.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (n > 0) topMargin = activity.dp(6) }) }
-        rows.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        pending.values
+            .filter { p -> p.key != OutputKind.SUMMARY.id && saved.none { s -> s.key == p.key } }
+            .forEach { p -> OutputRequest.fromKey(p.key)?.let { add(waitingOrFailed(it, p, id)) } }
+        add(chip(Icon.SPARKLES, "+ پردازش", Style.ACTION) { showProcess() }.apply { contentDescription = "پردازش: صورت‌جلسه، جزوه، ترجمه" })
+        view.visibility = View.VISIBLE
     }
 
-    /** True while a summary for this file is being made (the summary card says «خلاصه در راه است…»). */
+    /** True while a summary for this file is being made. */
     fun summaryPending(): Boolean = id?.let { outputs.pending(it).any { p -> p.key == OutputKind.SUMMARY.id && p.error == null } } == true
 
-    private fun row(icon: Icon, title: String, status: String?, failed: Boolean, onClose: (() -> Unit)?, onClick: () -> Unit): View {
-        val row = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = activity.dp(48)
+    // ---- The buttons --------------------------------------------------------------------------------
+
+    private enum class Style { READY, WORKING, FAILED, ACTION }
+
+    private fun add(chip: View) {
+        chips.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, activity.dp(40)).apply {
+            if (chips.childCount > 0) marginStart = activity.dp(8)
+        })
+    }
+
+    /** A ready output; while a new version of it is made the label says so, and a failed new version is red. */
+    private fun ready(icon: Icon, label: String, again: PendingOutput?, onClick: () -> Unit): View = when {
+        again == null -> chip(icon, label, Style.READY, onClick)
+        again.error != null -> chip(icon, label, Style.FAILED, onClick)
+        else -> chip(icon, "$label…", Style.WORKING, onClick)
+    }
+
+    private fun waitingOrFailed(request: OutputRequest, p: PendingOutput, id: Long): View {
+        if (p.error == null) {
+            val words = if (outputs.isWorking(id, p.key)) "در حال نوشتن" else "منتظر اینترنت"
+            return chip(request.kind.icon, "${request.label}…", Style.WORKING) {
+                Snack.show(activity, "«${request.label}» $words است؛ می‌توانید صفحه را ببندید.")
+            }
+        }
+        return chip(request.kind.icon, request.label, Style.FAILED) {
+            MirzaDialog.show(activity, "«${request.label}» ساخته نشد", p.error, listOf(
+                DialogButton("کنار گذاشتن") { outputs.dismiss(id, p.key); render() },
+                DialogButton("دوباره", DialogButton.Style.PRIMARY) { make(request) },
+            ))
+        }
+    }
+
+    private fun chip(icon: Icon, label: String, style: Style, onClick: () -> Unit): TextView {
+        val (fill, ink) = when (style) {
+            Style.READY -> MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG) to MirzaTokens.Accent.primary
+            Style.WORKING -> MirzaTokens.neutral to MirzaTokens.textSecondary
+            Style.FAILED -> MirzaTokens.alpha(MirzaTokens.error.main, MirzaTokens.SOFT_BG) to MirzaTokens.Accent.error
+            Style.ACTION -> MirzaTokens.neutral to MirzaTokens.textPrimary
+        }
+        return TextView(activity).apply {
+            text = label
+            applyType(MirzaTokens.Type.subtitle2)
+            setTextColor(ink)
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setPadding(activity.dp(14), 0, activity.dp(14), 0)
+            background = UiStyle.rect(fill, activity.dp(20))
+            startIcon(icon, ink, 18)
+            compoundDrawablePadding = activity.dp(6)
             isClickable = true
-            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), activity.dp(MirzaTokens.Radius.SHAPE))
-            setPadding(activity.dp(12), activity.dp(4), activity.dp(4), activity.dp(4))
-            contentDescription = title
             setOnClickListener { onClick() }
         }
-        row.addView(IconView(activity, icon, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(12) })
-        val words = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        words.addView(TextView(activity).apply { text = title; applyType(MirzaTokens.Type.subtitle2); setTextColor(MirzaTokens.textPrimary); maxLines = 1 })
-        if (status != null) words.addView(TextView(activity).apply {
-            text = status; applyType(MirzaTokens.Type.caption); setTextColor(if (failed) MirzaTokens.Accent.error else MirzaTokens.textSecondary); maxLines = 2
-        })
-        row.addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (onClose != null) row.addView(activity.iconButton(Icon.CLOSE, "بستن", MirzaTokens.textSecondary) { onClose() })
-        else row.addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(8) })
-        return row
     }
+
+    // ---- Making ---------------------------------------------------------------------------------------
 
     private fun askTranslate() {
         val items = TargetLanguage.offeredFor(body).map { target -> requestItem(OutputRequest(OutputKind.TRANSLATE, target), null, Icon.TRANSLATE) }

@@ -32,6 +32,24 @@ class TranscriptSummaryTest {
     }
 
     @Test
+    fun `deleting the summary keeps the spoken text and the outputs`() {
+        val doc = TranscriptDoc.withOutput(TranscriptDoc.withSummary(file, summary), "minutes", "صورت‌جلسه", "- تصمیم")
+        val without = TranscriptDoc.withoutSummary(doc)
+        assertNull(TranscriptDoc.summary(without))
+        assertEquals(TranscriptDoc.body(file), TranscriptDoc.body(without))
+        assertEquals(TranscriptDoc.outputs(doc), TranscriptDoc.outputs(without))
+        assertTrue(without.startsWith("# جلسه بودجه"))
+        assertEquals(file.trim(), TranscriptDoc.withoutSummary(file).trim())
+    }
+
+    @Test
+    fun `an edited summary is kept as the user wrote it`() {
+        val edited = TranscriptDoc.withSummary(TranscriptDoc.withSummary(file, summary), "بودجه تصویب شد.\n\n- با یک بند تازه")
+        assertEquals("بودجه تصویب شد.\n\n- با یک بند تازه", TranscriptDoc.summary(edited))
+        assertEquals(TranscriptDoc.body(file), TranscriptDoc.body(edited))
+    }
+
+    @Test
     fun `a new summary replaces the old one`() {
         val twice = TranscriptDoc.withSummary(TranscriptDoc.withSummary(file, "قدیمی"), "تازه")
         assertEquals("تازه", TranscriptDoc.summary(twice))
