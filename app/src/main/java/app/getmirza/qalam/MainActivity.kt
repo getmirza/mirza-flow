@@ -44,6 +44,7 @@ class MainActivity : Activity() {
 
     private var recordings = emptyList<FileEntry>()
     private var dictations = emptyList<FileEntry>()
+    private var sources = emptyList<FileEntry>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedDark = Appearance.apply(this)
@@ -61,13 +62,14 @@ class MainActivity : Activity() {
         show(page)
         RecorderHub.addListener(recorderListener)
         LibraryTranscriber.get(this).addListener(textsListener)
+        Sources.get(this).addListener(textsListener)
         handle(intent)
         checkForUpdate()
     }
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) })
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.HOME] = home.view
@@ -127,7 +129,8 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; showFiles() } }
+            val added = runCatching { files.sources() }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
             val said = runCatching { files.dictations() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { dictations = said; showFiles() } }
         }
@@ -135,7 +138,7 @@ class MainActivity : Activity() {
 
     private fun showFiles() {
         val jalali = prefs.usesJalali()
-        val all = FileEntries.newestFirst(recordings + dictations)
+        val all = FileEntries.newestFirst(recordings + sources + dictations)
         home.showFiles(all, jalali)
         filesPage.show(all, jalali)
         keyboardPage.showDictations(FileEntries.newestFirst(dictations), jalali)
@@ -147,6 +150,7 @@ class MainActivity : Activity() {
             startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
             return
         }
+        entry.source?.let { startActivity(SourceActivity.intent(this, it.id)); return }
         val text = entry.dictation?.text ?: return
         // A dictation's own page comes with the file page (step 5); until then its text with a copy button.
         MirzaDialog.show(this, entry.title, text, listOf(
@@ -175,6 +179,18 @@ class MainActivity : Activity() {
             ))
             return
         }
+        entry.source?.let { source ->
+            val items = ArrayList<SheetItem>()
+            items += SheetItem(Icon.TEXT, "باز کردن") { openFile(entry) }
+            items += SheetItem(Icon.RENAME, "تغییر نام") {
+                MirzaDialog.askText(this, "تغییر نام", source.title, "ذخیره") { name -> io.execute { Sources.get(this).rename(source.id, name) } }
+            }
+            source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, "باز کردن لینک") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
+            if (source.error != null) items += SheetItem(Icon.REFRESH, "دوباره امتحان کنید") { io.execute { Sources.get(this).start(source.id) } }
+            items += SheetItem(Icon.TRASH, "حذف", danger = true) { confirmDeleteSource(source) }
+            MirzaSheet.show(this, entry.title, items)
+            return
+        }
         val text = entry.dictation?.text ?: return
         MirzaSheet.show(this, entry.title, listOf(
             SheetItem(Icon.COPY, "کپی") {
@@ -185,6 +201,74 @@ class MainActivity : Activity() {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "اشتراک"))
             },
         ))
+    }
+
+    private fun confirmDeleteSource(source: SourceItem) {
+        MirzaDialog.show(this, "حذف؟", "«${source.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.", listOf(
+            DialogButton("لغو"),
+            DialogButton("حذف", DialogButton.Style.DANGER) {
+                io.execute {
+                    runCatching { Sources.get(this).delete(source.id) }
+                    main.post { if (!isDestroyed) { loadFiles(); Snack.show(this, "حذف شد") } }
+                }
+            },
+        ))
+    }
+
+    // ---- Adding a link or a file (plan §5.5) -------------------------------------------------------------
+
+    /** «+ افزودن»: paste a link, or pick a file from the phone. */
+    private fun addSheet() {
+        Monitoring.event("add_sheet", emptyMap())
+        MirzaSheet.show(this, "افزودن", listOf(
+            SheetItem(Icon.GLOBE, "چسباندن لینک", "یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب") { askLink() },
+            SheetItem(Icon.TEXT, "فایل از گوشی", "عکس، PDF، Word، متن یا صدا") { pickFile() },
+        ), subtitle = "متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.")
+    }
+
+    private fun askLink() {
+        // A link already copied is offered, so pasting is one tap.
+        val clip = runCatching { getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull()
+        val copied = SourceLinks.firstUrl(clip).orEmpty()
+        MirzaDialog.askText(this, "چسباندن لینک", copied, "افزودن", leftToRight = true) { text -> addLink(text) }
+    }
+
+    private fun addLink(text: String) {
+        val item = Sources.get(this).addLink(text) ?: return Snack.show(this, "لینکی پیدا نشد؛ نشانی باید با https:// شروع شود.", long = true)
+        if (!api.auth.isSignedIn) Snack.show(this, "برای خواندن لینک وارد حساب میرزا شوید؛ لینک نگه داشته شد.", long = true)
+        else Snack.show(this, "«${item.title}» اضافه شد؛ متنش خودش می‌آید.")
+        show(Page.FILES)
+        loadFiles()
+    }
+
+    private fun pickFile() {
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, PICKABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        runCatching { startActivityForResult(pick, REQ_PICK_FILE) }.onFailure { Snack.show(this, "انتخاب فایل باز نشد") }
+    }
+
+    /** Files picked or shared: audio and video join the recordings, the rest become sources. */
+    private fun addFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val (audio, other) = uris.partition { (contentResolver.getType(it) ?: "").let { t -> t.startsWith("audio/") || t.startsWith("video/") } }
+        if (audio.isNotEmpty()) keepShared(audio)
+        if (other.isEmpty()) return
+        Snack.show(this, "فایل به میرزا اضافه می‌شود…")
+        io.execute {
+            var failed = 0
+            other.forEach { uri -> runCatching { Sources.get(this).addFile(uri) }.onFailure { e -> failed++; Report.problem("source_add_failed", e.message ?: e::class.java.simpleName, e) } }
+            main.post {
+                if (isDestroyed) return@post
+                if (failed > 0) Snack.show(this, "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
+                else if (!api.auth.isSignedIn) Snack.show(this, "برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", long = true)
+                show(Page.FILES)
+                loadFiles()
+            }
+        }
     }
 
     private val homeActions = object : HomeScreen.Actions {
@@ -280,7 +364,8 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; showFiles() } }
+            val added = runCatching { files.sources() }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
         }
     }
 
@@ -302,8 +387,13 @@ class MainActivity : Activity() {
             }
             intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = SharedAudio.uris(intent)
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
                 intent.action = null
-                keepShared(uris)
+                // A shared link (from YouTube, Telegram, a browser…) comes as text; files come as streams.
+                when {
+                    uris.isNotEmpty() -> addFiles(uris)
+                    sharedText != null -> addLink(sharedText)
+                }
             }
         }
     }
@@ -314,7 +404,11 @@ class MainActivity : Activity() {
         finishSignInPage()
         Snack.show(this, "وارد شدید")
         // Recordings made before signing in (since automatic text began) get their text now.
-        io.execute { runCatching { LibraryTranscriber.get(this).catchUp() } }
+        io.execute {
+            runCatching { LibraryTranscriber.get(this).catchUp() }
+            // Links and files added while signed out are read now.
+            runCatching { Sources.get(this).resumeUnfinished() }
+        }
         accountPage.refresh { home.showAccount(true, firstName(), it) }
         loadFiles()
     }
@@ -358,6 +452,10 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         starter.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data != null) {
+            val picked = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+            addFiles(picked)
+        }
     }
 
     // ---- Lifecycle ---------------------------------------------------------------------------------------
@@ -410,6 +508,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         RecorderHub.removeListener(recorderListener)
         LibraryTranscriber.get(this).removeListener(textsListener)
+        Sources.get(this).removeListener(textsListener)
         keyboardPage.destroy()
         accountPage.destroy()
         starter.destroy()
@@ -427,6 +526,13 @@ class MainActivity : Activity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val REQ_DICTATION_MIC = 31
+        private const val REQ_PICK_FILE = 32
+        /** What «فایل از گوشی» offers; the server reads pictures, PDF and Office files, a text is read on the phone. */
+        private val PICKABLE = arrayOf(
+            "image/*", "application/pdf", "text/plain", "text/markdown", "audio/*", "video/*",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
         private const val RECORDER_FRAME_MS = 200L
     }
 }

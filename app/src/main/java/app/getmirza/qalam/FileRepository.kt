@@ -41,6 +41,26 @@ class FileRepository(context: Context, private val api: MirzaApi) {
         }
     }
 
+    /** Links and files the user added, with the words of their text when it is ready (for search). */
+    fun sources(): List<FileEntry> {
+        val sources = Sources.get(app)
+        return sources.all().map { item ->
+            val status = when {
+                item.done -> FileStatus.READY
+                item.error != null -> FileStatus.FAILED
+                else -> FileStatus.WORKING
+            }
+            FileEntry(
+                kind = if (item.kind == SourceKind.LINK) FileKind.LINK else FileKind.DOCUMENT,
+                title = item.title,
+                whenSec = item.createdSec,
+                status = status,
+                text = if (item.done) readTranscript(item.mdUri) else "",
+                source = item,
+            )
+        }
+    }
+
     /** Dictations from the account. Empty when signed out or offline: the page then just shows less. */
     fun dictations(): List<FileEntry> {
         if (!api.auth.isSignedIn) return emptyList()

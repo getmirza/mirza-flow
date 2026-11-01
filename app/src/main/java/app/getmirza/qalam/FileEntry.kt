@@ -2,10 +2,12 @@ package app.getmirza.qalam
 
 import java.time.Instant
 
-/** What a row in the file lists is. Links, documents and voice messages come with the Files step. */
+/** What a row in the file lists is. A link and a document (or picture, or text) are sources the user added. */
 enum class FileKind(val label: String, val icon: Icon) {
     RECORDING("جلسه", Icon.AUDIO_FILE),
     DICTATION("دیکته", Icon.KEYBOARD),
+    LINK("لینک", Icon.GLOBE),
+    DOCUMENT("سند", Icon.TEXT),
 }
 
 /** Where a recording's text stands. NONE: the recording is only on the phone, no text was made. */
@@ -13,7 +15,7 @@ enum class FileStatus { NONE, WORKING, READY, FAILED }
 
 /**
  * One row of the Files list and of "آخرین فایل‌ها" on Home, whatever it is.
- * Exactly one of [recording] and [dictation] is set: it is what a tap opens.
+ * Exactly one of [recording], [dictation] and [source] is set: it is what a tap opens.
  */
 data class FileEntry(
     val kind: FileKind,
@@ -27,6 +29,7 @@ data class FileEntry(
     val text: String = "",
     val recording: LibraryItem? = null,
     val dictation: DictationItem? = null,
+    val source: SourceItem? = null,
 )
 
 /** The rules for building and filtering entries. Pure, so the unit tests cover them. */

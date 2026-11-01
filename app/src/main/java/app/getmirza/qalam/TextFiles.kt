@@ -1,7 +1,9 @@
 package app.getmirza.qalam
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import java.io.IOException
 
 /**
@@ -29,6 +31,30 @@ object TextFiles {
             throw e
         }
         new
+    }
+
+    /**
+     * Creates `Documents/میرزا قلم/<base>.md` through MediaStore (no storage permission); returns its Uri and the name
+     * Android gave it (a number is added when the name is taken).
+     */
+    fun create(context: Context, base: String, content: String): Pair<Uri, String> {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.Files.FileColumns.DISPLAY_NAME, "$base.md")
+            put(MediaStore.Files.FileColumns.MIME_TYPE, "text/markdown")
+            put(MediaStore.Files.FileColumns.RELATIVE_PATH, "Documents/${RecordingLibrary.APP_FOLDER}/")
+        }
+        val uri = resolver.insert(collection, values) ?: throw IOException("could not create the text file")
+        try {
+            write(context, uri, content)
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        val name = resolver.query(uri, arrayOf(MediaStore.Files.FileColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "$base.md"
+        return uri to name
     }
 
     private fun write(context: Context, uri: Uri, content: String) {

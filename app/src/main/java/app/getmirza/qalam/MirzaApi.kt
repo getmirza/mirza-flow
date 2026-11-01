@@ -288,6 +288,37 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Blocking. Starts a server task that reads a source into text: `/ocrs` (a document or picture, `file_url`),
+     * `/webpages` (a page, `url`), `/youtube` (a video's subtitles, `video_id`), `/transcribes` (a social video,
+     * `file_url`). Returns the task uid.
+     */
+    fun createSourceTask(path: String, body: JSONObject): String {
+        body.put("meta_data", JSONObject().put("source", "mirza-qalam").put("app_version", BuildConfig.VERSION_NAME))
+        val req = request(path).post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).getString("uid")
+        }
+    }
+
+    /** Blocking. Where a source task stands; [SourceTask.title] is the page's or video's own title when the server has one. */
+    fun sourceTaskStatus(path: String, uid: String): SourceTask {
+        http.newCall(request("$path/$uid").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val o = JSONObject(raw)
+            val status = TranscribeStatus.parse(
+                o.optString("task_status").ifEmpty { null },
+                if (o.isNull("result")) null else o.optString("result"),
+                o.optString("failure_detail").ifEmpty { o.optString("error").ifEmpty { null } },
+            )
+            val title = o.optJSONObject("provider_meta")?.optString("title")?.trim()?.ifEmpty { null }
+            return SourceTask(status, title)
+        }
+    }
+
     /** Blocking. Sends a support message to the Mirza team (admin chat on Bale). */
     fun sendSupport(text: String, contact: String?, device: String) {
         val body = JSONObject().apply {

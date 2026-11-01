@@ -335,25 +335,7 @@ class LibraryTranscriber private constructor(context: Context) {
     }
 
     /** Creates `Documents/میرزا قلم/<name>.md` through MediaStore (no storage permission); returns its Uri and final name. */
-    private fun writeMarkdown(base: String, content: String): Pair<Uri, String> {
-        val resolver = app.contentResolver
-        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val values = ContentValues().apply {
-            put(MediaStore.Files.FileColumns.DISPLAY_NAME, "$base.md")
-            put(MediaStore.Files.FileColumns.MIME_TYPE, "text/markdown")
-            put(MediaStore.Files.FileColumns.RELATIVE_PATH, "Documents/${RecordingLibrary.APP_FOLDER}/")
-        }
-        val uri = resolver.insert(collection, values) ?: throw IOException("could not create the text file")
-        try {
-            resolver.openOutputStream(uri, "wt")!!.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-        } catch (e: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw e
-        }
-        val name = resolver.query(uri, arrayOf(MediaStore.Files.FileColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "$base.md"
-        return uri to name
-    }
+    private fun writeMarkdown(base: String, content: String): Pair<Uri, String> = TextFiles.create(app, base, content)
 
     private fun notifyChanged() = listeners.forEach { runCatching { it() } }
 

@@ -116,7 +116,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                         val error = runCatching {
                             library.delete(item)
                             texts.forget(item)
-                            FileOutputs.get(activity).forget(item)
+                            FileOutputs.get(activity).forget(item.id)
                             ReviewStore(File(activity.filesDir, "review")).forget(item.id)
                         }.exceptionOrNull()
                         if (error != null) Report.problem("recording_delete_failed", error.message ?: error::class.java.simpleName, error)

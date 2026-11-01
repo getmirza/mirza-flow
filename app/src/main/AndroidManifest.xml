@@ -61,6 +61,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <!-- Sources (step ۲ج): a link shared as text, a picture, a PDF or an Office file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
 
         <!-- The launcher icon keeps the old screen's name, so icons users placed on their home screen keep working. -->
@@ -143,6 +159,10 @@
         <!-- Android's installer reports the in-app update here (needs the user's «نصب», done, or failed). -->
         <receiver
             android:name=".UpdateReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".SourceActivity"
             android:exported="false" />
 
         <activity

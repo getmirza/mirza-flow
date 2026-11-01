@@ -30,7 +30,8 @@ class OutputActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var appliedDark = true
-    private var item: LibraryItem? = null
+    /** The recording or source this output belongs to, once loaded. */
+    private var fileId: Long? = null
     private var key = ""
     private var label = ""
     private var content = ""
@@ -109,21 +110,23 @@ class OutputActivity : Activity() {
     private fun load() {
         val id = intent.getLongExtra(EXTRA_ID, -1)
         io.execute {
-            val found = RecordingLibrary(this).get(id)
-            val uri = found?.let { LibraryTranscriber.get(this).job(it).mdUri }?.let(Uri::parse)
+            // The file is a recording or a link/document; its name comes from whichever it is.
+            val recording = RecordingLibrary(this).get(id)
+            val name = recording?.let { FileMeta.title(it.name, Prefs(this).usesJalali(), madeSec = it.createdSec) }
+                ?: Sources.get(this).get(id)?.title
+            val uri = FileOutputs.get(this).textUri(id)
             val doc = uri?.let { TextFiles.read(this, it) }
             val output = doc?.let { TranscriptDoc.outputs(it).firstOrNull { o -> o.key == key } }
-            val remaking = found != null && FileOutputs.get(this).pending(found).any { it.key == key && it.error == null }
+            val remaking = FileOutputs.get(this).pending(id).any { it.key == key && it.error == null }
             main.post {
                 if (isDestroyed) return@post
-                if (found == null || output == null) {
+                if (name == null || output == null) {
                     if (!remaking) { Snack.show(this, "این خروجی پیدا نشد"); finish() }
                     return@post
                 }
-                item = found
+                fileId = id
                 label = output.label
                 content = output.markdown
-                val name = FileMeta.title(found.name, Prefs(this).usesJalali(), madeSec = found.createdSec)
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy and share keep the text as written.
                 markwon.setMarkdown(bodyView, RtlTables.mirror(content))
@@ -147,7 +150,7 @@ class OutputActivity : Activity() {
     }
 
     private fun menu() {
-        val it = item ?: return
+        val it = fileId ?: return
         val request = OutputRequest.fromKey(key) ?: return
         MirzaSheet.show(this, label, listOf(
             SheetItem(Icon.REFRESH, "از نو بساز", "نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود") {
@@ -158,13 +161,13 @@ class OutputActivity : Activity() {
         ))
     }
 
-    private fun confirmDelete(it: LibraryItem) {
-        MirzaDialog.show(this, "حذف «$label»؟", "فقط همین خروجی پاک می‌شود؛ ضبط و متنش می‌مانند.", listOf(
+    private fun confirmDelete(it: Long) {
+        MirzaDialog.show(this, "حذف «$label»؟", "فقط همین خروجی پاک می‌شود؛ خود فایل و متنش می‌مانند.", listOf(
             DialogButton("لغو"),
             DialogButton("حذف", DialogButton.Style.DANGER) {
                 io.execute {
                     val ok = runCatching {
-                        val uri = Uri.parse(LibraryTranscriber.get(this).job(it).mdUri ?: error("no text file"))
+                        val uri = FileOutputs.get(this).textUri(it) ?: error("no text file")
                         TextFiles.update(this, uri) { doc -> TranscriptDoc.withoutOutput(doc, key) }
                     }.isSuccess
                     Monitoring.event("output_delete", mapOf("ok" to ok))

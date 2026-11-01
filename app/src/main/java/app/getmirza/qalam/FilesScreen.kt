@@ -43,9 +43,9 @@ fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boole
 
 /** The label of a row's text, or none when the text is simply ready (the normal case needs no label). */
 private fun statusChip(context: Context, entry: FileEntry): View? {
-    if (entry.kind != FileKind.RECORDING) return null
+    if (entry.kind == FileKind.DICTATION) return null
     val (label, tone) = when (entry.status) {
-        FileStatus.WORKING -> (entry.percent?.let { "در حال ارسال · ${Dates.persianDigits(it.toString())}٪" } ?: "در حال آماده شدن") to Tone.ACTIVE
+        FileStatus.WORKING -> (entry.percent?.let { "در حال ارسال · ${Dates.persianDigits(it.toString())}٪" } ?: if (entry.source != null) "در حال خواندن" else "در حال آماده شدن") to Tone.ACTIVE
         FileStatus.FAILED -> "خطا" to Tone.ERROR
         FileStatus.NONE -> "فقط روی گوشی" to Tone.MUTED
         FileStatus.READY -> return null
@@ -61,6 +61,8 @@ class FilesScreen(
     private val context: Context,
     private val onOpen: (FileEntry) -> Unit,
     private val onHold: (FileEntry) -> Unit = {},
+    /** «+ افزودن»: a link, or a file from the phone. */
+    private val onAdd: () -> Unit = {},
 ) {
     private var all: List<FileEntry> = emptyList()
     private var kind: FileKind? = null
@@ -71,7 +73,7 @@ class FilesScreen(
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
     val view: View = context.scrollPage {
-        addView(context.pageHeader("فایل‌ها"))
+        addView(context.pageHeader("فایل‌ها", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن لینک یا فایل" }))
         addView(searchBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(context.card(padV = 4) { addView(list) })
@@ -150,7 +152,7 @@ class FilesScreen(
 
     private companion object {
         const val MAX_ROWS = 300
-        const val EMPTY = "هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، یا یک ویس را با میرزا به اشتراک بگذارید."
+        const val EMPTY = "هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید."
         const val NO_MATCH = "چیزی پیدا نشد."
     }
 }

@@ -87,37 +87,47 @@ class FileOutputs private constructor(context: Context) {
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
-    fun pending(item: LibraryItem): List<PendingOutput> = store.load(item.id)
+    // A file is a recording (MediaStore id) or a source ([Sources], ids far above those); both have a text file.
+
+    fun pending(id: Long): List<PendingOutput> = store.load(id)
 
     /** Being made right now (not only waiting for the internet). */
-    fun isWorking(item: LibraryItem, key: String) = "${item.id}/$key" in running
+    fun isWorking(id: Long, key: String) = "$id/$key" in running
 
     /**
-     * Queues [request] for [item]. [fresh] («از نو»): a new version, not the one the server already made. The job runs
-     * after any run of the same output still going, so a new ask is never dropped.
+     * Queues [request] for file [id]. [fresh] («از نو»): a new version, not the one the server already made. The job
+     * runs after any run of the same output still going, so a new ask is never dropped.
      */
-    fun request(item: LibraryItem, request: OutputRequest, fresh: Boolean = false) {
+    fun request(id: Long, request: OutputRequest, fresh: Boolean = false) {
         val now = System.currentTimeMillis()
-        store.put(item.id, PendingOutput(request.key, asked = now, notBefore = if (fresh) now else 0))
-        OutputWorker.enqueue(app, item.id, request.key, afterRunning = true)
+        store.put(id, PendingOutput(request.key, asked = now, notBefore = if (fresh) now else 0))
+        OutputWorker.enqueue(app, id, request.key, afterRunning = true)
         Monitoring.event("output_requested", mapOf("kind" to request.kind.id, "target" to (request.target?.code ?: "")))
         notifyChanged()
     }
 
     /** Removes a stopped output from the page («بستن» on its row). */
-    fun dismiss(item: LibraryItem, key: String) {
-        store.remove(item.id, key)
+    fun dismiss(id: Long, key: String) {
+        store.remove(id, key)
         notifyChanged()
     }
 
-    fun forget(item: LibraryItem) = store.forget(item.id)
+    fun forget(id: Long) = store.forget(id)
+
+    /** The text file of file [id] (a recording's or a source's), or null when it has none (yet) or is gone. */
+    fun textUri(id: Long): Uri? {
+        library.get(id)?.let { return LibraryTranscriber.get(app).job(it).mdUri?.let(Uri::parse) }
+        return Sources.get(app).get(id)?.mdUri?.let(Uri::parse)
+    }
+
+    private fun exists(id: Long) = library.get(id) != null || Sources.get(app).get(id) != null
 
     /** After a restart: queued outputs go back to the scheduler (asking twice is harmless). */
     fun resumeUnfinished() = store.waiting().forEach { (id, key) -> OutputWorker.enqueue(app, id, key) }
 
     /** One attempt at output [key] of recording [id]; called by [OutputWorker]. */
     fun work(id: Long, key: String): LibraryTranscriber.Outcome {
-        val item = library.get(id) ?: run { store.forget(id); return LibraryTranscriber.Outcome.STOPPED }
+        if (!exists(id)) { store.forget(id); return LibraryTranscriber.Outcome.STOPPED }
         val request = OutputRequest.fromKey(key) ?: run { store.remove(id, key); return LibraryTranscriber.Outcome.STOPPED }
         // Dismissed or already made meanwhile.
         val pending = store.load(id).firstOrNull { it.key == key && it.error == null } ?: return LibraryTranscriber.Outcome.STOPPED
@@ -125,10 +135,10 @@ class FileOutputs private constructor(context: Context) {
         running.add(tag)
         notifyChanged()
         return try {
-            make(item, request, pending)
+            make(id, request, pending)
         } catch (e: Exception) {
             Report.problem("output_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to tag, "kind" to request.kind.id))
-            stop(item, request, pending, "ساخته نشد. دوباره امتحان کنید.", "crash")
+            stop(id, request, pending, "ساخته نشد. دوباره امتحان کنید.", "crash")
         } finally {
             running.remove(tag)
             notifyChanged()
@@ -137,32 +147,31 @@ class FileOutputs private constructor(context: Context) {
 
     /** The scheduler tried many times without success. */
     fun giveUp(id: Long, key: String) {
-        val item = library.get(id) ?: return
         val request = OutputRequest.fromKey(key) ?: return
         val pending = store.load(id).firstOrNull { it.key == key && it.error == null } ?: return
-        stop(item, request, pending, "ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
+        stop(id, request, pending, "ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
     }
 
-    private fun make(item: LibraryItem, request: OutputRequest, pending: PendingOutput): LibraryTranscriber.Outcome {
+    private fun make(id: Long, request: OutputRequest, pending: PendingOutput): LibraryTranscriber.Outcome {
         val api = MirzaApi(Prefs(app))
-        if (!api.auth.isSignedIn) return stop(item, request, pending, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
-        val uri = LibraryTranscriber.get(app).job(item).mdUri?.let(Uri::parse)
-            ?: return stop(item, request, pending, "این ضبط هنوز متن ندارد.", "no_text")
-        val markdown = TextFiles.read(app, uri) ?: return stop(item, request, pending, "فایل متن پیدا نشد.", "no_file")
+        if (!api.auth.isSignedIn) return stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
+        val uri = textUri(id) ?: return stop(id, request, pending, "این فایل هنوز متن ندارد.", "no_text")
+        val markdown = TextFiles.read(app, uri) ?: return stop(id, request, pending, "فایل متن پیدا نشد.", "no_file")
         val text = TranscriptDoc.body(markdown)
-        if (text.isBlank()) return stop(item, request, pending, "متن این ضبط خالی است.", "empty")
-        val notes = if (request.kind.usesNotes) ProcessNotes.format(reviews.load(item.id)) else null
+        if (text.isBlank()) return stop(id, request, pending, "متن این فایل خالی است.", "empty")
+        // Marks and notes exist only for recordings; a source has none.
+        val notes = if (request.kind.usesNotes) ProcessNotes.format(reviews.load(id)) else null
         val started = System.currentTimeMillis()
         val result = try {
             api.processMeeting(text, request.kind.template, request.target?.server, notes, pending.notBefore.takeIf { it > 0 }).first
         } catch (e: ApiException) {
             return when (e.code) {
-                401, 403 -> stop(item, request, pending, LibraryTranscriber.SIGN_IN_ERROR, e.code)
-                402 -> stop(item, request, pending, "اعتبار کافی نیست", e.code)
+                401, 403 -> stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, e.code)
+                402 -> stop(id, request, pending, "اعتبار کافی نیست", e.code)
                 // Busy, restarting, not updated yet, or the same request still running there: later. A run that
                 // failed for good is 422 (below): it is not retried by itself, so it is never paid for twice.
                 404, 408, 429, in 500..504 -> LibraryTranscriber.Outcome.LATER
-                else -> stop(item, request, pending, "ساخته نشد", e.code)
+                else -> stop(id, request, pending, "ساخته نشد", e.code)
             }
         } catch (e: IOException) {
             return LibraryTranscriber.Outcome.LATER
@@ -173,7 +182,7 @@ class FileOutputs private constructor(context: Context) {
             else TranscriptDoc.withOutput(doc, request.key, request.label, result)
         }
         // A newer ask made while this one ran (say «از نو») stays and runs next.
-        store.removeIfAsked(item.id, request.key, pending.asked)
+        store.removeIfAsked(id, request.key, pending.asked)
         Monitoring.event("output_ready", mapOf(
             "kind" to request.kind.id, "target" to (request.target?.code ?: ""), "chars" to text.length,
             "notes" to (notes?.lines()?.size ?: 0), "ms" to (System.currentTimeMillis() - started),
@@ -181,8 +190,8 @@ class FileOutputs private constructor(context: Context) {
         return LibraryTranscriber.Outcome.DONE
     }
 
-    private fun stop(item: LibraryItem, request: OutputRequest, pending: PendingOutput, message: String, reason: Any): LibraryTranscriber.Outcome {
-        store.failIfAsked(item.id, request.key, pending.asked, message)
+    private fun stop(id: Long, request: OutputRequest, pending: PendingOutput, message: String, reason: Any): LibraryTranscriber.Outcome {
+        store.failIfAsked(id, request.key, pending.asked, message)
         Monitoring.event("output_stopped", mapOf("kind" to request.kind.id, "reason" to reason))
         return LibraryTranscriber.Outcome.STOPPED
     }
