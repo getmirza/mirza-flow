@@ -39,6 +39,8 @@ object RecorderHub {
         val systemMeter: Float = 0f,
         /** Why the meeting's sound is missing, for the page to show; null when all is well. */
         val systemNote: String? = null,
+        /** Android gave the microphone to a meeting or call app: this recording gets silence until it is back. */
+        val micSilenced: Boolean = false,
     )
 
     @Volatile var state = State()
@@ -121,6 +123,14 @@ class RecorderService : Service() {
         )
         // Every 50 ms in decibels, for the live timeline of the recording page.
         session.onLevels = { startMs, levels -> levels.forEachIndexed { i, l -> RecorderHub.levels.add(startMs + i * Loudness.SLICE_MS, l) } }
+        // A meeting or call took the microphone: the page says so at once, instead of a silent file at the end.
+        session.onMicSilenced = { silenced ->
+            RecorderHub.publish { it.copy(micSilenced = silenced) }
+            Monitoring.event(
+                if (silenced) "mic_silenced" else "mic_back",
+                mapOf("call" to CallState.active(this), "accessibility" to FlowAccessibilityService.isEnabled(this), "online" to RecorderHub.state.online),
+            )
+        }
         val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
         try {
             val item = session.start()

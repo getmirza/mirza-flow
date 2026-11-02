@@ -352,9 +352,18 @@ class RecordActivity : Activity() {
         noteCtl.root.visibility = if (canMark) View.VISIBLE else View.INVISIBLE
         // A written note is possible while paused too; only the voice note needs the microphone running.
         if (!recording && noteActive) endNote()
-        val warning = s.notice ?: s.edit?.let { "این ضبط به ضبط قبلی اضافه می‌شود" } ?: lowSpaceWarning()
+        val silencedWarning = if (active && s.micSilenced) silencedText() else null
+        val warning = silencedWarning ?: s.notice ?: s.edit?.let { "این ضبط به ضبط قبلی اضافه می‌شود" } ?: lowSpaceWarning()
         banner.visibility = if (warning == null) View.GONE else View.VISIBLE
         banner.text = warning.orEmpty()
+        // The silenced warning is red and leads to the one setting that fixes it.
+        banner.setTextColor(if (silencedWarning != null) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
+        banner.background = UiStyle.rect(
+            MirzaTokens.alpha(if (silencedWarning != null) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG),
+            dp(MirzaTokens.Radius.SHAPE),
+        )
+        banner.isClickable = silencedWarning != null && !FlowAccessibilityService.isEnabled(this)
+        banner.setOnClickListener(if (banner.isClickable) View.OnClickListener { CallState.openAccessibilitySettings(this) } else null)
         sourcesCard.visibility = if (s.online && active) View.VISIBLE else View.GONE
         systemMeter.level = s.systemMeter
         systemMeter.dimmed = s.systemNote != null
@@ -393,6 +402,19 @@ class RecordActivity : Activity() {
             liveNote.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
         }
     }
+
+    /**
+     * Android gave the microphone to the meeting or call app, so this recording is getting silence. With the
+     * accessibility service on, Android lets Mirza record next to the call; without it, nothing can.
+     */
+    private fun silencedText(): String =
+        if (!CallState.active(this)) {
+            "صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید."
+        } else if (!FlowAccessibilityService.isEnabled(this)) {
+            "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)"
+        } else {
+            "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید."
+        }
 
     private var spaceCheckedAt = 0L
     private var spaceWarning: String? = null

@@ -26,6 +26,9 @@ class RecorderSession(
     @Volatile var onSources: ((mic: Float, system: Float) -> Unit)? = null
     /** Called for every block with where it starts in the recording and its 50 ms levels ([Loudness]). */
     @Volatile var onLevels: ((startMs: Long, levels: List<Loudness.Level>) -> Unit)? = null
+    /** Told when Android takes the microphone away (a meeting or call holds it) and when it gives it back. */
+    @Volatile var onMicSilenced: ((Boolean) -> Unit)? = null
+    private val silenceWatch = SilenceWatch { silenced -> onMicSilenced?.let { runCatching { it(silenced) } } }
     private var open: OpenRecording? = null
     private var writer: OggOpusWriter? = null
     private var encoder: OpusEncoder? = null
@@ -148,6 +151,7 @@ class RecorderSession(
             onAudio?.let { send -> runCatching { send(copy, size) } }
             onSources?.let { report -> runCatching { report(peak(micCopy), source?.systemPeak ?: 0f) } }
             onLevels?.let { report -> runCatching { report(blockStartMs, Loudness.slices(copy, size)) } }
+            runCatching { silenceWatch.frame(micCopy, size) }
             onProgress(elapsedMs, peak(copy))
         }
         if (!recorder.start()) return false
@@ -170,5 +174,33 @@ class RecorderSession(
             i += 2
         }
         return max / 32768f
+    }
+}
+
+/**
+ * Notices when Android has taken the microphone away. During a meeting or a call (Meet, WhatsApp, a phone call)
+ * Android gives the microphone to that app and hands every ordinary app exact zeros. A real room, however quiet,
+ * is never exactly zero, so [SILENCED_AFTER_MS] of zeros means "silenced". [onChange] is told once per change.
+ * (Android's own signal for this, AudioRecordingConfiguration.isClientSilenced, is not on every phone; zeros are.)
+ */
+class SilenceWatch(private val onChange: (Boolean) -> Unit) {
+    private var zeroMs = 0L
+    private var silenced = false
+
+    /** One block of 16 kHz mono 16-bit audio: [size] bytes of [pcm]. */
+    fun frame(pcm: ByteArray, size: Int) {
+        var allZero = true
+        for (i in 0 until size) if (pcm[i].toInt() != 0) { allZero = false; break }
+        if (allZero) {
+            zeroMs += size / 2 * 1000L / MicRecorder.SAMPLE_RATE
+            if (!silenced && zeroMs >= SILENCED_AFTER_MS) { silenced = true; onChange(true) }
+        } else {
+            zeroMs = 0
+            if (silenced) { silenced = false; onChange(false) }
+        }
+    }
+
+    companion object {
+        const val SILENCED_AFTER_MS = 2_000L
     }
 }

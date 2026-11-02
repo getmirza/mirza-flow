@@ -31,7 +31,13 @@ class RecordStarter(private val activity: Activity) {
     /** The record button: a tap starts an in-person recording, or goes back to the one running. */
     fun tap() {
         if (Recorder.isActive) return openRecordingPage(start = false)
-        start(RecordKind.IN_PERSON, "menu")
+        // A meeting or a call is going on: that is what the user wants to record, without holding the button
+        // to find «جلسهٔ آنلاین» (owner, 1 Nov: it took long to find out the button must be held).
+        when (CallState.kind(activity)) {
+            CallState.Kind.MEETING -> start(RecordKind.ONLINE, "menu_meeting_running")
+            CallState.Kind.PHONE_CALL -> start(RecordKind.CALL, "menu_call_running")
+            CallState.Kind.NONE -> start(RecordKind.IN_PERSON, "menu")
+        }
     }
 
     /** Holding the record button: choose what to record. While a recording runs, it just goes back to it. */
@@ -56,6 +62,30 @@ class RecordStarter(private val activity: Activity) {
     }
 
     private fun startKind(kind: RecordKind) {
+        if (kind != RecordKind.IN_PERSON && !FlowAccessibilityService.isEnabled(activity)) return explainAccessibility(kind)
+        startChecked(kind)
+    }
+
+    /**
+     * Android gives the microphone to the meeting or call app and silence to everyone else, except apps whose
+     * accessibility service is on ([CallState]). Without it, a meeting recording would be an empty file, so this is
+     * said before every such recording until it is on; the user may still go on without it.
+     */
+    private fun explainAccessibility(kind: RecordKind) {
+        Monitoring.event("accessibility_needed", mapOf("kind" to kind.event, "call" to CallState.active(activity)))
+        MirzaDialog.show(
+            activity, "یک کار برای ضبط کنار جلسه",
+            "وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n" +
+                "در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.\n\n" +
+                "صدای طرف مقابل از بلندگوی گوشی به میکروفون می‌رسد؛ بلندگو را روشن بگذارید.",
+            listOf(
+                DialogButton("بدون آن ضبط کن") { startChecked(kind) },
+                DialogButton("روشن کردن", DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },
+            ),
+        )
+    }
+
+    private fun startChecked(kind: RecordKind) {
         when (kind) {
             RecordKind.IN_PERSON -> withMicrophone(kind)
             RecordKind.CALL -> explainOnce(
@@ -124,7 +154,7 @@ class RecordStarter(private val activity: Activity) {
     }
 
     private fun open(kind: RecordKind) {
-        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from, "notifications" to notificationsOn()))
+        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from, "notifications" to notificationsOn(), "call" to CallState.kind(activity).name.lowercase(), "accessibility" to FlowAccessibilityService.isEnabled(activity)))
         openRecordingPage(start = true, online = kind == RecordKind.ONLINE, kind = kind)
     }
 
