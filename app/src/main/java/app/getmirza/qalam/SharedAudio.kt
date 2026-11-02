@@ -44,6 +44,7 @@ object SharedAudio {
                 kept += it
                 // Its text and its title come by itself, as for a recording (step 2).
                 runCatching { LibraryTranscriber.get(context).auto(it) }
+                    .onFailure { e -> Report.problem("share_text_not_started", e.message ?: e::class.java.simpleName, e) }
             }.onFailure {
                 failed++
                 Report.problem("share_import_failed", it.message ?: it::class.java.simpleName, it)

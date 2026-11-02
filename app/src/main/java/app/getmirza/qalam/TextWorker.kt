@@ -38,13 +38,21 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
         }
         return when (outcome) {
             LibraryTranscriber.Outcome.DONE, LibraryTranscriber.Outcome.STOPPED -> Result.success()
-            LibraryTranscriber.Outcome.LATER ->
-                if (runAttemptCount + 1 >= MAX_ATTEMPTS) {
-                    LibraryTranscriber.get(applicationContext).giveUp(id)
+            LibraryTranscriber.Outcome.LATER -> {
+                val texts = LibraryTranscriber.get(applicationContext)
+                val attempt = runAttemptCount + 1
+                Monitoring.event("text_retry", mapOf("attempt" to attempt))
+                // Several failed tries in a row is no longer a passing bad connection: reported, with why.
+                if (attempt == REPORT_AFTER_ATTEMPTS) {
+                    Report.problem("text_send_delayed", texts.lastFailure(id) ?: "unknown", null, mapOf("operation_id" to id.toString(), "attempts" to attempt.toString()))
+                }
+                if (attempt >= MAX_ATTEMPTS) {
+                    texts.giveUp(id)
                     Result.success()
                 } else {
                     Result.retry()
                 }
+            }
         }
     }
 
@@ -63,14 +71,19 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val CHANNEL_ID = "text"
         private const val NOTIFICATION_BASE = 7_000
         /** About a day of tries with growing waits; after that the file shows the error and a retry button. */
-        private const val MAX_ATTEMPTS = 12
+        /** About six hours of tries in all, then «دوباره امتحان کنید». */
+        private const val MAX_ATTEMPTS = 20
+        /** The third failed try in a row (about twelve minutes with the growing wait) is reported as a problem. */
+        private const val REPORT_AFTER_ATTEMPTS = 3
 
         /** Queues the text of recording [id]; a second call while it waits or runs does nothing. */
         fun enqueue(context: Context, id: Long) {
             val request = OneTimeWorkRequest.Builder(TextWorker::class.java)
                 .setInputData(Data.Builder().putLong(KEY_ID, id).build())
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                // Waits grow by two minutes a try (2, 4, 6… up to about 40), never hours: once the connection is back,
+                // the text comes soon (1 Nov: doubling waits held a shared file back for nine hours).
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("text-$id", ExistingWorkPolicy.KEEP, request)
         }

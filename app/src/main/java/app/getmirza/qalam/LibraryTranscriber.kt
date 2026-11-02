@@ -95,6 +95,7 @@ class LibraryTranscriber private constructor(context: Context) {
         if (job.done) return
         jobs.save(item.id, job.copy(queued = true, error = null))
         TextWorker.enqueue(app, item.id)
+        Monitoring.event("text_queued", mapOf("mb" to item.sizeBytes / 1_000_000, "mime" to item.mime))
         notifyChanged()
     }
 
@@ -162,24 +163,32 @@ class LibraryTranscriber private constructor(context: Context) {
         if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR)
         // The scheduler gives one attempt about ten minutes; leave before that and continue in the next one.
         val deadline = System.currentTimeMillis() + MAX_RUN_MS
+        // The step this try is at, for the report when it does not get through.
+        var stage = "start"
         while (true) {
             try {
                 when {
                     job.mediaUrl == null -> {
+                        stage = "upload"
+                        val started = System.currentTimeMillis()
                         val url = api.uploadMediaStream(
                             { app.contentResolver.openInputStream(item.uri) ?: throw IOException("could not read the recording") },
                             item.sizeBytes, item.mime, item.name,
                         ) { sent -> reportUpload(item, sent, onPercent) }
                         uploaded.remove(item.id)
                         job = job.copy(mediaUrl = url).also { jobs.save(item.id, it) }
+                        Monitoring.event("text_uploaded", mapOf("mb" to item.sizeBytes / 1_000_000, "mime" to item.mime, "ms" to (System.currentTimeMillis() - started)))
                     }
                     job.taskUid == null -> {
+                        stage = "create"
                         val seconds = library.durationMs(item) / 1000.0
                         val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 })
                         job = job.copy(taskUid = uid).also { jobs.save(item.id, it) }
+                        Monitoring.event("text_task_created", mapOf("minutes" to (seconds / 60).toInt()))
                         notifyChanged()
                     }
                     else -> {
+                        stage = "wait"
                         val status = api.transcribeStatus(job.taskUid!!)
                         when (status.state) {
                             TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
@@ -197,14 +206,32 @@ class LibraryTranscriber private constructor(context: Context) {
                     401, 403 -> return stop(item, SIGN_IN_ERROR, job)
                     402 -> return stop(item, "اعتبار کافی نیست.", job)
                     // The server forgot the task: make a new one from the same upload.
-                    404 -> if (job.taskUid != null) job = job.copy(taskUid = null).also { jobs.save(item.id, it) } else return Outcome.LATER
-                    else -> return Outcome.LATER
+                    404 -> if (job.taskUid != null) job = job.copy(taskUid = null).also { jobs.save(item.id, it) } else return later(item, stage, e)
+                    else -> return later(item, stage, e)
                 }
             } catch (e: IOException) {
-                return Outcome.LATER
+                return later(item, stage, e)
             }
         }
     }
+
+    /**
+     * This try did not get through (no internet, a reset connection, a busy server); the scheduler tries again with a
+     * growing wait. Each such try is counted with its step and reason, so a file that waits for hours can be
+     * explained (1 Nov: a shared file waited nine hours with no trace). [TextWorker] reports it as a problem once
+     * it has failed several times in a row.
+     */
+    private fun later(item: LibraryItem, stage: String, e: Exception): Outcome {
+        val reason = (e.message ?: e::class.java.simpleName).take(120)
+        lastFailure[item.id] = "$stage: $reason"
+        AppLog.w("text", "item ${item.id} $stage failed, later: $reason")
+        Monitoring.event("text_later", mapOf("stage" to stage, "reason" to reason, "code" to ((e as? ApiException)?.code ?: 0), "mb" to item.sizeBytes / 1_000_000))
+        return Outcome.LATER
+    }
+
+    /** Why the last try for a file did not get through, for the report after several tries. */
+    fun lastFailure(id: Long): String? = lastFailure[id]
+    private val lastFailure = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
     private fun reportUpload(item: LibraryItem, sent: Long, onPercent: (Int) -> Unit) {
         if (item.sizeBytes <= 0) return

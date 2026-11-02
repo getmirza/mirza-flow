@@ -27,7 +27,18 @@ object PeakExtractor {
     fun load(context: Context, item: LibraryItem): Peaks? {
         val cache = cacheFile(context, item)
         if (cache.isFile) Peaks.fromBytes(cache.readBytes())?.let { return it }
-        val peaks = runCatching { decode(context, item) }.onFailure { AppLog.e("peaks", "decoding ${item.id} failed", it) }.getOrNull() ?: return null
+        val started = System.currentTimeMillis()
+        val result = runCatching { decode(context, item) }
+        val peaks = result.getOrNull()
+        // Counted both ways, so a file without a wave can be explained (1 Nov: a shared file showed none).
+        if (peaks == null) {
+            val why = result.exceptionOrNull()?.let { it.message ?: it::class.java.simpleName } ?: "no audio track"
+            AppLog.e("peaks", "decoding ${item.id} failed: $why", result.exceptionOrNull())
+            Monitoring.event("wave_failed", mapOf("mime" to item.mime, "mb" to item.sizeBytes / 1_000_000, "reason" to why.take(120)))
+            Report.problem("wave_failed", "${item.mime}: $why", result.exceptionOrNull())
+            return null
+        }
+        Monitoring.event("wave_made", mapOf("mime" to item.mime, "mb" to item.sizeBytes / 1_000_000, "seconds" to peaks.durationMs / 1000, "ms" to (System.currentTimeMillis() - started)))
         runCatching { cache.writeBytes(peaks.toBytes()) }
         cache.parentFile?.listFiles()?.filter { it.name.startsWith("${item.id}-") && it != cache }?.forEach { it.delete() }
         return peaks
