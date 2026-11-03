@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The keyboard app's own names. The last four replace the shared module's (which name the full app). -->
+<!-- The keyboard app's own names and texts. All but the first replace the shared module's, which are the full app's. -->
 <resources>
     <string name="keyboard_app_name">کیبرد صوتی میرزا</string>
     <string name="ime_name">کیبرد صوتی میرزا</string>
     <string name="accessibility_label">حباب دیکتهٔ میرزا</string>
     <string name="accessibility_summary">دکمه‌ی میکروفون شناور کنار هر کادر متن</string>
     <string name="accessibility_description">کیبرد صوتی میرزا با این دسترسی تشخیص می‌دهد کدام کادر متنی فعال است تا دکمه‌ی شناور میکروفون را کنارش نشان دهد و متن دیکته‌شده‌ی شما را در همان کادر بنویسد. محتوای صفحه ذخیره یا ارسال نمی‌شود؛ فقط صدایی که خودتان با دکمه ضبط می‌کنید برای تبدیل به متن به میرزا فرستاده می‌شود.</string>
+    <string name="onboarding_welcome_detail">در هر برنامه‌ای حرف بزنید و متن مرتب تحویل بگیرید؛\nحتی بدون اینترنت.</string>
+    <string name="keyboard_display_name">کیبرد صوتی میرزا</string>
+    <string name="onboarding_finish">تمام</string>
 </resources>

@@ -132,7 +132,7 @@ class OnboardingScreen(
             addView(ImageView(activity).apply { setImageResource(R.drawable.mirza_mark); contentDescription = "میرزا" },
                 LinearLayout.LayoutParams(activity.dp(96), activity.dp(96)))
             addView(title("حرف بزنید؛ میرزا می‌نویسد").apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
-            addView(line("در هر برنامه‌ای حرف بزنید و متن مرتب تحویل بگیرید.\nجلسه‌ها را ضبط کنید؛ متن و خلاصه خودشان می‌آیند.").apply { gravity = Gravity.CENTER },
+            addView(line(activity.getString(R.string.onboarding_welcome_detail)).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         body.addView(activity.primaryButton("شروع") { show(if (api.auth.isSignedIn) Step.KEYBOARD else Step.SIGN_IN) }, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -163,6 +163,8 @@ class OnboardingScreen(
 
     /** Three things, each ticked when done; the one button always does the next one. */
     private fun keyboard() {
+        // The name Android shows for this app's keyboard in its lists (each app has its own).
+        val keyboardName = activity.getString(R.string.keyboard_display_name)
         val on = MirzaKeyboard.isOn(activity)
         val inUse = MirzaKeyboard.isInUse(activity)
         val mic = micAllowed()
@@ -171,12 +173,12 @@ class OnboardingScreen(
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card {
             addView(task(1, "روشن کردن در فهرست کیبردهای اندروید", on))
-            addView(task(2, "انتخاب «میرزا قلم» به‌عنوان کیبرد", inUse))
+            addView(task(2, "انتخاب «$keyboardName» به‌عنوان کیبرد", inUse))
             addView(task(3, "اجازهٔ میکروفون", mic))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         val (label, help) = when {
-            !on -> "روشن کردن کیبرد میرزا" to "در صفحهٔ بعد «میرزا قلم» را روشن کنید. اندروید برای هر کیبردی یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید."
-            !inUse -> "انتخاب کیبرد میرزا" to "در پنجره‌ای که باز می‌شود «میرزا قلم» را انتخاب کنید."
+            !on -> "روشن کردن کیبرد میرزا" to "در صفحهٔ بعد «$keyboardName» را روشن کنید. اندروید برای هر کیبردی یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید."
+            !inUse -> "انتخاب کیبرد میرزا" to "در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید."
             else -> "اجازهٔ میکروفون" to "میرزا فقط وقتی میکروفون کیبرد را نگه داشته‌اید صدا را می‌شنود."
         }
         body.addView(activity.text(help, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
@@ -293,7 +295,7 @@ class OnboardingScreen(
             }
             addView(line(text).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton("رفتن به میرزا") { onDone(false) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.primaryButton(activity.getString(R.string.onboarding_finish)) { onDone(false) }, LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(activity.textButton("کیبرد خودم را نگه می‌دارم؛ حباب دیکته را روشن کن") {
             Monitoring.event("onboarding_bubble_chosen")
             onDone(true)
