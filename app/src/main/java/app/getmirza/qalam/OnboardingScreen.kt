@@ -80,6 +80,8 @@ class OnboardingScreen(
      * tick what is now done, and go on by itself once all three are.
      */
     fun refresh() {
+        // Back on the try-out: the keyboard opens again, so the microphone is there without a tap.
+        if (step == Step.TRY) tryField?.let { openKeyboard(it) }
         if (step != Step.KEYBOARD) return
         if (keyboardReady()) show(Step.TRY) else show(Step.KEYBOARD)
     }
