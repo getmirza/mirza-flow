@@ -70,6 +70,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private var noteStartMs = 0L
 
     private var sentences: List<String> = emptyList()
+    /** Whether each sentence starts a new line in the text, so the page keeps the writer's lines. */
+    private var newLine = BooleanArray(0)
     private var starts = LongArray(0)
     /** The text as saved in the file (without title lines); what the editor starts from. */
     private var bodyText = ""
@@ -853,6 +855,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** Recomputes what the page shows: the sentences with the marks, sections and notes between them. */
     private fun rebuildBlocks() {
         sentences = TranscriptSync.sentences(bodyText)
+        newLine = TranscriptSync.startsLine(bodyText, sentences)
         starts = TranscriptSync.starts(sentences, durationMs, peaks)
         blocks = FileText.blocks(sentences, starts, review)
         activeSentence = -1
@@ -881,7 +884,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val sentenceAt = IntArray(sentences.size) { -1 }
         blocks.forEachIndexed { n, block ->
             val isSentence = block.kind == FileText.Kind.SENTENCE
-            if (sb.isNotEmpty() && sb.last() != '\n') sb.append(if (isSentence) " " else "\n")
+            if (sb.isNotEmpty() && sb.last() != '\n') sb.append(if (isSentence && !newLine.getOrElse(block.index) { false }) " " else "\n")
             val start = sb.length
             sb.append(if (isSentence) block.text else markerText(block))
             val end = sb.length
@@ -895,6 +898,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 sb.append('\n')
             }
         }
+        // Headings, lists, checklists and bold read as they do in the editor, with their marks hidden (plan §5.7).
+        MarkdownStyler.style(sb)
         blockRanges = ranges
         sentenceBlock = sentenceAt
         val active = sentenceBlock.getOrNull(activeSentence)?.let { blockRanges.getOrNull(it) }

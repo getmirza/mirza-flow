@@ -68,4 +68,17 @@ class MarkdownEditTest {
     fun `plain spoken text has no styles`() {
         assertEquals(emptyList<MarkdownEdit.Style>(), MarkdownEdit.styles("سلام به همه. امروز بودجه را می‌بندیم.\n\nسارا گزارش می‌دهد."))
     }
+
+    @Test
+    fun `the output page shows checklist boxes and keeps other text`() {
+        assertEquals("- ☐ نامه\n- ☑ گزارش\nمتن - [x] وسط خط", MarkdownEdit.forReading("- [ ] نامه\n- [x] گزارش\nمتن - [x] وسط خط"))
+    }
+
+    @Test
+    fun `the reading view keeps the writer lines`() {
+        val text = "## بودجه\n- سقف کم شد. تبلیغات هم.\n- [x] گزارش"
+        val sentences = TranscriptSync.sentences(text)
+        assertEquals(listOf("## بودجه", "- سقف کم شد.", "تبلیغات هم.", "- [x] گزارش"), sentences)
+        assertEquals(listOf(false, true, false, true), TranscriptSync.startsLine(text, sentences).toList())
+    }
 }

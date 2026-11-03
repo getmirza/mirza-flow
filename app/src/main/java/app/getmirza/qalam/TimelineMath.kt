@@ -105,6 +105,20 @@ object TranscriptSync {
         text.trim().split(end).map { it.trim() }.filter { it.isNotEmpty() }
 
     /**
+     * For each of [sentences] (as [sentences] returns them for [text]), whether it starts a new line in [text], so the
+     * page keeps the writer's lines: a heading, a list item or a checklist item each stays on its own line.
+     */
+    fun startsLine(text: String, sentences: List<String>): BooleanArray {
+        var from = 0
+        return BooleanArray(sentences.size) { i ->
+            val at = text.indexOf(sentences[i], from).takeIf { it >= 0 } ?: return@BooleanArray false
+            val before = text.substring(from, at)
+            from = at + sentences[i].length
+            i > 0 && before.contains('\n')
+        }
+    }
+
+    /**
      * Start time of each sentence. Characters are spread over the time the speaker was talking
      * ([peaks]) or, when there is no loudness data, over the whole recording. It is an estimate until the
      * server returns real word times.

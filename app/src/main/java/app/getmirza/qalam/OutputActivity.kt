@@ -205,7 +205,7 @@ class OutputActivity : Activity() {
                 content = output.markdown
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy, share and the editor keep the text as written.
-                markwon.setMarkdown(bodyView, RtlTables.mirror(content))
+                markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
                 if (remaking) Snack.show(this, "نسخهٔ تازه در حال ساختن است")
             }
         }
@@ -268,7 +268,7 @@ class OutputActivity : Activity() {
                     return@post Snack.show(this, "ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.")
                 }
                 content = text
-                markwon.setMarkdown(bodyView, RtlTables.mirror(content))
+                markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
                 if (leave) {
                     editing = false
                     editorBar.cancel()

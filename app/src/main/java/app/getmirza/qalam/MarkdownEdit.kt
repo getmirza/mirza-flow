@@ -94,6 +94,15 @@ object MarkdownEdit {
         return Edit(newText, a + 2, b + 2)
     }
 
+    private val BOX = Regex("(?m)^- \\[( |x|X)\\] ")
+
+    /**
+     * The text for a page that draws Markdown without checklists (the output page): a checklist item keeps its list
+     * line and shows a box, ☐ or ☑, instead of «[ ]» or «[x]». Only the drawing changes; the file keeps the marks.
+     */
+    fun forReading(text: String): String =
+        BOX.replace(text) { if (it.groupValues[1] == " ") "- ☐ " else "- ☑ " }
+
     private val BOLD = Regex("\\*\\*(?=\\S)(.+?)(?<=\\S)\\*\\*")
 
     /** Where to draw headings, dots, boxes and bold, with the marks to hide. */

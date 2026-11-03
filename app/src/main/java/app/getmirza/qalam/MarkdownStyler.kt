@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.Editable
+import android.text.Spannable
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
@@ -54,31 +55,36 @@ class MarkdownStyler(private val field: EditText) : TextWatcher {
     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
     override fun afterTextChanged(s: Editable) = restyle(s)
 
-    private fun restyle(text: Editable) {
-        text.getSpans(0, text.length, Ours::class.java).forEach { text.removeSpan(it) }
-        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        for (style in MarkdownEdit.styles(text.toString())) {
-            when (style.kind) {
-                MarkdownEdit.Kind.HEADING -> {
-                    text.setSpan(Hidden(), style.markStart, style.markEnd, flags)
-                    if (style.end > style.markEnd) {
-                        text.setSpan(Bold(), style.markEnd, style.end, flags)
-                        text.setSpan(Big(), style.markEnd, style.end, flags)
+    private fun restyle(text: Editable) = style(text)
+
+    companion object {
+        /** Styles [text] as it reads; also used for the reading view of a file, which is not an editor. */
+        fun style(text: Spannable) {
+            text.getSpans(0, text.length, Ours::class.java).forEach { text.removeSpan(it) }
+            val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            for (style in MarkdownEdit.styles(text.toString())) {
+                when (style.kind) {
+                    MarkdownEdit.Kind.HEADING -> {
+                        text.setSpan(Hidden(), style.markStart, style.markEnd, flags)
+                        if (style.end > style.markEnd) {
+                            text.setSpan(Bold(), style.markEnd, style.end, flags)
+                            text.setSpan(Big(), style.markEnd, style.end, flags)
+                        }
                     }
-                }
-                MarkdownEdit.Kind.BULLET -> text.setSpan(Mark("•", MirzaTokens.textPrimary), style.markStart, style.markEnd, flags)
-                MarkdownEdit.Kind.CHECK -> text.setSpan(Mark("☐", MirzaTokens.Accent.primary), style.markStart, style.markEnd, flags)
-                MarkdownEdit.Kind.CHECKED -> {
-                    text.setSpan(Mark("☑", MirzaTokens.Accent.primary), style.markStart, style.markEnd, flags)
-                    if (style.end > style.markEnd) {
-                        text.setSpan(Struck(), style.markEnd, style.end, flags)
-                        text.setSpan(Muted(MirzaTokens.textSecondary), style.markEnd, style.end, flags)
+                    MarkdownEdit.Kind.BULLET -> text.setSpan(Mark("•", MirzaTokens.textPrimary), style.markStart, style.markEnd, flags)
+                    MarkdownEdit.Kind.CHECK -> text.setSpan(Mark("☐", MirzaTokens.Accent.primary), style.markStart, style.markEnd, flags)
+                    MarkdownEdit.Kind.CHECKED -> {
+                        text.setSpan(Mark("☑", MirzaTokens.Accent.primary), style.markStart, style.markEnd, flags)
+                        if (style.end > style.markEnd) {
+                            text.setSpan(Struck(), style.markEnd, style.end, flags)
+                            text.setSpan(Muted(MirzaTokens.textSecondary), style.markEnd, style.end, flags)
+                        }
                     }
-                }
-                MarkdownEdit.Kind.BOLD -> {
-                    text.setSpan(Hidden(), style.start, style.start + 2, flags)
-                    text.setSpan(Bold(), style.start + 2, style.end - 2, flags)
-                    text.setSpan(Hidden(), style.end - 2, style.end, flags)
+                    MarkdownEdit.Kind.BOLD -> {
+                        text.setSpan(Hidden(), style.start, style.start + 2, flags)
+                        text.setSpan(Bold(), style.start + 2, style.end - 2, flags)
+                        text.setSpan(Hidden(), style.end - 2, style.end, flags)
+                    }
                 }
             }
         }
