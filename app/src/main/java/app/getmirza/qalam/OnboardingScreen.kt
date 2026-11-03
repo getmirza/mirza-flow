@@ -12,6 +12,8 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import app.getmirza.qalam.UiStyle.styleOutlined
 
 /**
@@ -229,9 +231,17 @@ class OnboardingScreen(
             show(Step.READY)
         }.apply { setTextColor(MirzaTokens.textSecondary) }
         body.addView(skip, LinearLayout.LayoutParams(MATCH, WRAP))
-        // Open the keyboard at once, so the microphone is right there.
+        // Open the keyboard at once, so the microphone is right there. The window may not have focus yet (just back
+        // from Android's settings), so it asks again a moment later; a tap on the field opens it too.
         field.requestFocus()
-        field.post { activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT) }
+        openKeyboard(field)
+        field.postDelayed({ if (tryField === field && step == Step.TRY) openKeyboard(field) }, 600)
+    }
+
+    private fun openKeyboard(field: EditText) {
+        field.requestFocus()
+        WindowCompat.getInsetsController(activity.window, field).show(WindowInsetsCompat.Type.ime())
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
     }
 
     /** Without the keyboard: the app's own big microphone, so the user still sees it work. */
