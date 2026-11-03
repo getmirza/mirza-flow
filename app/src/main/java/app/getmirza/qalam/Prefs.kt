@@ -121,6 +121,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getLong("first_open_at_ms", 0L)
         set(value) = prefs.edit().putLong("first_open_at_ms", value).apply()
 
+    /** The first-run step on screen (OnboardingScreen.Step name), so a rebuilt page goes on where it was. */
+    var onboardingStep: String
+        get() = prefs.getString("onboarding_step", "").orEmpty()
+        set(value) = prefs.edit().putString("onboarding_step", value).apply()
+
     /** True once the first dictation that reached text was counted («aha»); counted once per install. */
     var firstDictationCounted: Boolean
         get() = prefs.getBoolean("first_dictation_counted", false)

@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = dp(MirzaTokens.Size.NAV_BAR) })
             addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
-        if (!prefs.onboardingCompleted && !api.auth.isSignedIn) {
+        if (!prefs.onboardingCompleted) {
             // The first run: welcome, sign in, try dictation, then the bubble (plan step 4).
             val firstRun = OnboardingScreen(
                 this, prefs, api,

@@ -48,7 +48,9 @@ class OnboardingScreen(
 
     init {
         if (prefs.firstOpenAtMs == 0L) prefs.firstOpenAtMs = System.currentTimeMillis()
-        show(Step.WELCOME)
+        // A turn of the phone or a change to dark mode builds the page again: it goes on where it was.
+        val saved = runCatching { Step.valueOf(prefs.onboardingStep) }.getOrDefault(Step.WELCOME)
+        show(if (saved == Step.SIGN_IN && api.auth.isSignedIn) Step.TRY else saved)
     }
 
     /** Signing in finished (the browser came back): on to trying it. */
@@ -63,6 +65,7 @@ class OnboardingScreen(
     private fun show(next: Step) {
         tryOut?.cancel()
         step = next
+        prefs.onboardingStep = next.name
         Monitoring.event("onboarding_step", mapOf("step" to next.name.lowercase()))
         Monitoring.screen("onboarding_${next.name.lowercase()}")
         renderDots()
