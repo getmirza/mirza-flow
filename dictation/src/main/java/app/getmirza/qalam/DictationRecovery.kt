@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import app.getmirza.dictation.R
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent

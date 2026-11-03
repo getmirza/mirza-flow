@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import app.getmirza.dictation.R
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color

@@ -80,6 +80,8 @@ android {
 }
 
 dependencies {
+    // Sign-in, dictation, the keyboard and the bubble, shared with the keyboard app (docs/APP_SPLIT_PLAN_2026-11.md).
+    implementation(project(":dictation"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core:1.13.1")

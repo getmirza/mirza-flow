@@ -8,7 +8,7 @@ package app.getmirza.qalam
  * (for example when another app such as a phone call takes the microphone)
  * would otherwise spin the CPU forever.
  */
-internal fun runCaptureLoop(
+fun runCaptureLoop(
     buffer: ByteArray,
     isRunning: () -> Boolean,
     read: (ByteArray) -> Int,
@@ -27,7 +27,7 @@ internal fun runCaptureLoop(
 }
 
 /** Runs the socket set-up of a background thread; any exception becomes a listener failure instead of a crash. */
-internal fun connectGuarded(listener: RealtimeListener, block: () -> Unit) {
+fun connectGuarded(listener: RealtimeListener, block: () -> Unit) {
     try {
         block()
     } catch (t: Throwable) {

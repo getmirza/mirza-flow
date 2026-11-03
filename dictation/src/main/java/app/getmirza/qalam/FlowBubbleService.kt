@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import app.getmirza.dictation.R
 import android.Manifest
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder

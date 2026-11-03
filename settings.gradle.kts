@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mirza-flow"
-include(":app")
+include(":app", ":dictation")

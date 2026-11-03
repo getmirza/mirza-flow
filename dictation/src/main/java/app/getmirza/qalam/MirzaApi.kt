@@ -111,7 +111,7 @@ class MirzaApi(private val prefs: Prefs) {
                 val jsonBody = JSONObject(data).apply {
                     put("event", event)
                     put("timestamp", System.currentTimeMillis())
-                    put("app_version", BuildConfig.VERSION_NAME)
+                    put("app_version", AppIdentity.versionName)
                 }
                 val req = request("/dictation/telemetry")
                     .post(jsonBody.toString().toRequestBody(json))
@@ -264,7 +264,7 @@ class MirzaApi(private val prefs: Prefs) {
         val body = JSONObject().apply {
             put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
-            put("meta_data", JSONObject().put("source", "mirza-qalam").put("app_version", BuildConfig.VERSION_NAME))
+            put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
         }
         val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
@@ -294,7 +294,7 @@ class MirzaApi(private val prefs: Prefs) {
      * `file_url`). Returns the task uid.
      */
     fun createSourceTask(path: String, body: JSONObject): String {
-        body.put("meta_data", JSONObject().put("source", "mirza-qalam").put("app_version", BuildConfig.VERSION_NAME))
+        body.put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
         val req = request(path).post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
@@ -324,8 +324,8 @@ class MirzaApi(private val prefs: Prefs) {
         val body = JSONObject().apply {
             put("text", text)
             if (!contact.isNullOrBlank()) put("contact", contact.trim())
-            put("app", "mirza-qalam")
-            put("app_version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            put("app", AppIdentity.source)
+            put("app_version", "${AppIdentity.versionName} (${AppIdentity.versionCode})")
             put("device", device)
         }
         val req = Request.Builder()
@@ -431,14 +431,14 @@ open class RealtimeSession {
     private val pendingAudio = java.util.concurrent.ConcurrentLinkedQueue<ByteString>()
 
     /** Called from the connector thread; honours a cancel that came first. */
-    internal fun attach(ws: WebSocket) {
+    fun attach(ws: WebSocket) {
         socket = ws
         if (cancelled) {
             ws.cancel()
         }
     }
 
-    internal fun flushQueuedAudio(ws: WebSocket) {
+    fun flushQueuedAudio(ws: WebSocket) {
         while (true) {
             val chunk = pendingAudio.poll() ?: break
             ws.send(chunk)

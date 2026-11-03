@@ -21,6 +21,11 @@ import java.util.concurrent.TimeUnit
 class MirzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The shared dictation code reads who and which version it is from here (it cannot see this app's build settings).
+        AppIdentity.source = "mirza-qalam"
+        AppIdentity.versionName = BuildConfig.VERSION_NAME
+        AppIdentity.versionCode = BuildConfig.VERSION_CODE
+        AppIdentity.debug = BuildConfig.DEBUG
         val prefs = Prefs(this)
         AppLog.init(this, prefs.debugLog)
         UiStyle.loadFonts(this)
