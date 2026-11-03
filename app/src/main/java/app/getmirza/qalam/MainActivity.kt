@@ -265,7 +265,7 @@ class MainActivity : Activity() {
     /** «اسکن سند» (plan §5.12): the camera with the live page box. */
     private fun startScan() {
         Monitoring.event("scan_open", emptyMap())
-        startActivityForResult(Intent(this, ScanActivity::class.java), REQ_SCAN)
+        startActivity(Intent(this, ScanActivity::class.java))
     }
 
     private fun askLink() {
@@ -520,11 +520,6 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (recordingActions.onActivityResult(requestCode, resultCode)) return
         starter.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_SCAN && resultCode == RESULT_OK) {
-            // Editing and saving are the next step (10b-3); until then the pages wait in the scan folder.
-            val pages = data?.getIntExtra(ScanActivity.EXTRA_PAGES, 0) ?: 0
-            Snack.show(this, "${Dates.persianDigits(pages.toString())} صفحه نگه داشته شد. ویرایش و ذخیره در نسخهٔ بعد می‌آید.", long = true)
-        }
         if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data != null) {
             val picked = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
             addFiles(picked)
@@ -600,7 +595,6 @@ class MainActivity : Activity() {
         private const val KEY_PAGE = "page"
         private const val REQ_DICTATION_MIC = 31
         private const val REQ_PICK_FILE = 32
-        private const val REQ_SCAN = 33
         private val AUDIO_NAME = Regex("\\.(m4a|mp3|ogg|oga|opus|wav|aac|amr|flac|3gp|mp4|mkv|webm|mov)$", RegexOption.IGNORE_CASE)
 
         private fun isAudioOrVideo(type: String?) = type != null && (type.startsWith("audio/") || type.startsWith("video/"))

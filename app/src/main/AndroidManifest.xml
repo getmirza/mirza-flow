@@ -166,6 +166,18 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
+        <!-- Scanned pages: edit (filters, turn, order) and corner dragging. -->
+        <activity
+            android:name=".ScanEditActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ScanCornersActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <!-- Android's installer reports the in-app update here (needs the user's «نصب», done, or failed). -->
         <receiver
             android:name=".UpdateReceiver"

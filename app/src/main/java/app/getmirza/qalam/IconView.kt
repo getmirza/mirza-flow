@@ -35,6 +35,7 @@ enum class Icon(val res: Int) {
     GLOBE(R.drawable.sol_globe), TRANSLATE(R.drawable.sol_translate), BACKSPACE(R.drawable.sol_backspace), ENTER(R.drawable.sol_enter),
     // Document scanner.
     SCAN(R.drawable.sol_scan), GALLERY(R.drawable.sol_gallery), FLASH(R.drawable.sol_flash), FLASH_ON(R.drawable.sol_flash_on),
+    CROP(R.drawable.sol_crop), ROTATE(R.drawable.sol_rotate), RETAKE(R.drawable.sol_retake),
 }
 
 /** One icon, tinted with [tint] and centred in its view (padding shrinks it). */

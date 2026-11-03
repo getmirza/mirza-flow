@@ -1,0 +1,364 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.os.Build
+import android.os.Bundle
+import android.view.DragEvent
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import app.getmirza.qalam.UiStyle.applyType
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * «ویرایش صفحه‌ها» (design screen پ): every page already cut out and flat; filters, corners, turning,
+ * retaking, deleting, and the page strip (tap to pick, hold and drag to reorder, «+» for more pages).
+ * Every change is written to the [ScanSession] at once. Saving as PDF comes in the next step.
+ */
+class ScanEditActivity : Activity() {
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var session: ScanSession
+    private var pages: List<ScanPage> = emptyList()
+    private var current = 0
+    private var appliedDark = false
+    /** Flat, turned pages by name at screen size: only the last few seen, to spare memory. */
+    private val flat = object : LinkedHashMap<String, Bitmap>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 3
+    }
+    /** Small previews of every page for the strip. */
+    private val thumbs = HashMap<String, Bitmap>()
+    /** Each page's paper colour, so the filters can make that paper white. */
+    private val papers = HashMap<String, FloatArray>()
+
+    /** A page changed (corners, turn, new photo): its pictures are drawn again. */
+    private fun forget(name: String) {
+        flat.remove(name)
+        thumbs.remove(name)
+        papers.remove(name)
+    }
+
+    private lateinit var title: TextView
+    private lateinit var big: ImageView
+    private lateinit var chips: LinearLayout
+    private lateinit var strip: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
+        super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
+        window.statusBarColor = MirzaTokens.background
+        window.navigationBarColor = MirzaTokens.paper
+        session = ScanSession.at(File(intent.getStringExtra(EXTRA_DIR) ?: return finish()))
+        setContentView(buildUi())
+        Monitoring.screen("scan_edit")
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
+        }
+        reload()
+    }
+
+    override fun onDestroy() {
+        io.shutdown()
+        super.onDestroy()
+    }
+
+    @Deprecated("Android 12 and older")
+    override fun onBackPressed() = leave()
+
+    // ---- Pages -----------------------------------------------------------------------------------
+
+    /** Reads the pages again (after the camera, the corner screen or a change) and redraws. */
+    private fun reload(select: String? = null) {
+        val keep = select ?: pages.getOrNull(current)?.name
+        io.execute {
+            val now = session.pages()
+            runOnUiThread {
+                if (now.isEmpty()) { finish(); return@runOnUiThread }
+                pages = now
+                current = now.indexOfFirst { it.name == keep }.takeIf { it >= 0 } ?: current.coerceIn(0, now.size - 1)
+                drawStrip()
+                showCurrent()
+                makeThumbs()
+            }
+        }
+    }
+
+    /** Previews for the strip, one by one in the background. */
+    private fun makeThumbs() {
+        val missing = pages.filter { it.name !in thumbs }
+        if (missing.isEmpty()) return
+        io.execute {
+            missing.forEach { page ->
+                val small = flatPage(page, THUMB_SIDE) ?: return@forEach
+                val paper = ScanPhotos.paperColour(small)
+                runOnUiThread { thumbs[page.name] = small; papers.putIfAbsent(page.name, paper); drawStrip() }
+            }
+        }
+    }
+
+    private fun showCurrent() {
+        val page = pages.getOrNull(current) ?: return
+        title.text = "صفحهٔ ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}"
+        big.colorFilter = filterFor(pages.getOrNull(current)?.name)
+        val ready = flat[page.name]
+        if (ready != null) { big.setImageBitmap(ready); return }
+        big.setImageDrawable(null)
+        io.execute {
+            val bitmap = flatPage(page, SHOW_SIDE) ?: return@execute
+            val paper = ScanPhotos.paperColour(bitmap)
+            runOnUiThread {
+                flat[page.name] = bitmap
+                papers[page.name] = paper
+                if (pages.getOrNull(current)?.name == page.name) {
+                    big.setImageBitmap(bitmap)
+                    big.colorFilter = filterFor(page.name)
+                }
+                drawStrip()
+            }
+        }
+    }
+
+    /** On the worker: the page cut out of its photo, made flat and turned. */
+    private fun flatPage(page: ScanPage, side: Int): Bitmap? {
+        val upright = ScanPhotos.loadUpright(page.photo, side) ?: return null
+        val scale = upright.bitmap.width.toFloat() / upright.fullWidth
+        val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
+        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners) else upright.bitmap
+        if (page.rotation == 0) return cut
+        return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
+    }
+
+    private fun filterFor(name: String?) = ColorMatrixColorFilter(ScanFilters.matrix(session.filter, papers[name]))
+
+    private fun pick(filter: ScanFilter) {
+        session.filter = filter
+        Monitoring.event("scan_filter", mapOf("filter" to filter.name.lowercase()))
+        drawChips()
+        big.colorFilter = filterFor(pages.getOrNull(current)?.name)
+        drawStrip()
+    }
+
+    private fun rotate() {
+        val page = pages.getOrNull(current) ?: return
+        session.rotate(page.name)
+        forget(page.name)
+        reload()
+    }
+
+    private fun delete() {
+        val page = pages.getOrNull(current) ?: return
+        MirzaDialog.show(this, "این صفحه حذف شود؟", null, listOf(
+            DialogButton("حذف", DialogButton.Style.DANGER) {
+                io.execute {
+                    session.deletePage(page.name)
+                    runOnUiThread { forget(page.name); reload() }
+                }
+            },
+            DialogButton("نه"),
+        ))
+    }
+
+    private fun corners() {
+        val page = pages.getOrNull(current) ?: return
+        startActivityForResult(Intent(this, ScanCornersActivity::class.java)
+            .putExtra(ScanCornersActivity.EXTRA_DIR, session.dir.path)
+            .putExtra(ScanCornersActivity.EXTRA_PAGE, page.name), REQ_CORNERS)
+    }
+
+    private fun retake() {
+        val page = pages.getOrNull(current) ?: return
+        startActivityForResult(Intent(this, ScanActivity::class.java)
+            .putExtra(ScanActivity.EXTRA_DIR, session.dir.path)
+            .putExtra(ScanActivity.EXTRA_RETAKE, page.name), REQ_CAMERA)
+    }
+
+    private fun addPages() {
+        startActivityForResult(Intent(this, ScanActivity::class.java)
+            .putExtra(ScanActivity.EXTRA_DIR, session.dir.path)
+            .putExtra(ScanActivity.EXTRA_ADD, true), REQ_CAMERA)
+    }
+
+    @Deprecated("startActivityForResult is what the rest of the app uses")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CORNERS && resultCode == RESULT_OK) pages.getOrNull(current)?.let { forget(it.name) }
+        if (requestCode == REQ_CAMERA) {
+            val retaken = data?.getStringExtra(ScanActivity.RESULT_PAGE)
+            flat.clear(); thumbs.clear(); papers.clear()
+            reload(select = retaken)
+            return
+        }
+        reload()
+    }
+
+    /** «ذخیره»: PDF and text come in the next step; until then the pages stay where they are. */
+    private fun save() {
+        Monitoring.event("scan_save", mapOf("pages" to pages.size))
+        Snack.show(this, "ذخیرهٔ PDF و متن در نسخهٔ بعد می‌آید؛ صفحه‌ها نگه داشته شدند.", long = true)
+    }
+
+    /** Back: the same question as the camera's ×; nothing goes without a yes. */
+    private fun leave() {
+        MirzaDialog.show(this, "${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", listOf(
+            DialogButton("دور ریختن", DialogButton.Style.DANGER) {
+                Monitoring.event("scan_discard", mapOf("pages" to pages.size))
+                io.execute { session.discard() }
+                finish()
+            },
+            DialogButton("نگه داشتن") { finish() },
+        ))
+    }
+
+    // ---- Page strip: tap to pick, hold and drag to reorder ----------------------------------------
+
+    private fun drawStrip() {
+        strip.removeAllViews()
+        pages.forEachIndexed { index, page -> strip.addView(thumb(index, page), LinearLayout.LayoutParams(dp(48), dp(64)).apply { marginEnd = dp(8) }) }
+        strip.addView(FrameLayout(this).apply {
+            contentDescription = "افزودن صفحه"
+            background = UiStyle.rect(0, dp(6), MirzaTokens.buttonOutlined, dp(1))
+            isClickable = true
+            setOnClickListener { addPages() }
+            addView(IconView(this@ScanEditActivity, Icon.PLUS, MirzaTokens.textSecondary).apply { isClickable = false },
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(48), dp(64)))
+    }
+
+    private fun thumb(index: Int, page: ScanPage) = ImageView(this).apply {
+        contentDescription = "صفحهٔ ${index + 1}"
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        val selected = index == current
+        background = UiStyle.rect(MirzaTokens.paper, dp(6), if (selected) MirzaTokens.Accent.primary else MirzaTokens.divider, dp(if (selected) 2 else 1))
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        thumbs[page.name]?.let { setImageBitmap(it) }
+        colorFilter = filterFor(page.name)
+        setOnClickListener { current = index; drawStrip(); showCurrent() }
+        setOnLongClickListener {
+            startDragAndDrop(ClipData.newPlainText("page", page.name), View.DragShadowBuilder(this), page.name, 0)
+            true
+        }
+        setOnDragListener { _, event ->
+            if (event.action == DragEvent.ACTION_DROP) move(event.localState as? String ?: return@setOnDragListener false, index)
+            true
+        }
+    }
+
+    /** Moves page [name] to place [to] in the order. */
+    private fun move(name: String, to: Int) {
+        val names = pages.map { it.name }.toMutableList()
+        if (!names.remove(name)) return
+        names.add(to.coerceIn(0, names.size), name)
+        session.setOrder(names)
+        Monitoring.event("scan_reorder", emptyMap())
+        reload(select = name)
+    }
+
+    // ---- Layout ------------------------------------------------------------------------------------
+
+    private fun buildUi(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setBackgroundColor(MirzaTokens.background)
+
+        addView(LinearLayout(this@ScanEditActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(16), 0)
+            addView(iconButton(Icon.ARROW_START, "برگشت") { leave() })
+            title = TextView(this@ScanEditActivity).apply {
+                applyType(MirzaTokens.Type.subtitle2)
+                setTextColor(MirzaTokens.textPrimary)
+                gravity = Gravity.CENTER
+            }
+            addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(primaryButton("ذخیره") { save() }.apply { minHeight = dp(36) }, LinearLayout.LayoutParams(WRAP, dp(36)))
+        }, LinearLayout.LayoutParams(MATCH, dp(56)))
+
+        addView(FrameLayout(this@ScanEditActivity).apply {
+            setBackgroundColor(MirzaTokens.neutral)
+            big = ImageView(this@ScanEditActivity).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "صفحه"
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            }
+            addView(big, FrameLayout.LayoutParams(MATCH, MATCH))
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+        chips = LinearLayout(this@ScanEditActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(MirzaTokens.neutral)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        addView(chips, LinearLayout.LayoutParams(MATCH, WRAP))
+        drawChips()
+
+        addView(LinearLayout(this@ScanEditActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(MirzaTokens.paper)
+            setPadding(0, dp(8), 0, dp(8))
+            addView(tool(Icon.CROP, "گوشه‌ها") { corners() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.ROTATE, "چرخش") { rotate() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.RETAKE, "عکس دوباره") { retake() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.TRASH, "حذف") { delete() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        strip = LinearLayout(this@ScanEditActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        addView(HorizontalScrollView(this@ScanEditActivity).apply {
+            setBackgroundColor(MirzaTokens.paper)
+            isHorizontalScrollBarEnabled = false
+            addView(strip)
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun drawChips() {
+        chips.removeAllViews()
+        val now = session.filter
+        ScanFilter.entries.forEach { f ->
+            chips.addView(choiceChip(f.label, f == now) { pick(f) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
+        }
+    }
+
+    private fun tool(icon: Icon, label: String, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        isClickable = true
+        contentDescription = label
+        background = pressable(this@ScanEditActivity)
+        setPadding(0, dp(4), 0, dp(4))
+        setOnClickListener { onClick() }
+        addView(IconView(this@ScanEditActivity, icon, MirzaTokens.textPrimary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        addView(TextView(this@ScanEditActivity).apply {
+            text = label
+            applyType(MirzaTokens.Type.caption)
+            setTextColor(MirzaTokens.textSecondary)
+        }, LinearLayout.LayoutParams(WRAP, WRAP))
+    }
+
+    companion object {
+        const val EXTRA_DIR = "dir"
+        private const val REQ_CORNERS = 61
+        private const val REQ_CAMERA = 62
+        private const val SHOW_SIDE = 2000
+        private const val THUMB_SIDE = 400
+    }
+}

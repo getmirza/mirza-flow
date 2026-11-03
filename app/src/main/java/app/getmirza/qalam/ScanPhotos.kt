@@ -40,6 +40,22 @@ object ScanPhotos {
         return Bitmap.createScaledBitmap(page, width, heightPx, true)
     }
 
+    /** The paper's colour on a flat page, from a grid of samples away from its edges (see [ScanFilters.paperColour]). */
+    fun paperColour(page: Bitmap): FloatArray {
+        val n = 24
+        val r = IntArray(n * n)
+        val g = IntArray(n * n)
+        val b = IntArray(n * n)
+        for (y in 0 until n) for (x in 0 until n) {
+            val c = page.getPixel((page.width * (0.05f + 0.9f * x / (n - 1))).toInt().coerceIn(0, page.width - 1),
+                (page.height * (0.05f + 0.9f * y / (n - 1))).toInt().coerceIn(0, page.height - 1))
+            r[y * n + x] = android.graphics.Color.red(c)
+            g[y * n + x] = android.graphics.Color.green(c)
+            b[y * n + x] = android.graphics.Color.blue(c)
+        }
+        return ScanFilters.paperColour(r, g, b)
+    }
+
     /** Copies a picked picture into [dest] byte for byte (its EXIF rotation stays with it). */
     fun copy(resolver: ContentResolver, uri: Uri, dest: File): Boolean = runCatching {
         val tmp = File(dest.parentFile, dest.name + ".part")

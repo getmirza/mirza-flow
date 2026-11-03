@@ -66,6 +66,49 @@ class ScanSessionTest {
     }
 
     @Test
+    fun `order, rotation, corners and filter are remembered`() {
+        val session = ScanSession.openOrContinue(root, now = 1)
+        repeat(3) { session.take() }
+        session.setOrder(listOf("page-03", "page-01", "page-02"))
+        session.rotate("page-01"); session.rotate("page-01")
+        val moved = corners.map { PagePoint(it.x + 1, it.y) }
+        session.setCorners("page-02", moved)
+        session.filter = ScanFilter.GRAY
+        val again = ScanSession.at(session.dir)
+        assertEquals(listOf("page-03", "page-01", "page-02"), again.pages().map { it.name })
+        assertEquals(180, again.pages()[1].rotation)
+        assertEquals(moved, again.pages()[2].corners)
+        assertEquals(corners, again.pages()[2].autoCorners) // what the finder found stays for «خودکار»
+        assertEquals(ScanFilter.GRAY, again.filter)
+        session.take() // a page added later goes last
+        assertEquals("page-04", again.pages().last().name)
+    }
+
+    @Test
+    fun `the default filter is clean colour`() {
+        assertEquals(ScanFilter.CLEAN, ScanSession.openOrContinue(root, now = 1).filter)
+    }
+
+    @Test
+    fun `deleting one page keeps the others in order`() {
+        val session = ScanSession.openOrContinue(root, now = 1)
+        repeat(3) { session.take() }
+        session.deletePage("page-02")
+        assertEquals(listOf("page-01", "page-03"), session.pages().map { it.name })
+        assertFalse(File(session.dir, "page-02.jpg").exists())
+    }
+
+    @Test
+    fun `a retaken page takes the old one's place and the old photo goes`() {
+        val session = ScanSession.openOrContinue(root, now = 1)
+        repeat(3) { session.take() }
+        val fresh = session.take()
+        session.replacePage("page-02", fresh)
+        assertEquals(listOf("page-01", "page-04", "page-03"), session.pages().map { it.name })
+        assertFalse(File(session.dir, "page-02.jpg").exists())
+    }
+
+    @Test
     fun `discard removes the pages and only then`() {
         val session = ScanSession.openOrContinue(root, now = 1)
         session.take()

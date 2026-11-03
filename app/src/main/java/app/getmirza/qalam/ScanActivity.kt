@@ -62,12 +62,19 @@ class ScanActivity : Activity(), LifecycleOwner {
     private var pageCount = 0
     private var missedFrames = 0
     private val live = LiveStats()
+    private val auto = AutoCapture()
+    private var autoOn = true
+    private var lastGood: List<PagePoint>? = null
+
+    /** Opened from the edit screen: «+» adds pages ([adding]), «عکس دوباره» replaces one ([retaking]). */
+    private var adding = false
+    private var retaking: String? = null
 
     private lateinit var preview: PreviewView
     private lateinit var pageBox: PageOverlayView
     private lateinit var hint: TextView
     private lateinit var torchButton: IconView
-    private lateinit var shutterRing: View
+    private lateinit var shutter: ShutterView
     private lateinit var thumb: ImageView
     private lateinit var badge: TextView
     private lateinit var counter: TextView
@@ -78,11 +85,15 @@ class ScanActivity : Activity(), LifecycleOwner {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = CAMERA_BLACK
         Appearance.styleBars(window, dark = true)
+        adding = intent.getBooleanExtra(EXTRA_ADD, false)
+        retaking = intent.getStringExtra(EXTRA_RETAKE)
+        autoOn = prefs().getBoolean(PREF_AUTO, true)
         setContentView(buildUi())
         Monitoring.screen("scan")
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
 
-        session = ScanSession.openOrContinue(File(filesDir, "scan"))
+        session = intent.getStringExtra(EXTRA_DIR)?.let { ScanSession.at(File(it)) }
+            ?: ScanSession.openOrContinue(File(filesDir, "scan"))
         worker.execute {
             finder = runCatching { PageFinder(this) }.onFailure { AppLog.e(TAG, "page finder did not start", it) }.getOrNull()
             restorePages()
@@ -169,11 +180,27 @@ class ScanActivity : Activity(), LifecycleOwner {
             pageBox.show(null)
         }
         if (corners != null || missedFrames >= HIDE_AFTER_MISSES) {
-            hint.text = ScanHints.hint(corners, width, height, brightness, torchOn)
-            shutterRing.background = ring(if (corners != null) MirzaTokens.primary.main else Color.WHITE)
+            val line = ScanHints.hint(corners, width, height, brightness, torchOn)
+            // Only a page that is near enough and not cut off counts as a page to take.
+            val good = if (line == ScanHints.FOUND) corners else null
+            lastGood = good
+            shutter.pageSeen = corners != null
+            val progress = if (autoOn && !taking) auto.feed(good, width, height, SystemClock.elapsedRealtime()) else 0f
+            shutter.progress = if (progress < 1f) progress else 0f
+            hint.text = if (progress > 0f && progress < 1f) HOLD_STILL else line
+            if (progress >= 1f) takePhoto(automatic = true)
         }
         reportSpeed(final = false)
     }
+
+    private fun setAuto(on: Boolean) {
+        autoOn = on
+        prefs().edit().putBoolean(PREF_AUTO, on).apply()
+        shutter.progress = 0f
+        Monitoring.event("scan_auto", mapOf("on" to on))
+    }
+
+    private fun prefs() = getSharedPreferences("scan", MODE_PRIVATE)
 
     private fun toggleTorch() {
         val cam = camera ?: return
@@ -186,10 +213,12 @@ class ScanActivity : Activity(), LifecycleOwner {
 
     // ---- Pages ---------------------------------------------------------------------------------------
 
-    private fun takePhoto() {
+    private fun takePhoto(automatic: Boolean = false) {
         val shooter = capture ?: return
         if (taking) return
         taking = true
+        auto.taken(lastGood) // either way, the next automatic photo waits for a new page
+        Monitoring.event("scan_photo", mapOf("auto" to automatic))
         preview.animate().alpha(0.3f).setDuration(80).withEndAction { preview.animate().alpha(1f).setDuration(160) }
         val file = session.nextPhotoFile()
         val started = SystemClock.elapsedRealtime()
@@ -244,9 +273,19 @@ class ScanActivity : Activity(), LifecycleOwner {
         val onSmall = finder?.find(small)
         val scale = upright.fullWidth.toFloat() / small.width
         val corners = onSmall?.map { PagePoint(it.x * scale, it.y * scale) }
-        runCatching { session.addPage(file, corners, fromGallery) }.onFailure {
+        val page = runCatching { session.addPage(file, corners, fromGallery) }.getOrElse {
             AppLog.e(TAG, "page not recorded", it)
             main.post { taking = false; Snack.show(this, "صفحه ذخیره نشد؛ دوباره بگیرید.") }
+            return
+        }
+        val old = retaking
+        if (old != null) {
+            // «عکس دوباره»: the new photo is safely recorded, so the old one may go now.
+            session.replacePage(old, page)
+            main.post {
+                setResult(RESULT_OK, Intent().putExtra(RESULT_PAGE, page.name))
+                finish()
+            }
             return
         }
         val pageThumb = ScanPhotos.thumbnail(small, onSmall, dp(56))
@@ -276,16 +315,19 @@ class ScanActivity : Activity(), LifecycleOwner {
         counterBox.alpha = if (count == 0) 0.4f else 1f
     }
 
-    /** «تمام»: the pages stay in the scan folder for the editing step. */
+    /** «تمام»: on to the edit screen (or back to it, when it sent us for more pages). */
     private fun done() {
         if (pageCount == 0) return
         Monitoring.event("scan_done", mapOf("pages" to pageCount))
-        setResult(RESULT_OK, Intent().putExtra(EXTRA_PAGES, pageCount))
+        if (adding) setResult(RESULT_OK)
+        else startActivity(Intent(this, ScanEditActivity::class.java).putExtra(ScanEditActivity.EXTRA_DIR, session.dir.path))
         finish()
     }
 
     /** ×: with pages taken, ask first; they are never thrown away without a yes. */
     private fun close() {
+        // Sent by the edit screen: its pages are its business; just go back.
+        if (adding || retaking != null) { setResult(RESULT_OK); finish(); return }
         if (pageCount == 0) { session.discard(); finish(); return }
         MirzaDialog.show(this, "${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟", "اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", listOf(
             DialogButton("دور ریختن", DialogButton.Style.DANGER) {
@@ -341,6 +383,8 @@ class ScanActivity : Activity(), LifecycleOwner {
             setPadding(dp(8), dp(8), dp(8), 0)
             addView(roundIcon(Icon.CLOSE, "بستن") { close() })
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(autoSwitch())
+            addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
             torchButton = roundIcon(Icon.FLASH, "روشن کردن چراغ") { toggleTorch() }.apply { visibility = View.INVISIBLE }
             addView(torchButton)
         }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
@@ -362,9 +406,10 @@ class ScanActivity : Activity(), LifecycleOwner {
             setPadding(dp(24), 0, dp(24), 0)
             addView(sideButton(Icon.GALLERY, "گالری") { pickFromGallery() }, LinearLayout.LayoutParams(dp(80), WRAP))
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(shutter(), LinearLayout.LayoutParams(dp(72), dp(72)))
+            addView(shutterButton(), LinearLayout.LayoutParams(dp(72), dp(72)))
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(pageCounter(), LinearLayout.LayoutParams(dp(80), WRAP))
+            // Retaking one page has nothing to count.
+            addView(pageCounter().apply { if (retaking != null) visibility = View.INVISIBLE }, LinearLayout.LayoutParams(dp(80), WRAP))
         }, FrameLayout.LayoutParams(MATCH, barHeight, Gravity.BOTTOM))
         showCount(0, null)
         // Android draws apps under the status and navigation bars: keep the buttons clear of them.
@@ -376,20 +421,35 @@ class ScanActivity : Activity(), LifecycleOwner {
     }
 
     /** White ring with a white disc: the photo button. White, because red means recording. */
-    private fun shutter() = FrameLayout(this).apply {
-        contentDescription = "گرفتن عکس"
-        isClickable = true
+    private fun shutterButton() = ShutterView(this).apply {
+        shutter = this
         setOnClickListener { takePhoto() }
-        shutterRing = View(this@ScanActivity).apply { background = ring(Color.WHITE) }
-        addView(shutterRing, FrameLayout.LayoutParams(MATCH, MATCH))
-        addView(View(this@ScanActivity).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-        }, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
     }
 
-    private fun ring(color: Int) = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setStroke(dp(4), color)
+    /** «خودکار | دستی», light on the dark camera like the design. */
+    private fun autoSwitch() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = UiStyle.rect(MirzaTokens.alpha(0xFF0F172A.toInt(), 0.6f), dp(MirzaTokens.Radius.SHAPE))
+        val options = listOf("خودکار" to true, "دستی" to false)
+        val views = options.map { (label, on) ->
+            TextView(this@ScanActivity).apply {
+                text = label
+                applyType(MirzaTokens.Type.caption)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), 0, dp(12), 0)
+                isClickable = true
+            }
+        }
+        fun paint() = views.forEachIndexed { i, v ->
+            val chosen = options[i].second == autoOn
+            v.setTextColor(if (chosen) 0xFF1E293B.toInt() else 0xFFCBD5E1.toInt())
+            v.background = if (chosen) UiStyle.rect(Color.WHITE, dp(MirzaTokens.Radius.SHAPE)) else null
+        }
+        views.forEachIndexed { i, v ->
+            v.setOnClickListener { setAuto(options[i].second); paint() }
+            addView(v, LinearLayout.LayoutParams(WRAP, dp(32)))
+        }
+        paint()
     }
 
     private fun pageCounter() = LinearLayout(this).apply {
@@ -459,7 +519,12 @@ class ScanActivity : Activity(), LifecycleOwner {
     }
 
     companion object {
-        const val EXTRA_PAGES = "pages"
+        const val EXTRA_DIR = "dir"
+        const val EXTRA_ADD = "add"
+        const val EXTRA_RETAKE = "retake"
+        const val RESULT_PAGE = "page"
+        private const val PREF_AUTO = "auto"
+        private const val HOLD_STILL = "ثابت نگه دارید…"
         private const val TAG = "scan"
         private const val REQ_CAMERA = 51
         private const val REQ_GALLERY = 52
