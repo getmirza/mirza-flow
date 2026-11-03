@@ -405,12 +405,9 @@ class MirzaApi(private val prefs: Prefs) {
         } catch (_: Exception) {
             null
         }
-        return fromBody ?: when (code) {
-            401, 403 -> "دوباره وارد حساب میرزا شوید"
-            402 -> "اعتبار کافی نیست"
-            408 -> "زمان انتظار پاسخ سرور به پایان رسید (تایم‌اوت)"
-            else -> "خطای سرور ($code)"
-        }
+        // Only a plain-Persian message from the server reaches the user; anything else becomes a sentence about the
+        // case (UserErrors), never "خطای سرور (۴۰۳)".
+        return UserErrors.serverText(fromBody) ?: UserErrors.text(ApiException(code, ""))
     }
 
     private companion object {

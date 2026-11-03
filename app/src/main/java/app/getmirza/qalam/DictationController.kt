@@ -335,7 +335,7 @@ class DictationController(
                                         },
                                         onFailure = {
                                             deliver(cleaned)
-                                            fail("پاک‌نویس انجام نشد؛ متن خام درج شد (${errorText(it)})")
+                                            fail(UserErrors.text(it, "بازنویسی نشد و متن خام درج شد"))
                                         },
                                     )
                                 }
@@ -346,7 +346,7 @@ class DictationController(
                         }
                     },
                     onFailure = { error ->
-                        fail("ارسال صدا ناموفق بود (${errorText(error)})")
+                        fail(UserErrors.text(error, "ارسال صدا نشد"))
                     },
                 )
             }
@@ -387,7 +387,7 @@ class DictationController(
                     deliver(raw)
                     set(DictationState.Idle)
                 } else {
-                    fail(message.detail)
+                    fail(UserErrors.text(ApiException(0, message.detail), "دیکته انجام نشد"))
                 }
             }
             ServerMessage.Unknown -> Unit
@@ -421,7 +421,7 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw)
-                        fail("پاک‌نویس انجام نشد؛ متن خام درج شد (${errorText(it)})")
+                        fail(UserErrors.text(it, "بازنویسی نشد و متن خام درج شد"))
                     },
                 )
             }
@@ -449,11 +449,8 @@ class DictationController(
         runCatching { onAudioKept() }
     }
 
-    private fun errorText(error: Throwable): String = when {
-        error is ApiException && error.code == 401 -> "دوباره وارد حساب میرزا شوید"
-        error is ApiException -> error.message ?: "خطای سرور"
-        else -> "اتصال برقرار نشد"
-    }
+    /** Plain Persian for the user: what happened and what to do, never a code ([UserErrors]). */
+    private fun errorText(error: Throwable): String = UserErrors.text(error)
 
     companion object {
         /** Connection failures allowed in total before the recording is sent for batch transcription. */

@@ -193,7 +193,7 @@ class LibraryTranscriber private constructor(context: Context) {
                         when (status.state) {
                             TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
                             // The uploaded file stays; a retry creates a fresh task from it.
-                            TranscribeStatus.State.FAILED -> return stop(item, status.error ?: "رونویسی ناموفق بود", job.copy(taskUid = null))
+                            TranscribeStatus.State.FAILED -> return stop(item, UserErrors.serverText(status.error) ?: "متن ساخته نشد؛ دوباره امتحان کنید.", job.copy(taskUid = null))
                             TranscribeStatus.State.RUNNING -> {
                                 if (System.currentTimeMillis() > deadline) return Outcome.LATER
                                 Thread.sleep(POLL_MS)

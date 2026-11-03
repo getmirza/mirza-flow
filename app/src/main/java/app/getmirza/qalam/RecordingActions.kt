@@ -162,7 +162,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                         Monitoring.event("file_delete", mapOf("ok" to (error == null)))
                         main.post {
                             if (activity.isDestroyed) return@post
-                            if (error != null) Snack.show(activity, "حذف نشد: ${error.message}") else onDeleted()
+                            if (error != null) { Report.problem("delete_failed", error.message ?: error::class.java.simpleName, error); Snack.show(activity, "حذف نشد؛ دوباره امتحان کنید.") } else onDeleted()
                         }
                     }
                 },
