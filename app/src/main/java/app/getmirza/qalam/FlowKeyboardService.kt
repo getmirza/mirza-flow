@@ -189,6 +189,10 @@ class FlowKeyboardService : InputMethodService() {
             isFocusable = true
             elevation = dp(4).toFloat()
             layoutParams = ViewGroup.LayoutParams(dp(FAB_DP), dp(FAB_DP))
+            // Hold to talk, let go to write; a short tap keeps listening until the next tap (as the bubble and the
+            // app's own microphones do). The first run teaches the hold (owner, 3 Nov).
+            setOnTouchListener(holdToTalk())
+            // TalkBack's double tap comes here: it toggles, as a tap always did.
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 when (controller.state) {
@@ -317,6 +321,34 @@ class FlowKeyboardService : InputMethodService() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun holdToTalk() = object : View.OnTouchListener {
+        private var downAt = 0L
+        private var wasListening = false
+
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    downAt = e.eventTime
+                    wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
+                    when {
+                        wasListening -> Unit
+                        controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
+                        else -> wasListening = true // finishing or cleaning: this press only waits
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    val held = e.eventTime - downAt >= HOLD_MS
+                    val listening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
+                    if (listening && (wasListening || held)) controller.release()
+                }
+                MotionEvent.ACTION_CANCEL -> if (!wasListening) controller.release()
+            }
+            return true
+        }
+    }
+
     private fun startDictation() {
         if (!api.auth.isSignedIn) {
             render(DictationState.Failed("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید"))
@@ -414,6 +446,7 @@ class FlowKeyboardService : InputMethodService() {
         /** Live text shows this many lines; earlier ones scroll up and out as the sentence grows. */
         private const val STATUS_LINES = 3
         private const val FAB_DP = 68
+        private const val HOLD_MS = 400L
         private const val SIDE_DP = 48
         // Set generous bottom padding (56dp) so the keys are completely elevated
         // and never overlap or touch the Samsung keyboard navigation bar.

@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -83,7 +82,8 @@ class KeyboardScreen(
         accessibilityRow.visibility = if (prefs.bubbleEnabled && !accessibilityOk) View.VISIBLE else View.GONE
         statusChip.removeAllViews()
         statusChip.addView(context.chip(if (bubbleOn) "حباب روشن" else "حباب خاموش", if (bubbleOn) Tone.OK else Tone.MUTED))
-        val (enabled, selected) = keyboardState()
+        val enabled = MirzaKeyboard.isOn(activity)
+        val selected = MirzaKeyboard.isInUse(activity)
         keyboardValue.text = when {
             selected -> "روشن و انتخاب‌شده"
             enabled -> "روشن · یک قدم مانده"
@@ -146,7 +146,7 @@ class KeyboardScreen(
             minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
             isClickable = true
             background = pressable(context)
-            setOnClickListener { openKeyboardSetup() }
+            setOnClickListener { MirzaKeyboard.setUp(activity) }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(context.text("کیبرد میرزا", MirzaTokens.Type.body1))
@@ -187,20 +187,4 @@ class KeyboardScreen(
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
         addView(activity.textButton("اجازه بده") { open() })
     }
-
-    private fun keyboardState(): Pair<Boolean, Boolean> {
-        val imm = activity.getSystemService(InputMethodManager::class.java)
-        val enabled = imm.enabledInputMethodList.any { it.packageName == activity.packageName }
-        val selected = Settings.Secure.getString(activity.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty().startsWith("${activity.packageName}/")
-        return enabled to selected
-    }
-
-    /** Step one turns the keyboard on in Android's list; step two picks it. */
-    private fun openKeyboardSetup() {
-        val (enabled, _) = keyboardState()
-        if (!enabled) activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        else activity.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-    }
-
-
 }

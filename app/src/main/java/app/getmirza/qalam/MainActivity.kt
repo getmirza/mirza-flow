@@ -90,7 +90,7 @@ class MainActivity : Activity() {
             addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted) {
-            // The first run: welcome, sign in, try dictation, then the bubble (plan step 4).
+            // The first run: welcome, sign in, turn the Mirza keyboard on, try it (plan step 4).
             val firstRun = OnboardingScreen(
                 this, prefs, api,
                 onSignIn = { SignIn.start(this, api, it) },
@@ -506,6 +506,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         starter.onPermissionResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_DICTATION_MIC) keyboardPage.refresh()
+        if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
     }
 
     @Deprecated("Activity-based result API; this screen is a plain Activity")
@@ -521,12 +522,20 @@ class MainActivity : Activity() {
 
     // ---- Lifecycle ---------------------------------------------------------------------------------------
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
+        if (hasFocus) onboarding?.refresh()
+    }
+
     override fun onResume() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         showRecorder()
         refreshSetupCard()
         if (page == Page.KEYBOARD) keyboardPage.refresh()
+        // Back from Android's list of keyboards: the first run ticks what is done.
+        onboarding?.refresh()
         accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
