@@ -89,4 +89,21 @@ object PageCorners {
     }
 
     fun distance(a: PagePoint, b: PagePoint): Float = hypot(a.x - b.x, a.y - b.y)
+
+    /**
+     * A point of a camera frame ([width] x [height], as the sensor gives it) on the same frame turned
+     * upright by [degrees] clockwise (0, 90, 180 or 270), as the person sees it.
+     */
+    fun rotate(p: PagePoint, width: Int, height: Int, degrees: Int): PagePoint = when ((degrees % 360 + 360) % 360) {
+        90 -> PagePoint(height - p.y, p.x)
+        180 -> PagePoint(width - p.x, height - p.y)
+        270 -> PagePoint(p.y, width - p.x)
+        else -> p
+    }
+
+    /** Where a picture of [width] x [height] lands when it fills a [viewWidth] x [viewHeight] view, cropped in the middle. */
+    fun fillCenter(p: PagePoint, width: Int, height: Int, viewWidth: Int, viewHeight: Int): PagePoint {
+        val scale = max(viewWidth.toFloat() / width, viewHeight.toFloat() / height)
+        return PagePoint(p.x * scale + (viewWidth - width * scale) / 2, p.y * scale + (viewHeight - height * scale) / 2)
+    }
 }

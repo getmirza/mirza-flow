@@ -92,6 +92,10 @@ dependencies {
     implementation("io.noties.markwon:ext-tables:4.6.2")
     // Document scanner: runs the page-corner model on the phone (Google's small on-device engine).
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // The scanner's camera (preview, live frames, photo); handles the many phone-specific camera quirks.
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

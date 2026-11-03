@@ -60,6 +60,23 @@ class PageCornersTest {
     }
 
     @Test
+    fun `a sensor frame turned upright moves its points with it`() {
+        // A 40 x 30 sensor frame; the point near its top-left corner.
+        val p = PagePoint(4f, 3f)
+        assertEquals(p, PageCorners.rotate(p, 40, 30, 0))
+        assertEquals(PagePoint(27f, 4f), PageCorners.rotate(p, 40, 30, 90)) // phone held upright: near the top-right
+        assertEquals(PagePoint(36f, 27f), PageCorners.rotate(p, 40, 30, 180))
+        assertEquals(PagePoint(3f, 36f), PageCorners.rotate(p, 40, 30, 270))
+    }
+
+    @Test
+    fun `a 3x4 picture filling a taller view is scaled up and cropped at the sides`() {
+        // 300 x 400 into 600 x 1000: scale 2.5 (to fill the height), 750 wide, 75 cut on each side.
+        assertEquals(PagePoint(-75f, 0f), PageCorners.fillCenter(PagePoint(0f, 0f), 300, 400, 600, 1000))
+        assertEquals(PagePoint(300f, 500f), PageCorners.fillCenter(PagePoint(150f, 200f), 300, 400, 600, 1000))
+    }
+
+    @Test
     fun `the flat page takes the longer of each pair of sides`() {
         // top 100.1, bottom 110.5 -> 110 wide; left 138.1, right 152.1 -> 152 tall
         assertEquals(110 to 152, PageCorners.flatSize(listOf(tl, tr, br, bl)))
