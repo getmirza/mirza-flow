@@ -44,6 +44,9 @@ data class SourceItem(
     val mdUri: String? = null,
     val error: String? = null,
     val queued: Boolean = false,
+    /** A scanned document (step 10): its PDF and its flat page pictures in `Documents/میرزا قلم`. */
+    val pdfUri: String? = null,
+    val pageUris: List<String> = emptyList(),
 ) {
     val done get() = mdUri != null
 
@@ -53,6 +56,7 @@ data class SourceItem(
         fileName?.let { put("file_name", it) }; if (userTitle) put("user_title", true)
         mediaUrl?.let { put("media_url", it) }; taskPath?.let { put("task_path", it) }; taskUid?.let { put("task_uid", it) }
         mdUri?.let { put("md_uri", it) }; error?.let { put("error", it) }; if (queued) put("queued", true)
+        pdfUri?.let { put("pdf_uri", it) }; if (pageUris.isNotEmpty()) put("page_uris", org.json.JSONArray(pageUris))
     }
 
     companion object {
@@ -72,6 +76,8 @@ data class SourceItem(
             mdUri = o.optString("md_uri").ifEmpty { null },
             error = o.optString("error").ifEmpty { null },
             queued = o.optBoolean("queued"),
+            pdfUri = o.optString("pdf_uri").ifEmpty { null },
+            pageUris = o.optJSONArray("page_uris")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
         )
     }
 }
@@ -175,6 +181,22 @@ class Sources private constructor(context: Context) {
         return store.get(id) ?: item
     }
 
+    /**
+     * A scanned document (step 10): [readFile] (in the app, the colour pages) goes to the server for its text
+     * exactly like a picked PDF; [pdfUri] and [pageUris] are what the user keeps in `Documents/میرزا قلم`.
+     */
+    fun addScan(title: String, readFile: File, mime: String, pdfUri: String, pageUris: List<String>, pages: Int): SourceItem {
+        val item = SourceItem(newId(), SourceKind.DOCUMENT, title, nowSec(), file = readFile.path, mime = mime,
+            fileName = "$title.pdf", queued = true, pdfUri = pdfUri, pageUris = pageUris)
+        store.save(item)
+        Monitoring.event("source_added", mapOf("kind" to "scan", "mime" to mime, "pages" to pages, "bytes" to readFile.length()))
+        start(item.id)
+        return item
+    }
+
+    /** Where a scan's file for reading goes: the same private folder as picked files. */
+    fun scanReadFile(ext: String): File = File(files.apply { mkdirs() }, "${newId()}.$ext")
+
     /** A file over [MAX_FILE_BYTES] (or a text over [MAX_TEXT_BYTES]): not copied, so it never fills the phone. */
     class TooLarge : IOException("file too large")
 
@@ -208,6 +230,7 @@ class Sources private constructor(context: Context) {
         WorkManager.getInstance(app).cancelUniqueWork("source-$id")
         item.file?.let { File(it).delete() }
         item.mdUri?.let { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
+        (listOfNotNull(item.pdfUri) + item.pageUris).forEach { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         store.delete(id)
         FileOutputs.get(app).forget(id)
         Monitoring.event("source_deleted", mapOf("kind" to item.kind.name.lowercase()))

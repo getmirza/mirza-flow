@@ -105,6 +105,10 @@ object Dates {
     fun recordingName(at: ZonedDateTime, jalali: Boolean): String =
         "ضبط " + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + "، " + time(at)
 
+    /** The name a scanned document gets until its text gives a title: "سند ۱۲ آبان، ۱۵:۱۰" (plan §4.3). */
+    fun documentName(at: ZonedDateTime, jalali: Boolean): String =
+        "سند " + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + "، " + time(at)
+
     /** "۴۸ دقیقه"، "۱ ساعت و ۵ دقیقه"، "۲۰ ثانیه"; empty for nothing. */
     fun duration(ms: Long): String {
         if (ms <= 0) return ""

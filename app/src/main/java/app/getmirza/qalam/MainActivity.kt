@@ -256,9 +256,16 @@ class MainActivity : Activity() {
     private fun addSheet() {
         Monitoring.event("add_sheet", emptyMap())
         MirzaSheet.show(this, "افزودن", listOf(
+            SheetItem(Icon.SCAN, "اسکن سند", "برگه، رسید، کتاب یا کارت را با دوربین بگیرید") { startScan() },
             SheetItem(Icon.GLOBE, "چسباندن لینک", "یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب") { askLink() },
             SheetItem(Icon.TEXT, "فایل از گوشی", "عکس، PDF، Word، متن یا صدا") { pickFile() },
         ), subtitle = "متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.")
+    }
+
+    /** «اسکن سند» (plan §5.12): the camera with the live page box. */
+    private fun startScan() {
+        Monitoring.event("scan_open", emptyMap())
+        startActivity(Intent(this, ScanActivity::class.java))
     }
 
     private fun askLink() {

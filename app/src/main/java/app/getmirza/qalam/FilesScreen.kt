@@ -107,7 +107,7 @@ class FilesScreen(
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
     val view: View = context.scrollPage {
-        addView(context.pageHeader("فایل‌ها", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن لینک یا فایل" }))
+        addView(context.pageHeader("فایل‌ها", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن: اسکن سند، لینک یا فایل" }))
         addView(searchBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(context.card(padV = 4) { addView(list) })

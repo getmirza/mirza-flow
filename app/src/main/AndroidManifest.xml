@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Floating dictation bubble over other apps. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- «اسکن سند»: asked only when the scanner opens; photos stay on the phone until the user saves. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Credentials live in app-private prefs; keep them out of cloud backups. -->
     <application
@@ -155,6 +158,25 @@
             android:name=".RecordActivity"
             android:exported="false"
             android:launchMode="singleTop" />
+
+        <!-- Document scanner camera. Upright only: turning the phone would restart the camera mid-scan. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Scanned pages: edit (filters, turn, order) and corner dragging. -->
+        <activity
+            android:name=".ScanEditActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ScanCornersActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <!-- Android's installer reports the in-app update here (needs the user's «نصب», done, or failed). -->
         <receiver

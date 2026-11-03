@@ -216,6 +216,17 @@ class SourceActivity : Activity() {
         if (item.done) items += SheetItem(Icon.SPARKLES, "پردازش", "صورت‌جلسه، جزوه، ترجمه") { panel.showProcess() }
         items += SheetItem(Icon.RENAME, "تغییر نام") { askRename() }
         item.url?.let { link -> items += SheetItem(Icon.LINK_OUT, "باز کردن لینک") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
+        item.pdfUri?.let { pdf ->
+            val uri = Uri.parse(pdf)
+            items += SheetItem(Icon.TEXT, "باز کردن PDF") {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                    .onFailure { Snack.show(this, "برنامه‌ای برای باز کردن PDF پیدا نشد") }
+            }
+            items += SheetItem(Icon.SHARE, "اشتراک PDF") {
+                val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, "اشتراک PDF"))
+            }
+        }
         if (body.isNotBlank()) items += SheetItem(Icon.COPY, "کپی متن") {
             getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(item.title, body))
             Snack.show(this, "متن کپی شد")
@@ -225,7 +236,8 @@ class SourceActivity : Activity() {
     }
 
     private fun confirmDelete(item: SourceItem) {
-        MirzaDialog.show(this, "حذف؟", "«${item.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.", listOf(
+        val what = if (item.pdfUri != null) "با PDF، عکس صفحه‌ها، متن و خروجی‌هایش" else "با متن و خروجی‌هایش"
+        MirzaDialog.show(this, "حذف؟", "«${item.title}» $what از گوشی پاک می‌شود.", listOf(
             DialogButton("لغو"),
             DialogButton("حذف", DialogButton.Style.DANGER) {
                 io.execute {
