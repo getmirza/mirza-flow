@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * checks the file against the published size and SHA-256, and hands it to Android's installer. Android shows its
  * own «نصب» screen; the very first time it also asks to allow installs from میرزا قلم.
  *
- * Test builds (BuildConfig.UPDATE_CHANNEL = "beta") also look at getmirza.ir/app/beta/, where test versions are
+ * Test builds ([AppIdentity.updateChannel] = "beta") also look at the app's own test address ([AppIdentity.betaUpdateUrl]), where test versions are
  * published; ordinary installs only see the public release.
  */
 class AppUpdater(
@@ -62,9 +62,10 @@ class AppUpdater(
         reportFinishedUpdate()
         lastCheck = System.currentTimeMillis()
         io.execute {
-            val current = BuildConfig.VERSION_NAME
-            val stable = api.fetchAppConfig()?.let { offerFrom(it, current, UpdateCheck.STABLE) }
-            val beta = if (BuildConfig.UPDATE_CHANNEL == UpdateCheck.BETA) fetchBeta()?.let { offerFrom(it, current, UpdateCheck.BETA) } else null
+            val current = AppIdentity.versionName
+            // The public release is announced by the server for the full app only; the keyboard app has test builds so far.
+            val stable = if (AppIdentity.hasPublicRelease) api.fetchAppConfig()?.let { offerFrom(it, current, UpdateCheck.STABLE) } else null
+            val beta = if (AppIdentity.updateChannel == UpdateCheck.BETA) fetchBeta()?.let { offerFrom(it, current, UpdateCheck.BETA) } else null
             val found = UpdateCheck.newest(stable, beta)
             main.post {
                 if (activity.isDestroyed || activity.isFinishing) return@post
@@ -121,7 +122,7 @@ class AppUpdater(
 
     private fun fetchBeta(): JSONObject? = runCatching {
         // The time in the address keeps a cache from handing back an old list.
-        val req = Request.Builder().url("$BETA_URL?t=${System.currentTimeMillis() / 60_000}").build()
+        val req = Request.Builder().url("${AppIdentity.betaUpdateUrl}?t=${System.currentTimeMillis() / 60_000}").build()
         http.newCall(req).execute().use { if (it.isSuccessful) JSONObject(it.body?.string().orEmpty()) else null }
     }.getOrNull()
 
@@ -276,7 +277,7 @@ class AppUpdater(
                 session.commit(PendingIntent.getBroadcast(activity, id, intent, flags).intentSender)
             }
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_FROM, BuildConfig.VERSION_NAME).putString(KEY_TO, offer.version).apply()
+                .putString(KEY_FROM, AppIdentity.versionName).putString(KEY_TO, offer.version).apply()
             Monitoring.event("update_install_started", mapOf("version" to offer.version))
         }.onFailure { e ->
             Report.problem("update_install_failed", e.message ?: e::class.java.simpleName, e)
@@ -288,13 +289,12 @@ class AppUpdater(
     private fun reportFinishedUpdate() {
         val from = prefs.getString(KEY_FROM, null) ?: return
         val to = prefs.getString(KEY_TO, null)
-        if (to != BuildConfig.VERSION_NAME) return
+        if (to != AppIdentity.versionName) return
         prefs.edit().remove(KEY_FROM).remove(KEY_TO).apply()
         Monitoring.event("app_updated", mapOf("from" to from, "to" to to))
     }
 
     companion object {
-        const val BETA_URL = "https://getmirza.ir/app/beta/latest.json"
         private const val PREFS = "mirza_update"
         private const val KEY_FROM = "from"
         private const val KEY_TO = "to"

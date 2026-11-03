@@ -21,6 +21,9 @@ class MirzaApp : Application() {
             usageSiteId = BuildConfig.USAGE_SITE_ID,
             userAgentName = "MirzaQalam",
             logAttachmentName = "qalam-log.txt",
+            updateChannel = BuildConfig.UPDATE_CHANNEL,
+            betaUpdateUrl = "https://getmirza.ir/app/beta/latest.json",
+            hasPublicRelease = true,
         ))
         LegacyRecordings.moveInBackground(this)
         startAutomaticText(prefs)

@@ -16,4 +16,10 @@ object AppIdentity {
     var versionCode: Int = 0
     /** A test build: the detailed log is on by default. */
     var debug: Boolean = false
+    /** "beta" for test builds: they also look for test versions at [betaUpdateUrl]. */
+    var updateChannel: String = "stable"
+    /** Where this app's test versions are listed. */
+    var betaUpdateUrl: String = "https://getmirza.ir/app/beta/latest.json"
+    /** The server announces a public release of this app (the full app); the keyboard app has none yet. */
+    var hasPublicRelease: Boolean = true
 }

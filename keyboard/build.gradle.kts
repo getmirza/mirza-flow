@@ -23,6 +23,8 @@ android {
         // Usage events stay off until the keyboard app has its own site in Rybbit (-PkeyboardUsageSiteId=...),
         // so its numbers never mix with the full app's.
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("keyboardUsageSiteId").getOrElse("")}\"")
+        // Test builds (-PupdateChannel=beta) update themselves from getmirza.ir/app/beta/keyboard/.
+        buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
     }
 
     // The same signing key as the full app (~/.mirza/signing/qalam.properties), so the two apps can later share

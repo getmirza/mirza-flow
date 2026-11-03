@@ -39,6 +39,12 @@ object AppStart {
         val userAgentName: String,
         /** File name of the diagnostic log when it rides along with an error report. */
         val logAttachmentName: String,
+        /** "beta" for test builds. */
+        val updateChannel: String,
+        /** Where this app's test versions are listed (latest.json). */
+        val betaUpdateUrl: String,
+        /** The server announces a public release of this app. */
+        val hasPublicRelease: Boolean,
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
@@ -48,6 +54,9 @@ object AppStart {
         AppIdentity.versionName = config.versionName
         AppIdentity.versionCode = config.versionCode
         AppIdentity.debug = config.debug
+        AppIdentity.updateChannel = config.updateChannel
+        AppIdentity.betaUpdateUrl = config.betaUpdateUrl
+        AppIdentity.hasPublicRelease = config.hasPublicRelease
         val prefs = Prefs(app)
         AppLog.init(app, prefs.debugLog)
         UiStyle.loadFonts(app)

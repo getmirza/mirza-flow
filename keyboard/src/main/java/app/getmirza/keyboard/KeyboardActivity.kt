@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import app.getmirza.qalam.AppUpdater
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.KeyboardScreen
 import app.getmirza.qalam.MATCH
@@ -45,6 +46,8 @@ class KeyboardActivity : android.app.Activity() {
     private var onboarding: OnboardingScreen? = null
     private var keyboardPage: KeyboardScreen? = null
     private var offline: OfflineCard? = null
+    /** Test builds update themselves from getmirza.ir/app/beta/keyboard/. */
+    private var updater: AppUpdater? = null
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private var appliedDark = false
 
@@ -68,6 +71,7 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
+        updater = AppUpdater(this, io, api).also { it.check(manual = false) }
     }
 
     // ---- The two views -------------------------------------------------------------------------------
@@ -169,6 +173,7 @@ class KeyboardActivity : android.app.Activity() {
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         onboarding?.refresh()
         refresh()
+        updater?.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

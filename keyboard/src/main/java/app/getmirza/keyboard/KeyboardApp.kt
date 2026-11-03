@@ -18,6 +18,10 @@ class KeyboardApp : Application() {
             usageSiteId = BuildConfig.USAGE_SITE_ID,
             userAgentName = "MirzaKeyboard",
             logAttachmentName = "keyboard-log.txt",
+            updateChannel = BuildConfig.UPDATE_CHANNEL,
+            // Test versions of this app are listed apart from the full app's.
+            betaUpdateUrl = "https://getmirza.ir/app/beta/keyboard/latest.json",
+            hasPublicRelease = false,
         ))
     }
 }

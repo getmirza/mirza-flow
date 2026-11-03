@@ -12,17 +12,37 @@
 # Test builds: scripts/publish-release.sh --beta <git-ref>
 #   publishes to .../app/beta/ instead (its own latest.json). Only test builds (built with
 #   -PupdateChannel=beta, which this does) look there; the public release above is untouched.
+#
+# The keyboard app («کیبرد صوتی میرزا», module :keyboard): scripts/publish-release.sh --app keyboard --beta <git-ref>
+#   publishes mirza-keyboard-<version>.apk and its own latest.json under ./beta/keyboard/, with the notes from
+#   keyboard/CHANGELOG.md. It has test builds only so far (no public release).
 set -euo pipefail
 DEST=${MIRZA_DOWNLOADS_DIR:-/home/mahdi/Projects/mirza/mirza-web/downloads}
 BASE_URL=${MIRZA_DOWNLOADS_URL:-https://getmirza.ir/app}
 repo=${QALAM_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 [ -d "$DEST" ] || { echo "downloads dir $DEST is missing" >&2; exit 1; }
 channel=stable
-if [ "${1:-}" = "--beta" ]; then
-  channel=beta; shift
+module=app
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --beta) channel=beta; shift ;;
+    --app) module=${2:?--app needs a name (keyboard)}; shift 2 ;;
+    *) break ;;
+  esac
+done
+case "$module" in
+  app) prefix=mirza-qalam; notes_file=CHANGELOG.md; default_min=0.6.0 ;;
+  keyboard) prefix=mirza-keyboard; notes_file=keyboard/CHANGELOG.md; default_min=0.1.0
+    [ "$channel" = beta ] || { echo "the keyboard app has test builds only: use --beta" >&2; exit 1; } ;;
+  *) echo "unknown app $module (app or keyboard)" >&2; exit 1 ;;
+esac
+if [ "$channel" = beta ]; then
   DEST="$DEST/beta"; BASE_URL="$BASE_URL/beta"
-  mkdir -p "$DEST"
 fi
+if [ "$module" = keyboard ]; then
+  DEST="$DEST/keyboard"; BASE_URL="$BASE_URL/keyboard"
+fi
+mkdir -p "$DEST"
 
 # Top changelog section (read from stdin), minus the build-file line and markdown marks.
 user_notes() { awk '/^## /{n++} n==1 && /^- /' | grep -v 'فایل بیلد' | sed -E 's/\*\*//g; s/`//g; s/^- /• /'; }
@@ -30,10 +50,10 @@ user_notes() { awk '/^## /{n++} n==1 && /^- /' | grep -v 'فایل بیلد' | s
 if [ "${1:-}" = "--notes-only" ]; then
   ref=${2:-origin/main}
   git -C "$repo" fetch -q origin
-  top=$(git -C "$repo" show "$ref:CHANGELOG.md" | grep -m1 '^## ' | grep -oE 'v[0-9.]+' | tr -d v)
+  top=$(git -C "$repo" show "$ref:$notes_file" | grep -m1 '^## ' | grep -oE 'v[0-9.]+' | tr -d v)
   live=$(jq -r .latest_version "$DEST/latest.json")
   [ "$top" = "$live" ] || { echo "top CHANGELOG version $top != published $live; publish a build instead" >&2; exit 1; }
-  notes=$(git -C "$repo" show "$ref:CHANGELOG.md" | user_notes)
+  notes=$(git -C "$repo" show "$ref:$notes_file" | user_notes)
   cp "$DEST/latest.json" "$DEST/latest.json.bak"
   jq --arg log "$notes" '.changelog = $log' "$DEST/latest.json" > "$DEST/.latest.json.tmp"
   mv "$DEST/.latest.json.tmp" "$DEST/latest.json" && chmod 644 "$DEST/latest.json"
@@ -51,31 +71,32 @@ git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
-./gradlew --no-daemon -q -PupdateChannel="$channel" :app:testDebugUnitTest :app:assembleRelease
+# The shared module's tests (sign-in, dictation, keyboard) run for either app.
+./gradlew --no-daemon -q -PupdateChannel="$channel" :dictation:testDebugUnitTest :$module:testDebugUnitTest :$module:assembleRelease
 
-apk=app/build/outputs/apk/release/app-release.apk
+apk=$module/build/outputs/apk/release/$module-release.apk
 [ -f "$apk" ] || { echo "no signed APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
 sdk=${ANDROID_HOME:-$(grep -oP '^sdk.dir=\K.*' local.properties 2>/dev/null || echo "$HOME/Android/Sdk")}
 signer=$(ls -d "$sdk"/build-tools/*/apksigner | sort -V | tail -1)
 "$signer" verify --print-certs "$apk" | grep -m1 "certificate SHA-256"
 
-version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
-changelog=$(user_notes < CHANGELOG.md)
+version=$(grep -oP 'versionName = "\K[^"]+' $module/build.gradle.kts)
+code=$(grep -oP 'versionCode = \K[0-9]+' $module/build.gradle.kts)
+changelog=$(user_notes < "$notes_file")
 min=$min_arg
 if [ -z "$min" ] && [ -f "$DEST/latest.json" ]; then min=$(jq -r '.min_version // empty' "$DEST/latest.json"); fi
-min=${min:-0.6.0}
+min=${min:-$default_min}
 
-name="mirza-qalam-$version.apk"
+name="$prefix-$version.apk"
 cp "$apk" "$DEST/.$name.tmp" && mv "$DEST/.$name.tmp" "$DEST/$name"
-cp "$apk" "$DEST/.latest.apk.tmp" && mv "$DEST/.latest.apk.tmp" "$DEST/mirza-qalam.apk"
+cp "$apk" "$DEST/.latest.apk.tmp" && mv "$DEST/.latest.apk.tmp" "$DEST/$prefix.apk"
 [ -f "$DEST/latest.json" ] && cp "$DEST/latest.json" "$DEST/latest.json.bak"
-jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_URL/$name" --arg stable "$BASE_URL/mirza-qalam.apk" \
+jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_URL/$name" --arg stable "$BASE_URL/$prefix.apk" \
   --arg log "$changelog" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
   --argjson size "$(stat -c %s "$apk")" --arg commit "$(git rev-parse --short HEAD)" \
   '{latest_version:$v, version_code:$c, min_version:$min, update_url:$url, stable_url:$stable,
     changelog:$log, sha256:$sha, size_bytes:$size, commit:$commit}' > "$DEST/.latest.json.tmp"
 mv "$DEST/.latest.json.tmp" "$DEST/latest.json"
 chmod 644 "$DEST"/*.apk "$DEST/latest.json"
-echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/mirza-qalam.apk)"
+echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/$prefix.apk)"
 cat "$DEST/latest.json"
