@@ -62,11 +62,11 @@ class UiModelTest {
     private val ns = "http://schemas.android.com/apk/res/android"
 
     private fun iconDoc(name: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
-        .parse(java.io.File("src/main/res/drawable/$name.xml"))
+        .parse(java.io.File("../dictation/src/main/res/drawable/$name.xml"))
 
     @Test
     fun `every icon is a filled Solar shape on a 24 grid`() {
-        val files = java.io.File("src/main/res/drawable").listFiles { f -> f.name.startsWith("sol_") }!!.map { it.nameWithoutExtension }
+        val files = java.io.File("../dictation/src/main/res/drawable").listFiles { f -> f.name.startsWith("sol_") }!!.map { it.nameWithoutExtension }
         assertEquals(Icon.entries.size, files.size)
         for (name in files) {
             val doc = iconDoc(name)
@@ -85,7 +85,7 @@ class UiModelTest {
 
     @Test
     fun `no icon from another set is left`() {
-        val other = java.io.File("src/main/res/drawable").listFiles { f -> f.name.startsWith("ti_") || f.name.startsWith("ic_kb_") }!!
+        val other = java.io.File("../dictation/src/main/res/drawable").listFiles { f -> f.name.startsWith("ti_") || f.name.startsWith("ic_kb_") }!!
         assertTrue(other.joinToString { it.name }, other.isEmpty())
     }
 }
