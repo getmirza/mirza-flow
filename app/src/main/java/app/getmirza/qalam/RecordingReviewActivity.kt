@@ -70,6 +70,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private var noteStartMs = 0L
 
     private var sentences: List<String> = emptyList()
+    /** Whether each sentence starts a new line in the text, so the page keeps the writer's lines. */
+    private var newLine = BooleanArray(0)
     private var starts = LongArray(0)
     /** The text as saved in the file (without title lines); what the editor starts from. */
     private var bodyText = ""
@@ -208,6 +210,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         notePlayer?.takeIf { it.isPlaying }?.stop()
         updatePlayIcon()
         if (recorder != null) finishNote()
+        // Leaving the app mid-edit: save now, not in three seconds (the editor stays open).
+        if (editing && hasUnsavedEdit()) saveEdit(leave = false)
+        if (::editorBar.isInitialized) editorBar.cancel()
         super.onPause()
     }
 
@@ -216,6 +221,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         outputs.removeListener(textListener)
         runCatching { player?.release() }
         runCatching { notePlayer?.release() }
+        main.removeCallbacks(autoSave)
+        if (::editorBar.isInitialized) editorBar.destroy()
         io.shutdown()
         super.onDestroy()
     }
@@ -264,7 +271,22 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             root.addView(textColumn, LinearLayout.LayoutParams(MATCH, 0, 1f))
             player.also { root.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) }) }
         }
+        // The formatting bar sits at the bottom, so it rides on top of the keyboard while editing.
+        editorBar = EditorBar(this, editor, Prefs(this), api, from = "editor", askMicrophone = {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_EDITOR_MIC)
+        })
+        editorBar.view.visibility = View.GONE
+        if (landscape) textColumn.addView(editorBar.view, LinearLayout.LayoutParams(MATCH, WRAP))
+        else root.addView(editorBar.view, LinearLayout.LayoutParams(MATCH, WRAP))
         return root
+    }
+
+    private lateinit var editorBar: EditorBar
+    private val autoSave = Runnable { if (editing && hasUnsavedEdit()) saveEdit(leave = false) }
+
+    /** «تغییر کرد» / «در حال ذخیره…» / «ذخیره شد» next to «تمام» while editing. */
+    private fun showSaveState(text: String) {
+        if (editing) hint.text = text
     }
 
     /** Under the text: outputs, «پردازش» and the player; hidden while the text is read full screen. */
@@ -491,6 +513,19 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(0, 0, 0, 0)
         }
+        // Headings, lists, checklists and bold show as they read; the marks stay in the file only (plan §5.7).
+        MarkdownStyler(editor)
+        // Saved by itself three seconds after the last change; no "unsaved changes" question any more.
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (!editing) return
+                main.removeCallbacks(autoSave)
+                main.postDelayed(autoSave, AUTO_SAVE_MS)
+                showSaveState(if (hasUnsavedEdit()) "تغییر کرد" else "")
+            }
+        })
         editorScroll = ScrollView(this).apply { visibility = View.GONE; addView(editor, ViewGroup.LayoutParams(MATCH, WRAP)) }
         card.addView(editorScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
 
@@ -820,6 +855,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** Recomputes what the page shows: the sentences with the marks, sections and notes between them. */
     private fun rebuildBlocks() {
         sentences = TranscriptSync.sentences(bodyText)
+        newLine = TranscriptSync.startsLine(bodyText, sentences)
         starts = TranscriptSync.starts(sentences, durationMs, peaks)
         blocks = FileText.blocks(sentences, starts, review)
         activeSentence = -1
@@ -848,7 +884,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val sentenceAt = IntArray(sentences.size) { -1 }
         blocks.forEachIndexed { n, block ->
             val isSentence = block.kind == FileText.Kind.SENTENCE
-            if (sb.isNotEmpty() && sb.last() != '\n') sb.append(if (isSentence) " " else "\n")
+            if (sb.isNotEmpty() && sb.last() != '\n') sb.append(if (isSentence && !newLine.getOrElse(block.index) { false }) " " else "\n")
             val start = sb.length
             sb.append(if (isSentence) block.text else markerText(block))
             val end = sb.length
@@ -862,6 +898,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 sb.append('\n')
             }
         }
+        // Headings, lists, checklists and bold read as they do in the editor, with their marks hidden (plan §5.7).
+        MarkdownStyler.style(sb)
         blockRanges = ranges
         sentenceBlock = sentenceAt
         val active = sentenceBlock.getOrNull(activeSentence)?.let { blockRanges.getOrNull(it) }
@@ -886,11 +924,18 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         transcriptScroll.visibility = if (showText) View.VISIBLE else View.GONE
         editorScroll.visibility = if (editing) View.VISIBLE else View.GONE
         transcriptEmpty.visibility = if (has || editing) View.GONE else View.VISIBLE
-        hint.text = if (has && !editing) "هم‌زمانی تقریبی" else ""
+        if (!editing) hint.text = if (has) "هم‌زمانی تقریبی" else ""
         // Editing needs a text file to write into; a recording without one has nothing to edit yet.
         editAction.visibility = if (has && job?.mdUri != null || editing) View.VISIBLE else View.GONE
-        editAction.text = if (editing) "ذخیره" else "ویرایش"
-        cancelAction.visibility = if (editing) View.VISIBLE else View.GONE
+        editAction.text = if (editing) "تمام" else "ویرایش"
+        // Nothing to cancel: every change is saved by itself.
+        cancelAction.visibility = View.GONE
+        // While editing the text has the page, with the formatting bar above the keyboard.
+        if (::editorBar.isInitialized) {
+            editorBar.view.visibility = if (editing) View.VISIBLE else View.GONE
+            bottomSection.visibility = if (editing || fullText) View.GONE else View.VISIBLE
+            fullAction.visibility = if (editing) View.GONE else View.VISIBLE
+        }
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
         val percent = texts.uploadPercent(it)
@@ -970,24 +1015,29 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         renderTranscriptState()
     }
 
-    private fun cancelEdit() {
-        if (!hasUnsavedEdit()) { leaveEditor(); return }
-        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
-            DialogButton("ادامهٔ ویرایش"),
-            DialogButton("دور انداختن", DialogButton.Style.DANGER) { leaveEditor() },
-        ))
-    }
+    /** «لغو» is gone (every change is saved by itself); kept for its old callers: it just leaves, saving first. */
+    private fun cancelEdit() = saveEdit()
 
     /**
      * Writes the edited text into the file, keeping its title lines. The old file is copied aside
      * first, and a failed write leaves the typed text on the page so nothing is lost.
+     * [leave]: close the editor after saving («تمام», back); false for the automatic save every few seconds.
      */
-    private fun saveEdit(then: (() -> Unit)? = null) {
+    private fun saveEdit(leave: Boolean = true, then: (() -> Unit)? = null) {
         val it = item ?: return
-        if (saving) return
+        main.removeCallbacks(autoSave)
+        if (saving) {
+            // A save is running: try again right after it, so the last words are never left out.
+            main.postDelayed({ saveEdit(leave, then) }, 300)
+            return
+        }
         val newBody = editor.text.toString().trim()
-        if (newBody == bodyText.trim()) { leaveEditor(); then?.invoke(); return }
+        if (newBody == bodyText.trim()) {
+            if (leave) { leaveEditor(); then?.invoke() } else showSaveState("ذخیره شد")
+            return
+        }
         saving = true
+        showSaveState("در حال ذخیره…")
         io.execute {
             val failure = runCatching {
                 val uri = Uri.parse(texts.job(it).mdUri ?: error("no text file"))
@@ -1002,13 +1052,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
                 saving = false
                 if (isDestroyed) return@post
                 if (failure != null) {
+                    showSaveState("ذخیره نشد")
                     toast("ذخیره نشد؛ متن شما همین‌جا مانده. دوباره امتحان کنید.")
                     return@post
                 }
                 bodyText = newBody
                 loadTicket++
-                leaveEditor()
-                toast("ذخیره شد")
+                Monitoring.event("text_saved", mapOf("auto" to !leave))
+                if (leave) leaveEditor() else showSaveState("ذخیره شد")
                 then?.invoke()
             }
         }
@@ -1031,12 +1082,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private fun handleBack() {
         if (fullText && !editing) { setFullText(false); return }
-        if (!hasUnsavedEdit()) { finish(); return }
-        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
-            DialogButton("ذخیره و خروج", DialogButton.Style.PRIMARY) { saveEdit { finish() } },
-            DialogButton("دور انداختن", DialogButton.Style.DANGER) { editing = false; finish() },
-            DialogButton("ادامهٔ ویرایش"),
-        ))
+        // Back while editing: save and leave the editor; the page stays open.
+        if (editing) { saveEdit(); return }
+        finish()
     }
 
     // ---- Title, menu, actions -------------------------------------------------------------
@@ -1164,6 +1212,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         const val EXTRA_ID = "recording_id"
         private const val STATE_POSITION = "position"
         private const val REQ_MIC = 12
+        private const val REQ_EDITOR_MIC = 13
+        /** Plan §5.7: the editor saves by itself this long after the last change. */
+        private const val AUTO_SAVE_MS = 3_000L
         private const val MIN_NOTE_MS = 600L
         private const val GAP = 12
         private const val WAVE_HEIGHT_DP = 160

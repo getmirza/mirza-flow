@@ -85,6 +85,8 @@ class OutputActivity : Activity() {
 
     override fun onDestroy() {
         FileOutputs.get(this).removeListener(changed)
+        main.removeCallbacks(autoSave)
+        if (::editorBar.isInitialized) editorBar.destroy()
         io.shutdown()
         super.onDestroy()
     }
@@ -125,8 +127,8 @@ class OutputActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            addView(textButton("لغو") { stopEditing(save = false) })
-            addView(textButton("ذخیره") { stopEditing(save = true) })
+            addView(saveState, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
+            addView(textButton("تمام") { stopEditing() })
         }
         bar.addView(viewActions)
         bar.addView(editActions)
@@ -151,10 +153,32 @@ class OutputActivity : Activity() {
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(8), dp(8), dp(8), dp(24))
         }
+        // Headings, lists, checklists and bold show as they read (plan §5.7); the file keeps plain Markdown.
+        MarkdownStyler(editor)
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (!editing) return
+                main.removeCallbacks(autoSave)
+                main.postDelayed(autoSave, AUTO_SAVE_MS)
+                saveState.text = if (hasUnsavedEdit()) "تغییر کرد" else ""
+            }
+        })
         editorScroll = ScrollView(this).apply { visibility = View.GONE; isFillViewport = true; addView(editor, ViewGroup.LayoutParams(MATCH, WRAP)) }
         root.addView(editorScroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        editorBar = EditorBar(this, editor, Prefs(this), MirzaApi(Prefs(this)), from = "output_editor", askMicrophone = {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        })
+        editorBar.view.visibility = View.GONE
+        root.addView(editorBar.view, LinearLayout.LayoutParams(MATCH, WRAP))
         return root
     }
+
+    private lateinit var editorBar: EditorBar
+    /** «تغییر کرد» / «در حال ذخیره…» / «ذخیره شد» while editing. */
+    private val saveState by lazy { text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary) }
+    private val autoSave = Runnable { if (editing && hasUnsavedEdit()) save(leave = false) }
 
     private fun load() {
         val id = intent.getLongExtra(EXTRA_ID, -1)
@@ -181,7 +205,7 @@ class OutputActivity : Activity() {
                 content = output.markdown
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy, share and the editor keep the text as written.
-                markwon.setMarkdown(bodyView, RtlTables.mirror(content))
+                markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
                 if (remaking) Snack.show(this, "نسخهٔ تازه در حال ساختن است")
             }
         }
@@ -205,22 +229,30 @@ class OutputActivity : Activity() {
         bodyScroll.visibility = if (on) View.GONE else View.VISIBLE
         editActions.visibility = if (on) View.VISIBLE else View.GONE
         viewActions.visibility = if (on) View.GONE else View.VISIBLE
+        editorBar.view.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) saveState.text = ""
     }
 
     private fun hasUnsavedEdit() = editing && editor.text.toString().trim() != content.trim()
 
-    /** Leaves the editor; with [save] the text goes into the file first. [then] runs after a save that worked. */
-    private fun stopEditing(save: Boolean, then: (() -> Unit)? = null) {
-        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
-        if (!save || !hasUnsavedEdit()) {
-            editing = false
-            showEditor(false)
-            then?.invoke()
+    /** «تمام» and back: save what changed and leave the editor. Nothing is ever thrown away. */
+    private fun stopEditing() = save(leave = true)
+
+    /**
+     * Writes the text into the file. [leave]: close the editor after (otherwise the automatic save every few
+     * seconds). An emptied text is not saved (the output is deleted from «⋯» instead).
+     */
+    private fun save(leave: Boolean, then: (() -> Unit)? = null) {
+        main.removeCallbacks(autoSave)
+        if (leave) getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
+        if (!hasUnsavedEdit()) {
+            if (leave) { editing = false; editorBar.cancel(); showEditor(false); then?.invoke() } else saveState.text = "ذخیره شد"
             return
         }
         val text = editor.text.toString().trim()
         if (text.isEmpty()) return Snack.show(this, "متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.")
         val id = fileId ?: return
+        saveState.text = "در حال ذخیره…"
         io.execute {
             val ok = runCatching {
                 val uri = FileOutputs.get(this).textUri(id) ?: error("no text file")
@@ -228,28 +260,37 @@ class OutputActivity : Activity() {
                     if (isSummary) TranscriptDoc.withSummary(doc, text) else TranscriptDoc.withOutput(doc, key, label, text)
                 }
             }.isSuccess
-            Monitoring.event("output_edit_save", mapOf("key" to key, "ok" to ok))
+            Monitoring.event("output_edit_save", mapOf("key" to key, "ok" to ok, "auto" to !leave))
             main.post {
                 if (isDestroyed) return@post
-                if (!ok) return@post Snack.show(this, "ذخیره نشد؛ دوباره امتحان کنید.")
+                if (!ok) {
+                    saveState.text = "ذخیره نشد"
+                    return@post Snack.show(this, "ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.")
+                }
                 content = text
-                markwon.setMarkdown(bodyView, RtlTables.mirror(content))
-                editing = false
-                showEditor(false)
-                Snack.show(this, "ذخیره شد")
+                markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
+                if (leave) {
+                    editing = false
+                    editorBar.cancel()
+                    showEditor(false)
+                } else {
+                    saveState.text = "ذخیره شد"
+                }
                 then?.invoke()
             }
         }
     }
 
+    override fun onPause() {
+        // Leaving the app mid-edit: save now, not in three seconds.
+        if (editing && hasUnsavedEdit()) save(leave = false)
+        if (::editorBar.isInitialized) editorBar.cancel()
+        super.onPause()
+    }
+
     private fun handleBack() {
         if (!editing) return finish()
-        if (!hasUnsavedEdit()) return stopEditing(save = false)
-        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
-            DialogButton("ذخیره", DialogButton.Style.PRIMARY) { stopEditing(save = true) },
-            DialogButton("دور انداختن", DialogButton.Style.DANGER) { stopEditing(save = false) },
-            DialogButton("ادامهٔ ویرایش"),
-        ))
+        stopEditing()
     }
 
     // ---- Copy, share, make again, delete --------------------------------------------------------------
@@ -302,6 +343,9 @@ class OutputActivity : Activity() {
     companion object {
         private const val EXTRA_ID = "recording_id"
         private const val EXTRA_KEY = "output_key"
+        private const val REQ_MIC = 21
+        /** Plan §5.7: the editor saves by itself this long after the last change. */
+        private const val AUTO_SAVE_MS = 3_000L
 
         fun intent(context: Context, id: Long, key: String): Intent =
             Intent(context, OutputActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_KEY, key)
