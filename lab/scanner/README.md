@@ -31,3 +31,8 @@ Model file for the app: `onnx2tf -i lcnet100_noeinsum.onnx -o out -ois img:1,3,2
 .venv/bin/python lab/scanner/bench.py smartdoc150.csv out/sd opencv models/docaligner_lcnet100.tflite
 THREADS=4 .venv/bin/python lab/scanner/bench.py midv40.csv out/midv models/docaligner_lcnet100.tflite
 ```
+
+The app ships a half-size copy (`app/src/main/assets/scanner/page_corners.tflite`, 2.5 MB):
+`fp16_weights.py <onnx2tf out dir> docaligner_lcnet100.tflite page_corners.tflite` stores the
+weights as float16 (LiteRT's standard form, arithmetic stays float32). Same corners on all 190
+public photos.

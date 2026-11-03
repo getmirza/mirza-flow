@@ -29,7 +29,14 @@ android {
         // which also sees getmirza.ir/app/beta/. See AppUpdater.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The document scanner's engine (LiteRT) is native code. Ship it for real phones only:
+        // 64-bit and older 32-bit ARM. The debug build adds the emulator's type below.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+
+    // Keep native code compressed inside the APK: a smaller download, unpacked once at install.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
     // (storeFile, storePassword, keyAlias, keyPassword), or the file named by
@@ -53,6 +60,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            ndk { abiFilters += "x86_64" } // the test emulator on uln
+        }
         release {
             isMinifyEnabled = false
             if (hasSigning) signingConfig = signingConfigs.getByName("release")
@@ -80,7 +90,11 @@ dependencies {
     // Renders the Markdown the app produces (minutes, summaries) and opens from other apps.
     implementation("io.noties.markwon:core:4.6.2")
     implementation("io.noties.markwon:ext-tables:4.6.2")
+    // Document scanner: runs the page-corner model on the phone (Google's small on-device engine).
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")
 }
