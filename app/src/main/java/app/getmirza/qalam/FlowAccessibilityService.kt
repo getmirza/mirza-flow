@@ -61,8 +61,13 @@ class FlowAccessibilityService : AccessibilityService() {
         focusListener?.invoke(focused)
     }
 
+    /**
+     * The field being typed in, in another app. Mirza's own fields (the editor, «امتحان کنید») have their own
+     * microphone, so the bubble does not come over them (plan §5.7, audit item 5).
+     */
     private fun focusedEditable(): AccessibilityNodeInfo? =
-        runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()?.takeIf { it.isEditable }
+        runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+            ?.takeIf { it.isEditable && it.packageName?.toString() != packageName }
 
     /**
      * Inserts [text] at the cursor of the focused field.
