@@ -72,7 +72,7 @@ class ScanEditActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Android 12 and older")
+    @Suppress("OVERRIDE_DEPRECATION", "GestureBackNavigation")
     override fun onBackPressed() = leave()
 
     // ---- Pages -----------------------------------------------------------------------------------

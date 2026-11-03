@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -119,7 +120,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         super.onDestroy()
     }
 
-    @Deprecated("Android 12 and older")
+    @Suppress("OVERRIDE_DEPRECATION", "GestureBackNavigation")
     override fun onBackPressed() = close()
 
     // ---- Camera --------------------------------------------------------------------------------------
@@ -152,7 +153,7 @@ class ScanActivity : Activity(), LifecycleOwner {
                 AppLog.e(TAG, "camera did not open", it)
                 hint.text = "دوربین باز نشد. از «گالری» عکس بیاورید."
             }
-        }, mainExecutor)
+        }, ContextCompat.getMainExecutor(this))
     }
 
     /** One camera frame, on the worker: find the page, then tell the screen. */
