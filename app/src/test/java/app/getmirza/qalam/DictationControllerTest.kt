@@ -267,7 +267,9 @@ class DictationControllerTest {
         ports.asyncDone!!(Result.failure(RuntimeException("server down")))
 
         assertTrue(controller.state is DictationState.Failed)
-        assertTrue((controller.state as DictationState.Failed).message.contains("ارسال صدا ناموفق بود"))
+        val message = (controller.state as DictationState.Failed).message
+        assertTrue(message.startsWith("ارسال صدا نشد."))
+        assertTrue(!message.contains("server down")) // never the technical text
     }
 
     @Test
