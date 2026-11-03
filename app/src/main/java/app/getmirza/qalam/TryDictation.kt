@@ -30,6 +30,8 @@ class TryDictation(
     private val from: String,
     private val askMicrophone: () -> Unit,
     private val hint: String = "میکروفون قرمز را نگه دارید و حرف بزنید…",
+    /** The first run: one big microphone under the field (the thing to press), instead of a small one inside it. */
+    private val bigMic: Boolean = false,
     private val onCommitted: (String) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -48,21 +50,30 @@ class TryDictation(
             gravity = Gravity.TOP or Gravity.START
             minLines = 3
             textDirection = View.TEXT_DIRECTION_ANY_RTL
-            // Room at the end of the field for the microphone.
-            setPaddingRelative(paddingStart, paddingTop, activity.dp(56), paddingBottom)
+            // Room at the end of the field for the small microphone.
+            if (!bigMic) setPaddingRelative(paddingStart, paddingTop, activity.dp(56), paddingBottom)
         }
+        val iconDp = if (bigMic) 36 else 22
         micButton.apply {
             background = UiStyle.oval(MirzaTokens.record)
             contentDescription = "نگه دارید و حرف بزنید"
             isClickable = true
-            addView(IconView(activity, Icon.MIC, MirzaTokens.white).apply { isClickable = false }, FrameLayout.LayoutParams(activity.dp(22), activity.dp(22), Gravity.CENTER))
+            addView(IconView(activity, Icon.MIC, MirzaTokens.white).apply { isClickable = false }, FrameLayout.LayoutParams(activity.dp(iconDp), activity.dp(iconDp), Gravity.CENTER))
             setOnTouchListener(holdToTalk())
         }
-        addView(FrameLayout(activity).apply {
-            addView(field, FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(micButton, FrameLayout.LayoutParams(activity.dp(40), activity.dp(40), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, activity.dp(8), activity.dp(8)) })
-        })
-        addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        if (bigMic) {
+            addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(status.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+            addView(micButton, LinearLayout.LayoutParams(activity.dp(BIG_MIC_DP), activity.dp(BIG_MIC_DP)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = activity.dp(16) })
+            addView(activity.text("نگه دارید و حرف بزنید", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        } else {
+            addView(FrameLayout(activity).apply {
+                addView(field, FrameLayout.LayoutParams(MATCH, WRAP))
+                addView(micButton, FrameLayout.LayoutParams(activity.dp(40), activity.dp(40), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, activity.dp(8), activity.dp(8)) })
+            })
+            addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        }
     }
 
     init {
@@ -170,5 +181,6 @@ class TryDictation(
 
     companion object {
         private const val HOLD_MS = 400L
+        private const val BIG_MIC_DP = 80
     }
 }

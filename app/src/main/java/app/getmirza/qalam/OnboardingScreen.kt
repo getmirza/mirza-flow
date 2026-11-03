@@ -128,14 +128,17 @@ class OnboardingScreen(
 
     private fun tryIt() {
         val done = activity.text("", MirzaTokens.Type.body2, MirzaTokens.Accent.success).apply { visibility = View.GONE }
+        // «ادامه» appears once it worked; until then only a quiet «رد کردن», so the microphone is the thing to press.
         lateinit var next: TextView
+        lateinit var skip: TextView
         val tryDictation = TryDictation(
             activity, prefs, api, from = "onboarding", askMicrophone = askMicrophone,
-            hint = "اینجا نوشته می‌شود…",
+            hint = "اینجا نوشته می‌شود…", bigMic = true,
         ) {
             done.text = "✓ نوشته و مرتب شد. همین در تلگرام، واتس‌اپ و هر برنامهٔ دیگری کار می‌کند."
             done.visibility = View.VISIBLE
-            next.text = "ادامه"
+            next.visibility = View.VISIBLE
+            skip.visibility = View.GONE
             FirstDictation.count(prefs, "onboarding")
         }
         tryOut = tryDictation
@@ -145,8 +148,13 @@ class OnboardingScreen(
         body.addView(tryDictation.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        next = activity.primaryButton("رد کردن") { show(Step.EVERYWHERE) }
+        next = activity.primaryButton("ادامه") { show(Step.EVERYWHERE) }.apply { visibility = View.GONE }
         body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP))
+        skip = activity.textButton("رد کردن") {
+            Monitoring.event("onboarding_try_skipped")
+            show(Step.EVERYWHERE)
+        }.apply { setTextColor(MirzaTokens.textSecondary) }
+        body.addView(skip, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     private fun everywhere() {
