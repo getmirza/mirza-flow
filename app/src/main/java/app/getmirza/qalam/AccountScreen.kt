@@ -268,7 +268,7 @@ class AccountScreen(
                 null
             } catch (e: Exception) {
                 Report.problem("offline_download_failed", e.message ?: e::class.java.simpleName, e)
-                e.message ?: "دانلود نشد"
+                UserErrors.text(e, "دانلود نشد")
             }
             main.post {
                 if (activity.isDestroyed) return@post

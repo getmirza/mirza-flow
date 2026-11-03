@@ -56,7 +56,7 @@ object SignIn {
                 api.ping()
             }
             if (result.isSuccess) Monitoring.event("sign_in")
-            done(result.exceptionOrNull()?.let { it.message ?: "ورود انجام نشد" })
+            done(result.exceptionOrNull()?.let { UserErrors.text(it, "ورود انجام نشد") })
         })
     }
 }

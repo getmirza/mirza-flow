@@ -106,7 +106,7 @@ class DictationControllerTest {
     fun `unauthorized socket asks to sign in again`() {
         controller.press()
         ports.listener!!.onFailure(ApiException(401, "unauthorized"))
-        assertEquals(DictationState.Failed("دوباره وارد حساب میرزا شوید"), controller.state)
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
     }
 
     @Test
@@ -114,7 +114,7 @@ class DictationControllerTest {
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Error("Audio buffer exceeds limit"))
-        assertEquals(DictationState.Failed("Audio buffer exceeds limit"), controller.state)
+        assertEquals(DictationState.Failed("دیکته انجام نشد. " + UserErrors.UNKNOWN), controller.state)
         assertTrue(!ports.micOn)
     }
 
@@ -267,7 +267,9 @@ class DictationControllerTest {
         ports.asyncDone!!(Result.failure(RuntimeException("server down")))
 
         assertTrue(controller.state is DictationState.Failed)
-        assertTrue((controller.state as DictationState.Failed).message.contains("ارسال صدا ناموفق بود"))
+        val message = (controller.state as DictationState.Failed).message
+        assertTrue(message.startsWith("ارسال صدا نشد."))
+        assertTrue(!message.contains("server down")) // never the technical text
     }
 
     @Test
@@ -310,7 +312,7 @@ class DictationControllerTest {
 
         // Should fail immediately, no retries
         assertEquals(1, ports.openCount)
-        assertEquals(DictationState.Failed("دوباره وارد حساب میرزا شوید"), controller.state)
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
         assertTrue(!ports.micOn)
     }
 

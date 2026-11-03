@@ -45,9 +45,6 @@ class KeyboardScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-page") }
 
     private val statusChip = LinearLayout(activity)
-    private val tryField = EditText(activity)
-    private val tryStatus = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
-    private val tryMic = FrameLayout(activity)
     private val bubbleToggle = ToggleRow(activity, "حباب دیکته", "دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها")
     private val overlayRow = permissionRow("نمایش روی برنامه‌ها", "برای اینکه حباب روی برنامه‌های دیگر دیده شود") {
         activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
@@ -58,9 +55,9 @@ class KeyboardScreen(
     private val keyboardValue = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     private val recentRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val statsLine = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+    /** Must exist before [view] is built, which puts it on the page. */
+    private val tryOut = TryDictation(activity, prefs, api, from = "keyboard_page", askMicrophone = { actions.askMicrophone() }) { FirstDictation.count(prefs, "keyboard_page") }
 
-    private var mic: MicRecorder? = null
-    private val controller: DictationController = buildController()
 
     val view: View = activity.scrollPage {
         addView(context.pageHeader("کیبرد", statusChip))
@@ -71,10 +68,6 @@ class KeyboardScreen(
             addView(recentRows)
             addView(statsLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(8) })
         })
-    }
-
-    init {
-        renderState(DictationState.Idle)
     }
 
     // ---- What the Activity hands in --------------------------------------------------------------
@@ -119,131 +112,21 @@ class KeyboardScreen(
     }
 
     fun onLeave() {
-        controller.cancel()
+        tryOut.cancel()
     }
 
     fun destroy() {
-        controller.cancel()
+        tryOut.destroy()
         io.shutdownNow()
     }
 
     // ---- Try it here ---------------------------------------------------------------------------------
 
-    @SuppressLint("ClickableViewAccessibility")
+
     private fun tryCard() = context.card {
         addView(context.cardTitle("اینجا امتحان کنید"))
-        tryField.apply {
-            styleOutlined()
-            hint = "میکروفون قرمز را نگه دارید و حرف بزنید…"
-            gravity = Gravity.TOP or Gravity.START
-            minLines = 3
-            textDirection = View.TEXT_DIRECTION_ANY_RTL
-            // Room at the end of the field for the microphone.
-            setPaddingRelative(paddingStart, paddingTop, context.dp(56), paddingBottom)
-        }
-        tryMic.apply {
-            background = UiStyle.oval(MirzaTokens.record)
-            contentDescription = "نگه دارید و حرف بزنید"
-            isClickable = true
-            addView(IconView(context, Icon.MIC, MirzaTokens.white).apply { isClickable = false }, FrameLayout.LayoutParams(context.dp(22), context.dp(22), Gravity.CENTER))
-            setOnTouchListener(holdToTalk())
-        }
-        addView(FrameLayout(context).apply {
-            addView(tryField, FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(tryMic, FrameLayout.LayoutParams(context.dp(40), context.dp(40), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, context.dp(8), context.dp(8)) })
-        })
-        addView(tryStatus, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
+        addView(tryOut.view)
     }
-
-    /**
-     * Hold to talk, release to insert. A short tap keeps listening until the next tap
-     * (the same rule as the bubble and the keyboard).
-     */
-    private fun holdToTalk() = object : View.OnTouchListener {
-        private var downAt = 0L
-        private var wasListening = false
-
-        override fun onTouch(v: View, e: MotionEvent): Boolean {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    downAt = System.currentTimeMillis()
-                    wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
-                    if (!wasListening) startDictation()
-                }
-                MotionEvent.ACTION_UP -> {
-                    val held = System.currentTimeMillis() - downAt >= HOLD_MS
-                    if (wasListening || held) controller.release()
-                    v.performClick()
-                }
-                MotionEvent.ACTION_CANCEL -> controller.release()
-            }
-            return true
-        }
-    }
-
-    private fun startDictation() {
-        if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            Snack.show(activity, "برای دیکته وارد حساب میرزا شوید (صفحهٔ حساب)")
-            return
-        }
-        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            actions.askMicrophone()
-            return
-        }
-        Monitoring.event("dictation_start", mapOf("from" to "keyboard_page"))
-        controller.press()
-    }
-
-    private fun renderState(state: DictationState) {
-        val status = studioStatus(state)
-        tryStatus.text = if (state == DictationState.Idle) "" else status.label
-        tryStatus.setTextColor(if (status.tone == Tone.ERROR) MirzaTokens.Accent.error else MirzaTokens.textSecondary)
-        tryMic.background = UiStyle.oval(if (status.recording) MirzaTokens.error.dark else MirzaTokens.record)
-    }
-
-    private fun buildController() = DictationController(
-        ports = object : DictationPorts {
-            override fun openSession(listener: RealtimeListener) =
-                DictationEngines.open(activity, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(activity))
-
-            override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
-                val recorder = MicRecorder(onError = onError, onFrame = onFrame)
-                mic = recorder
-                return recorder.start()
-            }
-
-            override fun stopMic() {
-                mic?.stop()
-                mic = null
-            }
-
-            override fun cleanup(raw: String, taskUid: String?, done: (Result<String>) -> Unit) {
-                io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
-            }
-
-            override fun commit(text: String) {
-                // Same joining rule as in other apps: one space between dictations, none before punctuation.
-                val s = spliceDictation(tryField.text.toString(), tryField.selectionStart, tryField.selectionEnd, text)
-                tryField.setText(s.text)
-                tryField.setSelection(s.cursor.coerceIn(0, s.text.length))
-            }
-
-            override fun post(block: () -> Unit) {
-                main.post(block)
-            }
-
-            override fun postDelayed(delayMs: Long, block: () -> Unit) {
-                main.postDelayed(block, delayMs)
-            }
-
-            override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
-                io.execute { done(runCatching { api.transcribeBatch(audio) }) }
-            }
-        },
-        cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
-        onState = ::renderState,
-    )
 
     // ---- Settings ------------------------------------------------------------------------------------
 
@@ -320,7 +203,4 @@ class KeyboardScreen(
     }
 
 
-    private companion object {
-        const val HOLD_MS = 400L
-    }
 }
