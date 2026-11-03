@@ -110,6 +110,7 @@ class FlowBubbleService : Service() {
 
                 override fun commit(text: String) {
                     api.logTelemetry("dictation_success", mapOf("text_length" to text.length))
+                    FirstDictation.count(prefs, "bubble")
                     if (FlowAccessibilityService.instance?.insertText(text) != true) {
                         FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
                         flash("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", error = false)

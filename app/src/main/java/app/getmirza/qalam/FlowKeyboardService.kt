@@ -68,6 +68,7 @@ class FlowKeyboardService : InputMethodService() {
 
                 override fun commit(text: String) {
                     currentInputConnection?.commitText(text, 1)
+                    FirstDictation.count(prefs, "keyboard")
                 }
 
                 override fun post(block: () -> Unit) {

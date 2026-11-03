@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var keyboardPage: KeyboardScreen
     private lateinit var accountPage: AccountScreen
     private var signInView: View? = null
+    /** The first-run steps while they are on screen. */
+    private var onboarding: OnboardingScreen? = null
     private val pages = HashMap<Page, View>()
     private var page = Page.HOME
 
@@ -88,9 +90,23 @@ class MainActivity : Activity() {
             addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted && !api.auth.isSignedIn) {
-            signInView = SignInScreen(this, onSignIn = { SignIn.start(this, api, it) }, onSkip = { finishSignInPage() }).view
+            // The first run: welcome, sign in, try dictation, then the bubble (plan step 4).
+            val firstRun = OnboardingScreen(
+                this, prefs, api,
+                onSignIn = { SignIn.start(this, api, it) },
+                askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC) },
+                onDone = { setUpBubble ->
+                    finishSignInPage()
+                    if (setUpBubble) {
+                        // The keyboard page shows what is still missing (the two Android permissions) for the bubble.
+                        prefs.bubbleEnabled = true
+                        show(Page.KEYBOARD)
+                    }
+                },
+            )
+            onboarding = firstRun
+            signInView = firstRun.view
             root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
-            Monitoring.screen("sign_in")
         }
         // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the menu while typing.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -440,8 +456,11 @@ class MainActivity : Activity() {
     private fun afterSignIn(error: String?) {
         if (isDestroyed) return
         if (error != null) return Snack.show(this, error, long = true)
-        finishSignInPage()
-        Snack.show(this, "وارد شدید")
+        // During the first run the next step is trying dictation; otherwise the sign-in page simply closes.
+        onboarding?.signedIn() ?: run {
+            finishSignInPage()
+            Snack.show(this, "وارد شدید")
+        }
         // Recordings made before signing in (since automatic text began) get their text now.
         io.execute {
             runCatching { LibraryTranscriber.get(this).catchUp() }
@@ -456,6 +475,8 @@ class MainActivity : Activity() {
         prefs.onboardingCompleted = true
         signInView?.let { (it.parent as? FrameLayout)?.removeView(it) }
         signInView = null
+        onboarding?.destroy()
+        onboarding = null
         updateBack()
         Monitoring.event("onboarding_done", mapOf("signed_in" to api.auth.isSignedIn))
         Monitoring.screen(page.screen)
