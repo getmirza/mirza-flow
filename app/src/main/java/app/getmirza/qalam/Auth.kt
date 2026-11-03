@@ -192,18 +192,17 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     }
 
     /** Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). */
-    @Synchronized
-    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000): String {
-        val current = prefs.accessToken
-        val exp = jwtExpiry(current)
-        if (current.isNotEmpty() && exp != null && exp - nowSeconds > 60) return current
-        return refresh()
-    }
+    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000): String =
+        TokenRefresher(
+            read = { prefs.accessToken to prefs.refreshToken },
+            valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
+            exchange = ::exchange,
+            save = ::save,
+            signOut = ::signOut,
+        ).accessToken()
 
-    private fun refresh(): String {
-        val refreshToken = prefs.refreshToken
-        if (refreshToken.isEmpty()) throw ApiException(401, "وارد نشده‌اید")
-
+    /** One renewal at the sign-in server. Network trouble throws (never a sign-out); a refused token is [TokenRefresher.Exchange.Rejected]. */
+    private fun exchange(refreshToken: String): TokenRefresher.Exchange {
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("client_id", CLIENT_ID)
@@ -218,14 +217,10 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
 
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
-            if (res.code == 400 || res.code == 401 || res.code == 403) {
-                signOut()
-                throw ApiException(401, "نشست کاربری منقضی شده است")
-            }
+            if (res.code == 400 || res.code == 401 || res.code == 403) return TokenRefresher.Exchange.Rejected
             if (!res.isSuccessful) throw ApiException(res.code, "تمدید نشست با خطا مواجه شد (${res.code})")
             val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, "پاسخ تمدید معتبر نبود")
-            save(tokens)
-            return tokens.access
+            return TokenRefresher.Exchange.Ok(tokens)
         }
     }
 

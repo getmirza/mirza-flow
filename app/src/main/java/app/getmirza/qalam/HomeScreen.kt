@@ -37,6 +37,8 @@ class HomeScreen(
         fun openKeyboardPage()
         fun closeSetupCard()
         fun update()
+        /** «گرفتن متن» / «دوباره» on a row of the last files. */
+        fun getText(entry: FileEntry)
     }
 
     private val updateLine: TextView
@@ -185,7 +187,7 @@ class HomeScreen(
         }
         entries.take(SHOWN_FILES).forEachIndexed { i, entry ->
             if (i > 0) lastFiles.addView(rowDivider(context))
-            lastFiles.addView(fileRow(context, entry, jalali, withTile = false, onHold = { actions.fileMenu(entry) }) { actions.openFile(entry) })
+            lastFiles.addView(fileRow(context, entry, jalali, withTile = false, onHold = { actions.fileMenu(entry) }, onGetText = { actions.getText(entry) }) { actions.openFile(entry) })
         }
     }
 

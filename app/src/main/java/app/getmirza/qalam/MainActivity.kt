@@ -69,7 +69,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() })
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.HOME] = home.view
@@ -160,6 +160,25 @@ class MainActivity : Activity() {
                 Snack.show(this, "کپی شد")
             },
         ))
+    }
+
+    /**
+     * «گرفتن متن» or «دوباره» pressed on a row of Home or Files: the text is asked for right there, without opening
+     * the file. The tap is the user's yes to spending credit, as on the file page.
+     */
+    private fun getText(entry: FileEntry) {
+        if (!api.auth.isSignedIn) return SignIn.start(this, api)
+        entry.recording?.let { item ->
+            LibraryTranscriber.get(this).start(item)
+            Monitoring.event("text_asked", mapOf("from" to "row", "retry" to (entry.status == FileStatus.FAILED)))
+            Snack.show(this, "متن در راه است؛ خودش می‌آید.")
+        }
+        entry.source?.let { src ->
+            Sources.get(this).start(src.id)
+            Monitoring.event("text_asked", mapOf("from" to "row", "kind" to "source"))
+            Snack.show(this, "دوباره خوانده می‌شود.")
+        }
+        loadFiles()
     }
 
     private val recordingActions by lazy { RecordingActions(this, io) }
@@ -297,6 +316,7 @@ class MainActivity : Activity() {
         override fun signIn() = SignIn.start(this@MainActivity, api)
         override fun openKeyboardPage() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
+        override fun getText(entry: FileEntry) = this@MainActivity.getText(entry)
         override fun closeSetupCard() {
             prefs.setupCardClosed = true
             refreshSetupCard()

@@ -249,20 +249,36 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         textColumn.addView(topBar())
         suggestion = suggestionRow()
         textColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
-        panel = OutputsPanel(this)
-        textColumn.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         textColumn.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(GAP) })
 
+        // The bottom section (owner, 3 Nov): what can be done with the file — its outputs and «پردازش» — then the
+        // player, together under the text, so the top of the page is the title and the text only.
+        panel = OutputsPanel(this)
         val player = playerCard()
-        if (landscape) {
+        bottomSection = if (landscape) {
             root.addView(textColumn, LinearLayout.LayoutParams(0, MATCH, 3f))
-            val side = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(player) }
-            root.addView(side, LinearLayout.LayoutParams(0, MATCH, 2f).apply { marginStart = dp(GAP); topMargin = dp(GAP) })
+            ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(player) }.also {
+                root.addView(it, LinearLayout.LayoutParams(0, MATCH, 2f).apply { marginStart = dp(GAP); topMargin = dp(GAP) })
+            }
         } else {
             root.addView(textColumn, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            root.addView(player, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+            player.also { root.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) }) }
         }
         return root
+    }
+
+    /** Under the text: outputs, «پردازش» and the player; hidden while the text is read full screen. */
+    private lateinit var bottomSection: View
+    private lateinit var fullAction: TextView
+    private var fullText = false
+
+    /** The text on the whole page: the title bar stays (for back), everything else steps aside. */
+    private fun setFullText(on: Boolean) {
+        fullText = on
+        bottomSection.visibility = if (on) View.GONE else View.VISIBLE
+        renderSuggestion()
+        fullAction.text = if (on) "کوچک کردن" else "تمام‌صفحه"
+        if (on) Monitoring.event("text_full_screen")
     }
 
     /** Position bar, the full waveform (hidden until asked for), and the buttons. */
@@ -296,6 +312,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         bar.addView(timeLabel)
         bar.addView(seek, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         bar.addView(waveToggle, LinearLayout.LayoutParams(WRAP, dp(40)))
+        card.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
         card.addView(bar)
 
         overview = OverviewView(this).apply {
@@ -440,6 +457,13 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             visibility = View.GONE
             setOnClickListener { if (editing) saveEdit() else startEdit() }
         }
+        fullAction = label("تمام‌صفحه", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            contentDescription = "نمایش متن در تمام صفحه"
+            setOnClickListener { setFullText(!fullText) }
+        }
+        head.addView(fullAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(cancelAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(editAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         card.addView(head)
@@ -1006,6 +1030,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
+        if (fullText && !editing) { setFullText(false); return }
         if (!hasUnsavedEdit()) { finish(); return }
         MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
             DialogButton("ذخیره و خروج", DialogButton.Style.PRIMARY) { saveEdit { finish() } },
@@ -1024,7 +1049,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         if (!::suggestion.isInitialized) return
         val it = item
         val previous = it?.let { i -> texts.job(i).renamedFrom }
-        suggestion.visibility = if (previous == null || suggestionDismissed) View.GONE else View.VISIBLE
+        suggestion.visibility = if (previous == null || suggestionDismissed || fullText) View.GONE else View.VISIBLE
         if (previous != null) suggestionText.text = "عنوان از متن گذاشته شد"
     }
 

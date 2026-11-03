@@ -14,7 +14,19 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  * label only when there is something to say about the text (being made, failed, only on the phone).
  * Used on Home (without the tile, as in the design) and on the Files page.
  */
-fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit): View {
+/**
+ * [onGetText]: when given, a file without text (or whose text stopped) shows a button for it right in the row —
+ * «گرفتن متن» or «دوباره» — so it can be started from Home and Files without opening the file (owner, 3 Nov).
+ */
+fun fileRow(
+    context: Context,
+    entry: FileEntry,
+    jalali: Boolean,
+    withTile: Boolean,
+    onHold: (() -> Unit)? = null,
+    onGetText: (() -> Unit)? = null,
+    onClick: () -> Unit,
+): View {
     val meta = listOf(FileMeta.whenLabel(entry.whenSec, jalali), Dates.duration(entry.durationMs)).filter { it.isNotEmpty() }.joinToString(Dates.SEPARATOR)
     val words = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -37,7 +49,27 @@ fun fileRow(context: Context, entry: FileEntry, jalali: Boolean, withTile: Boole
         }
         if (withTile) addView(context.iconTile(entry.kind.icon), LinearLayout.LayoutParams(context.dp(MirzaTokens.Size.TILE), context.dp(MirzaTokens.Size.TILE)).apply { marginEnd = context.dp(12) })
         addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
-        statusChip(context, entry)?.let { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(8) }) }
+        val action = onGetText?.let { getTextButton(context, entry, it) }
+        (action ?: statusChip(context, entry))?.let { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(8) }) }
+    }
+}
+
+/** «گرفتن متن» for a recording that has none, «دوباره» for a text that stopped; nothing otherwise. */
+private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit): View? {
+    if (entry.kind == FileKind.DICTATION) return null
+    val (label, color) = when {
+        entry.status == FileStatus.FAILED -> "دوباره" to MirzaTokens.Accent.error
+        entry.status == FileStatus.NONE && entry.recording != null -> "گرفتن متن" to MirzaTokens.Accent.primary
+        else -> return null
+    }
+    return context.text(label, MirzaTokens.Type.label, color).apply {
+        gravity = Gravity.CENTER
+        minHeight = context.dp(32)
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        background = UiStyle.rect(MirzaTokens.alpha(color, MirzaTokens.SOFT_BG), context.dp(MirzaTokens.Radius.CHIP))
+        isClickable = true
+        contentDescription = "$label · ${entry.title}"
+        setOnClickListener { onTap() }
     }
 }
 
@@ -63,6 +95,8 @@ class FilesScreen(
     private val onHold: (FileEntry) -> Unit = {},
     /** «+ افزودن»: a link, or a file from the phone. */
     private val onAdd: () -> Unit = {},
+    /** «گرفتن متن» / «دوباره» in a row. */
+    private val onGetText: (FileEntry) -> Unit = {},
 ) {
     private var all: List<FileEntry> = emptyList()
     private var kind: FileKind? = null
@@ -115,7 +149,7 @@ class FilesScreen(
                 lastDay = day
                 list.addView(context.text(day, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { setPadding(0, context.dp(12), 0, context.dp(4)) })
             }
-            list.addView(fileRow(context, entry, jalali, withTile = true, onHold = { onHold(entry) }) { onOpen(entry) })
+            list.addView(fileRow(context, entry, jalali, withTile = true, onHold = { onHold(entry) }, onGetText = { onGetText(entry) }) { onOpen(entry) })
         }
     }
 
