@@ -201,14 +201,34 @@ class ScanEditActivity : Activity() {
         reload()
     }
 
-    /** «ذخیره»: PDF and text come in the next step; until then the pages stay where they are. */
+    /** «ذخیره»: the document goes into Files ([ScanSaver]); its text follows by itself. */
     private fun save() {
-        Monitoring.event("scan_save", mapOf("pages" to pages.size))
-        Snack.show(this, "ذخیرهٔ PDF و متن در نسخهٔ بعد می‌آید؛ صفحه‌ها نگه داشته شدند.", long = true)
+        if (saving) return
+        saving = true
+        val wait = MirzaDialog.show(this, "در حال ذخیره…", "${Dates.persianDigits(pages.size.toString())} صفحه صاف و PDF می‌شود.", emptyList(), cancelable = false)
+        val jalali = Prefs(this).usesJalali()
+        io.execute {
+            val result = runCatching { ScanSaver.save(applicationContext, session, jalali) }
+            runOnUiThread {
+                saving = false
+                runCatching { wait.dismiss() }
+                result.onSuccess {
+                    android.widget.Toast.makeText(this, "«${it.title}» در فایل‌ها ذخیره شد؛ متنش خودش می‌آید.", android.widget.Toast.LENGTH_LONG).show()
+                    setResult(RESULT_OK)
+                    finish()
+                }.onFailure {
+                    AppLog.e("scan", "save failed", it)
+                    Snack.show(this, "ذخیره نشد؛ صفحه‌ها سر جایشان هستند. دوباره بزنید.", long = true)
+                }
+            }
+        }
     }
+
+    private var saving = false
 
     /** Back: the same question as the camera's ×; nothing goes without a yes. */
     private fun leave() {
+        if (saving) return // the pages are being saved; going back now could throw them away mid-way
         MirzaDialog.show(this, "${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", listOf(
             DialogButton("دور ریختن", DialogButton.Style.DANGER) {
                 Monitoring.event("scan_discard", mapOf("pages" to pages.size))
