@@ -28,6 +28,8 @@ dependencies {
     api("androidx.core:core:1.13.1")
     api("androidx.work:work-runtime:2.10.1")
     api("io.sentry:sentry-android-core:8.61.1")
+    // Sign-in opens the Mirza sign-in page in a browser tab.
+    api("androidx.browser:browser:1.8.0")
     testImplementation("junit:junit:4.13.2")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")

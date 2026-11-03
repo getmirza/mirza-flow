@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var home: HomeScreen
     private lateinit var filesPage: FilesScreen
     private lateinit var keyboardPage: KeyboardScreen
+    private lateinit var recentDictations: RecentDictationsCard
     private lateinit var accountPage: AccountScreen
     private var signInView: View? = null
     /** The first-run steps while they are on screen. */
@@ -72,7 +73,11 @@ class MainActivity : Activity() {
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) })
-        keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions)
+        recentDictations = RecentDictationsCard(this, openFile = { openFile(it) }, showAll = {
+            filesPage.filter(FileKind.DICTATION)
+            show(Page.FILES)
+        })
+        keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions, below = recentDictations.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.HOME] = home.view
         pages[Page.FILES] = filesPage.view
@@ -157,7 +162,7 @@ class MainActivity : Activity() {
         val all = FileEntries.newestFirst(recordings + sources + dictations)
         home.showFiles(all, jalali)
         filesPage.show(all, jalali)
-        keyboardPage.showDictations(FileEntries.newestFirst(dictations), jalali)
+        recentDictations.show(FileEntries.newestFirst(dictations), jalali)
     }
 
     private fun openFile(entry: FileEntry) {
@@ -347,11 +352,6 @@ class MainActivity : Activity() {
     }
 
     private val keyboardActions = object : KeyboardScreen.Actions {
-        override fun openFile(entry: FileEntry) = this@MainActivity.openFile(entry)
-        override fun showAllDictations() {
-            filesPage.filter(FileKind.DICTATION)
-            show(Page.FILES)
-        }
         override fun askMicrophone() = requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC)
     }
 

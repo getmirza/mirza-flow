@@ -25,17 +25,19 @@ import java.util.concurrent.Executors
  * - a field to try dictation right here (hold the red microphone and speak);
  * - the bubble and the Mirza keyboard, each with what is still missing to turn it on;
  * - the cleanup mode;
- * - the last dictations and a line of numbers about them.
+ * - below them, whatever the app adds ([below]): the full app puts the last dictations there.
+ *
+ * Shared by the full app and the keyboard app (docs/APP_SPLIT_PLAN_2026-11.md).
  */
 class KeyboardScreen(
     private val activity: Activity,
     private val prefs: Prefs,
     private val api: MirzaApi,
     private val actions: Actions,
+    /** A card the app adds at the bottom of the page, or null. */
+    private val below: View? = null,
 ) {
     interface Actions {
-        fun openFile(entry: FileEntry)
-        fun showAllDictations()
         fun askMicrophone()
     }
 
@@ -52,8 +54,6 @@ class KeyboardScreen(
         activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
     private val keyboardValue = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
-    private val recentRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val statsLine = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     /** Must exist before [view] is built, which puts it on the page. */
     private val tryOut = TryDictation(activity, prefs, api, from = "keyboard_page", askMicrophone = { actions.askMicrophone() }) { FirstDictation.count(prefs, "keyboard_page") }
 
@@ -62,11 +62,7 @@ class KeyboardScreen(
         addView(context.pageHeader("کیبرد", statusChip))
         addView(tryCard())
         addView(settingsCard())
-        addView(context.card(padV = 8) {
-            addView(context.cardTitle("دیکته‌های اخیر", "همه") { actions.showAllDictations() })
-            addView(recentRows)
-            addView(statsLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(8) })
-        })
+        below?.let { addView(it) }
     }
 
     // ---- What the Activity hands in --------------------------------------------------------------
@@ -90,25 +86,6 @@ class KeyboardScreen(
             else -> "روشن نیست · ۲ قدم"
         }
         FlowBubbleService.sync(activity)
-    }
-
-    /** The account's dictations, newest first. */
-    fun showDictations(entries: List<FileEntry>, jalali: Boolean) {
-        recentRows.removeAllViews()
-        if (entries.isEmpty()) {
-            recentRows.addView(context.text("هنوز دیکته‌ای نیست. حباب یا کیبرد را روشن کنید و در هر برنامه‌ای حرف بزنید.", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
-                .apply { setPadding(0, context.dp(8), 0, context.dp(8)) })
-            statsLine.visibility = View.GONE
-            return
-        }
-        entries.take(3).forEachIndexed { i, entry ->
-            if (i > 0) recentRows.addView(rowDivider(context))
-            recentRows.addView(fileRow(context, entry, jalali, withTile = false) { actions.openFile(entry) })
-        }
-        val weekAgo = System.currentTimeMillis() / 1000 - 7 * 24 * 3600
-        val words = entries.filter { it.whenSec >= weekAgo }.sumOf { dictationStats(it.text).first }
-        statsLine.visibility = if (words > 0) View.VISIBLE else View.GONE
-        statsLine.text = Dates.persianDigits("این هفته ${"%,d".format(java.util.Locale.US, words).replace(',', '٬')} کلمه گفتید · حدود ${Math.round(words / 40.0)} دقیقه صرفه‌جویی در تایپ")
     }
 
     fun onLeave() {

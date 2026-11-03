@@ -9,6 +9,8 @@ package app.getmirza.qalam
  * [source] goes to the server with each request, so the server can tell the apps apart.
  */
 object AppIdentity {
+    /** The app's package; also its sign-in return link (app.getmirza.qalam:/oauth). */
+    var appId: String = "app.getmirza.qalam"
     var source: String = "mirza-qalam"
     var versionName: String = "unknown"
     var versionCode: Int = 0

@@ -8,7 +8,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 
 /**
  * Signing in to the Mirza account (USSO, OAuth 2.0 with PKCE). [start] opens the sign-in page in a browser tab;
- * the page comes back to the app through the `app.getmirza.qalam:` link, which [finish] turns into tokens.
+ * the page comes back to the app through this app's own link (`app.getmirza.qalam:` for the full app), which [finish] turns into tokens.
  */
 object SignIn {
     /** Chrome first, so a user already signed in to Mirza in Chrome stays signed in; then any browser. */
@@ -33,7 +33,7 @@ object SignIn {
     }
 
     /** True when [uri] is the sign-in page coming back to the app. */
-    fun isCallback(uri: Uri?) = uri?.scheme == "app.getmirza.qalam"
+    fun isCallback(uri: Uri?) = uri?.scheme == AppIdentity.appId
 
     /**
      * Turns the returned code into tokens, off the main thread. [done] gets null on success,

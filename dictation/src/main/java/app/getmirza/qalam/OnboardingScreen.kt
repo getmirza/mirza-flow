@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import app.getmirza.dictation.R
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager

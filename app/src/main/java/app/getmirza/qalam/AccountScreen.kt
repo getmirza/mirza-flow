@@ -42,10 +42,8 @@ class AccountScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-account-page") }
     private val profile = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val advanced = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-    private val offlineState = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
-    private val offlineBar = GradientBar(activity).apply { visibility = View.GONE }
-    private val offlineActions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    @Volatile private var downloading = false
+    /** Shared with the keyboard app. */
+    private val offline = OfflineCard(activity, prefs)
 
     /** The last credit line read from the account, also shown on Home's header. */
     var credit: String? = null
@@ -60,7 +58,7 @@ class AccountScreen(
     }
 
     init {
-        advanced.addView(offlineCard())
+        advanced.addView(offline.view)
         advanced.addView(problemCard())
         advanced.addView(context.text("میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
@@ -74,7 +72,7 @@ class AccountScreen(
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */
     fun refresh(onCredit: (String?) -> Unit) {
         drawProfile()
-        renderOffline()
+        offline.refresh()
         if (!api.auth.isSignedIn) { credit = null; onCredit(null); return }
         io.execute {
             val line = runCatching { creditLine(api.getWallet()) }.getOrNull()
@@ -88,7 +86,7 @@ class AccountScreen(
     }
 
     fun destroy() {
-        downloading = false
+        offline.destroy()
         io.shutdownNow()
     }
 
@@ -213,72 +211,6 @@ class AccountScreen(
                 chevron.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
             }
         }
-    }
-
-    private fun offlineCard() = context.card {
-        addView(context.cardTitle("دیکتهٔ بدون اینترنت"))
-        addView(offlineState)
-        addView(offlineBar, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
-        addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
-    }
-
-    private fun renderOffline() {
-        offlineActions.removeAllViews()
-        val ready = prefs.isOfflineModelDownloaded()
-        when {
-            downloading -> Unit
-            ready -> {
-                offlineState.text = "موتور روی گوشی است. دقتش از موتور آنلاین کمتر است و متن مرتب نمی‌شود؛ وقتی اینترنت یا حساب نباشد خودکار به کار می‌رود."
-                offlineActions.addView(ToggleRow(context, "همیشه روی گوشی", "دیکته حتی با اینترنت هم روی خود گوشی انجام شود").apply {
-                    isChecked = prefs.useOfflineModel
-                    onChange = { on -> prefs.useOfflineModel = on }
-                })
-                offlineActions.addView(context.secondaryButton("حذف موتور", Icon.TRASH) {
-                    OfflineSetup.delete(activity)
-                    prefs.useOfflineModel = false
-                    renderOffline()
-                })
-            }
-            OfflineSetup.isSupported() -> {
-                offlineState.text = "برای دیکته بدون اینترنت، موتوری حدود ۴۲ مگابایت فقط وقتی بخواهید دانلود می‌شود."
-                offlineActions.addView(context.primaryButton("دانلود موتور", Icon.CLOUD_DOWNLOAD) { startOfflineDownload() })
-            }
-            else -> offlineState.text = "این گوشی از موتور بدون اینترنت پشتیبانی نمی‌کند."
-        }
-    }
-
-    private fun startOfflineDownload() {
-        if (downloading) return
-        downloading = true
-        offlineBar.visibility = View.VISIBLE
-        offlineBar.fraction = null
-        offlineState.text = "در حال دانلود…"
-        offlineActions.removeAllViews()
-        Monitoring.event("offline_download_start")
-        Thread({
-            val error = try {
-                OfflineSetup.download(activity, isCancelled = { !downloading }) { p ->
-                    main.post {
-                        if (p >= 0f) {
-                            offlineBar.fraction = p
-                            offlineState.text = Dates.persianDigits("در حال دانلود… ٪${(p * 100).toInt()}")
-                        }
-                    }
-                }
-                null
-            } catch (e: Exception) {
-                Report.problem("offline_download_failed", e.message ?: e::class.java.simpleName, e)
-                UserErrors.text(e, "دانلود نشد")
-            }
-            main.post {
-                if (activity.isDestroyed) return@post
-                downloading = false
-                offlineBar.visibility = View.GONE
-                renderOffline()
-                if (error != null) { offlineState.text = "دانلود نشد: $error"; offlineState.setTextColor(MirzaTokens.Accent.error) }
-                else Snack.show(activity, "موتور بدون اینترنت آماده است")
-            }
-        }, "mirza-offline-download").start()
     }
 
     /** Reporting a problem: a message to the team, the diagnostic log, and other ways to reach us. */

@@ -226,7 +226,8 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
 
     companion object {
         const val CLIENT_ID = "mirza-flow"
-        const val REDIRECT_URI = "app.getmirza.qalam:/oauth"
+        /** Where the sign-in page comes back to: this app's own link, so the full app and the keyboard app never catch each other's sign-in. */
+        val REDIRECT_URI: String get() = "${AppIdentity.appId}:/oauth"
         const val USSO_BASE = "https://sso.getmirza.ir/api/sso/v1"
         const val AUTHORIZE_URL = "$USSO_BASE/oauth/authorize"
         const val TOKEN_URL = "$USSO_BASE/oauth/token"
