@@ -9,4 +9,5 @@
     <string name="onboarding_welcome_detail">در هر برنامه‌ای حرف بزنید و متن مرتب تحویل بگیرید؛\nحتی بدون اینترنت.</string>
     <string name="keyboard_display_name">کیبرد صوتی میرزا</string>
     <string name="onboarding_finish">تمام</string>
+    <string name="onboarding_keyboard_later">هر وقت خواستید، کیبرد را از صفحهٔ همین اپ روشن کنید.</string>
 </resources>

@@ -213,7 +213,7 @@ class ScanEditActivity : Activity() {
                 saving = false
                 runCatching { wait.dismiss() }
                 result.onSuccess {
-                    android.widget.Toast.makeText(this, "«${it.title}» در فایل‌ها ذخیره شد؛ متنش خودش می‌آید.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this, "«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", android.widget.Toast.LENGTH_LONG).show()
                     setResult(RESULT_OK)
                     finish()
                 }.onFailure {

@@ -35,7 +35,7 @@ class UserErrorsTest {
     @Test
     fun `each common case says what to do`() {
         assertEquals("از حساب میرزا بیرون آمده‌اید؛ دوباره وارد شوید.", UserErrors.text(ApiException(401, "x")))
-        assertEquals("اعتبارتان تمام شده است؛ از «حساب» اعتبار بخرید.", UserErrors.text(ApiException(402, "x")))
+        assertEquals("اعتبارتان تمام شده است؛ از حساب میرزا اعتبار بخرید.", UserErrors.text(ApiException(402, "x")))
         assertEquals("اینترنت وصل نیست؛ وقتی وصل شد دوباره امتحان کنید.", UserErrors.text(UnknownHostException("x")))
         assertTrue(UserErrors.text(IOException("stream was reset: PROTOCOL_ERROR")).contains("فیلترشکن"))
         assertTrue(UserErrors.text(ApiException(503, "x")).contains("سرور میرزا"))

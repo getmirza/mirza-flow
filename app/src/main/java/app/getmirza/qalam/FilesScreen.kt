@@ -97,6 +97,8 @@ class FilesScreen(
     private val onAdd: () -> Unit = {},
     /** «گرفتن متن» / «دوباره» in a row. */
     private val onGetText: (FileEntry) -> Unit = {},
+    /** The library this page shows ([Library]); today always «کتابخانهٔ اصلی». */
+    private val library: Library = Library.MAIN,
 ) {
     private var all: List<FileEntry> = emptyList()
     private var kind: FileKind? = null
@@ -107,7 +109,15 @@ class FilesScreen(
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
     val view: View = context.scrollPage {
-        addView(context.pageHeader("فایل‌ها", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن: اسکن سند، لینک یا فایل" }))
+        addView(context.pageHeader("کتابخانه", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن: اسکن سند، لینک یا فایل" }))
+        // The active library: new files go into it (owner, 4 Nov). Today there is one, so it is a plain line.
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(IconView(context, Icon.FILES, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(16), context.dp(16)).apply { marginEnd = context.dp(6) })
+            addView(context.text(library.name, MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary))
+            contentDescription = "کتابخانهٔ فعال: ${library.name}"
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(searchBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(context.card(padV = 4) { addView(list) })

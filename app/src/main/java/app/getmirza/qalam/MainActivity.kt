@@ -72,7 +72,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) })
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs))
         recentDictations = RecentDictationsCard(this, openFile = { openFile(it) }, showAll = {
             filesPage.filter(FileKind.DICTATION)
             show(Page.FILES)
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         pages[Page.FILES] = filesPage.view
         pages[Page.KEYBOARD] = keyboardPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() })
+        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -261,15 +261,15 @@ class MainActivity : Activity() {
     private fun addSheet() {
         Monitoring.event("add_sheet", emptyMap())
         MirzaSheet.show(this, "افزودن", listOf(
-            SheetItem(Icon.SCAN, "اسکن سند", "برگه، رسید، کتاب یا کارت را با دوربین بگیرید") { startScan() },
+            SheetItem(Icon.SCAN, "اسکن سند", "برگه، رسید، کتاب یا کارت را با دوربین بگیرید") { startScan("add_sheet") },
             SheetItem(Icon.GLOBE, "چسباندن لینک", "یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب") { askLink() },
             SheetItem(Icon.TEXT, "فایل از گوشی", "عکس، PDF، Word، متن یا صدا") { pickFile() },
         ), subtitle = "متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.")
     }
 
     /** «اسکن سند» (plan §5.12): the camera with the live page box. */
-    private fun startScan() {
-        Monitoring.event("scan_open", emptyMap())
+    private fun startScan(from: String) {
+        Monitoring.event("scan_open", mapOf("from" to from))
         startActivity(Intent(this, ScanActivity::class.java))
     }
 
@@ -364,6 +364,7 @@ class MainActivity : Activity() {
         }
         override fun redraw() = recreate()
         override fun checkUpdate() = updater.check(manual = true)
+        override fun openKeyboard() = show(Page.KEYBOARD)
     }
 
     private fun refreshSetupCard() {
@@ -563,7 +564,7 @@ class MainActivity : Activity() {
      * system's own back (with its animation) takes over.
      */
     private val backToHome by lazy(LazyThreadSafetyMode.NONE) {
-        if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { show(Page.HOME) } else null
+        if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { show(backTarget()) } else null
     }
     private var backRegistered = false
 
@@ -580,8 +581,11 @@ class MainActivity : Activity() {
     @Suppress("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != Page.HOME && signInView == null) show(Page.HOME) else @Suppress("DEPRECATION") super.onBackPressed()
+        if (page != Page.HOME && signInView == null) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
     }
+
+    /** Back from «کیبرد و حباب» goes to «تنظیمات», where it was opened; from any other page, to Home. */
+    private fun backTarget() = if (page == Page.KEYBOARD) Page.ACCOUNT else Page.HOME
 
     override fun onDestroy() {
         RecorderHub.removeListener(recorderListener)

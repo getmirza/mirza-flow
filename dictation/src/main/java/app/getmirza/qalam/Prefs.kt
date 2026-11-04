@@ -121,6 +121,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getLong("first_open_at_ms", 0L)
         set(value) = prefs.edit().putLong("first_open_at_ms", value).apply()
 
+    /** The library new files go into and the «کتابخانه» page shows ([Library]); today always the main one. */
+    var activeLibrary: String
+        get() = prefs.getString("active_library", "main").orEmpty().ifEmpty { "main" }
+        set(value) = prefs.edit().putString("active_library", value).apply()
+
     /** The first-run step on screen (OnboardingScreen.Step name), so a rebuilt page goes on where it was. */
     var onboardingStep: String
         get() = prefs.getString("onboarding_step", "").orEmpty()

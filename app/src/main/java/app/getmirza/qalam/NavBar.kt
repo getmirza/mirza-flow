@@ -12,13 +12,20 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 
-/** The four pages of the bottom menu, in their order from the right. The record button sits between FILES and KEYBOARD. */
+/**
+ * The app's pages. The menu (owner, 4 Nov) shows HOME, «اسکن» (not a page: it opens the scanner), the record button,
+ * FILES as «کتابخانه» and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
+ * menu then marks «تنظیمات». [screen] stays as before, so the usage numbers continue.
+ */
 enum class Page(val label: String, val icon: Icon, val screen: String) {
     HOME("خانه", Icon.HOME, "home"),
-    FILES("فایل‌ها", Icon.FILES, "files"),
-    KEYBOARD("کیبرد", Icon.KEYBOARD, "keyboard"),
-    ACCOUNT("حساب", Icon.ACCOUNT, "account"),
+    FILES("کتابخانه", Icon.FILES, "files"),
+    KEYBOARD("کیبرد و حباب", Icon.KEYBOARD, "keyboard"),
+    ACCOUNT("تنظیمات", Icon.SETTINGS, "account"),
 }
+
+/** The page whose menu item is marked while [page] shows (a page opened from another marks that one). */
+fun menuPageOf(page: Page) = if (page == Page.KEYBOARD) Page.ACCOUNT else page
 
 /** What the record button shows, from the recorder's state. Pure, so it is unit-tested. */
 enum class RecordButtonLook(val label: String) {
@@ -36,7 +43,8 @@ enum class RecordButtonLook(val label: String) {
 }
 
 /**
- * The bottom menu: خانه، فایل‌ها، ● ضبط، کیبرد، حساب (right to left).
+ * The bottom menu: خانه، اسکن، ● ضبط، کتابخانه، تنظیمات (right to left; owner, 4 Nov). «اسکن» opens the scanner
+ * straight away, like a camera; the others are pages.
  *
  * The middle is not a page but the record button: a red circle that rises above the menu. A tap starts a
  * recording; holding it asks what to record. While a recording runs, the same button turns into a red ring
@@ -48,6 +56,7 @@ class NavBar(
     private val onPage: (Page) -> Unit,
     private val onRecordTap: () -> Unit,
     private val onRecordHold: () -> Unit,
+    private val onScan: () -> Unit,
 ) : FrameLayout(context) {
     private val items = HashMap<Page, Pair<IconView, TextView>>()
     private val recordButton = RecordButton(context)
@@ -62,11 +71,11 @@ class NavBar(
             elevation = context.dp(8).toFloat()
         }
         bar.addView(item(Page.HOME), slot())
-        bar.addView(item(Page.FILES), slot())
+        bar.addView(button("اسکن", Icon.SCAN, "اسکن سند با دوربین") { onScan() }, slot())
         bar.addView(FrameLayout(context).apply {
             addView(recordLabel, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = context.dp(8) })
         }, slot())
-        bar.addView(item(Page.KEYBOARD), slot())
+        bar.addView(item(Page.FILES), slot())
         bar.addView(item(Page.ACCOUNT), slot())
         addView(bar, LayoutParams(MATCH, context.dp(MirzaTokens.Size.NAV_BAR), Gravity.BOTTOM))
         // A thin line on top of the bar, like the design.
@@ -91,8 +100,9 @@ class NavBar(
     }
 
     fun select(page: Page) {
+        val marked = menuPageOf(page)
         for ((p, views) in items) {
-            val on = p == page
+            val on = p == marked
             val color = if (on) MirzaTokens.Accent.primary else MirzaTokens.textSecondary
             views.first.set(p.icon, color)
             views.second.setTextColor(color)
@@ -116,20 +126,32 @@ class NavBar(
     }
 
     private fun item(page: Page): View {
-        val icon = IconView(context, page.icon, MirzaTokens.textSecondary).apply { isClickable = false }
+        val iconView = IconView(context, page.icon, MirzaTokens.textSecondary).apply { isClickable = false }
         val label = context.text(page.label, MirzaTokens.Type.navLabel, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
-        items[page] = icon to label
-        return LinearLayout(context).apply {
+        items[page] = iconView to label
+        return button(iconView, label, page.label) { onPage(page) }
+    }
+
+    /** «اسکن»: not a page, so it is never marked. */
+    private fun button(name: String, icon: Icon, description: String, onTap: () -> Unit): View =
+        button(
+            IconView(context, icon, MirzaTokens.textSecondary).apply { isClickable = false },
+            context.text(name, MirzaTokens.Type.navLabel, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+            description, onTap,
+        )
+
+    /** One place in the menu: an icon over its name. */
+    private fun button(iconView: IconView, label: TextView, description: String, onTap: () -> Unit): View =
+        LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isClickable = true
             background = pressable(context)
-            contentDescription = page.label
-            setOnClickListener { onPage(page) }
-            addView(icon, LinearLayout.LayoutParams(context.dp(MirzaTokens.Size.NAV_ICON), context.dp(MirzaTokens.Size.NAV_ICON)))
+            contentDescription = description
+            setOnClickListener { onTap() }
+            addView(iconView, LinearLayout.LayoutParams(context.dp(MirzaTokens.Size.NAV_ICON), context.dp(MirzaTokens.Size.NAV_ICON)))
             addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(2) })
         }
-    }
 
     private fun slot() = LinearLayout.LayoutParams(0, MATCH, 1f)
 }

@@ -291,7 +291,7 @@ class OnboardingScreen(
             val text = if (inUse) {
                 "هر جا می‌نویسید، میکروفون را نگه دارید و حرف بزنید.\nبرای تایپ با کیبرد خودتان، دکمهٔ کرهٔ زمین (پایین، سمت چپ کیبرد میرزا) را بزنید و کیبردتان را انتخاب کنید."
             } else {
-                "هر وقت خواستید، کیبرد میرزا را از صفحهٔ «کیبرد» روشن کنید."
+                activity.getString(R.string.onboarding_keyboard_later)
             }
             addView(line(text).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))

@@ -35,6 +35,8 @@ class AccountScreen(
         fun redraw()
         /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none. */
         fun checkUpdate()
+        /** «کیبرد و حباب»: the keyboard page, which is no longer in the menu. */
+        fun openKeyboard()
     }
 
     private val context get() = activity
@@ -50,8 +52,9 @@ class AccountScreen(
         private set
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader("حساب"))
+        addView(context.pageHeader("تنظیمات"))
         addView(context.card { addView(profile) })
+        addView(keyboardCard())
         addView(choicesCard())
         addView(advancedToggle())
         addView(advanced)
@@ -166,6 +169,27 @@ class AccountScreen(
     }
 
     // ---- Everyday choices ----------------------------------------------------------------------------
+
+    /** «کیبرد و حباب»: one row that opens the keyboard page (try it, the bubble, the keyboard, cleanup). */
+    private fun keyboardCard() = context.card(padV = 4) {
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
+            isClickable = true
+            background = pressable(context)
+            contentDescription = "کیبرد و حباب"
+            setOnClickListener { actions.openKeyboard() }
+            addView(IconView(context, Icon.KEYBOARD, MirzaTokens.Accent.primary).apply { isClickable = false },
+                LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(context.text("کیبرد و حباب", MirzaTokens.Type.body1))
+                addView(context.text("دیکته در هر برنامه، حباب شناور، مرتب‌سازی متن", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
+        })
+    }
 
     private fun choicesCard() = context.card(padV = 4) {
         val looks = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK)
