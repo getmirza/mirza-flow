@@ -4,15 +4,18 @@ package app.getmirza.qalam
  * What can be made from a file's text (plan §5.6). [template] is the server's name for it, the core skill id where
  * there is one (mirza-core skills.yaml). [usesNotes]: the user's marks and notes go with the text.
  */
-enum class OutputKind(val id: String, val template: String, val label: String, val icon: Icon, val usesNotes: Boolean) {
-    SUMMARY("summary", "summary", "خلاصه", Icon.SPARKLES, true),
-    MINUTES("minutes", "meeting_minutes", "صورت‌جلسه", Icon.TEXT, true),
-    BOOKLET("booklet", "framework", "جزوه", Icon.NOTE, true),
-    TRANSLATE("translate", "translate", "ترجمه", Icon.TRANSLATE, false),
+enum class OutputKind(val id: String, val template: String, private val fa: String, private val en: String, val icon: Icon, val usesNotes: Boolean) {
+    SUMMARY("summary", "summary", "خلاصه", "Summary", Icon.SPARKLES, true),
+    MINUTES("minutes", "meeting_minutes", "صورت‌جلسه", "Minutes", Icon.TEXT, true),
+    BOOKLET("booklet", "framework", "جزوه", "Study notes", Icon.NOTE, true),
+    TRANSLATE("translate", "translate", "ترجمه", "Translation", Icon.TRANSLATE, false);
+
+    /** The name in the app's language. */
+    val label: String get() = tr(fa, en)
 }
 
 /** A language a text can be translated into. [server] is the name the server's prompts use. */
-enum class TargetLanguage(val code: String, val server: String, val label: String) {
+enum class TargetLanguage(val code: String, val server: String, private val fa: String) {
     PERSIAN("fa", "Persian", "فارسی"),
     ENGLISH("en", "English", "انگلیسی"),
     ARABIC("ar", "Arabic", "عربی"),
@@ -20,6 +23,9 @@ enum class TargetLanguage(val code: String, val server: String, val label: Strin
     FRENCH("fr", "French", "فرانسوی"),
     GERMAN("de", "German", "آلمانی"),
     ;
+
+    /** The language's name in the app's language: Persian, or the English name the server uses too. */
+    val label: String get() = tr(fa, server)
 
     companion object {
         fun of(code: String) = entries.firstOrNull { it.code == code }
@@ -48,7 +54,7 @@ enum class TargetLanguage(val code: String, val server: String, val label: Strin
 /** One output asked for: its kind and, for a translation, the target. [key] names it in the file and in the queue. */
 data class OutputRequest(val kind: OutputKind, val target: TargetLanguage? = null) {
     val key: String get() = if (target != null) "${kind.id}-${target.code}" else kind.id
-    val label: String get() = if (target != null) "${kind.label} به ${target.label}" else kind.label
+    val label: String get() = if (target != null) tr("${kind.label} به ${target.label}", "${kind.label} into ${target.label}") else kind.label
 
     companion object {
         fun fromKey(key: String): OutputRequest? {

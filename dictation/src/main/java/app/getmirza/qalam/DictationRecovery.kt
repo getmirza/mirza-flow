@@ -80,15 +80,15 @@ object DictationRecovery {
 
     private fun notify(context: Context, count: Int) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "بازیابی دیکته", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("بازیابی دیکته", "Dictation recovery"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, RecoveredActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.sol_mic)
-            .setContentTitle("دیکتهٔ ناتمام بازیابی شد")
-            .setContentText("متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.")
+            .setContentTitle(tr("دیکتهٔ ناتمام بازیابی شد", "Unfinished dictation recovered"))
+            .setContentText(tr("متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.", "The text of $count dictations that hadn't been written is ready; tap to see and copy it."))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

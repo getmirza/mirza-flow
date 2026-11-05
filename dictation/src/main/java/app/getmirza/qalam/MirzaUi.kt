@@ -208,7 +208,7 @@ object MirzaDialog {
         }
         val dialog = show(
             context, title, message,
-            listOf(DialogButton("لغو"), DialogButton(positive, DialogButton.Style.PRIMARY) { onDone(input.text.toString().trim()) }),
+            listOf(DialogButton(tr("لغو", "Cancel")), DialogButton(positive, DialogButton.Style.PRIMARY) { onDone(input.text.toString().trim()) }),
             content = input,
         )
         input.requestFocus()

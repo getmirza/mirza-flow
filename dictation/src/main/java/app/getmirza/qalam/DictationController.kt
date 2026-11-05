@@ -160,7 +160,7 @@ class DictationController(
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
         }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
-        if (!micStarted) fail("میکروفون در دسترس نیست")
+        if (!micStarted) fail(tr("میکروفون در دسترس نیست", "The microphone isn't available"))
     }
 
     fun release() {
@@ -262,7 +262,7 @@ class DictationController(
             if (releasedWhileConnecting) {
                 finishAsync()
             } else {
-                set(DictationState.AsyncRecording("ارتباط قطع شد؛ ضبط ادامه دارد"))
+                set(DictationState.AsyncRecording(tr("ارتباط قطع شد؛ ضبط ادامه دارد", "Connection lost; still recording")))
             }
         }
     }
@@ -311,10 +311,10 @@ class DictationController(
     private fun sendBufferedAudio() {
         val audio = collectAsyncAudio()
         if (audio.isEmpty()) {
-            discardSpool().also { fail("صدایی ضبط نشد") }
+            discardSpool().also { fail(tr("صدایی ضبط نشد", "Nothing was recorded")) }
             return
         }
-        set(DictationState.Finishing("در حال ارسال صدا…"))
+        set(DictationState.Finishing(tr("در حال ارسال صدا…", "Sending audio…")))
         ports.transcribeAsync(audio) { result ->
             ports.post {
                 if (state !is DictationState.Finishing) return@post
@@ -322,7 +322,7 @@ class DictationController(
                     onSuccess = { text ->
                         val cleaned = cleanText(text.trim())
                         if (cleaned.isEmpty()) {
-                            discardSpool().also { fail("صدایی شنیده نشد") }
+                            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
                         } else if (cleanupEnabled()) {
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
@@ -335,7 +335,7 @@ class DictationController(
                                         },
                                         onFailure = {
                                             deliver(cleaned)
-                                            fail(UserErrors.text(it, "بازنویسی نشد و متن خام درج شد"))
+                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                                         },
                                     )
                                 }
@@ -346,7 +346,7 @@ class DictationController(
                         }
                     },
                     onFailure = { error ->
-                        fail(UserErrors.text(error, "ارسال صدا نشد"))
+                        fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
                     },
                 )
             }
@@ -387,7 +387,7 @@ class DictationController(
                     deliver(raw)
                     set(DictationState.Idle)
                 } else {
-                    fail(UserErrors.text(ApiException(0, message.detail), "دیکته انجام نشد"))
+                    fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
             }
             ServerMessage.Unknown -> Unit
@@ -401,7 +401,7 @@ class DictationController(
         ports.stopMic()
         val raw = cleanText(transcript.finalText.trim().ifEmpty { transcript.liveText.trim() })
         if (raw.isEmpty()) {
-            discardSpool().also { fail("صدایی شنیده نشد") }
+            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
             return
         }
         if (!cleanupEnabled()) {
@@ -421,7 +421,7 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw)
-                        fail(UserErrors.text(it, "بازنویسی نشد و متن خام درج شد"))
+                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                     },
                 )
             }

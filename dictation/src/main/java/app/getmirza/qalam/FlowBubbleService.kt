@@ -114,7 +114,7 @@ class FlowBubbleService : Service() {
                     FirstDictation.count(prefs, "bubble")
                     if (FlowAccessibilityService.instance?.insertText(text) != true) {
                         FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
-                        flash("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", error = false)
+                        flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
                     }
                 }
 
@@ -209,7 +209,7 @@ class FlowBubbleService : Service() {
                 setStroke(dp(2), COLOR_RING)
             }
             elevation = dp(8).toFloat()
-            contentDescription = "دیکته‌ی میرزا؛ برای شروع و پایان ضربه بزنید"
+            contentDescription = tr("دیکته‌ی میرزا؛ برای شروع و پایان ضربه بزنید", "Mirza dictation; tap to start and stop")
             addView(core, FrameLayout.LayoutParams(dp(CORE_DP), dp(CORE_DP), Gravity.CENTER))
             setOnClickListener { toggle() }
             setOnTouchListener(BubbleTouch())
@@ -319,11 +319,11 @@ class FlowBubbleService : Service() {
 
     private fun startDictation() {
         if (!api.auth.isSignedIn) {
-            flash("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید")
+            flash(tr("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید", "First open the Mirza app and sign in to Mirza"))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            flash("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید")
+            flash(tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app"))
             return
         }
         controller.press()
@@ -367,11 +367,11 @@ class FlowBubbleService : Service() {
 
     private fun labelFor(state: DictationState) = when (state) {
         DictationState.Idle, is DictationState.Failed -> ""
-        DictationState.Connecting -> "در حال اتصال…"
-        is DictationState.Recording -> state.live.ifEmpty { "در حال شنیدن…" }
+        DictationState.Connecting -> tr("در حال اتصال…", "Connecting…")
+        is DictationState.Recording -> state.live.ifEmpty { tr("در حال شنیدن…", "Listening…") }
         is DictationState.AsyncRecording -> state.message
-        is DictationState.Finishing -> state.live.ifEmpty { "در حال تکمیل…" }
-        DictationState.Cleaning -> "در حال پاک‌نویس…"
+        is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") }
+        DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…")
     }
 
     private fun showLabel(text: String, error: Boolean) {
@@ -463,7 +463,7 @@ class FlowBubbleService : Service() {
             posX = startX + dx.toInt()
             posY = startY + dy.toInt()
             applyPosition(dragging = true)
-            if (inDismissZone()) showLabel("رها کنید تا پنهان شود", error = false)
+            if (inDismissZone()) showLabel(tr("رها کنید تا پنهان شود", "Release to hide"), error = false)
             else if (!flashing()) showLabel(labelFor(controller.state), error = false)
         }
 

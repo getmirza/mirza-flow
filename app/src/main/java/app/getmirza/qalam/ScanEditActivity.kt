@@ -108,7 +108,7 @@ class ScanEditActivity : Activity() {
 
     private fun showCurrent() {
         val page = pages.getOrNull(current) ?: return
-        title.text = "صفحهٔ ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}"
+        title.text = tr("صفحهٔ ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}", "Page ${Dates.persianDigits((current + 1).toString())} of ${Dates.persianDigits(pages.size.toString())}")
         big.colorFilter = filterFor(pages.getOrNull(current)?.name)
         val ready = flat[page.name]
         if (ready != null) { big.setImageBitmap(ready); return }
@@ -157,14 +157,14 @@ class ScanEditActivity : Activity() {
 
     private fun delete() {
         val page = pages.getOrNull(current) ?: return
-        MirzaDialog.show(this, "این صفحه حذف شود؟", null, listOf(
-            DialogButton("حذف", DialogButton.Style.DANGER) {
+        MirzaDialog.show(this, tr("این صفحه حذف شود؟", "Delete this page?"), null, listOf(
+            DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                 io.execute {
                     session.deletePage(page.name)
                     runOnUiThread { forget(page.name); reload() }
                 }
             },
-            DialogButton("نه"),
+            DialogButton(tr("نه", "No")),
         ))
     }
 
@@ -205,7 +205,7 @@ class ScanEditActivity : Activity() {
     private fun save() {
         if (saving) return
         saving = true
-        val wait = MirzaDialog.show(this, "در حال ذخیره…", "${Dates.persianDigits(pages.size.toString())} صفحه صاف و PDF می‌شود.", emptyList(), cancelable = false)
+        val wait = MirzaDialog.show(this, tr("در حال ذخیره…", "Saving…"), tr("${Dates.persianDigits(pages.size.toString())} صفحه صاف و PDF می‌شود.", "${Dates.persianDigits(pages.size.toString())} pages are being straightened and made into a PDF."), emptyList(), cancelable = false)
         val jalali = Prefs(this).usesJalali()
         io.execute {
             val result = runCatching { ScanSaver.save(applicationContext, session, jalali) }
@@ -213,12 +213,12 @@ class ScanEditActivity : Activity() {
                 saving = false
                 runCatching { wait.dismiss() }
                 result.onSuccess {
-                    android.widget.Toast.makeText(this, "«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this, tr("«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", "“${it.title}” was saved in the library; its text will arrive by itself."), android.widget.Toast.LENGTH_LONG).show()
                     setResult(RESULT_OK)
                     finish()
                 }.onFailure {
                     AppLog.e("scan", "save failed", it)
-                    Snack.show(this, "ذخیره نشد؛ صفحه‌ها سر جایشان هستند. دوباره بزنید.", long = true)
+                    Snack.show(this, tr("ذخیره نشد؛ صفحه‌ها سر جایشان هستند. دوباره بزنید.", "Not saved; the pages are still here. Tap again."), long = true)
                 }
             }
         }
@@ -229,13 +229,13 @@ class ScanEditActivity : Activity() {
     /** Back: the same question as the camera's ×; nothing goes without a yes. */
     private fun leave() {
         if (saving) return // the pages are being saved; going back now could throw them away mid-way
-        MirzaDialog.show(this, "${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", listOf(
-            DialogButton("دور ریختن", DialogButton.Style.DANGER) {
+        MirzaDialog.show(this, tr("${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pages.size.toString())} pages?"), tr("اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
+            DialogButton(tr("دور ریختن", "Discard"), DialogButton.Style.DANGER) {
                 Monitoring.event("scan_discard", mapOf("pages" to pages.size))
                 io.execute { session.discard() }
                 finish()
             },
-            DialogButton("نگه داشتن") { finish() },
+            DialogButton(tr("نگه داشتن", "Keep")) { finish() },
         ))
     }
 
@@ -245,7 +245,7 @@ class ScanEditActivity : Activity() {
         strip.removeAllViews()
         pages.forEachIndexed { index, page -> strip.addView(thumb(index, page), LinearLayout.LayoutParams(dp(48), dp(64)).apply { marginEnd = dp(8) }) }
         strip.addView(FrameLayout(this).apply {
-            contentDescription = "افزودن صفحه"
+            contentDescription = tr("افزودن صفحه", "Add page")
             background = UiStyle.rect(0, dp(6), MirzaTokens.buttonOutlined, dp(1))
             isClickable = true
             setOnClickListener { addPages() }
@@ -255,7 +255,7 @@ class ScanEditActivity : Activity() {
     }
 
     private fun thumb(index: Int, page: ScanPage) = ImageView(this).apply {
-        contentDescription = "صفحهٔ ${index + 1}"
+        contentDescription = tr("صفحهٔ ${index + 1}", "Page ${index + 1}")
         scaleType = ImageView.ScaleType.CENTER_CROP
         val selected = index == current
         background = UiStyle.rect(MirzaTokens.paper, dp(6), if (selected) MirzaTokens.Accent.primary else MirzaTokens.divider, dp(if (selected) 2 else 1))
@@ -294,21 +294,21 @@ class ScanEditActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(16), 0)
-            addView(iconButton(Icon.ARROW_START, "برگشت") { leave() })
+            addView(iconButton(Icon.ARROW_START, tr("برگشت", "Back")) { leave() })
             title = TextView(this@ScanEditActivity).apply {
                 applyType(MirzaTokens.Type.subtitle2)
                 setTextColor(MirzaTokens.textPrimary)
                 gravity = Gravity.CENTER
             }
             addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(primaryButton("ذخیره") { save() }.apply { minHeight = dp(36) }, LinearLayout.LayoutParams(WRAP, dp(36)))
+            addView(primaryButton(tr("ذخیره", "Save")) { save() }.apply { minHeight = dp(36) }, LinearLayout.LayoutParams(WRAP, dp(36)))
         }, LinearLayout.LayoutParams(MATCH, dp(56)))
 
         addView(FrameLayout(this@ScanEditActivity).apply {
             setBackgroundColor(MirzaTokens.neutral)
             big = ImageView(this@ScanEditActivity).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "صفحه"
+                contentDescription = tr("صفحه", "Page")
                 setPadding(dp(16), dp(16), dp(16), dp(16))
             }
             addView(big, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -327,10 +327,10 @@ class ScanEditActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(MirzaTokens.paper)
             setPadding(0, dp(8), 0, dp(8))
-            addView(tool(Icon.CROP, "گوشه‌ها") { corners() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(tool(Icon.ROTATE, "چرخش") { rotate() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(tool(Icon.RETAKE, "عکس دوباره") { retake() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(tool(Icon.TRASH, "حذف") { delete() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.CROP, tr("گوشه‌ها", "Corners")) { corners() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.ROTATE, tr("چرخش", "Rotate")) { rotate() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.RETAKE, tr("عکس دوباره", "Retake")) { retake() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tool(Icon.TRASH, tr("حذف", "Delete")) { delete() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP))
 
         strip = LinearLayout(this@ScanEditActivity).apply {

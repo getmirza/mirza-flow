@@ -82,14 +82,14 @@ class SourceActivity : Activity() {
             setPadding(dp(16), 0, dp(16), dp(24))
         }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(iconButton(Icon.ARROW_START, "بازگشت") { finish() })
+        bar.addView(iconButton(Icon.ARROW_START, tr("بازگشت", "Back")) { finish() })
         titleView = text("", MirzaTokens.Type.subtitle1).singleLine().apply {
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             setOnClickListener { askRename() }
         }
         bar.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
-        bar.addView(iconButton(Icon.SHARE, "اشتراک") { share() })
-        bar.addView(iconButton(Icon.MORE, "گزینه‌های بیشتر") { menu() })
+        bar.addView(iconButton(Icon.SHARE, tr("اشتراک", "Share")) { share() })
+        bar.addView(iconButton(Icon.MORE, tr("گزینه‌های بیشتر", "More options")) { menu() })
         column.addView(bar)
         originView = text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             maxLines = 1
@@ -107,7 +107,7 @@ class SourceActivity : Activity() {
         }
         stateText = text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
         stateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; styleMirza() }
-        stateAction = textButton("دوباره امتحان کنید") { retry() }
+        stateAction = textButton(tr("دوباره امتحان کنید", "Try again")) { retry() }
         stateBox.addView(stateText)
         stateBox.addView(stateProgress, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         stateBox.addView(stateAction, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
@@ -148,7 +148,7 @@ class SourceActivity : Activity() {
             val working = sources.isWorking(id)
             main.post {
                 if (isDestroyed) return@post
-                if (item == null) { Snack.show(this, "این فایل پیدا نشد"); finish(); return@post }
+                if (item == null) { Snack.show(this, tr("این فایل پیدا نشد", "This file was not found")); finish(); return@post }
                 source = item
                 show(item, markdown, working)
             }
@@ -159,7 +159,7 @@ class SourceActivity : Activity() {
         titleView.text = item.title
         val at = Dates.dayLabel(item.createdSec, Dates.now(), Prefs(this).usesJalali())
         val origin = item.url?.let { SourceLinks.host(it) } ?: item.fileName.orEmpty()
-        originView.text = listOf(if (item.kind == SourceKind.LINK) "لینک" else "سند", origin, at).filter { it.isNotBlank() }.joinToString(Dates.SEPARATOR)
+        originView.text = listOf(if (item.kind == SourceKind.LINK) tr("لینک", "Link") else tr("سند", "Document"), origin, at).filter { it.isNotBlank() }.joinToString(Dates.SEPARATOR)
         originView.setTextColor(if (item.url != null) MirzaTokens.Accent.primary else MirzaTokens.textSecondary)
 
         // Where the reading stands, until there is a text.
@@ -171,10 +171,10 @@ class SourceActivity : Activity() {
                 stateText.setTextColor(MirzaTokens.Accent.error)
                 stateProgress.visibility = View.GONE
                 stateAction.visibility = View.VISIBLE
-                stateAction.text = if (item.error == LibraryTranscriber.SIGN_IN_ERROR) "ورود" else "دوباره امتحان کنید"
+                stateAction.text = if (item.error == LibraryTranscriber.SIGN_IN_ERROR) tr("ورود", "Sign in") else tr("دوباره امتحان کنید", "Try again")
             }
             else -> {
-                stateText.text = if (working) "در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید." else "منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید."
+                stateText.text = if (working) tr("در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Reading… You can close this page; the text will arrive by itself.") else tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. The text will arrive once you are connected.")
                 stateText.setTextColor(MirzaTokens.textSecondary)
                 stateProgress.visibility = View.VISIBLE
                 stateAction.visibility = View.GONE
@@ -199,7 +199,7 @@ class SourceActivity : Activity() {
 
     private fun askRename() {
         val item = source ?: return
-        MirzaDialog.askText(this, "تغییر نام", item.title, "ذخیره") { name -> io.execute { sources.rename(item.id, name) } }
+        MirzaDialog.askText(this, tr("تغییر نام", "Rename"), item.title, tr("ذخیره", "Save")) { name -> io.execute { sources.rename(item.id, name) } }
     }
 
     private fun share() {
@@ -207,39 +207,39 @@ class SourceActivity : Activity() {
         val text = body.ifBlank { item.url.orEmpty() }
         if (text.isBlank()) return
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, item.title)
-        startActivity(Intent.createChooser(send, "اشتراک"))
+        startActivity(Intent.createChooser(send, tr("اشتراک", "Share")))
     }
 
     private fun menu() {
         val item = source ?: return
         val items = ArrayList<SheetItem>()
-        if (item.done) items += SheetItem(Icon.SPARKLES, "پردازش", "صورت‌جلسه، جزوه، ترجمه") { panel.showProcess() }
-        items += SheetItem(Icon.RENAME, "تغییر نام") { askRename() }
-        item.url?.let { link -> items += SheetItem(Icon.LINK_OUT, "باز کردن لینک") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
+        if (item.done) items += SheetItem(Icon.SPARKLES, tr("پردازش", "Process"), tr("صورت‌جلسه، جزوه، ترجمه", "Minutes, study notes, translation")) { panel.showProcess() }
+        items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { askRename() }
+        item.url?.let { link -> items += SheetItem(Icon.LINK_OUT, tr("باز کردن لینک", "Open link")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
         item.pdfUri?.let { pdf ->
             val uri = Uri.parse(pdf)
-            items += SheetItem(Icon.TEXT, "باز کردن PDF") {
+            items += SheetItem(Icon.TEXT, tr("باز کردن PDF", "Open PDF")) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                    .onFailure { Snack.show(this, "برنامه‌ای برای باز کردن PDF پیدا نشد") }
+                    .onFailure { Snack.show(this, tr("برنامه‌ای برای باز کردن PDF پیدا نشد", "No app found to open the PDF")) }
             }
-            items += SheetItem(Icon.SHARE, "اشتراک PDF") {
+            items += SheetItem(Icon.SHARE, tr("اشتراک PDF", "Share PDF")) {
                 val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(Intent.createChooser(send, "اشتراک PDF"))
+                startActivity(Intent.createChooser(send, tr("اشتراک PDF", "Share PDF")))
             }
         }
-        if (body.isNotBlank()) items += SheetItem(Icon.COPY, "کپی متن") {
+        if (body.isNotBlank()) items += SheetItem(Icon.COPY, tr("کپی متن", "Copy text")) {
             getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(item.title, body))
-            Snack.show(this, "متن کپی شد")
+            Snack.show(this, tr("متن کپی شد", "Text copied"))
         }
-        items += SheetItem(Icon.TRASH, "حذف", danger = true) { confirmDelete(item) }
+        items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDelete(item) }
         MirzaSheet.show(this, item.title, items)
     }
 
     private fun confirmDelete(item: SourceItem) {
-        val what = if (item.pdfUri != null) "با PDF، عکس صفحه‌ها، متن و خروجی‌هایش" else "با متن و خروجی‌هایش"
-        MirzaDialog.show(this, "حذف؟", "«${item.title}» $what از گوشی پاک می‌شود.", listOf(
-            DialogButton("لغو"),
-            DialogButton("حذف", DialogButton.Style.DANGER) {
+        val what = if (item.pdfUri != null) tr("با PDF، عکس صفحه‌ها، متن و خروجی‌هایش", "with its PDF, page photos, text and outputs") else tr("با متن و خروجی‌هایش", "with its text and outputs")
+        MirzaDialog.show(this, tr("حذف؟", "Delete?"), tr("«${item.title}» $what از گوشی پاک می‌شود.", "“${item.title}” $what will be removed from the phone."), listOf(
+            DialogButton(tr("لغو", "Cancel")),
+            DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                 io.execute {
                     runCatching { sources.delete(item.id) }
                     main.post { if (!isDestroyed) finish() }

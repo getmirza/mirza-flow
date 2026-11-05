@@ -112,23 +112,23 @@ class OutputActivity : Activity() {
             }
         }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(iconButton(Icon.ARROW_START, "بازگشت") { handleBack() })
+        bar.addView(iconButton(Icon.ARROW_START, tr("بازگشت", "Back")) { handleBack() })
         titleView = text(label, MirzaTokens.Type.subtitle1).singleLine()
         bar.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
         viewActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconButton(Icon.PENCIL, "ویرایش") { startEditing() })
-            addView(iconButton(Icon.COPY, "کپی") { copy() })
-            addView(iconButton(Icon.SHARE, "اشتراک") { share() })
-            addView(iconButton(Icon.MORE, "گزینه‌های بیشتر") { menu() })
+            addView(iconButton(Icon.PENCIL, tr("ویرایش", "Edit")) { startEditing() })
+            addView(iconButton(Icon.COPY, tr("کپی", "Copy")) { copy() })
+            addView(iconButton(Icon.SHARE, tr("اشتراک", "Share")) { share() })
+            addView(iconButton(Icon.MORE, tr("گزینه‌های بیشتر", "More options")) { menu() })
         }
         editActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             addView(saveState, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
-            addView(textButton("تمام") { stopEditing() })
+            addView(textButton(tr("تمام", "Done")) { stopEditing() })
         }
         bar.addView(viewActions)
         bar.addView(editActions)
@@ -162,7 +162,7 @@ class OutputActivity : Activity() {
                 if (!editing) return
                 main.removeCallbacks(autoSave)
                 main.postDelayed(autoSave, AUTO_SAVE_MS)
-                saveState.text = if (hasUnsavedEdit()) "تغییر کرد" else ""
+                saveState.text = if (hasUnsavedEdit()) tr("تغییر کرد", "Changed") else ""
             }
         })
         editorScroll = ScrollView(this).apply { visibility = View.GONE; isFillViewport = true; addView(editor, ViewGroup.LayoutParams(MATCH, WRAP)) }
@@ -197,7 +197,7 @@ class OutputActivity : Activity() {
             main.post {
                 if (isDestroyed) return@post
                 if (name == null || output == null) {
-                    if (!remaking) { Snack.show(this, "این خروجی پیدا نشد"); finish() }
+                    if (!remaking) { Snack.show(this, tr("این خروجی پیدا نشد", "This output was not found")); finish() }
                     return@post
                 }
                 fileId = id
@@ -206,7 +206,7 @@ class OutputActivity : Activity() {
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy, share and the editor keep the text as written.
                 markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
-                if (remaking) Snack.show(this, "نسخهٔ تازه در حال ساختن است")
+                if (remaking) Snack.show(this, tr("نسخهٔ تازه در حال ساختن است", "A new version is being made"))
             }
         }
     }
@@ -246,13 +246,13 @@ class OutputActivity : Activity() {
         main.removeCallbacks(autoSave)
         if (leave) getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
         if (!hasUnsavedEdit()) {
-            if (leave) { editing = false; editorBar.cancel(); showEditor(false); then?.invoke() } else saveState.text = "ذخیره شد"
+            if (leave) { editing = false; editorBar.cancel(); showEditor(false); then?.invoke() } else saveState.text = tr("ذخیره شد", "Saved")
             return
         }
         val text = editor.text.toString().trim()
-        if (text.isEmpty()) return Snack.show(this, "متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.")
+        if (text.isEmpty()) return Snack.show(this, tr("متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.", "The text is empty; to remove it, tap “Delete” in “⋯”."))
         val id = fileId ?: return
-        saveState.text = "در حال ذخیره…"
+        saveState.text = tr("در حال ذخیره…", "Saving…")
         io.execute {
             val ok = runCatching {
                 val uri = FileOutputs.get(this).textUri(id) ?: error("no text file")
@@ -264,8 +264,8 @@ class OutputActivity : Activity() {
             main.post {
                 if (isDestroyed) return@post
                 if (!ok) {
-                    saveState.text = "ذخیره نشد"
-                    return@post Snack.show(this, "ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.")
+                    saveState.text = tr("ذخیره نشد", "Not saved")
+                    return@post Snack.show(this, tr("ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.", "Not saved; the text is still here. Try again."))
                 }
                 content = text
                 markwon.setMarkdown(bodyView, RtlTables.mirror(MarkdownEdit.forReading(content)))
@@ -274,7 +274,7 @@ class OutputActivity : Activity() {
                     editorBar.cancel()
                     showEditor(false)
                 } else {
-                    saveState.text = "ذخیره شد"
+                    saveState.text = tr("ذخیره شد", "Saved")
                 }
                 then?.invoke()
             }
@@ -298,7 +298,7 @@ class OutputActivity : Activity() {
     private fun copy() {
         if (content.isBlank()) return
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, content))
-        Snack.show(this, "کپی شد")
+        Snack.show(this, tr("کپی شد", "Copied"))
     }
 
     private fun share() {
@@ -306,25 +306,25 @@ class OutputActivity : Activity() {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, content)
             .putExtra(Intent.EXTRA_SUBJECT, titleView.text.toString())
-        startActivity(Intent.createChooser(send, "اشتراک $label"))
+        startActivity(Intent.createChooser(send, tr("اشتراک $label", "Share $label")))
     }
 
     private fun menu() {
         val it = fileId ?: return
         val request = OutputRequest.fromKey(key) ?: return
         MirzaSheet.show(this, label, listOf(
-            SheetItem(Icon.REFRESH, "از نو بساز", "نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود") {
+            SheetItem(Icon.REFRESH, tr("از نو بساز", "Make again"), tr("نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود", "A new version replaces this one; it uses your credit")) {
                 FileOutputs.get(this).request(it, request, fresh = true)
-                Snack.show(this, "نسخهٔ تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.")
+                Snack.show(this, tr("نسخهٔ تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.", "A new version is being made; you can close this page."))
             },
-            SheetItem(Icon.TRASH, "حذف این خروجی", danger = true) { confirmDelete(it) },
+            SheetItem(Icon.TRASH, tr("حذف این خروجی", "Delete this output"), danger = true) { confirmDelete(it) },
         ))
     }
 
     private fun confirmDelete(it: Long) {
-        MirzaDialog.show(this, "حذف «$label»؟", "فقط همین خروجی پاک می‌شود؛ خود فایل و متنش می‌مانند.", listOf(
-            DialogButton("لغو"),
-            DialogButton("حذف", DialogButton.Style.DANGER) {
+        MirzaDialog.show(this, tr("حذف «$label»؟", "Delete “$label”?"), tr("فقط همین خروجی پاک می‌شود؛ خود فایل و متنش می‌مانند.", "Only this output is removed; the file and its text stay."), listOf(
+            DialogButton(tr("لغو", "Cancel")),
+            DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                 io.execute {
                     val ok = runCatching {
                         val uri = FileOutputs.get(this).textUri(it) ?: error("no text file")
@@ -333,7 +333,7 @@ class OutputActivity : Activity() {
                     Monitoring.event("output_delete", mapOf("key" to key, "ok" to ok))
                     main.post {
                         if (isDestroyed) return@post
-                        if (ok) finish() else Snack.show(this, "حذف نشد؛ دوباره امتحان کنید.")
+                        if (ok) finish() else Snack.show(this, tr("حذف نشد؛ دوباره امتحان کنید.", "Not deleted; try again."))
                     }
                 }
             },

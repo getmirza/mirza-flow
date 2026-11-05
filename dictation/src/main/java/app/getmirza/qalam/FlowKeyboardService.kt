@@ -204,13 +204,13 @@ class FlowKeyboardService : InputMethodService() {
                 }
             }
         }
-        val comma = textKey("،", "ویرگول", dp(SIDE_DP), dp(SIDE_DP)).apply {
+        val comma = textKey("،", tr("ویرگول", "Comma"), dp(SIDE_DP), dp(SIDE_DP)).apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 commit("،")
             }
         }
-        val backspace = sideButton(R.drawable.sol_backspace, "پاک کردن").also(::attachRepeatDelete)
+        val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         hero.addView(cell(comma, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
@@ -221,13 +221,13 @@ class FlowKeyboardService : InputMethodService() {
         micButton = fab
 
         // 3. Bottom row (forced LTR): switch keyboard | wide space | enter.
-        val globe = sideButton(R.drawable.sol_globe, "تغییر کیبورد").apply {
+        val globe = sideButton(R.drawable.sol_globe, tr("تغییر کیبورد", "Switch keyboard")).apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 switchKeyboard()
             }
         }
-        val space = textKey("فاصله", "فاصله", 0, dp(KEY_H_DP), dp(22).toFloat()).apply {
+        val space = textKey(tr("فاصله", "Space"), tr("فاصله", "Space"), 0, dp(KEY_H_DP), dp(22).toFloat()).apply {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
@@ -235,7 +235,7 @@ class FlowKeyboardService : InputMethodService() {
                 commit(" ")
             }
         }
-        val enter = sideButton(R.drawable.sol_enter, "اینتر").apply {
+        val enter = sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 enter()
@@ -353,11 +353,11 @@ class FlowKeyboardService : InputMethodService() {
 
     private fun startDictation() {
         if (!api.auth.isSignedIn) {
-            render(DictationState.Failed("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید"))
+            render(DictationState.Failed(tr("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید", "First open the Mirza app and sign in to Mirza")))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            render(DictationState.Failed("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید"))
+            render(DictationState.Failed(tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app")))
             return
         }
         controller.press()
@@ -366,11 +366,11 @@ class FlowKeyboardService : InputMethodService() {
     private fun render(state: DictationState) {
         val (label, recording) = when (state) {
             DictationState.Idle -> "" to false
-            DictationState.Connecting -> "در حال اتصال…" to true
-            is DictationState.Recording -> state.live.ifEmpty { "در حال شنیدن…" } to true
+            DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
+            is DictationState.Recording -> state.live.ifEmpty { tr("در حال شنیدن…", "Listening…") } to true
             is DictationState.AsyncRecording -> state.message to true
-            is DictationState.Finishing -> state.live.ifEmpty { "در حال تکمیل…" } to false
-            DictationState.Cleaning -> "در حال پاک‌نویس…" to false
+            is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") } to false
+            DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
             is DictationState.Failed -> state.message to false
         }
         statusView?.showTail(label, STATUS_LINES)
@@ -454,8 +454,8 @@ class FlowKeyboardService : InputMethodService() {
         // and never overlap or touch the Samsung keyboard navigation bar.
         private const val BOTTOM_PAD_DP = 56
         private const val KEY_H_DP = 48
-        private const val IDLE_LABEL = "شروع دیکته"
-        private const val RECORDING_LABEL = "پایان دیکته"
+        private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
+        private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),

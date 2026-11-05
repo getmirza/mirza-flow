@@ -32,7 +32,7 @@ class ShutterView(context: Context) : View(context) {
 
     init {
         isClickable = true
-        contentDescription = "گرفتن عکس"
+        contentDescription = tr("گرفتن عکس", "Take photo")
     }
 
     override fun onDraw(canvas: Canvas) {

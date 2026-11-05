@@ -31,12 +31,12 @@ object FileMeta {
             // title from its text arrives (§4.3).
             if (madeSec == null || FileNames.isMeaningful(base)) return base
             val at = java.time.Instant.ofEpochSecond(madeSec).atZone(zone)
-            return "ویس " + Dates.dayMonth(at.toLocalDate(), today, jalali) + "، " + Dates.time(at)
+            return tr("ویس ", "Voice") + Dates.dayMonth(at.toLocalDate(), today, jalali) + tr("، ", ",") + Dates.time(at)
         }
         val (y, mo, d, h, mi) = m.destructured
         val date = runCatching { LocalDate.of(y.toInt(), mo.toInt(), d.toInt()) }.getOrNull() ?: return base
         val copy = m.groupValues[6]
-        return "ضبط " + Dates.dayMonth(date, today, jalali) + "، " + Dates.persianDigits("$h:$mi$copy")
+        return tr("ضبط ", "Recording") + Dates.dayMonth(date, today, jalali) + tr("، ", ",") + Dates.persianDigits("$h:$mi$copy")
     }
 
     /**
@@ -49,6 +49,6 @@ object FileMeta {
         return runCatching { ZonedDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), 0, 0, zone).toEpochSecond() }.getOrDefault(fallback)
     }
 
-    /** When the file was made: "امروز ۱۰:۲۰"، "دیروز ۱۰:۲۰"، "۸ آبان، ۱۰:۲۰". */
+    /** When the file was made: "امروز ۱۰:۲۰tr("، ", ",")دیروز ۱۰:۲۰tr("، ", ",")۸ آبان، ۱۰:۲۰". */
     fun whenLabel(epochSec: Long, jalali: Boolean, now: ZonedDateTime = Dates.now()) = Dates.whenLabel(epochSec, now, jalali)
 }

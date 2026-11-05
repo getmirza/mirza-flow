@@ -151,7 +151,7 @@ class ScanActivity : Activity(), LifecycleOwner {
                 torchButton.visibility = if (camera?.cameraInfo?.hasFlashUnit() == true) View.VISIBLE else View.INVISIBLE
             }.onFailure {
                 AppLog.e(TAG, "camera did not open", it)
-                hint.text = "دوربین باز نشد. از «گالری» عکس بیاورید."
+                hint.text = tr("دوربین باز نشد. از «گالری» عکس بیاورید.", "The camera didn't open. Bring a photo from “Gallery”.")
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -208,7 +208,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         torchOn = !torchOn
         cam.cameraControl.enableTorch(torchOn)
         torchButton.icon = if (torchOn) Icon.FLASH_ON else Icon.FLASH
-        torchButton.contentDescription = if (torchOn) "خاموش کردن چراغ" else "روشن کردن چراغ"
+        torchButton.contentDescription = if (torchOn) tr("خاموش کردن چراغ", "Turn off the flash") else tr("روشن کردن چراغ", "Turn on the flash")
         torchButton.invalidate()
     }
 
@@ -233,7 +233,7 @@ class ScanActivity : Activity(), LifecycleOwner {
             override fun onError(error: ImageCaptureException) {
                 AppLog.e(TAG, "photo failed", error)
                 file.delete()
-                main.post { taking = false; Snack.show(this@ScanActivity, "عکس گرفته نشد؛ دوباره بزنید.") }
+                main.post { taking = false; Snack.show(this@ScanActivity, tr("عکس گرفته نشد؛ دوباره بزنید.", "The photo wasn't taken; tap again.")) }
             }
         })
     }
@@ -244,7 +244,7 @@ class ScanActivity : Activity(), LifecycleOwner {
             addCategory(Intent.CATEGORY_OPENABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
-        runCatching { startActivityForResult(pick, REQ_GALLERY) }.onFailure { Snack.show(this, "گالری باز نشد") }
+        runCatching { startActivityForResult(pick, REQ_GALLERY) }.onFailure { Snack.show(this, tr("گالری باز نشد", "The gallery didn't open")) }
     }
 
     @Deprecated("startActivityForResult is what the rest of the app uses")
@@ -256,7 +256,7 @@ class ScanActivity : Activity(), LifecycleOwner {
             picked.forEach { uri ->
                 val file = session.nextPhotoFile()
                 if (ScanPhotos.copy(contentResolver, uri, file)) addPage(file, fromGallery = true)
-                else main.post { Snack.show(this, "یکی از عکس‌ها خوانده نشد") }
+                else main.post { Snack.show(this, tr("یکی از عکس‌ها خوانده نشد", "One of the photos couldn't be read")) }
             }
         }
     }
@@ -267,7 +267,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         if (upright == null) {
             AppLog.w(TAG, "photo unreadable: ${file.name}")
             file.delete()
-            main.post { taking = false; Snack.show(this, "عکس خوانده نشد") }
+            main.post { taking = false; Snack.show(this, tr("عکس خوانده نشد", "The photo couldn't be read")) }
             return
         }
         val small = upright.bitmap
@@ -276,7 +276,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         val corners = onSmall?.map { PagePoint(it.x * scale, it.y * scale) }
         val page = runCatching { session.addPage(file, corners, fromGallery) }.getOrElse {
             AppLog.e(TAG, "page not recorded", it)
-            main.post { taking = false; Snack.show(this, "صفحه ذخیره نشد؛ دوباره بگیرید.") }
+            main.post { taking = false; Snack.show(this, tr("صفحه ذخیره نشد؛ دوباره بگیرید.", "The page wasn't saved; take it again.")) }
             return
         }
         val old = retaking
@@ -312,7 +312,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         if (preview != null) thumb.setImageBitmap(preview)
         badge.text = Dates.persianDigits(count.toString())
         badge.visibility = if (count > 0) View.VISIBLE else View.GONE
-        counter.text = if (count == 0) "${Dates.persianDigits(0.toString())} صفحه" else "${Dates.persianDigits(count.toString())} صفحه · تمام"
+        counter.text = if (count == 0) tr("${Dates.persianDigits(0.toString())} صفحه", "${Dates.persianDigits(0.toString())} pages") else tr("${Dates.persianDigits(count.toString())} صفحه · تمام", "${Dates.persianDigits(count.toString())} pages · Done")
         counterBox.alpha = if (count == 0) 0.4f else 1f
     }
 
@@ -330,13 +330,13 @@ class ScanActivity : Activity(), LifecycleOwner {
         // Sent by the edit screen: its pages are its business; just go back.
         if (adding || retaking != null) { setResult(RESULT_OK); finish(); return }
         if (pageCount == 0) { session.discard(); finish(); return }
-        MirzaDialog.show(this, "${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟", "اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", listOf(
-            DialogButton("دور ریختن", DialogButton.Style.DANGER) {
+        MirzaDialog.show(this, tr("${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pageCount.toString())} pages?"), tr("اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
+            DialogButton(tr("دور ریختن", "Discard"), DialogButton.Style.DANGER) {
                 Monitoring.event("scan_discard", mapOf("pages" to pageCount))
                 worker.execute { session.discard() }
                 finish()
             },
-            DialogButton("نگه داشتن") { finish() },
+            DialogButton(tr("نگه داشتن", "Keep")) { finish() },
         ))
     }
 
@@ -346,7 +346,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_CAMERA) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) { startCamera(); return }
-        hint.text = "برای اسکن، اجازهٔ دوربین لازم است. اینجا را بزنید."
+        hint.text = tr("برای اسکن، اجازهٔ دوربین لازم است. اینجا را بزنید.", "Scanning needs camera access. Tap here.")
         hint.setOnClickListener {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
         }
@@ -382,11 +382,11 @@ class ScanActivity : Activity(), LifecycleOwner {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), 0)
-            addView(roundIcon(Icon.CLOSE, "بستن") { close() })
+            addView(roundIcon(Icon.CLOSE, tr("بستن", "Close")) { close() })
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(autoSwitch())
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            torchButton = roundIcon(Icon.FLASH, "روشن کردن چراغ") { toggleTorch() }.apply { visibility = View.INVISIBLE }
+            torchButton = roundIcon(Icon.FLASH, tr("روشن کردن چراغ", "Turn on the flash")) { toggleTorch() }.apply { visibility = View.INVISIBLE }
             addView(torchButton)
         }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
 
@@ -405,7 +405,7 @@ class ScanActivity : Activity(), LifecycleOwner {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(CAMERA_BLACK)
             setPadding(dp(24), 0, dp(24), 0)
-            addView(sideButton(Icon.GALLERY, "گالری") { pickFromGallery() }, LinearLayout.LayoutParams(dp(80), WRAP))
+            addView(sideButton(Icon.GALLERY, tr("گالری", "Gallery")) { pickFromGallery() }, LinearLayout.LayoutParams(dp(80), WRAP))
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(shutterButton(), LinearLayout.LayoutParams(dp(72), dp(72)))
             addView(View(this@ScanActivity), LinearLayout.LayoutParams(0, 1, 1f))
@@ -431,7 +431,7 @@ class ScanActivity : Activity(), LifecycleOwner {
     private fun autoSwitch() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         background = UiStyle.rect(MirzaTokens.alpha(0xFF0F172A.toInt(), 0.6f), dp(MirzaTokens.Radius.SHAPE))
-        val options = listOf("خودکار" to true, "دستی" to false)
+        val options = listOf(tr("خودکار", "Auto") to true, tr("دستی", "Manual") to false)
         val views = options.map { (label, on) ->
             TextView(this@ScanActivity).apply {
                 text = label
@@ -458,7 +458,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         isClickable = true
-        contentDescription = "تمام"
+        contentDescription = tr("تمام", "Done")
         setOnClickListener { done() }
         addView(FrameLayout(this@ScanActivity).apply {
             thumb = ImageView(this@ScanActivity).apply {
@@ -525,7 +525,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         const val EXTRA_RETAKE = "retake"
         const val RESULT_PAGE = "page"
         private const val PREF_AUTO = "auto"
-        private const val HOLD_STILL = "ثابت نگه دارید…"
+        private val HOLD_STILL: String get() = tr("ثابت نگه دارید…", "Hold still…")
         private const val TAG = "scan"
         private const val REQ_CAMERA = 51
         private const val REQ_GALLERY = 52

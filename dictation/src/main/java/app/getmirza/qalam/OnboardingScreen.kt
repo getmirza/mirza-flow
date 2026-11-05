@@ -129,34 +129,34 @@ class OnboardingScreen(
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(ImageView(activity).apply { setImageResource(R.drawable.mirza_mark); contentDescription = "میرزا" },
+            addView(ImageView(activity).apply { setImageResource(R.drawable.mirza_mark); contentDescription = tr("میرزا", "Mirza") },
                 LinearLayout.LayoutParams(activity.dp(96), activity.dp(96)))
-            addView(title("حرف بزنید؛ میرزا می‌نویسد").apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
+            addView(title(tr("حرف بزنید؛ میرزا می‌نویسد", "Speak; Mirza writes")).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
             addView(line(activity.getString(R.string.onboarding_welcome_detail)).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton("شروع") { show(if (api.auth.isSignedIn) Step.KEYBOARD else Step.SIGN_IN) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.primaryButton(tr("شروع", "Start")) { show(if (api.auth.isSignedIn) Step.KEYBOARD else Step.SIGN_IN) }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     private fun signIn() {
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(title("ورود به میرزا").apply { gravity = Gravity.CENTER })
-            addView(line("برای تبدیل صدا به متن، با یک ضربه وارد شوید.").apply { gravity = Gravity.CENTER },
+            addView(title(tr("ورود به میرزا", "Sign in to Mirza")).apply { gravity = Gravity.CENTER })
+            addView(line(tr("برای تبدیل صدا به متن، با یک ضربه وارد شوید.", "To turn speech into text, sign in with one tap.")).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton("ورود به حساب میرزا") { onSignIn(null) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { onSignIn(null) }, LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(activity.secondaryButton("با گوگل") { onSignIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
-            addView(activity.secondaryButton("با تلگرام") { onSignIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(activity.secondaryButton(tr("با گوگل", "With Google")) { onSignIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
+            addView(activity.secondaryButton(tr("با تلگرام", "With Telegram")) { onSignIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(activity.textButton("فعلاً بدون ورود") {
+        body.addView(activity.textButton(tr("فعلاً بدون ورود", "Not now")) {
             Monitoring.event("onboarding_skip_sign_in")
             onDone(false)
         }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(activity.text("ضبط‌ها همیشه روی گوشی شما می‌مانند. متن و خلاصه در حساب میرزای شما نگه داشته می‌شوند.", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+        body.addView(activity.text(tr("ضبط‌ها همیشه روی گوشی شما می‌مانند. متن و خلاصه در حساب میرزای شما نگه داشته می‌شوند.", "Recordings always stay on your phone. Text and summaries are kept in your Mirza account."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
     }
@@ -168,18 +168,18 @@ class OnboardingScreen(
         val on = MirzaKeyboard.isOn(activity)
         val inUse = MirzaKeyboard.isInUse(activity)
         val mic = micAllowed()
-        body.addView(title("کیبرد میرزا را روشن کنید"))
-        body.addView(line("با کیبرد میرزا در هر برنامه‌ای—تلگرام، واتس‌اپ، پیامک—حرف می‌زنید و متن مرتب نوشته می‌شود."),
+        body.addView(title(tr("کیبرد میرزا را روشن کنید", "Turn on the Mirza keyboard")))
+        body.addView(line(tr("با کیبرد میرزا در هر برنامه‌ای—تلگرام، واتس‌اپ، پیامک—حرف می‌زنید و متن مرتب نوشته می‌شود.", "With the Mirza keyboard you speak in any app—Telegram, WhatsApp, SMS—and tidy text is written for you.")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card {
-            addView(task(1, "روشن کردن در فهرست کیبردهای اندروید", on))
-            addView(task(2, "انتخاب «$keyboardName» به‌عنوان کیبرد", inUse))
-            addView(task(3, "اجازهٔ میکروفون", mic))
+            addView(task(1, tr("روشن کردن در فهرست کیبردهای اندروید", "Turn it on in Android's list of keyboards"), on))
+            addView(task(2, tr("انتخاب «$keyboardName» به‌عنوان کیبرد", "Choose “$keyboardName” as your keyboard"), inUse))
+            addView(task(3, tr("اجازهٔ میکروفون", "Allow the microphone"), mic))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         val (label, help) = when {
-            !on -> "روشن کردن کیبرد میرزا" to "در صفحهٔ بعد «$keyboardName» را روشن کنید. اندروید برای هر کیبردی یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید."
-            !inUse -> "انتخاب کیبرد میرزا" to "در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید."
-            else -> "اجازهٔ میکروفون" to "میرزا فقط وقتی میکروفون کیبرد را نگه داشته‌اید صدا را می‌شنود."
+            !on -> tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard") to tr("در صفحهٔ بعد «$keyboardName» را روشن کنید. اندروید برای هر کیبردی یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید.", "On the next screen, turn on “$keyboardName”. Android shows a general warning for every keyboard; tap OK and come back here with the back button.")
+            !inUse -> tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard") to tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”.")
+            else -> tr("اجازهٔ میکروفون", "Allow the microphone") to tr("میرزا فقط وقتی میکروفون کیبرد را نگه داشته‌اید صدا را می‌شنود.", "Mirza only hears you while you hold the keyboard's microphone.")
         }
         body.addView(activity.text(help, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -190,7 +190,7 @@ class OnboardingScreen(
                 else -> askMicrophone()
             }
         }, LinearLayout.LayoutParams(MATCH, WRAP))
-        body.addView(activity.textButton("بدون کیبرد ادامه می‌دهم") {
+        body.addView(activity.textButton(tr("بدون کیبرد ادامه می‌دهم", "Continue without the keyboard")) {
             Monitoring.event("onboarding_keyboard_skipped", mapOf("on" to on, "in_use" to inUse, "mic" to mic))
             withoutKeyboard = true
             show(Step.TRY)
@@ -204,7 +204,7 @@ class OnboardingScreen(
         lateinit var skip: TextView
         val field = EditText(activity).apply {
             styleOutlined()
-            hint = "اینجا نوشته می‌شود…"
+            hint = tr("اینجا نوشته می‌شود…", "Your words appear here…")
             gravity = Gravity.TOP or Gravity.START
             minLines = 3
             textDirection = View.TEXT_DIRECTION_ANY_RTL
@@ -216,22 +216,22 @@ class OnboardingScreen(
             override fun afterTextChanged(s: Editable) {
                 // The Mirza keyboard has no letter keys: letters in the field came from speaking.
                 if (done.visibility == View.VISIBLE || !s.any { it.isLetter() } || !MirzaKeyboard.isInUse(activity)) return
-                done.text = "✓ نوشته و مرتب شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است."
+                done.text = tr("✓ نوشته و مرتب شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است.", "✓ Written and tidied. It works the same way in Telegram, WhatsApp and any other app.")
                 done.visibility = View.VISIBLE
                 next.visibility = View.VISIBLE
                 skip.visibility = View.GONE
                 FirstDictation.count(prefs, "onboarding_keyboard")
             }
         })
-        body.addView(title("حالا با کیبرد امتحان کنید"))
-        body.addView(line("دکمهٔ میکروفون وسط کیبرد را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم»."),
+        body.addView(title(tr("حالا با کیبرد امتحان کنید", "Now try it with the keyboard")))
+        body.addView(line(tr("دکمهٔ میکروفون وسط کیبرد را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم».", "Hold the microphone in the middle of the keyboard, say a sentence and let go; for example, “We have a team meeting tomorrow at ten.”")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        next = activity.primaryButton("ادامه") { show(Step.READY) }.apply { visibility = View.GONE }
+        next = activity.primaryButton(tr("ادامه", "Continue")) { show(Step.READY) }.apply { visibility = View.GONE }
         body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP))
-        skip = activity.textButton("رد کردن") {
+        skip = activity.textButton(tr("رد کردن", "Skip")) {
             Monitoring.event("onboarding_try_skipped", mapOf("with" to "keyboard"))
             show(Step.READY)
         }.apply { setTextColor(MirzaTokens.textSecondary) }
@@ -256,24 +256,24 @@ class OnboardingScreen(
         lateinit var skip: TextView
         val tryDictation = TryDictation(
             activity, prefs, api, from = "onboarding", askMicrophone = askMicrophone,
-            hint = "اینجا نوشته می‌شود…", bigMic = true,
+            hint = tr("اینجا نوشته می‌شود…", "Your words appear here…"), bigMic = true,
         ) {
-            done.text = "✓ نوشته و مرتب شد. با کیبرد میرزا همین در هر برنامه‌ای کار می‌کند."
+            done.text = tr("✓ نوشته و مرتب شد. با کیبرد میرزا همین در هر برنامه‌ای کار می‌کند.", "✓ Written and tidied. With the Mirza keyboard this works in any app.")
             done.visibility = View.VISIBLE
             next.visibility = View.VISIBLE
             skip.visibility = View.GONE
             FirstDictation.count(prefs, "onboarding")
         }
         tryOut = tryDictation
-        body.addView(title("همین حالا امتحان کنید"))
-        body.addView(line("میکروفون قرمز را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم»."),
+        body.addView(title(tr("همین حالا امتحان کنید", "Try it now")))
+        body.addView(line(tr("میکروفون قرمز را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم».", "Hold the red microphone, say a sentence and let go; for example, “We have a team meeting tomorrow at ten.”")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(tryDictation.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        next = activity.primaryButton("ادامه") { show(Step.READY) }.apply { visibility = View.GONE }
+        next = activity.primaryButton(tr("ادامه", "Continue")) { show(Step.READY) }.apply { visibility = View.GONE }
         body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP))
-        skip = activity.textButton("رد کردن") {
+        skip = activity.textButton(tr("رد کردن", "Skip")) {
             Monitoring.event("onboarding_try_skipped", mapOf("with" to "app_mic"))
             show(Step.READY)
         }.apply { setTextColor(MirzaTokens.textSecondary) }
@@ -286,17 +286,17 @@ class OnboardingScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             addView(activity.iconTile(Icon.KEYBOARD, MirzaTokens.Accent.primary), LinearLayout.LayoutParams(activity.dp(64), activity.dp(64)))
-            addView(title(if (inUse) "کیبرد میرزا آماده است" else "آماده است").apply { gravity = Gravity.CENTER },
+            addView(title(if (inUse) tr("کیبرد میرزا آماده است", "The Mirza keyboard is ready") else tr("آماده است", "All set")).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
             val text = if (inUse) {
-                "هر جا می‌نویسید، میکروفون را نگه دارید و حرف بزنید.\nبرای تایپ با کیبرد خودتان، دکمهٔ کرهٔ زمین (پایین، سمت چپ کیبرد میرزا) را بزنید و کیبردتان را انتخاب کنید."
+                tr("هر جا می‌نویسید، میکروفون را نگه دارید و حرف بزنید.\nبرای تایپ با کیبرد خودتان، دکمهٔ کرهٔ زمین (پایین، سمت چپ کیبرد میرزا) را بزنید و کیبردتان را انتخاب کنید.", "Wherever you write, hold the microphone and speak.\nTo type with your own keyboard, tap the globe key (bottom left of the Mirza keyboard) and choose your keyboard.")
             } else {
                 activity.getString(R.string.onboarding_keyboard_later)
             }
             addView(line(text).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         body.addView(activity.primaryButton(activity.getString(R.string.onboarding_finish)) { onDone(false) }, LinearLayout.LayoutParams(MATCH, WRAP))
-        body.addView(activity.textButton("کیبرد خودم را نگه می‌دارم؛ حباب دیکته را روشن کن") {
+        body.addView(activity.textButton(tr("کیبرد خودم را نگه می‌دارم؛ حباب دیکته را روشن کن", "I'll keep my own keyboard; turn on the dictation bubble")) {
             Monitoring.event("onboarding_bubble_chosen")
             onDone(true)
         }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })

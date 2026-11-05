@@ -94,12 +94,12 @@ class LiveTextFeed(
         val fatal = giveUpNote(error)
         if (fatal != null || attempt > MAX_RETRIES) {
             gaveUp = true
-            publish(fatal ?: "متن زنده قطع شد؛ ضبط ادامه دارد.")
+            publish(fatal ?: tr("متن زنده قطع شد؛ ضبط ادامه دارد.", "Live text stopped; the recording continues."))
             return
         }
         // A space marks the gap, so the words before and after the break do not run together.
         synchronized(words) { words.apply(ServerMessage.Final(" ")) }
-        publish("در حال اتصال دوباره…")
+        publish(tr("در حال اتصال دوباره…", "Reconnecting…"))
         runCatching { timer.schedule({ runCatching { connect() } }, backoffMs(attempt), TimeUnit.MILLISECONDS) }
     }
 
@@ -119,9 +119,9 @@ class LiveTextFeed(
 
         /** A note for errors that retrying cannot fix (sign-in, credit, service off); null when a retry makes sense. */
         fun giveUpNote(error: Throwable): String? = when ((error as? ApiException)?.code) {
-            401 -> "برای متن زنده دوباره وارد حساب میرزا شوید؛ ضبط ادامه دارد."
-            402 -> "اعتبار برای متن زنده کافی نیست؛ ضبط ادامه دارد."
-            403 -> "متن زنده فعلاً در دسترس نیست؛ ضبط ادامه دارد."
+            401 -> tr("برای متن زنده دوباره وارد حساب میرزا شوید؛ ضبط ادامه دارد.", "Sign in to Mirza again for live text; the recording continues.")
+            402 -> tr("اعتبار برای متن زنده کافی نیست؛ ضبط ادامه دارد.", "Not enough credit for live text; the recording continues.")
+            403 -> tr("متن زنده فعلاً در دسترس نیست؛ ضبط ادامه دارد.", "Live text isn't available right now; the recording continues.")
             else -> null
         }
 

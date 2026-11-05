@@ -73,7 +73,7 @@ class AppUpdater(
                 onOffer(found)
                 when {
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
-                    found == null && manual -> Snack.show(activity, "نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.")
+                    found == null && manual -> Snack.show(activity, tr("نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
                 }
             }
         }
@@ -129,29 +129,29 @@ class AppUpdater(
     private fun offerDialog(offer: UpdateCheck.Offer) {
         if (dialog?.isShowing == true) return
         Monitoring.event("update_offered", mapOf("version" to offer.version, "channel" to offer.channel, "required" to offer.required))
-        val message = "نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است." +
-            (if (offer.channel == UpdateCheck.BETA) " (نسخهٔ آزمایشی)" else "") +
+        val message = tr("نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است.", "Mirza Qalam ${Dates.persianDigits(offer.version)} is ready.") +
+            (if (offer.channel == UpdateCheck.BETA) tr(" (نسخهٔ آزمایشی)", " (test version)") else "") +
             (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
-            (if (offer.required) "\n\nاین نسخه برای ادامهٔ کار لازم است." else "")
-        val update = DialogButton("به‌روزرسانی", DialogButton.Style.PRIMARY) { start(offer) }
-        val buttons = if (offer.required) listOf(update) else listOf(DialogButton("بعداً") { snooze(offer) }, update)
-        dialog = MirzaDialog.show(activity, "به‌روزرسانی میرزا قلم", message, buttons, cancelable = !offer.required)
+            (if (offer.required) tr("\n\nاین نسخه برای ادامهٔ کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
+        val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) { start(offer) }
+        val buttons = if (offer.required) listOf(update) else listOf(DialogButton(tr("بعداً", "Later")) { snooze(offer) }, update)
+        dialog = MirzaDialog.show(activity, tr("به‌روزرسانی میرزا قلم", "Update Mirza Qalam"), message, buttons, cancelable = !offer.required)
     }
 
     private fun start(offer: UpdateCheck.Offer) {
         if (canInstall()) { download(offer); return }
         // Android asks once per app: «اجازهٔ نصب از این منبع».
         dialog = MirzaDialog.show(
-            activity, "یک اجازه لازم است",
-            "برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که میرزا قلم اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.",
+            activity, tr("یک اجازه لازم است", "One permission needed"),
+            tr("برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که میرزا قلم اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.", "To install the new version, Android asks once whether Mirza Qalam may install apps. Turn it on on the next screen and come back; the download carries on by itself."),
             listOf(
-                DialogButton("بعداً"),
-                DialogButton("رفتن به تنظیمات", DialogButton.Style.PRIMARY) {
+                DialogButton(tr("بعداً", "Later")),
+                DialogButton(tr("رفتن به تنظیمات", "Open settings"), DialogButton.Style.PRIMARY) {
                     waitingForPermission = offer
                     Monitoring.event("update_permission_asked", mapOf("version" to offer.version))
                     runCatching {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
-                    }.onFailure { waitingForPermission = null; Snack.show(activity, "صفحهٔ تنظیمات باز نشد.") }
+                    }.onFailure { waitingForPermission = null; Snack.show(activity, tr("صفحهٔ تنظیمات باز نشد.", "The settings screen didn't open.")) }
                 },
             ),
         )
@@ -162,15 +162,15 @@ class AppUpdater(
     private fun download(offer: UpdateCheck.Offer) {
         cancelled = false
         val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = true; styleMirza() }
-        val label = activity.text("در حال دریافت…", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+        val label = activity.text(tr("در حال دریافت…", "Downloading…"), MirzaTokens.Type.caption, MirzaTokens.textSecondary)
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(label, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }
         val progress = MirzaDialog.show(
-            activity, "دریافت نسخهٔ ${Dates.persianDigits(offer.version)}", null,
-            listOf(DialogButton("لغو") { cancelled = true }), content = box, cancelable = false,
+            activity, tr("دریافت نسخهٔ ${Dates.persianDigits(offer.version)}", "Downloading version ${Dates.persianDigits(offer.version)}"), null,
+            listOf(DialogButton(tr("لغو", "Cancel")) { cancelled = true }), content = box, cancelable = false,
         )
         dialog = progress
         val started = System.currentTimeMillis()
@@ -186,9 +186,9 @@ class AppUpdater(
                     if (cancelled) return@onFailure
                     Monitoring.event("update_download_failed", mapOf("version" to offer.version, "error" to (e.message ?: e::class.java.simpleName)))
                     dialog = MirzaDialog.show(
-                        activity, "دریافت نشد",
-                        if (e is BadFile) "فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید." else "اتصال را بررسی کنید و دوباره امتحان کنید.",
-                        listOf(DialogButton("بستن"), DialogButton("دوباره", DialogButton.Style.PRIMARY) { download(offer) }),
+                        activity, tr("دریافت نشد", "Download failed"),
+                        if (e is BadFile) tr("فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید.", "The downloaded file was damaged and wasn't installed. Try again.") else tr("اتصال را بررسی کنید و دوباره امتحان کنید.", "Check your connection and try again."),
+                        listOf(DialogButton(tr("بستن", "Close")), DialogButton(tr("دوباره", "Retry"), DialogButton.Style.PRIMARY) { download(offer) }),
                     )
                 }
             }
@@ -199,7 +199,7 @@ class AppUpdater(
         if (percent == null) return
         bar.isIndeterminate = false
         bar.progress = percent
-        label.text = "در حال دریافت · ${Dates.persianDigits(percent.toString())}٪"
+        label.text = tr("در حال دریافت · ${Dates.persianDigits(percent.toString())}٪", "Downloading · ${Dates.persianDigits(percent.toString())}%")
     }
 
     private class BadFile(message: String) : IOException(message)
@@ -281,7 +281,7 @@ class AppUpdater(
             Monitoring.event("update_install_started", mapOf("version" to offer.version))
         }.onFailure { e ->
             Report.problem("update_install_failed", e.message ?: e::class.java.simpleName, e)
-            Snack.show(activity, "نصب شروع نشد؛ دوباره امتحان کنید.")
+            Snack.show(activity, tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
         }
     }
 
@@ -324,7 +324,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 Monitoring.event("update_install_failed", mapOf("version" to version, "status" to status, "message" to message.take(200)))
                 // Aborted is the user's «لغو» on Android's screen: nothing to explain.
                 if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                    Toast.makeText(context, "نصب نسخهٔ تازه نشد. دوباره از «به‌روزرسانی» امتحان کنید.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, tr("نصب نسخهٔ تازه نشد. دوباره از «به‌روزرسانی» امتحان کنید.", "The new version wasn't installed. Try again from “Update”."), Toast.LENGTH_LONG).show()
                 }
             }
         }

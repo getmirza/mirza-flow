@@ -55,7 +55,7 @@ class RecordStarter(private val activity: Activity) {
     fun start(kind: RecordKind, from: String) {
         if (Recorder.isActive) return openRecordingPage(start = false)
         if (!supported) {
-            MirzaDialog.show(activity, "ضبط در این گوشی", "ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد. دیکته با حباب و کیبرد در این گوشی کار می‌کند.", listOf(DialogButton("باشه", DialogButton.Style.PRIMARY)))
+            MirzaDialog.show(activity, tr("ضبط در این گوشی", "Recording on this phone"), tr("ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد. دیکته با حباب و کیبرد در این گوشی کار می‌کند.", "Recording meetings needs Android 10 or later. Dictation with the bubble and keyboard works on this phone."), listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
             return
         }
         this.from = from
@@ -75,12 +75,12 @@ class RecordStarter(private val activity: Activity) {
     private fun explainAccessibility(kind: RecordKind) {
         Monitoring.event("accessibility_needed", mapOf("kind" to kind.event, "call" to CallState.active(activity)))
         MirzaDialog.show(
-            activity, "یک کار برای ضبط کنار جلسه",
-            "وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n" +
-                "در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.",
+            activity, tr("یک کار برای ضبط کنار جلسه", "One step to record next to a meeting"),
+            tr("وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n", "While an online meeting or a call is on, Android gives the microphone only to the meeting app and other apps record silence, unless their “Accessibility” is turned on.\n\n") +
+                tr("در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.", "On the next page, turn on “Mirza Qalam” and come back. The same access also makes the dictation bubble work. Nothing on the screen is saved or sent with it."),
             listOf(
-                DialogButton("بدون آن ضبط کن") { startChecked(kind) },
-                DialogButton("روشن کردن", DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },
+                DialogButton(tr("بدون آن ضبط کن", "Record without it")) { startChecked(kind) },
+                DialogButton(tr("روشن کردن", "Turn on"), DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },
             ),
         )
     }
@@ -90,19 +90,19 @@ class RecordStarter(private val activity: Activity) {
             RecordKind.IN_PERSON -> withMicrophone(kind)
             RecordKind.CALL -> explainOnce(
                 shown = prefs.callExplained, markShown = { prefs.callExplained = true },
-                title = "ضبط تماس یا جلسهٔ آنلاین",
+                title = tr("ضبط تماس یا جلسهٔ آنلاین", "Recording a call or online meeting"),
                 // The owner dropped recording the other side (5 Nov): Android never gives it to an app, and the call app wipes
                 // the loudspeaker out of the microphone. Said plainly, so nobody expects it.
-                message = "فقط صدای خود شما ضبط می‌شود.\n\n" +
-                    "اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ " +
-                    "حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.",
+                message = tr("فقط صدای خود شما ضبط می‌شود.\n\n", "Only your own voice is recorded.\n\n") +
+                    tr("اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ ", "Android doesn't give the other side's voice in phone calls or internet calls (Meet, Bale, WhatsApp) to any app;") +
+                    tr("حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.", "even with the speaker on, it usually doesn't reach Mirza."),
             ) { withMicrophone(kind) }
             RecordKind.ONLINE -> explainOnce(
                 shown = prefs.onlineMeetingExplained, markShown = { prefs.onlineMeetingExplained = true },
-                title = "ضبط صدای ویدیو",
-                message = "۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و برنامه‌ای را که صدا پخش می‌کند (یوتیوب، وبینار…) انتخاب کنید.\n\n" +
-                    "۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را. صدای خود شما هم از میکروفون ضبط می‌شود.\n\n" +
-                    "صدای طرف مقابل در تماس‌ها (میت، بله، واتس‌اپ) از این راه نمی‌آید؛ اندروید آن را به برنامه‌ها نمی‌دهد.",
+                title = tr("ضبط صدای ویدیو", "Recording video audio"),
+                message = tr("۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و برنامه‌ای را که صدا پخش می‌کند (یوتیوب، وبینار…) انتخاب کنید.\n\n", "1. Android shows a window. Tap “A single app” and choose the app that plays the sound (YouTube, a webinar…).\n\n") +
+                    tr("۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را. صدای خود شما هم از میکروفون ضبط می‌شود.\n\n", "2. Mirza takes only the sound, not the picture on the screen. Your own voice is recorded from the microphone too.\n\n") +
+                    tr("صدای طرف مقابل در تماس‌ها (میت، بله، واتس‌اپ) از این راه نمی‌آید؛ اندروید آن را به برنامه‌ها نمی‌دهد.", "The other side of calls (Meet, Bale, WhatsApp) doesn't come this way; Android doesn't give it to apps."),
             ) { beginShare() }
         }
     }
@@ -131,11 +131,11 @@ class RecordStarter(private val activity: Activity) {
         prefs.notificationsExplainedAt = now
         Monitoring.event("notifications_off_explained")
         MirzaDialog.show(
-            activity, "اعلان ضبط خاموش است",
-            "ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمهٔ «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.",
+            activity, tr("اعلان ضبط خاموش است", "Recording notifications are off"),
+            tr("ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمهٔ «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.", "Recording works, but when you leave the app it isn't shown in the phone's notifications and the “Stop” button isn't there. To see it, turn on Mirza Qalam's notifications."),
             listOf(
-                DialogButton("بدون اعلان ضبط کن") { go() },
-                DialogButton("روشن کردن", DialogButton.Style.PRIMARY) { openNotificationSettings() },
+                DialogButton(tr("بدون اعلان ضبط کن", "Record without notifications")) { go() },
+                DialogButton(tr("روشن کردن", "Turn on"), DialogButton.Style.PRIMARY) { openNotificationSettings() },
             ),
         )
     }
@@ -143,7 +143,7 @@ class RecordStarter(private val activity: Activity) {
     private fun openNotificationSettings() {
         runCatching {
             activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
-        }.onFailure { Snack.show(activity, "صفحهٔ تنظیمات باز نشد.") }
+        }.onFailure { Snack.show(activity, tr("صفحهٔ تنظیمات باز نشد.", "The settings page didn't open.")) }
     }
 
     private fun notificationsOn() = activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -196,15 +196,15 @@ class RecordStarter(private val activity: Activity) {
             }
             SystemAudioFlow.Action.ABORT_MIC_DENIED -> {
                 release()
-                Snack.show(activity, "برای ضبط، اجازهٔ میکروفون لازم است")
+                Snack.show(activity, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
             }
             SystemAudioFlow.Action.ABORT_CONSENT_DENIED -> {
                 release()
-                Snack.show(activity, "اجازهٔ صدای گوشی داده نشد؛ برای ضبط فقط با میکروفون «جلسهٔ حضوری» را بزنید")
+                Snack.show(activity, tr("اجازهٔ صدای گوشی داده نشد؛ برای ضبط فقط با میکروفون «جلسهٔ حضوری» را بزنید", "Phone audio wasn't allowed; to record with the microphone only, choose “In-person meeting”"))
             }
             SystemAudioFlow.Action.ABORT_SERVICE_FAILED -> {
                 release()
-                Snack.show(activity, "گرفتن صدای جلسه شروع نشد؛ دوباره امتحان کنید")
+                Snack.show(activity, tr("گرفتن صدای جلسه شروع نشد؛ دوباره امتحان کنید", "Capturing the app's sound didn't start; try again"))
             }
             SystemAudioFlow.Action.NOTIFY_STOPPED -> Unit // the recording page says it itself
         }
@@ -238,7 +238,7 @@ class RecordStarter(private val activity: Activity) {
         val kind = pending ?: return
         pending = null
         if (kind == RecordKind.ONLINE) return perform(shareSteps.onMicResult(granted))
-        if (granted) open(kind) else Snack.show(activity, "برای ضبط، اجازهٔ میکروفون لازم است")
+        if (granted) open(kind) else Snack.show(activity, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
     }
 
     /** True when the result was ours. */
@@ -271,8 +271,8 @@ class RecordStarter(private val activity: Activity) {
     private fun explainOnce(shown: Boolean, markShown: () -> Unit, title: String, message: String, go: () -> Unit) {
         if (shown) return go()
         MirzaDialog.show(activity, title, message, listOf(
-            DialogButton("لغو"),
-            DialogButton("ادامه", DialogButton.Style.PRIMARY) { markShown(); go() },
+            DialogButton(tr("لغو", "Cancel")),
+            DialogButton(tr("ادامه", "Continue"), DialogButton.Style.PRIMARY) { markShown(); go() },
         ))
     }
 

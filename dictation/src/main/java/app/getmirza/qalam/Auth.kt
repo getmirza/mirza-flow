@@ -183,9 +183,9 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) {
-                throw ApiException(res.code, "ورود انجام نشد؛ دوباره امتحان کنید.")
+                throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
             }
-            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, "پاسخ ورود معتبر نبود")
+            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
             save(tokens)
             return tokens
         }
@@ -219,7 +219,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             val raw = res.body?.string().orEmpty()
             if (res.code == 400 || res.code == 401 || res.code == 403) return TokenRefresher.Exchange.Rejected
             if (!res.isSuccessful) throw ApiException(res.code, "")
-            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, "پاسخ تمدید معتبر نبود")
+            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, tr("پاسخ تمدید معتبر نبود", "The renewal response wasn't valid"))
             return TokenRefresher.Exchange.Ok(tokens)
         }
     }

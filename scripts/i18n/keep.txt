@@ -1,0 +1,68 @@
+# Persian that stays Persian on purpose (data, not text on screen). EnglishCoverageTest skips these exact literals.
+# File names and folders on disk, markers written into text files and read back, text sent to the server,
+# patterns that read Persian, Persian keyboard letters and punctuation, Persian month and language names.
+^ضبط \\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}( \\(\\d+\\))?$	TranscriptDoc.kt
+[.!?؟!۔\\n]	TranscriptDoc.kt
+> **خلاصه**	TranscriptDoc.kt
+> ضبط: 	TranscriptDoc.kt
+ · مدت: 	TranscriptDoc.kt
+(?<=[.!?؟!۔\\n])\\s*	TimelineMath.kt
+> منبع: 	Sources.kt
+> افزوده‌شده: 	Sources.kt
+ویس	SharedAudio.kt
+ضبط $stamp.ogg	RecordingLibrary.kt
+میرزا قلم	RecordingLibrary.kt
+فارسی	OutputRequest.kt
+انگلیسی	OutputRequest.kt
+عربی	OutputRequest.kt
+ترکی	OutputRequest.kt
+فرانسوی	OutputRequest.kt
+آلمانی	OutputRequest.kt
+بخش تازه: ${it.title}	OutputRequest.kt
+نشانه	OutputRequest.kt
+نشانه: ${it.note.trim()}	OutputRequest.kt
+یادداشت صوتی (${Dates.clock(it.durationMs)})	OutputRequest.kt
+ضبط 	LegacyRecordings.kt
+ضبط	FileNames.kt
+صدا	FileNames.kt
+صوت	FileNames.kt
+ویس	FileNames.kt
+فایل	FileNames.kt
+بی‌نام	FileNames.kt
+جدید	FileNames.kt
+پیام	FileNames.kt
+صوتی	FileNames.kt
+[\\s_\\-.()\\[\\]#+,،:;]+	FileNames.kt
+[0-9۰-۹٠-٩]	FileNames.kt
+^ضبط (\\d{4})-(\\d{2})-(\\d{2}) (\\d{2})\\.(\\d{2})( \\(\\d+\\))?$	FileMeta.kt
+،	FlowKeyboardService.kt
+ض ص ث ق ف غ ع ه خ ح ج چ	FlowKeyboardService.kt
+ش س ی ب ل ا ت ن م ک گ	FlowKeyboardService.kt
+ظ ط ز ر ذ د پ و ژ ، ؟	FlowKeyboardService.kt
+[0-9۰-۹٠-٩]	UserErrors.kt
+.,;:!?،؛؟»)]}…	TextSplice.kt
+پیام	FlowAccessibilityService.kt
+فروردین	Dates.kt
+اردیبهشت	Dates.kt
+خرداد	Dates.kt
+تیر	Dates.kt
+مرداد	Dates.kt
+شهریور	Dates.kt
+مهر	Dates.kt
+آبان	Dates.kt
+آذر	Dates.kt
+دی	Dates.kt
+بهمن	Dates.kt
+اسفند	Dates.kt
+ژانویه	Dates.kt
+فوریه	Dates.kt
+مارس	Dates.kt
+آوریل	Dates.kt
+مه	Dates.kt
+ژوئن	Dates.kt
+ژوئیه	Dates.kt
+اوت	Dates.kt
+سپتامبر	Dates.kt
+اکتبر	Dates.kt
+نوامبر	Dates.kt
+دسامبر	Dates.kt

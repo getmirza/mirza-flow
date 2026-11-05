@@ -162,7 +162,7 @@ class RecordActivity : Activity() {
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) begin()
         else {
-            Snack.show(this, "برای ضبط، اجازهٔ میکروفون لازم است")
+            Snack.show(this, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
             releaseOnlineShare()
             main.postDelayed({ finish() }, 1200)
         }
@@ -194,7 +194,7 @@ class RecordActivity : Activity() {
             minimumHeight = dp(MirzaTokens.Size.HEADER)
             setPadding(dp(8), 0, dp(16), 0)
         }
-        header.addView(iconButton(Icon.CHEVRON_DOWN, "کوچک کردن؛ ضبط ادامه دارد", MirzaTokens.textSecondary) { finish() })
+        header.addView(iconButton(Icon.CHEVRON_DOWN, tr("کوچک کردن؛ ضبط ادامه دارد", "Minimize; the recording continues"), MirzaTokens.textSecondary) { finish() })
         statusChip = chipView()
         header.addView(statusChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) })
 
@@ -203,12 +203,12 @@ class RecordActivity : Activity() {
         timeline = LiveTimelineView(this, RecorderHub.levels) { nowMs() }
         nowButton = chipView().apply {
             // Time runs left to right here, so "now" is to the right: the arrow points right, never mirrored.
-            text = "→ اکنون"
+            text = tr("→ اکنون", "Now →")
             setTextColor(MirzaTokens.onInk)
             background = UiStyle.rect(MirzaTokens.ink, dp(MirzaTokens.Radius.CHIP))
             visibility = View.GONE
             isClickable = true
-            contentDescription = "برگشت به اکنون"
+            contentDescription = tr("برگشت به اکنون", "Back to now")
             setOnClickListener { timeline.backToNow() }
         }
         timeline.listener = object : LiveTimelineView.Listener {
@@ -238,8 +238,8 @@ class RecordActivity : Activity() {
                 addView(context.text(name, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(dp(88), WRAP))
                 addView(meter, LinearLayout.LayoutParams(0, dp(6), 1f))
             }
-            addView(row("صدای جلسه", systemMeter))
-            addView(row("میکروفون", micMeter), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            addView(row(tr("صدای جلسه", "Meeting audio"), systemMeter))
+            addView(row(tr("میکروفون", "Microphone"), micMeter), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             addView(sourceNote, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
 
@@ -265,9 +265,9 @@ class RecordActivity : Activity() {
         marksScroll = ScrollView(this).apply { addView(marksHost); visibility = View.GONE }
 
         // From the right: pause 56, mark 56, end 72, note 56.
-        pauseCtl = control(Icon.PAUSE, "مکث") { onPauseTapped() }
-        markCtl = control(Icon.MARK, "نشانه", MirzaTokens.Accent.warning) { addMark() }
-        noteCtl = control(Icon.NOTE, "یادداشت") {}
+        pauseCtl = control(Icon.PAUSE, tr("مکث", "Pause")) { onPauseTapped() }
+        markCtl = control(Icon.MARK, tr("نشانه", "Mark"), MirzaTokens.Accent.warning) { addMark() }
+        noteCtl = control(Icon.NOTE, tr("یادداشت", "Note")) {}
         noteCtl.circle.setOnTouchListener { v, e -> onNoteTouch(v, e) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf(pauseCtl.root, markCtl.root, endControl(), noteCtl.root).forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP, 1f)) }
@@ -312,7 +312,7 @@ class RecordActivity : Activity() {
         val circle = FrameLayout(this).apply {
             background = UiStyle.oval(MirzaTokens.record)
             isClickable = true
-            contentDescription = "پایان ضبط"
+            contentDescription = tr("پایان ضبط", "Stop recording")
             setOnClickListener { RecorderService.stop(this@RecordActivity) }
             addView(View(context).apply { background = UiStyle.rect(Color.WHITE, dp(4)) }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
@@ -320,7 +320,7 @@ class RecordActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(circle, LinearLayout.LayoutParams(dp(MirzaTokens.Size.END_CONTROL), dp(MirzaTokens.Size.END_CONTROL)))
-            addView(text("پایان", MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+            addView(text(tr("پایان", "Stop"), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         }
     }
 
@@ -340,20 +340,20 @@ class RecordActivity : Activity() {
         }
         if (s.online) kind = RecordKind.ONLINE
         val recording = s.phase == RecorderHub.Phase.RECORDING
-        val what = when (kind) { RecordKind.ONLINE -> "صدای ویدیو"; RecordKind.CALL -> "تماس"; RecordKind.IN_PERSON -> "جلسهٔ حضوری" }
-        statusChip.text = (if (recording || !active) "در حال ضبط · " else "مکث · ") + what
+        val what = when (kind) { RecordKind.ONLINE -> tr("صدای ویدیو", "Video audio"); RecordKind.CALL -> tr("تماس", "Call"); RecordKind.IN_PERSON -> tr("جلسهٔ حضوری", "In-person meeting") }
+        statusChip.text = (if (recording || !active) tr("در حال ضبط · ", "Recording ·") else tr("مکث · ", "Paused ·")) + what
         statusChip.setTextColor(if (recording || !active) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
         statusChip.background = UiStyle.rect(MirzaTokens.alpha(if (recording || !active) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.CHIP))
         clock.text = Dates.clock(s.elapsedMs)
         pauseCtl.icon.set(if (recording || !active) Icon.PAUSE else Icon.PLAY)
-        pauseCtl.caption.text = if (recording || !active) "مکث" else "ادامه"
+        pauseCtl.caption.text = if (recording || !active) tr("مکث", "Pause") else tr("ادامه", "Resume")
         val canMark = s.edit == null
         markCtl.root.visibility = if (canMark) View.VISIBLE else View.INVISIBLE
         noteCtl.root.visibility = if (canMark) View.VISIBLE else View.INVISIBLE
         // A written note is possible while paused too; only the voice note needs the microphone running.
         if (!recording && noteActive) endNote()
         val silencedWarning = if (active && s.micSilenced) silencedText() else null
-        val warning = silencedWarning ?: s.notice ?: s.edit?.let { "این ضبط به ضبط قبلی اضافه می‌شود" } ?: lowSpaceWarning()
+        val warning = silencedWarning ?: s.notice ?: s.edit?.let { tr("این ضبط به ضبط قبلی اضافه می‌شود", "This recording is added to the earlier one") } ?: lowSpaceWarning()
         banner.visibility = if (warning == null) View.GONE else View.VISIBLE
         banner.text = warning.orEmpty()
         // The silenced warning is red and leads to the one setting that fixes it.
@@ -388,7 +388,7 @@ class RecordActivity : Activity() {
 
     private fun renderLive(s: RecorderHub.State) {
         val draft = s.liveText
-        val shown = draft.ifEmpty { if (s.liveNote == null) "متن زنده با اولین کلمه‌ها اینجا می‌آید…" else "" }
+        val shown = draft.ifEmpty { if (s.liveNote == null) tr("متن زنده با اولین کلمه‌ها اینجا می‌آید…", "Live text appears here with the first words…") else "" }
         if (shown != shownLiveText) {
             shownLiveText = shown
             liveText.text = shown
@@ -396,7 +396,7 @@ class RecordActivity : Activity() {
             liveScroll.post { liveScroll.fullScroll(View.FOCUS_DOWN) }
         }
         // No promise the app cannot keep: speakers are not named until the server sends them.
-        val note = s.liveNote ?: if (draft.isNotEmpty()) "پیش‌نویس زنده · متن کامل بعد از پایان می‌آید" else ""
+        val note = s.liveNote ?: if (draft.isNotEmpty()) tr("پیش‌نویس زنده · متن کامل بعد از پایان می‌آید", "Live draft · the full text comes after you stop") else ""
         if (note != liveNote.text.toString()) {
             liveNote.text = note
             liveNote.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
@@ -409,11 +409,11 @@ class RecordActivity : Activity() {
      */
     private fun silencedText(): String =
         if (!CallState.active(this)) {
-            "صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید."
+            tr("صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید.", "No sound is reaching the microphone; another app may have taken it. If it doesn't come back, stop the recording and close that app.")
         } else if (!FlowAccessibilityService.isEnabled(this)) {
-            "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)"
+            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)", "Nothing is being recorded: Android gave the microphone to the meeting app. To record next to a meeting, turn on “Mirza Qalam” in Accessibility. (Tap)")
         } else {
-            "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید."
+            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید.", "Nothing is being recorded: Android gave the microphone to the meeting app. If it doesn't come back in a few seconds, stop the recording and start again.")
         }
 
     private var spaceCheckedAt = 0L
@@ -425,7 +425,7 @@ class RecordActivity : Activity() {
         if (now - spaceCheckedAt > SPACE_CHECK_MS) {
             spaceCheckedAt = now
             val hours = runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes / (BYTES_PER_SECOND * 3600) }.getOrDefault(99)
-            spaceWarning = if (hours < 2) "جای خالی گوشی کم است؛ کمتر از دو ساعت ضبط جا دارد." else null
+            spaceWarning = if (hours < 2) tr("جای خالی گوشی کم است؛ کمتر از دو ساعت ضبط جا دارد.", "The phone is low on space; less than two hours of recording fits.") else null
         }
         return spaceWarning
     }
@@ -439,8 +439,8 @@ class RecordActivity : Activity() {
         rows.sortedByDescending { it.first }.forEach { marksHost.addView(it.second) }
     }
 
-    private fun markRow(m: Mark) = infoRow(m.atMs, Icon.MARK, MirzaTokens.Accent.warning, m.note.ifBlank { "نشانه" }) { editMark(m) }
-    private fun noteRow(n: VoiceNote) = infoRow(n.atMs, Icon.MIC, MirzaTokens.Accent.info, "یادداشت صوتی · ${Dates.duration(n.durationMs)}") {}
+    private fun markRow(m: Mark) = infoRow(m.atMs, Icon.MARK, MirzaTokens.Accent.warning, m.note.ifBlank { tr("نشانه", "Mark") }) { editMark(m) }
+    private fun noteRow(n: VoiceNote) = infoRow(n.atMs, Icon.MIC, MirzaTokens.Accent.info, tr("یادداشت صوتی · ${Dates.duration(n.durationMs)}", "Voice note · ${Dates.duration(n.durationMs)}")) {}
 
     /** One mark or note: its icon, its time and its words, in one quiet line. */
     private fun infoRow(atMs: Long, icon: Icon, color: Int, words: String, onClick: () -> Unit) = LinearLayout(this).apply {
@@ -483,12 +483,12 @@ class RecordActivity : Activity() {
     }
 
     private fun editMark(m: Mark) {
-        val input = EditText(this).apply { styleOutlined(); setText(m.note); hint = "یادداشت (اختیاری)"; minLines = 2 }
+        val input = EditText(this).apply { styleOutlined(); setText(m.note); hint = tr("یادداشت (اختیاری)", "Note (optional)"); minLines = 2 }
         MirzaDialog.show(
-            this, "نشانه در ${Dates.clock(m.atMs)}", null,
+            this, tr("نشانه در ${Dates.clock(m.atMs)}", "Mark at ${Dates.clock(m.atMs)}"), null,
             listOf(
-                DialogButton("حذف نشانه") { liveReview = liveReview.removeMark(m.id); afterMarksChanged() },
-                DialogButton("ذخیره", DialogButton.Style.PRIMARY) { liveReview = liveReview.editMark(m.id, input.text.toString().trim()); afterMarksChanged() },
+                DialogButton(tr("حذف نشانه", "Delete mark")) { liveReview = liveReview.removeMark(m.id); afterMarksChanged() },
+                DialogButton(tr("ذخیره", "Save"), DialogButton.Style.PRIMARY) { liveReview = liveReview.editMark(m.id, input.text.toString().trim()); afterMarksChanged() },
             ),
             content = input,
         )
@@ -535,7 +535,7 @@ class RecordActivity : Activity() {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val input = EditText(this).apply {
             styleOutlined()
-            hint = "یادداشت برای این لحظه…"
+            hint = tr("یادداشت برای این لحظه…", "A note for this moment…")
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
         }
@@ -551,15 +551,15 @@ class RecordActivity : Activity() {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(context.text("یادداشت روی همین لحظه", MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(context.text(tr("یادداشت روی همین لحظه", "Note at this moment"), MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(context.chip(Dates.clock(atMs), Tone.WARN))
             })
-            addView(context.text("ضبط ادامه دارد. برای یادداشت صوتی، دکمهٔ «یادداشت» را نگه دارید.", MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+            addView(context.text(tr("ضبط ادامه دارد. برای یادداشت صوتی، دکمهٔ «یادداشت» را نگه دارید.", "The recording continues. For a voice note, hold the “Note” button."), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
             addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
-            addView(context.primaryButton("ذخیره") {
+            addView(context.primaryButton(tr("ذخیره", "Save")) {
                 val text = input.text.toString().trim()
-                if (text.isEmpty()) Snack.show(this@RecordActivity, "چیزی بنویسید") else { addMarkAt(atMs, text); dialog.dismiss() }
+                if (text.isEmpty()) Snack.show(this@RecordActivity, tr("چیزی بنویسید", "Write something")) else { addMarkAt(atMs, text); dialog.dismiss() }
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
         dialog.setContentView(sheet)
@@ -584,7 +584,7 @@ class RecordActivity : Activity() {
         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         noteCtl.circle.background = UiStyle.oval(MirzaTokens.record)
         noteCtl.icon.set(Icon.NOTE, MirzaTokens.white)
-        noteCtl.caption.text = "رها کنید"
+        noteCtl.caption.text = tr("رها کنید", "Release")
     }
 
     private fun endNote() {
@@ -592,7 +592,7 @@ class RecordActivity : Activity() {
         noteActive = false
         noteCtl.circle.background = UiStyle.oval(MirzaTokens.paper, MirzaTokens.buttonOutlined, dp(1))
         noteCtl.icon.set(Icon.NOTE, MirzaTokens.textPrimary)
-        noteCtl.caption.text = "یادداشت"
+        noteCtl.caption.text = tr("یادداشت", "Note")
         val file = noteFile
         noteFile = null
         val result = RecorderHub.session?.stopNote()
@@ -600,7 +600,7 @@ class RecordActivity : Activity() {
         val (startMs, durationMs) = result
         if (durationMs < MIN_NOTE_MS) {
             file.delete()
-            Snack.show(this, "برای یادداشت صوتی، دکمه را نگه دارید")
+            Snack.show(this, tr("برای یادداشت صوتی، دکمه را نگه دارید", "For a voice note, hold the button"))
             return
         }
         liveReview = liveReview.addNote(startMs, durationMs, file.name)

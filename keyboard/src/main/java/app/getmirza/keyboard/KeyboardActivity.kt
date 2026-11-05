@@ -115,18 +115,18 @@ class KeyboardActivity : android.app.Activity() {
     /** The account row: who is signed in, or the sign-in button. */
     private fun drawAccount() {
         account.removeAllViews()
-        account.addView(cardTitle("حساب میرزا"))
+        account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
         if (api.auth.isSignedIn) {
-            val name = prefs.userDisplayName.trim().ifEmpty { "حساب میرزا" }
-            account.addView(text("وارد شده‌اید: $name", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-            account.addView(textButton("خروج") {
+            val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
+            account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
                 drawAccount()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         } else {
-            account.addView(text("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-            account.addView(primaryButton("ورود به حساب میرزا") { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            account.addView(primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
 
@@ -156,7 +156,7 @@ class KeyboardActivity : android.app.Activity() {
         if (error != null) return Snack.show(this, error, long = true)
         onboarding?.signedIn() ?: run {
             refresh()
-            Snack.show(this, "وارد شدید")
+            Snack.show(this, tr("وارد شدید", "Signed in"))
         }
     }
 

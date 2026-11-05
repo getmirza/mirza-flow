@@ -142,7 +142,7 @@ class RecorderService : Service() {
             RecorderHub.session = session
             RecorderHub.publish { RecorderHub.State(RecorderHub.Phase.RECORDING, item, lastSaved = it.lastSaved, edit = plan) }
         } catch (e: Exception) {
-            RecorderHub.publish { it.copy(notice = "ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.") }
+            RecorderHub.publish { it.copy(notice = tr("ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.", "The recording didn't start; another app may have the microphone.")) }
             shutDown()
             return
         }
@@ -153,7 +153,7 @@ class RecorderService : Service() {
             }
         }
         runCatching { startLiveText(session, plan) }.onFailure {
-            RecorderHub.publish { s -> s.copy(liveNote = "متن زنده شروع نشد؛ ضبط ادامه دارد.") }
+            RecorderHub.publish { s -> s.copy(liveNote = tr("متن زنده شروع نشد؛ ضبط ادامه دارد.", "Live text didn't start; the recording continues.")) }
         }
     }
 
@@ -166,12 +166,12 @@ class RecorderService : Service() {
         if (plan != null) return
         val prefs = Prefs(this)
         if (!prefs.liveTextWhileRecording) {
-            RecorderHub.publish { it.copy(liveNote = "متن زنده خاموش است؛ از صفحهٔ حساب روشنش کنید.") }
+            RecorderHub.publish { it.copy(liveNote = tr("متن زنده خاموش است؛ از صفحهٔ حساب روشنش کنید.", "Live text is off; turn it on in Settings.")) }
             return
         }
         val api = MirzaApi(prefs)
         if (!api.auth.isSignedIn) {
-            RecorderHub.publish { it.copy(liveNote = "برای متن زنده وارد حساب میرزا شوید.") }
+            RecorderHub.publish { it.copy(liveNote = tr("برای متن زنده وارد حساب میرزا شوید.", "Sign in to Mirza for live text.")) }
             return
         }
         val feed = LiveTextFeed(api, detectDeviceLanguageHints(this)) { text, note ->
@@ -245,7 +245,7 @@ class RecorderService : Service() {
             Monitoring.event("record_resume")
             updateNotification()
         } else {
-            RecorderHub.publish { it.copy(notice = "میکروفون در دسترس نیست؛ ضبط متوقف مانده است.") }
+            RecorderHub.publish { it.copy(notice = tr("میکروفون در دسترس نیست؛ ضبط متوقف مانده است.", "The microphone isn't available; the recording has stopped.")) }
         }
     }
 
@@ -270,7 +270,7 @@ class RecorderService : Service() {
                 try {
                     saved = RecordingEditor(this, RecordingLibrary(this)).apply(plan, saved)
                 } catch (e: Exception) {
-                    message = "افزودن به ضبط اصلی ناموفق بود؛ ضبط جدید جدا ذخیره شد و ضبط اصلی دست‌نخورده است."
+                    message = tr("افزودن به ضبط اصلی ناموفق بود؛ ضبط جدید جدا ذخیره شد و ضبط اصلی دست‌نخورده است.", "Adding to the original recording failed; the new recording was saved separately and the original is untouched.")
                 }
             }
             if (plan == null) saved?.let { done ->
@@ -301,7 +301,7 @@ class RecorderService : Service() {
         RecorderHub.session?.let { s ->
             runCatching { s.stop() }
             RecorderHub.session = null
-            RecorderHub.publish { RecorderHub.State(notice = "ضبط به‌خاطر بسته‌شدن سرویس پایان یافت؛ فایل ذخیره است.") }
+            RecorderHub.publish { RecorderHub.State(notice = tr("ضبط به‌خاطر بسته‌شدن سرویس پایان یافت؛ فایل ذخیره است.", "The recording ended because the service was closed; the file is saved.")) }
         }
         release()
         super.onDestroy()
@@ -322,7 +322,7 @@ class RecorderService : Service() {
 
     /**
      * The recording's notification. It cannot be swiped away (and comes back if Android lets the user swipe it),
-     * shows a running timer, has "مکث/ادامه" and "پایان", and shows on the lock screen too (without any text
+     * shows a running timer, has "مکث/ادامه" and tr("پایان", "Stop"), and shows on the lock screen too (without any text
      * of the meeting). A tap opens the recording page.
      */
     private fun notification(): Notification {
@@ -331,20 +331,20 @@ class RecorderService : Service() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 0, Intent(this, RecordActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
         fun action(code: Int, name: String) = PendingIntent.getService(this, code, Intent(this, RecorderService::class.java).setAction(name), flags)
-        val kind = if (state.online) "صدای ویدیو" else "جلسه"
+        val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسه", "Meeting")
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.sol_mic)
             .setColor(MirzaTokens.record)
-            .setContentTitle(if (paused) "ضبط $kind · مکث" else "در حال ضبط $kind")
-            .setContentText(if (paused) "مکث در ${Dates.clock(state.elapsedMs)} · برای ادامه «ادامه» را بزنید" else "ضبط روی گوشی ذخیره می‌شود")
+            .setContentTitle(if (paused) tr("ضبط $kind · مکث", "$kind recording · paused") else tr("در حال ضبط $kind", "Recording · $kind"))
+            .setContentText(if (paused) tr("مکث در ${Dates.clock(state.elapsedMs)} · برای ادامه «ادامه» را بزنید", "Paused at ${Dates.clock(state.elapsedMs)} · tap “Resume” to continue") else tr("ضبط روی گوشی ذخیره می‌شود", "The recording is saved on the phone"))
             // A live timer while recording; Android counts it on its own from the start time.
             .setUsesChronometer(!paused)
             .setWhen(System.currentTimeMillis() - state.elapsedMs)
             .setShowWhen(!paused)
             .setContentIntent(open)
             .setDeleteIntent(action(3, ACTION_SHOW))
-            .addAction(Notification.Action.Builder(null, if (paused) "ادامه" else "مکث", action(2, if (paused) ACTION_RESUME else ACTION_PAUSE)).build())
-            .addAction(Notification.Action.Builder(null, "پایان", action(1, ACTION_STOP)).build())
+            .addAction(Notification.Action.Builder(null, if (paused) tr("ادامه", "Resume") else tr("مکث", "Pause"), action(2, if (paused) ACTION_RESUME else ACTION_PAUSE)).build())
+            .addAction(Notification.Action.Builder(null, tr("پایان", "Stop"), action(1, ACTION_STOP)).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
@@ -359,8 +359,8 @@ class RecorderService : Service() {
         // "silent" (IMPORTANCE_LOW), which many phones keep out of the status bar: a running recording had no icon.
         OLD_CHANNEL_IDS.forEach { id -> runCatching { manager.deleteNotificationChannel(id) } }
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ضبط", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل"
+            NotificationChannel(CHANNEL_ID, tr("ضبط", "Recording"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل", "Shown while a recording is running, even on the lock screen")
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
                 // Seen, never heard: no sound and no buzz when a recording starts.
@@ -394,9 +394,9 @@ class RecorderService : Service() {
         private const val EXTRA_AT_MS = "edit_at_ms"
         private const val EXTRA_OVERWRITE = "edit_overwrite"
         private const val EXTRA_ONLINE = "online"
-        private const val NOTE_NO_SHARE = "صدای جلسه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد."
-        private const val NOTE_SHARE_ENDED = "اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد."
-        private const val NOTE_SILENT = "صدای جلسه نمی‌آید. بلندگوی تماس را روشن کنید تا میرزا صدای طرف مقابل را از میکروفون بگیرد؛ ضبط ادامه دارد."
+        private val NOTE_NO_SHARE: String get() = tr("صدای برنامه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد.", "The app's sound wasn't captured; recording continues with the microphone only.")
+        private val NOTE_SHARE_ENDED: String get() = tr("اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد.", "Screen sharing stopped; recording continues with the microphone.")
+        private val NOTE_SILENT: String get() = tr("صدای برنامه نمی‌آید؛ شاید آن برنامه اجازهٔ ضبط صدایش را نمی‌دهد. ضبط با میکروفون ادامه دارد.", "No sound is coming from the app; it may not allow its sound to be recorded. Recording continues with the microphone.")
         private const val CHANNEL_ID = "recording_visible"
         private val OLD_CHANNEL_IDS = listOf("voice_recorder", "recording")
         private const val NOTIFICATION_ID = 2051

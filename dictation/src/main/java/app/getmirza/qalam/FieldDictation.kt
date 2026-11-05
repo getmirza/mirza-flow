@@ -74,7 +74,7 @@ class FieldDictation(
 
     private fun start() {
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            Snack.show(activity, "برای دیکته وارد حساب میرزا شوید")
+            Snack.show(activity, tr("برای دیکته وارد حساب میرزا شوید", "Sign in to Mirza to dictate"))
             return
         }
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

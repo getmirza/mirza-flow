@@ -42,7 +42,7 @@ object ScanSaver {
                 val flat = flatPage(page) ?: throw IOException("page ${i + 1} could not be read")
                 val colourJpeg = jpeg(flat, 90)
                 colour += PdfImagePage(colourJpeg, flat.width, flat.height)
-                written += publish(context, "${RecordingLibrary.APP_FOLDER}/$fileBase/", "صفحه ${i + 1}.jpg", "image/jpeg", colourJpeg)
+                written += publish(context, "${RecordingLibrary.APP_FOLDER}/$fileBase/", tr("صفحه ${i + 1}.jpg", "Page ${i + 1}.jpg"), "image/jpeg", colourJpeg)
                 shown += if (filter == ScanFilter.ORIGINAL) colour.last() else {
                     val look = filtered(flat, filter)
                     PdfImagePage(jpeg(look, 85), look.width, look.height).also { look.recycle() }

@@ -33,8 +33,8 @@ class OutputsPanel(private val activity: Activity) {
     private val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
     /** «+ پردازش» stays at the end of the row, outside the part that scrolls, so it is never pushed off screen. */
-    private val processChip: TextView = chip(Icon.SPARKLES, "+ پردازش", Style.ACTION) { showProcess() }.apply {
-        contentDescription = "پردازش: صورت‌جلسه، جزوه، ترجمه"
+    private val processChip: TextView = chip(Icon.SPARKLES, tr("+ پردازش", "+ Process"), Style.ACTION) { showProcess() }.apply {
+        contentDescription = tr("پردازش: صورت‌جلسه، جزوه، ترجمه", "Process: minutes, study notes, translation")
     }
 
     val view: View = LinearLayout(activity).apply {
@@ -74,15 +74,15 @@ class OutputsPanel(private val activity: Activity) {
 
     /** Opens the «پردازش» sheet (also from a page's «⋯» menu). */
     fun showProcess() {
-        if (body.isBlank() || !hasTextFile) return Snack.show(activity, "اول باید متن این فایل بیاید")
+        if (body.isBlank() || !hasTextFile) return Snack.show(activity, tr("اول باید متن این فایل بیاید", "This file's text has to arrive first"))
         val items = ArrayList<SheetItem>()
-        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), "چند جملهٔ اصلی")
-        items += requestItem(OutputRequest(OutputKind.MINUTES), "تصمیم‌ها، کارها و مسئول هرکدام")
-        items += requestItem(OutputRequest(OutputKind.BOOKLET), "مرتب و درس‌وار، با تیتر و فهرست")
-        items += SheetItem(Icon.TRANSLATE, "ترجمه", "زبانش را انتخاب می‌کنید") { askTranslate() }
+        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), tr("چند جملهٔ اصلی", "The main points in a few sentences"))
+        items += requestItem(OutputRequest(OutputKind.MINUTES), tr("تصمیم‌ها، کارها و مسئول هرکدام", "Decisions, tasks and who owns each"))
+        items += requestItem(OutputRequest(OutputKind.BOOKLET), tr("مرتب و درس‌وار، با تیتر و فهرست", "Tidy and lesson-like, with headings and lists"))
+        items += SheetItem(Icon.TRANSLATE, tr("ترجمه", "Translation"), tr("زبانش را انتخاب می‌کنید", "You choose the language")) { askTranslate() }
         MirzaSheet.show(
-            activity, "پردازش", items,
-            subtitle = "متن" + (if (withNotes) "، با نشانه‌ها و یادداشت‌هایتان،" else "") + " به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.",
+            activity, tr("پردازش", "Process"), items,
+            subtitle = tr("متن", "Text") + (if (withNotes) tr("، با نشانه‌ها و یادداشت‌هایتان،", ", with your marks and notes,") else "") + tr(" به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.", " is sent to Mirza's server and uses your credit."),
         )
     }
 
@@ -98,7 +98,7 @@ class OutputsPanel(private val activity: Activity) {
             summary != null -> add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
             summaryJob != null -> add(waitingOrFailed(OutputRequest(OutputKind.SUMMARY), summaryJob, id))
             summaryComing -> add(chip(OutputKind.SUMMARY.icon, "${OutputKind.SUMMARY.label}…", Style.WORKING) {
-                Snack.show(activity, "خلاصه در راه است؛ می‌توانید صفحه را ببندید.")
+                Snack.show(activity, tr("خلاصه در راه است؛ می‌توانید صفحه را ببندید.", "The summary is on its way; you can close this page."))
             })
         }
         saved.forEach { out ->
@@ -132,15 +132,15 @@ class OutputsPanel(private val activity: Activity) {
 
     private fun waitingOrFailed(request: OutputRequest, p: PendingOutput, id: Long): View {
         if (p.error == null) {
-            val words = if (outputs.isWorking(id, p.key)) "در حال نوشتن" else "منتظر اینترنت"
+            val words = if (outputs.isWorking(id, p.key)) tr("در حال نوشتن", "being written") else tr("منتظر اینترنت", "waiting for internet")
             return chip(request.kind.icon, "${request.label}…", Style.WORKING) {
-                Snack.show(activity, "«${request.label}» $words است؛ می‌توانید صفحه را ببندید.")
+                Snack.show(activity, tr("«${request.label}» $words است؛ می‌توانید صفحه را ببندید.", "“${request.label}” is $words; you can close this page."))
             }
         }
         return chip(request.kind.icon, request.label, Style.FAILED) {
-            MirzaDialog.show(activity, "«${request.label}» ساخته نشد", p.error, listOf(
-                DialogButton("کنار گذاشتن") { outputs.dismiss(id, p.key); render() },
-                DialogButton("دوباره", DialogButton.Style.PRIMARY) { make(request) },
+            MirzaDialog.show(activity, tr("«${request.label}» ساخته نشد", "“${request.label}” was not made"), p.error, listOf(
+                DialogButton(tr("کنار گذاشتن", "Dismiss")) { outputs.dismiss(id, p.key); render() },
+                DialogButton(tr("دوباره", "Retry"), DialogButton.Style.PRIMARY) { make(request) },
             ))
         }
     }
@@ -171,7 +171,7 @@ class OutputsPanel(private val activity: Activity) {
 
     private fun askTranslate() {
         val items = TargetLanguage.offeredFor(body).map { target -> requestItem(OutputRequest(OutputKind.TRANSLATE, target), null, Icon.TRANSLATE) }
-        MirzaSheet.show(activity, "ترجمه به", items)
+        MirzaSheet.show(activity, tr("ترجمه به", "Translate into"), items)
     }
 
     /** A sheet row for [request]: a ready one opens, one being made says so, otherwise it is made. */
@@ -180,9 +180,9 @@ class OutputsPanel(private val activity: Activity) {
         val busy = id != null && outputs.pending(id).any { p -> p.key == request.key && p.error == null }
         val ready = saved.any { o -> o.key == request.key }
         val title = if (request.kind == OutputKind.TRANSLATE) request.target?.label ?: request.label else request.label
-        return SheetItem(icon, title, when { busy -> "در حال ساختن…"; ready -> "آماده است؛ باز می‌شود"; else -> hint }) {
+        return SheetItem(icon, title, when { busy -> tr("در حال ساختن…", "Being made…"); ready -> tr("آماده است؛ باز می‌شود", "Ready; opens"); else -> hint }) {
             when {
-                busy -> Snack.show(activity, "«${request.label}» در حال ساختن است")
+                busy -> Snack.show(activity, tr("«${request.label}» در حال ساختن است", "“${request.label}” is being made"))
                 ready -> open(request.key)
                 else -> make(request)
             }
@@ -191,10 +191,10 @@ class OutputsPanel(private val activity: Activity) {
 
     private fun make(request: OutputRequest) {
         val id = id ?: return
-        if (!api.auth.isSignedIn) return Snack.show(activity, "برای ساختن «${request.label}» وارد حساب میرزا شوید.")
+        if (!api.auth.isSignedIn) return Snack.show(activity, tr("برای ساختن «${request.label}» وارد حساب میرزا شوید.", "Sign in to Mirza to make “${request.label}”."))
         outputs.request(id, request)
         render()
-        Snack.show(activity, "«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.")
+        Snack.show(activity, tr("«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.", "“${request.label}” is being made; you can close this page."))
     }
 
     private fun open(key: String) {

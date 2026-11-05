@@ -24,7 +24,7 @@ class RecoveredActivity : Activity() {
             setPadding(pad, pad, pad, pad)
         }
         setContentView(ScrollView(this).apply { addView(list) })
-        title = "دیکته‌های بازیابی‌شده"
+        title = tr("دیکته‌های بازیابی‌شده", "Recovered dictations")
         render()
     }
 
@@ -32,7 +32,7 @@ class RecoveredActivity : Activity() {
         list.removeAllViews()
         val items = DictationRecovery.recoveredStore(this).list()
         if (items.isEmpty()) {
-            list.addView(TextView(this).apply { text = "چیزی برای بازیابی نیست."; textSize = 16f; gravity = Gravity.CENTER })
+            list.addView(TextView(this).apply { text = tr("چیزی برای بازیابی نیست.", "Nothing to recover."); textSize = 16f; gravity = Gravity.CENTER })
             return
         }
         for ((id, text) in items) {
@@ -46,14 +46,14 @@ class RecoveredActivity : Activity() {
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(Button(this@RecoveredActivity).apply {
-                    this.text = "کپی"
+                    this.text = tr("کپی", "Copy")
                     setOnClickListener {
                         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("dictation", text))
-                        Snack.show(this@RecoveredActivity, "کپی شد")
+                        Snack.show(this@RecoveredActivity, tr("کپی شد", "Copied"))
                     }
                 })
                 addView(Button(this@RecoveredActivity).apply {
-                    this.text = "حذف"
+                    this.text = tr("حذف", "Delete")
                     setOnClickListener {
                         DictationRecovery.recoveredStore(this@RecoveredActivity).remove(id)
                         render()

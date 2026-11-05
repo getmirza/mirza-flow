@@ -19,7 +19,12 @@ class ScanPage(
 )
 
 /** How the pages look on screen and in the PDF. Text reading always gets the colour page. */
-enum class ScanFilter(val label: String) { ORIGINAL("اصلی"), CLEAN("رنگی تمیز"), GRAY("خاکستری"), BLACK_WHITE("سیاه‌وسفید") }
+enum class ScanFilter(private val fa: String, private val en: String) {
+    ORIGINAL("اصلی", "Original"), CLEAN("رنگی تمیز", "Clean colour"), GRAY("خاکستری", "Grey"), BLACK_WHITE("سیاه‌وسفید", "Black & white");
+
+    /** The name in the app's language. */
+    val label: String get() = tr(fa, en)
+}
 
 /**
  * The pages of one scan, kept on disk from the moment each photo is taken, so a closed app, a crash or

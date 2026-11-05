@@ -59,15 +59,15 @@ class MarkdownActivity : Activity() {
             layoutDirection = appLayoutDirection
         }
         titleView = TextView(this).apply { textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setPadding(pad, pad, pad, 0) }
-        modeButton = Button(this).apply { text = "ویرایش"; setOnClickListener { toggleEditing() } }
-        saveButton = Button(this).apply { text = "ذخیره"; isEnabled = false; setOnClickListener { save() } }
+        modeButton = Button(this).apply { text = tr("ویرایش", "Edit"); setOnClickListener { toggleEditing() } }
+        saveButton = Button(this).apply { text = tr("ذخیره", "Save"); isEnabled = false; setOnClickListener { save() } }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(pad, 0, pad, 0)
             addView(modeButton)
             addView(saveButton)
-            addView(Button(this@MarkdownActivity).apply { text = "اشتراک"; setOnClickListener { share() } })
-            addView(Button(this@MarkdownActivity).apply { text = "باز کردن فایل دیگر"; setOnClickListener { pickFile() } })
+            addView(Button(this@MarkdownActivity).apply { text = tr("اشتراک", "Share"); setOnClickListener { share() } })
+            addView(Button(this@MarkdownActivity).apply { text = tr("باز کردن فایل دیگر", "Open another file"); setOnClickListener { pickFile() } })
         }
         val viewer = TextView(this).apply {
             textSize = 16f
@@ -111,7 +111,7 @@ class MarkdownActivity : Activity() {
             .putExtra(Intent.EXTRA_MIME_TYPES, TextDocs.pickerMimeTypes)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         runCatching { startActivityForResult(open, REQUEST_OPEN) }
-            .onFailure { Toast.makeText(this, "انتخاب فایل در این گوشی ممکن نیست.", Toast.LENGTH_LONG).show(); finish() }
+            .onFailure { Toast.makeText(this, tr("انتخاب فایل در این گوشی ممکن نیست.", "Choosing a file isn't possible on this phone."), Toast.LENGTH_LONG).show(); finish() }
     }
 
     private fun load(source: Uri) {
@@ -138,7 +138,7 @@ class MarkdownActivity : Activity() {
                     onFailure = {
                         Report.problem("text_open_failed", it.message ?: it::class.java.simpleName, it)
                         val tooLarge = it.message == "too large"
-                        Toast.makeText(this, if (tooLarge) "این فایل برای باز کردن در اپ زیادی بزرگ است." else "فایل باز نشد.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, if (tooLarge) tr("این فایل برای باز کردن در اپ زیادی بزرگ است.", "This file is too large to open in the app.") else tr("فایل باز نشد.", "The file didn't open."), Toast.LENGTH_LONG).show()
                         if (uri == null) finish()
                     },
                 )
@@ -153,7 +153,7 @@ class MarkdownActivity : Activity() {
         text = if (docKind == DocKind.JSON) TextDocs.prettyJson(content) ?: content else content
         editing = false
         dirty = false
-        titleView.text = fileName ?: "متن"
+        titleView.text = fileName ?: tr("متن", "Text")
         body.editor.setText(text)
         render()
     }
@@ -162,7 +162,7 @@ class MarkdownActivity : Activity() {
         body.viewer.visibility = if (editing) View.GONE else View.VISIBLE
         body.editor.visibility = if (editing) View.VISIBLE else View.GONE
         body.editor.typeface = if (kind == DocKind.MARKDOWN || kind == DocKind.TEXT) Typeface.DEFAULT else Typeface.MONOSPACE
-        modeButton.text = if (editing) "نمایش" else "ویرایش"
+        modeButton.text = if (editing) tr("نمایش", "View") else tr("ویرایش", "Edit")
         saveButton.isEnabled = dirty
         if (!editing) {
             val current = body.editor.text.toString()
@@ -200,7 +200,7 @@ class MarkdownActivity : Activity() {
                     text = content
                     dirty = false
                     saveButton.isEnabled = false
-                    Snack.show(this, "ذخیره شد")
+                    Snack.show(this, tr("ذخیره شد", "Saved"))
                     then?.invoke()
                 } else {
                     saveAsNewFile(content, then)
@@ -219,12 +219,12 @@ class MarkdownActivity : Activity() {
             .setType("*/*")
             .putExtra(Intent.EXTRA_TITLE, TextDocs.saveAsName(name, kind))
         runCatching { startActivityForResult(create, REQUEST_SAVE_AS) }
-            .onFailure { Snack.show(this, "ذخیره ممکن نشد؛ متن را با «اشتراک» جای دیگر بفرستید.", long = true) }
+            .onFailure { Snack.show(this, tr("ذخیره ممکن نشد؛ متن را با «اشتراک» جای دیگر بفرستید.", "Couldn't save; send the text elsewhere with “Share”."), long = true) }
     }
 
     private fun share() {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, currentText())
-        startActivity(Intent.createChooser(send, "اشتراک"))
+        startActivity(Intent.createChooser(send, tr("اشتراک", "Share")))
     }
 
     @Deprecated("Deprecated in Java")
@@ -244,7 +244,7 @@ class MarkdownActivity : Activity() {
                 uri = chosen
                 name = contentResolver.query(chosen, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
-                titleView.text = name ?: "متن"
+                titleView.text = name ?: tr("متن", "Text")
                 save(then)
             }
         }
@@ -265,10 +265,10 @@ class MarkdownActivity : Activity() {
             finish()
             return
         }
-        MirzaDialog.show(this, "تغییرات ذخیره نشده‌اند", null, listOf(
-            DialogButton("ذخیره و خروج", DialogButton.Style.PRIMARY) { save { finish() } },
-            DialogButton("دور انداختن", DialogButton.Style.DANGER) { dirty = false; finish() },
-            DialogButton("ادامهٔ ویرایش"),
+        MirzaDialog.show(this, tr("تغییرات ذخیره نشده‌اند", "Changes are not saved"), null, listOf(
+            DialogButton(tr("ذخیره و خروج", "Save and leave"), DialogButton.Style.PRIMARY) { save { finish() } },
+            DialogButton(tr("دور انداختن", "Discard"), DialogButton.Style.DANGER) { dirty = false; finish() },
+            DialogButton(tr("ادامهٔ ویرایش", "Keep editing")),
         ))
     }
 

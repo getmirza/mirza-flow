@@ -21,7 +21,7 @@ class TryDictation(
     api: MirzaApi,
     from: String,
     askMicrophone: () -> Unit,
-    private val hint: String = "میکروفون قرمز را نگه دارید و حرف بزنید…",
+    private val hint: String = tr("میکروفون قرمز را نگه دارید و حرف بزنید…", "Hold the red microphone and speak…"),
     /** The first run: one big microphone under the field (the thing to press), instead of a small one inside it. */
     private val bigMic: Boolean = false,
     onCommitted: (String) -> Unit = {},
@@ -45,7 +45,7 @@ class TryDictation(
         val iconDp = if (bigMic) 36 else 22
         micButton.apply {
             background = UiStyle.oval(MirzaTokens.record)
-            contentDescription = "نگه دارید و حرف بزنید"
+            contentDescription = tr("نگه دارید و حرف بزنید", "Hold and speak")
             isClickable = true
             addView(IconView(activity, Icon.MIC, MirzaTokens.white).apply { isClickable = false }, FrameLayout.LayoutParams(activity.dp(iconDp), activity.dp(iconDp), Gravity.CENTER))
             setOnTouchListener(dictation.holdToTalk())
@@ -54,7 +54,7 @@ class TryDictation(
             addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(status.apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
             addView(micButton, LinearLayout.LayoutParams(activity.dp(BIG_MIC_DP), activity.dp(BIG_MIC_DP)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = activity.dp(16) })
-            addView(activity.text("نگه دارید و حرف بزنید", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+            addView(activity.text(tr("نگه دارید و حرف بزنید", "Hold and speak"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         } else {
             addView(FrameLayout(activity).apply {

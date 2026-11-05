@@ -40,7 +40,7 @@ class TimelineView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     /** A recording in progress: the view only shows, it does not pan, zoom or seek, and drops the empty-lane hints. */
     var live: Boolean = false
-    var emptyMessage: String = "در حال آماده‌سازی موج صدا…"
+    var emptyMessage: String = tr("در حال آماده‌سازی موج صدا…", "Preparing the waveform…")
         set(value) { field = value; invalidate() }
 
     private val d = resources.displayMetrics.density
@@ -156,7 +156,7 @@ class TimelineView(context: Context) : View(context) {
         if (list.isEmpty() && !live) {
             text.color = MirzaTokens.grey500
             text.textSize = dp(11f)
-            c.drawText("بخش‌ها اینجا نشان داده می‌شوند", dp(4f), sectionsTop + sectionsH / 2 + dp(4f), text)
+            c.drawText(tr("بخش‌ها اینجا نشان داده می‌شوند", "Sections show here"), dp(4f), sectionsTop + sectionsH / 2 + dp(4f), text)
         }
     }
 
@@ -229,7 +229,7 @@ class TimelineView(context: Context) : View(context) {
         if (review.notes.isEmpty() && !live) {
             text.color = MirzaTokens.grey500
             text.textSize = dp(11f)
-            c.drawText("یادداشت‌های صوتی شما اینجا می‌نشینند", dp(4f), voiceTop + voiceH / 2 + dp(4f), text)
+            c.drawText(tr("یادداشت‌های صوتی شما اینجا می‌نشینند", "Your voice notes show here"), dp(4f), voiceTop + voiceH / 2 + dp(4f), text)
         }
     }
 

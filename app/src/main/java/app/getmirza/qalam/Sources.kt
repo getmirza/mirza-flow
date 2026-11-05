@@ -247,7 +247,7 @@ class Sources private constructor(context: Context) {
             read(item)
         } catch (e: Exception) {
             Report.problem("source_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString(), "kind" to item.kind.name))
-            fail(id, "خوانده نشد. دوباره امتحان کنید.", "crash")
+            fail(id, tr("خوانده نشد. دوباره امتحان کنید.", "Couldn't be read. Try again."), "crash")
         } finally {
             running.remove(id)
             notifyChanged()
@@ -255,14 +255,14 @@ class Sources private constructor(context: Context) {
     }
 
     fun giveUp(id: Long) {
-        fail(id, "خوانده نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
+        fail(id, tr("خوانده نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Couldn't be read; check the connection and tap again."), "gave_up")
         notifyChanged()
     }
 
     private fun read(start: SourceItem): LibraryTranscriber.Outcome {
         if (start.kind == SourceKind.TEXT) {
             val text = start.file?.let { File(it).readText() }.orEmpty()
-            return if (text.isBlank()) fail(start.id, "این فایل متنی خالی است.", "empty") else finish(start, text, null, MirzaApi(Prefs(app)))
+            return if (text.isBlank()) fail(start.id, tr("این فایل متنی خالی است.", "This text file is empty."), "empty") else finish(start, text, null, MirzaApi(Prefs(app)))
         }
         val api = MirzaApi(Prefs(app))
         if (!api.auth.isSignedIn) return fail(start.id, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
@@ -272,7 +272,7 @@ class Sources private constructor(context: Context) {
             try {
                 when {
                     item.kind == SourceKind.DOCUMENT && item.mediaUrl == null -> {
-                        val f = File(item.file ?: return fail(item.id, "فایل پیدا نشد.", "no_file"))
+                        val f = File(item.file ?: return fail(item.id, tr("فایل پیدا نشد.", "File not found."), "no_file"))
                         val url = api.uploadMediaFile(f, item.mime ?: "application/octet-stream")
                         // Into the record as it is now; gone means it was deleted meanwhile.
                         item = store.update(item.id) { it.copy(mediaUrl = url) } ?: return LibraryTranscriber.Outcome.STOPPED
@@ -288,12 +288,12 @@ class Sources private constructor(context: Context) {
                         when (task.status.state) {
                             TranscribeStatus.State.DONE -> {
                                 val text = task.status.text.orEmpty().trim()
-                                return if (text.isBlank()) fail(item.id, "متنی در آن پیدا نشد.", "empty") else finish(item, text, task.title, api)
+                                return if (text.isBlank()) fail(item.id, tr("متنی در آن پیدا نشد.", "No text was found in it."), "empty") else finish(item, text, task.title, api)
                             }
                             // The upload stays; a retry makes a new task from it.
                             TranscribeStatus.State.FAILED -> {
                                 store.update(item.id) { it.copy(taskUid = null) }
-                                return fail(item.id, "خوانده نشد. دوباره امتحان کنید.", "server_failed")
+                                return fail(item.id, tr("خوانده نشد. دوباره امتحان کنید.", "Couldn't be read. Try again."), "server_failed")
                             }
                             TranscribeStatus.State.RUNNING -> {
                                 if (System.currentTimeMillis() > deadline) return LibraryTranscriber.Outcome.LATER
@@ -306,11 +306,11 @@ class Sources private constructor(context: Context) {
             } catch (e: ApiException) {
                 return when (e.code) {
                     401, 403 -> fail(item.id, LibraryTranscriber.SIGN_IN_ERROR, e.code)
-                    402 -> fail(item.id, "اعتبار کافی نیست.", e.code)
+                    402 -> fail(item.id, tr("اعتبار کافی نیست.", "Not enough credit."), e.code)
                     // A restarting or not-updated server can answer 404 for a task that exists: try later with the
                     // same task, never start a second (paid) one by itself. «دوباره امتحان کنید» starts afresh.
                     // The server cannot read this link or file: say so, without trying again (and paying) by itself.
-                    400, 413, 415, 422 -> fail(item.id, "این را نمی‌شود خواند.", e.code)
+                    400, 413, 415, 422 -> fail(item.id, tr("این را نمی‌شود خواند.", "This can't be read."), e.code)
                     else -> LibraryTranscriber.Outcome.LATER
                 }
             } catch (e: IOException) {
@@ -339,7 +339,7 @@ class Sources private constructor(context: Context) {
             else -> runCatching { api.title(text) }.getOrNull()?.let { TranscriptDoc.safeName(it) }?.takeIf { FileNames.isMeaningful(it) }
         }?.ifBlank { null } ?: item.title
         val at = java.time.Instant.ofEpochSecond(item.createdSec).atZone(java.time.ZoneId.systemDefault())
-        val added = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + "، " + Dates.time(at)
+        val added = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ",") + Dates.time(at)
         val origin = item.url ?: item.fileName.orEmpty()
         val markdown = buildString {
             append("# ").append(title).append("\n\n")

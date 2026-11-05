@@ -14,7 +14,7 @@ object FileNames {
         "audio", "voice", "file", "document", "video", "image", "photo", "recording", "record", "screenshot",
         "screen", "whatsapp", "message", "sound", "track", "untitled", "telegram", "bale", "eitaa", "rubika", "new",
         "youtube", "img", "vid", "aud", "ptt", "pxl", "dsc", "mvimg", "rec", "at",
-        "ضبط", "صدا", "صوت", "ویس", "فایل", "سند", "بی‌نام", "جدید", "پیام", "صوتی",
+        "ضبط", "صدا", "صوت", "ویس", "فایل", tr("سند", "Document"), "بی‌نام", "جدید", "پیام", "صوتی",
     )
 
     /** A name that starts with one of these is a camera's or phone's name, whatever follows («Screenshot_…_Chrome»). */

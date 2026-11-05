@@ -37,7 +37,7 @@ object TextDocs {
 
     /** Name for a copy when the original cannot be written back. */
     fun saveAsName(name: String?, kind: DocKind): String {
-        val base = name?.substringBeforeLast('.')?.ifBlank { null } ?: "میرزا قلم"
+        val base = name?.substringBeforeLast('.')?.ifBlank { null } ?: tr("میرزا قلم", "Mirza Qalam")
         val ext = when (kind) {
             DocKind.MARKDOWN -> "md"
             DocKind.JSON -> "json"

@@ -138,7 +138,7 @@ class FileOutputs private constructor(context: Context) {
             make(id, request, pending)
         } catch (e: Exception) {
             Report.problem("output_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to tag, "kind" to request.kind.id))
-            stop(id, request, pending, "ساخته نشد. دوباره امتحان کنید.", "crash")
+            stop(id, request, pending, tr("ساخته نشد. دوباره امتحان کنید.", "Not made. Try again."), "crash")
         } finally {
             running.remove(tag)
             notifyChanged()
@@ -149,16 +149,16 @@ class FileOutputs private constructor(context: Context) {
     fun giveUp(id: Long, key: String) {
         val request = OutputRequest.fromKey(key) ?: return
         val pending = store.load(id).firstOrNull { it.key == key && it.error == null } ?: return
-        stop(id, request, pending, "ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "gave_up")
+        stop(id, request, pending, tr("ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not made; check the connection and tap again."), "gave_up")
     }
 
     private fun make(id: Long, request: OutputRequest, pending: PendingOutput): LibraryTranscriber.Outcome {
         val api = MirzaApi(Prefs(app))
         if (!api.auth.isSignedIn) return stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
-        val uri = textUri(id) ?: return stop(id, request, pending, "این فایل هنوز متن ندارد.", "no_text")
-        val markdown = TextFiles.read(app, uri) ?: return stop(id, request, pending, "فایل متن پیدا نشد.", "no_file")
+        val uri = textUri(id) ?: return stop(id, request, pending, tr("این فایل هنوز متن ندارد.", "This file has no text yet."), "no_text")
+        val markdown = TextFiles.read(app, uri) ?: return stop(id, request, pending, tr("فایل متن پیدا نشد.", "The text file was not found."), "no_file")
         val text = TranscriptDoc.body(markdown)
-        if (text.isBlank()) return stop(id, request, pending, "متن این فایل خالی است.", "empty")
+        if (text.isBlank()) return stop(id, request, pending, tr("متن این فایل خالی است.", "This file's text is empty."), "empty")
         // Marks and notes exist only for recordings; a source has none.
         val notes = if (request.kind.usesNotes) ProcessNotes.format(reviews.load(id)) else null
         val started = System.currentTimeMillis()
@@ -167,11 +167,11 @@ class FileOutputs private constructor(context: Context) {
         } catch (e: ApiException) {
             return when (e.code) {
                 401, 403 -> stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, e.code)
-                402 -> stop(id, request, pending, "اعتبار کافی نیست", e.code)
+                402 -> stop(id, request, pending, tr("اعتبار کافی نیست", "Not enough credit"), e.code)
                 // Busy, restarting, not updated yet, or the same request still running there: later. A run that
                 // failed for good is 422 (below): it is not retried by itself, so it is never paid for twice.
                 404, 408, 429, in 500..504 -> LibraryTranscriber.Outcome.LATER
-                else -> stop(id, request, pending, "ساخته نشد", e.code)
+                else -> stop(id, request, pending, tr("ساخته نشد", "Not made"), e.code)
             }
         } catch (e: IOException) {
             return LibraryTranscriber.Outcome.LATER

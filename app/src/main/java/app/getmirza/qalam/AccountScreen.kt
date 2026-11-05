@@ -286,7 +286,7 @@ class AccountScreen(
             addView(context.secondaryButton(tr("پیام در بله", "Message on Bale"), Icon.CHAT) { open(SUPPORT_BALE_URL) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             addView(context.secondaryButton(tr("ایمیل", "Email"), Icon.MAIL) {
                 val body = tr("\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", "\n\n—\nMirza Qalam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
-                open("mailto:$SUPPORT_EMAIL?subject=${Uri.encode("پشتیبانی میرزا قلم")}&body=${Uri.encode(body)}")
+                open("mailto:$SUPPORT_EMAIL?subject=${Uri.encode(tr("پشتیبانی میرزا قلم", "Mirza Qalam support"))}&body=${Uri.encode(body)}")
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         addView(rowDivider(context), LinearLayout.LayoutParams(MATCH, context.dp(1)).apply { topMargin = context.dp(12) })

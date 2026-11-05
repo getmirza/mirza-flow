@@ -29,7 +29,7 @@ class TokenRefresher(
     fun accessToken(): String = synchronized(LOCK) {
         val (access, refresh) = read()
         if (access.isNotEmpty() && valid(access)) return access
-        if (refresh.isEmpty()) throw ApiException(401, "وارد نشده‌اید")
+        if (refresh.isEmpty()) throw ApiException(401, tr("وارد نشده‌اید", "You're not signed in"))
         renew(refresh, retriesLeft = 1)
     }
 
@@ -48,7 +48,7 @@ class TokenRefresher(
                 }
                 Monitoring.event("signed_out", mapOf("why" to "refresh_refused"))
                 signOut()
-                throw ApiException(401, "نشست کاربری منقضی شده است")
+                throw ApiException(401, tr("نشست کاربری منقضی شده است", "Your session has expired"))
             }
         }
     }

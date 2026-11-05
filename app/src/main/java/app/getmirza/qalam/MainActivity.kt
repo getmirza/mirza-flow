@@ -175,10 +175,10 @@ class MainActivity : Activity() {
         val text = entry.dictation?.text ?: return
         // A dictation's own page comes with the file page (step 5); until then its text with a copy button.
         MirzaDialog.show(this, entry.title, text, listOf(
-            DialogButton("بستن"),
-            DialogButton("کپی", DialogButton.Style.PRIMARY) {
-                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("میرزا", text))
-                Snack.show(this, "کپی شد")
+            DialogButton(tr("بستن", "Close")),
+            DialogButton(tr("کپی", "Copy"), DialogButton.Style.PRIMARY) {
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
+                Snack.show(this, tr("کپی شد", "Copied"))
             },
         ))
     }
@@ -192,12 +192,12 @@ class MainActivity : Activity() {
         entry.recording?.let { item ->
             LibraryTranscriber.get(this).start(item)
             Monitoring.event("text_asked", mapOf("from" to "row", "retry" to (entry.status == FileStatus.FAILED)))
-            Snack.show(this, "متن در راه است؛ خودش می‌آید.")
+            Snack.show(this, tr("متن در راه است؛ خودش می‌آید.", "The text is on its way; it will come by itself."))
         }
         entry.source?.let { src ->
             Sources.get(this).start(src.id)
             Monitoring.event("text_asked", mapOf("from" to "row", "kind" to "source"))
-            Snack.show(this, "دوباره خوانده می‌شود.")
+            Snack.show(this, tr("دوباره خوانده می‌شود.", "Reading it again."))
         }
         loadFiles()
     }
@@ -209,47 +209,47 @@ class MainActivity : Activity() {
         Monitoring.event("file_menu", mapOf("kind" to entry.kind.name.lowercase()))
         entry.recording?.let { item ->
             MirzaSheet.show(this, entry.title, listOf(
-                SheetItem(Icon.AUDIO_FILE, "باز کردن") { openFile(entry) },
-                SheetItem(Icon.RENAME, "تغییر نام") { recordingActions.askRename(item) { loadFiles() } },
-                SheetItem(Icon.MOVE, "انتقال به پوشهٔ دیگر") { recordingActions.askMove(item) { loadFiles() } },
-                SheetItem(Icon.SHARE, "اشتراک") { recordingActions.share(item) },
-                SheetItem(Icon.TRASH, "حذف", danger = true) {
-                    recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, "حذف شد") }
+                SheetItem(Icon.AUDIO_FILE, tr("باز کردن", "Open")) { openFile(entry) },
+                SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { recordingActions.askRename(item) { loadFiles() } },
+                SheetItem(Icon.MOVE, tr("انتقال به پوشهٔ دیگر", "Move to another folder")) { recordingActions.askMove(item) { loadFiles() } },
+                SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { recordingActions.share(item) },
+                SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) {
+                    recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) }
                 },
             ))
             return
         }
         entry.source?.let { source ->
             val items = ArrayList<SheetItem>()
-            items += SheetItem(Icon.TEXT, "باز کردن") { openFile(entry) }
-            items += SheetItem(Icon.RENAME, "تغییر نام") {
-                MirzaDialog.askText(this, "تغییر نام", source.title, "ذخیره") { name -> io.execute { Sources.get(this).rename(source.id, name) } }
+            items += SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) }
+            items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) {
+                MirzaDialog.askText(this, tr("تغییر نام", "Rename"), source.title, tr("ذخیره", "Save")) { name -> io.execute { Sources.get(this).rename(source.id, name) } }
             }
-            source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, "باز کردن لینک") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
-            if (source.error != null) items += SheetItem(Icon.REFRESH, "دوباره امتحان کنید") { io.execute { Sources.get(this).start(source.id) } }
-            items += SheetItem(Icon.TRASH, "حذف", danger = true) { confirmDeleteSource(source) }
+            source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, tr("باز کردن لینک", "Open link")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
+            if (source.error != null) items += SheetItem(Icon.REFRESH, tr("دوباره امتحان کنید", "Try again")) { io.execute { Sources.get(this).start(source.id) } }
+            items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDeleteSource(source) }
             MirzaSheet.show(this, entry.title, items)
             return
         }
         val text = entry.dictation?.text ?: return
         MirzaSheet.show(this, entry.title, listOf(
-            SheetItem(Icon.COPY, "کپی") {
-                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("میرزا", text))
-                Snack.show(this, "کپی شد")
+            SheetItem(Icon.COPY, tr("کپی", "Copy")) {
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
+                Snack.show(this, tr("کپی شد", "Copied"))
             },
-            SheetItem(Icon.SHARE, "اشتراک") {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "اشتراک"))
+            SheetItem(Icon.SHARE, tr("اشتراک", "Share")) {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("اشتراک", "Share")))
             },
         ))
     }
 
     private fun confirmDeleteSource(source: SourceItem) {
-        MirzaDialog.show(this, "حذف؟", "«${source.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.", listOf(
-            DialogButton("لغو"),
-            DialogButton("حذف", DialogButton.Style.DANGER) {
+        MirzaDialog.show(this, tr("حذف؟", "Delete?"), tr("«${source.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.", "“${source.title}” and its text and outputs will be removed from the phone."), listOf(
+            DialogButton(tr("لغو", "Cancel")),
+            DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                 io.execute {
                     runCatching { Sources.get(this).delete(source.id) }
-                    main.post { if (!isDestroyed) { loadFiles(); Snack.show(this, "حذف شد") } }
+                    main.post { if (!isDestroyed) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) } }
                 }
             },
         ))
@@ -260,11 +260,11 @@ class MainActivity : Activity() {
     /** «+ افزودن»: paste a link, or pick a file from the phone. */
     private fun addSheet() {
         Monitoring.event("add_sheet", emptyMap())
-        MirzaSheet.show(this, "افزودن", listOf(
-            SheetItem(Icon.SCAN, "اسکن سند", "برگه، رسید، کتاب یا کارت را با دوربین بگیرید") { startScan("add_sheet") },
-            SheetItem(Icon.GLOBE, "چسباندن لینک", "یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب") { askLink() },
-            SheetItem(Icon.TEXT, "فایل از گوشی", "عکس، PDF، Word، متن یا صدا") { pickFile() },
-        ), subtitle = "متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.")
+        MirzaSheet.show(this, tr("افزودن", "Add"), listOf(
+            SheetItem(Icon.SCAN, tr("اسکن سند", "Scan a document"), tr("برگه، رسید، کتاب یا کارت را با دوربین بگیرید", "Capture a page, receipt, book or card with the camera")) { startScan("add_sheet") },
+            SheetItem(Icon.GLOBE, tr("چسباندن لینک", "Paste a link"), tr("یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب", "YouTube, a tweet, Instagram, Telegram, a web page")) { askLink() },
+            SheetItem(Icon.TEXT, tr("فایل از گوشی", "File from phone"), tr("عکس، PDF، Word، متن یا صدا", "Photo, PDF, Word, text or audio")) { pickFile() },
+        ), subtitle = tr("متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.", "Its text, title and summary come by themselves. Reading links and documents uses your credit."))
     }
 
     /** «اسکن سند» (plan §5.12): the camera with the live page box. */
@@ -277,13 +277,13 @@ class MainActivity : Activity() {
         // A link already copied is offered, so pasting is one tap.
         val clip = runCatching { getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull()
         val copied = SourceLinks.firstUrl(clip).orEmpty()
-        MirzaDialog.askText(this, "چسباندن لینک", copied, "افزودن", leftToRight = true) { text -> addLink(text) }
+        MirzaDialog.askText(this, tr("چسباندن لینک", "Paste a link"), copied, tr("افزودن", "Add"), leftToRight = true) { text -> addLink(text) }
     }
 
     private fun addLink(text: String) {
-        val item = Sources.get(this).addLink(text) ?: return Snack.show(this, "لینکی پیدا نشد؛ نشانی باید با https:// شروع شود.", long = true)
-        if (!api.auth.isSignedIn) Snack.show(this, "برای خواندن لینک وارد حساب میرزا شوید؛ لینک نگه داشته شد.", long = true)
-        else Snack.show(this, "«${item.title}» اضافه شد؛ متنش خودش می‌آید.")
+        val item = Sources.get(this).addLink(text) ?: return Snack.show(this, tr("لینکی پیدا نشد؛ نشانی باید با https:// شروع شود.", "No link found; the address must start with https://."), long = true)
+        if (!api.auth.isSignedIn) Snack.show(this, tr("برای خواندن لینک وارد حساب میرزا شوید؛ لینک نگه داشته شد.", "Sign in to Mirza to read the link; the link has been kept."), long = true)
+        else Snack.show(this, tr("«${item.title}» اضافه شد؛ متنش خودش می‌آید.", "“${item.title}” added; its text will come by itself."))
         show(Page.FILES)
         loadFiles()
     }
@@ -295,7 +295,7 @@ class MainActivity : Activity() {
             putExtra(Intent.EXTRA_MIME_TYPES, PICKABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
-        runCatching { startActivityForResult(pick, REQ_PICK_FILE) }.onFailure { Snack.show(this, "انتخاب فایل باز نشد") }
+        runCatching { startActivityForResult(pick, REQ_PICK_FILE) }.onFailure { Snack.show(this, tr("انتخاب فایل باز نشد", "The file picker didn't open")) }
     }
 
     /** Files picked or shared: audio and video join the recordings, the rest become sources. */
@@ -312,7 +312,7 @@ class MainActivity : Activity() {
         }
         if (audio.isNotEmpty()) keepShared(audio)
         if (other.isEmpty()) return
-        Snack.show(this, "فایل به میرزا اضافه می‌شود…")
+        Snack.show(this, tr("فایل به میرزا اضافه می‌شود…", "Adding the file to Mirza…"))
         io.execute {
             var failed = 0
             var tooLarge = 0
@@ -323,9 +323,9 @@ class MainActivity : Activity() {
             }
             main.post {
                 if (isDestroyed) return@post
-                if (tooLarge > 0) Snack.show(this, "فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.", long = true)
-                else if (failed > 0) Snack.show(this, "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
-                else if (!api.auth.isSignedIn) Snack.show(this, "برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", long = true)
+                if (tooLarge > 0) Snack.show(this, tr("فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.", "The file is larger than 50 MB and wasn't added."), long = true)
+                else if (failed > 0) Snack.show(this, tr("${Dates.persianDigits(failed.toString())} فایل خوانده نشد", "${Dates.persianDigits(failed.toString())} file(s) couldn't be read"), long = true)
+                else if (!api.auth.isSignedIn) Snack.show(this, tr("برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", "Sign in to Mirza to read the file; the file has been kept."), long = true)
                 show(Page.FILES)
                 loadFiles()
             }
@@ -467,7 +467,7 @@ class MainActivity : Activity() {
         // During the first run the next step is trying dictation; otherwise the sign-in page simply closes.
         onboarding?.signedIn() ?: run {
             finishSignInPage()
-            Snack.show(this, "وارد شدید")
+            Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
         // Recordings made before signing in (since automatic text began) get their text now.
         io.execute {
@@ -493,13 +493,13 @@ class MainActivity : Activity() {
     /** A shared audio file is kept on the phone first; one file opens at once, several show in Files. */
     private fun keepShared(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        if (!Recorder.isSupported) return Snack.show(this, "نگه داشتن فایل صوتی به اندروید ۱۰ یا بالاتر نیاز دارد", long = true)
-        Snack.show(this, "فایل به میرزا اضافه می‌شود…")
+        if (!Recorder.isSupported) return Snack.show(this, tr("نگه داشتن فایل صوتی به اندروید ۱۰ یا بالاتر نیاز دارد", "Keeping audio files needs Android 10 or later"), long = true)
+        Snack.show(this, tr("فایل به میرزا اضافه می‌شود…", "Adding the file to Mirza…"))
         io.execute {
             val (kept, failed) = SharedAudio.keep(this, uris)
             main.post {
                 if (isDestroyed) return@post
-                if (failed > 0) Snack.show(this, if (kept.isEmpty()) "این فایل خوانده نشد؛ فقط فایل صوتی پشتیبانی می‌شود" else "${Dates.persianDigits(failed.toString())} فایل خوانده نشد", long = true)
+                if (failed > 0) Snack.show(this, if (kept.isEmpty()) tr("این فایل خوانده نشد؛ فقط فایل صوتی پشتیبانی می‌شود", "This file couldn't be read; only audio files are supported") else tr("${Dates.persianDigits(failed.toString())} فایل خوانده نشد", "${Dates.persianDigits(failed.toString())} file(s) couldn't be read"), long = true)
                 when (kept.size) {
                     0 -> Unit
                     1 -> startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, kept[0].id))

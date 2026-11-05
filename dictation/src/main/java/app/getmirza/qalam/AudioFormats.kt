@@ -24,7 +24,7 @@ data class TranscribeStatus(val state: State, val text: String?, val error: Stri
             when (taskStatus?.lowercase()) {
                 "completed", "done" -> TranscribeStatus(State.DONE, result.orEmpty(), null)
                 "error", "failed", "cancelled", "canceled" ->
-                    TranscribeStatus(State.FAILED, null, failure?.ifBlank { null } ?: "رونویسی روی سرور ناموفق بود")
+                    TranscribeStatus(State.FAILED, null, failure?.ifBlank { null } ?: tr("رونویسی روی سرور ناموفق بود", "Transcription failed on the server"))
                 else -> TranscribeStatus(State.RUNNING, null, null)
             }
     }

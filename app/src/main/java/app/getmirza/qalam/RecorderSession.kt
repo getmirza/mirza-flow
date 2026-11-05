@@ -131,7 +131,7 @@ class RecorderSession(
     }
 
     private fun startMic(): Boolean {
-        val recorder = MicRecorder(onError = { fail("میکروفون قطع شد؛ ضبط تا همین‌جا ذخیره شد.") }) { frame, size ->
+        val recorder = MicRecorder(onError = { fail(tr("میکروفون قطع شد؛ ضبط تا همین‌جا ذخیره شد.", "The microphone was cut off; the recording is saved up to here.")) }) { frame, size ->
             // The frame buffer is reused by the capture loop, so it is copied before it is queued.
             val micCopy = frame.copyOf(size)
             // With an online meeting the file gets both voices; a failure in the mix falls back to the microphone alone.
@@ -148,7 +148,7 @@ class RecorderSession(
                 try {
                     encoder?.encode(copy)
                 } catch (e: Exception) {
-                    fail("نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.")
+                    fail(tr("نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.", "Writing the file failed; the recording is saved up to here."))
                 }
             }
             onAudio?.let { send -> runCatching { send(copy, size) } }

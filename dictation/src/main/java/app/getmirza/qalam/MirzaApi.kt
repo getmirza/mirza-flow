@@ -191,9 +191,9 @@ class MirzaApi(private val prefs: Prefs) {
             val s = transcribeStatus(uid)
             when (s.state) {
                 TranscribeStatus.State.DONE -> return s.text.orEmpty()
-                TranscribeStatus.State.FAILED -> throw ApiException(0, s.error ?: "رونویسی ناموفق بود")
+                TranscribeStatus.State.FAILED -> throw ApiException(0, s.error ?: tr("رونویسی ناموفق بود", "Transcription failed"))
                 TranscribeStatus.State.RUNNING ->
-                    if (System.currentTimeMillis() > deadline) throw ApiException(408, "رونویسی طول کشید؛ دوباره تلاش کنید")
+                    if (System.currentTimeMillis() > deadline) throw ApiException(408, tr("رونویسی طول کشید؛ دوباره تلاش کنید", "Transcription took too long; try again"))
             }
             Thread.sleep(1_500)
         }
@@ -338,7 +338,7 @@ class MirzaApi(private val prefs: Prefs) {
                 val raw = res.body?.string().orEmpty()
                 throw ApiException(
                     res.code,
-                    if (res.code == 429) "چند دقیقه دیگر دوباره بفرستید" else errorMessage(res.code, raw),
+                    if (res.code == 429) tr("چند دقیقه دیگر دوباره بفرستید", "Send it again in a few minutes") else errorMessage(res.code, raw),
                 )
             }
         }

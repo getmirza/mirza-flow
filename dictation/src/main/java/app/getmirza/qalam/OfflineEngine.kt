@@ -30,7 +30,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Synchronized
     override fun prepare() {
         if (bridge != null) return
-        val model = OfflineModel.find(context) ?: throw IllegalStateException("مدل آفلاین دانلود نشده است")
+        val model = OfflineModel.find(context) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
         val tokens = File(model.parentFile, OfflineModel.TOKENS_TXT)
         val started = System.currentTimeMillis()
         AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model (${model.length()} bytes)")

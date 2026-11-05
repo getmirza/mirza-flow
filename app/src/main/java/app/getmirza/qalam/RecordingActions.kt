@@ -24,7 +24,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
 
     /** Asks for a new name. [onDone] gets the renamed recording (null when the rename failed). */
     fun askRename(item: LibraryItem, onDone: (LibraryItem?) -> Unit) {
-        MirzaDialog.askText(activity, "تغییر نام", title(item), "ذخیره") { name -> rename(item, name, onDone) }
+        MirzaDialog.askText(activity, tr("تغییر نام", "Rename"), title(item), tr("ذخیره", "Save")) { name -> rename(item, name, onDone) }
     }
 
     fun rename(item: LibraryItem, newName: String, onDone: (LibraryItem?) -> Unit) {
@@ -38,7 +38,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                 if (error != null && askWriteAccess(item, error) { rename(item, newName, onDone) }) return@post
                 if (error != null) {
                     Report.problem("rename_failed", error.message ?: error::class.java.simpleName, error)
-                    Snack.show(activity, "نام عوض نشد؛ دوباره امتحان کنید.")
+                    Snack.show(activity, tr("نام عوض نشد؛ دوباره امتحان کنید.", "The name wasn't changed; try again."))
                 }
                 onDone(if (error == null) updated ?: item else null)
             }
@@ -70,18 +70,18 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
         afterWriteAccess = null
         Monitoring.event("write_access_answer", mapOf("allowed" to (resultCode == Activity.RESULT_OK)))
         if (resultCode == Activity.RESULT_OK) retry?.invoke()
-        else Snack.show(activity, "بدون اجازهٔ اندروید، این فایل عوض نمی‌شود.")
+        else Snack.show(activity, tr("بدون اجازهٔ اندروید، این فایل عوض نمی‌شود.", "Without Android's permission this file can't be changed."))
         return true
     }
 
     fun askMove(item: LibraryItem, onDone: () -> Unit = {}) {
         MirzaDialog.askText(
-            activity, "انتقال به پوشهٔ دیگر", item.folder, "انتقال",
-            message = "پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود.",
+            activity, tr("انتقال به پوشهٔ دیگر", "Move to another folder"), item.folder, tr("انتقال", "Move"),
+            message = library.roots.joinToString(tr("، ", ", ")).let { roots -> tr("پوشه باید زیر یکی از این‌ها باشد: $roots. پوشهٔ جدید خودکار ساخته می‌شود.", "The folder must be inside one of these: $roots. A new folder is created by itself.") },
             leftToRight = true,
         ) { text ->
             val folder = RecordingLibrary.normalize(text)
-            if (folder.substringBefore('/') !in library.roots) Snack.show(activity, "پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد")
+            if (folder.substringBefore('/') !in library.roots) library.roots.joinToString(tr(" یا ", " or ")).let { roots -> Snack.show(activity, tr("پوشه باید زیر $roots باشد", "The folder must be inside $roots")) }
             else move(item, folder, onDone)
         }
     }
@@ -93,7 +93,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                 if (activity.isDestroyed) return@post
                 if (error != null && askWriteAccess(item, error) { move(item, folder, onDone) }) return@post
                 if (error != null) Report.problem("move_failed", error.message ?: error::class.java.simpleName, error)
-                Snack.show(activity, if (error != null) "انتقال نشد؛ دوباره امتحان کنید." else "منتقل شد")
+                Snack.show(activity, if (error != null) tr("انتقال نشد؛ دوباره امتحان کنید.", "Not moved; try again.") else tr("منتقل شد", "Moved"))
                 if (error == null) onDone()
             }
         }
@@ -113,9 +113,9 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
 
     private fun shareSheet(item: LibraryItem, text: String) {
         if (text.isBlank()) { shareAudio(item); return }
-        MirzaSheet.show(activity, "اشتراک", listOf(
-            SheetItem(Icon.TEXT, "متن") { shareText(item, text) },
-            SheetItem(Icon.AUDIO_FILE, "فایل صوتی") { shareAudio(item) },
+        MirzaSheet.show(activity, tr("اشتراک", "Share"), listOf(
+            SheetItem(Icon.TEXT, tr("متن", "Text")) { shareText(item, text) },
+            SheetItem(Icon.AUDIO_FILE, tr("فایل صوتی", "Audio file")) { shareAudio(item) },
         ))
     }
 
@@ -123,7 +123,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, text)
             .putExtra(Intent.EXTRA_SUBJECT, FileMeta.baseName(item.name))
-        activity.startActivity(Intent.createChooser(send, "اشتراک متن"))
+        activity.startActivity(Intent.createChooser(send, tr("اشتراک متن", "Share text")))
     }
 
     fun shareAudio(item: LibraryItem) {
@@ -136,7 +136,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
             clipData = ClipData(item.name, arrayOf(item.mime), ClipData.Item(item.uri))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        activity.startActivity(Intent.createChooser(send, "اشتراک ضبط"))
+        activity.startActivity(Intent.createChooser(send, tr("اشتراک ضبط", "Share recording")))
     }
 
     /**
@@ -145,11 +145,11 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
      */
     fun confirmDelete(item: LibraryItem, beforeDelete: () -> Unit = {}, onDeleted: () -> Unit) {
         MirzaDialog.show(
-            activity, "حذف ضبط؟",
-            "«${title(item)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.",
+            activity, tr("حذف ضبط؟", "Delete recording?"),
+            tr("«${title(item)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.", "“${title(item)}” and its marks and notes will be removed from the phone for good."),
             listOf(
-                DialogButton("لغو"),
-                DialogButton("حذف", DialogButton.Style.DANGER) {
+                DialogButton(tr("لغو", "Cancel")),
+                DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                     beforeDelete()
                     io.execute {
                         val error = runCatching {
@@ -162,7 +162,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                         Monitoring.event("file_delete", mapOf("ok" to (error == null)))
                         main.post {
                             if (activity.isDestroyed) return@post
-                            if (error != null) { Report.problem("delete_failed", error.message ?: error::class.java.simpleName, error); Snack.show(activity, "حذف نشد؛ دوباره امتحان کنید.") } else onDeleted()
+                            if (error != null) { Report.problem("delete_failed", error.message ?: error::class.java.simpleName, error); Snack.show(activity, tr("حذف نشد؛ دوباره امتحان کنید.", "Not deleted; try again.")) } else onDeleted()
                         }
                     }
                 },

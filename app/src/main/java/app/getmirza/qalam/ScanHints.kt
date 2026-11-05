@@ -4,11 +4,11 @@ import kotlin.math.abs
 
 /** The short guide line over the camera picture (plan §5.12). Pure, so it is unit-tested. */
 object ScanHints {
-    const val FIND = "کاغذ را کامل در تصویر بگیرید"
-    const val DARK = "نور کم است؛ چراغ را روشن کنید"
-    const val CLOSER = "کمی نزدیک‌تر بیایید"
-    const val FARTHER = "کمی عقب‌تر بروید"
-    const val FOUND = "کاغذ پیدا شد"
+    val FIND: String get() = tr("کاغذ را کامل در تصویر بگیرید", "Get the whole page in the picture")
+    val DARK: String get() = tr("نور کم است؛ چراغ را روشن کنید", "Too dark; turn on the flash")
+    val CLOSER: String get() = tr("کمی نزدیک‌تر بیایید", "Move a little closer")
+    val FARTHER: String get() = tr("کمی عقب‌تر بروید", "Move back a little")
+    val FOUND: String get() = tr("کاغذ پیدا شد", "Page found")
 
     /** Mean brightness (0..255) below this counts as too dark to read a page well. */
     const val DARK_LEVEL = 50

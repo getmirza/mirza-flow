@@ -21,7 +21,7 @@ object OfflineSetup {
      * pinned SHA-256. [onProgress] gets 0..1 over the whole job, or -1 when a size is unknown.
      */
     fun download(context: Context, isCancelled: () -> Boolean, onProgress: (Float) -> Unit) {
-        val abi = EnginePack.abi() ?: throw IOException("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.")
+        val abi = EnginePack.abi() ?: throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
         AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, modelReady=${OfflineModel.isReady(context)}")
         if (!EnginePack.isInstalled(context)) {
             val zip = File(context.cacheDir, "engine-pack.zip")

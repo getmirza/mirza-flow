@@ -46,11 +46,11 @@ class KeyboardScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-page") }
 
     private val statusChip = LinearLayout(activity)
-    private val bubbleToggle = ToggleRow(activity, "حباب دیکته", "دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها")
-    private val overlayRow = permissionRow("نمایش روی برنامه‌ها", "برای اینکه حباب روی برنامه‌های دیگر دیده شود") {
+    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها", "A floating button next to every place you write, in all apps"))
+    private val overlayRow = permissionRow(tr("نمایش روی برنامه‌ها", "Display over other apps"), tr("برای اینکه حباب روی برنامه‌های دیگر دیده شود", "So the bubble can show over other apps")) {
         activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
     }
-    private val accessibilityRow = permissionRow("دسترس‌پذیری", "برای اینکه میرزا بداند کجا می‌نویسید و متن را همان‌جا بگذارد") {
+    private val accessibilityRow = permissionRow(tr("دسترس‌پذیری", "Accessibility"), tr("برای اینکه میرزا بداند کجا می‌نویسید و متن را همان‌جا بگذارد", "So Mirza knows where you're writing and puts the text right there")) {
         activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
     private val keyboardValue = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
@@ -59,7 +59,7 @@ class KeyboardScreen(
 
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader("کیبرد", statusChip))
+        addView(context.pageHeader(tr("کیبرد", "Keyboard"), statusChip))
         addView(tryCard())
         addView(settingsCard())
         below?.let { addView(it) }
@@ -77,13 +77,13 @@ class KeyboardScreen(
         overlayRow.visibility = if (prefs.bubbleEnabled && !overlayOk) View.VISIBLE else View.GONE
         accessibilityRow.visibility = if (prefs.bubbleEnabled && !accessibilityOk) View.VISIBLE else View.GONE
         statusChip.removeAllViews()
-        statusChip.addView(context.chip(if (bubbleOn) "حباب روشن" else "حباب خاموش", if (bubbleOn) Tone.OK else Tone.MUTED))
+        statusChip.addView(context.chip(if (bubbleOn) tr("حباب روشن", "Bubble on") else tr("حباب خاموش", "Bubble off"), if (bubbleOn) Tone.OK else Tone.MUTED))
         val enabled = MirzaKeyboard.isOn(activity)
         val selected = MirzaKeyboard.isInUse(activity)
         keyboardValue.text = when {
-            selected -> "روشن و انتخاب‌شده"
-            enabled -> "روشن · یک قدم مانده"
-            else -> "روشن نیست · ۲ قدم"
+            selected -> tr("روشن و انتخاب‌شده", "On and selected")
+            enabled -> tr("روشن · یک قدم مانده", "On · one step left")
+            else -> tr("روشن نیست · ۲ قدم", "Off · 2 steps")
         }
         FlowBubbleService.sync(activity)
     }
@@ -101,7 +101,7 @@ class KeyboardScreen(
 
 
     private fun tryCard() = context.card {
-        addView(context.cardTitle("اینجا امتحان کنید"))
+        addView(context.cardTitle(tr("اینجا امتحان کنید", "Try it here")))
         addView(tryOut.view)
     }
 
@@ -126,7 +126,7 @@ class KeyboardScreen(
             setOnClickListener { MirzaKeyboard.setUp(activity) }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text("کیبرد میرزا", MirzaTokens.Type.body1))
+                addView(context.text(tr("کیبرد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
                 addView(keyboardValue)
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
@@ -138,11 +138,11 @@ class KeyboardScreen(
             minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text("مرتب‌سازی متن", MirzaTokens.Type.body1))
-                addView(context.text("خاموش: همان که گفتید · سریع: جمله‌بندی · دقیق: نیم‌فاصله و نگارش", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                addView(context.text(tr("مرتب‌سازی متن", "Text cleanup"), MirzaTokens.Type.body1))
+                addView(context.text(tr("خاموش: همان که گفتید · سریع: جمله‌بندی · دقیق: نیم‌فاصله و نگارش", "Off: exactly what you said · Fast: sentences · Precise: spacing and spelling"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             val index = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
-            addView(segmented(context, listOf("خاموش", "سریع", "دقیق"), index) { i ->
+            addView(segmented(context, listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), index) { i ->
                 prefs.cleanupEnabled = i != 0
                 if (i == 1) prefs.cleanupMode = "speed"
                 if (i == 2) prefs.cleanupMode = "accuracy"
@@ -162,6 +162,6 @@ class KeyboardScreen(
             addView(activity.text(title, MirzaTokens.Type.subtitle2))
             addView(activity.text(why, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
-        addView(activity.textButton("اجازه بده") { open() })
+        addView(activity.textButton(tr("اجازه بده", "Allow")) { open() })
     }
 }

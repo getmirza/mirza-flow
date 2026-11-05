@@ -90,11 +90,11 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
         private fun notification(context: Context, percent: Int?): Notification {
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "آماده کردن متن", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, tr("آماده کردن متن", "Preparing text"), NotificationManager.IMPORTANCE_LOW))
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.sol_text)
-                .setContentTitle("آماده کردن متن")
-                .setContentText(if (percent != null) "ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪" else "متن ضبط در راه است")
+                .setContentTitle(tr("آماده کردن متن", "Preparing text"))
+                .setContentText(if (percent != null) tr("ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪", "Uploading recording · ${Dates.persianDigits(percent.toString())}%") else tr("متن ضبط در راه است", "The recording's text is on its way"))
                 .setProgress(100, percent ?: 0, percent == null)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

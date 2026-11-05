@@ -34,13 +34,13 @@ class EditorBar(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(activity.dp(8), activity.dp(6), activity.dp(8), activity.dp(6))
-            addView(button("تیتر") { line(MarkdownEdit.Line.HEADING) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
-            addView(button("پررنگ") { bold() }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
-            addView(button("فهرست") { line(MarkdownEdit.Line.BULLET) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
-            addView(button("چک‌لیست") { line(MarkdownEdit.Line.CHECK) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
+            addView(button(tr("تیتر", "Heading")) { line(MarkdownEdit.Line.HEADING) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
+            addView(button(tr("پررنگ", "Bold")) { bold() }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
+            addView(button(tr("فهرست", "List")) { line(MarkdownEdit.Line.BULLET) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
+            addView(button(tr("چک‌لیست", "Checklist")) { line(MarkdownEdit.Line.CHECK) }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
             mic.apply {
                 background = UiStyle.oval(MirzaTokens.record)
-                contentDescription = "دیکته در جای مکان‌نما؛ نگه دارید و حرف بزنید"
+                contentDescription = tr("دیکته در جای مکان‌نما؛ نگه دارید و حرف بزنید", "Dictate at the cursor; hold and speak")
                 isClickable = true
                 addView(IconView(activity, Icon.MIC, MirzaTokens.white).apply { isClickable = false }, FrameLayout.LayoutParams(activity.dp(20), activity.dp(20), Gravity.CENTER))
                 setOnTouchListener(dictation.holdToTalk())

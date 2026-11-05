@@ -66,13 +66,13 @@ object OfflineModel {
                 download(url, dest, client, isCancelled, onProgress)
                 if (EnginePackFiles.sha256(dest).equals(sha256, ignoreCase = true)) return
                 dest.delete()
-                last = IOException("فایل دانلودشده سالم نیست")
+                last = IOException(tr("فایل دانلودشده سالم نیست", "The downloaded file is damaged"))
             } catch (e: Exception) {
                 if (isCancelled()) throw e
                 last = e
             }
         }
-        throw last ?: IOException("دانلود ناموفق بود")
+        throw last ?: IOException(tr("دانلود ناموفق بود", "Download failed"))
     }
 
     /**
@@ -87,19 +87,19 @@ object OfflineModel {
         isCancelled: () -> Boolean,
         onProgress: (Float) -> Unit,
     ) {
-        if (url.isBlank()) throw IOException("نشانی دانلود مدل تنظیم نشده است")
+        if (url.isBlank()) throw IOException(tr("نشانی دانلود مدل تنظیم نشده است", "The model download address isn't set"))
         val part = File(dest.path + ".part")
         try {
             client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("دانلود ناموفق بود (${resp.code})")
-                val body = resp.body ?: throw IOException("پاسخ خالی از سرور")
+                if (!resp.isSuccessful) throw IOException(tr("دانلود ناموفق بود (${resp.code})", "Download failed (${resp.code})"))
+                val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
                 val total = body.contentLength()
                 var read = 0L
                 body.byteStream().use { input ->
                     part.outputStream().use { out ->
                         val buf = ByteArray(64 * 1024)
                         while (true) {
-                            if (isCancelled()) throw IOException("دانلود لغو شد")
+                            if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
@@ -108,9 +108,9 @@ object OfflineModel {
                         }
                     }
                 }
-                if (total > 0 && read != total) throw IOException("دانلود ناقص ماند")
+                if (total > 0 && read != total) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
             }
-            if (!part.renameTo(dest)) throw IOException("ذخیره‌ی مدل ناموفق بود")
+            if (!part.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
         } catch (e: Exception) {
             part.delete()
             throw e

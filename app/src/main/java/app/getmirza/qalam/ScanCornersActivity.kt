@@ -62,7 +62,7 @@ class ScanCornersActivity : Activity() {
         val full = editor.corners().map { PagePoint(it.x / toSmall, it.y / toSmall) }
         runCatching { session.setCorners(pageName, PageCorners.order(full)) }.onFailure {
             AppLog.e("scan", "corners not saved", it)
-            return Snack.show(this, "ذخیره نشد؛ دوباره بزنید.")
+            return Snack.show(this, tr("ذخیره نشد؛ دوباره بزنید.", "Not saved; tap again."))
         }
         Monitoring.event("scan_corners_moved", emptyMap())
         setResult(RESULT_OK)
@@ -85,18 +85,18 @@ class ScanCornersActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
             addView(IconView(this@ScanCornersActivity, Icon.ARROW_START, Color.WHITE).apply {
-                contentDescription = "برگشت"
+                contentDescription = tr("برگشت", "Back")
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener { finish() }
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
             addView(TextView(this@ScanCornersActivity).apply {
-                text = "گوشه‌ها"
+                text = tr("گوشه‌ها", "Corners")
                 applyType(MirzaTokens.Type.subtitle2)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@ScanCornersActivity).apply {
-                text = "خودکار"
+                text = tr("خودکار", "Auto")
                 applyType(MirzaTokens.Type.button)
                 setTextColor(MirzaTokens.primary.light)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -107,7 +107,7 @@ class ScanCornersActivity : Activity() {
         addView(editor, LinearLayout.LayoutParams(MATCH, 0, 1f))
         addView(FrameLayout(this@ScanCornersActivity).apply {
             addView(TextView(this@ScanCornersActivity).apply {
-                text = "تمام"
+                text = tr("تمام", "Done")
                 applyType(MirzaTokens.Type.button)
                 setTextColor(0xFF1E293B.toInt())
                 gravity = Gravity.CENTER

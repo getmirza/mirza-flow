@@ -3,11 +3,14 @@ package app.getmirza.qalam
 import java.time.Instant
 
 /** What a row in the file lists is. A link and a document (or picture, or text) are sources the user added. */
-enum class FileKind(val label: String, val icon: Icon) {
-    RECORDING("جلسه", Icon.AUDIO_FILE),
-    DICTATION("دیکته", Icon.KEYBOARD),
-    LINK("لینک", Icon.GLOBE),
-    DOCUMENT("سند", Icon.TEXT),
+enum class FileKind(private val fa: String, private val en: String, val icon: Icon) {
+    RECORDING("جلسه", "Meeting", Icon.AUDIO_FILE),
+    DICTATION("دیکته", "Dictation", Icon.KEYBOARD),
+    LINK("لینک", "Link", Icon.GLOBE),
+    DOCUMENT("سند", "Document", Icon.TEXT);
+
+    /** The name in the app's language. */
+    val label: String get() = tr(fa, en)
 }
 
 /** Where a recording's text stands. NONE: the recording is only on the phone, no text was made. */
@@ -39,7 +42,7 @@ object FileEntries {
     /** A dictation has no name, so its title is the start of what was said. */
     fun dictationTitle(text: String): String {
         val firstLine = text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (firstLine.length <= DICTATION_TITLE_CHARS) return firstLine.ifEmpty { "دیکته" }
+        if (firstLine.length <= DICTATION_TITLE_CHARS) return firstLine.ifEmpty { tr("دیکته", "Dictation") }
         return firstLine.take(DICTATION_TITLE_CHARS).substringBeforeLast(' ').ifBlank { firstLine.take(DICTATION_TITLE_CHARS) } + "…"
     }
 

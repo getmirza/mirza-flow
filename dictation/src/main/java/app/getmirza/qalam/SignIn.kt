@@ -41,22 +41,22 @@ object SignIn {
      */
     fun finish(uri: Uri, prefs: Prefs, api: MirzaApi, run: (Runnable) -> Unit, done: (String?) -> Unit) {
         val error = uri.getQueryParameter("error")
-        if (error != null) return done(uri.getQueryParameter("error_description") ?: "ورود انجام نشد")
+        if (error != null) return done(uri.getQueryParameter("error_description") ?: tr("ورود انجام نشد", "Sign-in failed"))
         val expected = prefs.oauthState
         val verifier = prefs.oauthCodeVerifier
         // One-shot: the pending sign-in is cleared so a callback cannot be replayed.
         prefs.oauthState = ""
         prefs.oauthCodeVerifier = ""
         val code = uri.getQueryParameter("code")
-        if (expected.isEmpty() || uri.getQueryParameter("state") != expected) return done("ورود منقضی شد؛ دوباره امتحان کنید")
-        if (code.isNullOrEmpty()) return done("کد ورود نرسید؛ دوباره امتحان کنید")
+        if (expected.isEmpty() || uri.getQueryParameter("state") != expected) return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
+        if (code.isNullOrEmpty()) return done(tr("کد ورود نرسید؛ دوباره امتحان کنید", "No sign-in code arrived; try again"))
         run(Runnable {
             val result = runCatching {
                 api.auth.exchangeCode(code, verifier)
                 api.ping()
             }
             if (result.isSuccess) Monitoring.event("sign_in")
-            done(result.exceptionOrNull()?.let { UserErrors.text(it, "ورود انجام نشد") })
+            done(result.exceptionOrNull()?.let { UserErrors.text(it, tr("ورود انجام نشد", "Sign-in failed")) })
         })
     }
 }

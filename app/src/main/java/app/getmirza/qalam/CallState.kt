@@ -28,6 +28,6 @@ object CallState {
     /** Opens Android's accessibility settings, where «میرزا قلم» is turned on. */
     fun openAccessibilitySettings(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Snack.show(context, "تنظیمات باز نشد؛ از تنظیمات گوشی › دسترس‌پذیری، «میرزا قلم» را روشن کنید.", long = true) }
+            .onFailure { Snack.show(context, tr("تنظیمات باز نشد؛ از تنظیمات گوشی › دسترس‌پذیری، «میرزا قلم» را روشن کنید.", "Settings didn't open; turn on “Mirza Qalam” in your phone's Settings › Accessibility."), long = true) }
     }
 }

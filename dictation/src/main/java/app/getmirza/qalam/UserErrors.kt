@@ -24,7 +24,7 @@ object UserErrors {
     val NOT_FOUND get() = tr("پیدا نشد؛ دوباره امتحان کنید.", "Not found; try again.")
     val UNKNOWN get() = tr("کار انجام نشد؛ دوباره امتحان کنید. اگر باز هم شد، از «تنظیمات › گزارش مشکل» بنویسید.", "That didn't work; try again. If it happens again, write to us from Settings › Report a problem.")
 
-    /** [action] ("ارسال صدا نشد") goes in front, then why and what to do. */
+    /** [action] (tr("ارسال صدا نشد", "Sending the audio failed")) goes in front, then why and what to do. */
     fun text(error: Throwable?, action: String? = null): String {
         val why = why(error)
         return if (action.isNullOrBlank()) why else "${action.trimEnd('.', ' ')}. $why"

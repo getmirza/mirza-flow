@@ -137,7 +137,7 @@ class LibraryTranscriber private constructor(context: Context) {
             Report.problem("library_text_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString()))
             // A text that is already there stays good; only its title and summary are given up.
             if (jobs.load(id).done) extrasDone(id, mapOf("skipped" to "crash"))
-            else fail(item, "رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.")
+            else fail(item, tr("رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.", "Transcription failed. The audio is safe on the phone; try again."))
             Outcome.STOPPED
         } finally {
             running.remove(id)
@@ -152,7 +152,7 @@ class LibraryTranscriber private constructor(context: Context) {
             extrasDone(id, mapOf("skipped" to "gave_up"))
             return
         }
-        library.get(id)?.let { fail(it, "ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.") }
+        library.get(id)?.let { fail(it, tr("ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.", "Not sent; check the connection and tap again. The audio is safe on the phone.")) }
         notifyChanged()
     }
 
@@ -193,7 +193,7 @@ class LibraryTranscriber private constructor(context: Context) {
                         when (status.state) {
                             TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
                             // The uploaded file stays; a retry creates a fresh task from it.
-                            TranscribeStatus.State.FAILED -> return stop(item, UserErrors.serverText(status.error) ?: "متن ساخته نشد؛ دوباره امتحان کنید.", job.copy(taskUid = null))
+                            TranscribeStatus.State.FAILED -> return stop(item, UserErrors.serverText(status.error) ?: tr("متن ساخته نشد؛ دوباره امتحان کنید.", "The text wasn't made; try again."), job.copy(taskUid = null))
                             TranscribeStatus.State.RUNNING -> {
                                 if (System.currentTimeMillis() > deadline) return Outcome.LATER
                                 Thread.sleep(POLL_MS)
@@ -204,7 +204,7 @@ class LibraryTranscriber private constructor(context: Context) {
             } catch (e: ApiException) {
                 when (e.code) {
                     401, 403 -> return stop(item, SIGN_IN_ERROR, job)
-                    402 -> return stop(item, "اعتبار کافی نیست.", job)
+                    402 -> return stop(item, tr("اعتبار کافی نیست.", "Not enough credit."), job)
                     // The server forgot the task: make a new one from the same upload.
                     404 -> if (job.taskUid != null) job = job.copy(taskUid = null).also { jobs.save(item.id, it) } else return later(item, stage, e)
                     else -> return later(item, stage, e)
@@ -251,7 +251,7 @@ class LibraryTranscriber private constructor(context: Context) {
     }
 
     private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi): Outcome {
-        if (transcript.isBlank()) return stop(item, "در این صدا گفتاری پیدا نشد.", job.copy(taskUid = null))
+        if (transcript.isBlank()) return stop(item, tr("در این صدا گفتاری پیدا نشد.", "No speech was found in this audio."), job.copy(taskUid = null))
         val baseName = FileMeta.baseName(item.name)
         // A title from the content, only when nobody chose a real one (§4.3). This one is made on the phone at
         // once; the server's title (a second later, in [extras]) replaces it while it is still the app's title.
@@ -355,7 +355,7 @@ class LibraryTranscriber private constructor(context: Context) {
     /** The text file of a recording: its title, when it was recorded and how long, then the words. */
     private fun markdownFor(item: LibraryItem, title: String, transcript: String): String {
         val at = java.time.Instant.ofEpochSecond(FileMeta.madeSec(item.name, item.createdSec)).atZone(java.time.ZoneId.systemDefault())
-        val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + "، " + Dates.time(at)
+        val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ",") + Dates.time(at)
         return TranscriptDoc.markdown(title, transcript, recordedAt, Dates.duration(library.durationMs(item)))
     }
 
@@ -378,7 +378,7 @@ class LibraryTranscriber private constructor(context: Context) {
 
     companion object {
         /** Shown when the text needs a signed-in account; signing in starts these texts again ([catchUp]). */
-        const val SIGN_IN_ERROR = "برای گرفتن متن وارد حساب میرزا شوید."
+        val SIGN_IN_ERROR: String get() = tr("برای گرفتن متن وارد حساب میرزا شوید.", "Sign in to Mirza to get the text.")
 
         private const val POLL_MS = 3_000L
         /** Below the scheduler's ten minutes for one attempt. */

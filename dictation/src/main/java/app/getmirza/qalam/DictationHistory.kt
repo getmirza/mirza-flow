@@ -12,7 +12,7 @@ data class DictationItem(
     val audioUrl: String? = null,
     val durationSeconds: Float? = null,
     val type: String = "dictation",
-    val title: String = "پاک‌نویس صوتی",
+    val title: String = tr("پاک‌نویس صوتی", "Voice dictation"),
 )
 
 /** Accepts either a bare array or an object wrapping it under `items`/`results`/`data`; skips blank entries. */
@@ -31,7 +31,7 @@ fun parseHistory(raw: String): List<DictationItem> {
         val audioUrl = o.optString("audio_url").ifEmpty { null }
         val duration = if (o.has("duration_seconds") && !o.isNull("duration_seconds")) o.optDouble("duration_seconds").toFloat() else null
         val type = o.optString("type").ifEmpty { "dictation" }
-        val title = o.optString("title").ifEmpty { "پاک‌نویس صوتی" }
+        val title = o.optString("title").ifEmpty { tr("پاک‌نویس صوتی", "Voice dictation") }
         DictationItem(
             uid = o.optString("uid"),
             text = text,

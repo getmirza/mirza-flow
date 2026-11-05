@@ -115,7 +115,7 @@ class LiveTimelineView(context: Context, private val levels: LiveLevels, private
 
     init {
         layoutDirection = LAYOUT_DIRECTION_LTR
-        contentDescription = "موج زندهٔ ضبط؛ برای گذاشتن نشانه روی آن بزنید"
+        contentDescription = tr("موج زندهٔ ضبط؛ برای گذاشتن نشانه روی آن بزنید", "Live waveform of the recording; tap it to add a mark")
     }
 
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {

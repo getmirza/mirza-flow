@@ -43,7 +43,7 @@ object EnginePack {
     /** Checks [zip] against the pinned hash, unpacks it and makes the files read-only (Android requires that for loaded code). */
     fun install(context: Context, zip: File, abi: String) {
         if (!EnginePackFiles.sha256(zip).equals(expectedSha256(abi), ignoreCase = true)) {
-            throw IOException("بستهٔ موتور سالم نیست؛ دوباره دانلود کنید.")
+            throw IOException(tr("بستهٔ موتور سالم نیست؛ دوباره دانلود کنید.", "The engine package is damaged; download it again."))
         }
         val target = dir(context)
         val tmp = File(root(context), "$VERSION.tmp")
@@ -51,10 +51,10 @@ object EnginePack {
         tmp.mkdirs()
         try {
             EnginePackFiles.extract(zip, tmp, setOf(JAR, LIB))
-            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException("بستهٔ موتور ناقص است.")
+            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException(tr("بستهٔ موتور ناقص است.", "The engine package is incomplete."))
             tmp.listFiles()?.forEach { it.setReadOnly() }
             target.deleteRecursively()
-            if (!tmp.renameTo(target)) throw IOException("ذخیرهٔ موتور ناموفق بود.")
+            if (!tmp.renameTo(target)) throw IOException(tr("ذخیرهٔ موتور ناموفق بود.", "Saving the engine failed."))
         } finally {
             tmp.deleteRecursively()
         }
@@ -68,7 +68,7 @@ object EnginePack {
 
     /** A class loader that sees the engine's code and native library on top of the app's own classes. */
     fun classLoader(context: Context): ClassLoader {
-        check(isInstalled(context)) { "موتور آفلاین دانلود نشده است" }
+        check(isInstalled(context)) { tr("موتور آفلاین دانلود نشده است", "The offline engine isn't downloaded") }
         val d = dir(context)
         return DexClassLoader(File(d, JAR).absolutePath, null, d.absolutePath, EnginePack::class.java.classLoader)
     }
