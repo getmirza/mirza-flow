@@ -49,6 +49,9 @@ object AppStart {
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
     fun begin(app: Application, config: Config): Prefs {
+        // The app's language first: every text after this point is in it ([AppLanguage]).
+        AppLanguage.init(app)
+        AppLanguage.applyTo(app)
         AppIdentity.appId = config.appId
         AppIdentity.source = config.source
         AppIdentity.versionName = config.versionName

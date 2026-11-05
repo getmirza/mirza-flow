@@ -30,6 +30,8 @@ object Appearance {
 
     /** Sets the colours and the window theme (dialogs follow it). Call before super.onCreate. */
     fun apply(activity: Activity): Boolean {
+        // The app's language and direction for this screen, before it builds anything.
+        AppLanguage.applyTo(activity)
         val dark = resolve(activity)
         MirzaTokens.dark = dark
         activity.setTheme(if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)

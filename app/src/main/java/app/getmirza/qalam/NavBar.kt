@@ -17,21 +17,26 @@ import app.getmirza.qalam.UiStyle.applyType
  * FILES as «کتابخانه» and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
  * menu then marks «تنظیمات». [screen] stays as before, so the usage numbers continue.
  */
-enum class Page(val label: String, val icon: Icon, val screen: String) {
-    HOME("خانه", Icon.HOME, "home"),
-    FILES("کتابخانه", Icon.FILES, "files"),
-    KEYBOARD("کیبرد و حباب", Icon.KEYBOARD, "keyboard"),
-    ACCOUNT("تنظیمات", Icon.SETTINGS, "account"),
+enum class Page(private val fa: String, private val en: String, val icon: Icon, val screen: String) {
+    HOME("خانه", "Home", Icon.HOME, "home"),
+    FILES("کتابخانه", "Library", Icon.FILES, "files"),
+    KEYBOARD("کیبرد و حباب", "Keyboard & bubble", Icon.KEYBOARD, "keyboard"),
+    ACCOUNT("تنظیمات", "Settings", Icon.SETTINGS, "account");
+
+    /** The name in the app's language. */
+    val label: String get() = tr(fa, en)
 }
 
 /** The page whose menu item is marked while [page] shows (a page opened from another marks that one). */
 fun menuPageOf(page: Page) = if (page == Page.KEYBOARD) Page.ACCOUNT else page
 
 /** What the record button shows, from the recorder's state. Pure, so it is unit-tested. */
-enum class RecordButtonLook(val label: String) {
-    READY("ضبط"),
-    RECORDING("در حال ضبط"),
-    PAUSED("مکث");
+enum class RecordButtonLook(private val fa: String, private val en: String) {
+    READY("ضبط", "Record"),
+    RECORDING("در حال ضبط", "Recording"),
+    PAUSED("مکث", "Paused");
+
+    val label: String get() = tr(fa, en)
 
     companion object {
         fun of(phase: RecorderHub.Phase) = when (phase) {
@@ -71,7 +76,7 @@ class NavBar(
             elevation = context.dp(8).toFloat()
         }
         bar.addView(item(Page.HOME), slot())
-        bar.addView(button("اسکن", Icon.SCAN, "اسکن سند با دوربین") { onScan() }, slot())
+        bar.addView(button(tr("اسکن", "Scan"), Icon.SCAN, tr("اسکن سند با دوربین", "Scan a document with the camera")) { onScan() }, slot())
         bar.addView(FrameLayout(context).apply {
             addView(recordLabel, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = context.dp(8) })
         }, slot())
@@ -122,7 +127,7 @@ class NavBar(
                 RecordButtonLook.PAUSED -> MirzaTokens.Accent.warning
             },
         )
-        recordButton.contentDescription = if (look == RecordButtonLook.READY) "شروع ضبط؛ نگه دارید تا نوع ضبط را انتخاب کنید" else "برگشت به ضبط"
+        recordButton.contentDescription = if (look == RecordButtonLook.READY) tr("شروع ضبط؛ نگه دارید تا نوع ضبط را انتخاب کنید", "Start recording; hold to choose what to record") else tr("برگشت به ضبط", "Back to the recording")
     }
 
     private fun item(page: Page): View {

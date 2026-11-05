@@ -6,14 +6,15 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 
-/** Which calendar dates are written in. AUTO follows the phone: Persian language or Iran/Afghanistan → Jalali. */
+/** Which calendar dates are written in. AUTO follows the app's language: Persian → Jalali (Prefs.usesJalali). */
 enum class CalendarMode { AUTO, JALALI, GREGORIAN }
 
 /** A day in the Jalali (Solar Hijri) calendar. */
 data class JalaliDate(val year: Int, val month: Int, val day: Int)
 
 /**
- * Dates and numbers as the user reads them: "امروز ۱۰:۲۰"، "دیروز"، "۸ آبان"، Persian digits.
+ * Dates and numbers as the user reads them, in the app's language ([AppLanguage]): "امروز ۱۰:۲۰"، "۸ آبان" and
+ * Persian digits in Persian; "Today 10:20", "Nov 8" and Latin digits in English.
  * Pure functions (no Android), so the unit tests check them against known days.
  */
 object Dates {
@@ -23,6 +24,10 @@ object Dates {
     private val GREGORIAN_MONTHS = listOf(
         "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن", "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر",
     )
+    private val JALALI_MONTHS_EN = listOf(
+        "Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand",
+    )
+    private val GREGORIAN_MONTHS_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     /** Gregorian → Jalali. The well-known arithmetic conversion (as in jalaali-js), exact for 1600–3000. */
     fun toJalali(year: Int, month: Int, day: Int): JalaliDate {
@@ -53,8 +58,8 @@ object Dates {
         CalendarMode.AUTO -> locale.language == "fa" || locale.country == "IR" || locale.country == "AF"
     }
 
-    /** Latin and Arabic digits → Persian digits. */
-    fun persianDigits(text: String): String = buildString(text.length) {
+    /** Digits in the app's language: Persian digits in Persian, Latin digits in English. */
+    fun persianDigits(text: String): String = if (!AppLanguage.isFa) latinDigits(text) else buildString(text.length) {
         for (ch in text) append(
             when (ch) {
                 in '0'..'9' -> '۰' + (ch - '0')
@@ -64,8 +69,25 @@ object Dates {
         )
     }
 
+    /** Persian and Arabic digits → Latin digits. */
+    fun latinDigits(text: String): String = buildString(text.length) {
+        for (ch in text) append(
+            when (ch) {
+                in '۰'..'۹' -> '0' + (ch - '۰')
+                in '٠'..'٩' -> '0' + (ch - '٠')
+                else -> ch
+            },
+        )
+    }
+
     /** "۸ آبان" (this year) or "۸ آبان ۱۴۰۴" (another year). */
     fun dayMonth(date: LocalDate, today: LocalDate, jalali: Boolean): String {
+        if (!AppLanguage.isFa) {
+            // "Aban 8" or "Nov 8, 2025".
+            val (day, month, year, thisYear) = if (jalali) toJalali(date).let { d -> listOf(d.day, d.month, d.year, toJalali(today).year) } else listOf(date.dayOfMonth, date.monthValue, date.year, today.year)
+            val name = (if (jalali) JALALI_MONTHS_EN else GREGORIAN_MONTHS_EN)[month - 1]
+            return "$name $day" + if (year == thisYear) "" else ", $year"
+        }
         if (jalali) {
             val d = toJalali(date)
             val sameYear = d.year == toJalali(today).year
@@ -86,8 +108,8 @@ object Dates {
         val day = Instant.ofEpochSecond(epochSec).atZone(now.zone).toLocalDate()
         val today = now.toLocalDate()
         return when (day) {
-            today -> "امروز"
-            today.minusDays(1) -> "دیروز"
+            today -> tr("امروز", "Today")
+            today.minusDays(1) -> tr("دیروز", "Yesterday")
             else -> dayMonth(day, today, jalali)
         }
     }
@@ -97,17 +119,17 @@ object Dates {
         if (epochSec <= 0) return ""
         val at = Instant.ofEpochSecond(epochSec).atZone(now.zone)
         val day = dayLabel(epochSec, now, jalali)
-        val separator = if (day == "امروز" || day == "دیروز") " " else "، "
+        val separator = if (day == tr("امروز", "Today") || day == tr("دیروز", "Yesterday")) " " else tr("، ", ", ")
         return day + separator + time(at)
     }
 
     /** The name a new recording gets until it has a real title: "ضبط ۸ آبان، ۱۵:۱۰". */
     fun recordingName(at: ZonedDateTime, jalali: Boolean): String =
-        "ضبط " + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + "، " + time(at)
+        tr("ضبط ", "Recording ") + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + tr("، ", ", ") + time(at)
 
     /** The name a scanned document gets until its text gives a title: "سند ۱۲ آبان، ۱۵:۱۰" (plan §4.3). */
     fun documentName(at: ZonedDateTime, jalali: Boolean): String =
-        "سند " + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + "، " + time(at)
+        tr("سند ", "Document ") + dayMonth(at.toLocalDate(), at.toLocalDate(), jalali) + tr("، ", ", ") + time(at)
 
     /** "۴۸ دقیقه"، "۱ ساعت و ۵ دقیقه"، "۲۰ ثانیه"; empty for nothing. */
     fun duration(ms: Long): String {
@@ -116,10 +138,10 @@ object Dates {
         val hours = totalSec / 3600
         val minutes = totalSec % 3600 / 60
         val text = when {
-            hours > 0 && minutes > 0 -> "$hours ساعت و $minutes دقیقه"
-            hours > 0 -> "$hours ساعت"
-            minutes > 0 -> "$minutes دقیقه"
-            else -> "${maxOf(1, totalSec)} ثانیه"
+            hours > 0 && minutes > 0 -> tr("$hours ساعت و $minutes دقیقه", "$hours h $minutes min")
+            hours > 0 -> tr("$hours ساعت", "$hours h")
+            minutes > 0 -> tr("$minutes دقیقه", "$minutes min")
+            else -> tr("${maxOf(1, totalSec)} ثانیه", "${maxOf(1, totalSec)} s")
         }
         return persianDigits(text)
     }
@@ -137,7 +159,7 @@ object Dates {
      * zero. The right-to-left marks around it keep two numbers on either side from being read as one
      * left-to-right run, which would swap their order.
      */
-    const val SEPARATOR = "‏  •  ‏"
+    val SEPARATOR: String get() = if (AppLanguage.isFa) "‏  •  ‏" else "  •  "
 }
 
 private val LRI = String(Character.toChars(0x2066)) // left-to-right isolate

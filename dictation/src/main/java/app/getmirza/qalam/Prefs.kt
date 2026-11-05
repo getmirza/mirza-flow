@@ -51,12 +51,17 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putInt("appearance", value.ordinal).apply()
 
     /** Which calendar dates are written in; by default it follows the phone's language and region. */
+    /** «زبان برنامه» in «تنظیمات» ([AppLanguage]); like the phone at first. */
+    var language: LanguageMode
+        get() = LanguageMode.entries.getOrElse(prefs.getInt("language", LanguageMode.SYSTEM.ordinal)) { LanguageMode.SYSTEM }
+        set(value) = prefs.edit().putInt("language", value.ordinal).apply()
+
     var calendar: CalendarMode
         get() = CalendarMode.entries.getOrElse(prefs.getInt("calendar", CalendarMode.AUTO.ordinal)) { CalendarMode.AUTO }
         set(value) = prefs.edit().putInt("calendar", value.ordinal).apply()
 
     /** True when dates should be written in the Jalali calendar (see [Dates.usesJalali]). */
-    fun usesJalali(): Boolean = Dates.usesJalali(calendar, java.util.Locale.getDefault())
+    fun usesJalali(): Boolean = Dates.usesJalali(calendar, java.util.Locale.forLanguageTag(AppLanguage.current.tag))
 
     /** True once the user closed the "راه‌اندازی" card on Home (bubble and keyboard setup). */
     var setupCardClosed: Boolean

@@ -45,6 +45,7 @@ class FlowKeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLanguage.applyTo(this)
         prefs = Prefs(this)
         api = MirzaApi(prefs)
         controller = DictationController(
