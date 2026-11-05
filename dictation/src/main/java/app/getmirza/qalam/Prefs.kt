@@ -84,10 +84,13 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_TEXT, value).apply()
 
-    /** The first time, the online-meeting steps are explained before Android asks for the screen-share permission. */
+    /**
+     * The first time, the online-meeting steps are explained before Android asks for the screen-share permission.
+     * A new key since 0.15.1: the text changed (internet calls give only your own voice), so everyone sees it once more.
+     */
     var onlineMeetingExplained: Boolean
-        get() = prefs.getBoolean("online_meeting_explained", false)
-        set(value) = prefs.edit().putBoolean("online_meeting_explained", value).apply()
+        get() = prefs.getBoolean("online_meeting_explained_v2", false)
+        set(value) = prefs.edit().putBoolean("online_meeting_explained_v2", value).apply()
 
     /** The first time, the phone-call recording explains the loudspeaker; after that it starts at once. */
     var callExplained: Boolean

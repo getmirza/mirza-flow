@@ -12,6 +12,9 @@ class MicRecorder(
     private val onFrame: (ByteArray, Int) -> Unit,
 ) {
     @Volatile private var running = false
+    /** Android's id for this capture, so the recorder can ask Android whether it is silencing us (0 when stopped). */
+    @Volatile var sessionId = 0
+        private set
     private var worker: Thread? = null
 
     /** Caller must hold RECORD_AUDIO. Returns false if the mic cannot start. */
@@ -51,6 +54,7 @@ class MicRecorder(
             activeRecord.release()
             return false
         }
+        sessionId = activeRecord.audioSessionId
         running = true
         worker = thread(name = "mirza-mic") {
             val buffer = ByteArray(FRAME_BYTES)
@@ -74,6 +78,7 @@ class MicRecorder(
 
     /** Stops capture and waits for the last frame to be delivered. */
     fun stop() {
+        sessionId = 0
         running = false
         worker?.join(500)
         worker = null

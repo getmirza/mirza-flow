@@ -33,6 +33,9 @@ class RecorderSession(
     private var writer: OggOpusWriter? = null
     private var encoder: OpusEncoder? = null
     private var mic: MicRecorder? = null
+
+    /** Android's id for the microphone capture (0 when not recording), to ask whether Android silences it. */
+    val micSessionId: Int get() = mic?.sessionId ?: 0
     @Volatile private var samples = 0L
     @Volatile private var failed = false
     @Volatile private var note: NoteSink? = null

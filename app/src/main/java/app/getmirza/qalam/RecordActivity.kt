@@ -362,8 +362,19 @@ class RecordActivity : Activity() {
             MirzaTokens.alpha(if (silencedWarning != null) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG),
             dp(MirzaTokens.Radius.SHAPE),
         )
-        banner.isClickable = silencedWarning != null && !FlowAccessibilityService.isEnabled(this)
-        banner.setOnClickListener(if (banner.isClickable) View.OnClickListener { CallState.openAccessibilitySettings(this) } else null)
+        // The warning leads to the one setting still missing: accessibility, then «نمایش روی برنامه‌ها» for the bubble.
+        val needsAccessibility = !FlowAccessibilityService.isEnabled(this)
+        val needsOverlay = !needsAccessibility && CallState.active(this) && !android.provider.Settings.canDrawOverlays(this)
+        banner.isClickable = silencedWarning != null && (needsAccessibility || needsOverlay)
+        banner.setOnClickListener(
+            when {
+                !banner.isClickable -> null
+                needsAccessibility -> View.OnClickListener { CallState.openAccessibilitySettings(this) }
+                else -> View.OnClickListener {
+                    runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }
+                }
+            },
+        )
         sourcesCard.visibility = if (s.online && active) View.VISIBLE else View.GONE
         systemMeter.level = s.systemMeter
         systemMeter.dimmed = s.systemNote != null
@@ -412,8 +423,10 @@ class RecordActivity : Activity() {
             "صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید."
         } else if (!FlowAccessibilityService.isEnabled(this)) {
             "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)"
+        } else if (!android.provider.Settings.canDrawOverlays(this)) {
+            "اندروید میکروفون را لحظه‌ای به برنامهٔ جلسه داد. «نمایش روی برنامه‌ها» را برای میرزا روشن کنید تا حباب «در حال ضبط» روی صفحه بماند و میکروفون پیش میرزا بماند. (بزنید)"
         } else {
-            "صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید."
+            "اندروید میکروفون را لحظه‌ای به برنامهٔ جلسه داد؛ ضبط ادامه دارد و همین که برگردد، صدا هم برمی‌گردد."
         }
 
     private var spaceCheckedAt = 0L

@@ -86,6 +86,7 @@ class FlowBubbleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        current = java.lang.ref.WeakReference(this)
         prefs = Prefs(this)
         api = MirzaApi(prefs)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -151,6 +152,7 @@ class FlowBubbleService : Service() {
 
     override fun onDestroy() {
         FlowAccessibilityService.focusListener = null
+        if (current.get() === this) current = java.lang.ref.WeakReference(null)
         main.removeCallbacksAndMessages(null)
         controller.cancel()
         pulse?.cancel()
@@ -170,6 +172,7 @@ class FlowBubbleService : Service() {
 
     /** Keep the bubble while dictation is in flight, even if focus moved. */
     private fun updateVisibility() {
+        if (callRecording) { attachWindow(); showRecordingLook(); return }
         val busy = controller.state !is DictationState.Idle && controller.state !is DictationState.Failed
         if (busy || (editableFocused && !dismissed)) attachWindow() else detachWindow()
     }
@@ -343,6 +346,7 @@ class FlowBubbleService : Service() {
     }
 
     private fun render(state: DictationState) {
+        if (callRecording) return showRecordingLook()
         hapticOnTransition(lastState, state)
         val phaseChanged = state::class != lastState::class
         // Failed stays in the controller until the next press: flash it once,
@@ -363,6 +367,17 @@ class FlowBubbleService : Service() {
         if (phaseChanged) animateFor(state)
         if (!flashing()) showLabel(labelFor(state), error = false)
         updateVisibility()
+    }
+
+    /**
+     * A recording is running while a call or online meeting is on (owner, 5 Nov): the bubble stays on screen in red
+     * with «در حال ضبط». Android lets an app with an accessibility service share the microphone with the call only
+     * while that app has something on screen; the bubble is that something, and it shows the recording is running.
+     */
+    private fun showRecordingLook() {
+        (core.background as GradientDrawable).setColor(COLOR_RECORDING)
+        waveIcon.setImageResource(R.drawable.ic_bubble_wave)
+        showLabel("در حال ضبط", error = false)
     }
 
     private fun labelFor(state: DictationState) = when (state) {
@@ -435,6 +450,11 @@ class FlowBubbleService : Service() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, e: MotionEvent): Boolean {
+            // During a recording in a call the bubble only leads back to the recording: dictating would take the microphone.
+            if (callRecording) {
+                if (e.actionMasked == MotionEvent.ACTION_UP) onCallRecordingTap?.invoke()
+                return true
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -509,10 +529,38 @@ class FlowBubbleService : Service() {
         private val COLOR_PROCESSING = MirzaTokens.primary.dark
         private val COLOR_RING = MirzaTokens.grey700
         private val COLOR_ERROR = MirzaTokens.error.main
+        private val COLOR_RECORDING = MirzaTokens.record
+
+        private var current = java.lang.ref.WeakReference<FlowBubbleService>(null)
+
+        /** A recording is running during a call or online meeting: the bubble stays up in its recording look. */
+        @Volatile var callRecording = false
+            private set
+
+        /** The recording bubble was tapped: the app opens its recording page. */
+        @Volatile var onCallRecordingTap: (() -> Unit)? = null
+
+        /**
+         * Turns the recording bubble on or off. Returns whether it can show: it needs «نمایش روی برنامه‌ها» and the
+         * accessibility service (the dictation bubble setting itself does not matter here).
+         */
+        fun setCallRecording(context: Context, on: Boolean): Boolean {
+            if (callRecording == on) return !on || canRun(context)
+            callRecording = on
+            sync(context)
+            current.get()?.let { s ->
+                s.main.post {
+                    if (current.get() !== s) return@post // stopped meanwhile
+                    s.updateVisibility()
+                    if (!on) s.render(s.controller.state)
+                }
+            }
+            return !on || canRun(context)
+        }
 
         /** True when every permission the bubble needs is in place. */
         fun canRun(context: Context) =
-            Prefs(context).bubbleEnabled &&
+            (Prefs(context).bubbleEnabled || callRecording) &&
                 Settings.canDrawOverlays(context) &&
                 FlowAccessibilityService.instance != null
 

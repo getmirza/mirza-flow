@@ -117,6 +117,7 @@ class RecorderService : Service() {
             library,
             onProgress = { ms, level ->
                 RecorderHub.live.add(ms, level)
+                followCall()
                 RecorderHub.publish { it.copy(elapsedMs = ms, level = level, micMeter = micNow, systemMeter = systemNow, systemNote = onlineNote(it.online, it.systemNote)) }
             },
             onFailed = { message -> finishWith(message) },
@@ -126,10 +127,19 @@ class RecorderService : Service() {
         // A meeting or call took the microphone: the page says so at once, instead of a silent file at the end.
         session.onMicSilenced = { silenced ->
             RecorderHub.publish { it.copy(micSilenced = silenced) }
+            // What Android itself says, next to what we heard: the answer to «why is the other side missing» (5 Nov).
             Monitoring.event(
                 if (silenced) "mic_silenced" else "mic_back",
-                mapOf("call" to CallState.active(this), "accessibility" to FlowAccessibilityService.isEnabled(this), "online" to RecorderHub.state.online),
+                mapOf(
+                    "call" to CallState.active(this), "accessibility" to FlowAccessibilityService.isEnabled(this), "online" to RecorderHub.state.online,
+                    "android_silenced" to MicSilence.androidSilenced(this, session.micSessionId),
+                    "importance" to MicSilence.importance(), "bubble" to FlowBubbleService.callRecording,
+                    "overlay" to android.provider.Settings.canDrawOverlays(this),
+                ),
             )
+        }
+        FlowBubbleService.onCallRecordingTap = {
+            runCatching { startActivity(Intent(this, RecordActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
         }
         val plan = if (intent.hasExtra(EXTRA_TARGET)) EditPlan(intent.getLongExtra(EXTRA_TARGET, 0), intent.getLongExtra(EXTRA_AT_MS, 0), intent.getBooleanExtra(EXTRA_OVERWRITE, false)) else null
         try {
@@ -244,6 +254,18 @@ class RecorderService : Service() {
         }
     }
 
+    /** The recording bubble is up while a call or online meeting is on ([FlowBubbleService.setCallRecording]). */
+    @Volatile private var callBubbleOn = false
+
+    /** Called with each progress tick: the bubble follows the call coming and going. */
+    private fun followCall() {
+        val inCall = CallState.active(this)
+        if (inCall == callBubbleOn) return
+        callBubbleOn = inCall
+        val shown = FlowBubbleService.setCallRecording(this, inCall)
+        Monitoring.event("call_bubble", mapOf("on" to inCall, "shown" to shown, "overlay" to android.provider.Settings.canDrawOverlays(this), "accessibility" to FlowAccessibilityService.isEnabled(this)))
+    }
+
     private fun stop() = finishWith(null)
 
     /** Saves what was recorded and shuts the service down; [notice] explains an unplanned end. */
@@ -256,6 +278,7 @@ class RecorderService : Service() {
             mapOf("minutes" to RecorderHub.state.elapsedMs / 60_000, "online" to RecorderHub.state.online, "clip" to (plan != null)),
         )
         RecorderHub.session = null // a second stop (button + failure at once) finds nothing to do
+        if (callBubbleOn) { callBubbleOn = false; FlowBubbleService.setCallRecording(this, false) }
         stopLiveText()
         // Off the caller's thread: stopping waits for the disk thread, which may be the one calling.
         Thread({
