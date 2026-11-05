@@ -172,7 +172,7 @@ class RecordActivity : Activity() {
 
     private fun buildUi(): View {
         root = FrameLayout(this).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             setOnApplyWindowInsetsListener { _, insets ->
                 val (top, bottom) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -541,7 +541,7 @@ class RecordActivity : Activity() {
         }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(MirzaTokens.paper)
                 val r = dp(MirzaTokens.Radius.CARD).toFloat()

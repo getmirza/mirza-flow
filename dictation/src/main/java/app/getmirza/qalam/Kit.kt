@@ -177,7 +177,7 @@ class GradientBar(context: Context) : View(context) {
     private val rect = android.graphics.RectF()
     private var phase = 0f
 
-    init { layoutDirection = LAYOUT_DIRECTION_RTL }
+    init { layoutDirection = appLayoutDirection }
 
     override fun onDraw(c: android.graphics.Canvas) {
         val r = height / 2f

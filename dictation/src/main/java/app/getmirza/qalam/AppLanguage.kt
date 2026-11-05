@@ -78,5 +78,8 @@ object AppLanguage {
         }
 }
 
+/** Right to left for Persian, left to right for English: every screen's direction. */
+val appLayoutDirection: Int get() = if (AppLanguage.isFa) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
+
 /** A text in the app's language: [fa] when the app speaks Persian, [en] when it speaks English. */
 fun tr(fa: String, en: String): String = if (AppLanguage.isFa) fa else en

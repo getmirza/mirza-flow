@@ -78,7 +78,7 @@ class ScanCornersActivity : Activity() {
 
     private fun buildUi(): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = appLayoutDirection
         setBackgroundColor(CAMERA_BLACK)
         addView(LinearLayout(this@ScanCornersActivity).apply {
             orientation = LinearLayout.HORIZONTAL

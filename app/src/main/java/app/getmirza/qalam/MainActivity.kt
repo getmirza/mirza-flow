@@ -88,7 +88,7 @@ class MainActivity : Activity() {
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         val root = FrameLayout(this).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             // The pages end at the menu's top line; the record button rises over the last bit of the page.
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = dp(MirzaTokens.Size.NAV_BAR) })

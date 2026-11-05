@@ -47,7 +47,7 @@ object MirzaSheet {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val sheet = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             background = GradientDrawable().apply {
                 setColor(MirzaTokens.paper)
                 val r = context.dp(MirzaTokens.Radius.CARD).toFloat()
@@ -143,7 +143,7 @@ object MirzaDialog {
         dialog.setCancelable(cancelable)
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             background = UiStyle.rect(MirzaTokens.paper, context.dp(MirzaTokens.Radius.CARD))
             setPadding(context.dp(24), context.dp(24), context.dp(24), context.dp(16))
         }

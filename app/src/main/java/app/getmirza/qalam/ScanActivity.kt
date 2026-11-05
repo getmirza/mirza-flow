@@ -368,7 +368,7 @@ class ScanActivity : Activity(), LifecycleOwner {
     // ---- Layout --------------------------------------------------------------------------------------
 
     private fun buildUi(): View = FrameLayout(this).apply {
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = appLayoutDirection
         setBackgroundColor(CAMERA_BLACK)
         val barHeight = dp(140)
 

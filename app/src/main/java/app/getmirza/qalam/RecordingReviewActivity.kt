@@ -234,7 +234,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setBackgroundColor(BG)
             setPadding(dp(16), 0, dp(16), dp(8))
             setOnApplyWindowInsetsListener { v, insets ->

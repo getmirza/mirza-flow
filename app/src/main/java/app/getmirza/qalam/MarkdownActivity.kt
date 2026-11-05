@@ -56,7 +56,7 @@ class MarkdownActivity : Activity() {
         val pad = dp(12)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
         }
         titleView = TextView(this).apply { textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setPadding(pad, pad, pad, 0) }
         modeButton = Button(this).apply { text = "ویرایش"; setOnClickListener { toggleEditing() } }

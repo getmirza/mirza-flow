@@ -124,7 +124,7 @@ class SourceActivity : Activity() {
         column.addView(card(padV = 16) { addView(bodyView) }, LinearLayout.LayoutParams(MATCH, WRAP))
 
         return ScrollView(this).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             addView(column)
             setOnApplyWindowInsetsListener { v, insets ->

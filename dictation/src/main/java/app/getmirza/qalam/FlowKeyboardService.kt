@@ -144,7 +144,7 @@ class FlowKeyboardService : InputMethodService() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             background = GradientDrawable().apply {
                 setColor(theme.background)
                 val r = dp(24).toFloat()

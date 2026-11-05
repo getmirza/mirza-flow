@@ -68,7 +68,7 @@ class NavBar(
     private val recordLabel = context.text("", MirzaTokens.Type.navLabel, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
 
     init {
-        layoutDirection = LAYOUT_DIRECTION_RTL
+        layoutDirection = appLayoutDirection
         clipChildren = false
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

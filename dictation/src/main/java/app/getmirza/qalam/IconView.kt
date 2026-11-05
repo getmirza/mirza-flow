@@ -66,8 +66,15 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
         val top = paddingTop + (h - side) / 2
         d.setBounds(left, top, left + side, top + side)
         d.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
-        // The screens are right to left, and the arrows were chosen for that: ARROW_START (back) points right,
-        // CHEVRON_START (onward) points left. So nothing is mirrored here.
-        d.draw(c)
+        // The arrows were drawn for right-to-left screens: ARROW_START (back) points right, CHEVRON_START (onward)
+        // points left. In English the screens are left to right, so these two are mirrored ([AppLanguage]).
+        if (!AppLanguage.isFa && (icon == Icon.ARROW_START || icon == Icon.CHEVRON_START)) {
+            c.save()
+            c.scale(-1f, 1f, left + side / 2f, top + side / 2f)
+            d.draw(c)
+            c.restore()
+        } else {
+            d.draw(c)
+        }
     }
 }

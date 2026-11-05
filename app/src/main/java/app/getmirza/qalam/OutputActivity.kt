@@ -97,7 +97,7 @@ class OutputActivity : Activity() {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             setOnApplyWindowInsetsListener { v, insets ->
                 val top: Int; val bottom: Int

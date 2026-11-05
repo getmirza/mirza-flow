@@ -40,10 +40,10 @@ class OutputsPanel(private val activity: Activity) {
     val view: View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = appLayoutDirection
         visibility = View.GONE
         addView(HorizontalScrollView(activity).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             isHorizontalScrollBarEnabled = false
             addView(chips)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

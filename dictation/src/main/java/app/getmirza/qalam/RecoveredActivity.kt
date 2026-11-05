@@ -20,7 +20,7 @@ class RecoveredActivity : Activity() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = appLayoutDirection
             setPadding(pad, pad, pad, pad)
         }
         setContentView(ScrollView(this).apply { addView(list) })

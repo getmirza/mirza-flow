@@ -287,7 +287,7 @@ class ScanEditActivity : Activity() {
 
     private fun buildUi(): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = appLayoutDirection
         setBackgroundColor(MirzaTokens.background)
 
         addView(LinearLayout(this@ScanEditActivity).apply {
