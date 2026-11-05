@@ -23,7 +23,7 @@ class EnglishCoverageTest {
     @Test
     fun `no Persian text is left without English`() {
         val keep = File("../scripts/i18n/keep.txt").takeIf { it.isFile }?.readLines()
-            ?.map { it.substringBefore("\t").trim() }?.filter { it.isNotEmpty() && !it.startsWith("#") }?.toSet().orEmpty()
+            ?.filter { it.isNotBlank() && !it.startsWith("#") }?.map { it.substringBefore("\t") }?.toSet().orEmpty()
         val roots = listOf("src/main/java", "../dictation/src/main/java", "../keyboard/src/main/java").map(::File)
         val missing = ArrayList<String>()
         for (root in roots) {
