@@ -1,0 +1,100 @@
+# English step 1: menu pages (Home, Library, Settings) and the record choices. persian<TAB>english
+برگشت به ضبط	Back to recording
+پایان	Stop
+سلام	Hello
+در حال آماده شدن	Getting ready
+آخرین فایل‌ها	Latest files
+همه	All
+حباب دیکته را روشن کنید	Turn on the dictation bubble
+روی هر برنامه حرف بزنید؛ میرزا می‌نویسد	Speak over any app; Mirza writes it down
+کیبرد میرزا (اختیاری)	Mirza keyboard (optional)
+برای کسی که کیبرد صوتی می‌خواهد	For anyone who wants a voice keyboard
+راه‌اندازی	Setup
+بستن	Close
+نسخهٔ تازهٔ میرزا آماده است	A new version of Mirza is ready
+به‌روزرسانی	Update
+صدای ویدیو	Video audio
+جلسهٔ حضوری	In-person meeting
+مکث · 	Paused ·
+در حال ضبط · 	Recording ·
+متن زنده با اولین کلمه‌ها اینجا می‌آید…	Live text appears here with the first words…
+ورود	Sign in
+سلام $firstName	Hello $firstName
+نسخهٔ ${Dates.persianDigits(offer.version)}	Version ${Dates.persianDigits(offer.version)}
+ (آزمایشی)	 (test)
+ · دریافت و نصب از داخل برنامه، بی‌آنکه چیزی از فایل‌هایتان پاک شود.	 · Download and install from inside the app; none of your files are removed.
+میرزا	Mirza
+متن در حال آماده شدن است؛ لازم نیست اینجا بمانید.	The text is being prepared; you don't need to stay here.
+برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای صدای ویدیو یا تماس، دکمه را نگه دارید.	To record a meeting, tap the red button at the bottom; the text and summary come by themselves. For video audio or a call, hold the button.
+هنوز فایلی ندارید. اولین جلسه را ضبط کنید، یا یک ویس را از تلگرام با میرزا به اشتراک بگذارید.	No files yet. Record your first meeting, or share a voice message from Telegram with Mirza.
+تنظیمات	Settings
+میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}	Mirza Qalam, version ${Dates.persianDigits(BuildConfig.VERSION_NAME)}
+بررسی به‌روزرسانی	Check for updates
+وارد حساب میرزا نشده‌اید	You are not signed in to Mirza
+ضبط روی گوشی بدون ورود هم کار می‌کند. برای متن، خلاصه و دیکته وارد شوید؛ همان حساب ربات و سایت میرزا.	Recording on the phone works without signing in. Sign in for text, summaries and dictation; it's the same account as Mirza's bot and website.
+ورود به حساب میرزا	Sign in to Mirza
+گوگل	Google
+تلگرام	Telegram
+حساب میرزا	Mirza account
+خرید اعتبار	Buy credit
+خروج	Sign out
+خروج از حساب	Sign out
+ضبط‌های روی گوشی می‌مانند. برای متن و دیکته دوباره وارد شوید.	Recordings stay on the phone. Sign in again for text and dictation.
+بمانم	Stay
+ورود با $label	Sign in with $label
+$hours ساعت اعتبار	$hours h of credit
+$minutes دقیقه اعتبار	$minutes min of credit
+بدون اعتبار	No credit
+کیبرد و حباب	Keyboard & bubble
+دیکته در هر برنامه، حباب شناور، مرتب‌سازی متن	Dictation in any app, floating bubble, text cleanup
+ظاهر	Appearance
+مثل گوشی	Like phone
+روشن	Light
+تاریک	Dark
+تقویم	Calendar
+خودکار	Auto
+شمسی	Solar Hijri
+میلادی	Gregorian
+متن زنده حین ضبط	Live text while recording
+صدای ضبط هم‌زمان به سرور میرزا می‌رود؛ خود ضبط همیشه روی گوشی می‌ماند	The recording's audio goes to Mirza's server as you record; the recording itself always stays on the phone
+پیشرفته	Advanced
+گزارش مشکل	Report a problem
+مشکل یا پیشنهادی دارید؟ بنویسید؛ مستقیم به تیم میرزا می‌رسد.	A problem or a suggestion? Write it; it goes straight to the Mirza team.
+پیام شما…	Your message…
+راه تماس با شما (اختیاری)	How to reach you (optional)
+ارسال پیام	Send message
+اول پیام را بنویسید	Write the message first
+برای ارسال از اپ وارد شوید، یا در بله پیام دهید	Sign in to send from the app, or message us on Bale
+پیام رسید؛ به‌زودی پاسخ می‌دهیم	Message received; we'll reply soon
+ارسال نشد؛ می‌توانید در بله پیام دهید	Not sent; you can message us on Bale
+پیام در بله	Message on Bale
+ایمیل	Email
+\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}	\n\n—\nMirza Qalam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}
+ثبت گزارش عیب‌یابی	Keep a diagnostic log
+مراحل کار اپ روی همین گوشی نوشته می‌شود؛ بدون متن و صدا. با خطا هم به تیم می‌رسد.	The app's steps are written down on this phone, without any text or audio. It also reaches the team with an error.
+فرستادن فایل گزارش	Send the log file
+هنوز گزارشی ثبت نشده؛ کلید بالا را روشن کنید و کار را تکرار کنید	Nothing logged yet; turn on the switch above and repeat what you did
+گزارش میرزا قلم ${BuildConfig.VERSION_NAME}	Mirza Qalam log ${BuildConfig.VERSION_NAME}
+فرستادن گزارش	Send log
+برنامه‌ای برای باز کردن این پیوند پیدا نشد	No app found to open this link
+دوباره	Retry
+گرفتن متن	Get text
+در حال ارسال · ${Dates.persianDigits(it.toString())}٪	Uploading · ${Dates.persianDigits(it.toString())}%
+در حال خواندن	Reading
+خطا	Error
+فقط روی گوشی	Only on phone
+کتابخانه	Library
++ افزودن	+ Add
+افزودن: اسکن سند، لینک یا فایل	Add: scan a document, a link or a file
+کتابخانهٔ فعال: ${library.name}	Active library: ${library.name}
+جستجو در عنوان و متن فایل‌ها	Search titles and text
+هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.	No files yet. Record a meeting with the red button below, bring a link or a file with "+ Add", or share something with Mirza.
+چیزی پیدا نشد.	Nothing found.
+چه چیزی ضبط شود؟	What to record?
+میکروفون گوشی	The phone's microphone
+یوتیوب، وبینار یا هر برنامه‌ای که صدا پخش می‌کند، همراه میکروفون	YouTube, a webinar or any app that plays sound, with the microphone
+تماس یا جلسهٔ آنلاین	Call or online meeting
+فقط صدای خود شما؛ اندروید صدای طرف مقابل را به برنامه‌ها نمی‌دهد	Only your own voice; Android doesn't give apps the other side's voice
+دیکته‌های اخیر	Recent dictations
+هنوز دیکته‌ای نیست. حباب یا کیبرد را روشن کنید و در هر برنامه‌ای حرف بزنید.	No dictations yet. Turn on the bubble or the keyboard and speak in any app.
+کتابخانهٔ اصلی	Main library
