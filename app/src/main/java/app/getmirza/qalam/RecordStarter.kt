@@ -94,7 +94,7 @@ class RecordStarter(private val activity: Activity) {
                 // The owner dropped recording the other side (5 Nov): Android never gives it to an app, and the call app wipes
                 // the loudspeaker out of the microphone. Said plainly, so nobody expects it.
                 message = tr("فقط صدای خود شما ضبط می‌شود.\n\n", "Only your own voice is recorded.\n\n") +
-                    tr("اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ ", "Android doesn't give the other side's voice in phone calls or internet calls (Meet, Bale, WhatsApp) to any app;") +
+                    tr("اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ ", "Android doesn't give the other side's voice in phone calls or internet calls (Meet, Bale, WhatsApp) to any app; ") +
                     tr("حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.", "even with the speaker on, it usually doesn't reach Mirza."),
             ) { withMicrophone(kind) }
             RecordKind.ONLINE -> explainOnce(

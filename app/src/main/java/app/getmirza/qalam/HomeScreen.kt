@@ -164,7 +164,7 @@ class HomeScreen(
         welcomeCard.visibility = if (active) View.GONE else View.VISIBLE
         if (!active) return
         val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسهٔ حضوری", "In-person meeting")
-        recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) tr("مکث · ", "Paused ·") else tr("در حال ضبط · ", "Recording ·")) + kind
+        recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) tr("مکث · ", "Paused · ") else tr("در حال ضبط · ", "Recording · ")) + kind
         recordingTitle.setTextColor(if (state.phase == RecorderHub.Phase.PAUSED) MirzaTokens.Accent.warning else MirzaTokens.Accent.error)
         recordingClock.text = Dates.clock(state.elapsedMs)
         recordingWave.show(wave, state.elapsedMs)

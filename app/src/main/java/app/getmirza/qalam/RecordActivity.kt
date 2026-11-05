@@ -341,7 +341,7 @@ class RecordActivity : Activity() {
         if (s.online) kind = RecordKind.ONLINE
         val recording = s.phase == RecorderHub.Phase.RECORDING
         val what = when (kind) { RecordKind.ONLINE -> tr("صدای ویدیو", "Video audio"); RecordKind.CALL -> tr("تماس", "Call"); RecordKind.IN_PERSON -> tr("جلسهٔ حضوری", "In-person meeting") }
-        statusChip.text = (if (recording || !active) tr("در حال ضبط · ", "Recording ·") else tr("مکث · ", "Paused ·")) + what
+        statusChip.text = (if (recording || !active) tr("در حال ضبط · ", "Recording · ") else tr("مکث · ", "Paused · ")) + what
         statusChip.setTextColor(if (recording || !active) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
         statusChip.background = UiStyle.rect(MirzaTokens.alpha(if (recording || !active) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.CHIP))
         clock.text = Dates.clock(s.elapsedMs)

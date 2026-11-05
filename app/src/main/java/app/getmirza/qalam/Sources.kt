@@ -339,7 +339,7 @@ class Sources private constructor(context: Context) {
             else -> runCatching { api.title(text) }.getOrNull()?.let { TranscriptDoc.safeName(it) }?.takeIf { FileNames.isMeaningful(it) }
         }?.ifBlank { null } ?: item.title
         val at = java.time.Instant.ofEpochSecond(item.createdSec).atZone(java.time.ZoneId.systemDefault())
-        val added = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ",") + Dates.time(at)
+        val added = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ", ") + Dates.time(at)
         val origin = item.url ?: item.fileName.orEmpty()
         val markdown = buildString {
             append("# ").append(title).append("\n\n")

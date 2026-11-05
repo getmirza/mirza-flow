@@ -657,7 +657,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onMark(mark: Mark) {
         MirzaSheet.show(
             this,
-            tr("نشانه · ", "Mark ·") + Dates.clock(mark.atMs),
+            tr("نشانه · ", "Mark · ") + Dates.clock(mark.atMs),
             listOf(
                 SheetItem(Icon.PLAY, tr("رفتن به این نقطه", "Go to this point")) { seekTo(mark.atMs) },
                 SheetItem(Icon.PENCIL, if (mark.note.isBlank()) tr("افزودن یادداشت", "Add note") else tr("ویرایش یادداشت", "Edit note")) {
@@ -672,7 +672,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onNote(note: VoiceNote) {
         MirzaSheet.show(
             this,
-            tr("یادداشت صوتی · ", "Voice note ·") + Dates.clock(note.durationMs),
+            tr("یادداشت صوتی · ", "Voice note · ") + Dates.clock(note.durationMs),
             listOf(
                 SheetItem(Icon.PLAY, tr("پخش یادداشت", "Play note")) { playNote(note) },
                 SheetItem(Icon.ARROW_START, tr("رفتن به این نقطه", "Go to this point")) { seekTo(note.atMs) },

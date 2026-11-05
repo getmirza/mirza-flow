@@ -355,7 +355,7 @@ class LibraryTranscriber private constructor(context: Context) {
     /** The text file of a recording: its title, when it was recorded and how long, then the words. */
     private fun markdownFor(item: LibraryItem, title: String, transcript: String): String {
         val at = java.time.Instant.ofEpochSecond(FileMeta.madeSec(item.name, item.createdSec)).atZone(java.time.ZoneId.systemDefault())
-        val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ",") + Dates.time(at)
+        val recordedAt = Dates.fullDate(at.toLocalDate(), Prefs(app).usesJalali()) + tr("، ", ", ") + Dates.time(at)
         return TranscriptDoc.markdown(title, transcript, recordedAt, Dates.duration(library.durationMs(item)))
     }
 

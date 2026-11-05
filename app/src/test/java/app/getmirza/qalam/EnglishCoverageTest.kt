@@ -21,6 +21,22 @@ class EnglishCoverageTest {
     private val persianByNature = setOf("PersianItn.kt")
 
     @Test
+    fun `a pair keeps the spaces at its ends, so joined pieces do not run together`() {
+        val pairParts = Regex("tr\\(\\s*\"((?:[^\"\\\\\\n]|\\\\.)*)\"\\s*,\\s*\"((?:[^\"\\\\\\n]|\\\\.)*)\"\\s*\\)")
+        val roots = listOf("src/main/java", "../dictation/src/main/java", "../keyboard/src/main/java").map(::File)
+        val bad = ArrayList<String>()
+        for (root in roots) root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
+            file.readLines().forEachIndexed { i, line ->
+                for (m in pairParts.findAll(line)) {
+                    val (fa, en) = m.destructured
+                    if (fa.endsWith(" ") != en.endsWith(" ") || fa.startsWith(" ") != en.startsWith(" ")) bad += "${file.name}:${i + 1}: \"$fa\" / \"$en\""
+                }
+            }
+        }
+        assertTrue("Pairs whose English lost a space at an end (${bad.size}):\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test
     fun `no Persian text is left without English`() {
         val keep = File("../scripts/i18n/keep.txt").takeIf { it.isFile }?.readLines()
             ?.filter { it.isNotBlank() && !it.startsWith("#") }?.map { it.substringBefore("\t") }?.toSet().orEmpty()
