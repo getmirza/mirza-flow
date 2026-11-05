@@ -192,6 +192,12 @@ class AccountScreen(
     }
 
     private fun choicesCard() = context.card(padV = 4) {
+        // «زبان برنامه» (plan step 10ب): the names of the two languages are always written in their own language.
+        val languages = listOf(LanguageMode.SYSTEM, LanguageMode.FA, LanguageMode.EN)
+        addView(choiceRow(tr("زبان برنامه", "App language"), listOf(tr("مثل گوشی", "Like phone"), "فارسی", "English"), languages.indexOf(prefs.language)) { i ->
+            if (languages[i] != prefs.language) { AppLanguage.choose(activity, languages[i]); actions.redraw() }
+        })
+        addView(rowDivider(context))
         val looks = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK)
         addView(choiceRow(tr("ظاهر", "Appearance"), listOf(tr("مثل گوشی", "Like phone"), tr("روشن", "Light"), tr("تاریک", "Dark")), looks.indexOf(prefs.appearance)) { i ->
             if (looks[i] != prefs.appearance) { prefs.appearance = looks[i]; actions.redraw() }
