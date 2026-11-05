@@ -52,6 +52,9 @@ class Prefs(private val context: Context) {
 
     /** Which calendar dates are written in; by default it follows the phone's language and region. */
     /** «زبان برنامه» in «تنظیمات» ([AppLanguage]); like the phone at first. */
+    /** True once a language was set (chosen, or decided on the first start of a version with languages). */
+    val languageChosen: Boolean get() = prefs.contains("language")
+
     var language: LanguageMode
         get() = LanguageMode.entries.getOrElse(prefs.getInt("language", LanguageMode.SYSTEM.ordinal)) { LanguageMode.SYSTEM }
         set(value) = prefs.edit().putInt("language", value.ordinal).apply()

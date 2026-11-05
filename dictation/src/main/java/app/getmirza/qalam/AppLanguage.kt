@@ -40,8 +40,16 @@ object AppLanguage {
 
     /** At app start, before any screen: reads the choice and sets [current]. */
     fun init(context: Context) {
-        current = resolve(Prefs(context).language, phoneLocale(context))
+        val prefs = Prefs(context)
+        if (!prefs.languageChosen) prefs.language = firstLanguage(prefs.firstOpenAtMs > 0 || prefs.onboardingCompleted)
+        current = resolve(prefs.language, phoneLocale(context))
     }
+
+    /**
+     * The choice on the first start of a version that has languages (owner, 5 Nov): someone who already used the app
+     * stays in Persian, even on a phone set to English, so nothing changes under them; a new install follows the phone.
+     */
+    fun firstLanguage(usedBefore: Boolean): LanguageMode = if (usedBefore) LanguageMode.FA else LanguageMode.SYSTEM
 
     /**
      * Makes [context]'s screen use the app's language: texts from res/values, the direction (right to left for

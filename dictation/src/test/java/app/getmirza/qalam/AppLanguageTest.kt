@@ -26,6 +26,12 @@ class AppLanguageTest {
     }
 
     @Test
+    fun `someone who used the app before stays in Persian, a new install follows the phone`() {
+        assertEquals(LanguageMode.FA, AppLanguage.firstLanguage(usedBefore = true))
+        assertEquals(LanguageMode.SYSTEM, AppLanguage.firstLanguage(usedBefore = false))
+    }
+
+    @Test
     fun `a text pair gives the app's language`() {
         assertEquals("سلام", tr("سلام", "Hello"))
         AppLanguage.current = Lang.EN
