@@ -92,10 +92,10 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("online_meeting_explained_v2", false)
         set(value) = prefs.edit().putBoolean("online_meeting_explained_v2", value).apply()
 
-    /** The first time, the phone-call recording explains the loudspeaker; after that it starts at once. */
+    /** The first time, a call recording says only the user's own voice is recorded (new key 0.15.1: new text). */
     var callExplained: Boolean
-        get() = prefs.getBoolean("call_explained", false)
-        set(value) = prefs.edit().putBoolean("call_explained", value).apply()
+        get() = prefs.getBoolean("call_explained_v2", false)
+        set(value) = prefs.edit().putBoolean("call_explained_v2", value).apply()
 
     /** When «اعلان ضبط خاموش است» was last shown (ms); it shows at most once a day. */
     var notificationsExplainedAt: Long

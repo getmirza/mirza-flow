@@ -163,7 +163,7 @@ class HomeScreen(
         recordingCard.visibility = if (active) View.VISIBLE else View.GONE
         welcomeCard.visibility = if (active) View.GONE else View.VISIBLE
         if (!active) return
-        val kind = if (state.online) "جلسهٔ آنلاین" else "جلسهٔ حضوری"
+        val kind = if (state.online) "صدای ویدیو" else "جلسهٔ حضوری"
         recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) "مکث · " else "در حال ضبط · ") + kind
         recordingTitle.setTextColor(if (state.phase == RecorderHub.Phase.PAUSED) MirzaTokens.Accent.warning else MirzaTokens.Accent.error)
         recordingClock.text = Dates.clock(state.elapsedMs)
@@ -270,7 +270,7 @@ class HomeScreen(
         const val SHOWN_FILES = 3
         const val MAX_PREPARING = 3
         const val LIVE_CHARS = 120
-        const val WELCOME_LINE = "برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای جلسهٔ آنلاین یا تماس، دکمه را نگه دارید؛ اگر جلسه از قبل در جریان باشد، زدن کافی است."
+        const val WELCOME_LINE = "برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای صدای ویدیو یا تماس، دکمه را نگه دارید."
         const val EMPTY_LINE = "هنوز فایلی ندارید. اولین جلسه را ضبط کنید، یا یک ویس را از تلگرام با میرزا به اشتراک بگذارید."
     }
 }

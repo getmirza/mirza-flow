@@ -34,7 +34,8 @@ class RecordStarter(private val activity: Activity) {
         // A meeting or a call is going on: that is what the user wants to record, without holding the button
         // to find «جلسهٔ آنلاین» (owner, 1 Nov: it took long to find out the button must be held).
         when (CallState.kind(activity)) {
-            CallState.Kind.MEETING -> start(RecordKind.ONLINE, "menu_meeting_running")
+            // An internet call gives only the user's own voice, like a phone call: no screen-share question (5 Nov).
+            CallState.Kind.MEETING -> start(RecordKind.CALL, "menu_meeting_running")
             CallState.Kind.PHONE_CALL -> start(RecordKind.CALL, "menu_call_running")
             CallState.Kind.NONE -> start(RecordKind.IN_PERSON, "menu")
         }
@@ -76,8 +77,7 @@ class RecordStarter(private val activity: Activity) {
         MirzaDialog.show(
             activity, "یک کار برای ضبط کنار جلسه",
             "وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n" +
-                "در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.\n\n" +
-                "صدای طرف مقابل از بلندگوی گوشی به میکروفون می‌رسد؛ بلندگو را روشن بگذارید.",
+                "در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.",
             listOf(
                 DialogButton("بدون آن ضبط کن") { startChecked(kind) },
                 DialogButton("روشن کردن", DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },
@@ -90,19 +90,19 @@ class RecordStarter(private val activity: Activity) {
             RecordKind.IN_PERSON -> withMicrophone(kind)
             RecordKind.CALL -> explainOnce(
                 shown = prefs.callExplained, markShown = { prefs.callExplained = true },
-                title = "ضبط تماس تلفنی",
-                message = "اندروید صدای تماس را به برنامه‌ها نمی‌دهد. بلندگوی گوشی را روشن کنید تا صدای طرف مقابل هم از میکروفون ضبط شود.",
+                title = "ضبط تماس یا جلسهٔ آنلاین",
+                // The owner dropped recording the other side (5 Nov): Android never gives it to an app, and the call app wipes
+                // the loudspeaker out of the microphone. Said plainly, so nobody expects it.
+                message = "فقط صدای خود شما ضبط می‌شود.\n\n" +
+                    "اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ " +
+                    "حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.",
             ) { withMicrophone(kind) }
             RecordKind.ONLINE -> explainOnce(
                 shown = prefs.onlineMeetingExplained, markShown = { prefs.onlineMeetingExplained = true },
-                title = "ضبط جلسهٔ آنلاین",
-                // Honest since 0.15.1 (owner, 4–5 Nov; docs/MEETING_RECORDING_FINDINGS_2026-11.md): Android never gives
-                // an app the other side of an internet call; it reaches us only from the loudspeaker.
-                message = "صدای خود شما همیشه ضبط می‌شود.\n\n" +
-                    "صدای طرف مقابل در تماس‌های اینترنتی (میت، بله، واتس‌اپ): اندروید آن را مستقیم به هیچ برنامه‌ای نمی‌دهد. " +
-                    "بلندگوی گوشی را روشن کنید تا از میکروفون ضبط شود؛ ممکن است کم‌صداتر باشد.\n\n" +
-                    "در طول تماس حباب قرمز «در حال ضبط» روی صفحه می‌ماند تا اندروید میکروفون را از میرزا نگیرد.\n\n" +
-                    "برای ویدیو و وبینار (مثل یوتیوب): در پنجرهٔ بعد «یک اپ» را بزنید و همان اپ را انتخاب کنید تا صدایش مستقیم ضبط شود. میرزا فقط صدا را برمی‌دارد، نه تصویر را.",
+                title = "ضبط صدای ویدیو",
+                message = "۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و برنامه‌ای را که صدا پخش می‌کند (یوتیوب، وبینار…) انتخاب کنید.\n\n" +
+                    "۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را. صدای خود شما هم از میکروفون ضبط می‌شود.\n\n" +
+                    "صدای طرف مقابل در تماس‌ها (میت، بله، واتس‌اپ) از این راه نمی‌آید؛ اندروید آن را به برنامه‌ها نمی‌دهد.",
             ) { beginShare() }
         }
     }

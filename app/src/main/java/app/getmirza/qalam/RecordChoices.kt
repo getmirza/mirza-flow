@@ -13,8 +13,10 @@ object RecordChoices {
             "چه چیزی ضبط شود؟",
             listOf(
                 SheetItem(Icon.USERS, "جلسهٔ حضوری", "میکروفون گوشی", action = onInPerson),
-                SheetItem(Icon.LAPTOP, "جلسهٔ آنلاین", "میت، بله، اسکای‌روم · صدای جلسه و میکروفون", action = onOnline),
-                SheetItem(Icon.PHONE, "تماس تلفنی", "با بلندگوی روشن", action = onCall),
+                SheetItem(Icon.LAPTOP, "صدای ویدیو", "یوتیوب، وبینار یا هر برنامه‌ای که صدا پخش می‌کند، همراه میکروفون", action = onOnline),
+                // Internet and phone calls: Android never gives an app the other side (owner dropped it, 5 Nov;
+                // docs/MEETING_RECORDING_FINDINGS_2026-11.md), so this is said before it is chosen.
+                SheetItem(Icon.PHONE, "تماس یا جلسهٔ آنلاین", "فقط صدای خود شما؛ اندروید صدای طرف مقابل را به برنامه‌ها نمی‌دهد", action = onCall),
             ),
         )
     }
