@@ -30,6 +30,7 @@ import app.getmirza.qalam.dp
 import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
+import app.getmirza.qalam.tr
 import java.util.concurrent.Executors
 
 /**
