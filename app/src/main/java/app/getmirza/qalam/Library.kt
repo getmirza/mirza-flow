@@ -7,10 +7,13 @@ package app.getmirza.qalam
  *
  * The active library is the one new files go into and the «کتابخانه» page shows.
  */
-data class Library(val id: String, val name: String) {
+data class Library(val id: String, private val fa: String, private val en: String) {
+    /** The name in the app's language. */
+    val name: String get() = tr(fa, en)
+
     companion object {
         const val MAIN_ID = "main"
-        val MAIN = Library(MAIN_ID, "کتابخانهٔ اصلی")
+        val MAIN = Library(MAIN_ID, "کتابخانهٔ اصلی", "Main library")
 
         /** The library in use: today always the main one. */
         fun active(prefs: Prefs): Library = if (prefs.activeLibrary == MAIN_ID) MAIN else MAIN

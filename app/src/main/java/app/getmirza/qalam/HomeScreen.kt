@@ -82,8 +82,8 @@ class HomeScreen(
             addView(recordingWords, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(context.secondaryButton("برگشت به ضبط") { actions.openRecording() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-                addView(context.primaryButton("پایان", Icon.STOP) { actions.stopRecording() }.apply {
+                addView(context.secondaryButton(tr("برگشت به ضبط", "Back to recording")) { actions.openRecording() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+                addView(context.primaryButton(tr("پایان", "Stop"), Icon.STOP) { actions.stopRecording() }.apply {
                     background = UiStyle.filledBg(context, MirzaTokens.record, MirzaTokens.error.dark)
                     setTextColor(MirzaTokens.white)
                     startIcon(Icon.STOP, MirzaTokens.white)
@@ -92,7 +92,7 @@ class HomeScreen(
         }
 
         // 2. Welcome.
-        welcomeTitle = context.text("سلام", MirzaTokens.Type.h6)
+        welcomeTitle = context.text(tr("سلام", "Hello"), MirzaTokens.Type.h6)
         welcomeLine = context.text(WELCOME_LINE, MirzaTokens.Type.body2, MirzaTokens.textSecondary)
         welcomeCard = context.card {
             addView(welcomeTitle)
@@ -101,27 +101,27 @@ class HomeScreen(
 
         // 3. Being made ready.
         preparingCard = context.card {
-            addView(context.cardTitle("در حال آماده شدن"))
+            addView(context.cardTitle(tr("در حال آماده شدن", "Getting ready")))
             addView(preparingRows)
         }
 
         // 4. The last files.
         lastFilesCard = context.card(padV = 8) {
-            addView(context.cardTitle("آخرین فایل‌ها", "همه") { actions.showAllFiles() })
+            addView(context.cardTitle(tr("آخرین فایل‌ها", "Latest files"), tr("همه", "All")) { actions.showAllFiles() })
             addView(lastFiles)
         }
 
         // 5. Setup.
-        setupBubble = setupRow("حباب دیکته را روشن کنید", "روی هر برنامه حرف بزنید؛ میرزا می‌نویسد")
-        setupKeyboard = setupRow("کیبرد میرزا (اختیاری)", "برای کسی که کیبرد صوتی می‌خواهد")
+        setupBubble = setupRow(tr("حباب دیکته را روشن کنید", "Turn on the dictation bubble"), tr("روی هر برنامه حرف بزنید؛ میرزا می‌نویسد", "Speak over any app; Mirza writes it down"))
+        setupKeyboard = setupRow(tr("کیبرد میرزا (اختیاری)", "Mirza keyboard (optional)"), tr("برای کسی که کیبرد صوتی می‌خواهد", "For anyone who wants a voice keyboard"))
         setupCard = context.card {
             background = DashedCard(context)
             elevation = 0f
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(context.text("راه‌اندازی", MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(context.iconButton(Icon.CLOSE, "بستن", MirzaTokens.textSecondary) { actions.closeSetupCard() })
+                addView(context.text(tr("راه‌اندازی", "Setup"), MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(context.iconButton(Icon.CLOSE, tr("بستن", "Close"), MirzaTokens.textSecondary) { actions.closeSetupCard() })
             })
             addView(setupBubble)
             addView(rowDivider(context))
@@ -135,10 +135,10 @@ class HomeScreen(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(IconView(context, Icon.CLOUD_DOWNLOAD, MirzaTokens.Accent.info), LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(8) })
-                addView(context.text("نسخهٔ تازهٔ میرزا آماده است", MirzaTokens.Type.subtitle1), LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(context.text(tr("نسخهٔ تازهٔ میرزا آماده است", "A new version of Mirza is ready"), MirzaTokens.Type.subtitle1), LinearLayout.LayoutParams(0, WRAP, 1f))
             })
             addView(updateLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
-            addView(context.primaryButton("به‌روزرسانی", Icon.DOWNLOAD) { actions.update() }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
+            addView(context.primaryButton(tr("به‌روزرسانی", "Update"), Icon.DOWNLOAD) { actions.update() }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
             visibility = View.GONE
         }
 
@@ -163,13 +163,13 @@ class HomeScreen(
         recordingCard.visibility = if (active) View.VISIBLE else View.GONE
         welcomeCard.visibility = if (active) View.GONE else View.VISIBLE
         if (!active) return
-        val kind = if (state.online) "صدای ویدیو" else "جلسهٔ حضوری"
-        recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) "مکث · " else "در حال ضبط · ") + kind
+        val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسهٔ حضوری", "In-person meeting")
+        recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) tr("مکث · ", "Paused ·") else tr("در حال ضبط · ", "Recording ·")) + kind
         recordingTitle.setTextColor(if (state.phase == RecorderHub.Phase.PAUSED) MirzaTokens.Accent.warning else MirzaTokens.Accent.error)
         recordingClock.text = Dates.clock(state.elapsedMs)
         recordingWave.show(wave, state.elapsedMs)
         val words = lastTwoLines(state.liveText)
-        recordingWords.text = words.ifEmpty { state.liveNote ?: "متن زنده با اولین کلمه‌ها اینجا می‌آید…" }
+        recordingWords.text = words.ifEmpty { state.liveNote ?: tr("متن زنده با اولین کلمه‌ها اینجا می‌آید…", "Live text appears here with the first words…") }
         recordingWords.setTextColor(if (words.isEmpty()) MirzaTokens.textDisabled else MirzaTokens.textSecondary)
     }
 
@@ -197,18 +197,18 @@ class HomeScreen(
         if (signedIn) {
             if (credit != null) creditHost.addView(context.chip(credit, Tone.MUTED).apply { startIcon(Icon.CREDIT, MirzaTokens.textSecondary, 14) })
         } else {
-            creditHost.addView(context.textButton("ورود") { actions.signIn() })
+            creditHost.addView(context.textButton(tr("ورود", "Sign in")) { actions.signIn() })
         }
-        welcomeTitle.text = if (firstName.isBlank()) "سلام" else "سلام $firstName"
+        welcomeTitle.text = if (firstName.isBlank()) tr("سلام", "Hello") else tr("سلام $firstName", "Hello $firstName")
     }
 
     /** The newer version, or null to hide the card. */
     fun showUpdate(offer: UpdateCheck.Offer?) {
         updateCard.visibility = if (offer == null) View.GONE else View.VISIBLE
         if (offer == null) return
-        updateLine.text = "نسخهٔ ${Dates.persianDigits(offer.version)}" +
-            (if (offer.channel == UpdateCheck.BETA) " (آزمایشی)" else "") +
-            " · دریافت و نصب از داخل برنامه، بی‌آنکه چیزی از فایل‌هایتان پاک شود."
+        updateLine.text = tr("نسخهٔ ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
+            (if (offer.channel == UpdateCheck.BETA) tr(" (آزمایشی)", " (test)") else "") +
+            tr(" · دریافت و نصب از داخل برنامه، بی‌آنکه چیزی از فایل‌هایتان پاک شود.", " · Download and install from inside the app; none of your files are removed.")
     }
 
     /** The setup card: hidden once closed or once both are on. */
@@ -225,9 +225,9 @@ class HomeScreen(
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = context.dp(MirzaTokens.Size.HEADER)
         // The Mirza "M" mark, from the brand file (getmirza.ir/brand/mirza-mark.svg), never redrawn.
-        addView(ImageView(context).apply { setImageResource(R.drawable.mirza_mark); contentDescription = "میرزا" },
+        addView(ImageView(context).apply { setImageResource(R.drawable.mirza_mark); contentDescription = tr("میرزا", "Mirza") },
             LinearLayout.LayoutParams(context.dp(32), context.dp(32)))
-        addView(context.text("میرزا", MirzaTokens.Type.h5), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(8) })
+        addView(context.text(tr("میرزا", "Mirza"), MirzaTokens.Type.h5), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(8) })
         addView(creditHost)
     }
 
@@ -238,7 +238,7 @@ class HomeScreen(
         setOnClickListener { actions.openFile(entry) }
         addView(context.text(entry.title, MirzaTokens.Type.subtitle2).singleLine())
         addView(GradientBar(context), LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
-        addView(context.text("متن در حال آماده شدن است؛ لازم نیست اینجا بمانید.", MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+        addView(context.text(tr("متن در حال آماده شدن است؛ لازم نیست اینجا بمانید.", "The text is being prepared; you don't need to stay here."), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
     }
 
@@ -270,8 +270,8 @@ class HomeScreen(
         const val SHOWN_FILES = 3
         const val MAX_PREPARING = 3
         const val LIVE_CHARS = 120
-        const val WELCOME_LINE = "برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای صدای ویدیو یا تماس، دکمه را نگه دارید."
-        const val EMPTY_LINE = "هنوز فایلی ندارید. اولین جلسه را ضبط کنید، یا یک ویس را از تلگرام با میرزا به اشتراک بگذارید."
+        val WELCOME_LINE: String get() = tr("برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای صدای ویدیو یا تماس، دکمه را نگه دارید.", "To record a meeting, tap the red button at the bottom; the text and summary come by themselves. For video audio or a call, hold the button.")
+        val EMPTY_LINE: String get() = tr("هنوز فایلی ندارید. اولین جلسه را ضبط کنید، یا یک ویس را از تلگرام با میرزا به اشتراک بگذارید.", "No files yet. Record your first meeting, or share a voice message from Telegram with Mirza.")
     }
 }
 

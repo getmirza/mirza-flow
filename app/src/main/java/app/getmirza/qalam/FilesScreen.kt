@@ -58,8 +58,8 @@ fun fileRow(
 private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit): View? {
     if (entry.kind == FileKind.DICTATION) return null
     val (label, color) = when {
-        entry.status == FileStatus.FAILED -> "دوباره" to MirzaTokens.Accent.error
-        entry.status == FileStatus.NONE && entry.recording != null -> "گرفتن متن" to MirzaTokens.Accent.primary
+        entry.status == FileStatus.FAILED -> tr("دوباره", "Retry") to MirzaTokens.Accent.error
+        entry.status == FileStatus.NONE && entry.recording != null -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
         else -> return null
     }
     return context.text(label, MirzaTokens.Type.label, color).apply {
@@ -77,9 +77,9 @@ private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit)
 private fun statusChip(context: Context, entry: FileEntry): View? {
     if (entry.kind == FileKind.DICTATION) return null
     val (label, tone) = when (entry.status) {
-        FileStatus.WORKING -> (entry.percent?.let { "در حال ارسال · ${Dates.persianDigits(it.toString())}٪" } ?: if (entry.source != null) "در حال خواندن" else "در حال آماده شدن") to Tone.ACTIVE
-        FileStatus.FAILED -> "خطا" to Tone.ERROR
-        FileStatus.NONE -> "فقط روی گوشی" to Tone.MUTED
+        FileStatus.WORKING -> (entry.percent?.let { tr("در حال ارسال · ${Dates.persianDigits(it.toString())}٪", "Uploading · ${Dates.persianDigits(it.toString())}%") } ?: if (entry.source != null) tr("در حال خواندن", "Reading") else tr("در حال آماده شدن", "Getting ready")) to Tone.ACTIVE
+        FileStatus.FAILED -> tr("خطا", "Error") to Tone.ERROR
+        FileStatus.NONE -> tr("فقط روی گوشی", "Only on phone") to Tone.MUTED
         FileStatus.READY -> return null
     }
     return context.chip(label, tone)
@@ -109,14 +109,14 @@ class FilesScreen(
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
     val view: View = context.scrollPage {
-        addView(context.pageHeader("کتابخانه", context.textButton("+ افزودن") { onAdd() }.apply { contentDescription = "افزودن: اسکن سند، لینک یا فایل" }))
+        addView(context.pageHeader(tr("کتابخانه", "Library"), context.textButton(tr("+ افزودن", "+ Add")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") }))
         // The active library: new files go into it (owner, 4 Nov). Today there is one, so it is a plain line.
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(IconView(context, Icon.FILES, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(16), context.dp(16)).apply { marginEnd = context.dp(6) })
             addView(context.text(library.name, MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary))
-            contentDescription = "کتابخانهٔ فعال: ${library.name}"
+            contentDescription = tr("کتابخانهٔ فعال: ${library.name}", "Active library: ${library.name}")
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(searchBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
@@ -135,7 +135,7 @@ class FilesScreen(
         drawList()
     }
 
-    /** Opens the page on one kind (Home's "همه" for dictations, for example). */
+    /** Opens the page on one kind (Home's tr("همه", "All") for dictations, for example). */
     fun filter(kind: FileKind?) {
         this.kind = kind
         drawChips()
@@ -163,11 +163,11 @@ class FilesScreen(
         }
     }
 
-    /** "همه" plus one chip per kind that has at least one file. */
+    /** tr("همه", "All") plus one chip per kind that has at least one file. */
     private fun drawChips() {
         chips.removeAllViews()
         val kinds = FileKind.entries.filter { k -> all.any { it.kind == k } }
-        (listOf<Pair<String, FileKind?>>("همه" to null) + kinds.map { it.label to it }).forEach { (label, value) ->
+        (listOf<Pair<String, FileKind?>>(tr("همه", "All") to null) + kinds.map { it.label to it }).forEach { (label, value) ->
             chips.addView(
                 context.choiceChip(label, selected = kind == value) {
                     kind = value
@@ -180,7 +180,7 @@ class FilesScreen(
     }
 
     private fun searchBox() = EditText(context).apply {
-        hint = "جستجو در عنوان و متن فایل‌ها"
+        hint = tr("جستجو در عنوان و متن فایل‌ها", "Search titles and text")
         styleOutlined()
         isSingleLine = true
         startIcon(Icon.SEARCH, MirzaTokens.textSecondary)
@@ -196,7 +196,7 @@ class FilesScreen(
 
     private companion object {
         const val MAX_ROWS = 300
-        const val EMPTY = "هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید."
-        const val NO_MATCH = "چیزی پیدا نشد."
+        val EMPTY: String get() = tr("هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.", "No files yet. Record a meeting with the red button below, bring a link or a file with “+ Add”, or share something with Mirza.")
+        val NO_MATCH: String get() = tr("چیزی پیدا نشد.", "Nothing found.")
     }
 }

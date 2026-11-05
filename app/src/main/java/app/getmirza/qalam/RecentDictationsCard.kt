@@ -19,7 +19,7 @@ class RecentDictationsCard(
     private val statsLine = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
 
     val view: View = context.card(padV = 8) {
-        addView(context.cardTitle("دیکته‌های اخیر", "همه") { showAll() })
+        addView(context.cardTitle(tr("دیکته‌های اخیر", "Recent dictations"), tr("همه", "All")) { showAll() })
         addView(recentRows)
         addView(statsLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(8) })
     }
@@ -28,7 +28,7 @@ class RecentDictationsCard(
     fun show(entries: List<FileEntry>, jalali: Boolean) {
         recentRows.removeAllViews()
         if (entries.isEmpty()) {
-            recentRows.addView(context.text("هنوز دیکته‌ای نیست. حباب یا کیبرد را روشن کنید و در هر برنامه‌ای حرف بزنید.", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
+            recentRows.addView(context.text(tr("هنوز دیکته‌ای نیست. حباب یا کیبرد را روشن کنید و در هر برنامه‌ای حرف بزنید.", "No dictations yet. Turn on the bubble or the keyboard and speak in any app."), MirzaTokens.Type.body2, MirzaTokens.textSecondary)
                 .apply { setPadding(0, context.dp(8), 0, context.dp(8)) })
             statsLine.visibility = View.GONE
             return
@@ -40,6 +40,8 @@ class RecentDictationsCard(
         val weekAgo = System.currentTimeMillis() / 1000 - 7 * 24 * 3600
         val words = entries.filter { it.whenSec >= weekAgo }.sumOf { dictationStats(it.text).first }
         statsLine.visibility = if (words > 0) View.VISIBLE else View.GONE
-        statsLine.text = Dates.persianDigits("این هفته ${"%,d".format(java.util.Locale.US, words).replace(',', '٬')} کلمه گفتید · حدود ${Math.round(words / 40.0)} دقیقه صرفه‌جویی در تایپ")
+        val count = "%,d".format(java.util.Locale.US, words).let { if (AppLanguage.isFa) it.replace(',', '٬') else it }
+        val saved = Math.round(words / 40.0)
+        statsLine.text = Dates.persianDigits(tr("این هفته $count کلمه گفتید · حدود $saved دقیقه صرفه‌جویی در تایپ", "This week you said $count words · about $saved min of typing saved"))
     }
 }

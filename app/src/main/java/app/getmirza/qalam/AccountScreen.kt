@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 /**
  * The account page (last in the menu, named like the Mirza panel):
  * the profile and credit (or signing in), the everyday choices (look, calendar, live text),
- * and under "پیشرفته": the offline engine, reporting a problem, and the version.
+ * and under tr("پیشرفته", "Advanced"): the offline engine, reporting a problem, and the version.
  * Keyboard and bubble settings are not here: they are on the keyboard page.
  */
 class AccountScreen(
@@ -52,7 +52,7 @@ class AccountScreen(
         private set
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader("تنظیمات"))
+        addView(context.pageHeader(tr("تنظیمات", "Settings")))
         addView(context.card { addView(profile) })
         addView(keyboardCard())
         addView(choicesCard())
@@ -63,11 +63,11 @@ class AccountScreen(
     init {
         advanced.addView(offline.view)
         advanced.addView(problemCard())
-        advanced.addView(context.text("میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}", MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+        advanced.addView(context.text(tr("میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Qalam, version ${Dates.persianDigits(BuildConfig.VERSION_NAME)}"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
             setPadding(0, context.dp(8), 0, 0)
         })
-        advanced.addView(context.textButton("بررسی به‌روزرسانی") { actions.checkUpdate() }.apply {
+        advanced.addView(context.textButton(tr("بررسی به‌روزرسانی", "Check for updates")) { actions.checkUpdate() }.apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
     }
@@ -98,14 +98,14 @@ class AccountScreen(
     private fun drawProfile() {
         profile.removeAllViews()
         if (!api.auth.isSignedIn) {
-            profile.addView(context.text("وارد حساب میرزا نشده‌اید", MirzaTokens.Type.h6))
-            profile.addView(context.text("ضبط روی گوشی بدون ورود هم کار می‌کند. برای متن، خلاصه و دیکته وارد شوید؛ همان حساب ربات و سایت میرزا.", MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+            profile.addView(context.text(tr("وارد حساب میرزا نشده‌اید", "You are not signed in to Mirza"), MirzaTokens.Type.h6))
+            profile.addView(context.text(tr("ضبط روی گوشی بدون ورود هم کار می‌کند. برای متن، خلاصه و دیکته وارد شوید؛ همان حساب ربات و سایت میرزا.", "Recording on the phone works without signing in. Sign in for text, summaries and dictation; it's the same account as Mirza's bot and website."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(12) })
-            profile.addView(context.primaryButton("ورود به حساب میرزا") { actions.signIn(null) })
+            profile.addView(context.primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { actions.signIn(null) })
             profile.addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(brandButton("گوگل", R.drawable.ic_google) { actions.signIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-                addView(brandButton("تلگرام", R.drawable.ic_telegram) { actions.signIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(brandButton(tr("گوگل", "Google"), R.drawable.ic_google) { actions.signIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+                addView(brandButton(tr("تلگرام", "Telegram"), R.drawable.ic_telegram) { actions.signIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
             return
         }
@@ -114,27 +114,27 @@ class AccountScreen(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // The first letter of the name on a soft tile, like the panel.
-            addView(context.text(name.trim().take(1).ifEmpty { "م" }, MirzaTokens.Type.h6, MirzaTokens.Accent.primary).apply {
+            addView(context.text(name.trim().take(1).ifEmpty { tr("م", "M") }, MirzaTokens.Type.h6, MirzaTokens.Accent.primary).apply {
                 gravity = Gravity.CENTER
                 background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), context.dp(MirzaTokens.Radius.SHAPE))
             }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginEnd = context.dp(12) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text(name.ifEmpty { "حساب میرزا" }, MirzaTokens.Type.subtitle1).singleLine())
+                addView(context.text(name.ifEmpty { tr("حساب میرزا", "Mirza account") }, MirzaTokens.Type.subtitle1).singleLine())
                 addView(context.text(credit ?: "…", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
         })
         profile.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(context.primaryButton("خرید اعتبار") { open("https://getmirza.ir/dashboard/billing") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-            addView(context.secondaryButton("خروج", Icon.LOGOUT) { confirmSignOut() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(context.primaryButton(tr("خرید اعتبار", "Buy credit")) { open("https://getmirza.ir/dashboard/billing") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.secondaryButton(tr("خروج", "Sign out"), Icon.LOGOUT) { confirmSignOut() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(16) })
     }
 
     private fun confirmSignOut() {
         MirzaDialog.show(
-            activity, "خروج از حساب", "ضبط‌های روی گوشی می‌مانند. برای متن و دیکته دوباره وارد شوید.",
-            listOf(DialogButton("بمانم"), DialogButton("خروج", DialogButton.Style.DANGER) {
+            activity, tr("خروج از حساب", "Sign out"), tr("ضبط‌های روی گوشی می‌مانند. برای متن و دیکته دوباره وارد شوید.", "Recordings stay on the phone. Sign in again for text and dictation."),
+            listOf(DialogButton(tr("بمانم", "Stay")), DialogButton(tr("خروج", "Sign out"), DialogButton.Style.DANGER) {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
                 credit = null
@@ -150,7 +150,7 @@ class AccountScreen(
         minimumHeight = activity.dp(MirzaTokens.Size.BUTTON_LARGE)
         background = UiStyle.outlinedBg(activity)
         isClickable = true
-        contentDescription = "ورود با $label"
+        contentDescription = tr("ورود با $label", "Sign in with $label")
         setOnClickListener { onClick() }
         addView(ImageView(activity).apply { setImageResource(logo) }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(8) })
         addView(activity.text(label, MirzaTokens.Type.button))
@@ -161,9 +161,9 @@ class AccountScreen(
         val minutes = wallet.optInt("minutes_remaining", 0)
         val hours = minutes / 60
         val text = when {
-            hours >= 1 -> "$hours ساعت اعتبار"
-            minutes > 0 -> "$minutes دقیقه اعتبار"
-            else -> "بدون اعتبار"
+            hours >= 1 -> tr("$hours ساعت اعتبار", "$hours h of credit")
+            minutes > 0 -> tr("$minutes دقیقه اعتبار", "$minutes min of credit")
+            else -> tr("بدون اعتبار", "No credit")
         }
         return Dates.persianDigits(text)
     }
@@ -178,14 +178,14 @@ class AccountScreen(
             minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
             isClickable = true
             background = pressable(context)
-            contentDescription = "کیبرد و حباب"
+            contentDescription = tr("کیبرد و حباب", "Keyboard & bubble")
             setOnClickListener { actions.openKeyboard() }
             addView(IconView(context, Icon.KEYBOARD, MirzaTokens.Accent.primary).apply { isClickable = false },
                 LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text("کیبرد و حباب", MirzaTokens.Type.body1))
-                addView(context.text("دیکته در هر برنامه، حباب شناور، مرتب‌سازی متن", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                addView(context.text(tr("کیبرد و حباب", "Keyboard & bubble"), MirzaTokens.Type.body1))
+                addView(context.text(tr("دیکته در هر برنامه، حباب شناور، مرتب‌سازی متن", "Dictation in any app, floating bubble, text cleanup"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
         })
@@ -193,16 +193,16 @@ class AccountScreen(
 
     private fun choicesCard() = context.card(padV = 4) {
         val looks = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK)
-        addView(choiceRow("ظاهر", listOf("مثل گوشی", "روشن", "تاریک"), looks.indexOf(prefs.appearance)) { i ->
+        addView(choiceRow(tr("ظاهر", "Appearance"), listOf(tr("مثل گوشی", "Like phone"), tr("روشن", "Light"), tr("تاریک", "Dark")), looks.indexOf(prefs.appearance)) { i ->
             if (looks[i] != prefs.appearance) { prefs.appearance = looks[i]; actions.redraw() }
         })
         addView(rowDivider(context))
         val calendars = listOf(CalendarMode.AUTO, CalendarMode.JALALI, CalendarMode.GREGORIAN)
-        addView(choiceRow("تقویم", listOf("خودکار", "شمسی", "میلادی"), calendars.indexOf(prefs.calendar)) { i ->
+        addView(choiceRow(tr("تقویم", "Calendar"), listOf(tr("خودکار", "Auto"), tr("شمسی", "Solar Hijri"), tr("میلادی", "Gregorian")), calendars.indexOf(prefs.calendar)) { i ->
             if (calendars[i] != prefs.calendar) { prefs.calendar = calendars[i]; actions.redraw() }
         })
         addView(rowDivider(context))
-        addView(ToggleRow(context, "متن زنده حین ضبط", "صدای ضبط هم‌زمان به سرور میرزا می‌رود؛ خود ضبط همیشه روی گوشی می‌ماند").apply {
+        addView(ToggleRow(context, tr("متن زنده حین ضبط", "Live text while recording"), tr("صدای ضبط هم‌زمان به سرور میرزا می‌رود؛ خود ضبط همیشه روی گوشی می‌ماند", "The recording's audio goes to Mirza's server as you record; the recording itself always stays on the phone")).apply {
             isChecked = prefs.liveTextWhileRecording
             onChange = { on -> prefs.liveTextWhileRecording = on }
         })
@@ -227,7 +227,7 @@ class AccountScreen(
             isClickable = true
             background = pressable(activity)
             setPadding(activity.dp(4), 0, activity.dp(4), 0)
-            addView(activity.text("پیشرفته", MirzaTokens.Type.subtitle2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(activity.text(tr("پیشرفته", "Advanced"), MirzaTokens.Type.subtitle2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(chevron, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
             setOnClickListener {
                 val open = advanced.visibility != View.VISIBLE
@@ -239,11 +239,11 @@ class AccountScreen(
 
     /** Reporting a problem: a message to the team, the diagnostic log, and other ways to reach us. */
     private fun problemCard() = context.card {
-        addView(context.cardTitle("گزارش مشکل"))
-        addView(context.text("مشکل یا پیشنهادی دارید؟ بنویسید؛ مستقیم به تیم میرزا می‌رسد.", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+        addView(context.cardTitle(tr("گزارش مشکل", "Report a problem")))
+        addView(context.text(tr("مشکل یا پیشنهادی دارید؟ بنویسید؛ مستقیم به تیم میرزا می‌رسد.", "A problem or a suggestion? Write it; it goes straight to the Mirza team."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
         val message = EditText(activity).apply {
             styleOutlined()
-            hint = "پیام شما…"
+            hint = tr("پیام شما…", "Your message…")
             gravity = Gravity.TOP or Gravity.START
             minLines = 3
             filters = arrayOf(android.text.InputFilter.LengthFilter(2000))
@@ -251,17 +251,17 @@ class AccountScreen(
         }
         val contact = EditText(activity).apply {
             styleOutlined()
-            hint = "راه تماس با شما (اختیاری)"
+            hint = tr("راه تماس با شما (اختیاری)", "How to reach you (optional)")
             isSingleLine = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(120))
         }
         addView(message, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         addView(contact, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         lateinit var send: TextView
-        send = context.primaryButton("ارسال پیام") {
+        send = context.primaryButton(tr("ارسال پیام", "Send message")) {
             val text = message.text.toString().trim()
-            if (text.isEmpty()) return@primaryButton Snack.show(activity, "اول پیام را بنویسید")
-            if (!api.auth.isSignedIn) return@primaryButton Snack.show(activity, "برای ارسال از اپ وارد شوید، یا در بله پیام دهید")
+            if (text.isEmpty()) return@primaryButton Snack.show(activity, tr("اول پیام را بنویسید", "Write the message first"))
+            if (!api.auth.isSignedIn) return@primaryButton Snack.show(activity, tr("برای ارسال از اپ وارد شوید، یا در بله پیام دهید", "Sign in to send from the app, or message us on Bale"))
             send.isEnabled = false
             val device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
             io.execute {
@@ -269,22 +269,22 @@ class AccountScreen(
                 main.post {
                     if (activity.isDestroyed) return@post
                     send.isEnabled = true
-                    result.onSuccess { message.setText(""); Snack.show(activity, "پیام رسید؛ به‌زودی پاسخ می‌دهیم") }
-                    result.onFailure { Snack.show(activity, "ارسال نشد؛ می‌توانید در بله پیام دهید") }
+                    result.onSuccess { message.setText(""); Snack.show(activity, tr("پیام رسید؛ به‌زودی پاسخ می‌دهیم", "Message received; we'll reply soon")) }
+                    result.onFailure { Snack.show(activity, tr("ارسال نشد؛ می‌توانید در بله پیام دهید", "Not sent; you can message us on Bale")) }
                 }
             }
         }
         addView(send, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(context.secondaryButton("پیام در بله", Icon.CHAT) { open(SUPPORT_BALE_URL) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-            addView(context.secondaryButton("ایمیل", Icon.MAIL) {
-                val body = "\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+            addView(context.secondaryButton(tr("پیام در بله", "Message on Bale"), Icon.CHAT) { open(SUPPORT_BALE_URL) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.secondaryButton(tr("ایمیل", "Email"), Icon.MAIL) {
+                val body = tr("\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", "\n\n—\nMirza Qalam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
                 open("mailto:$SUPPORT_EMAIL?subject=${Uri.encode("پشتیبانی میرزا قلم")}&body=${Uri.encode(body)}")
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         addView(rowDivider(context), LinearLayout.LayoutParams(MATCH, context.dp(1)).apply { topMargin = context.dp(12) })
-        addView(ToggleRow(context, "ثبت گزارش عیب‌یابی", "مراحل کار اپ روی همین گوشی نوشته می‌شود؛ بدون متن و صدا. با خطا هم به تیم می‌رسد.").apply {
+        addView(ToggleRow(context, tr("ثبت گزارش عیب‌یابی", "Keep a diagnostic log"), tr("مراحل کار اپ روی همین گوشی نوشته می‌شود؛ بدون متن و صدا. با خطا هم به تیم می‌رسد.", "The app's steps are written down on this phone, without any text or audio. It also reaches the team with an error.")).apply {
             isChecked = prefs.debugLog
             onChange = { on ->
                 prefs.debugLog = on
@@ -292,23 +292,23 @@ class AccountScreen(
                 if (on) AppLog.d("log", "diagnostic log turned on, app ${BuildConfig.VERSION_NAME}")
             }
         })
-        addView(context.secondaryButton("فرستادن فایل گزارش", Icon.SHARE) { shareLog() })
+        addView(context.secondaryButton(tr("فرستادن فایل گزارش", "Send the log file"), Icon.SHARE) { shareLog() })
     }
 
     private fun shareLog() {
-        val file = AppLog.file() ?: return Snack.show(activity, "هنوز گزارشی ثبت نشده؛ کلید بالا را روشن کنید و کار را تکرار کنید")
+        val file = AppLog.file() ?: return Snack.show(activity, tr("هنوز گزارشی ثبت نشده؛ کلید بالا را روشن کنید و کار را تکرار کنید", "Nothing logged yet; turn on the switch above and repeat what you did"))
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.recordings", file)
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, "گزارش میرزا قلم ${BuildConfig.VERSION_NAME}")
+            .putExtra(Intent.EXTRA_SUBJECT, tr("گزارش میرزا قلم ${BuildConfig.VERSION_NAME}", "Mirza Qalam log ${BuildConfig.VERSION_NAME}"))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        activity.startActivity(Intent.createChooser(send, "فرستادن گزارش"))
+        activity.startActivity(Intent.createChooser(send, tr("فرستادن گزارش", "Send log")))
     }
 
     private fun open(url: String) {
         runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .onFailure { Snack.show(activity, "برنامه‌ای برای باز کردن این پیوند پیدا نشد") }
+            .onFailure { Snack.show(activity, tr("برنامه‌ای برای باز کردن این پیوند پیدا نشد", "No app found to open this link")) }
     }
 
     private companion object {
