@@ -36,7 +36,17 @@ enum class Icon(val res: Int) {
     GLOBE(R.drawable.sol_globe), TRANSLATE(R.drawable.sol_translate), BACKSPACE(R.drawable.sol_backspace), ENTER(R.drawable.sol_enter),
     // Document scanner.
     SCAN(R.drawable.sol_scan), GALLERY(R.drawable.sol_gallery), FLASH(R.drawable.sol_flash), FLASH_ON(R.drawable.sol_flash_on),
-    CROP(R.drawable.sol_crop), ROTATE(R.drawable.sol_rotate), RETAKE(R.drawable.sol_retake),
+    CROP(R.drawable.sol_crop), ROTATE(R.drawable.sol_rotate), RETAKE(R.drawable.sol_retake);
+
+    /**
+     * The drawing for the app's language. The two arrows were drawn for right-to-left screens (ARROW_START, back,
+     * points right; CHEVRON_START, onward, points left); English screens are left to right and use mirrored copies.
+     */
+    val drawableRes: Int get() = if (AppLanguage.isFa) res else when (this) {
+        CHEVRON_START -> R.drawable.sol_chevron_end
+        ARROW_START -> R.drawable.sol_arrow_end
+        else -> res
+    }
 }
 
 /** One icon, tinted with [tint] and centred in its view (padding shrinks it). */
@@ -55,7 +65,7 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
 
     override fun onDraw(c: Canvas) {
         if (drawableFor != icon) {
-            drawable = context.getDrawable(icon.res)?.mutate()
+            drawable = context.getDrawable(icon.drawableRes)?.mutate()
             drawableFor = icon
         }
         val d = drawable ?: return
@@ -66,15 +76,6 @@ class IconView(context: Context, var icon: Icon, var tint: Int = MirzaTokens.tex
         val top = paddingTop + (h - side) / 2
         d.setBounds(left, top, left + side, top + side)
         d.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
-        // The arrows were drawn for right-to-left screens: ARROW_START (back) points right, CHEVRON_START (onward)
-        // points left. In English the screens are left to right, so these two are mirrored ([AppLanguage]).
-        if (!AppLanguage.isFa && (icon == Icon.ARROW_START || icon == Icon.CHEVRON_START)) {
-            c.save()
-            c.scale(-1f, 1f, left + side / 2f, top + side / 2f)
-            d.draw(c)
-            c.restore()
-        } else {
-            d.draw(c)
-        }
+        d.draw(c)
     }
 }

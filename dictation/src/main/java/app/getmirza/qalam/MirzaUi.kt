@@ -415,7 +415,7 @@ fun pressable(context: Context) = android.graphics.drawable.StateListDrawable().
 
 /** An icon from the set as a drawable, for the start of a button's text. */
 fun iconDrawable(context: Context, icon: Icon, tint: Int, sizeDp: Int = 20) =
-    context.getDrawable(icon.res)!!.mutate().apply {
+    context.getDrawable(icon.drawableRes)!!.mutate().apply {
         setTint(tint)
         setBounds(0, 0, context.dp(sizeDp), context.dp(sizeDp))
     }

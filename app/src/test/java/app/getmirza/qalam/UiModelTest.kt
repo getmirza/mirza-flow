@@ -80,7 +80,9 @@ class UiModelTest {
     @Test
     fun `every icon is a filled Solar shape on a 24 grid`() {
         val files = java.io.File("../dictation/src/main/res/drawable").listFiles { f -> f.name.startsWith("sol_") }!!.map { it.nameWithoutExtension }
-        assertEquals(Icon.entries.size, files.size)
+        // Two files more than icons: the mirrored arrows for English screens (sol_chevron_end, sol_arrow_end).
+        assertEquals(Icon.entries.size + 2, files.size)
+        assertTrue(files.containsAll(listOf("sol_chevron_end", "sol_arrow_end")))
         for (name in files) {
             val doc = iconDoc(name)
             assertEquals(name, "vector", doc.documentElement.tagName)
