@@ -9,6 +9,8 @@ import sys
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 PERSIAN = re.compile(r"[؀-ۿ]")
 PAIR = re.compile(r'tr\(\s*"((?:[^"\\\n]|\\.)*)"\s*,\s*"((?:[^"\\\n]|\\.)*)"\s*\)')
+# A Persian literal followed at once by a literal with no Persian: a pair given to a constructor or an enum.
+NEIGHBOURS = re.compile(r'"(?:[^"\\\n]|\\.)*[؀-ۿ](?:[^"\\\n]|\\.)*"\s*,\s*"(?:[^"\\\n؀-ۿ]|\\.)*"')
 
 
 def untranslated(path):
@@ -17,6 +19,7 @@ def untranslated(path):
         if stripped.startswith(("//", "*", "/*")):
             continue
         code = PAIR.sub("", line)  # pairs already done
+        code = NEIGHBOURS.sub("", code)  # enum and constructor pairs: ("خانه", "Home")
         code = re.sub(r"//.*$", "", code) if '"' not in code.split("//")[-1] else code
         for m in LITERAL.finditer(code):
             if PERSIAN.search(m.group(1)):

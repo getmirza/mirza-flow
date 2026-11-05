@@ -1,0 +1,14 @@
+# Group 2: interface texts the mechanical tool should not replace. file:line — Persian — suggested English.
+#
+# IMPORTANT: do not run apply.py with g2.tsv on NavBar.kt or AccountScreen.kt. Their keys «ضبط» and «مکث» would also
+# hit the enum pairs READY("ضبط", "Record") / PAUSED("مکث", "Paused") in NavBar.kt. Both files are done except AccountScreen.kt:289.
+
+# «ادامه» means Continue in a dialog but Resume for a paused recording: one key cannot carry both, so it is left out of g2.tsv.
+RecordStarter.kt:275 — "ادامه" (dialog button) — tr("ادامه", "Continue")
+RecordActivity.kt:349 — "ادامه" (paused recording control) — tr("ادامه", "Resume")
+RecorderService.kt:346 — "ادامه" (notification action while paused) — tr("ادامه", "Resume")
+
+# Literals with a nested "..." inside ${}.
+RecordingActions.kt:80 — "پوشه باید زیر یکی از این‌ها باشد: ${library.roots.joinToString("، ")}. پوشهٔ جدید خودکار ساخته می‌شود." — tr(that, "The folder must be inside one of these: ${library.roots.joinToString(", ")}. A new folder is created by itself.")
+RecordingActions.kt:84 — "پوشه باید زیر ${library.roots.joinToString(" یا ")} باشد" — tr(that, "The folder must be inside ${library.roots.joinToString(" or ")}")
+AccountScreen.kt:289 — Uri.encode("پشتیبانی میرزا قلم") (email subject) — Uri.encode(tr("پشتیبانی میرزا قلم", "Mirza Qalam support"))

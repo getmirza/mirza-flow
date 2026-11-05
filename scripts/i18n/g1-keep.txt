@@ -1,0 +1,7 @@
+# Persian literals in G1 files that stay Persian (data, not UI).
+FlowKeyboardService.kt "،" (textKey, first argument): the Persian comma the key types into the text; the label/description is "ویرگول", translated.
+FlowKeyboardService.kt ZWNJ "‌": zero-width non-joiner character typed into text.
+FlowKeyboardService.kt LETTER_ROWS "ض ص ث …", "ش س ی …", "ظ ط ز … ، ؟": Persian keyboard layout letters (data).
+FlowAccessibilityService.kt "پیام": compared with another app's field placeholder text to detect an empty field.
+UserErrors.kt Regex("[0-9۰-۹٠-٩]"): digit pattern used to filter server messages.
+TextSplice.kt ".,;:!?،؛؟»)]}…": punctuation set for splicing dictated text.

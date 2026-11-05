@@ -1,0 +1,8 @@
+# English, group 3: Persian literals that stay Persian (data, not interface text).
+FileNames.kt:17 "ضبط", "صدا", "صوت", "ویس", "فایل", "سند", "بی‌نام", "جدید", "پیام", "صوتی" — words that mark a meaningless file name (detection list for Persian titles), not shown.
+FileMeta.kt:11 Regex "^ضبط (\d{4})-..." — recognises names older versions gave to recordings on disk.
+TranscriptDoc.kt:10 Regex "^ضبط \d{4}-..." — same: recognises old default recording names.
+TranscriptDoc.kt:35 "> **خلاصه**" (SUMMARY_LABEL) — marker written into the text file and parsed back to find the summary block; changing it per language would break reading files made in the other language.
+TranscriptDoc.kt:181-182 "> ضبط: " and " · مدت: " — header lines written into the user's text document (file content, parsed back); the document keeps one format.
+Sources.kt:346-347 "> منبع: " and "> افزوده‌شده: " — header lines written into a link/document's text file (file content).
+OutputRequest.kt:72-74 "بخش تازه: …", "نشانه", "نشانه: …", "یادداشت صوتی (…)" — the user's sections, marks and notes put into the text sent to the server for processing (instructions/context, not UI).
