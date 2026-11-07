@@ -163,6 +163,18 @@ class LibraryDbTest {
         assertTrue(r.createdMs > 0)
     }
 
+    @Test fun the_possibly_known_mark_is_kept_in_the_database() {
+        oldDatabase()
+        val db = LibraryDb.get(context)
+        db.saveSync(db.syncRowByKey("media:5")!!.copy(usedOnServer = true))
+        assertTrue(db.syncRowByKey("media:5")!!.usedOnServer)
+        // A later write from a copy that does not know the mark cannot clear it.
+        db.saveSync(db.syncRowByKey("media:5")!!.copy(usedOnServer = false, title = "ضبط قدیمی"))
+        assertTrue(db.syncRowByKey("media:5")!!.usedOnServer)
+        // The file name column (with its extension) is not rewritten by the sync.
+        assertEquals("ضبط قدیمی.ogg", db.find(5)!!.name)
+    }
+
     @Test fun two_rows_cannot_claim_the_same_file_or_the_same_fixed_id() {
         oldDatabase()
         val db = LibraryDb.get(context)

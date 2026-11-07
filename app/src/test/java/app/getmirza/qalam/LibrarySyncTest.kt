@@ -152,6 +152,16 @@ class LibrarySyncTest {
         assertNotNull(rig.store.rowByKey("media:1")!!.serverId)
     }
 
+    @Test fun `a sent file is marked as possibly known so a removal reaches the account`() {
+        val rig = Rig()
+        rig.local.items += recording(1)
+        rig.account.loseResponses = 1
+        rig.sync.run()
+        val row = rig.store.rowByKey("media:1")!!
+        assertNull(row.serverId)
+        assertTrue(row.usedOnServer)
+    }
+
     @Test fun `a rename is sent and an unchanged file is not`() {
         val rig = Rig()
         rig.local.items += recording(1, title = "قدیمی")

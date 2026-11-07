@@ -176,7 +176,9 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
     fun saveSync(row: SyncRow) {
         val values = ContentValues().apply {
             put("client_ref", row.clientRef); put("local_key", row.localKey); put("server_id", row.serverId)
-            put("s_kind", row.kind); put("name", row.title); put("created_ms", row.createdMs)
+            put("s_kind", row.kind); put("created_ms", row.createdMs)
+            // A recording's name column is the file name (with its extension), kept by ensure(); the sync must not rewrite it.
+            if (row.localKey?.startsWith("media:") != true) put("name", row.title)
             if (row.durationMs != null) put("duration_ms", row.durationMs) else putNull("duration_ms")
             put("remote_state", row.remoteState?.wire); put("remote_deleted", if (row.remoteDeleted) 1 else 0)
             put("media_ref", row.mediaRef); put("task_refs", row.taskRefs.joinToString("\n").ifEmpty { null })
@@ -186,8 +188,10 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         }
         try {
             val changed = writableDatabase.update("items", values, "uid = ? AND tombstone = ?", arrayOf(row.uid, if (row.tombstone) "1" else "0"))
+            if (row.usedOnServer) writableDatabase.execSQL("UPDATE items SET used_on_server = 1 WHERE uid = ?", arrayOf(row.uid))
             if (changed == 0 && !exists(row.uid)) {
                 values.put("uid", row.uid); values.put("library_id", Library.MAIN_ID)
+                values.put("name", row.title)
                 values.put("kind", SyncRules.listKind(row.kind).name)
                 values.put("tombstone", if (row.tombstone) 1 else 0); values.put("used_on_server", if (row.usedOnServer) 1 else 0)
                 writableDatabase.insertOrThrow("items", null, values)
@@ -202,7 +206,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
     fun removeSync(uid: String) {
         writableDatabase.delete("events", "item_uid = ?", arrayOf(uid))
         writableDatabase.delete("items", "uid = ?", arrayOf(uid))
-        File(app.filesDir, "texts/$uid.md").delete()
+        // The app's private copy of a text is not touched here: only forgetKey (the user removed the file) deletes it.
     }
 
     /** The user took an entry that is only in the account out of the library: the next sync tells the account. */

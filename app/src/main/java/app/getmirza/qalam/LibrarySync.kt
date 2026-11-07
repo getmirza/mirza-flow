@@ -77,7 +77,9 @@ class LibrarySync(
         LATER,
     }
 
-    fun run(): Outcome {
+    fun run(): Outcome = synchronized(LOCK) { runLocked() }
+
+    private fun runLocked(): Outcome {
         if (!local.signedIn) return Outcome.SIGNED_OUT
         if (!local.enabled) return Outcome.OFF
         val trace = newTrace()
@@ -207,8 +209,12 @@ class LibrarySync(
                 store.save(row)
                 continue
             }
-            // The fixed id is saved before it is sent: if the answer is lost, the next run sends the same id, not a new one.
+            // The fixed id is saved before it is sent, and marked as possibly known to the account: if the answer is lost, the
+            // next run sends the same id (not a new one), and a removal tells the account.
+            row = row.copy(usedOnServer = true)
             store.save(row)
+            // Another thread saved a row for this file first: its id is the file's, so this one is not sent (the next run uses it).
+            if (store.rowByKey(item.key)?.uid.let { it != null && it != row.uid }) continue
             try {
                 val remote = api.put(row.clientRef!!, payload, trace)
                 row = row.copy(
@@ -280,6 +286,8 @@ class LibrarySync(
     }
 
     private companion object {
+        /** One run at a time in the app: the periodic and the on-demand worker must never make two ids for one file. */
+        val LOCK = Any()
         const val PAGE_SIZE = 200
         const val MAX_PAGES = 500
         const val MAX_PASSES = 3
