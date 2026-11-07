@@ -1,0 +1,211 @@
+# English group 2: recording, file page, main screen, record start. persian<TAB>english (exact source literals)
+این ضبط پیدا نشد	This recording wasn't found
+موج صدا ساخته نشد؛ پخش و نشانه‌ها کار می‌کنند	The waveform couldn't be made; playback and marks still work
+کوچک کردن	Exit full screen
+تمام‌صفحه	Full screen
+بستن موج	Close waveform
+موج کامل	Full waveform
+بازگشت	Back
+اشتراک	Share
+گزینه‌های بیشتر	More options
+بازگردانی	Restore
+نام قبلی را برگردان	Restore the previous name
+همین عنوان بماند	Keep this title
+کوچک‌نمایی	Zoom out
+بزرگ‌نمایی	Zoom in
+۱۵ ثانیه عقب	Back 15 seconds
+۱۵ ثانیه جلو	Forward 15 seconds
+نشانه	Mark
+نگه دارید: یادداشت	Hold: note
+متن	Text
+لغو	Cancel
+ویرایش	Edit
+نمایش متن در تمام صفحه	Show the text full screen
+تغییر کرد	Changed
+پخش این فایل ممکن نشد	This file can't be played
+نشانه · 	Mark ·
+رفتن به این نقطه	Go to this point
+افزودن یادداشت	Add note
+ویرایش یادداشت	Edit note
+یادداشت نشانه	Mark note
+ذخیره	Save
+حذف نشانه	Delete mark
+یادداشت صوتی · 	Voice note ·
+پخش یادداشت	Play note
+حذف یادداشت	Delete note
+رفتن به ابتدای بخش	Go to the start of the section
+تغییر نام بخش	Rename section
+نام بخش	Section name
+حذف بخش	Delete section
+نشانه در ${Dates.clock(at)} گذاشته شد؛ برای افزودن یادداشت روی آن بزنید	Mark added at ${Dates.clock(at)}; tap it to add a note
+نام بخش تازه از ${Dates.clock(at)}	Name of the new section from ${Dates.clock(at)}
+بخش ${review.sections.size + 1}	Section ${review.sections.size + 1}
+افزودن	Add
+ضبط دیگری در جریان است؛ آن را تمام کنید	Another recording is running; stop it first
+میکروفون در دسترس نیست	The microphone isn't available
+در حال ضبط… رها کنید	Recording… release
+برای یادداشت صوتی، دکمه را نگه دارید و حرف بزنید	For a voice note, hold the button and speak
+فایل این یادداشت پیدا نشد	This note's file wasn't found
+برای یادداشت صوتی، دسترسی به میکروفون لازم است	Voice notes need microphone access
+حالا دکمهٔ یادداشت را نگه دارید	Now hold the note button
+نشانه · $clock	Mark · $clock
+یادداشت صوتی · $clock	Voice note · $clock
+هم‌زمانی تقریبی	Approximate sync
+تمام	Done
+ورود	Sign in
+در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.	Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.
+در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.	Writing the text… You can close this page; the text will come by itself.
+منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.	Waiting for internet. Once you're connected, the text will come by itself.
+متن این ضبط خالی است.	This recording's text is empty.
+هنوز متنی برای این ضبط گرفته نشده.	No text has been made for this recording yet.
+دوباره امتحان کنید	Try again
+گرفتن متن	Get text
+هنوز فایل متنی برای ویرایش نیست	There's no text file to edit yet
+ذخیره شد	Saved
+در حال ذخیره…	Saving…
+ذخیره نشد	Not saved
+ذخیره نشد؛ متن شما همین‌جا مانده. دوباره امتحان کنید.	Not saved; your text is still here. Try again.
+عنوان از متن گذاشته شد	Title taken from the text
+کپی متن	Copy text
+پردازش	Process
+صورت‌جلسه، جزوه، ترجمه	Minutes, study notes, translation
+افزودن بخش از $at	Add a section from $at
+ضبط از $at	Record from $at
+تغییر نام	Rename
+انتقال به پوشهٔ دیگر	Move to another folder
+حذف ضبط	Delete recording
+متن کپی شد	Text copied
+این ضبط از نسخهٔ قدیمی اپ آمده و نمی‌شود وسطش ضبط کرد	This recording comes from an old version of the app; you can't record into it
+اول ضبطی را که در جریان است تمام کنید	First stop the recording that is running
+ضبط از لحظهٔ ${Dates.clock(at)}	Record from ${Dates.clock(at)}
+درج	Insert
+صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود	The new sound goes in right there and the rest of the recording moves later
+جایگزینی	Replace
+صدای جدید روی همان بخش از ضبط می‌نشیند	The new sound replaces that part of the recording
+بستن	Close
+کپی	Copy
+میرزا	Mirza
+کپی شد	Copied
+متن در راه است؛ خودش می‌آید.	The text is on its way; it will come by itself.
+دوباره خوانده می‌شود.	Reading it again.
+باز کردن	Open
+حذف	Delete
+حذف شد	Deleted
+باز کردن لینک	Open link
+حذف؟	Delete?
+«${source.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.	“${source.title}” and its text and outputs will be removed from the phone.
+اسکن سند	Scan a document
+برگه، رسید، کتاب یا کارت را با دوربین بگیرید	Capture a page, receipt, book or card with the camera
+چسباندن لینک	Paste a link
+یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب	YouTube, a tweet, Instagram, Telegram, a web page
+فایل از گوشی	File from phone
+عکس، PDF، Word، متن یا صدا	Photo, PDF, Word, text or audio
+متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.	Its text, title and summary come by themselves. Reading links and documents uses your credit.
+لینکی پیدا نشد؛ نشانی باید با https:// شروع شود.	No link found; the address must start with https://.
+برای خواندن لینک وارد حساب میرزا شوید؛ لینک نگه داشته شد.	Sign in to Mirza to read the link; the link has been kept.
+«${item.title}» اضافه شد؛ متنش خودش می‌آید.	“${item.title}” added; its text will come by itself.
+انتخاب فایل باز نشد	The file picker didn't open
+فایل به میرزا اضافه می‌شود…	Adding the file to Mirza…
+فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.	The file is larger than 50 MB and wasn't added.
+${Dates.persianDigits(failed.toString())} فایل خوانده نشد	${Dates.persianDigits(failed.toString())} file(s) couldn't be read
+برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.	Sign in to Mirza to read the file; the file has been kept.
+وارد شدید	You're signed in
+نگه داشتن فایل صوتی به اندروید ۱۰ یا بالاتر نیاز دارد	Keeping audio files needs Android 10 or later
+این فایل خوانده نشد؛ فقط فایل صوتی پشتیبانی می‌شود	This file couldn't be read; only audio files are supported
+برای ضبط، اجازهٔ میکروفون لازم است	Recording needs microphone permission
+کوچک کردن؛ ضبط ادامه دارد	Minimize; the recording continues
+→ اکنون	Now →
+برگشت به اکنون	Back to now
+صدای جلسه	Meeting audio
+میکروفون	Microphone
+مکث	Pause
+یادداشت	Note
+پایان ضبط	Stop recording
+پایان	Stop
+صدای ویدیو	Video audio
+تماس	Call
+جلسهٔ حضوری	In-person meeting
+در حال ضبط · 	Recording ·
+مکث · 	Paused ·
+این ضبط به ضبط قبلی اضافه می‌شود	This recording is added to the earlier one
+متن زنده با اولین کلمه‌ها اینجا می‌آید…	Live text appears here with the first words…
+پیش‌نویس زنده · متن کامل بعد از پایان می‌آید	Live draft · the full text comes after you stop
+صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید.	No sound is reaching the microphone; another app may have taken it. If it doesn't come back, stop the recording and close that app.
+صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)	Nothing is being recorded: Android gave the microphone to the meeting app. To record next to a meeting, turn on “Mirza Qalam” in Accessibility. (Tap)
+صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید.	Nothing is being recorded: Android gave the microphone to the meeting app. If it doesn't come back in a few seconds, stop the recording and start again.
+جای خالی گوشی کم است؛ کمتر از دو ساعت ضبط جا دارد.	The phone is low on space; less than two hours of recording fits.
+یادداشت صوتی · ${Dates.duration(n.durationMs)}	Voice note · ${Dates.duration(n.durationMs)}
+یادداشت (اختیاری)	Note (optional)
+نشانه در ${Dates.clock(m.atMs)}	Mark at ${Dates.clock(m.atMs)}
+یادداشت برای این لحظه…	A note for this moment…
+یادداشت روی همین لحظه	Note at this moment
+ضبط ادامه دارد. برای یادداشت صوتی، دکمهٔ «یادداشت» را نگه دارید.	The recording continues. For a voice note, hold the “Note” button.
+چیزی بنویسید	Write something
+رها کنید	Release
+برای یادداشت صوتی، دکمه را نگه دارید	For a voice note, hold the button
+ضبط در این گوشی	Recording on this phone
+ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد. دیکته با حباب و کیبرد در این گوشی کار می‌کند.	Recording meetings needs Android 10 or later. Dictation with the bubble and keyboard works on this phone.
+باشه	OK
+یک کار برای ضبط کنار جلسه	One step to record next to a meeting
+وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n	While an online meeting or a call is on, Android gives the microphone only to the meeting app and other apps record silence, unless their “Accessibility” is turned on.\n\n
+در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.	On the next page, turn on “Mirza Qalam” and come back. The same access also makes the dictation bubble work. Nothing on the screen is saved or sent with it.
+بدون آن ضبط کن	Record without it
+روشن کردن	Turn on
+ضبط تماس یا جلسهٔ آنلاین	Recording a call or online meeting
+فقط صدای خود شما ضبط می‌شود.\n\n	Only your own voice is recorded.\n\n
+اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ 	Android doesn't give the other side's voice in phone calls or internet calls (Meet, Bale, WhatsApp) to any app;
+حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.	even with the speaker on, it usually doesn't reach Mirza.
+ضبط صدای ویدیو	Recording video audio
+۱. اندروید یک پنجره نشان می‌دهد. «یک اپ» را بزنید و برنامه‌ای را که صدا پخش می‌کند (یوتیوب، وبینار…) انتخاب کنید.\n\n	1. Android shows a window. Tap “A single app” and choose the app that plays the sound (YouTube, a webinar…).\n\n
+۲. میرزا فقط صدا را برمی‌دارد، نه تصویر صفحه را. صدای خود شما هم از میکروفون ضبط می‌شود.\n\n	2. Mirza takes only the sound, not the picture on the screen. Your own voice is recorded from the microphone too.\n\n
+صدای طرف مقابل در تماس‌ها (میت، بله، واتس‌اپ) از این راه نمی‌آید؛ اندروید آن را به برنامه‌ها نمی‌دهد.	The other side of calls (Meet, Bale, WhatsApp) doesn't come this way; Android doesn't give it to apps.
+اعلان ضبط خاموش است	Recording notifications are off
+ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمهٔ «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.	Recording works, but when you leave the app it isn't shown in the phone's notifications and the “Stop” button isn't there. To see it, turn on Mirza Qalam's notifications.
+بدون اعلان ضبط کن	Record without notifications
+صفحهٔ تنظیمات باز نشد.	The settings page didn't open.
+اجازهٔ صدای گوشی داده نشد؛ برای ضبط فقط با میکروفون «جلسهٔ حضوری» را بزنید	Phone audio wasn't allowed; to record with the microphone only, choose “In-person meeting”
+گرفتن صدای جلسه شروع نشد؛ دوباره امتحان کنید	Capturing the app's sound didn't start; try again
+نام عوض نشد؛ دوباره امتحان کنید.	The name wasn't changed; try again.
+بدون اجازهٔ اندروید، این فایل عوض نمی‌شود.	Without Android's permission this file can't be changed.
+انتقال	Move
+انتقال نشد؛ دوباره امتحان کنید.	Not moved; try again.
+منتقل شد	Moved
+فایل صوتی	Audio file
+اشتراک متن	Share text
+اشتراک ضبط	Share recording
+حذف ضبط؟	Delete recording?
+«${title(item)}» با نشانه‌ها و یادداشت‌هایش برای همیشه از گوشی پاک می‌شود.	“${title(item)}” and its marks and notes will be removed from the phone for good.
+حذف نشد؛ دوباره امتحان کنید.	Not deleted; try again.
+ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.	The recording didn't start; another app may have the microphone.
+متن زنده شروع نشد؛ ضبط ادامه دارد.	Live text didn't start; the recording continues.
+متن زنده خاموش است؛ از صفحهٔ حساب روشنش کنید.	Live text is off; turn it on in Settings.
+برای متن زنده وارد حساب میرزا شوید.	Sign in to Mirza for live text.
+میکروفون در دسترس نیست؛ ضبط متوقف مانده است.	The microphone isn't available; the recording has stopped.
+افزودن به ضبط اصلی ناموفق بود؛ ضبط جدید جدا ذخیره شد و ضبط اصلی دست‌نخورده است.	Adding to the original recording failed; the new recording was saved separately and the original is untouched.
+ضبط به‌خاطر بسته‌شدن سرویس پایان یافت؛ فایل ذخیره است.	The recording ended because the service was closed; the file is saved.
+جلسه	Meeting
+ضبط $kind · مکث	$kind recording · paused
+در حال ضبط $kind	Recording · $kind
+مکث در ${Dates.clock(state.elapsedMs)} · برای ادامه «ادامه» را بزنید	Paused at ${Dates.clock(state.elapsedMs)} · tap “Resume” to continue
+ضبط روی گوشی ذخیره می‌شود	The recording is saved on the phone
+ضبط	Recording
+تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل	Shown while a recording is running, even on the lock screen
+صدای جلسه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد.	The app's sound wasn't captured; recording continues with the microphone only.
+اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد.	Screen sharing stopped; recording continues with the microphone.
+صدای جلسه نمی‌آید. بلندگوی تماس را روشن کنید تا میرزا صدای طرف مقابل را از میکروفون بگیرد؛ ضبط ادامه دارد.	No sound is coming from the app. Turn on the call's speaker so Mirza can pick up the other side from the microphone; recording continues.
+ضبط جلسه	Meeting recording
+میرزا قلم در حال ضبط تماس و میتینگ…	Mirza Qalam is recording the call and meeting…
+میرزا قلم در حال ضبط جلسه…	Mirza Qalam is recording a meeting…
+برای پایان ضبط و تبدیل به متن، ضربه بزنید	Tap to stop recording and turn it into text
+میکروفون قطع شد؛ ضبط تا همین‌جا ذخیره شد.	The microphone was cut off; the recording is saved up to here.
+نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.	Writing the file failed; the recording is saved up to here.
+در حال آماده‌سازی موج صدا…	Preparing the waveform…
+بخش‌ها اینجا نشان داده می‌شوند	Sections show here
+یادداشت‌های صوتی شما اینجا می‌نشینند	Your voice notes show here
+موج زندهٔ ضبط؛ برای گذاشتن نشانه روی آن بزنید	Live waveform of the recording; tap it to add a mark
+متن زنده قطع شد؛ ضبط ادامه دارد.	Live text stopped; the recording continues.
+در حال اتصال دوباره…	Reconnecting…
+برای متن زنده دوباره وارد حساب میرزا شوید؛ ضبط ادامه دارد.	Sign in to Mirza again for live text; the recording continues.
+اعتبار برای متن زنده کافی نیست؛ ضبط ادامه دارد.	Not enough credit for live text; the recording continues.
+متن زنده فعلاً در دسترس نیست؛ ضبط ادامه دارد.	Live text isn't available right now; the recording continues.
+تنظیمات باز نشد؛ از تنظیمات گوشی › دسترس‌پذیری، «میرزا قلم» را روشن کنید.	Settings didn't open; turn on “Mirza Qalam” in your phone's Settings › Accessibility.

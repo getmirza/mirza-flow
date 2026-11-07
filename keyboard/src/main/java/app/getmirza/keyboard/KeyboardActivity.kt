@@ -1,0 +1,202 @@
+package app.getmirza.keyboard
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import app.getmirza.qalam.AppUpdater
+import app.getmirza.qalam.Appearance
+import app.getmirza.qalam.KeyboardScreen
+import app.getmirza.qalam.MATCH
+import app.getmirza.qalam.MirzaApi
+import app.getmirza.qalam.MirzaTokens
+import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.OfflineCard
+import app.getmirza.qalam.OnboardingScreen
+import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.SignIn
+import app.getmirza.qalam.Snack
+import app.getmirza.qalam.WRAP
+import app.getmirza.qalam.card
+import app.getmirza.qalam.cardTitle
+import app.getmirza.qalam.dp
+import app.getmirza.qalam.primaryButton
+import app.getmirza.qalam.text
+import app.getmirza.qalam.textButton
+import app.getmirza.qalam.tr
+import java.util.concurrent.Executors
+
+/**
+ * The keyboard app's one screen. The first time: the keyboard-first welcome ([OnboardingScreen]). After it: the
+ * keyboard page shared with the full app ([KeyboardScreen]: try it, the bubble, the keyboard, cleanup), then the
+ * account and offline dictation ([OfflineCard]).
+ */
+class KeyboardActivity : android.app.Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-app") }
+    private lateinit var prefs: Prefs
+    private lateinit var api: MirzaApi
+    private lateinit var root: FrameLayout
+    private var onboarding: OnboardingScreen? = null
+    private var keyboardPage: KeyboardScreen? = null
+    private var offline: OfflineCard? = null
+    /** Test builds update themselves from getmirza.ir/app/beta/keyboard/. */
+    private var updater: AppUpdater? = null
+    private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+    private var appliedDark = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Appearance.apply(this)
+        super.onCreate(savedInstanceState)
+        Appearance.styleBars(window, appliedDark)
+        window.statusBarColor = MirzaTokens.background
+        window.navigationBarColor = MirzaTokens.background
+        prefs = Prefs(this)
+        api = MirzaApi(prefs)
+        root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
+        // System bars and the on-screen keyboard: pad the screen so nothing hides under them.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val pad = Insets.max(bars, Insets.of(0, 0, 0, ime.bottom))
+            v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(root)
+        if (!prefs.onboardingCompleted) showOnboarding() else showHome()
+        handle(intent)
+        updater = AppUpdater(this, io, api).also { it.check(manual = false) }
+    }
+
+    // ---- The two views -------------------------------------------------------------------------------
+
+    private fun showOnboarding() {
+        val screen = OnboardingScreen(
+            this, prefs, api,
+            onSignIn = { SignIn.start(this, api, it) },
+            askMicrophone = { askMicrophone() },
+            onDone = { setUpBubble ->
+                prefs.onboardingCompleted = true
+                Monitoring.event("onboarding_done", mapOf("signed_in" to api.auth.isSignedIn))
+                if (setUpBubble) prefs.bubbleEnabled = true
+                onboarding?.destroy()
+                onboarding = null
+                showHome()
+            },
+        )
+        onboarding = screen
+        root.removeAllViews()
+        root.addView(screen.view, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    private fun showHome() {
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(card { addView(account) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
+            val card = OfflineCard(this@KeyboardActivity, prefs).also { offline = it }
+            addView(card.view)
+        }
+        val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
+            override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
+        }, below = bottom)
+        keyboardPage = page
+        root.removeAllViews()
+        root.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        refresh()
+        Monitoring.screen("keyboard_app_home")
+    }
+
+    /** The account row: who is signed in, or the sign-in button. */
+    private fun drawAccount() {
+        account.removeAllViews()
+        account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
+        if (api.auth.isSignedIn) {
+            val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
+            account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            account.addView(textButton(tr("خروج", "Sign out")) {
+                api.auth.signOut()
+                Monitoring.event("sign_out")
+                drawAccount()
+            }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        } else {
+            account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            account.addView(primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+    }
+
+    private fun refresh() {
+        keyboardPage?.refresh()
+        offline?.refresh()
+        if (keyboardPage != null) drawAccount()
+    }
+
+    // ---- What Android sends --------------------------------------------------------------------------
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (!SignIn.isCallback(uri)) return
+        intent.data = null // a rebuilt screen must not use the same code twice
+        SignIn.finish(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }
+    }
+
+    private fun afterSignIn(error: String?) {
+        if (isDestroyed) return
+        if (error != null) return Snack.show(this, error, long = true)
+        onboarding?.signedIn() ?: run {
+            refresh()
+            Snack.show(this, tr("وارد شدید", "Signed in"))
+        }
+    }
+
+    private fun askMicrophone() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) { onboarding?.refresh(); refresh() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Appearance.changed(this, appliedDark)) { recreate(); return }
+        // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
+        onboarding?.refresh()
+        refresh()
+        updater?.onResume()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
+        if (hasFocus) { onboarding?.refresh(); keyboardPage?.refresh() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        keyboardPage?.onLeave()
+    }
+
+    override fun onDestroy() {
+        onboarding?.destroy()
+        keyboardPage?.destroy()
+        offline?.destroy()
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val REQ_MIC = 22
+    }
+}

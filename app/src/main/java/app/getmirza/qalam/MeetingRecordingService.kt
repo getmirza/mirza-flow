@@ -109,20 +109,20 @@ class MeetingRecordingService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ضبط جلسه", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL_ID, tr("ضبط جلسه", "Meeting recording"), NotificationManager.IMPORTANCE_LOW),
         )
     }
 
     private fun buildNotification(isSystemAudio: Boolean = false): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = if (isSystemAudio) "🔴 میرزا قلم در حال ضبط تماس و میتینگ…" else "🔴 میرزا قلم در حال ضبط جلسه…"
+        val title = if (isSystemAudio) tr("میرزا قلم در حال ضبط تماس و میتینگ…", "Mirza Qalam is recording the call and meeting…") else tr("میرزا قلم در حال ضبط جلسه…", "Mirza Qalam is recording a meeting…")
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.sol_mic)
             .setContentTitle(title)
-            .setContentText("برای پایان ضبط و تبدیل به متن، ضربه بزنید")
+            .setContentText(tr("برای پایان ضبط و تبدیل به متن، ضربه بزنید", "Tap to stop recording and turn it into text"))
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -150,10 +150,10 @@ class MeetingRecordingService : Service() {
             context.startForegroundService(i)
         }
 
+        /** Lets go of the share and stops the service. stopService works from the background; its onDestroy releases everything. */
         fun stop(context: Context) {
-            context.startService(Intent(context, MeetingRecordingService::class.java).apply {
-                action = ACTION_STOP
-            })
+            SystemAudioHub.clear()
+            runCatching { context.stopService(Intent(context, MeetingRecordingService::class.java)) }
         }
     }
 }

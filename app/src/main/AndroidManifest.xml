@@ -1,16 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- In-app update: hands the downloaded new version to Android's installer (AppUpdater). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only to know whether to prefer the on-device engine; no data leaves the phone through it. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Long meetings: foreground microphone service + media projection for system/meeting audio + wake lock. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- A recording's text: a long upload keeps going with a quiet notification (TextWorker). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Floating dictation bubble over other apps. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- «اسکن سند»: asked only when the scanner opens; photos stay on the phone until the user saves. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- «ضبط‌های قبلی»: asked only from the card in the library, to show recordings from before a reinstall. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Credentials live in app-private prefs; keep them out of cloud backups. -->
     <application
@@ -26,15 +39,10 @@
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
 
         <activity
-            android:name=".SetupActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
             <!-- RFC 8252 OAuth 2.0 PKCE redirect handler -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -59,7 +67,40 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <!-- Sources (step ۲ج): a link shared as text, a picture, a PDF or an Office file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
+
+        <!-- The launcher icon keeps the old screen's name, so icons users placed on their home screen keep working. -->
+        <activity-alias
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- WorkManager's own service runs TextWorker in the foreground; Android 14+ needs its type. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <service
             android:name=".FlowKeyboardService"
@@ -93,6 +134,75 @@
             android:name=".MeetingRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection" />
+
+        <!-- "Open with" for text the user keeps: Markdown (rendered), plain text, JSON, SRT, HTML (as text). -->
+        <activity
+            android:name=".MarkdownActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/html" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".RecoveredActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RecordActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!-- Document scanner camera. Upright only: turning the phone would restart the camera mid-scan. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Scanned pages: edit (filters, turn, order) and corner dragging. -->
+        <activity
+            android:name=".ScanEditActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ScanCornersActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Android's installer reports the in-app update here (needs the user's «نصب», done, or failed). -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".SourceActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".OutputActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RecordingReviewActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
+
+        <service
+            android:name=".RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <service
             android:name=".FlowBubbleService"

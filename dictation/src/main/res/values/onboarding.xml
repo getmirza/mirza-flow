@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first-run texts that differ between the apps. These are the full app's; the keyboard app replaces them. -->
+<resources>
+    <string name="onboarding_welcome_detail">در هر برنامه‌ای حرف بزنید و متن مرتب تحویل بگیرید.\nجلسه‌ها را ضبط کنید؛ متن و خلاصه خودشان می‌آیند.</string>
+    <!-- How the user finds this app in Android's keyboard lists. -->
+    <string name="keyboard_display_name">میرزا قلم</string>
+    <string name="onboarding_finish">رفتن به میرزا</string>
+    <!-- The last step, when the keyboard was not turned on: where to do it later. -->
+    <string name="onboarding_keyboard_later">هر وقت خواستید، کیبرد میرزا را از «تنظیمات ‹ کیبرد و حباب» روشن کنید.</string>
+</resources>

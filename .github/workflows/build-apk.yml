@@ -42,7 +42,7 @@ jobs:
         id: apk
         run: |
           version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          name="mirza-flow-${version}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
+          name="mirza-qalam-${version}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
           mv app/build/outputs/apk/debug/app-debug.apk "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"

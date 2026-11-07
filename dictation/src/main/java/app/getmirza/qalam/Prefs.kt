@@ -1,0 +1,191 @@
+package app.getmirza.qalam
+
+import android.content.Context
+
+/** App-private settings. Never backed up (allowBackup=false). */
+class Prefs(private val context: Context) {
+    private val prefs = context.getSharedPreferences("mirza_flow", Context.MODE_PRIVATE)
+
+    var accessToken: String
+        get() = prefs.getString(KEY_ACCESS, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_ACCESS, value).apply()
+
+    var refreshToken: String
+        get() = prefs.getString(KEY_REFRESH, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_REFRESH, value).apply()
+
+    var apiBase: String
+        get() = prefs.getString(KEY_API_BASE, DEFAULT_API_BASE).orEmpty().ifEmpty { DEFAULT_API_BASE }
+        set(value) = prefs.edit().putString(KEY_API_BASE, value.trim()).apply()
+
+    /** When false, raw transcript is inserted without the LLM cleanup step. */
+    var cleanupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CLEANUP, true)
+        set(value) = prefs.edit().putBoolean(KEY_CLEANUP, value).apply()
+
+    /** Cleanup mode: "speed" (ultra-fast) or "accuracy" (grammatical refinement). */
+    var cleanupMode: String
+        get() = prefs.getString(KEY_CLEANUP_MODE, "speed").orEmpty().ifEmpty { "speed" }
+        set(value) = prefs.edit().putString(KEY_CLEANUP_MODE, value).apply()
+
+    var oauthState: String
+        get() = prefs.getString(KEY_OAUTH_STATE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_OAUTH_STATE, value).apply()
+
+    var oauthCodeVerifier: String
+        get() = prefs.getString(KEY_OAUTH_VERIFIER, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_OAUTH_VERIFIER, value).apply()
+
+    var userDisplayName: String
+        get() = prefs.getString(KEY_USER_NAME, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_USER_NAME, value).apply()
+
+    /** Floating dictation bubble over other apps (needs overlay + accessibility). */
+    var bubbleEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BUBBLE, true)
+        set(value) = prefs.edit().putBoolean(KEY_BUBBLE, value).apply()
+
+    /** Light or dark screens; by default the app follows the phone. The choice is in the account page. */
+    var appearance: AppearanceMode
+        get() = AppearanceMode.entries.getOrElse(prefs.getInt("appearance", AppearanceMode.SYSTEM.ordinal)) { AppearanceMode.SYSTEM }
+        set(value) = prefs.edit().putInt("appearance", value.ordinal).apply()
+
+    /** Which calendar dates are written in; by default it follows the phone's language and region. */
+    /** «زبان برنامه» in «تنظیمات» ([AppLanguage]); like the phone at first. */
+    /** True once a language was set (chosen, or decided on the first start of a version with languages). */
+    val languageChosen: Boolean get() = prefs.contains("language")
+
+    var language: LanguageMode
+        get() = LanguageMode.entries.getOrElse(prefs.getInt("language", LanguageMode.SYSTEM.ordinal)) { LanguageMode.SYSTEM }
+        set(value) = prefs.edit().putInt("language", value.ordinal).apply()
+
+    var calendar: CalendarMode
+        get() = CalendarMode.entries.getOrElse(prefs.getInt("calendar", CalendarMode.AUTO.ordinal)) { CalendarMode.AUTO }
+        set(value) = prefs.edit().putInt("calendar", value.ordinal).apply()
+
+    /** True when dates should be written in the Jalali calendar (see [Dates.usesJalali]). */
+    fun usesJalali(): Boolean = Dates.usesJalali(calendar, java.util.Locale.forLanguageTag(AppLanguage.current.tag))
+
+    /** True once the user closed the "راه‌اندازی" card on Home (bubble and keyboard setup). */
+    /** «ضبط‌های قبلی» in the library was answered «لازم نیست». */
+    var olderRecordingsCardClosed: Boolean
+        get() = prefs.getBoolean("older_recordings_card_closed", false)
+        set(value) = prefs.edit().putBoolean("older_recordings_card_closed", value).apply()
+
+    var setupCardClosed: Boolean
+        get() = prefs.getBoolean("setup_card_closed", false)
+        set(value) = prefs.edit().putBoolean("setup_card_closed", value).apply()
+
+    /** True once the recordings of the old recorder (before 0.9.35) were moved into the recordings folder. */
+    var legacyRecordingsMoved: Boolean
+        get() = prefs.getBoolean("legacy_recordings_moved", false)
+        set(value) = prefs.edit().putBoolean("legacy_recordings_moved", value).apply()
+
+    /** A random id for this installation, for the usage events; it says nothing about the person. */
+    val installId: String
+        get() = prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("install_id", it).apply()
+        }
+
+    /** The account's user id (from the sign-in token), for error reports and usage events; never a name or number. */
+    var userId: String
+        get() = prefs.getString("user_id", "").orEmpty()
+        set(value) = prefs.edit().putString("user_id", value).apply()
+
+    /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
+    var liveTextWhileRecording: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
+        set(value) = prefs.edit().putBoolean(KEY_LIVE_TEXT, value).apply()
+
+    /**
+     * The first time, the online-meeting steps are explained before Android asks for the screen-share permission.
+     * A new key since 0.15.1: the text changed (internet calls give only your own voice), so everyone sees it once more.
+     */
+    var onlineMeetingExplained: Boolean
+        get() = prefs.getBoolean("online_meeting_explained_v2", false)
+        set(value) = prefs.edit().putBoolean("online_meeting_explained_v2", value).apply()
+
+    /** The first time, a call recording says only the user's own voice is recorded (new key 0.15.1: new text). */
+    var callExplained: Boolean
+        get() = prefs.getBoolean("call_explained_v2", false)
+        set(value) = prefs.edit().putBoolean("call_explained_v2", value).apply()
+
+    /** When «اعلان ضبط خاموش است» was last shown (ms); it shows at most once a day. */
+    var notificationsExplainedAt: Long
+        get() = prefs.getLong("notifications_explained_at", 0L)
+        set(value) = prefs.edit().putLong("notifications_explained_at", value).apply()
+
+    /**
+     * When automatic text began on this phone (the first start of 0.10.2), in seconds. Recordings made after it get
+     * their text by themselves, also when the user signs in later; older ones keep their «گرفتن متن» button.
+     */
+    var autoTextSinceSec: Long
+        get() = prefs.getLong("auto_text_since", 0L)
+        set(value) = prefs.edit().putLong("auto_text_since", value).apply()
+
+    /** Last dragged bubble position in pixels; -1 means default placement. */
+    var bubbleX: Int
+        get() = prefs.getInt(KEY_BUBBLE_X, -1)
+        set(value) = prefs.edit().putInt(KEY_BUBBLE_X, value).apply()
+
+    var bubbleY: Int
+        get() = prefs.getInt(KEY_BUBBLE_Y, -1)
+        set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
+
+    /** When the app was first opened (ms); 0 until then. The start of "time to first dictation". */
+    var firstOpenAtMs: Long
+        get() = prefs.getLong("first_open_at_ms", 0L)
+        set(value) = prefs.edit().putLong("first_open_at_ms", value).apply()
+
+    /** The library new files go into and the «کتابخانه» page shows ([Library]); today always the main one. */
+    var activeLibrary: String
+        get() = prefs.getString("active_library", "main").orEmpty().ifEmpty { "main" }
+        set(value) = prefs.edit().putString("active_library", value).apply()
+
+    /** The first-run step on screen (OnboardingScreen.Step name), so a rebuilt page goes on where it was. */
+    var onboardingStep: String
+        get() = prefs.getString("onboarding_step", "").orEmpty()
+        set(value) = prefs.edit().putString("onboarding_step", value).apply()
+
+    /** True once the first dictation that reached text was counted («aha»); counted once per install. */
+    var firstDictationCounted: Boolean
+        get() = prefs.getBoolean("first_dictation_counted", false)
+        set(value) = prefs.edit().putBoolean("first_dictation_counted", value).apply()
+
+    /** True once the first-run sign-in page was answered (signed in, or "فعلاً بدون ورود"). */
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
+    /** Route dictation through the local model. Only meaningful once the model is downloaded. */
+    var useOfflineModel: Boolean
+        get() = prefs.getBoolean(KEY_OFFLINE, false)
+        set(value) = prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
+
+    /** Write the diagnostic log to a file. On by default in debug builds, off in releases until the user turns it on. */
+    var debugLog: Boolean
+        get() = prefs.getBoolean(KEY_DEBUG_LOG, AppIdentity.debug)
+        set(value) = prefs.edit().putBoolean(KEY_DEBUG_LOG, value).apply()
+
+    /** True when the model file exists in the external models dir or internal storage. */
+    fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
+
+    companion object {
+        const val DEFAULT_API_BASE = "https://getmirza.ir/api/ai/v1"
+        private const val KEY_ACCESS = "usso_access"
+        private const val KEY_REFRESH = "usso_refresh"
+        private const val KEY_API_BASE = "api_base"
+        private const val KEY_CLEANUP = "cleanup"
+        private const val KEY_CLEANUP_MODE = "cleanup_mode"
+        private const val KEY_OAUTH_STATE = "oauth_state"
+        private const val KEY_OAUTH_VERIFIER = "oauth_code_verifier"
+        private const val KEY_USER_NAME = "user_name"
+        private const val KEY_BUBBLE = "bubble_enabled"
+        private const val KEY_LIVE_TEXT = "live_text_while_recording"
+        private const val KEY_BUBBLE_X = "bubble_x"
+        private const val KEY_BUBBLE_Y = "bubble_y"
+        private const val KEY_OFFLINE = "use_offline_model"
+        private const val KEY_DEBUG_LOG = "debug_log"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    }
+}

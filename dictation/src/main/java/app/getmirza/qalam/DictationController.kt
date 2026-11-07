@@ -1,0 +1,462 @@
+package app.getmirza.qalam
+
+/**
+ * Hold-to-talk state machine, independent of Android UI.
+ *
+ * idle → connecting → recording → finishing → cleaning → idle
+ * Any failure → error (shown) → idle on the next press.
+ *
+ * Connection resilience: on WebSocket failure the session is retried up to
+ * [MAX_RETRIES] times without stopping the microphone.  If all retries fail
+ * the controller enters [DictationState.AsyncRecording]: audio keeps recording
+ * locally and is sent for batch transcription when the user releases the button.
+ */
+sealed interface DictationState {
+    data object Idle : DictationState
+    data object Connecting : DictationState
+    data class Recording(val live: String) : DictationState
+    /** All realtime retries exhausted; recording locally for later batch transcription. */
+    data class AsyncRecording(val message: String) : DictationState
+    data class Finishing(val live: String) : DictationState
+    data object Cleaning : DictationState
+    data class Failed(val message: String) : DictationState
+}
+
+/** Side effects the controller needs; the IME supplies Android implementations. */
+interface DictationPorts {
+    fun openSession(listener: RealtimeListener): RealtimeSession
+    /** [onError] is called from the capture thread if the microphone dies after starting. */
+    fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean
+    fun stopMic()
+    /** Runs off the main thread; calls back with the cleaned text or an error. */
+    fun cleanup(raw: String, taskUid: String?, done: (Result<String>) -> Unit)
+    fun commit(text: String)
+    /** Marshal to the UI thread. */
+    fun post(block: () -> Unit)
+    fun postDelayed(delayMs: Long, block: () -> Unit)
+
+    /**
+     * Send locally-buffered audio for async (batch) transcription.
+     * Called when all realtime retries are exhausted.
+     * [audio] is raw PCM 16 kHz mono s16le.
+     * Calls [done] on a background thread with the transcript or error.
+     */
+    fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit)
+}
+
+class DictationController(
+    private val ports: DictationPorts,
+    private val cleanupEnabled: () -> Boolean,
+    private val onState: (DictationState) -> Unit,
+    /** When set, every frame is also written to disk so no dictation depends on memory alone. */
+    private val spoolStore: DictationSpoolStore? = null,
+    /**
+     * A dictation that held speech ended without its text reaching the field (link down, upload failed, keyboard
+     * hidden): its audio stays on the phone, and the service asks for a later try ([DictationRecoveryWorker]).
+     */
+    private val onAudioKept: () -> Unit = {},
+) {
+    private var spool: FileSpool? = null
+    /** Bytes of microphone audio in this dictation; under [MIN_SPEECH_BYTES] there is nothing worth sending. */
+    private var recordedBytes = 0L
+    /** True once the audio of this dictation is no longer needed (text delivered, or nothing was said). */
+    private var audioDone = false
+
+    /** Closes the audio file but keeps it: the text did not reach the user, so recovery may still use it. */
+    private fun keepSpool() {
+        synchronized(audioLock) { runCatching { spool?.close() }; spool = null }
+    }
+
+    /** The audio is no longer needed (text delivered, or nothing was said). */
+    private fun discardSpool() {
+        val id = operationId
+        audioDone = true
+        keepSpool()
+        runCatching { spoolStore?.delete(id) }
+    }
+
+    private fun deliver(text: String) {
+        ports.commit(text)
+        discardSpool()
+    }
+
+    var state: DictationState = DictationState.Idle
+        private set
+
+    private val transcript = TranscriptAccumulator()
+    @Volatile private var session: RealtimeSession? = null
+    private var hasOpenedSession = false
+    private var releasedWhileConnecting = false
+
+    /** Connection-retry bookkeeping. */
+    private var retryCount = 0
+
+    /** One id per dictation, kept across retries and the batch fallback, so a report can be followed end to end. */
+    private var operationId = Report.newOperationId()
+
+    private fun report(kind: String, detail: String, error: Throwable? = null) =
+        Report.problem(kind, detail, error, mapOf("operation_id" to operationId, "retries" to retryCount.toString()))
+
+    /** Accumulates raw PCM frames for async fallback upload. */
+    private val asyncAudioBuffer = mutableListOf<ByteArray>()
+    @Volatile private var inAsyncMode = false
+
+    /** Guards [asyncAudioBuffer] and session hand-over: the mic thread appends, the main thread replays. */
+    private val audioLock = Any()
+
+    /**
+     * Identifies the live socket. Every listener callback carries the value it
+     * was created with; a callback from a replaced or cancelled session no
+     * longer matches and is dropped.
+     */
+    private var generation = 0
+
+    /** Identifies the running microphone, so a late error from an earlier recording is ignored. */
+    private var micGeneration = 0
+
+    /** Realtime link was lost while finishing; the buffered audio went to batch transcription. */
+    private var finishedViaAsync = false
+
+    private fun set(next: DictationState) {
+        // Only the kind of state is logged, never the text it carries.
+        if (next::class != state::class) AppLog.d("dictation", "${state::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
+        state = next
+        onState(next)
+    }
+
+    fun press() {
+        if (state !is DictationState.Idle && state !is DictationState.Failed) return
+        transcript.reset()
+        operationId = Report.newOperationId()
+        releasedWhileConnecting = false
+        hasOpenedSession = false
+        retryCount = 0
+        synchronized(audioLock) {
+            asyncAudioBuffer.clear()
+            runCatching { spool?.close() }
+            spool = runCatching { spoolStore?.open(operationId) }.getOrNull()
+        }
+        inAsyncMode = false
+        finishedViaAsync = false
+        recordedBytes = 0
+        audioDone = false
+
+        // Immediate Zero-Delay Feedback: Enter Recording state immediately on UI (under 50ms)
+        set(DictationState.Recording(""))
+
+        synchronized(audioLock) { session = openNewSession() }
+
+        // Zero-Drop Audio: Start mic synchronously right now.
+        // Even if the socket takes 5 seconds to connect, audio frames are buffered
+        // in newSession.pendingAudio and flushed in a burst upon connect.
+        // Audio frames also go to asyncAudioBuffer for fallback.
+        val micToken = ++micGeneration
+        val micStarted = ports.startMic({ buf, len ->
+            val copy = buf.copyOf(len)
+            synchronized(audioLock) {
+                asyncAudioBuffer.add(copy)
+                recordedBytes += len
+                runCatching { spool?.append(copy, len) }.onFailure { spool = null }
+                if (!inAsyncMode) session?.sendAudio(copy, len)
+            }
+        }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
+        if (!micStarted) fail(tr("میکروفون در دسترس نیست", "The microphone isn't available"))
+    }
+
+    fun release() {
+        when (state) {
+            DictationState.Connecting -> releasedWhileConnecting = true
+            is DictationState.Recording -> if (!hasOpenedSession) releasedWhileConnecting = true else finish()
+            is DictationState.AsyncRecording -> finishAsync()
+            else -> Unit
+        }
+    }
+
+    /**
+     * The microphone died mid-recording (taken by a call or another app, or revoked).
+     * Treated like a release: what was recorded so far is still transcribed.
+     */
+    private fun micFailed(error: Throwable) {
+        report("dictation_mic", "microphone stopped during ${state::class.simpleName}", error)
+        when (state) {
+            is DictationState.Recording -> if (hasOpenedSession) finish() else {
+                releasedWhileConnecting = true
+                ports.stopMic()
+            }
+            is DictationState.AsyncRecording -> finishAsync()
+            else -> Unit
+        }
+    }
+
+    /** Abort without inserting anything (e.g. keyboard hidden). */
+    fun cancel() {
+        ports.stopMic()
+        generation++
+        micGeneration++
+        session?.cancel()
+        session = null
+        synchronized(audioLock) { asyncAudioBuffer.clear() }
+        keepSpool() // aborted before any text was inserted: recovery may still turn it into text
+        handOnKeptAudio()
+        inAsyncMode = false
+        if (state !is DictationState.Idle) set(DictationState.Idle)
+    }
+
+    private fun openNewSession(): RealtimeSession {
+        val mine = ++generation
+        return ports.openSession(object : RealtimeListener {
+            override fun onOpen() {
+                ports.post { if (mine == generation) handleOpen() }
+            }
+
+            override fun onMessage(message: ServerMessage) {
+                ports.post { if (mine == generation) handleMessage(message) }
+            }
+
+            override fun onFailure(error: Throwable) {
+                ports.post { if (mine == generation) handleConnectionFailure(error) }
+            }
+        })
+    }
+
+    private fun handleConnectionFailure(error: Throwable) {
+        report("dictation_connection", "realtime link failed in state ${state::class.simpleName}", error)
+        // Auth errors are not retriable
+        if (error is ApiException && error.code == 401) {
+            fail(errorText(error))
+            return
+        }
+        // Link lost after release: the audio is still buffered, so transcribe it in batch.
+        if (state is DictationState.Finishing) {
+            if (!finishedViaAsync) sendWholeAudio("link lost after release")
+            return
+        }
+        // Only retry while still recording (not cleaning/etc.)
+        if (state !is DictationState.Recording) {
+            fail(errorText(error))
+            return
+        }
+
+        retryCount++
+        // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
+        val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+        if (retryCount < MAX_RETRIES && !tooLongToReplay) {
+            // Retry: the mic keeps running and the new session gets everything recorded so
+            // far, so frames queued on the dead socket are not lost. Its transcript starts
+            // over because the replay covers the whole recording.
+            session?.cancel()
+            transcript.reset()
+            hasOpenedSession = false
+            synchronized(audioLock) {
+                val fresh = openNewSession()
+                session = fresh
+                asyncAudioBuffer.forEach { fresh.sendAudio(it, it.size) }
+            }
+            if (state is DictationState.Recording) set(DictationState.Recording(""))
+        } else {
+            // All retries exhausted → switch to async mode
+            generation++
+            session?.cancel()
+            session = null
+            inAsyncMode = true
+            if (releasedWhileConnecting) {
+                finishAsync()
+            } else {
+                set(DictationState.AsyncRecording(tr("ارتباط قطع شد؛ ضبط ادامه دارد", "Connection lost; still recording")))
+            }
+        }
+    }
+
+    private fun handleOpen() {
+        hasOpenedSession = true
+        if (releasedWhileConnecting) finish()
+    }
+
+    private fun cleanText(text: String) = cleanTranscript(text)
+
+    private fun finish() {
+        ports.stopMic()
+        val textSoFar = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
+        set(DictationState.Finishing(textSoFar))
+        session?.end()
+
+        // The server has a short while to send the end. After that: the text that came is used; if none came but
+        // speech was recorded, the link is too slow, so the whole recording is sent at once instead of giving up.
+        ports.postDelayed(session?.finishGraceMs ?: 1500) {
+            if (state is DictationState.Finishing && !finishedViaAsync) {
+                if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("no text within the wait")
+                else onFinished(null)
+            }
+        }
+    }
+
+    private fun hasText() = transcript.finalText.isNotBlank() || transcript.liveText.isNotBlank()
+
+    /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
+    private fun sendWholeAudio(why: String) {
+        AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")
+        generation++
+        session?.cancel()
+        session = null
+        finishedViaAsync = true
+        sendBufferedAudio()
+    }
+
+    /** Finish in async mode: stop mic, collect all buffered audio, send for batch transcription. */
+    private fun finishAsync() {
+        ports.stopMic()
+        sendBufferedAudio()
+    }
+
+    private fun sendBufferedAudio() {
+        val audio = collectAsyncAudio()
+        if (audio.isEmpty()) {
+            discardSpool().also { fail(tr("صدایی ضبط نشد", "Nothing was recorded")) }
+            return
+        }
+        set(DictationState.Finishing(tr("در حال ارسال صدا…", "Sending audio…")))
+        ports.transcribeAsync(audio) { result ->
+            ports.post {
+                if (state !is DictationState.Finishing) return@post
+                result.fold(
+                    onSuccess = { text ->
+                        val cleaned = cleanText(text.trim())
+                        if (cleaned.isEmpty()) {
+                            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
+                        } else if (cleanupEnabled()) {
+                            set(DictationState.Cleaning)
+                            ports.cleanup(cleaned, null) { cleanResult ->
+                                ports.post {
+                                    if (state != DictationState.Cleaning) return@post
+                                    cleanResult.fold(
+                                        onSuccess = {
+                                            deliver(cleanText(it))
+                                            set(DictationState.Idle)
+                                        },
+                                        onFailure = {
+                                            deliver(cleaned)
+                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            deliver(cleaned)
+                            set(DictationState.Idle)
+                        }
+                    },
+                    onFailure = { error ->
+                        fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
+                    },
+                )
+            }
+        }
+    }
+
+    /** Concatenate all buffered PCM chunks into a single byte array. */
+    private fun collectAsyncAudio(): ByteArray {
+        synchronized(audioLock) {
+            val result = ByteArray(asyncAudioBuffer.sumOf { it.size })
+            var offset = 0
+            for (chunk in asyncAudioBuffer) {
+                chunk.copyInto(result, offset)
+                offset += chunk.size
+            }
+            asyncAudioBuffer.clear()
+            return result
+        }
+    }
+
+    private fun handleMessage(message: ServerMessage) {
+        when (message) {
+            is ServerMessage.Partial, is ServerMessage.Final -> {
+                transcript.apply(message)
+                when (val s = state) {
+                    is DictationState.Recording -> set(s.copy(live = transcript.liveText))
+                    is DictationState.Finishing -> set(s.copy(live = transcript.liveText))
+                    else -> Unit
+                }
+            }
+            is ServerMessage.Finished -> onFinished(message.taskUid)
+            is ServerMessage.Error -> {
+                report("dictation_server_error", message.detail)
+                // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
+                val raw = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
+                if (raw.isNotEmpty()) {
+                    ports.stopMic()
+                    deliver(raw)
+                    set(DictationState.Idle)
+                } else {
+                    fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
+                }
+            }
+            ServerMessage.Unknown -> Unit
+        }
+    }
+
+    private fun onFinished(taskUid: String?) {
+        generation++ // the socket is done; later close/failure callbacks are irrelevant
+        session = null
+        if (state !is DictationState.Finishing && state !is DictationState.Recording) return
+        ports.stopMic()
+        val raw = cleanText(transcript.finalText.trim().ifEmpty { transcript.liveText.trim() })
+        if (raw.isEmpty()) {
+            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
+            return
+        }
+        if (!cleanupEnabled()) {
+            deliver(raw)
+            set(DictationState.Idle)
+            return
+        }
+        set(DictationState.Cleaning)
+        ports.cleanup(raw, taskUid) { result ->
+            ports.post {
+                if (state != DictationState.Cleaning) return@post
+                result.fold(
+                    onSuccess = {
+                        deliver(cleanText(it))
+                        set(DictationState.Idle)
+                    },
+                    onFailure = {
+                        // Never lose what the user said: fall back to raw text.
+                        deliver(raw)
+                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                    },
+                )
+            }
+        }
+    }
+
+    private fun fail(message: String) {
+        if (state is DictationState.Failed) return
+        report("dictation_failed", message)
+        ports.stopMic()
+        generation++
+        session?.cancel()
+        session = null
+        synchronized(audioLock) { asyncAudioBuffer.clear() }
+        keepSpool()
+        handOnKeptAudio()
+        inAsyncMode = false
+        set(DictationState.Failed(message))
+    }
+
+    /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
+    private fun handOnKeptAudio() {
+        if (audioDone || recordedBytes < MIN_SPEECH_BYTES) return
+        audioDone = true
+        runCatching { onAudioKept() }
+    }
+
+    /** Plain Persian for the user: what happened and what to do, never a code ([UserErrors]). */
+    private fun errorText(error: Throwable): String = UserErrors.text(error)
+
+    companion object {
+        /** Connection failures allowed in total before the recording is sent for batch transcription. */
+        const val MAX_RETRIES = 3
+        const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
+        /** Half a second of 16 kHz mono 16-bit audio: less than that holds no words. */
+        const val MIN_SPEECH_BYTES = 16_000L
+    }
+}

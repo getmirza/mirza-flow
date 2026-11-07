@@ -1,0 +1,3 @@
+# G1 UI strings the mechanical tool cannot replace.
+(none) — every UI literal in the G1 files is a whole literal; the two `private const val` labels in FlowKeyboardService.kt (IDLE_LABEL, RECORDING_LABEL) are only read as values, so apply.py's const→getter rewrite is safe.
+Note: FlowKeyboardService.kt and FlowBubbleService.kt messages name «میرزا قلم»; in English they say “the Mirza app”, which fits both the full app and the keyboard app.

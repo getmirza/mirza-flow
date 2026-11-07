@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (plan step 10ب). The Persian originals are in res/values. -->
+<resources>
+    <string name="ime_name">Mirza Qalam voice typing</string>
+    <string name="accessibility_label">Mirza Qalam floating dictation</string>
+    <string name="accessibility_summary">A floating microphone button next to every text box</string>
+    <string name="accessibility_description">Mirza Qalam uses this access for two things: it sees which text box is active, to show the floating microphone and write your dictated text into that box; and when you start recording an online meeting or a call yourself, Android lets it record from the microphone next to the meeting app. Nothing on the screen is saved or sent; only the sound you record with the button is sent to Mirza to become text.</string>
+    <string name="onboarding_welcome_detail">Speak in any app and get tidy text back.\nRecord meetings; the text and summary come by themselves.</string>
+    <string name="keyboard_display_name">Mirza Qalam</string>
+    <string name="onboarding_finish">Go to Mirza</string>
+    <string name="onboarding_keyboard_later">Whenever you like, turn on the Mirza keyboard in Settings › Keyboard &amp; bubble.</string>
+</resources>

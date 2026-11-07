@@ -1,0 +1,156 @@
+# English, group 3: source page, outputs, scanner, editor bar, library texts. persian<TAB>english
+بازگشت	Back
+اشتراک	Share
+گزینه‌های بیشتر	More options
+دوباره امتحان کنید	Try again
+این فایل پیدا نشد	This file was not found
+لینک	Link
+سند	Document
+ورود	Sign in
+در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.	Reading… You can close this page; the text will arrive by itself.
+منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.	Waiting for internet. The text will arrive once you are connected.
+تغییر نام	Rename
+ذخیره	Save
+پردازش	Process
+صورت‌جلسه، جزوه، ترجمه	Minutes, study notes, translation
+باز کردن لینک	Open link
+باز کردن PDF	Open PDF
+برنامه‌ای برای باز کردن PDF پیدا نشد	No app found to open the PDF
+اشتراک PDF	Share PDF
+کپی متن	Copy text
+متن کپی شد	Text copied
+حذف	Delete
+با PDF، عکس صفحه‌ها، متن و خروجی‌هایش	with its PDF, page photos, text and outputs
+با متن و خروجی‌هایش	with its text and outputs
+حذف؟	Delete?
+«${item.title}» $what از گوشی پاک می‌شود.	“${item.title}” $what will be removed from the phone.
+لغو	Cancel
++ پردازش	+ Process
+پردازش: صورت‌جلسه، جزوه، ترجمه	Process: minutes, study notes, translation
+اول باید متن این فایل بیاید	This file's text has to arrive first
+چند جملهٔ اصلی	The main points in a few sentences
+تصمیم‌ها، کارها و مسئول هرکدام	Decisions, tasks and who owns each
+مرتب و درس‌وار، با تیتر و فهرست	Tidy and lesson-like, with headings and lists
+ترجمه	Translation
+زبانش را انتخاب می‌کنید	You choose the language
+متن	Text
+، با نشانه‌ها و یادداشت‌هایتان،	, with your marks and notes,
+ به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.	 is sent to Mirza's server and uses your credit.
+خلاصه در راه است؛ می‌توانید صفحه را ببندید.	The summary is on its way; you can close this page.
+در حال نوشتن	being written
+منتظر اینترنت	waiting for internet
+«${request.label}» $words است؛ می‌توانید صفحه را ببندید.	“${request.label}” is $words; you can close this page.
+«${request.label}» ساخته نشد	“${request.label}” was not made
+کنار گذاشتن	Dismiss
+دوباره	Retry
+ترجمه به	Translate into
+در حال ساختن…	Being made…
+آماده است؛ باز می‌شود	Ready; opens
+«${request.label}» در حال ساختن است	“${request.label}” is being made
+برای ساختن «${request.label}» وارد حساب میرزا شوید.	Sign in to Mirza to make “${request.label}”.
+«${request.label}» در حال ساختن است؛ می‌توانید صفحه را ببندید.	“${request.label}” is being made; you can close this page.
+ویرایش	Edit
+کپی	Copy
+تمام	Done
+تغییر کرد	Changed
+این خروجی پیدا نشد	This output was not found
+نسخهٔ تازه در حال ساختن است	A new version is being made
+ذخیره شد	Saved
+متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.	The text is empty; to remove it, tap “Delete” in “⋯”.
+در حال ذخیره…	Saving…
+ذخیره نشد	Not saved
+ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.	Not saved; the text is still here. Try again.
+کپی شد	Copied
+اشتراک $label	Share $label
+از نو بساز	Make again
+نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود	A new version replaces this one; it uses your credit
+نسخهٔ تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.	A new version is being made; you can close this page.
+حذف این خروجی	Delete this output
+حذف «$label»؟	Delete “$label”?
+فقط همین خروجی پاک می‌شود؛ خود فایل و متنش می‌مانند.	Only this output is removed; the file and its text stay.
+حذف نشد؛ دوباره امتحان کنید.	Not deleted; try again.
+دوربین باز نشد. از «گالری» عکس بیاورید.	The camera didn't open. Bring a photo from “Gallery”.
+خاموش کردن چراغ	Turn off the flash
+روشن کردن چراغ	Turn on the flash
+عکس گرفته نشد؛ دوباره بزنید.	The photo wasn't taken; tap again.
+گالری باز نشد	The gallery didn't open
+یکی از عکس‌ها خوانده نشد	One of the photos couldn't be read
+عکس خوانده نشد	The photo couldn't be read
+صفحه ذخیره نشد؛ دوباره بگیرید.	The page wasn't saved; take it again.
+${Dates.persianDigits(0.toString())} صفحه	${Dates.persianDigits(0.toString())} pages
+${Dates.persianDigits(count.toString())} صفحه · تمام	${Dates.persianDigits(count.toString())} pages · Done
+${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟	Discard ${Dates.persianDigits(pageCount.toString())} pages?
+اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.	If you keep them, they come back the next time you tap “Scan document”.
+دور ریختن	Discard
+نگه داشتن	Keep
+برای اسکن، اجازهٔ دوربین لازم است. اینجا را بزنید.	Scanning needs camera access. Tap here.
+بستن	Close
+گالری	Gallery
+خودکار	Auto
+دستی	Manual
+ثابت نگه دارید…	Hold still…
+صفحهٔ ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}	Page ${Dates.persianDigits((current + 1).toString())} of ${Dates.persianDigits(pages.size.toString())}
+این صفحه حذف شود؟	Delete this page?
+نه	No
+${Dates.persianDigits(pages.size.toString())} صفحه صاف و PDF می‌شود.	${Dates.persianDigits(pages.size.toString())} pages are being straightened and made into a PDF.
+«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.	“${it.title}” was saved in the library; its text will arrive by itself.
+ذخیره نشد؛ صفحه‌ها سر جایشان هستند. دوباره بزنید.	Not saved; the pages are still here. Tap again.
+${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟	Discard ${Dates.persianDigits(pages.size.toString())} pages?
+افزودن صفحه	Add page
+صفحهٔ ${index + 1}	Page ${index + 1}
+برگشت	Back
+صفحه	Page
+گوشه‌ها	Corners
+چرخش	Rotate
+عکس دوباره	Retake
+${kind.label} به ${target.label}	${kind.label} into ${target.label}
+باز کردن فایل دیگر	Open another file
+انتخاب فایل در این گوشی ممکن نیست.	Choosing a file isn't possible on this phone.
+این فایل برای باز کردن در اپ زیادی بزرگ است.	This file is too large to open in the app.
+فایل باز نشد.	The file didn't open.
+نمایش	View
+ذخیره ممکن نشد؛ متن را با «اشتراک» جای دیگر بفرستید.	Couldn't save; send the text elsewhere with “Share”.
+تغییرات ذخیره نشده‌اند	Changes are not saved
+ذخیره و خروج	Save and leave
+دور انداختن	Discard
+ادامهٔ ویرایش	Keep editing
+خوانده نشد. دوباره امتحان کنید.	Couldn't be read. Try again.
+خوانده نشد؛ اتصال را بررسی کنید و دوباره بزنید.	Couldn't be read; check the connection and tap again.
+این فایل متنی خالی است.	This text file is empty.
+فایل پیدا نشد.	File not found.
+متنی در آن پیدا نشد.	No text was found in it.
+اعتبار کافی نیست.	Not enough credit.
+این را نمی‌شود خواند.	This can't be read.
+رونویسی ناموفق بود. صدا روی گوشی سالم است؛ دوباره امتحان کنید.	Transcription failed. The audio is safe on the phone; try again.
+ارسال نشد؛ اتصال را بررسی کنید و دوباره بزنید. صدا روی گوشی سالم است.	Not sent; check the connection and tap again. The audio is safe on the phone.
+متن ساخته نشد؛ دوباره امتحان کنید.	The text wasn't made; try again.
+در این صدا گفتاری پیدا نشد.	No speech was found in this audio.
+برای گرفتن متن وارد حساب میرزا شوید.	Sign in to Mirza to get the text.
+ساخته نشد. دوباره امتحان کنید.	Not made. Try again.
+ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.	Not made; check the connection and tap again.
+این فایل هنوز متن ندارد.	This file has no text yet.
+فایل متن پیدا نشد.	The text file was not found.
+متن این فایل خالی است.	This file's text is empty.
+اعتبار کافی نیست	Not enough credit
+ساخته نشد	Not made
+کاغذ را کامل در تصویر بگیرید	Get the whole page in the picture
+نور کم است؛ چراغ را روشن کنید	Too dark; turn on the flash
+کمی نزدیک‌تر بیایید	Move a little closer
+کمی عقب‌تر بروید	Move back a little
+کاغذ پیدا شد	Page found
+ذخیره نشد؛ دوباره بزنید.	Not saved; tap again.
+تیتر	Heading
+پررنگ	Bold
+فهرست	List
+چک‌لیست	Checklist
+دیکته در جای مکان‌نما؛ نگه دارید و حرف بزنید	Dictate at the cursor; hold and speak
+ویس 	Voice
+، 	,
+ضبط 	Recording
+دیکته	Dictation
+آماده کردن متن	Preparing text
+ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪	Uploading recording · ${Dates.persianDigits(percent.toString())}%
+متن ضبط در راه است	The recording's text is on its way
+میرزا قلم	Mirza Qalam
+گرفتن عکس	Take photo
+صفحه ${i + 1}.jpg	Page ${i + 1}.jpg

@@ -1,0 +1,161 @@
+# English G1: shared part (dictation module) and the keyboard app. persian<TAB>english
+میرزا	Mirza
+حرف بزنید؛ میرزا می‌نویسد	Speak; Mirza writes
+شروع	Start
+ورود به میرزا	Sign in to Mirza
+برای تبدیل صدا به متن، با یک ضربه وارد شوید.	To turn speech into text, sign in with one tap.
+ورود به حساب میرزا	Sign in to Mirza
+با گوگل	With Google
+با تلگرام	With Telegram
+فعلاً بدون ورود	Not now
+ضبط‌ها همیشه روی گوشی شما می‌مانند. متن و خلاصه در حساب میرزای شما نگه داشته می‌شوند.	Recordings always stay on your phone. Text and summaries are kept in your Mirza account.
+کیبرد میرزا را روشن کنید	Turn on the Mirza keyboard
+با کیبرد میرزا در هر برنامه‌ای—تلگرام، واتس‌اپ، پیامک—حرف می‌زنید و متن مرتب نوشته می‌شود.	With the Mirza keyboard you speak in any app—Telegram, WhatsApp, SMS—and tidy text is written for you.
+روشن کردن در فهرست کیبردهای اندروید	Turn it on in Android's list of keyboards
+انتخاب «$keyboardName» به‌عنوان کیبرد	Choose “$keyboardName” as your keyboard
+اجازهٔ میکروفون	Allow the microphone
+روشن کردن کیبرد میرزا	Turn on the Mirza keyboard
+در صفحهٔ بعد «$keyboardName» را روشن کنید. اندروید برای هر کیبردی یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید.	On the next screen, turn on “$keyboardName”. Android shows a general warning for every keyboard; tap OK and come back here with the back button.
+انتخاب کیبرد میرزا	Choose the Mirza keyboard
+در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.	In the window that opens, choose “$keyboardName”.
+میرزا فقط وقتی میکروفون کیبرد را نگه داشته‌اید صدا را می‌شنود.	Mirza only hears you while you hold the keyboard's microphone.
+بدون کیبرد ادامه می‌دهم	Continue without the keyboard
+اینجا نوشته می‌شود…	Your words appear here…
+✓ نوشته و مرتب شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است.	✓ Written and tidied. It works the same way in Telegram, WhatsApp and any other app.
+حالا با کیبرد امتحان کنید	Now try it with the keyboard
+دکمهٔ میکروفون وسط کیبرد را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم».	Hold the microphone in the middle of the keyboard, say a sentence and let go; for example, “We have a team meeting tomorrow at ten.”
+ادامه	Continue
+رد کردن	Skip
+✓ نوشته و مرتب شد. با کیبرد میرزا همین در هر برنامه‌ای کار می‌کند.	✓ Written and tidied. With the Mirza keyboard this works in any app.
+همین حالا امتحان کنید	Try it now
+میکروفون قرمز را نگه دارید، یک جمله بگویید و رها کنید؛ مثلاً «فردا ساعت ده با تیم جلسه داریم».	Hold the red microphone, say a sentence and let go; for example, “We have a team meeting tomorrow at ten.”
+کیبرد میرزا آماده است	The Mirza keyboard is ready
+آماده است	All set
+هر جا می‌نویسید، میکروفون را نگه دارید و حرف بزنید.\nبرای تایپ با کیبرد خودتان، دکمهٔ کرهٔ زمین (پایین، سمت چپ کیبرد میرزا) را بزنید و کیبردتان را انتخاب کنید.	Wherever you write, hold the microphone and speak.\nTo type with your own keyboard, tap the globe key (bottom left of the Mirza keyboard) and choose your keyboard.
+کیبرد خودم را نگه می‌دارم؛ حباب دیکته را روشن کن	I'll keep my own keyboard; turn on the dictation bubble
+نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.	Your version (${Dates.persianDigits(current)}) is the latest.
+نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است.	Mirza Qalam ${Dates.persianDigits(offer.version)} is ready.
+ (نسخهٔ آزمایشی)	 (test version)
+\n\nاین نسخه برای ادامهٔ کار لازم است.	\n\nThis version is needed to keep using the app.
+به‌روزرسانی	Update
+بعداً	Later
+به‌روزرسانی میرزا قلم	Update Mirza Qalam
+یک اجازه لازم است	One permission needed
+برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که میرزا قلم اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.	To install the new version, Android asks once whether Mirza Qalam may install apps. Turn it on on the next screen and come back; the download carries on by itself.
+رفتن به تنظیمات	Open settings
+صفحهٔ تنظیمات باز نشد.	The settings screen didn't open.
+در حال دریافت…	Downloading…
+دریافت نسخهٔ ${Dates.persianDigits(offer.version)}	Downloading version ${Dates.persianDigits(offer.version)}
+لغو	Cancel
+دریافت نشد	Download failed
+فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید.	The downloaded file was damaged and wasn't installed. Try again.
+اتصال را بررسی کنید و دوباره امتحان کنید.	Check your connection and try again.
+بستن	Close
+دوباره	Retry
+در حال دریافت · ${Dates.persianDigits(percent.toString())}٪	Downloading · ${Dates.persianDigits(percent.toString())}%
+نصب شروع نشد؛ دوباره امتحان کنید.	The installation didn't start; try again.
+نصب نسخهٔ تازه نشد. دوباره از «به‌روزرسانی» امتحان کنید.	The new version wasn't installed. Try again from “Update”.
+حباب دیکته	Dictation bubble
+دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها	A floating button next to every place you write, in all apps
+نمایش روی برنامه‌ها	Display over other apps
+برای اینکه حباب روی برنامه‌های دیگر دیده شود	So the bubble can show over other apps
+دسترس‌پذیری	Accessibility
+برای اینکه میرزا بداند کجا می‌نویسید و متن را همان‌جا بگذارد	So Mirza knows where you're writing and puts the text right there
+کیبرد	Keyboard
+حباب روشن	Bubble on
+حباب خاموش	Bubble off
+روشن و انتخاب‌شده	On and selected
+روشن · یک قدم مانده	On · one step left
+روشن نیست · ۲ قدم	Off · 2 steps
+اینجا امتحان کنید	Try it here
+کیبرد میرزا	Mirza keyboard
+مرتب‌سازی متن	Text cleanup
+خاموش: همان که گفتید · سریع: جمله‌بندی · دقیق: نیم‌فاصله و نگارش	Off: exactly what you said · Fast: sentences · Precise: spacing and spelling
+خاموش	Off
+سریع	Fast
+دقیق	Precise
+اجازه بده	Allow
+ویرگول	Comma
+پاک کردن	Delete
+تغییر کیبورد	Switch keyboard
+فاصله	Space
+اینتر	Enter
+ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید	First open the Mirza app and sign in to Mirza
+اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید	Allow the microphone in the Mirza app
+در حال اتصال…	Connecting…
+در حال شنیدن…	Listening…
+در حال تکمیل…	Finishing…
+در حال پاک‌نویس…	Cleaning up…
+شروع دیکته	Start dictation
+پایان دیکته	Stop dictation
+دیکتهٔ بدون اینترنت	Offline dictation
+موتور روی گوشی است. دقتش از موتور آنلاین کمتر است و متن مرتب نمی‌شود؛ وقتی اینترنت یا حساب نباشد خودکار به کار می‌رود.	The engine is on the phone. It's less accurate than the online engine and doesn't tidy the text; it's used automatically when there's no internet or account.
+همیشه روی گوشی	Always on the phone
+دیکته حتی با اینترنت هم روی خود گوشی انجام شود	Dictate on the phone even when online
+حذف موتور	Delete engine
+برای دیکته بدون اینترنت، موتوری حدود ۴۲ مگابایت فقط وقتی بخواهید دانلود می‌شود.	For offline dictation, an engine of about 42 MB is downloaded, only when you ask.
+دانلود موتور	Download engine
+این گوشی از موتور بدون اینترنت پشتیبانی نمی‌کند.	This phone doesn't support the offline engine.
+در حال دانلود…	Downloading…
+در حال دانلود… ٪${(p * 100).toInt()}	Downloading… ${(p * 100).toInt()}%
+دانلود نشد	Download failed
+دانلود نشد: $error	Download failed: $error
+موتور بدون اینترنت آماده است	The offline engine is ready
+متن کپی شد؛ آن را در کادر جای‌گذاری کنید	Text copied; paste it into the box
+دیکته‌ی میرزا؛ برای شروع و پایان ضربه بزنید	Mirza dictation; tap to start and stop
+رها کنید تا پنهان شود	Release to hide
+فایل دانلودشده سالم نیست	The downloaded file is damaged
+دانلود ناموفق بود	Download failed
+نشانی دانلود مدل تنظیم نشده است	The model download address isn't set
+دانلود ناموفق بود (${resp.code})	Download failed (${resp.code})
+پاسخ خالی از سرور	Empty response from the server
+دانلود لغو شد	Download cancelled
+دانلود ناقص ماند	Download incomplete
+ذخیره‌ی مدل ناموفق بود	Saving the model failed
+میکروفون در دسترس نیست	The microphone isn't available
+ارتباط قطع شد؛ ضبط ادامه دارد	Connection lost; still recording
+صدایی ضبط نشد	Nothing was recorded
+در حال ارسال صدا…	Sending audio…
+صدایی شنیده نشد	No speech heard
+بازنویسی نشد و متن خام درج شد	Cleanup failed; the raw text was inserted
+ارسال صدا نشد	Sending the audio failed
+دیکته انجام نشد	Dictation failed
+آماده	Ready
+در حال شنیدن · ${state.live}	Listening · ${state.live}
+در حال پایان…	Finishing…
+در حال مرتب‌کردن…	Tidying…
+دیکته‌های بازیابی‌شده	Recovered dictations
+چیزی برای بازیابی نیست.	Nothing to recover.
+کپی	Copy
+کپی شد	Copied
+حذف	Delete
+بستهٔ موتور سالم نیست؛ دوباره دانلود کنید.	The engine package is damaged; download it again.
+بستهٔ موتور ناقص است.	The engine package is incomplete.
+ذخیرهٔ موتور ناموفق بود.	Saving the engine failed.
+موتور آفلاین دانلود نشده است	The offline engine isn't downloaded
+ورود انجام نشد	Sign-in failed
+ورود منقضی شد؛ دوباره امتحان کنید	Sign-in expired; try again
+کد ورود نرسید؛ دوباره امتحان کنید	No sign-in code arrived; try again
+رونویسی ناموفق بود	Transcription failed
+رونویسی طول کشید؛ دوباره تلاش کنید	Transcription took too long; try again
+چند دقیقه دیگر دوباره بفرستید	Send it again in a few minutes
+بازیابی دیکته	Dictation recovery
+دیکتهٔ ناتمام بازیابی شد	Unfinished dictation recovered
+متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.	The text of $count dictations that hadn't been written is ready; tap to see and copy it.
+ورود انجام نشد؛ دوباره امتحان کنید.	Sign-in failed; try again.
+پاسخ ورود معتبر نبود	The sign-in response wasn't valid
+پاسخ تمدید معتبر نبود	The renewal response wasn't valid
+میکروفون قرمز را نگه دارید و حرف بزنید…	Hold the red microphone and speak…
+نگه دارید و حرف بزنید	Hold and speak
+وارد نشده‌اید	You're not signed in
+نشست کاربری منقضی شده است	Your session has expired
+این گوشی از موتور آفلاین پشتیبانی نمی‌کند.	This phone doesn't support the offline engine.
+مدل آفلاین دانلود نشده است	The offline model isn't downloaded
+برای دیکته وارد حساب میرزا شوید	Sign in to Mirza to dictate
+پاک‌نویس صوتی	Voice dictation
+رونویسی روی سرور ناموفق بود	Transcription failed on the server
+حساب میرزا	Mirza account
+وارد شده‌اید: $name	Signed in: $name
+خروج	Sign out
+برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.	Sign in to turn speech into text. Offline dictation works without signing in.
+وارد شدید	Signed in

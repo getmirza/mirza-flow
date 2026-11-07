@@ -5,25 +5,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UiModelTest {
+    // ——— The bottom menu ———
+
     @Test
-    fun `tabs are dictation meeting history settings with short Persian labels`() {
-        assertEquals(listOf("دیکته", "جلسه", "تاریخچه", "تنظیمات"), QalamTabs.labels)
-        assertEquals(4, QalamTabs.labels.size)
-        assertEquals(0, QalamTabs.DICTATION)
-        assertEquals(1, QalamTabs.MEETINGS)
-        assertEquals(2, QalamTabs.HISTORY)
-        assertEquals(3, QalamTabs.SETTINGS)
+    fun `the pages have the owner names of 4 Nov, each with its own icon`() {
+        assertEquals(listOf("خانه", "کتابخانه", "کیبرد و حباب", "تنظیمات"), Page.entries.map { it.label })
+        assertEquals(Page.entries.size, Page.entries.map { it.icon }.toSet().size)
     }
 
     @Test
-    fun `exactly one tab is active`() {
-        for (selected in QalamTabs.labels.indices) {
-            val tones = QalamTabs.labels.indices.map { tabTone(it, selected) }
-            assertEquals(1, tones.count { it == Tone.ACTIVE })
-            assertEquals(Tone.ACTIVE, tones[selected])
-            assertTrue(tones.filterIndexed { i, _ -> i != selected }.all { it == Tone.MUTED })
-        }
+    fun `the keyboard page is opened from settings, so the menu marks settings`() {
+        assertEquals(Page.ACCOUNT, menuPageOf(Page.KEYBOARD))
+        assertEquals(Page.FILES, menuPageOf(Page.FILES))
+        assertEquals(Page.HOME, menuPageOf(Page.HOME))
     }
+
+    @Test
+    fun `every file is in the main library until there are more`() {
+        assertEquals("main", Library.MAIN.id)
+        assertEquals("کتابخانهٔ اصلی", Library.MAIN.name)
+    }
+
+    @Test
+    fun `the record button says what the recorder is doing`() {
+        assertEquals(RecordButtonLook.READY, RecordButtonLook.of(RecorderHub.Phase.IDLE))
+        assertEquals(RecordButtonLook.RECORDING, RecordButtonLook.of(RecorderHub.Phase.RECORDING))
+        assertEquals(RecordButtonLook.PAUSED, RecordButtonLook.of(RecorderHub.Phase.PAUSED))
+        assertEquals("ضبط", RecordButtonLook.READY.label)
+        assertEquals("در حال ضبط", RecordButtonLook.RECORDING.label)
+        assertEquals("مکث", RecordButtonLook.PAUSED.label)
+    }
+
+    // ——— Dictation status on the keyboard page ———
 
     @Test
     fun `dictation status is ready when idle and green`() {
@@ -31,25 +44,18 @@ class UiModelTest {
     }
 
     @Test
-    fun `recording states are active and keep the stop button`() {
+    fun `listening states are active`() {
         for (s in listOf(DictationState.Connecting, DictationState.Recording(""), DictationState.AsyncRecording("x"))) {
             val st = studioStatus(s)
             assertTrue(st.recording)
             assertEquals(Tone.ACTIVE, st.tone)
         }
-        assertEquals("■ پایان", studioButtonLabel(recording = true))
-        assertEquals("🎙  شروع دیکته", studioButtonLabel(recording = false))
     }
 
     @Test
     fun `live text is appended to the listening label`() {
         assertEquals("در حال شنیدن…", studioStatus(DictationState.Recording("")).label)
         assertEquals("در حال شنیدن · سلام", studioStatus(DictationState.Recording("سلام")).label)
-    }
-
-    @Test
-    fun `async recording shows the honest message`() {
-        assertEquals("ارتباط قطع شد؛ ضبط ادامه دارد", studioStatus(DictationState.AsyncRecording("ارتباط قطع شد؛ ضبط ادامه دارد")).label)
     }
 
     @Test
@@ -64,48 +70,37 @@ class UiModelTest {
         assertTrue(others.none { studioStatus(it).tone == Tone.ERROR })
     }
 
-    @Test
-    fun `processing states are not recording`() {
-        assertEquals(false, studioStatus(DictationState.Finishing("")).recording)
-        assertEquals(false, studioStatus(DictationState.Cleaning).recording)
-    }
+    // ——— Icons: one set (Solar), solid black shapes on a 24 grid, tinted in code ———
 
-    @Test
-    fun `every meeting template has a short chip label`() {
-        val labels = MeetingTemplate.entries.map { templateChip(it) }
-        assertEquals(MeetingTemplate.entries.size, labels.toSet().size)
-        assertTrue(labels.all { it.length <= 12 })
-    }
-
-    // ——— Tab icons (Solar duotone, same set as the web dashboard) ———
-
-    private val tabIconFiles = listOf("ic_tab_dictation", "ic_tab_meeting", "ic_tab_history", "ic_tab_settings")
+    private val ns = "http://schemas.android.com/apk/res/android"
 
     private fun iconDoc(name: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
-        .parse(java.io.File("src/main/res/drawable/$name.xml"))
+        .parse(java.io.File("../dictation/src/main/res/drawable/$name.xml"))
 
     @Test
-    fun `every tab has its own icon`() {
-        assertEquals(QalamTabs.labels.size, QalamTabs.icons.size)
-        assertEquals(QalamTabs.icons.size, QalamTabs.icons.toSet().size)
-        assertTrue(QalamTabs.icons.all { it != 0 })
+    fun `every icon is a filled Solar shape on a 24 grid`() {
+        val files = java.io.File("../dictation/src/main/res/drawable").listFiles { f -> f.name.startsWith("sol_") }!!.map { it.nameWithoutExtension }
+        // Two files more than icons: the mirrored arrows for English screens (sol_chevron_end, sol_arrow_end).
+        assertEquals(Icon.entries.size + 2, files.size)
+        assertTrue(files.containsAll(listOf("sol_chevron_end", "sol_arrow_end")))
+        for (name in files) {
+            val doc = iconDoc(name)
+            assertEquals(name, "vector", doc.documentElement.tagName)
+            assertEquals(name, "24", doc.documentElement.getAttributeNS(ns, "viewportWidth"))
+            assertEquals(name, "24", doc.documentElement.getAttributeNS(ns, "viewportHeight"))
+            val paths = doc.getElementsByTagName("path")
+            assertTrue(name, paths.length >= 1)
+            for (i in 0 until paths.length) {
+                val p = paths.item(i) as org.w3c.dom.Element
+                // Black fill; the colour comes from the tint set in code (two-tone icons use a lower alpha for the second tone).
+                assertEquals(name, "#FF000000", p.getAttributeNS(ns, "fillColor"))
+            }
+        }
     }
 
     @Test
-    fun `tab icons are tintable square vectors`() {
-        val ns = "http://schemas.android.com/apk/res/android"
-        for (name in tabIconFiles) {
-            val doc = iconDoc(name)
-            assertEquals(name, "vector", doc.documentElement.tagName)
-            assertEquals(name, doc.documentElement.getAttributeNS(ns, "viewportWidth"), doc.documentElement.getAttributeNS(ns, "viewportHeight"))
-            val paths = doc.getElementsByTagName("path")
-            assertTrue(name, paths.length >= 2)
-            for (i in 0 until paths.length) {
-                val p = paths.item(i) as org.w3c.dom.Element
-                // Single white colour (alpha only for the duotone layer), so the tab tint decides the final colour.
-                assertEquals(name, "#FFFFFFFF", p.getAttributeNS(ns, "fillColor"))
-                assertTrue(name, p.getAttributeNS(ns, "pathData").startsWith("M"))
-            }
-        }
+    fun `no icon from another set is left`() {
+        val other = java.io.File("../dictation/src/main/res/drawable").listFiles { f -> f.name.startsWith("ti_") || f.name.startsWith("ic_kb_") }!!
+        assertTrue(other.joinToString { it.name }, other.isEmpty())
     }
 }

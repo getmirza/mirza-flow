@@ -1,0 +1,130 @@
+package app.getmirza.qalam
+
+import app.getmirza.dictation.R
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import java.io.File
+
+/** Texts recovered from dictations that never reached the text field. Plain files, newest first. */
+class RecoveredDictations(private val dir: File) {
+    fun add(id: String, text: String) {
+        dir.mkdirs()
+        File(dir, "$id.txt").writeText(text)
+    }
+
+    fun list(): List<Pair<String, String>> =
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { it.nameWithoutExtension to it.readText() }
+            .orEmpty()
+
+    fun remove(id: String) {
+        File(dir, "$id.txt").delete()
+    }
+}
+
+/**
+ * On app start, turns audio left behind by an interrupted dictation into text. A file is removed
+ * only after its text is saved, so a failed attempt is simply retried next start.
+ */
+object DictationRecovery {
+    private const val CHANNEL = "dictation-recovery"
+
+    fun recoveredStore(context: Context) = RecoveredDictations(File(context.filesDir, "recovered-dictations"))
+
+    fun spoolStore(context: Context) = DictationSpoolStore(File(context.filesDir, "dictation-spool"))
+
+    /** What a run did: texts saved, and audio files that could not be sent this time (try again later). */
+    data class Outcome(val recovered: Int, val left: Int, val signedOut: Boolean)
+
+    /**
+     * Blocking; call off the main thread. Each recovered text is also cleaned (بازنویسی) when the user has that on,
+     * the same as a dictation that went through; if the cleaning fails, the plain text is kept.
+     */
+    fun run(context: Context, api: MirzaApi, prefs: Prefs? = null, now: Long = System.currentTimeMillis()): Outcome {
+        val spool = spoolStore(context)
+        val saved = recoveredStore(context)
+        var recovered = 0
+        var left = 0
+        for (file in spool.orphans(now)) {
+            if (now - file.lastModified() > DictationSpoolStore.MAX_AGE_MS || file.length() < DictationSpoolStore.MIN_USEFUL_BYTES) {
+                file.delete()
+                continue
+            }
+            val id = file.nameWithoutExtension
+            try {
+                val raw = cleanTranscript(api.transcribeBatch(file.readBytes())).trim()
+                if (raw.isNotEmpty()) {
+                    val text = if (prefs?.cleanupEnabled == true) {
+                        runCatching { cleanTranscript(api.cleanup(raw, null, prefs.cleanupMode).first).trim() }.getOrNull()?.ifEmpty { null } ?: raw
+                    } else raw
+                    saved.add(id, text)
+                    recovered++
+                }
+                file.delete()
+                Monitoring.event("dictation_recovered", mapOf("operation_id" to id, "chars" to raw.length))
+            } catch (e: Exception) {
+                left++
+                Report.problem("dictation_recovery_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id))
+                // Signed out: keep the audio until the user signs in.
+                if (e is ApiException && e.code == 401) return Outcome(recovered, left, signedOut = true).also { if (recovered > 0) notify(context, recovered) }
+            }
+        }
+        if (recovered > 0) notify(context, recovered)
+        return Outcome(recovered, left, signedOut = false)
+    }
+
+    private fun notify(context: Context, count: Int) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("بازیابی دیکته", "Dictation recovery"), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, RecoveredActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.sol_mic)
+            .setContentTitle(tr("دیکتهٔ ناتمام بازیابی شد", "Unfinished dictation recovered"))
+            .setContentText(tr("متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.", "The text of $count dictations that hadn't been written is ready; tap to see and copy it."))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(7301, notification) }
+    }
+}
+
+/**
+ * Sends the audio of dictations that did not become text once there is internet again, so the text is not lost
+ * when the link dropped in the moment (2026-11-01: mobile data with a VPN). Started by the keyboard and the
+ * bubble right after such a dictation, and at app start. It retries with a growing wait, up to [MAX_ATTEMPTS].
+ */
+class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerParameters) : androidx.work.Worker(context, params) {
+    override fun doWork(): Result {
+        val prefs = Prefs(applicationContext)
+        if (prefs.accessToken.isBlank() && prefs.refreshToken.isBlank()) return Result.success() // after sign-in, app start tries again
+        val outcome = DictationRecovery.run(applicationContext, MirzaApi(prefs), prefs)
+        return if (outcome.left > 0 && !outcome.signedOut && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
+    }
+
+    companion object {
+        private const val NAME = "dictation-recovery"
+        private const val MAX_ATTEMPTS = 10
+
+        /**
+         * [delayMs]: a fresh dictation's file counts as left behind only after [DictationSpoolStore.MIN_ORPHAN_AGE_MS],
+         * so the first look waits a little longer than that.
+         */
+        fun enqueue(context: Context, delayMs: Long = DictationSpoolStore.MIN_ORPHAN_AGE_MS + 15_000) {
+            val request = androidx.work.OneTimeWorkRequest.Builder(DictationRecoveryWorker::class.java)
+                .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            // Queued after one that is running, so two never send the same file at once.
+            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(NAME, androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+    }
+}

@@ -4,6 +4,9 @@ plugins {
     id("com.android.application")
 }
 
+// The on-device speech engine is NOT part of the APK: it is downloaded on demand (see EnginePack.kt and
+// scripts/build-engine-pack.sh), so the app stays small.
+
 android {
     namespace = "app.getmirza.qalam"
     compileSdk = 36
@@ -12,14 +15,28 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 73
-        versionName = "0.9.34"
+        versionCode = 115
+        versionName = "0.17.0"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
         // override with -PsentryDsn=... or pass -PsentryDsn= (empty) to turn reporting off.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
+        // Usage events go to the self-hosted Rybbit (a "site" of its own for the app), through getmirza.ir like the
+        // crash reports. Empty turns them off.
+        buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")
+        // Which releases the in-app update looks at: "stable" (everyone) or "beta" (test builds; -PupdateChannel=beta),
+        // which also sees getmirza.ir/app/beta/. See AppUpdater.
+        buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
+        buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The document scanner's engine (LiteRT) is native code. Ship it for real phones only:
+        // 64-bit and older 32-bit ARM. The debug build adds the emulator's type below.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+
+    // Keep native code compressed inside the APK: a smaller download, unpacked once at install.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
     // (storeFile, storePassword, keyAlias, keyPassword), or the file named by
@@ -43,6 +60,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            ndk { abiFilters += "x86_64" } // the test emulator on uln
+        }
         release {
             isMinifyEnabled = false
             if (hasSigning) signingConfig = signingConfigs.getByName("release")
@@ -60,13 +80,27 @@ android {
 }
 
 dependencies {
+    // Sign-in, dictation, the keyboard and the bubble, shared with the keyboard app (docs/APP_SPLIT_PLAN_2026-11.md).
+    implementation(project(":dictation"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core:1.13.1")
+    // Android's job scheduler: a recording's text survives a closed app, a restart and a lost connection.
+    implementation("androidx.work:work-runtime:2.10.1")
     // Crash + ANR reporting (Sentry protocol, sent to GlitchTip). Core only: no NDK, replay or screenshots.
     implementation("io.sentry:sentry-android-core:8.61.1")
-
+    // Renders the Markdown the app produces (minutes, summaries) and opens from other apps.
+    implementation("io.noties.markwon:core:4.6.2")
+    implementation("io.noties.markwon:ext-tables:4.6.2")
+    // Document scanner: runs the page-corner model on the phone (Google's small on-device engine).
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // The scanner's camera (preview, live frames, photo); handles the many phone-specific camera quirks.
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")
 }

@@ -1,0 +1,484 @@
+package app.getmirza.qalam
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import okio.source
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class ApiException(val code: Int, message: String) : IOException(message)
+
+/** Thin client for the ai-toolkit dictation endpoints, authenticated with the user's USSO session. */
+class MirzaApi(private val prefs: Prefs) {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .addInterceptor(TraceInterceptor())
+        .build()
+    /** For answers a model writes from a whole text (summary, minutes): they can take minutes. */
+    private val slowHttp by lazy { http.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
+
+    val auth = AuthManager(prefs, http)
+    private val connector = Executors.newSingleThreadExecutor()
+
+    private val json = "application/json".toMediaType()
+
+    /** Blocking (may refresh the token). */
+    private fun request(path: String) = Request.Builder()
+        .url(prefs.apiBase.trimEnd('/') + path)
+        .header("Authorization", "Bearer ${auth.accessToken()}")
+
+    /** Blocking. Returns (cleaned text, promptic uid). */
+    fun cleanup(text: String, transcribeTaskUid: String?, mode: String = "speed"): Pair<String, String> {
+        val body = JSONObject().apply {
+            put("text", text)
+            put("mode", mode)
+            if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
+        }
+        val req = request("/dictation/cleanup")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val out = JSONObject(raw)
+            return out.getString("text") to out.getString("uid")
+        }
+    }
+
+    /**
+     * Blocking. Turns a text into a summary, minutes (`meeting_minutes`) or a booklet (`framework`), written in the
+     * text's own language (the server decides it from the text), or a translation (`translate`) into [language].
+     * [notes]: the user's marks and notes with their times, which the minutes give weight to. Returns the Markdown and
+     * the server's task id. A long text takes minutes, hence the long wait; asking again for the same thing does not
+     * make (or charge for) it twice, the server hands back the first result.
+     */
+    fun processMeeting(
+        text: String,
+        template: String = "meeting_minutes",
+        language: String? = null,
+        notes: String? = null,
+        notBeforeMs: Long? = null,
+    ): Pair<String, String> {
+        val body = JSONObject().apply {
+            put("text", text)
+            put("template", template)
+            language?.let { put("language", it) }
+            notes?.let { put("notes", it) }
+            // «از نو»: a result the server made before this moment is not handed back.
+            notBeforeMs?.let { put("not_before_ms", it) }
+        }
+        val req = request("/dictation/meeting/process")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        slowHttp.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val out = JSONObject(raw)
+            return out.getString("result") to out.getString("uid")
+        }
+    }
+
+    /**
+     * Blocking. A short title for a file from its text, in the text's language, or null when the server could not
+     * make one in time (it then answers with no title, never an error). About a second.
+     */
+    fun title(text: String): String? {
+        val body = JSONObject().put("text", text.take(TITLE_INPUT_CHARS))
+        val req = request("/dictation/title").post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).optString("title").trim().ifEmpty { null }
+        }
+    }
+
+    /** Non-blocking report of usage/errors to backend for monitoring. */
+    fun logTelemetry(event: String, data: Map<String, Any?> = emptyMap()) {
+        connector.execute {
+            try {
+                val jsonBody = JSONObject(data).apply {
+                    put("event", event)
+                    put("timestamp", System.currentTimeMillis())
+                    put("app_version", AppIdentity.versionName)
+                }
+                val req = request("/dictation/telemetry")
+                    .post(jsonBody.toString().toRequestBody(json))
+                    .build()
+                http.newCall(req).execute().close()
+            } catch (_: Exception) {}
+        }
+    }
+
+    /** Checks for updates and dynamic config from backend. */
+    fun fetchAppConfig(): JSONObject? {
+        return try {
+            val req = request("/dictation/config").get().build()
+            http.newCall(req).execute().use { res ->
+                if (res.isSuccessful) JSONObject(res.body?.string().orEmpty()) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Blocking. Returns wallet summary (coins, debt, minutes remaining). */
+    fun getWallet(): JSONObject {
+        val req = request("/dictation/wallet").get().build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw)
+        }
+    }
+
+    /** Blocking. Recent cleanups / full-text search across dictations, transcriptions, and OCR. */
+    fun fetchHistory(query: String? = null, scope: String = "all", limit: Int? = null): List<DictationItem> {
+        val path = if (!query.isNullOrBlank()) {
+            val encodedQ = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+            "/dictation/history?q=$encodedQ&scope=$scope&limit=${limit ?: 50}"
+        } else {
+            "/dictation/history?limit=${limit ?: 30}&scope=$scope"
+        }
+        http.newCall(request(path).get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return parseHistory(raw)
+        }
+    }
+
+    /** Blocking. Confirms the session works against ai-toolkit. */
+    fun ping() {
+        http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
+            if (!res.isSuccessful) {
+                throw ApiException(res.code, errorMessage(res.code, res.body?.string().orEmpty()))
+            }
+        }
+    }
+
+    /** `https://getmirza.ir` for an api base of `https://getmirza.ir/api/ai/v1`. */
+    private val siteRoot: String get() = prefs.apiBase.trimEnd('/').substringBefore("/api/")
+
+    /** Uploads can take minutes on a slow mobile link; no read/write deadline cuts them short. */
+    private val uploadHttp by lazy {
+        http.newBuilder()
+            .writeTimeout(15, TimeUnit.MINUTES)
+            .readTimeout(5, TimeUnit.MINUTES)
+            .build()
+    }
+
+    /**
+     * Blocking. Short dictation fallback when the live socket failed: uploads the PCM as WAV,
+     * creates a server transcription task and waits for it (at most [maxWaitMs]).
+     */
+    fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000): String {
+        val wav = wavHeader(audio.size.toLong()) + audio
+        val url = uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav")
+        val uid = createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0)) // 16 kHz mono, 2 bytes a sample
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        while (true) {
+            val s = transcribeStatus(uid)
+            when (s.state) {
+                TranscribeStatus.State.DONE -> return s.text.orEmpty()
+                TranscribeStatus.State.FAILED -> throw ApiException(0, s.error ?: tr("رونویسی ناموفق بود", "Transcription failed"))
+                TranscribeStatus.State.RUNNING ->
+                    if (System.currentTimeMillis() > deadline) throw ApiException(408, tr("رونویسی طول کشید؛ دوباره تلاش کنید", "Transcription took too long; try again"))
+            }
+            Thread.sleep(1_500)
+        }
+    }
+
+    /** Blocking. Uploads [file] to the media service (as the signed-in user); returns its URL. */
+    fun uploadMediaFile(file: java.io.File, mime: String): String {
+        val type = mime.toMediaType()
+        return uploadMedia(object : okhttp3.RequestBody() {
+            override fun contentType() = type
+            override fun contentLength() = file.length()
+            override fun writeTo(sink: okio.BufferedSink) {
+                file.source().use { sink.writeAll(it) }
+            }
+        }, file.name)
+    }
+
+    /** Blocking. Uploads a stream of known [length] (e.g. a MediaStore recording) without copying it to a temp file. */
+    fun uploadMediaStream(
+        open: () -> java.io.InputStream,
+        length: Long,
+        mime: String,
+        filename: String,
+        onSent: (Long) -> Unit = {},
+    ): String {
+        val type = mime.toMediaType()
+        return uploadMedia(object : okhttp3.RequestBody() {
+            override fun contentType() = type
+            override fun contentLength() = length
+            override fun writeTo(sink: okio.BufferedSink) {
+                // Copied in pieces so [onSent] can tell how much has gone (the upload percent).
+                open().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        sink.write(buffer, 0, n)
+                        sent += n
+                        onSent(sent)
+                    }
+                }
+            }
+        }, filename)
+    }
+
+    private fun uploadMedia(body: okhttp3.RequestBody, filename: String): String {
+        val form = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", MediaNames.uploadName(filename), body)
+            .build()
+        val req = Request.Builder()
+            .url("$siteRoot/api/media/v1/f/upload")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(form)
+            .build()
+        uploadHttp.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val out = JSONObject(raw)
+            return out.optString("url").ifEmpty { null }
+                ?: "$siteRoot/api/media/v1/f/${out.getString("uid")}"
+        }
+    }
+
+    /** Blocking. Starts a server-side transcription of [fileUrl]; returns the task uid. */
+    fun createTranscribe(fileUrl: String, durationSeconds: Double?): String {
+        val body = JSONObject().apply {
+            put("file_url", MediaNames.safeUrl(fileUrl))
+            if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
+            put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
+        }
+        val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).getString("uid")
+        }
+    }
+
+    /** Blocking. */
+    fun transcribeStatus(uid: String): TranscribeStatus {
+        http.newCall(request("/transcribes/$uid").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val o = JSONObject(raw)
+            return TranscribeStatus.parse(
+                o.optString("task_status").ifEmpty { null },
+                if (o.isNull("result")) null else o.optString("result"),
+                o.optString("failure_detail").ifEmpty { null },
+            )
+        }
+    }
+
+    /**
+     * Blocking. Starts a server task that reads a source into text: `/ocrs` (a document or picture, `file_url`),
+     * `/webpages` (a page, `url`), `/youtube` (a video's subtitles, `video_id`), `/transcribes` (a social video,
+     * `file_url`). Returns the task uid.
+     */
+    fun createSourceTask(path: String, body: JSONObject): String {
+        body.put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
+        val req = request(path).post(body.toString().toRequestBody(json)).build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).getString("uid")
+        }
+    }
+
+    /** Blocking. Where a source task stands; [SourceTask.title] is the page's or video's own title when the server has one. */
+    fun sourceTaskStatus(path: String, uid: String): SourceTask {
+        http.newCall(request("$path/$uid").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val o = JSONObject(raw)
+            val status = TranscribeStatus.parse(
+                o.optString("task_status").ifEmpty { null },
+                if (o.isNull("result")) null else o.optString("result"),
+                o.optString("failure_detail").ifEmpty { o.optString("error").ifEmpty { null } },
+            )
+            val title = o.optJSONObject("provider_meta")?.optString("title")?.trim()?.ifEmpty { null }
+            return SourceTask(status, title)
+        }
+    }
+
+    /** Blocking. Sends a support message to the Mirza team (admin chat on Bale). */
+    fun sendSupport(text: String, contact: String?, device: String) {
+        val body = JSONObject().apply {
+            put("text", text)
+            if (!contact.isNullOrBlank()) put("contact", contact.trim())
+            put("app", AppIdentity.source)
+            put("app_version", "${AppIdentity.versionName} (${AppIdentity.versionCode})")
+            put("device", device)
+        }
+        val req = Request.Builder()
+            .url("$siteRoot/api/bot/v1/support/message")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) {
+                val raw = res.body?.string().orEmpty()
+                throw ApiException(
+                    res.code,
+                    if (res.code == 429) tr("چند دقیقه دیگر دوباره بفرستید", "Send it again in a few minutes") else errorMessage(res.code, raw),
+                )
+            }
+        }
+    }
+
+    /**
+     * Non-blocking: returns at once; the token refresh and socket open run on
+     * a background thread so the IME main thread never touches the network.
+     */
+    fun openRealtime(sampleRate: Int, listener: RealtimeListener, languageHints: List<String> = emptyList()): RealtimeSession {
+        val session = RealtimeSession()
+        connector.execute {
+            // Any exception here would otherwise end the process on this thread.
+            connectGuarded(listener) {
+                val token = auth.accessToken()
+                val req = Request.Builder()
+                    .url(realtimeUrl(prefs.apiBase))
+                    .header("Authorization", "Bearer $token")
+                    .build()
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints)))
+            }
+        }
+        return session
+    }
+
+    private fun socketListener(
+        session: RealtimeSession,
+        sampleRate: Int,
+        listener: RealtimeListener,
+        languageHints: List<String>,
+    ) =
+        object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                connectGuarded(listener) {
+                    webSocket.send(realtimeConfigJson(sampleRate, languageHints))
+                    session.flushQueuedAudio(webSocket)
+                    listener.onOpen()
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                connectGuarded(listener) { listener.onMessage(parseServerMessage(text)) }
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                if (code == 4401) listener.onFailure(ApiException(401, "unauthorized"))
+                else if (code == 4403) listener.onFailure(ApiException(403, "service unavailable"))
+                else listener.onClosed()
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                listener.onFailure(t)
+            }
+        }
+
+    private fun errorMessage(code: Int, raw: String): String {
+        val fromBody = try {
+            val obj = JSONObject(raw)
+            obj.optJSONObject("message")?.optString("fa")?.ifEmpty { null }
+                ?: obj.optString("detail").ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+        // Only a plain-Persian message from the server reaches the user; anything else becomes a sentence about the
+        // case (UserErrors), never "خطای سرور (۴۰۳)".
+        return UserErrors.serverText(fromBody) ?: UserErrors.text(ApiException(code, ""))
+    }
+
+    private companion object {
+        /** The server reads only the opening of a text for its title; no need to send more. */
+        const val TITLE_INPUT_CHARS = 3000
+    }
+}
+
+interface RealtimeListener {
+    fun onOpen()
+    fun onMessage(message: ServerMessage)
+    fun onFailure(error: Throwable)
+
+    /** The server closed the connection normally (a time limit, a restart). Most listeners do not need to know. */
+    fun onClosed() {}
+}
+
+open class RealtimeSession {
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var cancelled = false
+    private val pendingAudio = java.util.concurrent.ConcurrentLinkedQueue<ByteString>()
+
+    /** Called from the connector thread; honours a cancel that came first. */
+    fun attach(ws: WebSocket) {
+        socket = ws
+        if (cancelled) {
+            ws.cancel()
+        }
+    }
+
+    fun flushQueuedAudio(ws: WebSocket) {
+        while (true) {
+            val chunk = pendingAudio.poll() ?: break
+            ws.send(chunk)
+        }
+    }
+
+    /** How long, after the user stops, to wait for the last words before inserting what is already there. */
+    open val finishGraceMs: Long get() = 1500
+
+    open fun sendAudio(buffer: ByteArray, length: Int) {
+        val bytes = buffer.toByteString(0, length)
+        val ws = socket
+        if (ws != null) {
+            ws.send(bytes)
+        } else if (!cancelled) {
+            pendingAudio.add(bytes)
+        }
+    }
+
+    /** Bytes accepted but not yet written to the network; used for file-upload backpressure. */
+    open fun queuedBytes(): Long = socket?.queueSize() ?: pendingAudio.sumOf { it.size.toLong() }
+
+    open fun end() {
+        socket?.send("""{"type":"end"}""")
+    }
+
+    open fun cancel() {
+        cancelled = true
+        pendingAudio.clear()
+        socket?.cancel()
+    }
+}
+
+/**
+ * Names and links of uploaded recordings. A recording is called e.g. "ضبط 2026-10-30 13.12.ogg"; the server puts
+ * that name into the file's link as it is, and the transcription service rejects a link with a space in it.
+ * So the upload goes without spaces, and a link saved earlier (with spaces) is fixed before it is used.
+ */
+object MediaNames {
+    fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }
+
+    fun safeUrl(url: String): String = url.trim().replace(Regex("\\s"), "%20")
+}

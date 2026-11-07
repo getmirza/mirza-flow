@@ -1,0 +1,5 @@
+# Persian literals in group 2 that stay Persian (data, not interface text).
+RecordingLibrary.kt:72 "ضبط $stamp.ogg" — the file name on disk; FileMeta shows it in the user's language, FileNames recognises the «ضبط» prefix.
+RecordingLibrary.kt:186 const val APP_FOLDER = "میرزا قلم" — the folder on disk where recordings already live (Recordings/میرزا قلم); renaming would lose existing files.
+LegacyRecordings.kt:52 "ضبط " + date — file name for moved old recordings; same reason as above.
+SharedAudio.kt:60 and :66 "ویس" — default file name of a shared audio; FileNames.kt:17 lists «ویس» as a meaningless name to be replaced by a real title, FileMeta.kt:34 builds the shown name from it.
