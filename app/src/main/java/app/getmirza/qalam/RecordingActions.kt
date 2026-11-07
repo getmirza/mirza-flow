@@ -151,23 +151,34 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
                 DialogButton(tr("لغو", "Cancel")),
                 DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
                     beforeDelete()
-                    io.execute {
-                        val error = runCatching {
-                            library.delete(item)
-                            texts.forget(item)
-                            FileOutputs.get(activity).forget(item.id)
-                            ReviewStore(File(activity.filesDir, "review")).forget(item.id)
-                        }.exceptionOrNull()
-                        if (error != null) Report.problem("recording_delete_failed", error.message ?: error::class.java.simpleName, error)
-                        Monitoring.event("file_delete", mapOf("ok" to (error == null)))
-                        main.post {
-                            if (activity.isDestroyed) return@post
-                            if (error != null) { Report.problem("delete_failed", error.message ?: error::class.java.simpleName, error); Snack.show(activity, tr("حذف نشد؛ دوباره امتحان کنید.", "Not deleted; try again.")) } else onDeleted()
-                        }
-                    }
+                    delete(item, onDeleted)
                 },
             ),
         )
+    }
+
+    /**
+     * Deletes the file, then its marks, notes and queued work. A recording from before a reinstall is not the app's:
+     * Android asks the user once ([askWriteAccess]) and the delete runs again after a yes.
+     */
+    private fun delete(item: LibraryItem, onDeleted: () -> Unit) {
+        io.execute {
+            val error = runCatching {
+                library.delete(item)
+                texts.forget(item)
+                FileOutputs.get(activity).forget(item.id)
+                ReviewStore(File(activity.filesDir, "review")).forget(item.id)
+            }.exceptionOrNull()
+            Monitoring.event("file_delete", mapOf("ok" to (error == null), "not_owned" to (error is SecurityException)))
+            main.post {
+                if (activity.isDestroyed) return@post
+                if (error != null && askWriteAccess(item, error) { delete(item, onDeleted) }) return@post
+                if (error != null) {
+                    Report.problem("recording_delete_failed", error.message ?: error::class.java.simpleName, error)
+                    Snack.show(activity, tr("حذف نشد؛ دوباره امتحان کنید.", "Not deleted; try again."))
+                } else onDeleted()
+            }
+        }
     }
 
     companion object {

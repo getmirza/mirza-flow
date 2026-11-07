@@ -99,7 +99,32 @@ class FilesScreen(
     private val onGetText: (FileEntry) -> Unit = {},
     /** The library this page shows ([Library]); today always «کتابخانهٔ اصلی». */
     private val library: Library = Library.MAIN,
+    /** «ضبط‌های قبلی»: true = «پیدا کردن» (ask to read audio), false = «لازم نیست». */
+    private val onOlder: (Boolean) -> Unit = {},
 ) {
+    /**
+     * Shown until answered, while the app cannot see recordings it no longer owns: after a reinstall they are still
+     * on the phone, and this is how they come back (with their texts, from the account).
+     */
+    private val olderCard: View = context.card {
+        addView(context.text(tr("ضبط‌های قبلی را برگردانید", "Bring back earlier recordings"), MirzaTokens.Type.subtitle1))
+        addView(context.text(
+            tr("اگر میرزا را پاک و دوباره نصب کرده‌اید، ضبط‌هایتان هنوز روی گوشی است. با اجازهٔ دیدن فایل‌های صوتی، دوباره اینجا می‌آیند و متنشان از حساب شما برمی‌گردد.", "If you removed and reinstalled Mirza, your recordings are still on the phone. Allow access to audio files and they come back here, with their text from your account."),
+            MirzaTokens.Type.body2, MirzaTokens.textSecondary,
+        ), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(12) })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(context.primaryButton(tr("پیدا کردن", "Find them")) { onOlder(true) })
+            addView(context.textButton(tr("لازم نیست", "Not needed")) { onOlder(false) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(12) })
+        })
+    }
+
+    /** Shows or hides «ضبط‌های قبلی». */
+    fun showOlderCard(show: Boolean) {
+        olderCard.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
     private var all: List<FileEntry> = emptyList()
     private var kind: FileKind? = null
     private var query = ""
@@ -118,6 +143,7 @@ class FilesScreen(
             addView(context.text(library.name, MirzaTokens.Type.subtitle2, MirzaTokens.Accent.primary))
             contentDescription = tr("کتابخانهٔ فعال: ${library.name}", "Active library: ${library.name}")
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(searchBox(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(context.card(padV = 4) { addView(list) })

@@ -144,12 +144,12 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. Recent cleanups / full-text search across dictations, transcriptions, and OCR. */
-    fun fetchHistory(query: String? = null, scope: String = "all"): List<DictationItem> {
+    fun fetchHistory(query: String? = null, scope: String = "all", limit: Int? = null): List<DictationItem> {
         val path = if (!query.isNullOrBlank()) {
             val encodedQ = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-            "/dictation/history?q=$encodedQ&scope=$scope&limit=50"
+            "/dictation/history?q=$encodedQ&scope=$scope&limit=${limit ?: 50}"
         } else {
-            "/dictation/history?limit=30&scope=$scope"
+            "/dictation/history?limit=${limit ?: 30}&scope=$scope"
         }
         http.newCall(request(path).get().build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()

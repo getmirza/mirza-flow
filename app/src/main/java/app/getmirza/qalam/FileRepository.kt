@@ -19,10 +19,14 @@ class FileRepository(context: Context, private val api: MirzaApi) {
     fun recordings(jalali: Boolean): List<FileEntry> {
         // The recording being made is not a file yet: it shows on Home's recording card, not in the lists.
         val recordingNow = RecorderHub.state.takeIf { it.phase != RecorderHub.Phase.IDLE }?.item?.id
+        val reader = RecordingTexts.get(app)
         return library.list().filter { it.id != recordingNow }.map { item ->
             val job = texts.job(item)
+            val read = if (job.done) reader.read(item) else RecordingTexts.Result.None
             val status = when {
-                job.done -> FileStatus.READY
+                read is RecordingTexts.Result.Found -> FileStatus.READY
+                // Made once, unreadable now: «دوباره» in the row brings it back, like a text that failed.
+                read == RecordingTexts.Result.Lost -> FileStatus.FAILED
                 texts.isRunning(item) -> FileStatus.WORKING
                 job.error != null -> FileStatus.FAILED
                 else -> FileStatus.NONE
@@ -35,7 +39,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                 status = status,
                 durationMs = durationOf(item),
                 percent = texts.uploadPercent(item),
-                text = if (job.done) readTranscript(job.mdUri) else "",
+                text = (read as? RecordingTexts.Result.Found)?.markdown?.let { TranscriptDoc.body(it) }.orEmpty(),
                 recording = item,
             )
         }
@@ -89,9 +93,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
     /** The spoken words of a saved transcript (without its title and "recorded at" lines); empty when it cannot be read. */
     private fun readTranscript(mdUri: String?): String {
         if (mdUri == null) return ""
-        val markdown = runCatching {
-            app.contentResolver.openInputStream(Uri.parse(mdUri))?.use { it.readBytes().toString(Charsets.UTF_8) }
-        }.getOrNull() ?: return ""
+        val markdown = TextFiles.read(app, Uri.parse(mdUri)) ?: return ""
         return TranscriptDoc.body(markdown)
     }
 }

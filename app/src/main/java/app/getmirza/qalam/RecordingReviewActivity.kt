@@ -111,6 +111,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var panel: OutputsPanel
     /** The text file as last read (null while there is none). */
     private var markdownDoc: String? = null
+    /** A text was made for this recording but cannot be read on this phone; it can come back from the account. */
+    private var textLost = false
     private lateinit var cancelAction: TextView
     private lateinit var waveBox: LinearLayout
     private lateinit var waveToggle: TextView
@@ -535,7 +537,13 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             gravity = Gravity.CENTER
             background = UiStyle.filledBg(this@RecordingReviewActivity)
             setPadding(dp(20), 0, dp(20), 0)
-            setOnClickListener { if (api.auth.isSignedIn) item?.let { texts.start(it) } else SignIn.start(this@RecordingReviewActivity, api) }
+            setOnClickListener {
+                when {
+                    !api.auth.isSignedIn -> SignIn.start(this@RecordingReviewActivity, api)
+                    textLost -> restoreText()
+                    else -> item?.let { texts.start(it) }
+                }
+            }
         }
         transcriptEmpty.addView(transcriptEmptyText, LinearLayout.LayoutParams(MATCH, WRAP))
         transcriptEmpty.addView(transcriptAction, LinearLayout.LayoutParams(WRAP, dp(40)).apply { topMargin = dp(10) })
@@ -826,14 +834,36 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** Each load gets a number; a saved edit bumps it, so a load that started earlier cannot bring the old text back. */
     private var loadTicket = 0
 
+    /** «برگرداندن متن»: the text comes back from the account; when the account does not have it, «گرفتن متن» makes it again. */
+    private fun restoreText() {
+        val recording = item ?: return
+        Monitoring.event("text_asked", mapOf("from" to "page", "lost" to true))
+        transcriptAction.isEnabled = false
+        transcriptEmptyText.text = tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…")
+        TextRecovery.runInBackground(this, force = true) { outcome ->
+            val back = RecordingTexts.get(this).read(recording) is RecordingTexts.Result.Found
+            // Only an answer from the account may send the recording back to «گرفتن متن» (which costs credit).
+            val notThere = !back && outcome != null
+            if (notThere) texts.forgetLostText(recording)
+            main.post {
+                if (isDestroyed) return@post
+                transcriptAction.isEnabled = true
+                if (notThere) Snack.show(this, tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again."), long = true)
+                else if (!back) Snack.show(this, tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later."), long = true)
+                loadTranscript()
+            }
+        }
+    }
+
     private fun loadTranscript() {
         val it = item ?: return
         val ticket = ++loadTicket
         io.execute {
             val job = texts.job(it)
-            val markdown = job.mdUri?.let { uri ->
-                runCatching { contentResolver.openInputStream(Uri.parse(uri))?.use { s -> s.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-            }
+            // Never silently empty: the shared file, else the app's own copy; «Lost» says the text can come back.
+            val read = if (job.done) RecordingTexts.get(this).read(it) else RecordingTexts.Result.None
+            val markdown = (read as? RecordingTexts.Result.Found)?.markdown
+            textLost = read == RecordingTexts.Result.Lost
             val body = markdown?.let { md -> TranscriptDoc.body(md) }.orEmpty()
             val savedSummary = markdown?.let { md -> TranscriptDoc.summary(md) }
             main.post {
@@ -940,7 +970,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val busy = texts.isRunning(it)
         val percent = texts.uploadPercent(it)
         // Signed out: the button signs in; the text then comes by itself.
-        if (!busy && job?.done != true && !api.auth.isSignedIn) {
+        if (!busy && (job?.done != true || textLost) && !api.auth.isSignedIn) {
             transcriptEmptyText.text = LibraryTranscriber.SIGN_IN_ERROR
             transcriptAction.visibility = View.VISIBLE
             transcriptAction.text = tr("ورود", "Sign in")
@@ -951,11 +981,16 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             busy && texts.isWorking(it) -> tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
             busy -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
             job?.error != null -> job.error
+            textLost -> tr("متن این ضبط روی این گوشی پیدا نشد. از حساب شما برش می‌گردانیم.", "This recording's text wasn't found on this phone. We can bring it back from your account.")
             job?.done == true -> tr("متن این ضبط خالی است.", "This recording's text is empty.")
             else -> tr("هنوز متنی برای این ضبط گرفته نشده.", "No text has been made for this recording yet.")
         }
-        transcriptAction.visibility = if (busy || job?.done == true) View.GONE else View.VISIBLE
-        transcriptAction.text = if (job?.error != null) tr("دوباره امتحان کنید", "Try again") else tr("گرفتن متن", "Get text")
+        transcriptAction.visibility = if (busy || (job?.done == true && !textLost)) View.GONE else View.VISIBLE
+        transcriptAction.text = when {
+            textLost -> tr("برگرداندن متن", "Bring the text back")
+            job?.error != null -> tr("دوباره امتحان کنید", "Try again")
+            else -> tr("گرفتن متن", "Get text")
+        }
     }
 
     private fun highlight() {

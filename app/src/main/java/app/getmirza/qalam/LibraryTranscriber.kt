@@ -54,6 +54,7 @@ class LibraryTranscriber private constructor(context: Context) {
     fun forget(item: LibraryItem) {
         jobs.delete(item.id)
         titles.forget(item.id)
+        LibraryDb.get(app).forget(item.id)
     }
 
     /** A new recording or a shared file: its text comes by itself when the user is signed in. */
@@ -258,7 +259,12 @@ class LibraryTranscriber private constructor(context: Context) {
         val suggested = TranscriptDoc.suggestTitle(transcript)?.takeIf { titles.mayRetitle(item.id, item.name) }
         val finalBase = suggested ?: baseName
         val title = suggested ?: FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec)
-        val saved = writeMarkdown(finalBase, markdownFor(item, title, transcript))
+        val markdown = markdownFor(item, title, transcript)
+        // Which server text is this recording's: recovery after a reinstall never gives it to another recording.
+        job.taskUid?.let { task -> runCatching { LibraryDb.get(app).let { db -> db.setServerTask(db.ensure(item).uid, task) } } }
+        val saved = writeMarkdown(finalBase, markdown)
+        // The app's own copy first: the shared file can become unreadable (a reinstall), this copy cannot.
+        RecordingTexts.get(app).keep(item, markdown)
         // Save the text's location first: from here on the job is done, whatever the rename does.
         val renamed = finalBase != baseName
         var done = job.copy(
@@ -363,13 +369,42 @@ class LibraryTranscriber private constructor(context: Context) {
      * Keeps a text that already exists for [item] (a recording moved over from the old recorder, which had its text
      * made back then): it is written as the recording's text file and the job is marked done, so it is never fetched again.
      */
-    fun adopt(item: LibraryItem, transcript: String) {
-        if (transcript.isBlank() || jobs.load(item.id).done) return
+    fun adopt(item: LibraryItem, transcript: String, replaceLost: Boolean = false): Boolean {
+        if (transcript.isBlank()) return false
+        if (jobs.load(item.id).done) {
+            if (!replaceLost) return false
+            jobs.delete(item.id)
+        }
         val base = FileMeta.baseName(item.name)
-        val saved = writeMarkdown(base, markdownFor(item, FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec), transcript))
+        val markdown = markdownFor(item, FileMeta.title(item.name, Prefs(app).usesJalali(), madeSec = item.createdSec), transcript)
+        val saved = writeMarkdown(base, markdown)
         jobs.save(item.id, TextJob(mdUri = saved.first.toString(), mdName = saved.second))
+        RecordingTexts.get(app).keep(item, markdown)
+        notifyChanged()
+        return true
+    }
+
+    /**
+     * The text file of [item] could not be read any more, but the app kept a copy ([RecordingTexts]): the copy is
+     * written out as a new text file and the recording points at it, so editing and sharing work again.
+     */
+    fun relink(item: LibraryItem, markdown: String): Uri? {
+        val job = jobs.load(item.id)
+        val saved = runCatching { writeMarkdown(job.mdName?.substringBeforeLast('.') ?: FileMeta.baseName(item.name), markdown) }.getOrNull() ?: return null
+        jobs.save(item.id, job.copy(mdUri = saved.first.toString(), mdName = saved.second))
+        notifyChanged()
+        return saved.first
+    }
+
+    /** A text that was made but can be read nowhere and is not in the account: the recording is back to «گرفتن متن». */
+    fun forgetLostText(item: LibraryItem) {
+        if (RecordingTexts.get(app).read(item) != RecordingTexts.Result.Lost) return
+        jobs.delete(item.id)
         notifyChanged()
     }
+
+    /** Lets the lists redraw after a change made outside this class (a text brought back from the account). */
+    fun changed() = notifyChanged()
 
     /** Creates `Documents/میرزا قلم/<name>.md` through MediaStore (no storage permission); returns its Uri and final name. */
     private fun writeMarkdown(base: String, content: String): Pair<Uri, String> = TextFiles.create(app, base, content)

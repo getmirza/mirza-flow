@@ -67,6 +67,11 @@ class Prefs(private val context: Context) {
     fun usesJalali(): Boolean = Dates.usesJalali(calendar, java.util.Locale.forLanguageTag(AppLanguage.current.tag))
 
     /** True once the user closed the "راه‌اندازی" card on Home (bubble and keyboard setup). */
+    /** «ضبط‌های قبلی» in the library was answered «لازم نیست». */
+    var olderRecordingsCardClosed: Boolean
+        get() = prefs.getBoolean("older_recordings_card_closed", false)
+        set(value) = prefs.edit().putBoolean("older_recordings_card_closed", value).apply()
+
     var setupCardClosed: Boolean
         get() = prefs.getBoolean("setup_card_closed", false)
         set(value) = prefs.edit().putBoolean("setup_card_closed", value).apply()

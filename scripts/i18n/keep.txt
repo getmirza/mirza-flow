@@ -66,3 +66,4 @@
 اکتبر	Dates.kt
 نوامبر	Dates.kt
 دسامبر	Dates.kt
+ضبط $stamp.$ext	TextMatch.kt

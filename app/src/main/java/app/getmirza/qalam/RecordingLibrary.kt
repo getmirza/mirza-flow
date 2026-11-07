@@ -84,15 +84,27 @@ class RecordingLibrary(context: Context) {
         return OpenRecording(item, pfd)
     }
 
-    /** Newest first; only files this app created (after a reinstall Android hides them from the app, not from the user). */
+    /**
+     * Newest first: the files this app created, and, when the user allowed reading audio ([canSeeOlder]), every
+     * recording in the app's own folders. After a reinstall Android forgets which files were the app's and hides
+     * them from it (not from the user); the permission is how they come back into the library.
+     */
     fun list(): List<LibraryItem> {
-        val out = ArrayList<LibraryItem>()
+        val out = LinkedHashMap<Long, LibraryItem>()
         val marks = KNOWN_MIMES.joinToString(",") { "?" }
         query(
             "${MediaStore.Audio.Media.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.Audio.Media.MIME_TYPE} IN ($marks)",
             arrayOf(app.packageName) + KNOWN_MIMES,
-        ) { out.add(it) }
-        return out.sortedByDescending { it.createdSec }
+        ) { out[it.id] = it }
+        if (canSeeOlder(app)) {
+            val folders = roots.map { "$it/$APP_FOLDER/" }
+            val folderMarks = folders.joinToString(",") { "?" }
+            query(
+                "${MediaStore.Audio.Media.RELATIVE_PATH} IN ($folderMarks) AND ${MediaStore.Audio.Media.MIME_TYPE} IN ($marks)",
+                (folders + KNOWN_MIMES).toTypedArray(),
+            ) { out.putIfAbsent(it.id, it) }
+        }
+        return out.values.sortedByDescending { it.createdSec }
     }
 
     /**
@@ -190,6 +202,11 @@ class RecordingLibrary(context: Context) {
 
         /** Every audio type the list shows: ours, and what the old recorder left (Android may label m4a and wav either way). */
         val KNOWN_MIMES = arrayOf(MIME, MIME_M4A, "audio/x-m4a", "audio/m4a", "audio/aac", MIME_WAV, "audio/wav", "audio/mpeg")
+
+        /** The permission that lets the app see recordings it no longer owns (Android 13+ asks for audio only). */
+        val READ_AUDIO: String = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+
+        fun canSeeOlder(context: Context) = context.checkSelfPermission(READ_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
         fun normalize(folder: String): String {
             val parts = folder.split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }

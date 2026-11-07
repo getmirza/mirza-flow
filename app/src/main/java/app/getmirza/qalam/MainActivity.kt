@@ -72,11 +72,8 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs))
-        recentDictations = RecentDictationsCard(this, openFile = { openFile(it) }, showAll = {
-            filesPage.filter(FileKind.DICTATION)
-            show(Page.FILES)
-        })
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) })
+        recentDictations = RecentDictationsCard(this, openFile = { openFile(it) })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions, below = recentDictations.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.HOME] = home.view
@@ -147,6 +144,7 @@ class MainActivity : Activity() {
 
     /** Reloads the lists in the background; the pages redraw after each part arrives. */
     private fun loadFiles() {
+        refreshOlderCard()
         val jalali = prefs.usesJalali()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
@@ -155,11 +153,16 @@ class MainActivity : Activity() {
             val said = runCatching { files.dictations() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { dictations = said; showFiles() } }
         }
+        // Texts the app lost (a reinstall) come back from the account by themselves; the lists redraw when they do.
+        TextRecovery.runInBackground(this) { outcome ->
+            if ((outcome?.recovered ?: 0) > 0) main.post { if (!isDestroyed) loadFiles() }
+        }
     }
 
     private fun showFiles() {
         val jalali = prefs.usesJalali()
-        val all = FileEntries.newestFirst(recordings + sources + dictations)
+        // Keyboard dictations are not library files (owner, 7 Nov): they have their own list on the keyboard page.
+        val all = FileEntries.newestFirst(recordings + sources)
         home.showFiles(all, jalali)
         filesPage.show(all, jalali)
         recentDictations.show(FileEntries.newestFirst(dictations), jalali)
@@ -190,6 +193,12 @@ class MainActivity : Activity() {
     private fun getText(entry: FileEntry) {
         if (!api.auth.isSignedIn) return SignIn.start(this, api)
         entry.recording?.let { item ->
+            // A text made before but unreadable now comes back from the account, at no cost; it is not made again.
+            if (LibraryTranscriber.get(this).job(item).done) {
+                Monitoring.event("text_asked", mapOf("from" to "row", "lost" to true))
+                restoreText(item)
+                return
+            }
             LibraryTranscriber.get(this).start(item)
             Monitoring.event("text_asked", mapOf("from" to "row", "retry" to (entry.status == FileStatus.FAILED)))
             Snack.show(this, tr("متن در راه است؛ خودش می‌آید.", "The text is on its way; it will come by itself."))
@@ -200,6 +209,35 @@ class MainActivity : Activity() {
             Snack.show(this, tr("دوباره خوانده می‌شود.", "Reading it again."))
         }
         loadFiles()
+    }
+
+    /** «ضبط‌های قبلی» answered: ask to read audio files, or put the card away. */
+    private fun olderRecordings(find: Boolean) {
+        Monitoring.event("older_recordings", mapOf("find" to find))
+        if (find) requestPermissions(arrayOf(RecordingLibrary.READ_AUDIO), REQ_OLDER_RECORDINGS)
+        else { prefs.olderRecordingsCardClosed = true; refreshOlderCard() }
+    }
+
+    private fun refreshOlderCard() = filesPage.showOlderCard(!RecordingLibrary.canSeeOlder(this) && !prefs.olderRecordingsCardClosed)
+
+    /** Brings a lost text back from the account; when the account does not have it, the row offers to make it again. */
+    private fun restoreText(item: LibraryItem) {
+        Snack.show(this, tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…"))
+        TextRecovery.runInBackground(this, force = true) { outcome ->
+            val back = RecordingTexts.get(this).read(item) is RecordingTexts.Result.Found
+            // Only an answer from the account may send the recording back to «گرفتن متن» (which costs credit).
+            val notThere = !back && outcome != null
+            if (notThere) LibraryTranscriber.get(this).forgetLostText(item)
+            main.post {
+                if (isDestroyed) return@post
+                Snack.show(this, when {
+                    back -> tr("متن برگشت.", "The text is back.")
+                    notThere -> tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again.")
+                    else -> tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later.")
+                }, long = !back)
+                loadFiles()
+            }
+        }
     }
 
     private val recordingActions by lazy { RecordingActions(this, io) }
@@ -515,6 +553,15 @@ class MainActivity : Activity() {
         starter.onPermissionResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_DICTATION_MIC) keyboardPage.refresh()
         if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
+        if (requestCode == REQ_OLDER_RECORDINGS) {
+            val granted = RecordingLibrary.canSeeOlder(this)
+            Monitoring.event("older_recordings_permission", mapOf("granted" to granted))
+            refreshOlderCard()
+            if (granted) {
+                loadFiles()
+                TextRecovery.runInBackground(this, force = true) { main.post { if (!isDestroyed) loadFiles() } }
+            }
+        }
     }
 
     @Deprecated("Activity-based result API; this screen is a plain Activity")
@@ -607,6 +654,7 @@ class MainActivity : Activity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val REQ_DICTATION_MIC = 31
+        private const val REQ_OLDER_RECORDINGS = 71
         private const val REQ_PICK_FILE = 32
         private val AUDIO_NAME = Regex("\\.(m4a|mp3|ogg|oga|opus|wav|aac|amr|flac|3gp|mp4|mkv|webm|mov)$", RegexOption.IGNORE_CASE)
 
