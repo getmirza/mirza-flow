@@ -145,10 +145,11 @@ class MainActivity : Activity() {
     /** Reloads the lists in the background; the pages redraw after each part arrives. */
     private fun loadFiles() {
         refreshOlderCard()
+        LibrarySyncing.kick(this)
         val jalali = prefs.usesJalali()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() }.getOrDefault(emptyList())
+            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
             val said = runCatching { files.dictations() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { dictations = said; showFiles() } }
@@ -175,6 +176,7 @@ class MainActivity : Activity() {
             return
         }
         entry.source?.let { startActivity(SourceActivity.intent(this, it.id)); return }
+        entry.remote?.let { openRemote(entry, it); return }
         val text = entry.dictation?.text ?: return
         // A dictation's own page comes with the file page (step 5); until then its text with a copy button.
         MirzaDialog.show(this, entry.title, text, listOf(
@@ -184,6 +186,44 @@ class MainActivity : Activity() {
                 Snack.show(this, tr("کپی شد", "Copied"))
             },
         ))
+    }
+
+    /**
+     * An entry that is only in the account: its text is read from the server (or from the copy kept here) and shown.
+     * Reading it makes nothing again and costs nothing.
+     */
+    private fun openRemote(entry: FileEntry, row: SyncRow) {
+        io.execute {
+            val result = RemoteTexts(this, api).read(row)
+            main.post {
+                if (isDestroyed) return@post
+                val found = (result as? RemoteTexts.Result.Found)?.text
+                val message = found ?: when (result) {
+                    RemoteTexts.Result.Unreachable -> tr("الان نمی‌شود متن را از حساب گرفت؛ اتصال را بررسی کنید و دوباره باز کنید.", "Can't reach the account now; check the connection and open it again.")
+                    else -> tr("برای این مورد هنوز متنی ساخته نشده یا فایلش روی گوشی نیست.", "This one has no text yet, and its file isn't on this phone.")
+                }
+                MirzaDialog.show(this, entry.title, message, listOfNotNull(
+                    DialogButton(tr("بستن", "Close")),
+                    found?.let { text ->
+                        DialogButton(tr("کپی", "Copy"), DialogButton.Style.PRIMARY) {
+                            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
+                            Snack.show(this, tr("کپی شد", "Copied"))
+                        }
+                    },
+                ))
+            }
+        }
+    }
+
+    /** Takes an entry that is only in the account out of the library. The account is told; no file is deleted anywhere. */
+    private fun confirmRemoveRemote(row: SyncRow) {
+        MirzaDialog.show(this, tr("از کتابخانه برداشته شود؟", "Remove from the library?"),
+            tr("فقط از فهرست کتابخانه برداشته می‌شود. هیچ فایلی پاک نمی‌شود.", "It only leaves the library list. No file is deleted."), listOf(
+                DialogButton(tr("نه", "No")),
+                DialogButton(tr("برداشتن", "Remove"), DialogButton.Style.DANGER) {
+                    io.execute { LibraryDb.get(this).tombstoneRow(row.uid); LibrarySyncing.kick(this); main.post { if (!isDestroyed) loadFiles() } }
+                },
+            ))
     }
 
     /**
@@ -254,6 +294,13 @@ class MainActivity : Activity() {
                 SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) {
                     recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) }
                 },
+            ))
+            return
+        }
+        entry.remote?.let { row ->
+            MirzaSheet.show(this, entry.title, listOf(
+                SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) },
+                SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), danger = true) { confirmRemoveRemote(row) },
             ))
             return
         }
@@ -461,7 +508,7 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() }.getOrDefault(emptyList())
+            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
         }
     }
@@ -512,6 +559,7 @@ class MainActivity : Activity() {
             runCatching { LibraryTranscriber.get(this).catchUp() }
             // Links and files added while signed out are read now.
             runCatching { Sources.get(this).resumeUnfinished() }
+            LibrarySyncing.kick(this)
         }
         accountPage.refresh { home.showAccount(true, firstName(), it) }
         loadFiles()

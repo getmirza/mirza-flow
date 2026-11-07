@@ -37,5 +37,7 @@ class MirzaApp : Application() {
             runCatching { FileOutputs.get(this).resumeUnfinished() }
             runCatching { Sources.get(this).resumeUnfinished() }
         }, "mirza-text-resume").start()
+        LibrarySyncing.schedulePeriodic(this)
+        LibrarySyncing.kick(this)
     }
 }

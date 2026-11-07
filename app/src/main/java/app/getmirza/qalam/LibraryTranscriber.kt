@@ -55,6 +55,7 @@ class LibraryTranscriber private constructor(context: Context) {
         jobs.delete(item.id)
         titles.forget(item.id)
         LibraryDb.get(app).forget(item.id)
+        LibrarySyncing.kick(app)
     }
 
     /** A new recording or a shared file: its text comes by itself when the user is signed in. */
@@ -97,6 +98,7 @@ class LibraryTranscriber private constructor(context: Context) {
         jobs.save(item.id, job.copy(queued = true, error = null))
         TextWorker.enqueue(app, item.id)
         Monitoring.event("text_queued", mapOf("mb" to item.sizeBytes / 1_000_000, "mime" to item.mime))
+        LibrarySyncing.kick(app)
         notifyChanged()
     }
 
@@ -119,6 +121,7 @@ class LibraryTranscriber private constructor(context: Context) {
     /** The user typed a new name: the app never changes it again. */
     fun userRenamed(item: LibraryItem) {
         titles.markUser(item.id)
+        LibrarySyncing.kick(app)
         val job = jobs.load(item.id)
         if (job.renamedFrom != null) jobs.save(item.id, job.copy(renamedFrom = null))
     }
@@ -183,7 +186,10 @@ class LibraryTranscriber private constructor(context: Context) {
                     job.taskUid == null -> {
                         stage = "create"
                         val seconds = library.durationMs(item) / 1000.0
-                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 })
+                        val key = "media:${item.id}"
+                        // The library's fixed id for this recording goes with the task, so the server joins the text to the same entry.
+                        val ref = LibraryDb.get(app).refForTask(key, "recording", FileMeta.baseName(item.name), FileMeta.madeSec(item.name, item.createdSec) * 1000)
+                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 }, ref, LibrarySyncing.isProcessOnly(app, key))
                         job = job.copy(taskUid = uid).also { jobs.save(item.id, it) }
                         Monitoring.event("text_task_created", mapOf("minutes" to (seconds / 60).toInt()))
                         notifyChanged()
@@ -249,6 +255,7 @@ class LibraryTranscriber private constructor(context: Context) {
 
     private fun fail(item: LibraryItem, message: String, keep: TextJob? = null) {
         jobs.save(item.id, (keep ?: jobs.load(item.id)).copy(error = message, queued = false))
+        LibrarySyncing.kick(app)
     }
 
     private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi): Outcome {
@@ -282,6 +289,7 @@ class LibraryTranscriber private constructor(context: Context) {
                 }
         }
         Monitoring.event("text_ready", mapOf("titled" to renamed))
+        LibrarySyncing.kick(app)
         notifyChanged()
         return extras(library.get(item.id) ?: item, done, api)
     }

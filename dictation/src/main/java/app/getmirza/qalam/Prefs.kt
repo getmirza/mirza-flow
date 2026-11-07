@@ -142,6 +142,15 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("active_library", "main").orEmpty().ifEmpty { "main" }
         set(value) = prefs.edit().putString("active_library", value).apply()
 
+    /**
+     * «همگام‌سازی کتابخانه»: the names, dates and states of the library's files are kept in the signed-in account, so a
+     * new phone or a reinstall gets the list back. Never the audio itself (that goes only when the user asks for a text).
+     * On by default; off sends nothing at all.
+     */
+    var librarySync: Boolean
+        get() = prefs.getBoolean("library_sync", true)
+        set(value) = prefs.edit().putBoolean("library_sync", value).apply()
+
     /** The first-run step on screen (OnboardingScreen.Step name), so a rebuilt page goes on where it was. */
     var onboardingStep: String
         get() = prefs.getString("onboarding_step", "").orEmpty()

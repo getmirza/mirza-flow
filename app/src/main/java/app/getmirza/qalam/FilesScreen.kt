@@ -56,7 +56,7 @@ fun fileRow(
 
 /** «گرفتن متن» for a recording that has none, «دوباره» for a text that stopped; nothing otherwise. */
 private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit): View? {
-    if (entry.kind == FileKind.DICTATION) return null
+    if (entry.kind == FileKind.DICTATION || entry.remote != null) return null
     val (label, color) = when {
         entry.status == FileStatus.FAILED -> tr("دوباره", "Retry") to MirzaTokens.Accent.error
         entry.status == FileStatus.NONE && entry.recording != null -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
@@ -76,11 +76,14 @@ private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit)
 /** The label of a row's text, or none when the text is simply ready (the normal case needs no label). */
 private fun statusChip(context: Context, entry: FileEntry): View? {
     if (entry.kind == FileKind.DICTATION) return null
-    val (label, tone) = when (entry.status) {
-        FileStatus.WORKING -> (entry.percent?.let { tr("در حال ارسال · ${Dates.persianDigits(it.toString())}٪", "Uploading · ${Dates.persianDigits(it.toString())}%") } ?: if (entry.source != null) tr("در حال خواندن", "Reading") else tr("در حال آماده شدن", "Getting ready")) to Tone.ACTIVE
-        FileStatus.FAILED -> tr("خطا", "Error") to Tone.ERROR
-        FileStatus.NONE -> tr("فقط روی گوشی", "Only on phone") to Tone.MUTED
-        FileStatus.READY -> return null
+    val (label, tone) = when {
+        entry.status == FileStatus.WORKING -> (entry.percent?.let { tr("در حال ارسال · ${Dates.persianDigits(it.toString())}٪", "Uploading · ${Dates.persianDigits(it.toString())}%") } ?: if (entry.source != null) tr("در حال خواندن", "Reading") else tr("در حال آماده شدن", "Getting ready")) to Tone.ACTIVE
+        entry.status == FileStatus.FAILED -> tr("خطا", "Error") to Tone.ERROR
+        // In the account only: the file is not on this phone (a new phone, a reinstall, or made in the bot).
+        entry.sync == SyncState.SERVER_ONLY -> tr("فقط روی سرور", "Only on server") to Tone.MUTED
+        entry.status == FileStatus.READY -> return null
+        entry.sync == SyncState.SYNCED -> tr("همگام‌شده", "Synced") to Tone.MUTED
+        else -> tr("فقط روی گوشی", "Only on phone") to Tone.MUTED
     }
     return context.chip(label, tone)
 }

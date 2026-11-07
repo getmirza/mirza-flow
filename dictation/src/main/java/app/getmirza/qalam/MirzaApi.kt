@@ -158,6 +158,22 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Blocking. One call to the library API (`/library/...`, hub: docs/LIBRARY_PLAN_2026-11.md). Returns the answer's
+     * body ("" for 204). [traceId] ties every call of one sync run together on the server (`X-Trace-ID`); a
+     * malformed one is replaced by the app's own. Errors are [ApiException] with the server's status code.
+     */
+    fun libraryCall(method: String, path: String, body: String? = null, traceId: String? = null): String {
+        val builder = request("/library$path")
+        Tracing.sanitize(traceId)?.let { builder.header(Tracing.HEADER, it) }
+        builder.method(method, body?.toRequestBody(json))
+        http.newCall(builder.build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return raw
+        }
+    }
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
@@ -260,11 +276,11 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. Starts a server-side transcription of [fileUrl]; returns the task uid. */
-    fun createTranscribe(fileUrl: String, durationSeconds: Double?): String {
+    fun createTranscribe(fileUrl: String, durationSeconds: Double?, clientRef: String? = null, processOnly: Boolean = false): String {
         val body = JSONObject().apply {
             put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
-            put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
+            put("meta_data", MediaNames.taskMeta(clientRef, processOnly))
         }
         val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
@@ -293,8 +309,8 @@ class MirzaApi(private val prefs: Prefs) {
      * `/webpages` (a page, `url`), `/youtube` (a video's subtitles, `video_id`), `/transcribes` (a social video,
      * `file_url`). Returns the task uid.
      */
-    fun createSourceTask(path: String, body: JSONObject): String {
-        body.put("meta_data", JSONObject().put("source", AppIdentity.source).put("app_version", AppIdentity.versionName))
+    fun createSourceTask(path: String, body: JSONObject, clientRef: String? = null, processOnly: Boolean = false): String {
+        body.put("meta_data", MediaNames.taskMeta(clientRef, processOnly))
         val req = request(path).post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
@@ -478,6 +494,17 @@ open class RealtimeSession {
  * So the upload goes without spaces, and a link saved earlier (with spaces) is fixed before it is used.
  */
 object MediaNames {
+    /**
+     * `meta_data` of a transcription or reading task. [clientRef] is the library's fixed id for the file, so the server
+     * joins the task to the file's library entry (and a resend joins the same one). [processOnly]: the user wants
+     * the text but not the entry in the library list; nothing is deleted either way.
+     */
+    fun taskMeta(clientRef: String?, processOnly: Boolean): JSONObject = JSONObject()
+        .put("source", AppIdentity.source).put("app_version", AppIdentity.versionName).apply {
+            if (clientRef != null) put("client_ref", clientRef)
+            if (processOnly) put("mode", "process_only")
+        }
+
     fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }
 
     fun safeUrl(url: String): String = url.trim().replace(Regex("\\s"), "%20")
