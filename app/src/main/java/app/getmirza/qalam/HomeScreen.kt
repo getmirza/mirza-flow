@@ -56,10 +56,14 @@ class HomeScreen(
     private val preparingCard: LinearLayout
     private val preparingRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val lastFilesCard: LinearLayout
+    private val libraryLine: TextView
     private val lastFiles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val setupCard: LinearLayout
     private val setupBubble: TextView
     private val setupKeyboard: TextView
+
+    private var recordingActive = false
+    private var libraryCount = 0
 
     val view: View
 
@@ -97,6 +101,7 @@ class HomeScreen(
         welcomeCard = context.card {
             addView(welcomeTitle)
             addView(welcomeLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
+            addView(context.text(WELCOME_HINT, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
         }
 
         // 3. Being made ready.
@@ -105,16 +110,18 @@ class HomeScreen(
             addView(preparingRows)
         }
 
-        // 4. The last files.
+        // 4. The last files, with one line about the library under the title (what it holds, how it stands with the account).
+        libraryLine = context.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary).singleLine()
         lastFilesCard = context.card(padV = 8) {
             addView(context.cardTitle(tr("آخرین فایل‌ها", "Latest files"), tr("همه", "All")) { actions.showAllFiles() })
+            addView(libraryLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(4) })
             addView(lastFiles)
         }
 
         // 5. Setup.
         setupBubble = setupRow(tr("حباب دیکته را روشن کنید", "Turn on the dictation bubble"), tr("روی هر برنامه حرف بزنید؛ میرزا می‌نویسد", "Speak over any app; Mirza writes it down"))
         setupKeyboard = setupRow(tr("کیبرد میرزا (اختیاری)", "Mirza keyboard (optional)"), tr("برای کسی که کیبرد صوتی می‌خواهد", "For anyone who wants a voice keyboard"))
-        setupCard = context.card {
+        setupCard = context.card(padV = 8) {
             background = DashedCard(context)
             elevation = 0f
             addView(LinearLayout(context).apply {
@@ -161,7 +168,8 @@ class HomeScreen(
     fun showRecorder(state: RecorderHub.State, wave: Peaks?) {
         val active = state.phase != RecorderHub.Phase.IDLE
         recordingCard.visibility = if (active) View.VISIBLE else View.GONE
-        welcomeCard.visibility = if (active) View.GONE else View.VISIBLE
+        recordingActive = active
+        refreshWelcome()
         if (!active) return
         val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسهٔ حضوری", "In-person meeting")
         recordingTitle.text = (if (state.phase == RecorderHub.Phase.PAUSED) tr("مکث · ", "Paused · ") else tr("در حال ضبط · ", "Recording · ")) + kind
@@ -174,7 +182,12 @@ class HomeScreen(
     }
 
     /** All files, newest first; this page uses the files being made ready and the first three. */
-    fun showFiles(entries: List<FileEntry>, jalali: Boolean) {
+    fun showFiles(entries: List<FileEntry>, jalali: Boolean, signedIn: Boolean = false, syncOn: Boolean = true) {
+        val summary = LibrarySummary.line(entries, signedIn, syncOn)
+        libraryCount = entries.count { it.kind != FileKind.DICTATION }
+        refreshWelcome()
+        libraryLine.text = summary.orEmpty()
+        libraryLine.visibility = if (summary == null) View.GONE else View.VISIBLE
         val preparing = entries.filter { it.status == FileStatus.WORKING }
         preparingCard.visibility = if (preparing.isEmpty()) View.GONE else View.VISIBLE
         preparingRows.removeAllViews()
@@ -182,13 +195,21 @@ class HomeScreen(
 
         lastFiles.removeAllViews()
         if (entries.isEmpty()) {
-            lastFiles.addView(context.text(EMPTY_LINE, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { setPadding(0, context.dp(8), 0, context.dp(12)) })
+            lastFiles.addView(context.text(EMPTY_LINE, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { setPadding(0, context.dp(4), 0, context.dp(12)) })
             return
         }
         entries.take(SHOWN_FILES).forEachIndexed { i, entry ->
             if (i > 0) lastFiles.addView(rowDivider(context))
             lastFiles.addView(fileRow(context, entry, jalali, withTile = false, onHold = { actions.fileMenu(entry) }, onGetText = { actions.getText(entry) }) { actions.openFile(entry) })
         }
+    }
+
+    /**
+     * The welcome card teaches the first recording, so it is only for a library that is still new (fewer than three
+     * files) and never while a recording is in progress; after that Home starts with the files.
+     */
+    private fun refreshWelcome() {
+        welcomeCard.visibility = if (recordingActive || libraryCount >= WELCOME_UNTIL_FILES) View.GONE else View.VISIBLE
     }
 
     /** The header's other side: the credit when signed in, a sign-in link otherwise; and the welcome name. */
@@ -243,7 +264,7 @@ class HomeScreen(
     }
 
     private fun setupRow(title: String, hint: String) = context.text("$title\n$hint", MirzaTokens.Type.body2).apply {
-        minHeight = context.dp(MirzaTokens.Size.LIST_ROW)
+        minHeight = context.dp(56)
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         background = pressable(context)
@@ -268,10 +289,12 @@ class HomeScreen(
 
     private companion object {
         const val SHOWN_FILES = 3
+        const val WELCOME_UNTIL_FILES = 3
         const val MAX_PREPARING = 3
         const val LIVE_CHARS = 120
-        val WELCOME_LINE: String get() = tr("برای ضبط جلسه، دکمهٔ قرمز پایین صفحه را بزنید؛ متن و خلاصه خودشان می‌آیند. برای صدای ویدیو یا تماس، دکمه را نگه دارید.", "To record a meeting, tap the red button at the bottom; the text and summary come by themselves. For video audio or a call, hold the button.")
-        val EMPTY_LINE: String get() = tr("هنوز فایلی ندارید. اولین جلسه را ضبط کنید، یا یک ویس را از تلگرام با میرزا به اشتراک بگذارید.", "No files yet. Record your first meeting, or share a voice message from Telegram with Mirza.")
+        val WELCOME_LINE: String get() = tr("یک ضربه روی دکمهٔ قرمز؛ متن و خلاصه خودشان می‌آیند.", "Tap the red button; the text and summary come by themselves.")
+        val WELCOME_HINT: String get() = tr("برای صدای ویدیو یا تماس، دکمه را نگه دارید.", "For video audio or a call, hold the button.")
+        val EMPTY_LINE: String get() = tr("هنوز فایلی در کتابخانه نیست. اولین ضبط، اسکن یا ویسی که به میرزا بدهید اینجا می‌آید.", "Nothing in the library yet. Your first recording, scan or shared voice message will show up here.")
     }
 }
 

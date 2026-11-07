@@ -490,6 +490,22 @@ class LibrarySyncTest {
         assertTrue(r.createdMs > 0)
     }
 
+    private fun entry(sync: SyncState?, kind: FileKind = FileKind.RECORDING) = FileEntry(kind, "x", 0, sync = sync)
+
+    @Test fun `home says what the library holds and where it stands`() {
+        val items = listOf(entry(SyncState.SYNCED), entry(SyncState.TEXT_READY), entry(SyncState.SERVER_ONLY))
+        val dictation = entry(null, FileKind.DICTATION)
+        assertNull(LibrarySummary.line(emptyList(), signedIn = true, syncOn = true))
+        assertNull(LibrarySummary.line(listOf(dictation), signedIn = true, syncOn = true))
+        val line = { signedIn: Boolean, on: Boolean, list: List<FileEntry> -> LibrarySummary.line(list, signedIn, on)!! }
+        assertTrue(line(false, true, items).endsWith("فقط روی گوشی"))
+        assertTrue(line(true, false, items).endsWith("همگام‌سازی خاموش"))
+        assertTrue(line(true, true, items).endsWith("همگام‌شده"))
+        assertTrue(line(true, true, items + entry(SyncState.LOCAL_ONLY)).endsWith("۱ مورد منتظر ارسال"))
+        // Keyboard dictations are not library files and are not counted.
+        assertTrue(line(true, true, items + dictation).contains("۳ مورد"))
+    }
+
     @Test fun `the payload carries only what is known`() {
         val json = Payload("recording", "", 1_000, null, null).toJson()
         assertFalse(json.has("title"))

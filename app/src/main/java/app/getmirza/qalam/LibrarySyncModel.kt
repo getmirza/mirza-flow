@@ -220,3 +220,21 @@ object SyncRules {
     private const val TIME_SLACK_MS = 5 * 60_000L
     private const val DURATION_SLACK_MS = 2_000L
 }
+
+/** The line under «آخرین فایل‌ها» on Home: what the library holds and how it stands with the account. */
+object LibrarySummary {
+    /** Null while the library is empty (the empty state speaks instead). */
+    fun line(entries: List<FileEntry>, signedIn: Boolean, syncOn: Boolean): String? {
+        val items = entries.filter { it.kind != FileKind.DICTATION }
+        if (items.isEmpty()) return null
+        val count = Dates.persianDigits(items.size.toString())
+        val pending = items.count { it.sync == SyncState.LOCAL_ONLY }
+        val state = when {
+            !signedIn -> tr("فقط روی گوشی", "Only on this phone")
+            !syncOn -> tr("همگام‌سازی خاموش", "Sync is off")
+            pending > 0 -> tr("${Dates.persianDigits(pending.toString())} مورد منتظر ارسال", "$pending waiting to be sent")
+            else -> tr("همگام‌شده", "Synced")
+        }
+        return listOf(Library.MAIN.name, tr("$count مورد", "${items.size} items"), state).joinToString(Dates.SEPARATOR)
+    }
+}

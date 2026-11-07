@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         // Keyboard dictations are not library files (owner, 7 Nov): they have their own list on the keyboard page.
         val all = FileEntries.newestFirst(recordings + sources)
-        home.showFiles(all, jalali)
+        home.showFiles(all, jalali, api.auth.isSignedIn, prefs.librarySync)
         filesPage.show(all, jalali)
         recentDictations.show(FileEntries.newestFirst(dictations), jalali)
     }

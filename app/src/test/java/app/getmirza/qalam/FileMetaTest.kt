@@ -15,6 +15,13 @@ class FileMetaTest {
     private fun sec(year: Int, month: Int, day: Int, hour: Int, minute: Int) = ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toEpochSecond()
 
     @Test
+    fun `a title that is already a date does not need the time said again`() {
+        org.junit.Assert.assertTrue(FileMeta.titleShowsDate("ضبط 2026-10-31 15.10.ogg"))
+        org.junit.Assert.assertTrue(FileMeta.titleShowsDate("IMG_4471.m4a"))
+        org.junit.Assert.assertFalse(FileMeta.titleShowsDate("جلسهٔ بودجه سه‌ماههٔ دوم.ogg"))
+    }
+
+    @Test
     fun `a file from today says today and the time, in Persian digits`() {
         assertEquals("امروز ۱۰:۲۰", FileMeta.whenLabel(sec(2026, 10, 31, 10, 20), jalali = true, now = noon))
     }

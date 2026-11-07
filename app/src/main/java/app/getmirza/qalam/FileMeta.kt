@@ -14,6 +14,15 @@ object FileMeta {
     fun baseName(name: String) = name.replace(AUDIO_EXTENSION, "")
 
     /**
+     * True when [title] already says when the file was made (an automatic name, or a made-up one shown as a date).
+     * A list row then does not repeat the time under it.
+     */
+    fun titleShowsDate(name: String): Boolean {
+        val base = baseName(name)
+        return DEFAULT_NAME.matches(base) || !FileNames.isMeaningful(base)
+    }
+
+    /**
      * The name shown to the user. A recording that still has its automatic file name is shown with a readable
      * date in the user's calendar ("ضبط ۹ آبان، ۱۵:۱۰"); any other name is shown as it is, without the extension.
      */

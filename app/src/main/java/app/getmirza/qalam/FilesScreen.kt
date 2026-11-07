@@ -27,11 +27,13 @@ fun fileRow(
     onGetText: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): View {
-    val meta = listOf(FileMeta.whenLabel(entry.whenSec, jalali), Dates.duration(entry.durationMs)).filter { it.isNotEmpty() }.joinToString(Dates.SEPARATOR)
+    // A recording whose title is already its date (an automatic name) does not say the time twice.
+    val dated = entry.recording?.let { FileMeta.titleShowsDate(it.name) } == true
+    val meta = listOf(if (dated) "" else FileMeta.whenLabel(entry.whenSec, jalali), Dates.duration(entry.durationMs)).filter { it.isNotEmpty() }.joinToString(Dates.SEPARATOR)
     val words = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         addView(context.text(entry.title, MirzaTokens.Type.subtitle2).singleLine())
-        addView(context.text(meta, MirzaTokens.Type.caption, MirzaTokens.textSecondary).singleLine())
+        if (meta.isNotEmpty()) addView(context.text(meta, MirzaTokens.Type.caption, MirzaTokens.textSecondary).singleLine())
     }
     return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
