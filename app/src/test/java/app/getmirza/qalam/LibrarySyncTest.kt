@@ -45,6 +45,12 @@ class LibrarySyncTest {
             return r
         }
 
+        /** Another device (or the library page) changed the source: it appears in the feed again. */
+        fun change(id: String, edit: (Remote) -> Remote) {
+            sources[id] = edit(sources.getValue(id))
+            feed += id
+        }
+
         fun markDeleted(id: String) {
             sources[id] = sources.getValue(id).copy(deleted = true)
             feed += id
@@ -111,6 +117,37 @@ class LibrarySyncTest {
 
     private fun recording(id: Long, title: String = "ضبط $id", at: Long = 1_000_000L * id, ms: Long? = 60_000, text: FileStatus = FileStatus.NONE) =
         LocalItem("media:$id", "recording", title, at, ms, text)
+
+    // ---- libraries ---------------------------------------------------------------------------------------
+
+    @Test fun `the library an entry lives in comes from the account and later sends do not undo it`() {
+        val rig = Rig()
+        rig.local.items += recording(1)
+        rig.sync.run()
+        val id = rig.store.rowByKey("media:1")!!.serverId!!
+        rig.account.change(id) { it.copy(libraryId = "lib-work") }
+        rig.sync.run()
+        assertEquals("lib-work", rig.store.rowByKey("media:1")!!.libraryId)
+        // A later send (the title changed on the phone) carries no library: the move stays.
+        rig.local.items[0] = recording(1, title = "عنوان تازه")
+        rig.sync.run()
+        assertEquals("lib-work", rig.store.rowByKey("media:1")!!.libraryId)
+        assertTrue(rig.account.puts.all { it.second.toJson().optString("library_id", "").isEmpty() })
+    }
+
+    @Test fun `an entry only in the account carries its library from the first pull`() {
+        val rig = Rig()
+        val r = rig.account.seed(null, "ویس تلگرام", 5_000_000L, kind = "voice", origin = "telegram")
+        rig.account.change(r.id) { it.copy(libraryId = "lib-work") }
+        rig.sync.run()
+        assertEquals("lib-work", rig.store.rows().single { it.serverId == r.id }.libraryId)
+    }
+
+    @Test fun `the account's library id is read from a source`() {
+        val remote = Remote.fromJson(JSONObject("""{"id":"s1","client_ref":null,"kind":"link","origin":"web","title":"t","state":"text_ready","library_id":"lib-9","task_refs":[],"created_at":"2026-11-08T10:00:00Z","deleted":false}"""))
+        assertEquals("lib-9", remote.libraryId)
+        assertNull(Remote.fromJson(JSONObject("""{"id":"s2","kind":"link","title":"t","library_id":null,"created_at":"2026-11-08T10:00:00Z"}""")).libraryId)
+    }
 
     // ---- the first send ---------------------------------------------------------------------------------
 

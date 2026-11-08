@@ -47,10 +47,12 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         )
         db.execSQL("CREATE INDEX events_item ON events(item_uid, at_ms)")
         upgradeToSync(db)
+        runCatching { db.execSQL("ALTER TABLE items ADD COLUMN server_library TEXT") }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) upgradeToSync(db)
+        if (oldVersion < 3) runCatching { db.execSQL("ALTER TABLE items ADD COLUMN server_library TEXT") }
     }
 
     /** Version 2: the sync columns. A recording that was already here keeps its row; its fixed id is the row's uid. */
@@ -182,7 +184,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
             if (row.durationMs != null) put("duration_ms", row.durationMs) else putNull("duration_ms")
             put("remote_state", row.remoteState?.wire); put("remote_deleted", if (row.remoteDeleted) 1 else 0)
             put("media_ref", row.mediaRef); put("task_refs", row.taskRefs.joinToString("\n").ifEmpty { null })
-            put("pushed_sig", row.pushedSig); put("origin", row.origin); put("sync_error", row.error)
+            put("pushed_sig", row.pushedSig); put("origin", row.origin); put("sync_error", row.error); put("server_library", row.libraryId)
             put("updated_ms", now())
             row.localKey?.takeIf { it.startsWith("media:") }?.removePrefix("media:")?.toLongOrNull()?.let { put("media_id", it) }
         }
@@ -209,6 +211,12 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         // The app's private copy of a text is not touched here: only forgetKey (the user removed the file) deletes it.
     }
 
+    /** A file now lives in [libraryId] (the account has moved it). Only the library changes; the rest of the row is untouched. */
+    @Synchronized
+    fun setServerLibrary(uid: String, libraryId: String) {
+        writableDatabase.update("items", ContentValues().apply { put("server_library", libraryId); put("updated_ms", now()) }, "uid = ? AND tombstone = 0", arrayOf(uid))
+    }
+
     /** The user took an entry that is only in the account out of the library: the next sync tells the account. */
     @Synchronized
     fun tombstoneRow(uid: String) {
@@ -232,7 +240,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         durationMs = if (c.isNull(7)) null else c.getLong(7), remoteState = SyncState.parse(c.getString(8)),
         remoteDeleted = c.getInt(9) != 0, mediaRef = c.getString(10),
         taskRefs = c.getString(11)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty(),
-        pushedSig = c.getString(12), tombstone = c.getInt(13) != 0, usedOnServer = c.getInt(14) != 0, origin = c.getString(15), error = c.getString(16),
+        pushedSig = c.getString(12), tombstone = c.getInt(13) != 0, usedOnServer = c.getInt(14) != 0, origin = c.getString(15), error = c.getString(16), libraryId = c.getString(17),
     )
 
     /** [clientRef] is the fixed id sent to the account; for a recording it is the row's [uid]. */
@@ -242,7 +250,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
 
     companion object {
         private const val NAME = "library.db"
-        private const val VERSION = 2
+        private const val VERSION = 3
 
         private val SYNC_COLUMNS = listOf(
             "client_ref TEXT", "local_key TEXT", "server_id TEXT", "s_kind TEXT", "duration_ms INTEGER", "remote_state TEXT",
@@ -252,7 +260,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
 
         private val SYNC_READ = arrayOf(
             "uid", "client_ref", "local_key", "server_id", "s_kind", "name", "created_ms", "duration_ms", "remote_state",
-            "remote_deleted", "media_ref", "task_refs", "pushed_sig", "tombstone", "used_on_server", "origin", "sync_error",
+            "remote_deleted", "media_ref", "task_refs", "pushed_sig", "tombstone", "used_on_server", "origin", "sync_error", "server_library",
         )
 
         @Volatile private var instance: LibraryDb? = null

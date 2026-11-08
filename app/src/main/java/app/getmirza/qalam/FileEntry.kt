@@ -37,6 +37,8 @@ data class FileEntry(
     val remote: SyncRow? = null,
     /** Where the entry stands in the library ([SyncState]); null for a dictation (not a library file). */
     val sync: SyncState? = null,
+    /** The account's library the entry is in; null/empty = the main one. */
+    val libraryId: String? = null,
 )
 
 /** The rules for building and filtering entries. Pure, so the unit tests cover them. */

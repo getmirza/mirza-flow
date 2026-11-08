@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 117
-        versionName = "0.18.1"
+        versionCode = 118
+        versionName = "0.19.0"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -82,6 +82,8 @@ android {
 dependencies {
     // Sign-in, dictation, the keyboard and the bubble, shared with the keyboard app (docs/APP_SPLIT_PLAN_2026-11.md).
     implementation(project(":dictation"))
+    // The library's pages and logic, shared with the agent app (docs/LIBRARY_EXPERIENCE_DEFINITION_2026-11.md).
+    implementation(project(":library"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core:1.13.1")

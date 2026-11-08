@@ -26,6 +26,7 @@ class MirzaApp : Application() {
             hasPublicRelease = true,
         ))
         LegacyRecordings.moveInBackground(this)
+        app.getmirza.library.LibraryHost.install(AppLibraryHost(this))
         startAutomaticText(prefs)
     }
 

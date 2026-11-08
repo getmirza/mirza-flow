@@ -78,6 +78,8 @@ data class SyncRow(
     val usedOnServer: Boolean = false,
     val origin: String? = null,
     val error: String? = null,
+    /** The account's library this entry is in (a library the user made, or the main one); null until the account said. */
+    val libraryId: String? = null,
 )
 
 /** What `PUT /library/sources/by-ref/{client_ref}` carries. Fields left out are left as they are on the server. */
@@ -134,6 +136,7 @@ data class Remote(
     val taskRefs: List<String>,
     val createdMs: Long,
     val deleted: Boolean,
+    val libraryId: String? = null,
 ) {
     companion object {
         /** A string field, or null when it is missing, empty or JSON null (on Android `optString` turns null into the word "null"). */
@@ -155,6 +158,7 @@ data class Remote(
                 taskRefs = refs,
                 createdMs = parseTime(text(o, "created_at").orEmpty()),
                 deleted = o.optBoolean("deleted"),
+                libraryId = text(o, "library_id"),
             )
         }
 

@@ -41,6 +41,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                 durationMs = durationOf(item),
                 percent = texts.uploadPercent(item),
                 sync = SyncRules.display(rows["media:${item.id}"], status, texts.uploadPercent(item) != null, fileHere = true),
+                libraryId = rows["media:${item.id}"]?.libraryId,
                 text = (read as? RecordingTexts.Result.Found)?.markdown?.let { TranscriptDoc.body(it) }.orEmpty(),
                 recording = item,
             )
@@ -65,6 +66,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                 text = if (item.done) readTranscript(item.mdUri) else "",
                 source = item,
                 sync = SyncRules.display(rows["source:${item.id}"], status, uploading = false, fileHere = true),
+                libraryId = rows["source:${item.id}"]?.libraryId,
             )
         }
     }
@@ -97,6 +99,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                     durationMs = row.durationMs ?: 0,
                     remote = row,
                     sync = SyncState.SERVER_ONLY,
+                    libraryId = row.libraryId,
                 )
             }
     }

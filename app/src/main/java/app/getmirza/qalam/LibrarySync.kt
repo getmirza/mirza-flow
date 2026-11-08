@@ -146,7 +146,7 @@ class LibrarySync(
             index.put(SyncRow(
                 uid = newRef(), clientRef = remote.clientRef, localKey = null, serverId = remote.id, kind = remote.kind, title = remote.title,
                 createdMs = remote.createdMs, durationMs = remote.durationMs, remoteState = remote.state, mediaRef = remote.mediaRef,
-                taskRefs = remote.taskRefs, origin = remote.origin,
+                taskRefs = remote.taskRefs, origin = remote.origin, libraryId = remote.libraryId,
             ).also { store.save(it) })
             return true
         }
@@ -169,7 +169,7 @@ class LibrarySync(
         }
         val updated = existing.copy(
             clientRef = existing.clientRef ?: remote.clientRef, serverId = remote.id, remoteState = remote.state, remoteDeleted = false,
-            mediaRef = remote.mediaRef, taskRefs = remote.taskRefs, origin = remote.origin,
+            mediaRef = remote.mediaRef, taskRefs = remote.taskRefs, origin = remote.origin, libraryId = remote.libraryId ?: existing.libraryId,
         )
         // An entry without a file here shows what the account says; a file here keeps the phone's own title and time.
         index.put((if (fileHere) updated else updated.copy(kind = remote.kind, title = remote.title, createdMs = remote.createdMs, durationMs = remote.durationMs)).also { store.save(it) })

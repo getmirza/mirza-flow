@@ -2,6 +2,9 @@ package app.getmirza.qalam
 
 import android.app.Activity
 import android.content.Intent
+import app.getmirza.library.LibraryApi
+import app.getmirza.library.LibraryDirectory
+import app.getmirza.library.LibraryFileActivity
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -72,7 +75,11 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         home = HomeScreen(this, homeActions)
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) })
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
+            onNewLibrary = { newLibrary() },
+            onAsk = { Snack.show(this, tr("پرسش از کتابخانه در مرحلهٔ بعد ساخته می‌شود.", "Asking the library is built in a later stage.")) },
+            onFirstRecord = { starter.tap() },
+            waiting = { api.auth.isSignedIn && prefs.librarySync })
         recentDictations = RecentDictationsCard(this, openFile = { openFile(it) })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions, below = recentDictations.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
@@ -147,6 +154,7 @@ class MainActivity : Activity() {
         refreshOlderCard()
         LibrarySyncing.kick(this)
         val jalali = prefs.usesJalali()
+        loadLibraries()
         io.execute {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
             val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
@@ -157,6 +165,33 @@ class MainActivity : Activity() {
         // Texts the app lost (a reinstall) come back from the account by themselves; the lists redraw when they do.
         TextRecovery.runInBackground(this) { outcome ->
             if ((outcome?.recovered ?: 0) > 0) main.post { if (!isDestroyed) loadFiles() }
+        }
+    }
+
+    /** The chips above the list: the kept libraries at once, the account's own list when it answers. */
+    private fun loadLibraries() {
+        val directory = LibraryDirectory(this)
+        filesPage.showLibraries(directory.cached())
+        if (!api.auth.isSignedIn) return
+        io.execute {
+            val fresh = runCatching { directory.refresh(api) }.getOrDefault(emptyList())
+            main.post { if (!isDestroyed && fresh.isNotEmpty()) filesPage.showLibraries(fresh) }
+        }
+    }
+
+    /** «+ تازه»: asks for a name and makes the library in the account. */
+    private fun newLibrary() {
+        if (!api.auth.isSignedIn) return SignIn.start(this, api)
+        MirzaDialog.askText(this, tr("کتابخانهٔ تازه", "New library"), "", tr("ساخت", "Create"), message = tr("مثلاً «جلسات کاری»", "For example “Work meetings”")) { name ->
+            io.execute {
+                val made = LibraryApi(api).create(name)
+                if (made != null) LibraryDirectory(this).add(made)
+                main.post {
+                    if (isDestroyed) return@post
+                    if (made == null) Snack.show(this, tr("کتابخانه ساخته نشد؛ اتصال و نام را بررسی کنید.", "The library could not be made; check the connection and the name."), long = true)
+                    else { Snack.show(this, tr("کتابخانهٔ «${made.name}» ساخته شد.", "Library “${made.name}” was made.")); loadLibraries() }
+                }
+            }
         }
     }
 
@@ -171,6 +206,8 @@ class MainActivity : Activity() {
 
     private fun openFile(entry: FileEntry) {
         Monitoring.event("file_open", mapOf("kind" to entry.kind.name.lowercase()))
+        // Recordings, links, documents and entries only in the account all open on the library's file page.
+        AppLibraryHost.key(entry)?.let { startActivity(LibraryFileActivity.intent(this, it)); return }
         entry.recording?.let { item ->
             startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
             return
