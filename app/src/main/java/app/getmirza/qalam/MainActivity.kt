@@ -466,6 +466,8 @@ class MainActivity : Activity() {
         override fun signIn() = SignIn.start(this@MainActivity, api)
         override fun openKeyboardPage() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
+        override fun installUpdate() = updater.installNow()
+        override fun cancelUpdate() = updater.cancelDownload()
         override fun getText(entry: FileEntry) = this@MainActivity.getText(entry)
         override fun closeSetupCard() {
             prefs.setupCardClosed = true
@@ -673,6 +675,7 @@ class MainActivity : Activity() {
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         showRecorder()
         refreshSetupCard()
+        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api)
         if (page == Page.KEYBOARD) keyboardPage.refresh()
         // Back from Android's list of keyboards: the first run ticks what is done.
         onboarding?.refresh()
@@ -683,6 +686,11 @@ class MainActivity : Activity() {
         updater.onResume()
         // A recording that ended by itself (microphone lost, the phone closed the service) says why, once.
         RecorderHub.takeNotice()?.let { Snack.show(this, it, long = true) }
+    }
+
+    override fun onPause() {
+        updater.onPause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -732,7 +740,7 @@ class MainActivity : Activity() {
     }
 
     /** A newer version is downloaded and installed from inside the app (AppUpdater). */
-    private val updater by lazy { AppUpdater(this, io, api) { offer -> home.showUpdate(offer) } }
+    private val updater by lazy { AppUpdater(this, io, api, onOffer = { offer -> home.showUpdate(offer) }, onState = { home.showUpdateProgress(it) }) }
 
     private fun checkForUpdate() = updater.check(manual = false)
 

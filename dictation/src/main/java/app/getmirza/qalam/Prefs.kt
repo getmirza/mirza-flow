@@ -14,6 +14,20 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_REFRESH, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_REFRESH, value).apply()
 
+    /**
+     * Keeps a renewed sign-in as one synchronous write. The sign-in server accepts each refresh token once, so the
+     * new pair must be on disk before anything else runs: a lost pair means the next renewal sends a spent token and
+     * the user is signed out. [refresh] empty keeps the saved one.
+     */
+    fun saveSession(access: String, refresh: String) {
+        prefs.edit().putString(KEY_ACCESS, access).apply { if (refresh.isNotEmpty()) putString(KEY_REFRESH, refresh) }.commit()
+    }
+
+    /** The server ended the session (a refused renewal): the next screen explains it once, then clears this. */
+    var sessionEndedNotice: Boolean
+        get() = prefs.getBoolean("session_ended_notice", false)
+        set(value) = prefs.edit().putBoolean("session_ended_notice", value).apply()
+
     var apiBase: String
         get() = prefs.getString(KEY_API_BASE, DEFAULT_API_BASE).orEmpty().ifEmpty { DEFAULT_API_BASE }
         set(value) = prefs.edit().putString(KEY_API_BASE, value.trim()).apply()

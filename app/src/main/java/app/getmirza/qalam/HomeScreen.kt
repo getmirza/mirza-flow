@@ -37,11 +37,20 @@ class HomeScreen(
         fun openKeyboardPage()
         fun closeSetupCard()
         fun update()
+        /** «نصب» on the update card once the download is ready. */
+        fun installUpdate()
+        /** «لغو» while the update downloads. */
+        fun cancelUpdate()
         /** «گرفتن متن» / «دوباره» on a row of the last files. */
         fun getText(entry: FileEntry)
     }
 
     private val updateLine: TextView
+    private val updateBar = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; styleMirza(); visibility = View.GONE }
+    private lateinit var updateButton: TextView
+    private lateinit var updateCancel: TextView
+    private var updateOffer: UpdateCheck.Offer? = null
+    private var updateState = UpdateDownloads.State()
     private val updateCard: LinearLayout
 
     private val creditHost = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -145,7 +154,11 @@ class HomeScreen(
                 addView(context.text(tr("نسخهٔ تازهٔ میرزا آماده است", "A new version of Mirza is ready"), MirzaTokens.Type.subtitle1), LinearLayout.LayoutParams(0, WRAP, 1f))
             })
             addView(updateLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
-            addView(context.primaryButton(tr("به‌روزرسانی", "Update"), Icon.DOWNLOAD) { actions.update() }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
+            addView(updateBar, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
+            updateButton = context.primaryButton(tr("به‌روزرسانی", "Update"), Icon.DOWNLOAD) { if (updateState.phase == UpdateDownloads.Phase.READY) actions.installUpdate() else actions.update() }
+            addView(updateButton, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
+            updateCancel = context.textButton(tr("لغو دریافت", "Cancel download")) { actions.cancelUpdate() }.apply { visibility = View.GONE }
+            addView(updateCancel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(4) })
             visibility = View.GONE
         }
 
@@ -225,8 +238,38 @@ class HomeScreen(
 
     /** The newer version, or null to hide the card. */
     fun showUpdate(offer: UpdateCheck.Offer?) {
+        updateOffer = offer
+        renderUpdate()
+    }
+
+    /** The background download's state: a bar and «لغو» while it runs, «نصب» when it is ready, «دوباره» when it failed. */
+    fun showUpdateProgress(state: UpdateDownloads.State) {
+        updateState = state
+        renderUpdate()
+    }
+
+    private fun renderUpdate() {
+        val offer = updateOffer
+        val state = updateState.takeIf { it.version == offer?.version } ?: UpdateDownloads.State()
         updateCard.visibility = if (offer == null) View.GONE else View.VISIBLE
         if (offer == null) return
+        val percent = state.percent
+        updateBar.visibility = if (state.phase == UpdateDownloads.Phase.DOWNLOADING) View.VISIBLE else View.GONE
+        updateBar.isIndeterminate = percent == null
+        if (percent != null) updateBar.progress = percent
+        updateCancel.visibility = if (state.phase == UpdateDownloads.Phase.DOWNLOADING) View.VISIBLE else View.GONE
+        updateButton.visibility = if (state.phase == UpdateDownloads.Phase.DOWNLOADING) View.GONE else View.VISIBLE
+        updateButton.text = when (state.phase) {
+            UpdateDownloads.Phase.READY -> tr("نصب", "Install")
+            UpdateDownloads.Phase.FAILED -> tr("دوباره", "Retry")
+            else -> tr("به‌روزرسانی", "Update")
+        }
+        when (state.phase) {
+            UpdateDownloads.Phase.DOWNLOADING -> { val shown = percent?.toString().orEmpty(); updateLine.text = if (percent == null) tr("در حال دریافت — می‌توانید به کارتان ادامه دهید.", "Downloading — you can keep using the app.") else tr("در حال دریافت · ${Dates.persianDigits(shown)}٪ — می‌توانید به کارتان ادامه دهید.", "Downloading · $shown% — you can keep using the app."); return }
+            UpdateDownloads.Phase.READY -> { updateLine.text = tr("دریافت تمام شد. «نصب» را بزنید؛ فایل‌هایتان پاک نمی‌شود.", "The download finished. Tap “Install”; your files are not removed."); return }
+            UpdateDownloads.Phase.FAILED -> { updateLine.text = state.error.orEmpty().ifEmpty { tr("دریافت کامل نشد.", "The download didn't finish.") }; return }
+            UpdateDownloads.Phase.IDLE -> Unit
+        }
         updateLine.text = tr("نسخهٔ ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
             (if (offer.channel == UpdateCheck.BETA) tr(" (آزمایشی)", " (test)") else "") +
             tr(" · دریافت و نصب از داخل برنامه، بی‌آنکه چیزی از فایل‌هایتان پاک شود.", " · Download and install from inside the app; none of your files are removed.")
