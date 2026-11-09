@@ -33,8 +33,8 @@ class AccountScreen(
         fun signedOut()
         /** The look or the calendar changed: the screens are drawn again. */
         fun redraw()
-        /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none. */
-        fun checkUpdate()
+        /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none; [done] when the answer came. */
+        fun checkUpdate(done: () -> Unit)
         /** «کیبرد و حباب»: the keyboard page, which is no longer in the menu. */
         fun openKeyboard()
     }
@@ -67,9 +67,39 @@ class AccountScreen(
             gravity = Gravity.CENTER
             setPadding(0, context.dp(8), 0, 0)
         })
-        advanced.addView(context.textButton(tr("بررسی به‌روزرسانی", "Check for updates")) { actions.checkUpdate() }.apply {
+        advanced.addView(updateRow(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
+    }
+
+    /**
+     * «بررسی به‌روزرسانی» (owner, 9 Nov): while the app asks, a turning circle and «در حال بررسی…» show the tap was
+     * taken, and the button cannot be tapped twice. The answer (a window, or a line at the bottom) ends it.
+     */
+    private fun updateRow(): View {
+        val spinner = android.widget.ProgressBar(context).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.Accent.primary)
+            visibility = View.GONE
+        }
+        lateinit var button: android.widget.TextView
+        button = context.textButton(tr("بررسی به‌روزرسانی", "Check for updates")) {
+            if (!button.isEnabled) return@textButton
+            button.isEnabled = false
+            button.text = tr("در حال بررسی…", "Checking…")
+            button.setTextColor(MirzaTokens.textSecondary)
+            spinner.visibility = View.VISIBLE
+            actions.checkUpdate {
+                button.isEnabled = true
+                button.text = tr("بررسی به‌روزرسانی", "Check for updates")
+                button.setTextColor(MirzaTokens.Accent.primary)
+                spinner.visibility = View.GONE
+            }
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
+            addView(spinner, LinearLayout.LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(8) })
+            addView(button)
+        }
     }
 
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */
