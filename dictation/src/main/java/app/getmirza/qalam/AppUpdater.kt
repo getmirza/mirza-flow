@@ -2,7 +2,6 @@ package app.getmirza.qalam
 
 import android.app.Activity
 import android.app.Dialog
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,16 +11,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +32,8 @@ class AppUpdater(
     private val api: MirzaApi,
     /** The newer version, or null: Home shows a card «نسخهٔ تازه آماده است» while there is one. */
     private val onOffer: (UpdateCheck.Offer?) -> Unit = {},
+    /** The background download's state (bar, ready, failed), on the main thread; also once right away on resume. */
+    private val onState: (UpdateDownloads.State) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder()
@@ -48,7 +43,6 @@ class AppUpdater(
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     /** Waiting for the user to allow installs from this app (they went to the settings screen). */
     private var waitingForPermission: UpdateCheck.Offer? = null
-    @Volatile private var cancelled = false
     /** The update window on screen, if any; a second one never opens over it. */
     private var dialog: Dialog? = null
     private var offer: UpdateCheck.Offer? = null
@@ -83,7 +77,12 @@ class AppUpdater(
     fun updateNow() {
         val o = offer ?: return check(manual = true)
         if (dialog?.isShowing == true) return
-        start(o)
+        val state = UpdateDownloads.state(activity)
+        when {
+            state.version == o.version && state.phase == UpdateDownloads.Phase.READY -> installNow()
+            state.version == o.version && state.phase == UpdateDownloads.Phase.DOWNLOADING -> Unit
+            else -> start(o)
+        }
     }
 
     /**
@@ -91,7 +90,15 @@ class AppUpdater(
      * when the last look is old (an app left open in the background never starts again, so a check only at
      * start would miss new versions for days).
      */
+    private val stateListener: (UpdateDownloads.State) -> Unit = { s -> if (!activity.isDestroyed) onState(s) }
+
+    fun onPause() {
+        UpdateDownloads.removeListener(stateListener)
+    }
+
     fun onResume() {
+        UpdateDownloads.addListener(stateListener)
+        onState(UpdateDownloads.state(activity))
         val waiting = waitingForPermission
         if (waiting != null) {
             if (!canInstall()) return
@@ -159,133 +166,22 @@ class AppUpdater(
 
     private fun canInstall() = activity.packageManager.canRequestPackageInstalls()
 
+    /** Starts the background download (see [UpdateDownloads]); the app stays usable and shows the progress on its card. */
     private fun download(offer: UpdateCheck.Offer) {
-        cancelled = false
-        val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = true; styleMirza() }
-        val label = activity.text(tr("در حال دریافت…", "Downloading…"), MirzaTokens.Type.caption, MirzaTokens.textSecondary)
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(label, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        }
-        val progress = MirzaDialog.show(
-            activity, tr("دریافت نسخهٔ ${Dates.persianDigits(offer.version)}", "Downloading version ${Dates.persianDigits(offer.version)}"), null,
-            listOf(DialogButton(tr("لغو", "Cancel")) { cancelled = true }), content = box, cancelable = false,
-        )
-        dialog = progress
-        val started = System.currentTimeMillis()
-        io.execute {
-            val result = runCatching { fetch(offer) { percent -> main.post { showProgress(bar, label, percent) } } }
-            main.post {
-                runCatching { progress.dismiss() }
-                if (activity.isDestroyed) return@post
-                result.onSuccess { (file, reused) ->
-                    Monitoring.event("update_downloaded", mapOf("version" to offer.version, "ms" to (System.currentTimeMillis() - started), "reused" to reused))
-                    install(offer, file)
-                }.onFailure { e ->
-                    if (cancelled) return@onFailure
-                    Monitoring.event("update_download_failed", mapOf("version" to offer.version, "error" to (e.message ?: e::class.java.simpleName)))
-                    dialog = MirzaDialog.show(
-                        activity, tr("دریافت نشد", "Download failed"),
-                        if (e is BadFile) tr("فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید.", "The downloaded file was damaged and wasn't installed. Try again.") else tr("اتصال را بررسی کنید و دوباره امتحان کنید.", "Check your connection and try again."),
-                        listOf(DialogButton(tr("بستن", "Close")), DialogButton(tr("دوباره", "Retry"), DialogButton.Style.PRIMARY) { download(offer) }),
-                    )
-                }
-            }
-        }
+        UpdateDownloads.start(activity, offer)
+        Snack.show(activity, tr("دریافت در پس‌زمینه شروع شد؛ می‌توانید به کارتان ادامه دهید.", "The download runs in the background; keep using the app."))
     }
 
-    private fun showProgress(bar: ProgressBar, label: TextView, percent: Int?) {
-        if (percent == null) return
-        bar.isIndeterminate = false
-        bar.progress = percent
-        label.text = tr("در حال دریافت · ${Dates.persianDigits(percent.toString())}٪", "Downloading · ${Dates.persianDigits(percent.toString())}%")
+    /** «نصب»: hands the downloaded, checked file to Android's installer. */
+    fun installNow() {
+        val o = offer ?: return
+        if (!UpdateDownloads.install(activity, o.version)) Snack.show(activity, tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."), long = true)
     }
 
-    private class BadFile(message: String) : IOException(message)
+    /** The Home card's «لغو». */
+    fun cancelDownload() = UpdateDownloads.cancel(activity)
 
-    /**
-     * Downloads to the app's own cache, hashing on the way; the file is kept only when size and hash match.
-     * A file of this version that was downloaded and checked before (the user closed Android's «نصب» screen)
-     * is used again after checking it once more; the second answer is true then.
-     */
-    private fun fetch(offer: UpdateCheck.Offer, onPercent: (Int?) -> Unit): Pair<File, Boolean> {
-        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
-        val ready = File(dir, "qalam-${offer.version}.apk")
-        if (ready.isFile && offer.sha256 != null && sha256(ready) == offer.sha256) return ready to true
-        dir.listFiles()?.forEach { it.delete() } // an older or half download
-        val part = File(dir, "qalam-${offer.version}.apk.part")
-        val digest = MessageDigest.getInstance("SHA-256")
-        http.newCall(Request.Builder().url(offer.url).build()).execute().use { res ->
-            if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
-            val body = res.body ?: throw IOException("empty response")
-            val total = body.contentLength().takeIf { it > 0 } ?: offer.sizeBytes
-            var done = 0L
-            var lastPercent = -1
-            body.byteStream().use { input ->
-                part.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        if (cancelled) throw IOException("cancelled")
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        done += n
-                        val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else null
-                        if (percent != lastPercent) { lastPercent = percent ?: -1; onPercent(percent) }
-                    }
-                }
-            }
-            if (offer.sizeBytes > 0 && done != offer.sizeBytes) { part.delete(); throw BadFile("size $done != ${offer.sizeBytes}") }
-        }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        if (offer.sha256 != null && hash != offer.sha256) { part.delete(); throw BadFile("sha256 mismatch") }
-        part.renameTo(ready)
-        return ready to false
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
-            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    /** Hands the file to Android's installer; its answer comes to [UpdateReceiver]. */
-    private fun install(offer: UpdateCheck.Offer, file: File) {
-        runCatching {
-            val installer = activity.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(activity.packageName)
-                setSize(file.length())
-                // Once this app has installed itself, later updates may go without the extra «نصب» screen.
-                if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
-            val id = installer.createSession(params)
-            installer.openSession(id).use { session ->
-                file.inputStream().use { input ->
-                    session.openWrite("qalam.apk", 0, file.length()).use { out ->
-                        input.copyTo(out)
-                        session.fsync(out)
-                    }
-                }
-                val intent = Intent(activity, UpdateReceiver::class.java).putExtra(UpdateReceiver.EXTRA_VERSION, offer.version)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                session.commit(PendingIntent.getBroadcast(activity, id, intent, flags).intentSender)
-            }
-            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_FROM, AppIdentity.versionName).putString(KEY_TO, offer.version).apply()
-            Monitoring.event("update_install_started", mapOf("version" to offer.version))
-        }.onFailure { e ->
-            Report.problem("update_install_failed", e.message ?: e::class.java.simpleName, e)
-            Snack.show(activity, tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
-        }
-    }
-
-    /** First start after an update: say so once, for the update log. */
+        /** First start after an update: say so once, for the update log. */
     private fun reportFinishedUpdate() {
         val from = prefs.getString(KEY_FROM, null) ?: return
         val to = prefs.getString(KEY_TO, null)

@@ -212,6 +212,11 @@ class AccountScreen(
             isChecked = prefs.liveTextWhileRecording
             onChange = { on -> prefs.liveTextWhileRecording = on }
         })
+        addView(rowDivider(context))
+        addView(ToggleRow(context, tr("همگام‌سازی کتابخانه", "Library sync"), tr("نام، تاریخ و وضعیت فایل‌ها در حساب شما نگه داشته می‌شود تا با گوشی تازه یا نصب دوباره، فهرست برگردد؛ خود صدا فقط وقتی متن می‌خواهید می‌رود", "The names, dates and states of your files are kept in your account, so a new phone or a reinstall gets the list back; the audio itself goes only when you ask for a text")).apply {
+            isChecked = prefs.librarySync
+            onChange = { on -> prefs.librarySync = on; if (on) LibrarySyncing.kick(activity) }
+        })
     }
 
     private fun choiceRow(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) = LinearLayout(activity).apply {

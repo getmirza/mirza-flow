@@ -231,6 +231,7 @@ class Sources private constructor(context: Context) {
         item.file?.let { File(it).delete() }
         item.mdUri?.let { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         (listOfNotNull(item.pdfUri) + item.pageUris).forEach { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
+        runCatching { LibraryDb.get(app).forgetKey("source:$id") }
         store.delete(id)
         FileOutputs.get(app).forget(id)
         Monitoring.event("source_deleted", mapOf("kind" to item.kind.name.lowercase()))
@@ -279,7 +280,11 @@ class Sources private constructor(context: Context) {
                     }
                     item.taskUid == null -> {
                         val (path, body) = taskFor(item)
-                        val uid = api.createSourceTask(path, body)
+                        val key = "source:${item.id}"
+                        val kind = when (item.kind) { SourceKind.LINK -> "link"; SourceKind.DOCUMENT -> "document"; SourceKind.TEXT -> "text" }
+                        // The library's fixed id for this file goes with the task, so the server joins the text to the same entry.
+                        val ref = LibraryDb.get(app).refForTask(key, kind, item.title, item.createdSec * 1000)
+                        val uid = api.createSourceTask(path, body, ref, LibrarySyncing.isProcessOnly(app, key))
                         item = store.update(item.id) { it.copy(taskPath = path, taskUid = uid) } ?: return LibraryTranscriber.Outcome.STOPPED
                         notifyChanged()
                     }
@@ -369,7 +374,10 @@ class Sources private constructor(context: Context) {
         return LibraryTranscriber.Outcome.STOPPED
     }
 
-    private fun notifyChanged() = listeners.forEach { runCatching { it() } }
+    private fun notifyChanged() {
+        listeners.forEach { runCatching { it() } }
+        LibrarySyncing.kick(app)
+    }
 
     companion object {
         private const val POLL_MS = 3_000L

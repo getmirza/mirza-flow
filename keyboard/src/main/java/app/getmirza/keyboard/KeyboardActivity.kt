@@ -21,6 +21,7 @@ import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.OfflineCard
 import app.getmirza.qalam.OnboardingScreen
 import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.SessionNotice
 import app.getmirza.qalam.SignIn
 import app.getmirza.qalam.Snack
 import app.getmirza.qalam.WRAP
@@ -72,7 +73,41 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
-        updater = AppUpdater(this, io, api).also { it.check(manual = false) }
+        updater = AppUpdater(this, io, api, onState = { showUpdateState(it) }).also { it.check(manual = false) }
+    }
+
+    /** A thin bar over the top while an update downloads in the background, ready to install, or failed. Nothing locks. */
+    private val updateBanner by lazy {
+        android.widget.TextView(this).apply {
+            setBackgroundColor(MirzaTokens.paper)
+            setTextColor(MirzaTokens.textPrimary)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            visibility = View.GONE
+            root.addView(this, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.TOP))
+        }
+    }
+
+    private fun showUpdateState(s: app.getmirza.qalam.UpdateDownloads.State) {
+        val banner = updateBanner
+        when (s.phase) {
+            app.getmirza.qalam.UpdateDownloads.Phase.DOWNLOADING -> {
+                val shown = s.percent?.toString().orEmpty()
+                banner.text = if (s.percent == null) tr("در حال دریافت نسخهٔ تازه", "Downloading the new version") else tr("در حال دریافت نسخهٔ تازه · ${app.getmirza.qalam.Dates.persianDigits(shown)}٪", "Downloading the new version · $shown%")
+                banner.setOnClickListener(null)
+                banner.visibility = View.VISIBLE
+            }
+            app.getmirza.qalam.UpdateDownloads.Phase.READY -> {
+                banner.text = tr("نسخهٔ تازه آماده است — برای نصب اینجا را بزنید", "The new version is ready — tap here to install")
+                banner.setOnClickListener { updater?.installNow() }
+                banner.visibility = View.VISIBLE
+            }
+            app.getmirza.qalam.UpdateDownloads.Phase.FAILED -> {
+                banner.text = (s.error ?: tr("دریافت کامل نشد", "The download didn't finish")) + " " + tr("— برای دوباره اینجا را بزنید", "— tap here to retry")
+                banner.setOnClickListener { updater?.updateNow() }
+                banner.visibility = View.VISIBLE
+            }
+            else -> banner.visibility = View.GONE
+        }
     }
 
     // ---- The two views -------------------------------------------------------------------------------
@@ -171,6 +206,7 @@ class KeyboardActivity : android.app.Activity() {
     override fun onResume() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
+        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api)
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         onboarding?.refresh()
         refresh()
@@ -184,6 +220,7 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     override fun onPause() {
+        updater?.onPause()
         super.onPause()
         keyboardPage?.onLeave()
     }

@@ -112,8 +112,8 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     val isSignedIn: Boolean get() = prefs.refreshToken.isNotEmpty() || prefs.accessToken.isNotEmpty()
 
     fun save(tokens: UssoTokens) {
-        prefs.accessToken = tokens.access
-        if (tokens.refresh.isNotEmpty()) prefs.refreshToken = tokens.refresh
+        prefs.saveSession(tokens.access, tokens.refresh)
+        prefs.sessionEndedNotice = false
         val displayName = extractUserDisplayName(tokens.access)
         if (!displayName.isNullOrBlank()) {
             prefs.userDisplayName = displayName
@@ -123,6 +123,12 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             prefs.userId = it
             Monitoring.setUser(it)
         }
+    }
+
+    /** The sign-in server refused the renewal: sign out, and remember to say why (see [SessionNotice]). */
+    private fun endedByServer() {
+        signOut()
+        prefs.sessionEndedNotice = true
     }
 
     fun signOut() {
@@ -198,7 +204,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
             exchange = ::exchange,
             save = ::save,
-            signOut = ::signOut,
+            signOut = ::endedByServer,
         ).accessToken()
 
     /** One renewal at the sign-in server. Network trouble throws (never a sign-out); a refused token is [TokenRefresher.Exchange.Rejected]. */

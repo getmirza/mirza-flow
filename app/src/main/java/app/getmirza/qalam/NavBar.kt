@@ -13,12 +13,12 @@ import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 
 /**
- * The app's pages. The menu (owner, 4 Nov) shows HOME, «اسکن» (not a page: it opens the scanner), the record button,
- * FILES as «کتابخانه» and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
+ * The app's pages. The menu (owner, 9 Nov) shows FILES as «کتابخانه» (the first page; there is no Home any more),
+ * «اسکن» and «بپرس» (not pages: the scanner, and the chat with the library, built in stage C), the record button in the exact middle,
+ * and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
  * menu then marks «تنظیمات». [screen] stays as before, so the usage numbers continue.
  */
 enum class Page(private val fa: String, private val en: String, val icon: Icon, val screen: String) {
-    HOME("خانه", "Home", Icon.HOME, "home"),
     FILES("کتابخانه", "Library", Icon.FILES, "files"),
     KEYBOARD("کیبرد و حباب", "Keyboard & bubble", Icon.KEYBOARD, "keyboard"),
     ACCOUNT("تنظیمات", "Settings", Icon.SETTINGS, "account");
@@ -48,7 +48,7 @@ enum class RecordButtonLook(private val fa: String, private val en: String) {
 }
 
 /**
- * The bottom menu: خانه، اسکن، ● ضبط، کتابخانه، تنظیمات (right to left; owner, 4 Nov). «اسکن» opens the scanner
+ * The bottom menu: کتابخانه، اسکن، ● ضبط، بپرس، تنظیمات (right to left; the button is in the exact middle). «اسکن» opens the scanner
  * straight away, like a camera; the others are pages.
  *
  * The middle is not a page but the record button: a red circle that rises above the menu. A tap starts a
@@ -62,6 +62,7 @@ class NavBar(
     private val onRecordTap: () -> Unit,
     private val onRecordHold: () -> Unit,
     private val onScan: () -> Unit,
+    private val onAsk: () -> Unit,
 ) : FrameLayout(context) {
     private val items = HashMap<Page, Pair<IconView, TextView>>()
     private val recordButton = RecordButton(context)
@@ -75,12 +76,12 @@ class NavBar(
             setBackgroundColor(MirzaTokens.paper)
             elevation = context.dp(8).toFloat()
         }
-        bar.addView(item(Page.HOME), slot())
+        bar.addView(item(Page.FILES), slot())
         bar.addView(button(tr("اسکن", "Scan"), Icon.SCAN, tr("اسکن سند با دوربین", "Scan a document with the camera")) { onScan() }, slot())
         bar.addView(FrameLayout(context).apply {
             addView(recordLabel, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = context.dp(8) })
         }, slot())
-        bar.addView(item(Page.FILES), slot())
+        bar.addView(button(tr("بپرس", "Ask"), Icon.CHAT, tr("چت با کتابخانه (به‌زودی)", "Chat with the library (soon)")) { onAsk() }, slot())
         bar.addView(item(Page.ACCOUNT), slot())
         addView(bar, LayoutParams(MATCH, context.dp(MirzaTokens.Size.NAV_BAR), Gravity.BOTTOM))
         // A thin line on top of the bar, like the design.

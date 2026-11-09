@@ -18,7 +18,7 @@ enum class FileStatus { NONE, WORKING, READY, FAILED }
 
 /**
  * One row of the Files list and of "آخرین فایل‌ها" on Home, whatever it is.
- * Exactly one of [recording], [dictation] and [source] is set: it is what a tap opens.
+ * Exactly one of [recording], [dictation], [source] and [remote] is set: it is what a tap opens.
  */
 data class FileEntry(
     val kind: FileKind,
@@ -33,6 +33,12 @@ data class FileEntry(
     val recording: LibraryItem? = null,
     val dictation: DictationItem? = null,
     val source: SourceItem? = null,
+    /** An entry that is only in the account (no file on this phone): what a tap opens is its text from the account. */
+    val remote: SyncRow? = null,
+    /** Where the entry stands in the library ([SyncState]); null for a dictation (not a library file). */
+    val sync: SyncState? = null,
+    /** The account's library the entry is in; null/empty = the main one. */
+    val libraryId: String? = null,
 )
 
 /** The rules for building and filtering entries. Pure, so the unit tests cover them. */

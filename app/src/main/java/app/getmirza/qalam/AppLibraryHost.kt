@@ -1,0 +1,169 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import app.getmirza.library.FileInfo
+import app.getmirza.library.FileState
+import app.getmirza.library.LibraryHost
+import app.getmirza.library.SourceText
+import app.getmirza.library.TextLogic
+import app.getmirza.library.TextSegment
+import app.getmirza.library.TextState
+
+/**
+ * The full app's side of the library pages (`:library`): which files exist, where their audio and text are, what
+ * "open the editor" means. Keys are `media:<id>` (a recording), `source:<id>` (a link or document) and
+ * `remote:<uid>` (an entry that is only in the account).
+ */
+class AppLibraryHost(context: Context) : LibraryHost {
+    private val app = context.applicationContext
+    private val prefs = Prefs(app)
+    private val db get() = LibraryDb.get(app)
+    private val api = MirzaApi(prefs)
+
+    override fun api() = api
+
+    override fun jalali() = prefs.usesJalali()
+
+    override fun info(key: String): FileInfo? = when {
+        key.startsWith("media:") -> recording(key)
+        key.startsWith("source:") -> source(key)
+        key.startsWith("remote:") -> remote(key.removePrefix("remote:"))
+        else -> null
+    }
+
+    private fun waiting() = api.auth.isSignedIn && prefs.librarySync
+
+    private fun recording(key: String): FileInfo? {
+        val id = key.removePrefix("media:").toLongOrNull() ?: return null
+        val library = RecordingLibrary(app)
+        val item = library.get(id) ?: return null
+        val texts = LibraryTranscriber.get(app)
+        val job = texts.job(item)
+        val read = if (job.done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
+        val markdown = (read as? RecordingTexts.Result.Found)?.markdown
+        val status = when {
+            markdown != null -> FileStatus.READY
+            read == RecordingTexts.Result.Lost -> FileStatus.FAILED
+            texts.isRunning(item) -> FileStatus.WORKING
+            job.error != null -> FileStatus.FAILED
+            else -> FileStatus.NONE
+        }
+        val row = db.syncRowByKey(key)
+        val duration = library.durationMs(item)
+        val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
+        return FileInfo(
+            key = key,
+            title = FileMeta.title(item.name, jalali(), madeSec = item.createdSec),
+            icon = Icon.AUDIO_FILE,
+            whenSec = FileMeta.madeSec(item.name, item.createdSec),
+            durationMs = duration,
+            state = LibraryStates.of(SyncRules.display(row, status, texts.uploadPercent(item) != null, fileHere = true), status, texts.uploadPercent(item) != null, waiting()),
+            serverId = row?.serverId,
+            clientRef = row?.clientRef,
+            libraryId = row?.libraryId.orEmpty(),
+            audio = item.uri,
+            // The user's own text (it may be edited): its sentences get estimated times, as the recording page does.
+            localText = body.takeIf { it.isNotBlank() }?.let { estimated(it, duration) },
+            editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
+            summary = markdown?.let { TranscriptDoc.summary(it) },
+        )
+    }
+
+    private fun source(key: String): FileInfo? {
+        val id = key.removePrefix("source:").toLongOrNull() ?: return null
+        val item = Sources.get(app).get(id) ?: return null
+        val row = db.syncRowByKey(key)
+        val markdown = item.mdUri?.let { TextFiles.read(app, Uri.parse(it)) }
+        val status = when {
+            item.done -> FileStatus.READY
+            item.error != null -> FileStatus.FAILED
+            else -> FileStatus.WORKING
+        }
+        val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
+        return FileInfo(
+            key = key,
+            title = item.title,
+            icon = if (item.kind == SourceKind.LINK) Icon.GLOBE else Icon.TEXT,
+            whenSec = item.createdSec,
+            durationMs = 0,
+            state = LibraryStates.of(SyncRules.display(row, status, uploading = false, fileHere = true), status, false, waiting()),
+            serverId = row?.serverId,
+            clientRef = row?.clientRef,
+            libraryId = row?.libraryId.orEmpty(),
+            localText = body.takeIf { it.isNotBlank() }?.let { SourceText(TextState.READY, null, TextLogic.fromPlain(it)) },
+            editLabel = tr("پردازش و خروجی‌ها", "Processing and outputs"),
+            summary = markdown?.let { TranscriptDoc.summary(it) },
+        )
+    }
+
+    private fun remote(uid: String): FileInfo? {
+        val row = db.syncRows().firstOrNull { it.uid == uid && !it.tombstone } ?: return null
+        val kind = SyncRules.listKind(row.kind)
+        val status = when (row.remoteState) {
+            SyncState.TEXT_READY -> FileStatus.READY
+            SyncState.FAILED -> FileStatus.FAILED
+            SyncState.TEXT_PENDING, SyncState.UPLOADING -> FileStatus.WORKING
+            else -> FileStatus.NONE
+        }
+        return FileInfo(
+            key = "remote:$uid",
+            title = if (row.kind == "recording" || row.kind == "voice") FileMeta.title(row.title, jalali(), madeSec = row.createdMs / 1000) else row.title.ifBlank { tr("بدون عنوان", "Untitled") },
+            icon = kind.icon,
+            whenSec = row.createdMs / 1000,
+            durationMs = row.durationMs ?: 0,
+            state = LibraryStates.of(SyncState.SERVER_ONLY, status, false, false),
+            serverId = row.serverId,
+            clientRef = row.clientRef,
+            libraryId = row.libraryId.orEmpty(),
+            canRemove = true,
+        )
+    }
+
+    /** Sentences of a saved text with estimated start times (the recording page's own estimate). */
+    private fun estimated(body: String, durationMs: Long): SourceText {
+        val sentences = TranscriptSync.sentences(body)
+        if (sentences.isEmpty()) return SourceText(TextState.READY, null, emptyList())
+        val starts = TranscriptSync.starts(sentences, durationMs, null)
+        return SourceText(TextState.READY, null, sentences.mapIndexed { i, s -> TextSegment(starts[i], null, s) })
+    }
+
+    override fun openEditor(activity: Activity, key: String) {
+        when {
+            key.startsWith("media:") -> key.removePrefix("media:").toLongOrNull()?.let {
+                activity.startActivity(Intent(activity, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, it))
+            }
+            key.startsWith("source:") -> key.removePrefix("source:").toLongOrNull()?.let { activity.startActivity(SourceActivity.intent(activity, it)) }
+        }
+    }
+
+    override fun moved(key: String, libraryId: String) {
+        val row = if (key.startsWith("remote:")) db.syncRows().firstOrNull { it.uid == key.removePrefix("remote:") } else db.syncRowByKey(key)
+        if (row != null) db.setServerLibrary(row.uid, libraryId)
+    }
+
+    override fun removeFromLibrary(key: String) {
+        // Only entries that are in the account alone can leave the library without deleting a file; a file on the phone is listed by the phone.
+        if (!key.startsWith("remote:")) return
+        db.tombstoneRow(key.removePrefix("remote:"))
+        LibrarySyncing.kick(app)
+    }
+
+    override fun exportText(activity: Activity, title: String, text: String) {
+        val base = TranscriptDoc.safeName(title).ifBlank { tr("متن", "Text") }
+        runCatching {
+            val (uri, name) = TextFiles.create(activity, base, text)
+            val send = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, base)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(Intent.createChooser(send, tr("خروجی متن", "Export text")))
+            Snack.show(activity, tr("«$name» در پوشهٔ Documents ذخیره شد.", "“$name” was saved in the Documents folder."))
+        }.onFailure { Snack.show(activity, tr("خروجی ساخته نشد.", "The export could not be made."), long = true) }
+    }
+
+    companion object {
+        /** The key the library page opens a file by. */
+        fun key(entry: FileEntry): String? = entry.recording?.let { "media:${it.id}" } ?: entry.source?.let { "source:${it.id}" } ?: entry.remote?.let { "remote:${it.uid}" }
+    }
+}
