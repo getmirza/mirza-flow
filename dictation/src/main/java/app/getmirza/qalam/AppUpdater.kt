@@ -52,21 +52,28 @@ class AppUpdater(
      * At app start and when the app comes back ([manual] false: quiet when there is nothing, and no window while
      * the user has said «بعداً» in the last hours), or from «بررسی به‌روزرسانی» ([manual] true: always answers).
      */
-    fun check(manual: Boolean) {
+    fun check(manual: Boolean, onDone: () -> Unit = {}) {
         reportFinishedUpdate()
         lastCheck = System.currentTimeMillis()
         io.execute {
             val current = AppIdentity.versionName
             // The public release is announced by the server for the full app only; the keyboard app has test builds so far.
-            val stable = if (AppIdentity.hasPublicRelease) api.fetchAppConfig()?.let { offerFrom(it, current, UpdateCheck.STABLE) } else null
-            val beta = if (AppIdentity.updateChannel == UpdateCheck.BETA) fetchBeta()?.let { offerFrom(it, current, UpdateCheck.BETA) } else null
+            val stableConfig = if (AppIdentity.hasPublicRelease) api.fetchAppConfig() else null
+            val betaConfig = if (AppIdentity.updateChannel == UpdateCheck.BETA) fetchBeta() else null
+            val stable = stableConfig?.let { offerFrom(it, current, UpdateCheck.STABLE) }
+            val beta = betaConfig?.let { offerFrom(it, current, UpdateCheck.BETA) }
             val found = UpdateCheck.newest(stable, beta)
+            // Nothing answered (no internet, server down): "you have the latest" would be a guess, so it is not said.
+            val reached = stableConfig != null || betaConfig != null
             main.post {
+                onDone()
                 if (activity.isDestroyed || activity.isFinishing) return@post
                 offer = found
                 onOffer(found)
+                if (manual) Monitoring.event("update_check_manual", mapOf("found" to (found != null), "reached" to reached))
                 when {
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
+                    found == null && manual && !reached -> Snack.show(activity, tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again."), long = true)
                     found == null && manual -> Snack.show(activity, tr("نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
                 }
             }

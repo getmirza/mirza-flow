@@ -483,7 +483,7 @@ class MainActivity : Activity() {
             top.showAccount(false, null)
         }
         override fun redraw() = recreate()
-        override fun checkUpdate() = updater.check(manual = true)
+        override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
         override fun openKeyboard() = show(Page.KEYBOARD)
     }
 
