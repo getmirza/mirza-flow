@@ -113,6 +113,9 @@ class FilesScreen(
     /** «شروع با یک ضبط» in the first-run explanation. */
     private val onFirstRecord: () -> Unit = {},
     /** True when the phone will send files (signed in, sync on): not yet sent = «منتظر ارسال». */
+    /** The bars above the list (recording, update, setup; [LibraryTop]) and the credit chip at the header's end. */
+    private val bars: View? = null,
+    private val credit: View? = null,
     private val waiting: () -> Boolean = { false },
 ) {
     /**
@@ -203,7 +206,12 @@ class FilesScreen(
     }
 
     val view: View = context.scrollPage {
-        addView(context.pageHeader(tr("کتابخانه", "Library"), context.textButton(tr("+ افزودن", "+ Add")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") }))
+        addView(context.pageHeader(tr("کتابخانه", "Library"), LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            credit?.let { addView(it) }
+            addView(context.textButton(tr("+ افزودن", "+ Add")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") })
+        }))
+        bars?.let { addView(it) }
         addView(libraryChips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(firstRunBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })

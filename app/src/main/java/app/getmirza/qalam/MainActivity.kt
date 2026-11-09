@@ -20,9 +20,9 @@ import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
 /**
- * The app's main screen: four pages and the bottom menu with the record button in the middle.
+ * The app's main screen: three pages (the library is the first), the keyboard page opened from settings, and the bottom menu with the record button.
  *
- * This class only wires things together. Each page draws itself (HomeScreen, FilesScreen, KeyboardScreen,
+ * This class only wires things together. Each page draws itself (FilesScreen with the bars of LibraryTop, KeyboardScreen,
  * AccountScreen); recordings are started by RecordStarter and live in RecorderService; files come from
  * FileRepository. What is left here: which page is showing, handing each page its data, and what Android
  * sends to the app (sign-in coming back, a shared file, a permission answer).
@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var starter: RecordStarter
 
     private lateinit var navBar: NavBar
-    private lateinit var home: HomeScreen
+    private lateinit var top: LibraryTop
     private lateinit var filesPage: FilesScreen
     private lateinit var keyboardPage: KeyboardScreen
     private lateinit var recentDictations: RecentDictationsCard
@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     /** The first-run steps while they are on screen. */
     private var onboarding: OnboardingScreen? = null
     private val pages = HashMap<Page, View>()
-    private var page = Page.HOME
+    private var page = Page.FILES
 
     private var recordings = emptyList<FileEntry>()
     private var dictations = emptyList<FileEntry>()
@@ -64,7 +64,7 @@ class MainActivity : Activity() {
         starter = RecordStarter(this)
 
         setContentView(buildScreen())
-        page = savedInstanceState?.getString(KEY_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
+        page = savedInstanceState?.getString(KEY_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.FILES
         show(page)
         RecorderHub.addListener(recorderListener)
         LibraryTranscriber.get(this).addListener(textsListener)
@@ -74,20 +74,20 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen(): View {
-        home = HomeScreen(this, homeActions)
+        top = LibraryTop(this, topActions)
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
             onAsk = { Snack.show(this, tr("پرسش از کتابخانه در مرحلهٔ بعد ساخته می‌شود.", "Asking the library is built in a later stage.")) },
             onFirstRecord = { starter.tap() },
-            waiting = { api.auth.isSignedIn && prefs.librarySync })
+            waiting = { api.auth.isSignedIn && prefs.librarySync },
+            bars = top.view, credit = top.creditHost)
         recentDictations = RecentDictationsCard(this, openFile = { openFile(it) })
         keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions, below = recentDictations.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
-        pages[Page.HOME] = home.view
         pages[Page.FILES] = filesPage.view
         pages[Page.KEYBOARD] = keyboardPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") })
+        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { Snack.show(this, tr("چت با کتابخانه در مرحلهٔ بعد ساخته می‌شود.", "Chatting with the library is built in a later stage.")) })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -143,9 +143,9 @@ class MainActivity : Activity() {
         if (signInView == null) Monitoring.screen(target.screen)
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
-            Page.HOME, Page.FILES -> loadFiles()
+            Page.FILES -> loadFiles()
             Page.KEYBOARD -> { keyboardPage.refresh(); loadFiles() }
-            Page.ACCOUNT -> accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
+            Page.ACCOUNT -> accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
         }
     }
 
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         // Keyboard dictations are not library files (owner, 7 Nov): they have their own list on the keyboard page.
         val all = FileEntries.newestFirst(recordings + sources)
-        home.showFiles(all, jalali, api.auth.isSignedIn, prefs.librarySync)
+        top.showSummary(LibrarySummary.line(all, api.auth.isSignedIn, prefs.librarySync))
         filesPage.show(all, jalali)
         recentDictations.show(FileEntries.newestFirst(dictations), jalali)
     }
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * «گرفتن متن» or «دوباره» pressed on a row of Home or Files: the text is asked for right there, without opening
+     * «گرفتن متن» or «دوباره» pressed on a row of the library: the text is asked for right there, without opening
      * the file. The tap is the user's yes to spending credit, as on the file page.
      */
     private fun getText(entry: FileEntry) {
@@ -454,21 +454,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private val homeActions = object : HomeScreen.Actions {
+    private val topActions = object : LibraryTop.Actions {
         override fun openRecording() = starter.tap()
         override fun stopRecording() {
             openWhenSaved = true
             RecorderService.stop(this@MainActivity)
         }
-        override fun openFile(entry: FileEntry) = this@MainActivity.openFile(entry)
-        override fun fileMenu(entry: FileEntry) = this@MainActivity.fileMenu(entry)
-        override fun showAllFiles() = show(Page.FILES)
         override fun signIn() = SignIn.start(this@MainActivity, api)
         override fun openKeyboardPage() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
         override fun cancelUpdate() = updater.cancelDownload()
-        override fun getText(entry: FileEntry) = this@MainActivity.getText(entry)
         override fun closeSetupCard() {
             prefs.setupCardClosed = true
             refreshSetupCard()
@@ -484,7 +480,7 @@ class MainActivity : Activity() {
         override fun signedOut() {
             dictations = emptyList()
             showFiles()
-            home.showAccount(false, "", null)
+            top.showAccount(false, null)
         }
         override fun redraw() = recreate()
         override fun checkUpdate() = updater.check(manual = true)
@@ -494,12 +490,10 @@ class MainActivity : Activity() {
     private fun refreshSetupCard() {
         val bubbleOn = prefs.bubbleEnabled && Settings.canDrawOverlays(this) && FlowAccessibilityService.instance != null
         val keyboardOn = getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == packageName }
-        home.showSetup(prefs.setupCardClosed, bubbleOn, keyboardOn)
+        top.showSetup(prefs.setupCardClosed, bubbleOn, keyboardOn)
     }
 
-    private fun firstName() = prefs.userDisplayName.trim().substringBefore(' ').takeIf { it.isNotBlank() && !it.any(Char::isDigit) && '@' !in it }.orEmpty()
-
-    // ---- The recording in progress (every page shows it through the menu; Home also with a card) ----------
+    // ---- The recording in progress (every page shows it through the menu; the library page also with a bar) ----------
 
     /** The recorder reports many times a second; the screen redraws at most every [RECORDER_FRAME_MS]. */
     private var recorderRedrawPending = false
@@ -515,10 +509,10 @@ class MainActivity : Activity() {
         if (isDestroyed) return
         val state = RecorderHub.state
         navBar.showRecorder(state)
-        home.showRecorder(state, if (state.phase == RecorderHub.Phase.IDLE) null else RecorderHub.live.snapshot())
+        top.showRecorder(state)
         // A recording just ended or started: the lists change (the new file appears, or the running one leaves them).
         if ((state.phase == RecorderHub.Phase.IDLE) != (lastPhase == RecorderHub.Phase.IDLE)) loadFiles()
-        // Ended from Home's card: open the new file, the same as ending on the recording page.
+        // Ended from the library's recording bar: open the new file, the same as ending on the recording page.
         if (openWhenSaved && state.phase == RecorderHub.Phase.IDLE && state.lastSaved != null) {
             openWhenSaved = false
             startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, state.lastSaved.id))
@@ -526,7 +520,7 @@ class MainActivity : Activity() {
         lastPhase = state.phase
     }
 
-    /** Set when the user ended the recording from Home's card; cleared once the saved file is opened. */
+    /** Set when the user ended the recording from the recording bar; cleared once the saved file is opened. */
     private var openWhenSaved = false
 
     /** A text changed (percent, ready, title): the recordings are read again, at most once a second. */
@@ -600,7 +594,7 @@ class MainActivity : Activity() {
             runCatching { Sources.get(this).resumeUnfinished() }
             LibrarySyncing.kick(this)
         }
-        accountPage.refresh { home.showAccount(true, firstName(), it) }
+        accountPage.refresh { top.showAccount(true, it) }
         loadFiles()
     }
 
@@ -679,7 +673,7 @@ class MainActivity : Activity() {
         if (page == Page.KEYBOARD) keyboardPage.refresh()
         // Back from Android's list of keyboards: the first run ticks what is done.
         onboarding?.refresh()
-        accountPage.refresh { home.showAccount(api.auth.isSignedIn, firstName(), it) }
+        accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
         // again when the last look is old.
@@ -699,8 +693,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Back goes to Home first; from Home it leaves the app (a recording keeps running). On Android 13+ back
-     * arrives through a callback that is registered only while another page is showing, so from Home the
+     * Back goes to the library first; from the library it leaves the app (a recording keeps running). On Android 13+ back
+     * arrives through a callback that is registered only while another page is showing, so from the library the
      * system's own back (with its animation) takes over.
      */
     private val backToHome by lazy(LazyThreadSafetyMode.NONE) {
@@ -710,7 +704,7 @@ class MainActivity : Activity() {
 
     private fun updateBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wanted = page != Page.HOME && signInView == null
+        val wanted = page != Page.FILES && signInView == null
         if (wanted == backRegistered) return
         backRegistered = wanted
         val callback = backToHome ?: return
@@ -721,11 +715,11 @@ class MainActivity : Activity() {
     @Suppress("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != Page.HOME && signInView == null) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
+        if (page != Page.FILES && signInView == null) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
-    /** Back from «کیبرد و حباب» goes to «تنظیمات», where it was opened; from any other page, to Home. */
-    private fun backTarget() = if (page == Page.KEYBOARD) Page.ACCOUNT else Page.HOME
+    /** Back from «کیبرد و حباب» goes to «تنظیمات», where it was opened; from any other page, to the library. */
+    private fun backTarget() = if (page == Page.KEYBOARD) Page.ACCOUNT else Page.FILES
 
     override fun onDestroy() {
         RecorderHub.removeListener(recorderListener)
@@ -740,7 +734,7 @@ class MainActivity : Activity() {
     }
 
     /** A newer version is downloaded and installed from inside the app (AppUpdater). */
-    private val updater by lazy { AppUpdater(this, io, api, onOffer = { offer -> home.showUpdate(offer) }, onState = { home.showUpdateProgress(it) }) }
+    private val updater by lazy { AppUpdater(this, io, api, onOffer = { offer -> top.showUpdate(offer) }, onState = { top.showUpdateProgress(it) }) }
 
     private fun checkForUpdate() = updater.check(manual = false)
 
