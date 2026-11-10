@@ -175,7 +175,12 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("first_dictation_counted", false)
         set(value) = prefs.edit().putBoolean("first_dictation_counted", value).apply()
 
-    /** True once the first-run sign-in page was answered (signed in, or "فعلاً بدون ورود"). */
+    /** The first run's bubble choice («دکمهٔ شناور»): kept until the run ends, so a rebuilt page still has it. */
+    var onboardingBubble: Boolean
+        get() = prefs.getBoolean("onboarding_bubble", false)
+        set(value) = prefs.edit().putBoolean("onboarding_bubble", value).apply()
+
+    /** True once the first run (welcome to ready) was finished. */
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
