@@ -7,8 +7,8 @@ import android.view.View
 import android.widget.LinearLayout
 
 /**
- * «دیکتهٔ بدون اینترنت»: download the on-device engine (about 42 MB, only when asked), use it always or only when
- * offline, or delete it. Shared by the full app's account page and the keyboard app
+ * «شیوهٔ پردازش»: online (Mirza account) or offline (the on-device engine, about 42 MB, downloaded when chosen);
+ * delete the engine. Shared by the full app's account page and the keyboard app
  * (docs/APP_SPLIT_PLAN_2026-11.md). Call [refresh] when the page shows, and [destroy] when it closes.
  */
 class OfflineCard(private val activity: Activity, private val prefs: Prefs) {
@@ -20,7 +20,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs) {
     @Volatile private var downloading = false
 
     val view: View = context.card {
-        addView(context.cardTitle(tr("دیکتهٔ بدون اینترنت", "Offline dictation")))
+        addView(context.cardTitle(tr("شیوهٔ پردازش", "Processing")))
         addView(offlineState)
         addView(offlineBar, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
         addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
@@ -33,28 +33,42 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs) {
         downloading = false
     }
 
+    /**
+     * The processing mode, the same choice as the first run's (owner, 10 Nov): «آنلاین» or «آفلاین». Choosing offline
+     * without the engine on the phone starts its download; dictation stays online until the engine is ready.
+     */
     private fun renderOffline() {
         offlineActions.removeAllViews()
+        if (downloading) return
+        offlineState.setTextColor(MirzaTokens.textSecondary)
+        if (!OfflineSetup.isSupported()) {
+            offlineState.text = tr("این گوشی از پردازش آفلاین پشتیبانی نمی‌کند. دیکته با حساب میرزا و آنلاین انجام می‌شود.", "This phone doesn't support offline processing. Dictation runs online with your Mirza account.")
+            return
+        }
         val ready = prefs.isOfflineModelDownloaded()
-        when {
-            downloading -> Unit
-            ready -> {
-                offlineState.text = tr("موتور روی گوشی است. دقتش از موتور آنلاین کمتر است و متن مرتب نمی‌شود؛ وقتی اینترنت یا حساب نباشد خودکار به کار می‌رود.", "The engine is on the phone. It's less accurate than the online engine and doesn't tidy the text; it's used automatically when there's no internet or account.")
-                offlineActions.addView(ToggleRow(context, tr("همیشه روی گوشی", "Always on the phone"), tr("دیکته حتی با اینترنت هم روی خود گوشی انجام شود", "Dictate on the phone even when online")).apply {
-                    isChecked = prefs.useOfflineModel
-                    onChange = { on -> prefs.useOfflineModel = on }
-                })
-                offlineActions.addView(context.secondaryButton(tr("حذف موتور", "Delete engine"), Icon.TRASH) {
-                    OfflineSetup.delete(activity)
-                    prefs.useOfflineModel = false
-                    renderOffline()
-                })
-            }
-            OfflineSetup.isSupported() -> {
-                offlineState.text = tr("برای دیکته بدون اینترنت، موتوری حدود ۴۲ مگابایت فقط وقتی بخواهید دانلود می‌شود.", "For offline dictation, an engine of about 42 MB is downloaded, only when you ask.")
-                offlineActions.addView(context.primaryButton(tr("دانلود موتور", "Download engine"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload() })
-            }
-            else -> offlineState.text = tr("این گوشی از موتور بدون اینترنت پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine.")
+        val offline = prefs.useOfflineModel
+        offlineActions.addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
+            val chosen = i == 1
+            if (chosen == prefs.useOfflineModel) return@segmented
+            prefs.useOfflineModel = chosen
+            Monitoring.event("processing_mode_changed", mapOf("mode" to if (chosen) "offline" else "online", "engine_ready" to prefs.isOfflineModelDownloaded()))
+            if (chosen && !prefs.isOfflineModelDownloaded()) startOfflineDownload() else renderOffline()
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = context.dp(8) })
+        offlineState.text = when {
+            offline && ready -> tr("روی خود گوشی، بدون اینترنت و بدون حساب. دقتش از آنلاین کمتر است و متن مرتب نمی‌شود.", "On the phone itself, without internet or an account. It's less accurate than online and doesn't tidy the text.")
+            offline -> tr("موتور آفلاین (حدود ۴۲ مگابایت) هنوز روی گوشی نیست. تا آماده شود، دیکته آنلاین انجام می‌شود.", "The offline engine (about 42 MB) isn't on the phone yet. Until it is, dictation runs online.")
+            ready -> tr("با حساب میرزا: دقیق‌تر و با متن مرتب. موتور آفلاین هم روی گوشی هست و وقتی اینترنت یا حساب نباشد خودکار به کار می‌رود.", "With your Mirza account: more accurate, with tidy text. The offline engine is on the phone too and is used automatically when there's no internet or account.")
+            else -> tr("با حساب میرزا: دقیق‌تر و با متن مرتب. برای آفلاین، موتوری حدود ۴۲ مگابایت دانلود می‌شود.", "With your Mirza account: more accurate, with tidy text. Offline downloads an engine of about 42 MB.")
+        }
+        if (offline && !ready) {
+            offlineActions.addView(context.primaryButton(tr("دانلود موتور", "Download engine"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload() })
+        }
+        if (ready) {
+            offlineActions.addView(context.secondaryButton(tr("حذف موتور", "Delete engine"), Icon.TRASH) {
+                OfflineSetup.delete(activity)
+                prefs.useOfflineModel = false
+                renderOffline()
+            })
         }
     }
 

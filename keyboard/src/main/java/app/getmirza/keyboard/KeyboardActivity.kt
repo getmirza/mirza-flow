@@ -36,8 +36,8 @@ import java.util.concurrent.Executors
 
 /**
  * The keyboard app's one screen. The first time: the keyboard-first welcome ([OnboardingScreen]). After it: the
- * keyboard page shared with the full app ([KeyboardScreen]: try it, the bubble, the keyboard, cleanup), then the
- * account and offline dictation ([OfflineCard]).
+ * keyboard page shared with the full app ([KeyboardScreen]: try it, the bubble, the keyboard, cleanup), then recent
+ * writing ([RecentWritingsCard]), the account, and the processing mode ([OfflineCard]).
  */
 class KeyboardActivity : android.app.Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -48,6 +48,7 @@ class KeyboardActivity : android.app.Activity() {
     private var onboarding: OnboardingScreen? = null
     private var keyboardPage: KeyboardScreen? = null
     private var offline: OfflineCard? = null
+    private var recent: RecentWritingsCard? = null
     /** Test builds update themselves from getmirza.ir/app/beta/keyboard/. */
     private var updater: AppUpdater? = null
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
@@ -124,6 +125,8 @@ class KeyboardActivity : android.app.Activity() {
                 onboarding?.destroy()
                 onboarding = null
                 showHome()
+                // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
+                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
         )
         onboarding = screen
@@ -134,6 +137,7 @@ class KeyboardActivity : android.app.Activity() {
     private fun showHome() {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(RecentWritingsCard(this@KeyboardActivity, api, io).also { recent = it }.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
             addView(card { addView(account) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
             val card = OfflineCard(this@KeyboardActivity, prefs).also { offline = it }
             addView(card.view)
@@ -159,6 +163,7 @@ class KeyboardActivity : android.app.Activity() {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
                 drawAccount()
+                recent?.refresh()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
@@ -169,6 +174,7 @@ class KeyboardActivity : android.app.Activity() {
     private fun refresh() {
         keyboardPage?.refresh()
         offline?.refresh()
+        recent?.refresh()
         if (keyboardPage != null) drawAccount()
     }
 
@@ -195,6 +201,8 @@ class KeyboardActivity : android.app.Activity() {
             Snack.show(this, tr("وارد شدید", "Signed in"))
         }
     }
+
+    private fun bubbleReady() = android.provider.Settings.canDrawOverlays(this) && app.getmirza.qalam.FlowAccessibilityService.instance != null
 
     private fun askMicrophone() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
 
