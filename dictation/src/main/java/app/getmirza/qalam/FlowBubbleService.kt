@@ -318,7 +318,8 @@ class FlowBubbleService : Service() {
     }
 
     private fun startDictation() {
-        if (!api.auth.isSignedIn) {
+        // Offline needs no account: the engine on the phone is enough (card #43).
+        if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
             flash(tr("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید", "First open the Mirza app and sign in to Mirza"))
             return
         }
