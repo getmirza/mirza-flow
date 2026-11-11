@@ -208,7 +208,7 @@ class KeyboardActivity : android.app.Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_MIC) { onboarding?.refresh(); refresh() }
+        if (requestCode == REQ_MIC) { onboarding?.refresh(); refresh(); app.getmirza.qalam.MicPermission.afterResult(this) }
     }
 
     override fun onResume() {

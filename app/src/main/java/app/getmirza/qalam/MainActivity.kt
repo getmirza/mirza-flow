@@ -634,6 +634,7 @@ class MainActivity : Activity() {
         starter.onPermissionResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_DICTATION_MIC) keyboardPage.refresh()
         if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
+        if (requestCode == REQ_DICTATION_MIC) MicPermission.afterResult(this)
         if (requestCode == REQ_OLDER_RECORDINGS) {
             val granted = RecordingLibrary.canSeeOlder(this)
             Monitoring.event("older_recordings_permission", mapOf("granted" to granted))

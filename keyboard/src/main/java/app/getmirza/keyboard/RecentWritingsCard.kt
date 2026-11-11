@@ -51,8 +51,10 @@ class RecentWritingsCard(
             activity.runOnUiThread {
                 loading = false
                 if (activity.isDestroyed) return@runOnUiThread
+                // Signed out while this was loading: the old account's texts must not show.
+                if (!api.auth.isSignedIn) return@runOnUiThread refresh()
                 result.onSuccess { show(it) }.onFailure {
-                    Report.problem("keyboard_history_failed", it.message ?: it::class.java.simpleName, it)
+                    if (it !is java.io.IOException) Report.problem("keyboard_history_failed", it.message ?: it::class.java.simpleName, it)
                     note(tr("نوشته‌ها دریافت نشد. بعداً دوباره سر بزنید.", "Couldn't load your writing. Check again later."))
                 }
             }

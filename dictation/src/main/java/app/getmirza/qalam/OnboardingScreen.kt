@@ -87,6 +87,7 @@ class OnboardingScreen(
 
     fun destroy() {
         hideKeyboard()
+        OfflineDownloadRun.release(this)
     }
 
     private fun show(requested: OnboardingStep) {
@@ -234,7 +235,8 @@ class OnboardingScreen(
         }
 
         // Replaces the handlers of a page that was rebuilt before; the download keeps running.
-        OfflineDownloadRun.onProgress = { p -> if (step == OnboardingStep.DOWNLOAD && !activity.isDestroyed) downloading(p) }
+        OfflineDownloadRun.owner = this
+        OfflineDownloadRun.onProgress = { p -> if (step == OnboardingStep.DOWNLOAD && !activity.isDestroyed && !OfflineDownloadRun.cancelRequested) downloading(p) }
         OfflineDownloadRun.onFinished = { outcome ->
             if (step == OnboardingStep.DOWNLOAD && !activity.isDestroyed) when (outcome) {
                 OfflineDownloadRun.Outcome.Ready -> show(OnboardingFlow.afterDownload(ready = true))
@@ -314,7 +316,8 @@ class OnboardingScreen(
             override fun afterTextChanged(s: Editable) {
                 // The Mirza keyboard has no letter keys: letters in the field came from speaking.
                 if (done.visibility == View.VISIBLE || !s.any { it.isLetter() } || !MirzaKeyboard.isInUse(activity)) return
-                done.text = tr("✓ نوشته و مرتب شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است.", "✓ Written and tidied. It works the same way in Telegram, WhatsApp and any other app.")
+                done.text = if (DictationEngines.lastWasOffline) tr("✓ نوشته شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است.", "✓ Written. It works the same way in Telegram, WhatsApp and any other app.")
+                else tr("✓ نوشته و مرتب شد. در تلگرام، واتس‌اپ و هر برنامهٔ دیگری هم همین‌طور است.", "✓ Written and tidied. It works the same way in Telegram, WhatsApp and any other app.")
                 done.visibility = View.VISIBLE
                 next.visibility = View.VISIBLE
                 skip.visibility = View.GONE
@@ -413,6 +416,17 @@ private object OfflineDownloadRun {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
     @Volatile private var cancelled = false
+    val cancelRequested get() = cancelled
+
+    /** The screen whose handlers are set; only it may clear them, so an old page closing late cannot wipe a new one's. */
+    @Volatile var owner: Any? = null
+
+    fun release(screen: Any) {
+        if (owner !== screen) return
+        owner = null
+        onProgress = {}
+        onFinished = {}
+    }
 
     /** The page on screen; each page that shows the step replaces these. */
     @Volatile var onProgress: (Float) -> Unit = {}
