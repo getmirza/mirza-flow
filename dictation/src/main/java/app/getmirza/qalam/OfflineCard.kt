@@ -48,11 +48,13 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs) {
         val ready = prefs.isOfflineModelDownloaded()
         val offline = prefs.useOfflineModel
         offlineActions.addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
-            val chosen = i == 1
-            if (chosen == prefs.useOfflineModel) return@segmented
-            prefs.useOfflineModel = chosen
-            Monitoring.event("processing_mode_changed", mapOf("mode" to if (chosen) "offline" else "online", "engine_ready" to prefs.isOfflineModelDownloaded()))
-            if (chosen && !prefs.isOfflineModelDownloaded()) startOfflineDownload() else renderOffline()
+            val chosen = if (i == 1) ProcessingMode.OFFLINE else ProcessingMode.ONLINE
+            val engineReady = prefs.isOfflineModelDownloaded()
+            val change = OnboardingFlow.modeChange(ProcessingMode.of(prefs.useOfflineModel), chosen, engineReady)
+            if (change == ModeChange.NONE) return@segmented
+            prefs.useOfflineModel = chosen.useOfflineModel
+            Monitoring.event("processing_mode_changed", mapOf("mode" to chosen.name.lowercase(), "engine_ready" to engineReady))
+            if (change == ModeChange.SWITCH_AND_DOWNLOAD) startOfflineDownload() else renderOffline()
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = context.dp(8) })
         offlineState.text = when {
             offline && ready -> tr("روی خود گوشی، بدون اینترنت و بدون حساب. دقتش از آنلاین کمتر است و متن مرتب نمی‌شود.", "On the phone itself, without internet or an account. It's less accurate than online and doesn't tidy the text.")

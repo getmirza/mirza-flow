@@ -9,7 +9,10 @@ import app.getmirza.qalam.OnboardingStep.SIGN_IN
 import app.getmirza.qalam.OnboardingStep.TRY
 import app.getmirza.qalam.OnboardingStep.WELCOME
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Test
 
 class OnboardingFlowTest {
@@ -97,5 +100,79 @@ class OnboardingFlowTest {
     @Test fun `saved download is skipped once the engine is ready`() {
         assertEquals(DOWNLOAD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false))
         assertEquals(KEYBOARD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = true))
+    }
+
+    // ---- The keyboard-only path (card «راه‌اندازی کیبرد صوتی»: no accessibility or overlay question) ------
+
+    /** Walks the first run as a user who only wants the keyboard: every answer the shortest, the bubble declined. */
+    private fun keyboardOnlyPath(mode: ProcessingMode): List<OnboardingStep> {
+        val path = mutableListOf(WELCOME)
+        path += OnboardingFlow.afterWelcome()
+        path += OnboardingFlow.afterMode(mode, signedIn = false, offlineReady = false)
+        path += if (mode == ProcessingMode.ONLINE) OnboardingFlow.afterSignIn() else OnboardingFlow.afterDownload(ready = true)
+        path += OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = true)
+        path += OnboardingFlow.afterBubble() // «فعلاً نمی‌خواهم»
+        path += OnboardingFlow.afterTry()
+        return path
+    }
+
+    @Test fun `offline keyboard-only path reaches the try-out without signing in`() {
+        assertEquals(listOf(WELCOME, MODE, DOWNLOAD, KEYBOARD, BUBBLE, TRY, READY), keyboardOnlyPath(ProcessingMode.OFFLINE))
+    }
+
+    @Test fun `online keyboard-only path signs in and reaches the try-out`() {
+        assertEquals(listOf(WELCOME, MODE, SIGN_IN, KEYBOARD, BUBBLE, TRY, READY), keyboardOnlyPath(ProcessingMode.ONLINE))
+    }
+
+    @Test fun `the try-out comes after the keyboard step and never before it`() {
+        for (mode in ProcessingMode.entries) {
+            val path = keyboardOnlyPath(mode)
+            assertTrue(mode.name, path.indexOf(KEYBOARD) < path.indexOf(TRY))
+        }
+    }
+
+    /**
+     * The overlay («نمایش روی برنامه‌ها») and accessibility permissions belong to the floating bubble only. The first
+     * run must not ask for them, on either answer of the bubble step: the Activity sets the bubble up after the end.
+     * A guard on the source, because these questions are Android calls the JVM tests cannot see.
+     */
+    @Test fun `the first run never asks for the overlay or accessibility permission`() {
+        val forbidden = listOf(
+            "ACTION_MANAGE_OVERLAY_PERMISSION", "canDrawOverlays", "SYSTEM_ALERT_WINDOW",
+            "ACTION_ACCESSIBILITY_SETTINGS", "AccessibilityManager", "enabled_accessibility_services",
+            "FlowBubbleService", "KeyboardScreen",
+        )
+        for (name in listOf("OnboardingScreen.kt", "OnboardingFlow.kt")) {
+            val source = File("src/main/java/app/getmirza/qalam/$name")
+            assertTrue("missing ${source.absolutePath}", source.isFile)
+            val text = source.readText()
+            for (word in forbidden) assertFalse("$name mentions $word", text.contains(word))
+        }
+    }
+
+    // ---- Changing the processing mode later, from settings («شیوهٔ پردازش») ------------------------------
+
+    @Test fun `choosing the same mode changes nothing`() {
+        for (mode in ProcessingMode.entries) for (ready in listOf(false, true)) {
+            assertEquals(ModeChange.NONE, OnboardingFlow.modeChange(current = mode, chosen = mode, engineReady = ready))
+        }
+    }
+
+    @Test fun `switching to offline without the engine starts the download`() {
+        assertEquals(ModeChange.SWITCH_AND_DOWNLOAD, OnboardingFlow.modeChange(ProcessingMode.ONLINE, ProcessingMode.OFFLINE, engineReady = false))
+    }
+
+    @Test fun `switching to offline with the engine on the phone only switches`() {
+        assertEquals(ModeChange.SWITCH, OnboardingFlow.modeChange(ProcessingMode.ONLINE, ProcessingMode.OFFLINE, engineReady = true))
+    }
+
+    @Test fun `switching to online never downloads`() {
+        for (ready in listOf(false, true)) {
+            assertEquals(ModeChange.SWITCH, OnboardingFlow.modeChange(ProcessingMode.OFFLINE, ProcessingMode.ONLINE, engineReady = ready))
+        }
+    }
+
+    @Test fun `the saved setting maps to the mode both ways`() {
+        for (mode in ProcessingMode.entries) assertEquals(mode, ProcessingMode.of(useOfflineModel = mode.useOfflineModel))
     }
 }

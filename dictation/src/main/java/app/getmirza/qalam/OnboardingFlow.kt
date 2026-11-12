@@ -4,7 +4,18 @@ package app.getmirza.qalam
 enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, READY }
 
 /** How dictation is processed, chosen once in the first run. [OFFLINE] is `Prefs.useOfflineModel = true`. */
-enum class ProcessingMode { OFFLINE, ONLINE }
+enum class ProcessingMode {
+    OFFLINE, ONLINE;
+
+    val useOfflineModel: Boolean get() = this == OFFLINE
+
+    companion object {
+        fun of(useOfflineModel: Boolean): ProcessingMode = if (useOfflineModel) OFFLINE else ONLINE
+    }
+}
+
+/** What a later change of the mode in settings («شیوهٔ پردازش») does. See [OnboardingFlow.modeChange]. */
+enum class ModeChange { NONE, SWITCH, SWITCH_AND_DOWNLOAD }
 
 /**
  * The first run's decisions, with no Android in them, so they can be tested on the JVM. [OnboardingScreen] asks
@@ -17,6 +28,16 @@ object OnboardingFlow {
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
         ProcessingMode.OFFLINE -> if (offlineReady) OnboardingStep.KEYBOARD else OnboardingStep.DOWNLOAD
         ProcessingMode.ONLINE -> if (signedIn) OnboardingStep.KEYBOARD else OnboardingStep.SIGN_IN
+    }
+
+    /**
+     * The mode chosen again in settings. Offline without the engine on the phone also starts its download (dictation
+     * stays online until it is ready); online never downloads.
+     */
+    fun modeChange(current: ProcessingMode, chosen: ProcessingMode, engineReady: Boolean): ModeChange = when {
+        chosen == current -> ModeChange.NONE
+        chosen == ProcessingMode.OFFLINE && !engineReady -> ModeChange.SWITCH_AND_DOWNLOAD
+        else -> ModeChange.SWITCH
     }
 
     fun afterSignIn(): OnboardingStep = OnboardingStep.KEYBOARD

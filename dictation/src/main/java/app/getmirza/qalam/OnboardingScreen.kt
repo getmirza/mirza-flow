@@ -166,7 +166,7 @@ class OnboardingScreen(
     }
 
     private fun choose(mode: ProcessingMode) {
-        prefs.useOfflineModel = mode == ProcessingMode.OFFLINE
+        prefs.useOfflineModel = mode.useOfflineModel
         Monitoring.event("onboarding_mode_chosen", mapOf("mode" to mode.name.lowercase()))
         show(OnboardingFlow.afterMode(mode, api.auth.isSignedIn, OfflineSetup.isReady(activity)))
     }
