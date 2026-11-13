@@ -152,7 +152,7 @@ class RecorderService : Service() {
                 RecorderHub.publish { s -> s.copy(online = true, systemNote = NOTE_NO_SHARE) }
             }
         }
-        runCatching { startLiveText(session, plan) }.onFailure {
+        runCatching { startLiveText(session, plan, RecorderHub.state.item) }.onFailure {
             RecorderHub.publish { s -> s.copy(liveNote = tr("متن زنده شروع نشد؛ ضبط ادامه دارد.", "Live text didn't start; the recording continues.")) }
         }
     }
@@ -162,7 +162,7 @@ class RecorderService : Service() {
      * when it is switched off or the user is signed out, and for a clip that will be joined to another recording.
      * Nothing in here can stop or slow the recording: the draft only reads copies of the audio.
      */
-    private fun startLiveText(session: RecorderSession, plan: EditPlan?) {
+    private fun startLiveText(session: RecorderSession, plan: EditPlan?, item: LibraryItem?) {
         if (plan != null) return
         val prefs = Prefs(this)
         if (!prefs.liveTextWhileRecording) {
@@ -174,7 +174,9 @@ class RecorderService : Service() {
             RecorderHub.publish { it.copy(liveNote = tr("برای متن زنده وارد حساب میرزا شوید.", "Sign in to Mirza for live text.")) }
             return
         }
-        val feed = LiveTextFeed(api, detectDeviceLanguageHints(this)) { text, note ->
+        // One recording is one attempt (owner, 13 Nov): its live text and its file transcription are charged once.
+        val attemptId = item?.let { runCatching { LibraryTranscriber.get(this).attemptFor(it) }.getOrNull() }
+        val feed = LiveTextFeed(api, detectDeviceLanguageHints(this), attemptId) { text, note ->
             // A late message after the recording ended must not touch the next one.
             if (RecorderHub.session === session) RecorderHub.publish { it.copy(liveText = text, liveNote = note) }
         }

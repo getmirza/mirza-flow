@@ -376,6 +376,7 @@ class MirzaApi(private val prefs: Prefs) {
         listener: RealtimeListener,
         languageHints: List<String> = emptyList(),
         attemptId: String? = null,
+        attemptMode: String? = null,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -386,7 +387,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode)))
             }
         }
         return session
@@ -398,11 +399,12 @@ class MirzaApi(private val prefs: Prefs) {
         listener: RealtimeListener,
         languageHints: List<String>,
         attemptId: String?,
+        attemptMode: String?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId))
+                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode))
                     session.flushQueuedAudio(webSocket)
                     listener.onOpen()
                 }

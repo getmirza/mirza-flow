@@ -56,4 +56,16 @@ class TranscriptTest {
         val cfg = JSONObject(realtimeConfigJson(16_000, attemptId = "op-1"))
         assertEquals("op-1", cfg.getString("attempt_id"))
     }
+
+    @Test
+    fun `the Qalam live text says its reconnects carry new audio`() {
+        // Qalam app (owner, 13 Nov): live links of one recording add up on the server.
+        val cfg = JSONObject(realtimeConfigJson(16_000, attemptId = "rec-1", attemptMode = ATTEMPT_SEGMENTS))
+        assertEquals("rec-1", cfg.getString("attempt_id"))
+        assertEquals("segments", cfg.getString("attempt_mode"))
+        // The keyboard's links replay the dictation: no mode, as before.
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, attemptId = "op-1")).has("attempt_mode"))
+        // A mode without an attempt means nothing and is not sent.
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, attemptMode = ATTEMPT_SEGMENTS)).has("attempt_mode"))
+    }
 }

@@ -42,6 +42,9 @@ class LibraryTranscriber private constructor(context: Context) {
 
     fun job(item: LibraryItem): TextJob = jobs.load(item.id)
 
+    /** The attempt id of a new recording, for its live text; its file transcription sends the same one. */
+    fun attemptFor(item: LibraryItem): String = jobs.attempt(item.id)
+
     /** Waiting for its turn or the internet, or running now. */
     fun isRunning(item: LibraryItem) = item.id in running || jobs.load(item.id).queued
 
@@ -189,7 +192,8 @@ class LibraryTranscriber private constructor(context: Context) {
                         val key = "media:${item.id}"
                         // The library's fixed id for this recording goes with the task, so the server joins the text to the same entry.
                         val ref = LibraryDb.get(app).refForTask(key, "recording", FileMeta.baseName(item.name), FileMeta.madeSec(item.name, item.createdSec) * 1000)
-                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 }, ref, LibrarySyncing.isProcessOnly(app, key))
+                        // The recording's attempt id (if its live text ran): the live text and this task are charged once.
+                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 }, ref, LibrarySyncing.isProcessOnly(app, key), attemptId = job.attemptId)
                         job = job.copy(taskUid = uid).also { jobs.save(item.id, it) }
                         Monitoring.event("text_task_created", mapOf("minutes" to (seconds / 60).toInt()))
                         notifyChanged()

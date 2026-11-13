@@ -58,15 +58,35 @@ class TranscriptAccumulator {
 }
 
 /** Session config sent as the first WS message: raw 16 kHz mono PCM. */
-/** [attemptId] lets the server charge one dictation once, whatever links and fallbacks it used. */
-fun realtimeConfigJson(sampleRate: Int, languageHints: List<String> = listOf("fa", "en"), attemptId: String? = null): String =
+/**
+ * Says that each live link of one attempt carries new audio (a reconnect continues where the last one stopped),
+ * so the server adds the links up. The Qalam app's live text while recording works so; the keyboard does not
+ * (its retry replays the whole dictation) and sends no mode.
+ */
+const val ATTEMPT_SEGMENTS = "segments"
+
+/**
+ * [attemptId] lets the server charge one dictation once, whatever links and fallbacks it used.
+ * [attemptMode] is [ATTEMPT_SEGMENTS] or null; it is sent only with an [attemptId].
+ */
+fun realtimeConfigJson(
+    sampleRate: Int,
+    languageHints: List<String> = listOf("fa", "en"),
+    attemptId: String? = null,
+    attemptMode: String? = null,
+): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
         .put("sample_rate", sampleRate)
         .put("num_channels", 1)
         .put("language_hints", org.json.JSONArray(languageHints.ifEmpty { listOf("fa", "en") }))
         .put("enable_endpoint_detection", true)
-        .apply { if (attemptId != null) put("attempt_id", attemptId) }
+        .apply {
+            if (attemptId != null) {
+                put("attempt_id", attemptId)
+                if (attemptMode != null) put("attempt_mode", attemptMode)
+            }
+        }
         .toString()
 
 /** Extracts system user languages and country/locale context into ISO language hints (e.g. ["fa", "en"]). */
