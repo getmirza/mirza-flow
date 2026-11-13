@@ -1,7 +1,6 @@
 package app.getmirza.keyboard
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,17 +44,11 @@ class StoreBuildTest {
         assertTrue("store overlay must only remove: $added", added.isEmpty())
     }
 
+    // JVM tests only run for the debug build (the same as the test builds). The finished store APK is checked by
+    // scripts/build-store-keyboard.sh: no install permission, no update receiver, IN_APP_UPDATE false, stable channel.
     @Test
-    fun `in-app update is on in test builds and off in the store build`() {
-        val store = BuildConfig.BUILD_TYPE == "store"
-        assertEquals(!store, BuildConfig.IN_APP_UPDATE)
-    }
-
-    @Test
-    fun `the store build never looks at the test channel`() {
-        if (BuildConfig.BUILD_TYPE == "store") {
-            assertEquals("stable", BuildConfig.UPDATE_CHANNEL)
-            assertFalse(BuildConfig.IN_APP_UPDATE)
-        }
+    fun `in-app update stays on in the builds that are not the store build`() {
+        assertEquals("debug", BuildConfig.BUILD_TYPE)
+        assertTrue(BuildConfig.IN_APP_UPDATE)
     }
 }

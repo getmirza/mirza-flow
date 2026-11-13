@@ -20,13 +20,16 @@ cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
 
-./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:testStoreUnitTest :keyboard:assembleStore
+./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:assembleStore
 apk=keyboard/build/outputs/apk/store/keyboard-store.apk
 [ -f "$apk" ] || { echo "no signed store APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
 
 sdk=${ANDROID_HOME:-$(grep -oP '^sdk.dir=\K.*' local.properties 2>/dev/null || echo "$HOME/Android/Sdk")}
 tools=$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)
-# Prove the store rules on the finished file, not on the source.
+# Prove the store rules on the finished build, not on the source.
+bc=keyboard/build/generated/source/buildConfig/store/app/getmirza/keyboard/BuildConfig.java
+grep -q 'IN_APP_UPDATE = false' "$bc" || { echo "FAIL: the store build still has in-app update on" >&2; exit 1; }
+grep -q 'UPDATE_CHANNEL = "stable"' "$bc" || { echo "FAIL: the store build is not on the stable channel" >&2; exit 1; }
 perms=$("$tools"aapt2 dump permissions "$apk")
 if grep -q REQUEST_INSTALL_PACKAGES <<<"$perms"; then echo "FAIL: the store APK asks to install packages" >&2; exit 1; fi
 if "$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk" | grep -q UpdateReceiver; then
