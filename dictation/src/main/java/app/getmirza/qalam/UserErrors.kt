@@ -12,7 +12,12 @@ import javax.net.ssl.SSLException
  */
 object UserErrors {
     val SIGNED_OUT get() = tr("از حساب میرزا بیرون آمده‌اید؛ دوباره وارد شوید.", "You are signed out of Mirza; please sign in again.")
-    val NO_CREDIT get() = tr("اعتبارتان تمام شده است؛ از حساب میرزا اعتبار بخرید.", "Your credit has run out; buy credit from your Mirza account.")
+    // Store rules (Cafe Bazaar, Myket): credit is sold only through the store, so the store build does not send people to buy elsewhere.
+    val NO_CREDIT get() = if (AppIdentity.storeBuild) {
+        tr("اعتبار حساب میرزا تمام شده است. دیکتهٔ بدون اینترنت همچنان کار می‌کند.", "Your Mirza credit has run out. Offline dictation still works.")
+    } else {
+        tr("اعتبارتان تمام شده است؛ از حساب میرزا اعتبار بخرید.", "Your credit has run out; buy credit from your Mirza account.")
+    }
     val NO_INTERNET get() = tr("اینترنت وصل نیست؛ وقتی وصل شد دوباره امتحان کنید.", "No internet connection; try again once you are connected.")
     val CUT get() = tr("اتصال وسط کار قطع شد. اگر فیلترشکن روشن است، شاید از آن باشد؛ دوباره امتحان کنید.", "The connection dropped midway. If a VPN is on, it may be the cause; try again.")
     val SLOW get() = tr("اتصال خیلی کند است و جواب دیر رسید؛ دوباره امتحان کنید.", "The connection is very slow and the answer came too late; try again.")

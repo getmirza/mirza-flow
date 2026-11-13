@@ -33,6 +33,18 @@ class UserErrorsTest {
     }
 
     @Test
+    fun `the store build never sends the user to buy credit outside the store`() {
+        AppIdentity.storeBuild = true
+        try {
+            val text = UserErrors.text(ApiException(402, "x"))
+            assertFalse(text, text.contains("بخرید"))
+            assertTrue(text, text.contains("آفلاین") || text.contains("بدون اینترنت"))
+        } finally {
+            AppIdentity.storeBuild = false
+        }
+    }
+
+    @Test
     fun `each common case says what to do`() {
         assertEquals("از حساب میرزا بیرون آمده‌اید؛ دوباره وارد شوید.", UserErrors.text(ApiException(401, "x")))
         assertEquals("اعتبارتان تمام شده است؛ از حساب میرزا اعتبار بخرید.", UserErrors.text(ApiException(402, "x")))

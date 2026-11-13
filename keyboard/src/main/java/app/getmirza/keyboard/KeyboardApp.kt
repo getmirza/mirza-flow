@@ -22,6 +22,7 @@ class KeyboardApp : Application() {
             // Test versions of this app are listed apart from the full app's.
             betaUpdateUrl = "https://getmirza.ir/app/beta/keyboard/latest.json",
             hasPublicRelease = false,
+            storeBuild = !BuildConfig.IN_APP_UPDATE,
         ))
     }
 }

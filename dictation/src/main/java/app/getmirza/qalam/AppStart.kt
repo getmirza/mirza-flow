@@ -45,6 +45,8 @@ object AppStart {
         val betaUpdateUrl: String,
         /** The server announces a public release of this app. */
         val hasPublicRelease: Boolean,
+        /** A store build (see [AppIdentity.storeBuild]). */
+        val storeBuild: Boolean = false,
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
@@ -60,6 +62,7 @@ object AppStart {
         AppIdentity.updateChannel = config.updateChannel
         AppIdentity.betaUpdateUrl = config.betaUpdateUrl
         AppIdentity.hasPublicRelease = config.hasPublicRelease
+        AppIdentity.storeBuild = config.storeBuild
         val prefs = Prefs(app)
         AppLog.init(app, prefs.debugLog)
         UiStyle.loadFonts(app)

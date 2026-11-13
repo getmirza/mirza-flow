@@ -22,4 +22,6 @@ object AppIdentity {
     var betaUpdateUrl: String = "https://getmirza.ir/app/beta/latest.json"
     /** The server announces a public release of this app (the full app); the keyboard app has none yet. */
     var hasPublicRelease: Boolean = true
+    /** Built for a store (Cafe Bazaar, Myket): the store updates and sells; the app points to no outside purchase. */
+    var storeBuild: Boolean = false
 }

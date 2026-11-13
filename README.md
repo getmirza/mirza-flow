@@ -68,6 +68,15 @@ The top `CHANGELOG.md` section is shown to users in that dialog: write it in pla
 side, with no technical terms (rules at the top of `CHANGELOG.md`). To refresh only the notes of the
 version already published, without rebuilding: `scripts/publish-release.sh --notes-only`.
 
+## Store build of the keyboard app (Cafe Bazaar, Myket)
+
+The stores update apps themselves and reject apps that install packages, so the keyboard has a separate `store`
+build type: no in-app updater, no `REQUEST_INSTALL_PACKAGES`, no update receiver, never the test channel; same package
+name and signing key as the site build. On uln: `scripts/build-store-keyboard.sh [git-ref]`. It runs the tests, builds,
+checks the finished APK (permissions, receiver, package, version) and writes
+`~/store-builds/keyboard/<version>/mirza-keyboard-store-<version>.apk` plus its `.sha256`. It publishes nothing.
+Store rules and owner tasks: `docs/STORE_RELEASE_PLAN_2026-11.md` in the hub.
+
 ## CI
 
 `.github/workflows/build-apk.yml` runs on every push to `main` (and manually):
