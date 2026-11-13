@@ -74,7 +74,7 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
-        updater = AppUpdater(this, io, api, onState = { showUpdateState(it) }).also { it.check(manual = false) }
+        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api, onState = { showUpdateState(it) }).also { it.check(manual = false) }
     }
 
     /** A thin bar over the top while an update downloads in the background, ready to install, or failed. Nothing locks. */

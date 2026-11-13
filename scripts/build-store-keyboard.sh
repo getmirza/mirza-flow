@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Builds the STORE version of «کیبرد صوتی میرزا» (Cafe Bazaar, Myket) from a git ref, on uln.
+# Usage: scripts/build-store-keyboard.sh [git-ref]      (default: origin/main)
+#
+# What makes it a store build: no self-update, no REQUEST_INSTALL_PACKAGES, never the test channel
+# (keyboard module, build type "store"). Same package name and signing key as the site and test builds.
+# It publishes NOTHING: no getmirza.ir download folder, no beta channel, no latest.json.
+# Output: ~/store-builds/keyboard/<version>/mirza-keyboard-store-<version>.apk and its .sha256.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+ref=${1:-origin/main}
+out_root=${STORE_BUILDS_DIR:-$HOME/store-builds/keyboard}
+wt=$(mktemp -d /tmp/keyboard-store.XXXXXX)
+cleanup() { git -C "$repo" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"; }
+trap cleanup EXIT
+git -C "$repo" fetch -q origin
+git -C "$repo" worktree add -q --detach "$wt" "$ref"
+cd "$wt"
+[ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
+echo "building $(git log --oneline -1)"
+
+./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:testStoreUnitTest :keyboard:assembleStore
+apk=keyboard/build/outputs/apk/store/keyboard-store.apk
+[ -f "$apk" ] || { echo "no signed store APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
+
+sdk=${ANDROID_HOME:-$(grep -oP '^sdk.dir=\K.*' local.properties 2>/dev/null || echo "$HOME/Android/Sdk")}
+tools=$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)
+# Prove the store rules on the finished file, not on the source.
+perms=$("$tools"aapt2 dump permissions "$apk")
+if grep -q REQUEST_INSTALL_PACKAGES <<<"$perms"; then echo "FAIL: the store APK asks to install packages" >&2; exit 1; fi
+if "$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk" | grep -q UpdateReceiver; then
+  echo "FAIL: the store APK still has the update receiver" >&2; exit 1
+fi
+badging=$("$tools"aapt2 dump badging "$apk")
+grep -q "package: name='app.getmirza.keyboard'" <<<"$badging" || { echo "FAIL: wrong package name" >&2; exit 1; }
+version=$(grep -oP "versionName='\K[^']+" <<<"$badging" | head -1)
+echo "$badging" | grep -E "^package:"
+"$tools"apksigner verify --print-certs "$apk" | grep -m1 "certificate SHA-256"
+
+dest="$out_root/$version"
+mkdir -p "$dest"
+cp "$apk" "$dest/mirza-keyboard-store-$version.apk"
+(cd "$dest" && sha256sum "mirza-keyboard-store-$version.apk" > "mirza-keyboard-store-$version.apk.sha256")
+echo "store APK: $dest/mirza-keyboard-store-$version.apk"

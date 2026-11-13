@@ -25,6 +25,8 @@ android {
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("keyboardUsageSiteId").getOrElse("")}\"")
         // Test builds (-PupdateChannel=beta) update themselves from getmirza.ir/app/beta/keyboard/.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
+        // The app updates itself from getmirza.ir (test builds and the site download). The store build turns it off.
+        buildConfigField("boolean", "IN_APP_UPDATE", "true")
     }
 
     // The same signing key as the full app (~/.mirza/signing/qalam.properties), so the two apps can later share
@@ -51,6 +53,16 @@ android {
         release {
             isMinifyEnabled = false
             if (hasSigning) signingConfig = signingConfigs.getByName("release")
+        }
+        // Store build (Cafe Bazaar, Myket): the store updates the app, so it has no updater, no install permission
+        // and never the test channel. Same package name and signing key as the other builds.
+        // Build: scripts/build-store-keyboard.sh. Rules: docs/STORE_RELEASE_PLAN_2026-11.md.
+        create("store") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            if (hasSigning) signingConfig = signingConfigs.getByName("release")
+            buildConfigField("boolean", "IN_APP_UPDATE", "false")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
         }
     }
 
