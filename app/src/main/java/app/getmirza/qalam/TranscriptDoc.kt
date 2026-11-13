@@ -198,6 +198,12 @@ data class TextJob(
     val queued: Boolean = false,
     /** The text is ready; the title from the server and the summary are still to come (step 2b). */
     val extrasPending: Boolean = false,
+    /**
+     * The recording's attempt id (owner, 13 Nov): its live text and its file transcription are one attempt,
+     * charged once. Made when the live text starts and kept here, so retries and a restarted app send the same id.
+     * Null for older recordings and shared files: they are charged as before.
+     */
+    val attemptId: String? = null,
 ) {
     val done get() = mdUri != null
 
@@ -211,6 +217,7 @@ data class TextJob(
         renamedFrom?.let { put("renamed_from", it) }
         if (queued) put("queued", true)
         if (extrasPending) put("extras_pending", true)
+        attemptId?.let { put("attempt_id", it) }
     }
 
     companion object {
@@ -224,6 +231,7 @@ data class TextJob(
             renamedFrom = o.optString("renamed_from").ifEmpty { null },
             queued = o.optBoolean("queued", false),
             extrasPending = o.optBoolean("extras_pending", false),
+            attemptId = o.optString("attempt_id").ifEmpty { null },
         )
     }
 }
@@ -232,7 +240,17 @@ data class TextJob(
 class TextJobStore(private val dir: File) {
     fun load(id: Long): TextJob = runCatching { TextJob.fromJson(JSONObject(file(id).readText())) }.getOrDefault(TextJob())
 
+    /**
+     * Writes the job. Once a recording has an attempt id it keeps it until the job is deleted: a writer that read the
+     * job before the id was made (the scheduler, a sign-in catch-up) cannot drop it.
+     */
+    @Synchronized
     fun save(id: Long, job: TextJob) {
+        val kept = if (job.attemptId == null) load(id).attemptId?.let { job.copy(attemptId = it) } ?: job else job
+        write(id, kept)
+    }
+
+    private fun write(id: Long, job: TextJob) {
         dir.mkdirs()
         val tmp = File(dir, "$id.json.tmp")
         tmp.writeText(job.toJson().toString())
@@ -242,6 +260,15 @@ class TextJobStore(private val dir: File) {
         }
     }
 
+    /** The attempt id of recording [id]: made once by [newId], then always the same (saved with its job). */
+    @Synchronized
+    fun attempt(id: Long, newId: () -> String = { java.util.UUID.randomUUID().toString() }): String {
+        val job = load(id)
+        job.attemptId?.let { return it }
+        return newId().also { write(id, job.copy(attemptId = it)) }
+    }
+
+    @Synchronized
     fun delete(id: Long) {
         file(id).delete()
     }

@@ -12,12 +12,30 @@ import java.util.concurrent.TimeUnit
  * path and is never touched by this class. That is why every call is guarded and why the audio
  * is dropped, not queued, when the network is slow.
  */
-class LiveTextFeed(
-    private val api: MirzaApi,
-    private val languageHints: List<String>,
+class LiveTextFeed internal constructor(
+    /** Opens one live link: the listener, the recording's attempt id and its mode. */
+    private val open: (RealtimeListener, String?, String?) -> RealtimeSession,
+    /**
+     * The recording's attempt id (owner, 13 Nov): sent on every live link, also after a reconnect, and on the file
+     * transcription, so the server charges the recording once. A reconnect sends only new audio, so the links are
+     * [ATTEMPT_SEGMENTS]. Null: charged as before.
+     */
+    private val attemptId: String?,
+    private val backoff: (Int) -> Long = ::backoffMs,
     /** Called from a background thread: the draft so far, and a short note when the draft cannot continue (else null). */
     private val onUpdate: (text: String, note: String?) -> Unit,
 ) {
+    constructor(
+        api: MirzaApi,
+        languageHints: List<String>,
+        attemptId: String?,
+        onUpdate: (text: String, note: String?) -> Unit,
+    ) : this(
+        open = { listener, id, mode -> api.openRealtime(MicRecorder.SAMPLE_RATE, listener, languageHints, id, mode) },
+        attemptId = attemptId,
+        onUpdate = onUpdate,
+    )
+
     private val words = TranscriptAccumulator()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-live-text").apply { isDaemon = true } }
 
@@ -76,7 +94,7 @@ class LiveTextFeed(
 
             override fun onClosed() = lost(mine, java.io.IOException("connection closed"))
         }
-        session = api.openRealtime(MicRecorder.SAMPLE_RATE, listener, languageHints)
+        session = open(listener, attemptId, attemptId?.let { ATTEMPT_SEGMENTS })
         // stop() may have run while the connection was being opened; then this one must not stay open.
         if (stopped) { runCatching { session?.cancel() }; session = null }
     }
@@ -100,7 +118,7 @@ class LiveTextFeed(
         // A space marks the gap, so the words before and after the break do not run together.
         synchronized(words) { words.apply(ServerMessage.Final(" ")) }
         publish(tr("در حال اتصال دوباره…", "Reconnecting…"))
-        runCatching { timer.schedule({ runCatching { connect() } }, backoffMs(attempt), TimeUnit.MILLISECONDS) }
+        runCatching { timer.schedule({ runCatching { connect() } }, backoff(attempt), TimeUnit.MILLISECONDS) }
     }
 
     private fun publish(note: String?) {
