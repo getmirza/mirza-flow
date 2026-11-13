@@ -198,10 +198,11 @@ class MirzaApi(private val prefs: Prefs) {
      * Blocking. Short dictation fallback when the live socket failed: uploads the PCM as WAV,
      * creates a server transcription task and waits for it (at most [maxWaitMs]).
      */
-    fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000): String {
+    fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null): String {
         val wav = wavHeader(audio.size.toLong()) + audio
         val url = uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav")
-        val uid = createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0)) // 16 kHz mono, 2 bytes a sample
+        // 16 kHz mono, 2 bytes a sample
+        val uid = createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0), attemptId = attemptId)
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (true) {
             val s = transcribeStatus(uid)
@@ -276,11 +277,17 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. Starts a server-side transcription of [fileUrl]; returns the task uid. */
-    fun createTranscribe(fileUrl: String, durationSeconds: Double?, clientRef: String? = null, processOnly: Boolean = false): String {
+    fun createTranscribe(
+        fileUrl: String,
+        durationSeconds: Double?,
+        clientRef: String? = null,
+        processOnly: Boolean = false,
+        attemptId: String? = null,
+    ): String {
         val body = JSONObject().apply {
             put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
-            put("meta_data", MediaNames.taskMeta(clientRef, processOnly))
+            put("meta_data", MediaNames.taskMeta(clientRef, processOnly, attemptId))
         }
         val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
@@ -364,7 +371,12 @@ class MirzaApi(private val prefs: Prefs) {
      * Non-blocking: returns at once; the token refresh and socket open run on
      * a background thread so the IME main thread never touches the network.
      */
-    fun openRealtime(sampleRate: Int, listener: RealtimeListener, languageHints: List<String> = emptyList()): RealtimeSession {
+    fun openRealtime(
+        sampleRate: Int,
+        listener: RealtimeListener,
+        languageHints: List<String> = emptyList(),
+        attemptId: String? = null,
+    ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
             // Any exception here would otherwise end the process on this thread.
@@ -374,7 +386,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId)))
             }
         }
         return session
@@ -385,11 +397,12 @@ class MirzaApi(private val prefs: Prefs) {
         sampleRate: Int,
         listener: RealtimeListener,
         languageHints: List<String>,
+        attemptId: String?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    webSocket.send(realtimeConfigJson(sampleRate, languageHints))
+                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId))
                     session.flushQueuedAudio(webSocket)
                     listener.onOpen()
                 }
@@ -499,10 +512,12 @@ object MediaNames {
      * joins the task to the file's library entry (and a resend joins the same one). [processOnly]: the user wants
      * the text but not the entry in the library list; nothing is deleted either way.
      */
-    fun taskMeta(clientRef: String?, processOnly: Boolean): JSONObject = JSONObject()
+    fun taskMeta(clientRef: String?, processOnly: Boolean, attemptId: String? = null): JSONObject = JSONObject()
         .put("source", AppIdentity.source).put("app_version", AppIdentity.versionName).apply {
             if (clientRef != null) put("client_ref", clientRef)
             if (processOnly) put("mode", "process_only")
+            // One dictation is charged once across its live link and batch fallback.
+            if (attemptId != null) put("attempt_id", attemptId)
         }
 
     fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }

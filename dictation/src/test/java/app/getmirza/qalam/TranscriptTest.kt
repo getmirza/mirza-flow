@@ -2,6 +2,7 @@ package app.getmirza.qalam
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptTest {
@@ -47,5 +48,12 @@ class TranscriptTest {
         assertEquals(16_000, cfg.getInt("sample_rate"))
         assertEquals(1, cfg.getInt("num_channels"))
         assertEquals("fa", cfg.getJSONArray("language_hints").getString(0))
+        assertTrue(!cfg.has("attempt_id"))
+    }
+
+    @Test
+    fun `config names the attempt so the server charges it once`() {
+        val cfg = JSONObject(realtimeConfigJson(16_000, attemptId = "op-1"))
+        assertEquals("op-1", cfg.getString("attempt_id"))
     }
 }

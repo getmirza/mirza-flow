@@ -90,6 +90,7 @@ object DictationEngines {
         listener: RealtimeListener,
         sampleRate: Int,
         languageHints: List<String>,
+        attemptId: String? = null,
     ): RealtimeSession {
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,
@@ -104,6 +105,6 @@ object DictationEngines {
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=${OfflineEngine.isOnline(context)})",
         )
         return if (engine == Engine.OFFLINE) OfflineSession(OfflineEngine.get(context), listener)
-        else api.openRealtime(sampleRate, listener, languageHints)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId)
     }
 }

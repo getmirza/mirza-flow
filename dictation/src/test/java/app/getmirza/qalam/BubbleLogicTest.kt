@@ -279,7 +279,7 @@ private class TouchPorts : DictationPorts {
     var listener: RealtimeListener? = null
     var opened = 0
     var micOn = false
-    override fun openSession(listener: RealtimeListener): RealtimeSession {
+    override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
         opened++
         this.listener = listener
         return RealtimeSession()
@@ -290,5 +290,5 @@ private class TouchPorts : DictationPorts {
     override fun commit(text: String) = Unit
     override fun post(block: () -> Unit) = block()
     override fun postDelayed(delayMs: Long, block: () -> Unit) = Unit
-    override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) = Unit
+    override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) = Unit
 }
