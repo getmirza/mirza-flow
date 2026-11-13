@@ -91,8 +91,8 @@ class FlowBubbleService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         controller = DictationController(
             ports = object : DictationPorts {
-                override fun openSession(listener: RealtimeListener) =
-                    DictationEngines.open(this@FlowBubbleService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowBubbleService))
+                override fun openSession(listener: RealtimeListener, attemptId: String) =
+                    DictationEngines.open(this@FlowBubbleService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowBubbleService), attemptId)
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -126,8 +126,8 @@ class FlowBubbleService : Service() {
                     main.postDelayed(block, delayMs)
                 }
 
-                override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeBatch(audio) }) }
+                override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
+                    io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
                 }
             },
             cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
