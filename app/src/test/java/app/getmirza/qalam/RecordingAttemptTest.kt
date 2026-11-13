@@ -40,6 +40,20 @@ class RecordingAttemptTest {
     }
 
     @Test
+    fun `a writer that read the job before the id was made cannot drop it`() {
+        // Found in review: a sign-in catch-up loads the job, the live text makes the id, then the catch-up saves.
+        val store = TextJobStore(tmp.newFolder("jobs"))
+        val stale = store.load(5)
+        val id = store.attempt(5)
+        store.save(5, stale.copy(queued = true))
+
+        assertEquals(id, store.load(5).attemptId)
+        // Deleting the job (the text is made again on purpose) ends the attempt: a new one is charged on its own.
+        store.delete(5)
+        assertNull(store.load(5).attemptId)
+    }
+
+    @Test
     fun `the live text and the file task name the same attempt`() {
         val store = TextJobStore(tmp.newFolder("jobs"))
         val id = store.attempt(3)

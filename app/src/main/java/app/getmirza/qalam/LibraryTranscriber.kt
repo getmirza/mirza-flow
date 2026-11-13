@@ -45,6 +45,11 @@ class LibraryTranscriber private constructor(context: Context) {
     /** The attempt id of a new recording, for its live text; its file transcription sends the same one. */
     fun attemptFor(item: LibraryItem): String = jobs.attempt(item.id)
 
+    /** A recording that was too short to keep is gone: its job (only an attempt id) goes too. */
+    fun discardEmpty(item: LibraryItem) {
+        if (library.get(item.id) == null && !jobs.load(item.id).done) jobs.delete(item.id)
+    }
+
     /** Waiting for its turn or the internet, or running now. */
     fun isRunning(item: LibraryItem) = item.id in running || jobs.load(item.id).queued
 

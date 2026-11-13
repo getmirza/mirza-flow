@@ -240,7 +240,17 @@ data class TextJob(
 class TextJobStore(private val dir: File) {
     fun load(id: Long): TextJob = runCatching { TextJob.fromJson(JSONObject(file(id).readText())) }.getOrDefault(TextJob())
 
+    /**
+     * Writes the job. Once a recording has an attempt id it keeps it until the job is deleted: a writer that read the
+     * job before the id was made (the scheduler, a sign-in catch-up) cannot drop it.
+     */
+    @Synchronized
     fun save(id: Long, job: TextJob) {
+        val kept = if (job.attemptId == null) load(id).attemptId?.let { job.copy(attemptId = it) } ?: job else job
+        write(id, kept)
+    }
+
+    private fun write(id: Long, job: TextJob) {
         dir.mkdirs()
         val tmp = File(dir, "$id.json.tmp")
         tmp.writeText(job.toJson().toString())
@@ -255,9 +265,10 @@ class TextJobStore(private val dir: File) {
     fun attempt(id: Long, newId: () -> String = { java.util.UUID.randomUUID().toString() }): String {
         val job = load(id)
         job.attemptId?.let { return it }
-        return newId().also { save(id, job.copy(attemptId = it)) }
+        return newId().also { write(id, job.copy(attemptId = it)) }
     }
 
+    @Synchronized
     fun delete(id: Long) {
         file(id).delete()
     }
