@@ -152,6 +152,34 @@ class DictationControllerTest {
         assertEquals(1, ports.session.frames)
     }
 
+    // ——— One attempt, one charge (owner, 2026-11-12) ———
+
+    @Test
+    fun `every link and the batch fallback of one dictation carry one attempt id`() {
+        controller.press()
+        ports.frameSink!!(ByteArray(20_000), 20_000)
+        ports.listener!!.onFailure(RuntimeException("net")) // retry: a second link
+        ports.listener!!.onOpen()
+        controller.release()
+        ports.runDelayed() // no text came: the whole audio goes as one batch task
+
+        assertEquals(2, ports.sessionAttempts.size)
+        val attempt = ports.sessionAttempts.first()
+        assertTrue(attempt.isNotBlank())
+        assertEquals(listOf(attempt, attempt), ports.sessionAttempts)
+        assertEquals(attempt, ports.asyncAttempt)
+    }
+
+    @Test
+    fun `a new dictation is a new attempt`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        controller.cancel()
+        controller.press()
+
+        assertEquals(2, ports.sessionAttempts.toSet().size)
+    }
+
     // ——— Connection retry tests ———
 
     @Test
@@ -649,9 +677,12 @@ internal class FakePorts : DictationPorts {
     val committed = mutableListOf<String>()
     var asyncAudio: ByteArray? = null
     var asyncDone: ((Result<String>) -> Unit)? = null
+    val sessionAttempts = mutableListOf<String>()
+    var asyncAttempt: String? = null
 
-    override fun openSession(listener: RealtimeListener): RealtimeSession {
+    override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
         openCount++
+        sessionAttempts.add(attemptId)
         this.listener = listener
         session = FakeSession()
         val s = session
@@ -691,7 +722,8 @@ internal class FakePorts : DictationPorts {
 
     fun runDelayed() { delayed.toList().also { delayed.clear() }.forEach { it() } }
 
-    override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
+    override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
+        asyncAttempt = attemptId
         asyncAudio = audio
         asyncDone = done
     }

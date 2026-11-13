@@ -58,13 +58,15 @@ class TranscriptAccumulator {
 }
 
 /** Session config sent as the first WS message: raw 16 kHz mono PCM. */
-fun realtimeConfigJson(sampleRate: Int, languageHints: List<String> = listOf("fa", "en")): String =
+/** [attemptId] lets the server charge one dictation once, whatever links and fallbacks it used. */
+fun realtimeConfigJson(sampleRate: Int, languageHints: List<String> = listOf("fa", "en"), attemptId: String? = null): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
         .put("sample_rate", sampleRate)
         .put("num_channels", 1)
         .put("language_hints", org.json.JSONArray(languageHints.ifEmpty { listOf("fa", "en") }))
         .put("enable_endpoint_detection", true)
+        .apply { if (attemptId != null) put("attempt_id", attemptId) }
         .toString()
 
 /** Extracts system user languages and country/locale context into ISO language hints (e.g. ["fa", "en"]). */

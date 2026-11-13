@@ -24,7 +24,11 @@ sealed interface DictationState {
 
 /** Side effects the controller needs; the IME supplies Android implementations. */
 interface DictationPorts {
-    fun openSession(listener: RealtimeListener): RealtimeSession
+    /**
+     * [attemptId] is the same for every link and the batch fallback of one dictation, so the server charges the
+     * dictation once (owner rule, 2026-11-12: one charge per attempt).
+     */
+    fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession
     /** [onError] is called from the capture thread if the microphone dies after starting. */
     fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean
     fun stopMic()
@@ -40,8 +44,9 @@ interface DictationPorts {
      * Called when all realtime retries are exhausted.
      * [audio] is raw PCM 16 kHz mono s16le.
      * Calls [done] on a background thread with the transcript or error.
+     * [attemptId] is the id the dictation's live links used (see [openSession]).
      */
-    fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit)
+    fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit)
 }
 
 class DictationController(
@@ -204,7 +209,7 @@ class DictationController(
 
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
-        return ports.openSession(object : RealtimeListener {
+        return ports.openSession(attemptId = operationId, listener = object : RealtimeListener {
             override fun onOpen() {
                 ports.post { if (mine == generation) handleOpen() }
             }
@@ -315,7 +320,7 @@ class DictationController(
             return
         }
         set(DictationState.Finishing(tr("در حال ارسال صدا…", "Sending audio…")))
-        ports.transcribeAsync(audio) { result ->
+        ports.transcribeAsync(audio, operationId) { result ->
             ports.post {
                 if (state !is DictationState.Finishing) return@post
                 result.fold(

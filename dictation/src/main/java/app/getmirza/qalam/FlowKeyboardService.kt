@@ -50,8 +50,8 @@ class FlowKeyboardService : InputMethodService() {
         api = MirzaApi(prefs)
         controller = DictationController(
             ports = object : DictationPorts {
-                override fun openSession(listener: RealtimeListener) =
-                    DictationEngines.open(this@FlowKeyboardService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowKeyboardService))
+                override fun openSession(listener: RealtimeListener, attemptId: String) =
+                    DictationEngines.open(this@FlowKeyboardService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowKeyboardService), attemptId)
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -81,8 +81,8 @@ class FlowKeyboardService : InputMethodService() {
                     main.postDelayed(block, delayMs)
                 }
 
-                override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeBatch(audio) }) }
+                override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
+                    io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
                 }
             },
             cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },

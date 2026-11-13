@@ -87,8 +87,8 @@ class FieldDictation(
 
     private fun buildController() = DictationController(
         ports = object : DictationPorts {
-            override fun openSession(listener: RealtimeListener) =
-                DictationEngines.open(activity, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(activity))
+            override fun openSession(listener: RealtimeListener, attemptId: String) =
+                DictationEngines.open(activity, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(activity), attemptId)
 
             override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                 val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -121,8 +121,8 @@ class FieldDictation(
                 main.postDelayed(block, delayMs)
             }
 
-            override fun transcribeAsync(audio: ByteArray, done: (Result<String>) -> Unit) {
-                io.execute { done(runCatching { api.transcribeBatch(audio) }) }
+            override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
+                io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
             }
         },
         cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
