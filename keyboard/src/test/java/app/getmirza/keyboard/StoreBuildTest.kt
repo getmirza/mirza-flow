@@ -1,0 +1,61 @@
+package app.getmirza.keyboard
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * The store build (Cafe Bazaar, Myket) must not update itself from outside the store and must not ask to install
+ * packages. The test builds (beta) keep their self-update exactly as before.
+ */
+class StoreBuildTest {
+    private val ns = "http://schemas.android.com/apk/res/android"
+    private val tools = "http://schemas.android.com/tools"
+    private val installPermission = "android.permission.REQUEST_INSTALL_PACKAGES"
+    private val updateReceiver = "app.getmirza.qalam.UpdateReceiver"
+
+    private fun manifest(path: String) = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        .newDocumentBuilder().parse(File(path))
+
+    private fun names(path: String, tag: String) = manifest(path).getElementsByTagName(tag).let { list ->
+        (0 until list.length).associate { i ->
+            val e = list.item(i) as org.w3c.dom.Element
+            e.getAttributeNS(ns, "name") to e.getAttributeNS(tools, "node")
+        }
+    }
+
+    @Test
+    fun `test builds keep the install permission and the update receiver`() {
+        assertEquals("", names("src/main/AndroidManifest.xml", "uses-permission")[installPermission])
+        assertEquals("", names("src/main/AndroidManifest.xml", "receiver")[updateReceiver])
+    }
+
+    @Test
+    fun `the store build removes the install permission and the update receiver`() {
+        assertEquals("remove", names("src/store/AndroidManifest.xml", "uses-permission")[installPermission])
+        assertEquals("remove", names("src/store/AndroidManifest.xml", "receiver")[updateReceiver])
+    }
+
+    @Test
+    fun `the store overlay adds no permission of its own`() {
+        val added = names("src/store/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }
+        assertTrue("store overlay must only remove: $added", added.isEmpty())
+    }
+
+    @Test
+    fun `in-app update is on in test builds and off in the store build`() {
+        val store = BuildConfig.BUILD_TYPE == "store"
+        assertEquals(!store, BuildConfig.IN_APP_UPDATE)
+    }
+
+    @Test
+    fun `the store build never looks at the test channel`() {
+        if (BuildConfig.BUILD_TYPE == "store") {
+            assertEquals("stable", BuildConfig.UPDATE_CHANNEL)
+            assertFalse(BuildConfig.IN_APP_UPDATE)
+        }
+    }
+}
