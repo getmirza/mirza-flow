@@ -169,6 +169,10 @@ class KeyboardActivity : android.app.Activity() {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             account.addView(primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
+        // The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»).
+        account.addView(textButton(tr("حریم خصوصی", "Privacy policy")) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }
+        }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
     }
 
     private fun refresh() {
@@ -243,5 +247,6 @@ class KeyboardActivity : android.app.Activity() {
 
     private companion object {
         const val REQ_MIC = 22
+        const val PRIVACY_URL = "https://getmirza.ir/privacy"
     }
 }

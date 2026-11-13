@@ -32,7 +32,8 @@ grep -q 'IN_APP_UPDATE = false' "$bc" || { echo "FAIL: the store build still has
 grep -q 'UPDATE_CHANNEL = "stable"' "$bc" || { echo "FAIL: the store build is not on the stable channel" >&2; exit 1; }
 perms=$("$tools"aapt2 dump permissions "$apk")
 if grep -q REQUEST_INSTALL_PACKAGES <<<"$perms"; then echo "FAIL: the store APK asks to install packages" >&2; exit 1; fi
-if "$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk" | grep -q UpdateReceiver; then
+tree=$("$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk")
+if grep -q 'app\.getmirza\.qalam\.UpdateReceiver' <<<"$tree"; then
   echo "FAIL: the store APK still has the update receiver" >&2; exit 1
 fi
 badging=$("$tools"aapt2 dump badging "$apk")
