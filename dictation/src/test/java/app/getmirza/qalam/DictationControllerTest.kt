@@ -655,6 +655,74 @@ class DictationControllerTest {
 
         assertEquals(0, kept)
     }
+
+    /** [seconds] of 16 kHz mono 16-bit audio through the microphone. */
+    private fun record(seconds: Int) {
+        val second = ByteArray(32_000)
+        repeat(seconds) { ports.frameSink!!(second, second.size) }
+    }
+
+    @Test
+    fun `long dictation waits for the lagging end and cleans the whole text`() {
+        // 90 s of speech while recognition runs 11.5 s behind (seen on 2026-11-14): the words after the stop
+        // must reach cleanup, not only what was heard at the moment of the stop.
+        controller.press()
+        ports.listener!!.onOpen()
+        record(90)
+        speak(ServerMessage.Final("بخش اول "))
+        controller.release()
+
+        assertTrue("wait ${ports.delays.last()} ms must cover a 11.5 s lag", ports.delays.last() >= 12_000)
+        speak(ServerMessage.Final("بخش آخر"), ServerMessage.Finished("tr9"))
+
+        assertEquals("بخش اول بخش آخر" to "tr9", ports.cleanupArgs)
+        ports.runDelayed() // the old wait ends after the dictation: nothing happens twice
+        assertEquals(DictationState.Cleaning, controller.state)
+    }
+
+    @Test
+    fun `short dictation keeps a short wait`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        record(3)
+        speak(ServerMessage.Final("سلام"))
+        controller.release()
+
+        assertTrue(ports.delays.last() <= 3_500)
+    }
+
+    @Test
+    fun `wait is capped`() {
+        assertEquals(1_500L, DictationController.finishWaitMs(1_500, 0))
+        assertEquals(46_500L.coerceAtMost(30_000), DictationController.finishWaitMs(1_500, 90L * 32_000))
+        assertEquals(30_000L, DictationController.finishWaitMs(1_500, 3_600L * 32_000))
+        // On-phone recognition has its own longer grace; the cap never shortens it.
+        assertEquals(20_000L, DictationController.finishWaitMs(20_000, 0))
+    }
+
+    @Test
+    fun `server closing after the stop uses the text without waiting`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        record(60)
+        speak(ServerMessage.Final("سلام دنیا"))
+        controller.release()
+        ports.listener!!.onClosed()
+
+        assertEquals("سلام دنیا" to null, ports.cleanupArgs)
+        assertEquals(DictationState.Cleaning, controller.state)
+    }
+
+    @Test
+    fun `server closing with no text sends the whole audio`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        record(5)
+        controller.release()
+        ports.listener!!.onClosed()
+
+        assertEquals(5 * 32_000, ports.asyncAudio!!.size)
+    }
 }
 
 internal class FakeSession {
@@ -717,8 +785,9 @@ internal class FakePorts : DictationPorts {
     override fun post(block: () -> Unit) = block()
 
     private val delayed = mutableListOf<() -> Unit>()
+    val delays = mutableListOf<Long>()
 
-    override fun postDelayed(delayMs: Long, block: () -> Unit) { delayed.add(block) }
+    override fun postDelayed(delayMs: Long, block: () -> Unit) { delays.add(delayMs); delayed.add(block) }
 
     fun runDelayed() { delayed.toList().also { delayed.clear() }.forEach { it() } }
 

@@ -221,6 +221,10 @@ class DictationController(
             override fun onFailure(error: Throwable) {
                 ports.post { if (mine == generation) handleConnectionFailure(error) }
             }
+
+            override fun onClosed() {
+                ports.post { if (mine == generation) handleClosed() }
+            }
         })
     }
 
@@ -285,14 +289,27 @@ class DictationController(
         set(DictationState.Finishing(textSoFar))
         session?.end()
 
-        // The server has a short while to send the end. After that: the text that came is used; if none came but
-        // speech was recorded, the link is too slow, so the whole recording is sent at once instead of giving up.
-        ports.postDelayed(session?.finishGraceMs ?: 1500) {
-            if (state is DictationState.Finishing && !finishedViaAsync) {
+        // The server sends "finished" once it has turned all the audio into text. Recognition can run seconds behind
+        // the microphone on a long dictation, so the wait grows with the length of the recording: stopping early
+        // would send only the text heard so far to cleanup (a 90 s dictation lost a fifth of its words this way).
+        // After the wait: the text that came is used; if none came but speech was recorded, the link is too slow,
+        // so the whole recording is sent at once instead of giving up.
+        val wait = finishWaitMs(session?.finishGraceMs ?: 1500, recordedBytes)
+        val gen = generation
+        ports.postDelayed(wait) {
+            if (gen == generation && state is DictationState.Finishing && !finishedViaAsync) {
+                report("dictation_finish_timeout", "no end from the server within ${wait} ms; recorded ${recordedBytes / BYTES_PER_SECOND} s, text ${transcript.liveText.length} chars")
                 if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("no text within the wait")
                 else onFinished(null)
             }
         }
+    }
+
+    /** The server closed the link normally while the last words were awaited: nothing more will come. */
+    private fun handleClosed() {
+        if (state !is DictationState.Finishing || finishedViaAsync) return
+        if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("link closed with no text")
+        else onFinished(null)
     }
 
     private fun hasText() = transcript.finalText.isNotBlank() || transcript.liveText.isNotBlank()
@@ -463,5 +480,19 @@ class DictationController(
         const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
         /** Half a second of 16 kHz mono 16-bit audio: less than that holds no words. */
         const val MIN_SPEECH_BYTES = 16_000L
+        /** 16 kHz mono 16-bit audio. */
+        const val BYTES_PER_SECOND = 32_000L
+        /** Longest wait for the server's end after the user stops, however long the dictation. */
+        const val FINISH_WAIT_CAP_MS = 30_000L
+
+        /**
+         * How long to wait for the server's end after the user stops: the session's grace, plus half the recorded
+         * length (recognition lag grows with length), never past [FINISH_WAIT_CAP_MS] unless the grace itself is
+         * longer (on-phone recognition). A healthy link ends well before this; the wait only matters when it lags.
+         */
+        fun finishWaitMs(graceMs: Long, recordedBytes: Long): Long {
+            val recordedMs = recordedBytes * 1000 / BYTES_PER_SECOND
+            return (graceMs + recordedMs / 2).coerceAtMost(maxOf(graceMs, FINISH_WAIT_CAP_MS))
+        }
     }
 }
