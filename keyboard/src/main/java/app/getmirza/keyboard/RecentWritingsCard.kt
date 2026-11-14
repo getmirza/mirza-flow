@@ -1,23 +1,16 @@
 package app.getmirza.keyboard
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.content.Intent
 import android.view.View
 import android.widget.LinearLayout
 import app.getmirza.qalam.DictationItem
-import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
-import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Report
-import app.getmirza.qalam.Snack
-import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.card
 import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
-import app.getmirza.qalam.formatTimestamp
-import app.getmirza.qalam.pressable
 import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
@@ -37,7 +30,9 @@ class RecentWritingsCard(
     @Volatile private var loading = false
 
     val view: View = activity.card(padV = 8) {
-        addView(activity.cardTitle(tr("نوشته‌های اخیر", "Recent writing")))
+        addView(activity.cardTitle(tr("نوشته‌های اخیر", "Recent writing"), tr("همه", "All")) {
+            activity.startActivity(Intent(activity, WritingsActivity::class.java))
+        })
         addView(rows)
     }
 
@@ -66,23 +61,7 @@ class RecentWritingsCard(
         if (items.isEmpty()) return note(tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون کیبرد میرزا را نگه دارید و حرف بزنید.", "Nothing yet. In any app, hold the Mirza keyboard's microphone and speak."))
         items.take(SHOWN).forEachIndexed { i, item ->
             if (i > 0) rows.addView(rowDivider(activity))
-            rows.addView(row(item))
-        }
-    }
-
-    private fun row(item: DictationItem) = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, activity.dp(8), 0, activity.dp(8))
-        isClickable = true
-        background = pressable(activity)
-        contentDescription = tr("کپی متن", "Copy text")
-        addView(activity.text(item.text, MirzaTokens.Type.body2).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-        addView(activity.text(formatTimestamp(item.createdAt), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(2) })
-        setOnClickListener {
-            activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Mirza", item.text))
-            Monitoring.event("keyboard_history_copied")
-            Snack.show(activity, tr("متن کپی شد", "Text copied"))
+            rows.addView(activity.writingRow(item, maxLines = 2))
         }
     }
 
