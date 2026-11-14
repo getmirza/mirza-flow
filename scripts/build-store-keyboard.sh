@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Builds the STORE version of «کیبرد صوتی میرزا» (Cafe Bazaar, Myket) from a git ref, on uln.
-# Usage: scripts/build-store-keyboard.sh [git-ref]      (default: origin/main)
+# Builds the STORE version of «کیبرد صوتی میرزا» for ONE store (Cafe Bazaar or Myket) from a git ref, on uln.
+# Usage: scripts/build-store-keyboard.sh <bazaar|myket> [git-ref]      (default ref: origin/main)
 #
-# What makes it a store build: no self-update, no REQUEST_INSTALL_PACKAGES, never the test channel
-# (keyboard module, build type "store"). Same package name and signing key as the site and test builds.
+# Each store has its own build (keyboard module, build type "bazaar" or "myket"), so each store's payment is
+# separate. What makes it a store build: no self-update, no REQUEST_INSTALL_PACKAGES, never the test channel,
+# BuildConfig.STORE set to the store. Same package name and signing key as the site and test builds.
 # It publishes NOTHING: no getmirza.ir download folder, no beta channel, no latest.json.
-# Output: ~/store-builds/keyboard/<version>/mirza-keyboard-store-<version>.apk and its .sha256.
+# Output: ~/store-builds/keyboard/<store>/<version>/mirza-keyboard-<store>-<version>.apk and its .sha256.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-ref=${1:-origin/main}
-out_root=${STORE_BUILDS_DIR:-$HOME/store-builds/keyboard}
+store=${1:-}
+case "$store" in
+  bazaar) task=assembleBazaar ;;
+  myket) task=assembleMyket ;;
+  *) echo "usage: $0 <bazaar|myket> [git-ref]" >&2; exit 2 ;;
+esac
+ref=${2:-origin/main}
+out_root=${STORE_BUILDS_DIR:-$HOME/store-builds/keyboard}/$store
 wt=$(mktemp -d /tmp/keyboard-store.XXXXXX)
 cleanup() { git -C "$repo" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"; }
 trap cleanup EXIT
@@ -20,16 +27,17 @@ cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
 
-./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:assembleStore
-apk=keyboard/build/outputs/apk/store/keyboard-store.apk
+./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:$task
+apk=keyboard/build/outputs/apk/$store/keyboard-$store.apk
 [ -f "$apk" ] || { echo "no signed store APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
 
 sdk=${ANDROID_HOME:-$(grep -oP '^sdk.dir=\K.*' local.properties 2>/dev/null || echo "$HOME/Android/Sdk")}
 tools=$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)
 # Prove the store rules on the finished build, not on the source.
-bc=keyboard/build/generated/source/buildConfig/store/app/getmirza/keyboard/BuildConfig.java
+bc=keyboard/build/generated/source/buildConfig/$store/app/getmirza/keyboard/BuildConfig.java
 grep -q 'IN_APP_UPDATE = false' "$bc" || { echo "FAIL: the store build still has in-app update on" >&2; exit 1; }
 grep -q 'UPDATE_CHANNEL = "stable"' "$bc" || { echo "FAIL: the store build is not on the stable channel" >&2; exit 1; }
+grep -q "STORE = \"$store\"" "$bc" || { echo "FAIL: the build is not marked as the $store build" >&2; exit 1; }
 perms=$("$tools"aapt2 dump permissions "$apk")
 if grep -q REQUEST_INSTALL_PACKAGES <<<"$perms"; then echo "FAIL: the store APK asks to install packages" >&2; exit 1; fi
 tree=$("$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk")
@@ -44,6 +52,6 @@ echo "$badging" | grep -E "^package:"
 
 dest="$out_root/$version"
 mkdir -p "$dest"
-cp "$apk" "$dest/mirza-keyboard-store-$version.apk"
-(cd "$dest" && sha256sum "mirza-keyboard-store-$version.apk" > "mirza-keyboard-store-$version.apk.sha256")
-echo "store APK: $dest/mirza-keyboard-store-$version.apk"
+cp "$apk" "$dest/mirza-keyboard-$store-$version.apk"
+(cd "$dest" && sha256sum "mirza-keyboard-$store-$version.apk" > "mirza-keyboard-$store-$version.apk.sha256")
+echo "$store APK: $dest/mirza-keyboard-$store-$version.apk"

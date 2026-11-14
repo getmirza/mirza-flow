@@ -7,6 +7,9 @@ plugins {
 // «کیبرد صوتی میرزا»: the light app with only dictation — the keyboard, the bubble, offline dictation and sign-in
 // (docs/APP_SPLIT_PLAN_2026-11.md). Everything it does lives in :dictation, shared with the full app.
 
+// The stores that get their own build. Each one will carry only its own store's payment library.
+val stores = listOf("bazaar", "myket")
+
 android {
     namespace = "app.getmirza.keyboard"
     compileSdk = 36
@@ -27,6 +30,8 @@ android {
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         // The app updates itself from getmirza.ir (test builds and the site download). The store build turns it off.
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
+        // Which store this build is for: "" for the site and test builds; "bazaar" or "myket" for a store build.
+        buildConfigField("String", "STORE", "\"\"")
     }
 
     // The same signing key as the full app (~/.mirza/signing/qalam.properties), so the two apps can later share
@@ -54,16 +59,25 @@ android {
             isMinifyEnabled = false
             if (hasSigning) signingConfig = signingConfigs.getByName("release")
         }
-        // Store build (Cafe Bazaar, Myket): the store updates the app, so it has no updater, no install permission
-        // and never the test channel. Same package name and signing key as the other builds.
-        // Build: scripts/build-store-keyboard.sh. Rules: docs/STORE_RELEASE_PLAN_2026-11.md.
-        create("store") {
-            initWith(getByName("release"))
-            matchingFallbacks += "release"
-            if (hasSigning) signingConfig = signingConfigs.getByName("release")
-            buildConfigField("boolean", "IN_APP_UPDATE", "false")
-            buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
+        // Store builds: one per store (owner, 2026-11-14), so each store's in-app payment is built and checked
+        // on its own and no code has to guess the store. The store updates the app, so these builds have no
+        // updater, no install permission and never the test channel. Same package name and signing key as the
+        // other builds. Build: scripts/build-store-keyboard.sh <bazaar|myket>. Rules: docs/STORE_RELEASE_PLAN_2026-11.md.
+        for (store in stores) {
+            create(store) {
+                initWith(getByName("release"))
+                matchingFallbacks += "release"
+                if (hasSigning) signingConfig = signingConfigs.getByName("release")
+                buildConfigField("boolean", "IN_APP_UPDATE", "false")
+                buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
+                buildConfigField("String", "STORE", "\"$store\"")
+            }
         }
+    }
+
+    // Both store builds remove the self-update parts with the same overlay.
+    sourceSets {
+        for (store in stores) getByName(store).manifest.srcFile("src/store/AndroidManifest.xml")
     }
 
     buildFeatures {

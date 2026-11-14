@@ -51,4 +51,11 @@ class StoreBuildTest {
         assertEquals("debug", BuildConfig.BUILD_TYPE)
         assertTrue(BuildConfig.IN_APP_UPDATE)
     }
+
+    // Owner, 2026-11-14: each store has its own build, so its payment never has to guess the store.
+    // The site and test builds belong to no store.
+    @Test
+    fun `the builds that are not a store build belong to no store`() {
+        assertEquals("", BuildConfig.STORE)
+    }
 }
