@@ -70,11 +70,13 @@ version already published, without rebuilding: `scripts/publish-release.sh --not
 
 ## Store build of the keyboard app (Cafe Bazaar, Myket)
 
-The stores update apps themselves and reject apps that install packages, so the keyboard has a separate `store`
-build type: no in-app updater, no `REQUEST_INSTALL_PACKAGES`, no update receiver, never the test channel; same package
-name and signing key as the site build. On uln: `scripts/build-store-keyboard.sh [git-ref]`. It runs the tests, builds,
-checks the finished APK (permissions, receiver, package, version) and writes
-`~/store-builds/keyboard/<version>/mirza-keyboard-store-<version>.apk` plus its `.sha256`. It publishes nothing.
+The stores update apps themselves and reject apps that install packages. The keyboard has one build type per store,
+`bazaar` and `myket`, so each store's in-app payment is built and checked on its own (owner, 2026-11-14). Both have no
+in-app updater, no `REQUEST_INSTALL_PACKAGES`, no update receiver, never the test channel, and `BuildConfig.STORE` set
+to the store; same package name (`app.getmirza.keyboard`) and signing key as the site build. On uln:
+`scripts/build-store-keyboard.sh <bazaar|myket> [git-ref]`. It runs the tests, builds, checks the finished APK
+(permissions, receiver, store mark, package, version) and writes
+`~/store-builds/keyboard/<store>/<version>/mirza-keyboard-<store>-<version>.apk` plus its `.sha256`. It publishes nothing.
 Store rules and owner tasks: `docs/STORE_RELEASE_PLAN_2026-11.md` in the hub.
 
 ## CI
