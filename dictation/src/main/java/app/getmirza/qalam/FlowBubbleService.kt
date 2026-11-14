@@ -217,7 +217,6 @@ class FlowBubbleService : Service() {
         label = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.WHITE)
-            maxLines = LABEL_MAX_LINES
             maxWidth = dp(LABEL_MAX_WIDTH_DP)
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -227,8 +226,10 @@ class FlowBubbleService : Service() {
                 cornerRadius = dp(MirzaTokens.Radius.SHAPE).toFloat()
             }
             visibility = View.GONE
+            // No line limit: a limit would cut the newest words. The scroll box below caps the height instead.
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> labelScroll.post { labelScroll.fullScroll(View.FOCUS_DOWN) } }
         }
-        // Long sentences scroll inside a capped box; showLabel jumps to the newest words.
+        // Long sentences scroll inside a capped box; the box jumps to the newest words after every layout.
         labelScroll = object : ScrollView(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 super.onMeasure(
@@ -495,7 +496,6 @@ class FlowBubbleService : Service() {
     companion object {
         private const val BUBBLE_DP = 60
         private const val CORE_DP = 50
-        private const val LABEL_MAX_LINES = 8
         private const val LABEL_MAX_WIDTH_DP = 280
         private const val LABEL_MAX_HEIGHT_DP = 170
         /** Room around the bubble so the pulse and elevation never clip at the window edge. */

@@ -27,6 +27,27 @@ class ResilienceTest {
     }
 
     @Test
+    fun `audio still inside the microphone when it is stopped is delivered before the end`() {
+        var running = true
+        val got = mutableListOf<Int>()
+        val waiting = ArrayDeque(listOf(4, 4, 2)) // what the device had already captured when the user pressed stop
+        runCaptureLoop(
+            ByteArray(4), { running }, { 4 },
+            { _, n -> got.add(n); running = false },
+            { },
+            drain = { waiting.removeFirstOrNull() ?: 0 },
+        )
+        assertEquals(listOf(4, 4, 4, 2), got)
+    }
+
+    @Test
+    fun `a failed read does not drain`() {
+        var drained = 0
+        runCaptureLoop(ByteArray(4), { true }, { -3 }, { _, _ -> }, { }, drain = { drained++; 0 })
+        assertEquals(0, drained)
+    }
+
+    @Test
     fun `exception in the frame consumer is reported not thrown`() {
         val errors = mutableListOf<Throwable>()
         runCaptureLoop(ByteArray(4), { true }, { 4 }, { _, _ -> error("boom") }, { errors.add(it) })

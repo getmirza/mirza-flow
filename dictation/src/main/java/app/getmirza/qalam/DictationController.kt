@@ -285,7 +285,7 @@ class DictationController(
 
     private fun finish() {
         ports.stopMic()
-        val textSoFar = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
+        val textSoFar = transcript.liveText.trim()
         set(DictationState.Finishing(textSoFar))
         session?.end()
 
@@ -312,7 +312,8 @@ class DictationController(
         else onFinished(null)
     }
 
-    private fun hasText() = transcript.finalText.isNotBlank() || transcript.liveText.isNotBlank()
+    // Final words plus the not-yet-final ones: what the user saw on screen when stopping.
+    private fun hasText() = transcript.liveText.isNotBlank()
 
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
@@ -403,7 +404,7 @@ class DictationController(
             is ServerMessage.Error -> {
                 report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
-                val raw = transcript.finalText.trim().ifEmpty { transcript.liveText.trim() }
+                val raw = transcript.liveText.trim()
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
                     deliver(raw)
@@ -421,7 +422,7 @@ class DictationController(
         session = null
         if (state !is DictationState.Finishing && state !is DictationState.Recording) return
         ports.stopMic()
-        val raw = cleanText(transcript.finalText.trim().ifEmpty { transcript.liveText.trim() })
+        val raw = cleanText(transcript.liveText.trim())
         if (raw.isEmpty()) {
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
             return

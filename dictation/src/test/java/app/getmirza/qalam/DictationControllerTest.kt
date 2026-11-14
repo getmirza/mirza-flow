@@ -610,6 +610,29 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `the last words, still not final when the wait ends, go to cleanup too`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(2)
+        speak(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
+        controller.release()
+        ports.runDelayed() // no end from the server: what the user saw on screen is what is inserted
+
+        assertEquals("سلام دنیا" to null, ports.cleanupArgs)
+    }
+
+    @Test
+    fun `an error from the server keeps the words that were still not final`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
+        speak(ServerMessage.Error("Request timeout"))
+
+        assertEquals(listOf("سلام دنیا"), ports.committed)
+    }
+
+    @Test
     fun `a press too short to hold speech still says no sound was heard`() {
         controller.press()
         ports.listener!!.onOpen()
