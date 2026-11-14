@@ -59,13 +59,17 @@ class MicRecorder(
         worker = thread(name = "mirza-mic") {
             val buffer = ByteArray(FRAME_BYTES)
             try {
-                runCaptureLoop(buffer, { running }, { activeRecord.read(it, 0, it.size) }, onFrame) { error ->
-                    // A stop() in progress is not an error.
-                    if (running) {
-                        running = false
-                        onError(error)
-                    }
-                }
+                runCaptureLoop(
+                    buffer, { running }, { activeRecord.read(it, 0, it.size) }, onFrame,
+                    drain = { activeRecord.read(it, 0, it.size, AudioRecord.READ_NON_BLOCKING) },
+                    onError = { error ->
+                        // A stop() in progress is not an error.
+                        if (running) {
+                            running = false
+                            onError(error)
+                        }
+                    },
+                )
             } finally {
                 try {
                     activeRecord.stop()

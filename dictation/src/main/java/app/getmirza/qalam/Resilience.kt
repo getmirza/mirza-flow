@@ -1,5 +1,8 @@
 package app.getmirza.qalam
 
+/** A device buffer holds well under a second; this only guards against a drain that never ends. */
+private const val MAX_DRAIN_READS = 20
+
 /**
  * Capture loop of [MicRecorder], free of Android types so it can be tested.
  * It never throws: a bad read, a revoked microphone or a failing consumer is
@@ -14,12 +17,20 @@ fun runCaptureLoop(
     read: (ByteArray) -> Int,
     onFrame: (ByteArray, Int) -> Unit,
     onError: (Throwable) -> Unit,
+    /** Reads what the device already holds without waiting; returns 0 when empty. Called once after a normal stop. */
+    drain: (ByteArray) -> Int = { 0 },
 ) {
     try {
         while (isRunning()) {
             val n = read(buffer)
             if (n < 0) throw IllegalStateException("audio read failed ($n)")
             if (n > 0) onFrame(buffer, n)
+        }
+        // Stopping must not cut the last words still inside the device's buffer.
+        repeat(MAX_DRAIN_READS) {
+            val n = drain(buffer)
+            if (n <= 0) return
+            onFrame(buffer, n)
         }
     } catch (t: Throwable) {
         onError(t)
