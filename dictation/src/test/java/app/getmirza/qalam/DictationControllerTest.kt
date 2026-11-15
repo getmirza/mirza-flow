@@ -43,6 +43,27 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `the wait after letting go is reported step by step with the task id`() {
+        ports.clockMs = 1_000
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        ports.clockMs = 5_000
+        controller.release()
+        ports.clockMs = 5_400
+        speak(ServerMessage.Finished("tr7"))
+        ports.clockMs = 6_100
+        ports.cleanupDone!!(Result.success("سلام."))
+
+        val t = ports.timings.single()
+        assertEquals("tr7", t["task_uid"])
+        assertEquals(400L, t["release_to_finished_ms"])
+        assertEquals(700L, t["cleanup_ms"])
+        assertEquals(1_100L, t["release_to_text_ms"])
+        assertEquals(true, t["cleanup_ok"])
+    }
+
+    @Test
     fun `cleanup failure still inserts raw text`() {
         controller.press()
         ports.listener!!.onOpen()
@@ -770,6 +791,11 @@ internal class FakePorts : DictationPorts {
     var asyncDone: ((Result<String>) -> Unit)? = null
     val sessionAttempts = mutableListOf<String>()
     var asyncAttempt: String? = null
+    val timings = mutableListOf<Map<String, Any?>>()
+    var clockMs = 0L
+
+    override fun timing(data: Map<String, Any?>) { timings.add(data) }
+    override fun nowMs(): Long = clockMs
 
     override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
         openCount++

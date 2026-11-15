@@ -46,6 +46,9 @@ class KeyboardActivity : android.app.Activity() {
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var root: FrameLayout
+    /** The update bar on top, and under it [content] where the page is; the bar pushes the page down instead of covering its header. */
+    private lateinit var shell: LinearLayout
+    private lateinit var content: FrameLayout
     private var onboarding: OnboardingScreen? = null
     private var keyboardPage: KeyboardScreen? = null
     private var offline: OfflineCard? = null
@@ -71,6 +74,10 @@ class KeyboardActivity : android.app.Activity() {
             v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
             WindowInsetsCompat.CONSUMED
         }
+        shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content = FrameLayout(this)
+        shell.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(shell, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
@@ -84,7 +91,7 @@ class KeyboardActivity : android.app.Activity() {
             setTextColor(MirzaTokens.textPrimary)
             setPadding(dp(16), dp(10), dp(16), dp(10))
             visibility = View.GONE
-            root.addView(this, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.TOP))
+            shell.addView(this, 0, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
 
@@ -130,8 +137,8 @@ class KeyboardActivity : android.app.Activity() {
             },
         )
         onboarding = screen
-        root.removeAllViews()
-        root.addView(screen.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.removeAllViews()
+        content.addView(screen.view, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun showHome() {
@@ -142,8 +149,8 @@ class KeyboardActivity : android.app.Activity() {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
         }, below = recentCard, moreSettings = modeRow, footer = versionFooter(), headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
         keyboardPage = page
-        root.removeAllViews()
-        root.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.removeAllViews()
+        content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
         refresh()
         Monitoring.screen("keyboard_app_home")
     }

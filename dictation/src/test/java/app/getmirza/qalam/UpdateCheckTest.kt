@@ -59,3 +59,24 @@ class UpdateCheckTest {
         assertNull(UpdateCheck.newest(null, null))
     }
 }
+
+class UpdateStateTest {
+    private val ready = UpdateDownloads.State(UpdateDownloads.Phase.READY, "0.3.4", 100)
+
+    @Test fun aDownloadOfTheRunningVersionIsNotNews() {
+        assertEquals(UpdateDownloads.State(), UpdateCheck.stillNews(ready, "0.3.4"))
+    }
+
+    @Test fun aDownloadOfAnOlderVersionIsNotNews() {
+        assertEquals(UpdateDownloads.State(), UpdateCheck.stillNews(ready, "0.3.5"))
+    }
+
+    @Test fun aDownloadOfANewerVersionStays() {
+        assertEquals(ready, UpdateCheck.stillNews(ready, "0.3.3"))
+    }
+
+    @Test fun aFailedDownloadOfTheRunningVersionGoesToo() {
+        val failed = UpdateDownloads.State(UpdateDownloads.Phase.FAILED, "0.3.4", null, "x")
+        assertEquals(UpdateDownloads.State(), UpdateCheck.stillNews(failed, "0.3.4"))
+    }
+}

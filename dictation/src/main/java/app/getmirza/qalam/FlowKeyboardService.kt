@@ -68,6 +68,8 @@ class FlowKeyboardService : InputMethodService() {
                     io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
+                override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+
                 override fun commit(text: String) {
                     currentInputConnection?.commitText(text, 1)
                     FirstDictation.count(prefs, "keyboard")
@@ -298,21 +300,24 @@ class FlowKeyboardService : InputMethodService() {
         cornerRadius = radius
     }
 
-    /** Delete once on press, then repeat while held. */
+    /** Delete once on press; held: characters at a growing pace, then word by word ([DeleteHold]). */
     @SuppressLint("ClickableViewAccessibility")
     private fun attachRepeatDelete(view: View) {
+        var hold = DeleteHold()
         val repeater = object : Runnable {
             override fun run() {
-                deleteBack()
-                main.postDelayed(this, 60)
+                val step = hold.next()
+                if (step.unit == DeleteHold.Unit.WORD) deleteWord() else deleteBack()
+                main.postDelayed(this, step.delayMs)
             }
         }
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    hold = DeleteHold()
                     deleteBack()
-                    main.postDelayed(repeater, 400)
+                    main.postDelayed(repeater, DeleteHold.FIRST_REPEAT_MS)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(repeater)
@@ -399,6 +404,14 @@ class FlowKeyboardService : InputMethodService() {
         else ic.commitText("", 1)
     }
 
+    /** The word before the cursor, with the spaces after it; a selection goes first, as with one character. */
+    private fun deleteWord() {
+        val ic = currentInputConnection ?: return
+        if (!ic.getSelectedText(0).isNullOrEmpty()) { ic.commitText("", 1); return }
+        val n = DeleteHold.wordLength(ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return)
+        if (n > 0) ic.deleteSurroundingText(n, 0)
+    }
+
     private fun enter() {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo
@@ -450,6 +463,8 @@ class FlowKeyboardService : InputMethodService() {
         private const val STATUS_LINES = 3
         private const val FAB_DP = 68
         private const val HOLD_MS = 400L
+        /** How much text before the cursor is read to find where the word before it starts. */
+        private const val WORD_LOOKBACK = 200
         private const val SIDE_DP = 48
         // Set generous bottom padding (56dp) so the keys are completely elevated
         // and never overlap or touch the Samsung keyboard navigation bar.

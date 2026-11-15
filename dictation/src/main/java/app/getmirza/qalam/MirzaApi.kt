@@ -32,6 +32,14 @@ class MirzaApi(private val prefs: Prefs) {
     val auth = AuthManager(prefs, http)
     private val connector = Executors.newSingleThreadExecutor()
 
+    /**
+     * Keeps a ready connection to the server for the rewrite that follows a dictation: a new secure connection
+     * costs about half a second, so it is opened while the user talks and again when they stop.
+     */
+    private val warmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
+        http.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
+    }
+
     private val json = "application/json".toMediaType()
 
     /** Blocking (may refresh the token). */
@@ -389,7 +397,9 @@ class MirzaApi(private val prefs: Prefs) {
                     .build()
                 session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode)))
             }
+            warmer.warm()
         }
+        session.onEnd = { warmer.warm() }
         return session
     }
 
@@ -456,9 +466,36 @@ interface RealtimeListener {
     fun onClosed() {}
 }
 
+/**
+ * Runs [open] on [executor] to open a pooled connection ahead of need. A call while one is running is dropped,
+ * and a failure is ignored: the real request opens its own connection then.
+ */
+class ConnectionWarmer(private val executor: java.util.concurrent.Executor, private val open: () -> Unit) {
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun warm() {
+        if (!running.compareAndSet(false, true)) return
+        try {
+            executor.execute {
+                try {
+                    open()
+                } catch (_: Exception) {
+                } finally {
+                    running.set(false)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            running.set(false)
+        }
+    }
+}
+
 open class RealtimeSession {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var cancelled = false
+
+    /** Runs when the user stops; the client readies the rewrite connection while the server finishes the text. */
+    @Volatile var onEnd: (() -> Unit)? = null
     private val pendingAudio = java.util.concurrent.ConcurrentLinkedQueue<ByteString>()
 
     /** Called from the connector thread; honours a cancel that came first. */
@@ -494,6 +531,7 @@ open class RealtimeSession {
 
     open fun end() {
         socket?.send("""{"type":"end"}""")
+        onEnd?.invoke()
     }
 
     open fun cancel() {

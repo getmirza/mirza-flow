@@ -143,13 +143,13 @@ class AppUpdater(
     private fun offerDialog(offer: UpdateCheck.Offer) {
         if (dialog?.isShowing == true) return
         Monitoring.event("update_offered", mapOf("version" to offer.version, "channel" to offer.channel, "required" to offer.required))
-        val message = tr("نسخهٔ ${Dates.persianDigits(offer.version)} میرزا قلم آماده است.", "Mirza Qalam ${Dates.persianDigits(offer.version)} is ready.") +
+        val message = tr("نسخهٔ ${Dates.persianDigits(offer.version)} ${AppIdentity.displayName.fa} آماده است.", "${AppIdentity.displayName.en} ${Dates.persianDigits(offer.version)} is ready.") +
             (if (offer.channel == UpdateCheck.BETA) tr(" (نسخهٔ آزمایشی)", " (test version)") else "") +
             (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
             (if (offer.required) tr("\n\nاین نسخه برای ادامهٔ کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
         val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) { start(offer) }
         val buttons = if (offer.required) listOf(update) else listOf(DialogButton(tr("بعداً", "Later")) { snooze(offer) }, update)
-        dialog = MirzaDialog.show(activity, tr("به‌روزرسانی میرزا قلم", "Update Mirza Qalam"), message, buttons, cancelable = !offer.required)
+        dialog = MirzaDialog.show(activity, tr("به‌روزرسانی ${AppIdentity.displayName.fa}", "Update ${AppIdentity.displayName.en}"), message, buttons, cancelable = !offer.required)
     }
 
     private fun start(offer: UpdateCheck.Offer) {
@@ -157,7 +157,7 @@ class AppUpdater(
         // Android asks once per app: «اجازهٔ نصب از این منبع».
         dialog = MirzaDialog.show(
             activity, tr("یک اجازه لازم است", "One permission needed"),
-            tr("برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که میرزا قلم اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.", "To install the new version, Android asks once whether Mirza Qalam may install apps. Turn it on on the next screen and come back; the download carries on by itself."),
+            tr("برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که ${AppIdentity.displayName.fa} اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.", "To install the new version, Android asks once whether ${AppIdentity.displayName.en} may install apps. Turn it on on the next screen and come back; the download carries on by itself."),
             listOf(
                 DialogButton(tr("بعداً", "Later")),
                 DialogButton(tr("رفتن به تنظیمات", "Open settings"), DialogButton.Style.PRIMARY) {
