@@ -56,8 +56,9 @@ object UpdateDownloads {
         val p = prefs(context)
         val phase = runCatching { Phase.valueOf(p.getString("phase", Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
         val percent = if (p.contains("percent")) p.getInt("percent", 0) else null
-        return State(phase, p.getString("version", null), percent, p.getString("error", null))
+        return UpdateCheck.stillNews(State(phase, p.getString("version", null), percent, p.getString("error", null)), AppIdentity.versionName)
     }
+
 
     private fun publish(context: Context, state: State) {
         prefs(context).edit().putString("phase", state.phase.name).putString("version", state.version).putString("error", state.error)

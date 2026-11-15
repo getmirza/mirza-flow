@@ -57,4 +57,12 @@ object UpdateCheck {
         }
         return false
     }
+
+    /**
+     * A saved download state about a version the app already runs (or an older one) is no longer news: the user
+     * installed it by hand, or Android finished the install while the app was closed. Without this, «نسخهٔ تازه آماده
+     * است» stayed on the screen of an app that already was that version (owner's phone, 15 Nov).
+     */
+    fun stillNews(saved: UpdateDownloads.State, running: String): UpdateDownloads.State =
+        if (saved.phase != UpdateDownloads.Phase.IDLE && saved.version != null && !isNewer(saved.version, running)) UpdateDownloads.State() else saved
 }
