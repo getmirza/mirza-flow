@@ -12,6 +12,9 @@ object AppIdentity {
     /** The app's package; also its sign-in return link (app.getmirza.qalam:/oauth). */
     var appId: String = "app.getmirza.qalam"
     var source: String = "mirza-qalam"
+    /** The app's name for the user (support email), Persian and English. */
+    var displayName: String = "میرزا قلم"
+    var displayNameEn: String = "Mirza Qalam"
     var versionName: String = "unknown"
     var versionCode: Int = 0
     /** A test build: the detailed log is on by default. */

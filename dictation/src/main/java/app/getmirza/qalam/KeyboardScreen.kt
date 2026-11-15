@@ -36,6 +36,8 @@ class KeyboardScreen(
     private val actions: Actions,
     /** A card the app adds at the bottom of the page, or null. */
     private val below: View? = null,
+    /** Builds a view for the end of the header (the keyboard app's account icon); drawn again on [refresh]. */
+    private val headerEnd: (() -> View)? = null,
 ) {
     interface Actions {
         fun askMicrophone()
@@ -46,6 +48,7 @@ class KeyboardScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-page") }
 
     private val statusChip = LinearLayout(activity)
+    private val headerBar = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
     private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها", "A floating button next to every place you write, in all apps"))
     private val overlayRow = permissionRow(tr("نمایش روی برنامه‌ها", "Display over other apps"), tr("برای اینکه حباب روی برنامه‌های دیگر دیده شود", "So the bubble can show over other apps")) {
         activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
@@ -59,7 +62,7 @@ class KeyboardScreen(
 
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader(tr("کیبرد", "Keyboard"), statusChip))
+        addView(context.pageHeader(tr("کیبرد", "Keyboard"), headerBar))
         addView(tryCard())
         addView(settingsCard())
         below?.let { addView(it) }
@@ -77,6 +80,9 @@ class KeyboardScreen(
         overlayRow.visibility = if (prefs.bubbleEnabled && !overlayOk) View.VISIBLE else View.GONE
         accessibilityRow.visibility = if (prefs.bubbleEnabled && !accessibilityOk) View.VISIBLE else View.GONE
         statusChip.removeAllViews()
+        headerBar.removeAllViews()
+        headerBar.addView(statusChip)
+        headerEnd?.let { headerBar.addView(it()) }
         statusChip.addView(context.chip(if (bubbleOn) tr("حباب روشن", "Bubble on") else tr("حباب خاموش", "Bubble off"), if (bubbleOn) Tone.OK else Tone.MUTED))
         val enabled = MirzaKeyboard.isOn(activity)
         val selected = MirzaKeyboard.isInUse(activity)
