@@ -24,5 +24,7 @@ class KeyboardApp : Application() {
             hasPublicRelease = false,
             storeBuild = !BuildConfig.IN_APP_UPDATE,
         ))
+        app.getmirza.qalam.AppIdentity.displayName = "کیبرد صوتی میرزا"
+        app.getmirza.qalam.AppIdentity.displayNameEn = "Mirza Voice Keyboard"
     }
 }

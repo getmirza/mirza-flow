@@ -34,8 +34,14 @@ class KeyboardScreen(
     private val prefs: Prefs,
     private val api: MirzaApi,
     private val actions: Actions,
-    /** A card the app adds at the bottom of the page, or null. */
+    /** A card the app adds right after «امتحان کنید» (recent writing), or null. */
     private val below: View? = null,
+    /** A row the app adds at the end of the settings card (the keyboard app's processing mode), or null. */
+    private val moreSettings: View? = null,
+    /** The last thing on the page (the keyboard app's version and update check), or null. */
+    private val footer: View? = null,
+    /** Builds a view for the end of the header (the keyboard app's account icon); drawn again on [refresh]. */
+    private val headerEnd: (() -> View)? = null,
 ) {
     interface Actions {
         fun askMicrophone()
@@ -45,13 +51,15 @@ class KeyboardScreen(
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-page") }
 
-    private val statusChip = LinearLayout(activity)
-    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار هر جای نوشتن، در همهٔ برنامه‌ها", "A floating button next to every place you write, in all apps"))
-    private val overlayRow = permissionRow(tr("نمایش روی برنامه‌ها", "Display over other apps"), tr("برای اینکه حباب روی برنامه‌های دیگر دیده شود", "So the bubble can show over other apps")) {
-        activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
-    }
-    private val accessibilityRow = permissionRow(tr("دسترس‌پذیری", "Accessibility"), tr("برای اینکه میرزا بداند کجا می‌نویسید و متن را همان‌جا بگذارد", "So Mirza knows where you're writing and puts the text right there")) {
-        activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    private val headerBar = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار کادر نوشتن", "A floating button next to the text box"))
+    /** One line for what the bubble still needs (it used to be one warning per permission). */
+    private val permissionTitle = activity.text("", MirzaTokens.Type.subtitle2)
+    private val permissionWhy = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+    private val permissionRow = permissionRow(permissionTitle, permissionWhy) {
+        // The first missing permission first; the user comes back and the line shows the next one.
+        if (!Settings.canDrawOverlays(activity)) activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
+        else activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
     private val keyboardValue = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     /** Must exist before [view] is built, which puts it on the page. */
@@ -59,10 +67,12 @@ class KeyboardScreen(
 
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader(tr("کیبرد", "Keyboard"), statusChip))
+        addView(context.pageHeader(tr("کیبرد", "Keyboard"), headerBar))
         addView(tryCard())
-        addView(settingsCard())
         below?.let { addView(it) }
+        addView(sectionLabel(tr("تنظیمات", "Settings")))
+        addView(settingsCard())
+        footer?.let { addView(it) }
     }
 
     // ---- What the Activity hands in --------------------------------------------------------------
@@ -74,10 +84,15 @@ class KeyboardScreen(
         val bubbleOn = prefs.bubbleEnabled && overlayOk && accessibilityOk
         bubbleToggle.isChecked = prefs.bubbleEnabled
         // The permission rows show only while the bubble is wanted and something is still missing.
-        overlayRow.visibility = if (prefs.bubbleEnabled && !overlayOk) View.VISIBLE else View.GONE
-        accessibilityRow.visibility = if (prefs.bubbleEnabled && !accessibilityOk) View.VISIBLE else View.GONE
-        statusChip.removeAllViews()
-        statusChip.addView(context.chip(if (bubbleOn) tr("حباب روشن", "Bubble on") else tr("حباب خاموش", "Bubble off"), if (bubbleOn) Tone.OK else Tone.MUTED))
+        val missing = listOfNotNull(
+            if (!overlayOk) tr("نمایش روی برنامه‌ها", "Display over other apps") else null,
+            if (!accessibilityOk) tr("دسترس‌پذیری", "Accessibility") else null,
+        )
+        permissionRow.visibility = if (prefs.bubbleEnabled && missing.isNotEmpty()) View.VISIBLE else View.GONE
+        permissionTitle.text = tr("برای حباب ${Dates.persianDigits(missing.size.toString())} اجازه مانده", "The bubble needs ${missing.size} more permission(s)")
+        permissionWhy.text = missing.joinToString(tr(" و ", " and "))
+        headerBar.removeAllViews()
+        headerEnd?.let { headerBar.addView(it()) }
         val enabled = MirzaKeyboard.isOn(activity)
         val selected = MirzaKeyboard.isInUse(activity)
         keyboardValue.text = when {
@@ -105,6 +120,11 @@ class KeyboardScreen(
         addView(tryOut.view)
     }
 
+    /** A small grey line over a group of cards, so the page reads in groups instead of one pile of cards. */
+    private fun sectionLabel(label: String) = context.text(label, MirzaTokens.Type.subtitle2, MirzaTokens.textSecondary).apply {
+        setPadding(context.dp(4), context.dp(8), context.dp(4), context.dp(8))
+    }
+
     // ---- Settings ------------------------------------------------------------------------------------
 
     private fun settingsCard() = context.card(padV = 4) {
@@ -114,8 +134,7 @@ class KeyboardScreen(
             refresh()
         }
         addView(bubbleToggle)
-        addView(overlayRow)
-        addView(accessibilityRow)
+        addView(permissionRow)
         addView(rowDivider(context))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -139,7 +158,7 @@ class KeyboardScreen(
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(context.text(tr("مرتب‌سازی متن", "Text cleanup"), MirzaTokens.Type.body1))
-                addView(context.text(tr("خاموش: همان که گفتید · سریع: جمله‌بندی · دقیق: نیم‌فاصله و نگارش", "Off: exactly what you said · Fast: sentences · Precise: spacing and spelling"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                addView(context.text(tr("نگارش و جمله‌بندی پس از دیکته", "Spelling and sentences after dictation"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             val index = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
             addView(segmented(context, listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), index) { i ->
@@ -148,10 +167,14 @@ class KeyboardScreen(
                 if (i == 2) prefs.cleanupMode = "accuracy"
             })
         })
+        moreSettings?.let {
+            addView(rowDivider(context))
+            addView(it)
+        }
     }
 
-    /** One missing permission: what it is for, and a button that opens the Android page where it is given. */
-    private fun permissionRow(title: String, why: String, open: () -> Unit) = LinearLayout(activity).apply {
+    /** The missing-permission line: a warning icon, [title] and [why] (the views are changed in [refresh]), and a button that opens the Android page where it is given. */
+    private fun permissionRow(title: TextView, why: TextView, open: () -> Unit) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, activity.dp(8), 0, activity.dp(8))
@@ -159,8 +182,8 @@ class KeyboardScreen(
             LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(12) })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(activity.text(title, MirzaTokens.Type.subtitle2))
-            addView(activity.text(why, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(title)
+            addView(why)
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
         addView(activity.textButton(tr("اجازه بده", "Allow")) { open() })
     }

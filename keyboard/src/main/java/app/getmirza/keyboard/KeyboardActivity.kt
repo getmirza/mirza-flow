@@ -32,6 +32,7 @@ import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
+import app.getmirza.qalam.updateCheckRow
 import java.util.concurrent.Executors
 
 /**
@@ -51,7 +52,6 @@ class KeyboardActivity : android.app.Activity() {
     private var recent: RecentWritingsCard? = null
     /** Test builds update themselves from getmirza.ir/app/beta/keyboard/. */
     private var updater: AppUpdater? = null
-    private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private var appliedDark = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,16 +135,12 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun showHome() {
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(RecentWritingsCard(this@KeyboardActivity, api, io).also { recent = it }.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
-            addView(card { addView(account) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
-            val card = OfflineCard(this@KeyboardActivity, prefs).also { offline = it }
-            addView(card.view)
-        }
+        // Order of the page: try it, recent writing, then one settings card; the processing mode is its last row.
+        val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
+        val modeRow = OfflineCard(this, prefs, compact = true).also { offline = it }.view
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = bottom)
+        }, below = recentCard, moreSettings = modeRow, footer = versionFooter(), headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
         keyboardPage = page
         root.removeAllViews()
         root.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -152,34 +148,22 @@ class KeyboardActivity : android.app.Activity() {
         Monitoring.screen("keyboard_app_home")
     }
 
-    /** The account row: who is signed in, or the sign-in button. */
-    private fun drawAccount() {
-        account.removeAllViews()
-        account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
-        if (api.auth.isSignedIn) {
-            val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
-            account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-            account.addView(textButton(tr("خروج", "Sign out")) {
-                api.auth.signOut()
-                Monitoring.event("sign_out")
-                drawAccount()
-                recent?.refresh()
-            }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        } else {
-            account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-            account.addView(primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        }
-        // The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»).
-        account.addView(textButton(tr("حریم خصوصی", "Privacy policy")) {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }
-        }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+    /** Like the full app's settings: the version, centred, with «بررسی به‌روزرسانی» under it (owner, 15 Nov). */
+    private fun versionFooter(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = android.view.Gravity.CENTER_HORIZONTAL
+        addView(text(tr("کیبرد صوتی میرزا، نسخهٔ ${app.getmirza.qalam.Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Voice Keyboard, version ${BuildConfig.VERSION_NAME}"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
+        // The stores update their own apps; only the site and test builds look for a new version themselves.
+        if (BuildConfig.IN_APP_UPDATE) addView(updateCheckRow { done -> updater?.check(manual = true, onDone = done) ?: done() })
     }
 
     private fun refresh() {
         keyboardPage?.refresh()
         offline?.refresh()
         recent?.refresh()
-        if (keyboardPage != null) drawAccount()
     }
 
     // ---- What Android sends --------------------------------------------------------------------------
@@ -247,6 +231,5 @@ class KeyboardActivity : android.app.Activity() {
 
     private companion object {
         const val REQ_MIC = 22
-        const val PRIVACY_URL = "https://getmirza.ir/privacy"
     }
 }

@@ -67,39 +67,7 @@ class AccountScreen(
             gravity = Gravity.CENTER
             setPadding(0, context.dp(8), 0, 0)
         })
-        advanced.addView(updateRow(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
-    }
-
-    /**
-     * «بررسی به‌روزرسانی» (owner, 9 Nov): while the app asks, a turning circle and «در حال بررسی…» show the tap was
-     * taken, and the button cannot be tapped twice. The answer (a window, or a line at the bottom) ends it.
-     */
-    private fun updateRow(): View {
-        val spinner = android.widget.ProgressBar(context).apply {
-            isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.Accent.primary)
-            visibility = View.GONE
-        }
-        lateinit var button: android.widget.TextView
-        button = context.textButton(tr("بررسی به‌روزرسانی", "Check for updates")) {
-            if (!button.isEnabled) return@textButton
-            button.isEnabled = false
-            button.text = tr("در حال بررسی…", "Checking…")
-            button.setTextColor(MirzaTokens.textSecondary)
-            spinner.visibility = View.VISIBLE
-            actions.checkUpdate {
-                button.isEnabled = true
-                button.text = tr("بررسی به‌روزرسانی", "Check for updates")
-                button.setTextColor(MirzaTokens.Accent.primary)
-                spinner.visibility = View.GONE
-            }
-        }
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(spinner, LinearLayout.LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(8) })
-            addView(button)
-        }
+        advanced.addView(context.updateCheckRow { actions.checkUpdate(it) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
     }
 
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */
@@ -281,49 +249,7 @@ class AccountScreen(
     /** Reporting a problem: a message to the team, the diagnostic log, and other ways to reach us. */
     private fun problemCard() = context.card {
         addView(context.cardTitle(tr("گزارش مشکل", "Report a problem")))
-        addView(context.text(tr("مشکل یا پیشنهادی دارید؟ بنویسید؛ مستقیم به تیم میرزا می‌رسد.", "A problem or a suggestion? Write it; it goes straight to the Mirza team."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-        val message = EditText(activity).apply {
-            styleOutlined()
-            hint = tr("پیام شما…", "Your message…")
-            gravity = Gravity.TOP or Gravity.START
-            minLines = 3
-            filters = arrayOf(android.text.InputFilter.LengthFilter(2000))
-            textDirection = View.TEXT_DIRECTION_ANY_RTL
-        }
-        val contact = EditText(activity).apply {
-            styleOutlined()
-            hint = tr("راه تماس با شما (اختیاری)", "How to reach you (optional)")
-            isSingleLine = true
-            filters = arrayOf(android.text.InputFilter.LengthFilter(120))
-        }
-        addView(message, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
-        addView(contact, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
-        lateinit var send: TextView
-        send = context.primaryButton(tr("ارسال پیام", "Send message")) {
-            val text = message.text.toString().trim()
-            if (text.isEmpty()) return@primaryButton Snack.show(activity, tr("اول پیام را بنویسید", "Write the message first"))
-            if (!api.auth.isSignedIn) return@primaryButton Snack.show(activity, tr("برای ارسال از اپ وارد شوید، یا در بله پیام دهید", "Sign in to send from the app, or message us on Bale"))
-            send.isEnabled = false
-            val device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
-            io.execute {
-                val result = runCatching { api.sendSupport(text, contact.text.toString(), device) }
-                main.post {
-                    if (activity.isDestroyed) return@post
-                    send.isEnabled = true
-                    result.onSuccess { message.setText(""); Snack.show(activity, tr("پیام رسید؛ به‌زودی پاسخ می‌دهیم", "Message received; we'll reply soon")) }
-                    result.onFailure { Snack.show(activity, tr("ارسال نشد؛ می‌توانید در بله پیام دهید", "Not sent; you can message us on Bale")) }
-                }
-            }
-        }
-        addView(send, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(context.secondaryButton(tr("پیام در بله", "Message on Bale"), Icon.CHAT) { open(SUPPORT_BALE_URL) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-            addView(context.secondaryButton(tr("ایمیل", "Email"), Icon.MAIL) {
-                val body = tr("\n\n—\nمیرزا قلم ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", "\n\n—\nMirza Qalam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
-                open("mailto:$SUPPORT_EMAIL?subject=${Uri.encode(tr("پشتیبانی میرزا قلم", "Mirza Qalam support"))}&body=${Uri.encode(body)}")
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
+        addView(SupportForm(activity, api, io).view)
         addView(rowDivider(context), LinearLayout.LayoutParams(MATCH, context.dp(1)).apply { topMargin = context.dp(12) })
         addView(ToggleRow(context, tr("ثبت گزارش عیب‌یابی", "Keep a diagnostic log"), tr("مراحل کار اپ روی همین گوشی نوشته می‌شود؛ بدون متن و صدا. با خطا هم به تیم می‌رسد.", "The app's steps are written down on this phone, without any text or audio. It also reaches the team with an error.")).apply {
             isChecked = prefs.debugLog
@@ -352,8 +278,4 @@ class AccountScreen(
             .onFailure { Snack.show(activity, tr("برنامه‌ای برای باز کردن این پیوند پیدا نشد", "No app found to open this link")) }
     }
 
-    private companion object {
-        const val SUPPORT_BALE_URL = "https://ble.ir/mirzabenevis_bot"
-        const val SUPPORT_EMAIL = "support@getmirza.ir"
-    }
 }
