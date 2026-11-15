@@ -18,8 +18,8 @@ android {
         applicationId = "app.getmirza.keyboard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
         // Crash reports: the same GlitchTip project as the full app; reports are filed under this app's package.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
         buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")

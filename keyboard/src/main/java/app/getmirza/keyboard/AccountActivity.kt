@@ -9,7 +9,10 @@ import android.widget.LinearLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import app.getmirza.qalam.AppUpdater
 import app.getmirza.qalam.Appearance
+import app.getmirza.qalam.KeyboardSettingsCard
+import app.getmirza.qalam.OfflineCard
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
@@ -27,18 +30,24 @@ import app.getmirza.qalam.scrollPage
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
+import app.getmirza.qalam.versionBlock
 import java.util.concurrent.Executors
 
 /**
- * «حساب» (owner, 15 Nov): opened from the account icon on the home page. Who is signed in (or the sign-in button),
- * support (a message to the team, Bale, email) and the privacy text. The version and «بررسی به‌روزرسانی» are at the end of the home page.
- * Before this, the account card sat at the bottom of the home page.
+ * «تنظیمات» (owner, 15 Nov: every setting on the page the account icon opens), in the order of Mirza Qalam's
+ * settings page: who is signed in (or the sign-in button), the dictation settings ([KeyboardSettingsCard] with the
+ * processing mode), support (a message to the team, Bale, email), the privacy text, and last the version with
+ * «بررسی به‌روزرسانی».
  */
 class AccountActivity : android.app.Activity() {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-account") }
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+    private lateinit var settings: KeyboardSettingsCard
+    private lateinit var offline: OfflineCard
+    /** Test builds look for a new version here too («بررسی به‌روزرسانی»); the stores update their own apps. */
+    private var updater: AppUpdater? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -49,14 +58,19 @@ class AccountActivity : android.app.Activity() {
         prefs = Prefs(this)
         api = MirzaApi(prefs)
 
+        offline = OfflineCard(this, prefs, compact = true)
+        settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
+        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
         val page = scrollPage {
-            addView(pageHeader(tr("حساب", "Account"), textButton(tr("بستن", "Close")) { finish() }))
+            addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card { addView(account) })
+            addView(settings.view)
             addView(card {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
                 addView(SupportForm(this@AccountActivity, api, io).view)
             })
-            addView(privacyButton(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(16) })
+            addView(privacyButton())
+            addView(versionBlock(BuildConfig.VERSION_NAME, updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
         }
         val root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -69,7 +83,7 @@ class AccountActivity : android.app.Activity() {
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         drawAccount()
-        Monitoring.screen("keyboard_app_account")
+        Monitoring.screen("keyboard_app_settings")
     }
 
     /** The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»). */
@@ -98,14 +112,20 @@ class AccountActivity : android.app.Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
+        settings.refresh()
+        offline.refresh()
     }
 
-    override fun onPause() {
-        super.onPause()
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
+        if (hasFocus) settings.refresh()
     }
 
     override fun onDestroy() {
+        offline.destroy()
         io.shutdownNow()
         super.onDestroy()
     }
