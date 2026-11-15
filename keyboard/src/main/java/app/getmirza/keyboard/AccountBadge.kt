@@ -50,6 +50,8 @@ object AccountBadge {
                 val icon = IconView(activity, Icon.USER, if (signedIn) Color.WHITE else MirzaTokens.textSecondary)
                 val pad = activity.dp(8)
                 icon.setPadding(pad, pad, pad, pad)
+                // IconView is clickable by default and would swallow the tap before the circle sees it.
+                icon.isClickable = false
                 addView(icon, FrameLayout.LayoutParams(size, size))
             }
             layoutParams = android.widget.LinearLayout.LayoutParams(size, size).apply { marginStart = activity.dp(8) }
