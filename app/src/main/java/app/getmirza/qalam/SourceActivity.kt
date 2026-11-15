@@ -123,7 +123,8 @@ class SourceActivity : Activity() {
         }
         column.addView(card(padV = 16) { addView(bodyView) }, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        return ScrollView(this).apply {
+        // The whole page scrolls (the text is at its end), so a long text gets the fast-scroll thumb here too.
+        return FastScrollThumb.wrap(ScrollView(this).apply {
             layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             addView(column)
@@ -138,7 +139,7 @@ class SourceActivity : Activity() {
                 v.setPadding(0, top, 0, bottom)
                 insets
             }
-        }
+        })
     }
 
     private fun load() {
