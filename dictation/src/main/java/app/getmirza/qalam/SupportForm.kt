@@ -63,7 +63,7 @@ class SupportForm(private val activity: Activity, private val api: MirzaApi, pri
             orientation = LinearLayout.HORIZONTAL
             addView(activity.secondaryButton(tr("پیام در بله", "Message on Bale"), Icon.CHAT) { open(SUPPORT_BALE_URL) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
             addView(activity.secondaryButton(tr("ایمیل", "Email"), Icon.MAIL) {
-                val app = tr(AppIdentity.displayName, AppIdentity.displayNameEn)
+                val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
                 val body = "\n\n—\n$app ${AppIdentity.versionName} (${AppIdentity.versionCode}) · ${device()}"
                 open("mailto:$SUPPORT_EMAIL?subject=${Uri.encode(tr("پشتیبانی $app", "$app support"))}&body=${Uri.encode(body)}")
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
