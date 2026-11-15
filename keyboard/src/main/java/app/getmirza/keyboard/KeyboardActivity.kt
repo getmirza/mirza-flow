@@ -134,15 +134,12 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun showHome() {
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(RecentWritingsCard(this@KeyboardActivity, api, io).also { recent = it }.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(MirzaTokens.Size.CARD_GAP) })
-            val card = OfflineCard(this@KeyboardActivity, prefs).also { offline = it }
-            addView(card.view)
-        }
+        // Order of the page: try it, recent writing, then one settings card; the processing mode is its last row.
+        val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
+        val modeRow = OfflineCard(this, prefs, compact = true).also { offline = it }.view
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = bottom, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
+        }, below = recentCard, moreSettings = modeRow, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
         keyboardPage = page
         root.removeAllViews()
         root.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))

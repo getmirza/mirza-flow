@@ -71,6 +71,6 @@ class RecentWritingsCard(
     }
 
     private companion object {
-        const val SHOWN = 5
+        const val SHOWN = 3
     }
 }
