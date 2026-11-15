@@ -109,6 +109,8 @@ class FlowBubbleService : Service() {
                     io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
+                override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+
                 override fun commit(text: String) {
                     api.logTelemetry("dictation_success", mapOf("text_length" to text.length))
                     FirstDictation.count(prefs, "bubble")

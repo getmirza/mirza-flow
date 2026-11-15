@@ -47,6 +47,12 @@ interface DictationPorts {
      * [attemptId] is the id the dictation's live links used (see [openSession]).
      */
     fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit)
+
+    /** How long the user waited after letting go, step by step; joined to the server's records by `task_uid`. */
+    fun timing(data: Map<String, Any?>) {}
+
+    /** Monotonic milliseconds, for [timing]. */
+    fun nowMs(): Long = System.nanoTime() / 1_000_000
 }
 
 class DictationController(
@@ -283,7 +289,11 @@ class DictationController(
 
     private fun cleanText(text: String) = cleanTranscript(text)
 
+    /** When the user let go of the button ([DictationPorts.nowMs]). */
+    private var releasedAtMs = 0L
+
     private fun finish() {
+        releasedAtMs = ports.nowMs()
         ports.stopMic()
         val textSoFar = transcript.liveText.trim()
         set(DictationState.Finishing(textSoFar))
@@ -433,9 +443,21 @@ class DictationController(
             return
         }
         set(DictationState.Cleaning)
+        val finishedAt = ports.nowMs()
         ports.cleanup(raw, taskUid) { result ->
             ports.post {
                 if (state != DictationState.Cleaning) return@post
+                val now = ports.nowMs()
+                ports.timing(
+                    mapOf(
+                        "task_uid" to taskUid,
+                        "release_to_finished_ms" to (finishedAt - releasedAtMs).takeIf { releasedAtMs > 0 },
+                        "cleanup_ms" to now - finishedAt,
+                        "release_to_text_ms" to (now - releasedAtMs).takeIf { releasedAtMs > 0 },
+                        "cleanup_ok" to result.isSuccess,
+                        "text_length" to raw.length,
+                    ),
+                )
                 result.fold(
                     onSuccess = {
                         deliver(cleanText(it))
