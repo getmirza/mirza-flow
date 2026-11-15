@@ -18,7 +18,6 @@ import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
-import app.getmirza.qalam.OfflineCard
 import app.getmirza.qalam.OnboardingScreen
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.SessionNotice
@@ -32,13 +31,14 @@ import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
-import app.getmirza.qalam.updateCheckRow
+import app.getmirza.qalam.UpdateCard
 import java.util.concurrent.Executors
 
 /**
- * The keyboard app's one screen. The first time: the keyboard-first welcome ([OnboardingScreen]). After it: the
- * keyboard page shared with the full app ([KeyboardScreen]: try it, the bubble, the keyboard, cleanup), then recent
- * writing ([RecentWritingsCard]), the account, and the processing mode ([OfflineCard]).
+ * The keyboard app's home. The first time: the keyboard-first welcome ([OnboardingScreen]). After it: the keyboard
+ * page shared with the full app ([KeyboardScreen]): the update card when there is one ([UpdateCard], as in Mirza
+ * Qalam), one setup line while something is still off, try it, and recent writing ([RecentWritingsCard]). Every
+ * setting is on «تنظیمات» ([AccountActivity]), opened from the account icon (owner, 15 Nov).
  */
 class KeyboardActivity : android.app.Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -46,12 +46,10 @@ class KeyboardActivity : android.app.Activity() {
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var root: FrameLayout
-    /** The update bar on top, and under it [content] where the page is; the bar pushes the page down instead of covering its header. */
     private lateinit var shell: LinearLayout
     private lateinit var content: FrameLayout
     private var onboarding: OnboardingScreen? = null
     private var keyboardPage: KeyboardScreen? = null
-    private var offline: OfflineCard? = null
     private var recent: RecentWritingsCard? = null
     /** Test builds update themselves from getmirza.ir/app/beta/keyboard/. */
     private var updater: AppUpdater? = null
@@ -81,41 +79,12 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
-        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api, onState = { showUpdateState(it) }).also { it.check(manual = false) }
+        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api, onOffer = { updateCard.showOffer(it) }, onState = { updateCard.showProgress(it) }).also { it.check(manual = false) }
     }
 
-    /** A thin bar over the top while an update downloads in the background, ready to install, or failed. Nothing locks. */
-    private val updateBanner by lazy {
-        android.widget.TextView(this).apply {
-            setBackgroundColor(MirzaTokens.paper)
-            setTextColor(MirzaTokens.textPrimary)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            visibility = View.GONE
-            shell.addView(this, 0, LinearLayout.LayoutParams(MATCH, WRAP))
-        }
-    }
-
-    private fun showUpdateState(s: app.getmirza.qalam.UpdateDownloads.State) {
-        val banner = updateBanner
-        when (s.phase) {
-            app.getmirza.qalam.UpdateDownloads.Phase.DOWNLOADING -> {
-                val shown = s.percent?.toString().orEmpty()
-                banner.text = if (s.percent == null) tr("در حال دریافت نسخهٔ تازه", "Downloading the new version") else tr("در حال دریافت نسخهٔ تازه · ${app.getmirza.qalam.Dates.persianDigits(shown)}٪", "Downloading the new version · $shown%")
-                banner.setOnClickListener(null)
-                banner.visibility = View.VISIBLE
-            }
-            app.getmirza.qalam.UpdateDownloads.Phase.READY -> {
-                banner.text = tr("نسخهٔ تازه آماده است — برای نصب اینجا را بزنید", "The new version is ready — tap here to install")
-                banner.setOnClickListener { updater?.installNow() }
-                banner.visibility = View.VISIBLE
-            }
-            app.getmirza.qalam.UpdateDownloads.Phase.FAILED -> {
-                banner.text = (s.error ?: tr("دریافت کامل نشد", "The download didn't finish")) + " " + tr("— برای دوباره اینجا را بزنید", "— tap here to retry")
-                banner.setOnClickListener { updater?.updateNow() }
-                banner.visibility = View.VISIBLE
-            }
-            else -> banner.visibility = View.GONE
-        }
+    /** The newer-version card, the same as in Mirza Qalam; kept across rebuilds of the home page. */
+    private val updateCard by lazy {
+        UpdateCard(this, update = { updater?.updateNow() }, install = { updater?.installNow() }, cancel = { updater?.cancelDownload() })
     }
 
     // ---- The two views -------------------------------------------------------------------------------
@@ -142,12 +111,12 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun showHome() {
-        // Order of the page: try it, recent writing, then one settings card; the processing mode is its last row.
+        // Order of the page: the update (when there is one), what is still off, try it, recent writing.
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
-        val modeRow = OfflineCard(this, prefs, compact = true).also { offline = it }.view
+        (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, moreSettings = modeRow, footer = versionFooter(), headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
+        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -155,21 +124,10 @@ class KeyboardActivity : android.app.Activity() {
         Monitoring.screen("keyboard_app_home")
     }
 
-    /** Like the full app's settings: the version, centred, with «بررسی به‌روزرسانی» under it (owner, 15 Nov). */
-    private fun versionFooter(): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = android.view.Gravity.CENTER_HORIZONTAL
-        addView(text(tr("کیبرد صوتی میرزا، نسخهٔ ${app.getmirza.qalam.Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Voice Keyboard, version ${BuildConfig.VERSION_NAME}"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
-        })
-        // The stores update their own apps; only the site and test builds look for a new version themselves.
-        if (BuildConfig.IN_APP_UPDATE) addView(updateCheckRow { done -> updater?.check(manual = true, onDone = done) ?: done() })
-    }
+    private fun openSettings() = startActivity(Intent(this, AccountActivity::class.java))
 
     private fun refresh() {
         keyboardPage?.refresh()
-        offline?.refresh()
         recent?.refresh()
     }
 
@@ -231,7 +189,6 @@ class KeyboardActivity : android.app.Activity() {
     override fun onDestroy() {
         onboarding?.destroy()
         keyboardPage?.destroy()
-        offline?.destroy()
         io.shutdownNow()
         super.onDestroy()
     }

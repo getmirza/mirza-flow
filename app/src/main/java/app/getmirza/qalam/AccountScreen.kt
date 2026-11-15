@@ -63,11 +63,7 @@ class AccountScreen(
     init {
         advanced.addView(offline.view)
         advanced.addView(problemCard())
-        advanced.addView(context.text(tr("میرزا قلم، نسخهٔ ${Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Qalam, version ${Dates.persianDigits(BuildConfig.VERSION_NAME)}"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, context.dp(8), 0, 0)
-        })
-        advanced.addView(context.updateCheckRow { actions.checkUpdate(it) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(16) })
+        advanced.addView(context.versionBlock(BuildConfig.VERSION_NAME) { actions.checkUpdate(it) })
     }
 
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */

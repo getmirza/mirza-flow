@@ -1,0 +1,131 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * The dictation settings card: the bubble (with what it still needs), the Mirza keyboard, and the cleanup mode, plus
+ * [moreSettings] at its end (the keyboard app's processing mode). The full app shows it on its keyboard page; the
+ * keyboard app on its settings page (owner, 15 Nov).
+ */
+class KeyboardSettingsCard(
+    private val activity: Activity,
+    private val prefs: Prefs,
+    private val moreSettings: View? = null,
+) {
+    private val context get() = activity
+
+    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار کادر نوشتن", "A floating button next to the text box"))
+    /** One line for what the bubble still needs (it used to be one warning per permission). */
+    private val permissionTitle = activity.text("", MirzaTokens.Type.subtitle2)
+    private val permissionWhy = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+    private val permissionRow = permissionRow(permissionTitle, permissionWhy) {
+        // The first missing permission first; the user comes back and the line shows the next one.
+        if (!Settings.canDrawOverlays(activity)) activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
+        else activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+    private val keyboardValue = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+
+    val view: View = context.card(padV = 4) {
+        bubbleToggle.onChange = { on ->
+            prefs.bubbleEnabled = on
+            Monitoring.event("bubble_toggle", mapOf("on" to on))
+            refresh()
+        }
+        addView(bubbleToggle)
+        addView(permissionRow)
+        addView(rowDivider(context))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
+            isClickable = true
+            background = pressable(context)
+            setOnClickListener { MirzaKeyboard.setUp(activity) }
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(context.text(tr("کیبرد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
+                addView(keyboardValue)
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
+        })
+        addView(rowDivider(context))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(context.text(tr("مرتب‌سازی متن", "Text cleanup"), MirzaTokens.Type.body1))
+                addView(context.text(tr("نگارش و جمله‌بندی پس از دیکته", "Spelling and sentences after dictation"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            val index = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
+            addView(segmented(context, listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), index) { i ->
+                prefs.cleanupEnabled = i != 0
+                if (i == 1) prefs.cleanupMode = "speed"
+                if (i == 2) prefs.cleanupMode = "accuracy"
+            })
+        })
+        moreSettings?.let {
+            addView(rowDivider(context))
+            addView(it)
+        }
+    }
+
+    /** The missing-permission line: a warning icon, [title] and [why] (the views are changed in [refresh]), and a button that opens the Android page where it is given. */
+    private fun permissionRow(title: TextView, why: TextView, open: () -> Unit) = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, activity.dp(8), 0, activity.dp(8))
+        addView(IconView(activity, Icon.WARNING, MirzaTokens.Accent.warning).apply { isClickable = false },
+            LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(12) })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            addView(why)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
+        addView(activity.textButton(tr("اجازه بده", "Allow")) { open() })
+    }
+
+    /** Re-reads what is turned on (the user may come back from Android's settings). */
+    fun refresh() {
+        val missing = bubbleMissing()
+        bubbleToggle.isChecked = prefs.bubbleEnabled
+        // The permission row shows only while the bubble is wanted and something is still missing.
+        permissionRow.visibility = if (prefs.bubbleEnabled && missing.isNotEmpty()) View.VISIBLE else View.GONE
+        permissionTitle.text = bubbleLine(missing)
+        permissionWhy.text = missing.joinToString(tr(" و ", " and "))
+        val enabled = MirzaKeyboard.isOn(activity)
+        val selected = MirzaKeyboard.isInUse(activity)
+        keyboardValue.text = when {
+            selected -> tr("روشن و انتخاب‌شده", "On and selected")
+            enabled -> tr("روشن · یک قدم مانده", "On · one step left")
+            else -> tr("روشن نیست · ۲ قدم", "Off · 2 steps")
+        }
+        FlowBubbleService.sync(activity)
+    }
+
+    /** What is still off, in one line for a page without this card, or null when all is set. */
+    fun missing(): String? {
+        if (!MirzaKeyboard.isInUse(activity)) {
+            return if (MirzaKeyboard.isOn(activity)) tr("کیبرد میرزا یک قدم مانده تا آماده شود", "The Mirza keyboard is one step from ready")
+            else tr("کیبرد میرزا را روشن کنید", "Turn on the Mirza keyboard")
+        }
+        val bubble = bubbleMissing()
+        return if (prefs.bubbleEnabled && bubble.isNotEmpty()) bubbleLine(bubble) else null
+    }
+
+    private fun bubbleMissing() = listOfNotNull(
+        if (!Settings.canDrawOverlays(activity)) tr("نمایش روی برنامه‌ها", "Display over other apps") else null,
+        if (FlowAccessibilityService.instance == null) tr("دسترس‌پذیری", "Accessibility") else null,
+    )
+
+    private fun bubbleLine(missing: List<String>) =
+        tr("برای حباب ${Dates.persianDigits(missing.size.toString())} اجازه مانده", "The bubble needs ${missing.size} more permission(s)")
+}
