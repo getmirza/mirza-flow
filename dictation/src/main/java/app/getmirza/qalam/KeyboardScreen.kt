@@ -38,6 +38,8 @@ class KeyboardScreen(
     private val below: View? = null,
     /** A row the app adds at the end of the settings card (the keyboard app's processing mode), or null. */
     private val moreSettings: View? = null,
+    /** The last thing on the page (the keyboard app's version and update check), or null. */
+    private val footer: View? = null,
     /** Builds a view for the end of the header (the keyboard app's account icon); drawn again on [refresh]. */
     private val headerEnd: (() -> View)? = null,
 ) {
@@ -70,6 +72,7 @@ class KeyboardScreen(
         below?.let { addView(it) }
         addView(sectionLabel(tr("تنظیمات", "Settings")))
         addView(settingsCard())
+        footer?.let { addView(it) }
     }
 
     // ---- What the Activity hands in --------------------------------------------------------------

@@ -9,7 +9,6 @@ import android.widget.LinearLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import app.getmirza.qalam.AppUpdater
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
@@ -24,17 +23,15 @@ import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
 import app.getmirza.qalam.primaryButton
-import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.scrollPage
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
-import app.getmirza.qalam.updateCheckRow
 import java.util.concurrent.Executors
 
 /**
  * «حساب» (owner, 15 Nov): opened from the account icon on the home page. Who is signed in (or the sign-in button),
- * support (a message to the team, Bale, email), the manual «بررسی به‌روزرسانی», the privacy text and the version.
+ * support (a message to the team, Bale, email) and the privacy text. The version and «بررسی به‌روزرسانی» are at the end of the home page.
  * Before this, the account card sat at the bottom of the home page.
  */
 class AccountActivity : android.app.Activity() {
@@ -42,7 +39,6 @@ class AccountActivity : android.app.Activity() {
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
-    private var updater: AppUpdater? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -52,7 +48,6 @@ class AccountActivity : android.app.Activity() {
         window.navigationBarColor = MirzaTokens.background
         prefs = Prefs(this)
         api = MirzaApi(prefs)
-        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
 
         val page = scrollPage {
             addView(pageHeader(tr("حساب", "Account"), textButton(tr("بستن", "Close")) { finish() }))
@@ -61,7 +56,7 @@ class AccountActivity : android.app.Activity() {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
                 addView(SupportForm(this@AccountActivity, api, io).view)
             })
-            addView(aboutCard())
+            addView(privacyButton(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(16) })
         }
         val root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -77,17 +72,10 @@ class AccountActivity : android.app.Activity() {
         Monitoring.screen("keyboard_app_account")
     }
 
-    private fun aboutCard() = card {
-        addView(cardTitle(tr("درباره", "About")))
-        addView(text(tr("کیبرد صوتی میرزا، نسخهٔ ${app.getmirza.qalam.Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Voice Keyboard, version ${BuildConfig.VERSION_NAME}"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-        // The stores update their own apps; only the site and test builds look for a new version themselves.
-        updater?.let { u -> addView(updateCheckRow { done -> u.check(manual = true, onDone = done) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }) }
-        addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(8) })
-        // The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»).
-        addView(textButton(tr("حریم خصوصی", "Privacy policy")) {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }
-        }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-    }
+    /** The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»). */
+    private fun privacyButton() = textButton(tr("حریم خصوصی", "Privacy policy")) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }
+    }.apply { setTextColor(MirzaTokens.textSecondary); gravity = Gravity.CENTER }
 
     /** Who is signed in, or the sign-in button; drawn again after a sign-in or sign-out. */
     private fun drawAccount() {
@@ -111,11 +99,9 @@ class AccountActivity : android.app.Activity() {
     override fun onResume() {
         super.onResume()
         drawAccount()
-        updater?.onResume()
     }
 
     override fun onPause() {
-        updater?.onPause()
         super.onPause()
     }
 

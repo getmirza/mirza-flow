@@ -32,6 +32,7 @@ import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
+import app.getmirza.qalam.updateCheckRow
 import java.util.concurrent.Executors
 
 /**
@@ -139,12 +140,24 @@ class KeyboardActivity : android.app.Activity() {
         val modeRow = OfflineCard(this, prefs, compact = true).also { offline = it }.view
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, moreSettings = modeRow, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
+        }, below = recentCard, moreSettings = modeRow, footer = versionFooter(), headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { startActivity(Intent(this, AccountActivity::class.java)) } })
         keyboardPage = page
         root.removeAllViews()
         root.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
         refresh()
         Monitoring.screen("keyboard_app_home")
+    }
+
+    /** Like the full app's settings: the version, centred, with «بررسی به‌روزرسانی» under it (owner, 15 Nov). */
+    private fun versionFooter(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = android.view.Gravity.CENTER_HORIZONTAL
+        addView(text(tr("کیبرد صوتی میرزا، نسخهٔ ${app.getmirza.qalam.Dates.persianDigits(BuildConfig.VERSION_NAME)}", "Mirza Voice Keyboard, version ${BuildConfig.VERSION_NAME}"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
+        // The stores update their own apps; only the site and test builds look for a new version themselves.
+        if (BuildConfig.IN_APP_UPDATE) addView(updateCheckRow { done -> updater?.check(manual = true, onDone = done) ?: done() })
     }
 
     private fun refresh() {
