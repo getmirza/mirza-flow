@@ -1,7 +1,8 @@
 name: Build APK
 
-# Build the Mirza Qalam keyboard, run unit tests and lint, then send the APK to
-# the admin chat through mirza-bot (POST /api/bot/v1/releases/artifact).
+# Build Mirza Qalam and the keyboard app, run unit tests (and lint for Qalam), then send
+# each app's APK, named for that app, to the admin chat through mirza-bot
+# (POST /api/bot/v1/releases/artifact) - only for the apps this push changed.
 #
 # Required repository secret:
 #   RELEASE_NOTIFY_API_KEY  same value as RELEASE_NOTIFY_API_KEY in mirza-bot/.env
@@ -27,6 +28,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -35,45 +38,71 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Test, lint, build
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      # Which apps this push changed (owner, 15 Nov: a keyboard change came as «میرزا قلم»). The shared module
+      # (dictation/) and the build files count for both; a manual run builds both.
+      - name: Which apps changed
+        id: changed
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          qalam=true; keyboard=true
+          if [ "${{ github.event_name }}" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            shared=$(printf '%s\n' "$files" | grep -Eq '^(dictation/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)' && echo true || echo false)
+            qalam=$(printf '%s\n' "$files" | grep -q '^app/' && echo true || echo "$shared")
+            keyboard=$(printf '%s\n' "$files" | grep -q '^keyboard/' && echo true || echo "$shared")
+          fi
+          echo "qalam=$qalam" >> "$GITHUB_OUTPUT"
+          echo "keyboard=$keyboard" >> "$GITHUB_OUTPUT"
+          echo "qalam=$qalam keyboard=$keyboard"
 
-      - name: Name the APK
+      - name: Test, lint, build
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest :keyboard:assembleDebug
+
+      - name: Name the APKs
         id: apk
         run: |
-          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          name="mirza-qalam-${version}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
-          mv app/build/outputs/apk/debug/app-debug.apk "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          qv=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          kv=$(grep -oP 'versionName = "\K[^"]+' keyboard/build.gradle.kts)
+          q="mirza-qalam-${qv}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
+          k="mirza-keyboard-${kv}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
+          mv app/build/outputs/apk/debug/app-debug.apk "$q"
+          mv keyboard/build/outputs/apk/debug/keyboard-debug.apk "$k"
+          { echo "qalam=$q"; echo "qalam_version=$qv"; echo "keyboard=$k"; echo "keyboard_version=$kv"; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.apk.outputs.name }}
-          path: ${{ steps.apk.outputs.name }}
+          name: apks-${{ github.run_number }}
+          path: |
+            ${{ steps.apk.outputs.qalam }}
+            ${{ steps.apk.outputs.keyboard }}
           retention-days: 14
 
-      - name: Send APK via Mirza bot
+      - name: Send each changed app's APK via Mirza bot
         env:
           RELEASE_NOTIFY_API_KEY: ${{ secrets.RELEASE_NOTIFY_API_KEY }}
           BOT_URL: ${{ vars.MIRZA_BOT_URL || 'https://getmirza.ir/api/bot/v1' }}
           PLATFORM: ${{ vars.APK_NOTIFY_PLATFORM || 'telegram' }}
-          APK: ${{ steps.apk.outputs.name }}
-          VERSION: ${{ steps.apk.outputs.version }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           if [ -z "$RELEASE_NOTIFY_API_KEY" ]; then
-            echo "::warning::RELEASE_NOTIFY_API_KEY is not set; APK uploaded as a workflow artifact only."
+            echo "::warning::RELEASE_NOTIFY_API_KEY is not set; APKs uploaded as a workflow artifact only."
             exit 0
           fi
           subject=$(printf '%s' "${COMMIT_MSG:-manual run}" | head -n1 | cut -c1-200)
-          caption=$(printf 'میرزا قلم %s (build %s)\n%s\n%s' \
-            "$VERSION" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$subject")
-          # Encode the query separately: curl -G would move the body into the URL.
           enc() { jq -rn --arg v "$1" '$v|@uri'; }
-          query="file_name=$(enc "$APK")&caption=$(enc "$caption")&platform=$(enc "$PLATFORM")"
-          curl --fail-with-body -sS --max-time 180 --retry 2 --retry-all-errors \
-            -X POST "$BOT_URL/releases/artifact?$query" \
-            -H "x-api-key: $RELEASE_NOTIFY_API_KEY" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary "@$APK"
+          send() { # file, app name, version
+            caption=$(printf '%s %s (ساخت آزمایشی %s)\n%s\n%s' "$2" "$3" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$subject")
+            query="file_name=$(enc "$1")&caption=$(enc "$caption")&platform=$(enc "$PLATFORM")"
+            curl --fail-with-body -sS --max-time 180 --retry 2 --retry-all-errors \
+              -X POST "$BOT_URL/releases/artifact?$query" \
+              -H "x-api-key: $RELEASE_NOTIFY_API_KEY" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$1"
+          }
+          if [ "${{ steps.changed.outputs.qalam }}" = true ]; then
+            send "${{ steps.apk.outputs.qalam }}" "میرزا قلم" "${{ steps.apk.outputs.qalam_version }}"
+          fi
+          if [ "${{ steps.changed.outputs.keyboard }}" = true ]; then
+            send "${{ steps.apk.outputs.keyboard }}" "کیبرد صوتی میرزا" "${{ steps.apk.outputs.keyboard_version }}"
+          fi
