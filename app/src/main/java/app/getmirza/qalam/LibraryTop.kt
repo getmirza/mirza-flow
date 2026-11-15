@@ -41,7 +41,7 @@ class LibraryTop(
     private val recordingTitle: TextView
     private val recordingClock: TextView
 
-    private val updateCard = UpdateCard(context, update = { actions.update() }, install = { actions.installUpdate() }, cancel = { actions.cancelUpdate() })
+    private val updateCard = UpdateCard(context, update = { actions.update() }, install = { actions.installUpdate() }, cancel = { actions.cancelUpdate() }, kept = Triple("فایل‌هایتان", "your files", "are"))
 
     private val summaryLine: TextView
     private val setupBar: LinearLayout

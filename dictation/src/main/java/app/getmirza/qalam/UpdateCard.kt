@@ -18,6 +18,8 @@ class UpdateCard(
     private val update: () -> Unit,
     private val install: () -> Unit,
     private val cancel: () -> Unit,
+    /** What the update keeps, as the app words it (Persian, English, English verb): Mirza Qalam keeps its files. */
+    private val kept: Triple<String, String, String> = Triple("اطلاعاتتان", "your data", "is"),
 ) {
     private val line: TextView = context.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     private val bar = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; styleMirza(); visibility = View.GONE }
@@ -77,12 +79,12 @@ class UpdateCard(
                 if (percent == null) tr("در حال دریافت — می‌توانید به کارتان ادامه دهید.", "Downloading — you can keep using the app.")
                 else tr("در حال دریافت · ${Dates.persianDigits(shown)}٪ — می‌توانید به کارتان ادامه دهید.", "Downloading · $shown% — you can keep using the app.")
             }
-            UpdateDownloads.Phase.READY -> tr("دریافت تمام شد. «نصب» را بزنید؛ چیزی از اطلاعاتتان پاک نمی‌شود.", "The download finished. Tap “Install”; none of your data is removed.")
+            UpdateDownloads.Phase.READY -> tr("دریافت تمام شد. «نصب» را بزنید؛ ${kept.first} پاک نمی‌شود.", "The download finished. Tap “Install”; ${kept.second} ${kept.third} not removed.")
             UpdateDownloads.Phase.FAILED -> state.error.orEmpty().ifEmpty { tr("دریافت کامل نشد.", "The download didn't finish.") }
             UpdateDownloads.Phase.IDLE ->
                 tr("نسخهٔ ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
                     (if (offer.channel == UpdateCheck.BETA) tr(" (آزمایشی)", " (test)") else "") +
-                    tr(" · بی‌آنکه چیزی از اطلاعاتتان پاک شود.", " · none of your data is removed.")
+                    tr(" · بی‌آنکه چیزی از ${kept.first} پاک شود.", " · none of ${kept.second} ${kept.third} removed.")
         }
     }
 }
