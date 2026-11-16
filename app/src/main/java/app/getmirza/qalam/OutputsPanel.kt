@@ -18,7 +18,11 @@ import app.getmirza.qalam.UiStyle.applyType
  * Used by the meeting page and the page of a link or document, so both behave the same. The page tells it what the
  * file has ([update]) and draws it again when something changes ([render]).
  */
-class OutputsPanel(private val activity: Activity) {
+class OutputsPanel(
+    private val activity: Activity,
+    /** False on a page that shows a ready summary in a tab of its own (the library page); one being made still shows. */
+    private val readySummaryChip: Boolean = true,
+) {
     private val outputs = FileOutputs.get(activity)
     private val api = MirzaApi(Prefs(activity))
 
@@ -117,7 +121,7 @@ class OutputsPanel(private val activity: Activity) {
             // The summary first: it is the one most people want.
             val summaryJob = pending[OutputKind.SUMMARY.id]
             when {
-                summary != null -> add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
+                summary != null -> if (readySummaryChip || summaryJob != null) add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
                 summaryJob != null -> add(waitingOrFailed(OutputRequest(OutputKind.SUMMARY), summaryJob, id))
                 summaryComing -> add(chip(OutputKind.SUMMARY.icon, "${OutputKind.SUMMARY.label}…", Style.WORKING) {
                     Snack.show(activity, tr("خلاصه در راه است؛ می‌توانید صفحه را ببندید.", "The summary is on its way; you can close this page."))

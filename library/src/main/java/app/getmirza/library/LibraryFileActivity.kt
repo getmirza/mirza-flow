@@ -86,6 +86,9 @@ class LibraryFileActivity : Activity() {
     private var selectedTab = 0
     private lateinit var summaryBox: LinearLayout
     private lateinit var summaryText: TextView
+    /** The app's outputs row (minutes, study notes, «+ پردازش»), in a box of its own so the «متن» tab alone shows it. */
+    private var outputsRow: OutputsRow? = null
+    private lateinit var outputsBox: LinearLayout
     private val sentences = ArrayList<TextView>()
     private var activeSentence = -1
 
@@ -118,6 +121,7 @@ class LibraryFileActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         runCatching { player?.release() }
         player = null
+        outputsRow?.release()
         io.shutdown()
         super.onDestroy()
     }
@@ -141,6 +145,10 @@ class LibraryFileActivity : Activity() {
         playerBox = playerCard()
         column.addView(playerBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
         column.addView(tabs(), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        outputsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outputsRow = key?.let { k -> host?.outputsRow(this, k) { if (!isDestroyed) load() } }
+        outputsRow?.let { outputsBox.addView(it.view, LinearLayout.LayoutParams(MATCH, WRAP)) }
+        column.addView(outputsBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
 
         stateBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -249,6 +257,7 @@ class LibraryFileActivity : Activity() {
         selectedTab = n
         drawTabs()
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
+        outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
         summaryBox.visibility = if (n == 1) View.VISIBLE else View.GONE
         if (n == 1) summaryText.text = info?.summary.orEmpty()
     }
@@ -269,7 +278,7 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { onTap() }
         }
         addView(item(Icon.SHARE, tr("اشتراک", "Share")) { share() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        addView(item(Icon.COPY, tr("کپی", "Copy")) { copy() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(item(Icon.COPY, tr("کپی همه", "Copy all")) { copy() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(item(Icon.DOWNLOAD, tr("خروجی", "Export")) { export() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(item(Icon.MOVE, tr("انتقال", "Move")) { askMove() }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
@@ -285,6 +294,7 @@ class LibraryFileActivity : Activity() {
                 if (file == null) { Snack.show(this, tr("این پرونده پیدا نشد", "This file was not found")); finish(); return@post }
                 info = file
                 drawTabs()
+                outputsRow?.refresh()
                 showHeader(file)
                 loadText(file)
             }
@@ -383,8 +393,10 @@ class LibraryFileActivity : Activity() {
                 row.addView(text(TextLogic.clock(seg.startMs), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }
             val sentence = text(seg.text, MirzaTokens.Type.body1).apply {
-                setTextIsSelectable(false)
+                // Holding a word selects part of the sentence to copy; a short tap still plays from it.
+                setTextIsSelectable(true)
                 setLineSpacing(dp(3).toFloat(), 1f)
+                setOnClickListener { tapped(i) }
             }
             row.addView(sentence)
             row.contentDescription = seg.text
@@ -479,10 +491,13 @@ class LibraryFileActivity : Activity() {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, info?.title), null))
     }
 
+    /** «کپی همه»: the whole of what the open tab shows (the text, or the summary on its tab). A part: hold a word. */
     private fun copy() {
-        val text = plainOrTell() ?: return
+        val summary = info?.summary?.takeIf { selectedTab == 1 && it.isNotBlank() }
+        val text = summary ?: plainOrTell() ?: return
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(info?.title ?: tr("متن", "Text"), text))
-        Snack.show(this, tr("متن کپی شد", "Text copied"))
+        Monitoring.event("library_copy_all", mapOf("tab" to if (summary != null) "summary" else "text", "chars" to text.length))
+        Snack.show(this, if (summary != null) tr("همهٔ خلاصه کپی شد", "The whole summary was copied") else tr("همهٔ متن کپی شد", "The whole text was copied"))
     }
 
     private fun export() {
