@@ -25,7 +25,7 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  * speaks, and sees the text written, the same way it will work in Telegram or WhatsApp afterwards.
  *
  *  1. Welcome: one line about what Mirza does.
- *  2. Mode, chosen once: «آفلاین» (no account; the ~42 MB engine goes on the phone) or «آنلاین» (signs in).
+ *  2. Mode, chosen once: «آفلاین» (no account; the engine and the chosen model, about 47 MB by default, go on the phone) or «آنلاین» (signs in).
  *     Stored in `Prefs.useOfflineModel`. Offline is shown disabled, with the reason, on a phone without an engine pack.
  *  3a. Online: sign in (skipped when already signed in). «برگشت» goes back to the mode.
  *  3b. Offline: download the engine with progress (skipped when already on the phone). Continues by itself when
@@ -149,7 +149,7 @@ class OnboardingScreen(
         body.addView(line(tr("یکی را انتخاب کنید.", "Choose one.")), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card {
             addView(activity.text(tr("آفلاین", "Offline"), MirzaTokens.Type.subtitle2))
-            addView(activity.text(tr("بدون حساب. موتور دیکته (حدود ۴۲ مگابایت) روی گوشی ذخیره می‌شود. دقتش کمتر از آنلاین است و متن مرتب نمی‌شود.", "No account. The dictation engine (about 42 MB) is kept on the phone. It's less accurate than online and doesn't tidy the text."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(offlineSizeLine(tr("بدون حساب. موتور دیکته (حدود %s مگابایت) روی گوشی ذخیره می‌شود. دقتش کمتر از آنلاین است و متن مرتب نمی‌شود.", "No account. The dictation engine (about %s MB) is kept on the phone. It's less accurate than online and doesn't tidy the text.")), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             addView(activity.text(tr("آنلاین", "Online"), MirzaTokens.Type.subtitle2).apply { setPadding(0, activity.dp(12), 0, 0) })
             addView(activity.text(tr("با حساب میرزا وارد می‌شوید. دقت بیشتر و متن مرتب‌شده.", "Sign in to your Mirza account. More accurate, and the text is tidied."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
@@ -200,7 +200,7 @@ class OnboardingScreen(
         val state = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
         val actions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         body.addView(title(tr("دانلود موتور دیکته", "Download the dictation engine")))
-        body.addView(line(tr("حدود ۴۲ مگابایت، فقط یک بار. بعد از دانلود بدون اینترنت و بدون حساب دیکته می‌کنید.", "About 42 MB, once. After the download you dictate without internet and without an account.")),
+        body.addView(line(offlineSizeLine(tr("حدود %s مگابایت، فقط یک بار. بعد از دانلود بدون اینترنت و بدون حساب دیکته می‌کنید. مدل سبک‌تر یا دقیق‌تر را بعداً در تنظیمات انتخاب کنید.", "About %s MB, once. After the download you dictate without internet and without an account. Pick a lighter or more accurate model later in Settings."))),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -386,6 +386,12 @@ class OnboardingScreen(
     }
 
     private fun title(text: String) = activity.text(text, MirzaTokens.Type.h5)
+    /** Fills the download size of the model that will be fetched into [template] (one `%s`), in Persian digits when Persian. */
+    private fun offlineSizeLine(template: String): String {
+        val mb = OfflineModels.downloadMb(OfflineModels.current(activity), EnginePack.isInstalled(activity))
+        return Dates.persianDigits(template.replace("%s", mb.toString()))
+    }
+
     private fun line(text: String) = activity.text(text, MirzaTokens.Type.body1, MirzaTokens.textSecondary)
 
     /** One of the three things to do, with a tick when it is done. */

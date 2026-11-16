@@ -7,7 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 
 /**
- * «شیوهٔ پردازش»: online (Mirza account) or offline (the on-device engine, about 42 MB, downloaded when chosen);
+ * «شیوهٔ پردازش»: online (Mirza account) or offline (the on-device engine plus the chosen model, 33-141 MB, downloaded when chosen);
  * delete the engine. Shared by the full app's account page and the keyboard app
  * (docs/APP_SPLIT_PLAN_2026-11.md). Call [refresh] when the page shows, and [destroy] when it closes.
  */
@@ -69,24 +69,42 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         }
         val ready = prefs.isOfflineModelDownloaded()
         val offline = prefs.useOfflineModel
+        val model = OfflineModels.current(context)
+        val mb = OfflineModels.downloadMb(model, EnginePack.isInstalled(context))
         (if (compact) modeSlot else offlineActions).addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
             val chosen = i == 1
             if (chosen == prefs.useOfflineModel) return@segmented
             prefs.useOfflineModel = chosen
-            Monitoring.event("processing_mode_changed", mapOf("mode" to if (chosen) "offline" else "online", "engine_ready" to prefs.isOfflineModelDownloaded()))
-            if (chosen && !prefs.isOfflineModelDownloaded()) startOfflineDownload() else renderOffline()
+            Monitoring.event("processing_mode_changed", mapOf("mode" to if (chosen) "offline" else "online", "engine_ready" to prefs.isOfflineModelDownloaded(), "model" to model.id))
+            if (chosen && !prefs.isOfflineModelDownloaded()) startOfflineDownload(model) else renderOffline()
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = if (compact) 0 else context.dp(8) })
+        if (offline) {
+            // Spoken language, then that language's model (owner, 16 Nov: a model fine-tuned for each language).
+            // The model in use stays until another is fully downloaded.
+            val languages = OfflineModels.languages
+            offlineActions.addView(context.text(tr("زبان گفتار", "Spoken language"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            offlineActions.addView(segmented(context, languages.map { languageName(it) }, languages.indexOf(model.language)) { i ->
+                pickLanguage(languages[i])
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(8) })
+            val models = OfflineModels.forLanguage(model.language)
+            if (models.size > 1) {
+                offlineActions.addView(context.text(tr("مدل", "Model"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                offlineActions.addView(segmented(context, models.map { it.label() }, models.indexOf(model)) { i ->
+                    pickModel(models[i])
+                }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(8) })
+            }
+        }
         offlineState.text = when {
-            offline && ready -> tr("روی خود گوشی، بدون اینترنت و بدون حساب. دقتش از آنلاین کمتر است و متن مرتب نمی‌شود.", "On the phone itself, without internet or an account. It's less accurate than online and doesn't tidy the text.")
-            offline -> tr("موتور آفلاین (حدود ۴۲ مگابایت) هنوز روی گوشی نیست. تا آماده شود، دیکته آنلاین انجام می‌شود.", "The offline engine (about 42 MB) isn't on the phone yet. Until it is, dictation runs online.")
+            offline && ready -> model.note() + " " + tr("روی خود گوشی، بدون اینترنت و بدون حساب؛ متن مرتب نمی‌شود.", "On the phone itself, without internet or an account; the text isn't tidied.")
+            offline -> model.note() + " " + Dates.persianDigits(tr("هنوز روی گوشی نیست (حدود $mb مگابایت دانلود). تا آماده شود، دیکته آنلاین انجام می‌شود.", "It isn't on the phone yet (about $mb MB to download). Until it is, dictation runs online."))
             compact && ready -> ""
             ready -> tr("با حساب میرزا: دقیق‌تر و با متن مرتب. موتور آفلاین هم روی گوشی هست و وقتی اینترنت یا حساب نباشد خودکار به کار می‌رود.", "With your Mirza account: more accurate, with tidy text. The offline engine is on the phone too and is used automatically when there's no internet or account.")
             compact -> ""
-            else -> tr("با حساب میرزا: دقیق‌تر و با متن مرتب. برای آفلاین، موتوری حدود ۴۲ مگابایت دانلود می‌شود.", "With your Mirza account: more accurate, with tidy text. Offline downloads an engine of about 42 MB.")
+            else -> Dates.persianDigits(tr("با حساب میرزا: دقیق‌تر و با متن مرتب. برای آفلاین، مدلی از حدود $mb مگابایت دانلود می‌شود.", "With your Mirza account: more accurate, with tidy text. Offline downloads a model from about $mb MB."))
         }
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
         if (offline && !ready) {
-            offlineActions.addView(context.primaryButton(tr("دانلود موتور", "Download engine"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload() })
+            offlineActions.addView(context.primaryButton(tr("دانلود مدل", "Download model"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload(model) })
         }
         if (ready) {
             offlineActions.addView(context.secondaryButton(tr("حذف موتور", "Delete engine"), Icon.TRASH) {
@@ -97,27 +115,61 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         }
     }
 
-    private fun startOfflineDownload() {
+    /** Names a spoken language in its own script, so a speaker finds it whatever the app's language. */
+    private fun languageName(code: String) = when (code) {
+        "fa" -> "فارسی"
+        "en" -> "English"
+        else -> java.util.Locale(code).let { it.getDisplayLanguage(it) }
+    }
+
+    /** Switches the spoken language; its model is used at once when on the phone, else downloaded first. */
+    private fun pickLanguage(language: String) {
+        if (language == OfflineModels.language(context)) return
+        val model = OfflineModels.current(context, language)
+        Monitoring.event("offline_language_picked", mapOf("language" to language, "model" to model.id, "on_phone" to OfflineModel.isReady(context, model)))
+        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) {
+            OfflineSetup.use(activity, model)
+            renderOffline()
+        } else {
+            startOfflineDownload(model)
+        }
+    }
+
+    /** Uses [model] at once when it is on the phone, else downloads it; the current model works until then. */
+    private fun pickModel(model: OfflineModelSpec) {
+        if (model.id == OfflineModels.current(context, model.language).id) return
+        Monitoring.event("offline_model_picked", mapOf("model" to model.id, "on_phone" to OfflineModel.isReady(context, model)))
+        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) {
+            OfflineSetup.use(activity, model)
+            renderOffline()
+        } else {
+            startOfflineDownload(model)
+        }
+    }
+
+    private fun startOfflineDownload(model: OfflineModelSpec) {
         if (downloading) return
         downloading = true
+        val label = model.label()
         offlineBar.visibility = View.VISIBLE
         offlineBar.fraction = null
-        offlineState.text = tr("در حال دانلود…", "Downloading…")
+        offlineState.setTextColor(MirzaTokens.textSecondary)
+        offlineState.text = tr("در حال دانلود مدل «$label»…", "Downloading the $label model…")
         offlineActions.removeAllViews()
-        Monitoring.event("offline_download_start")
+        Monitoring.event("offline_download_start", mapOf("model" to model.id))
         Thread({
             val error = try {
-                OfflineSetup.download(activity, isCancelled = { !downloading }) { p ->
+                OfflineSetup.download(activity, isCancelled = { !downloading }, model = model) { p ->
                     main.post {
                         if (p >= 0f) {
                             offlineBar.fraction = p
-                            offlineState.text = Dates.persianDigits(tr("در حال دانلود… ٪${(p * 100).toInt()}", "Downloading… ${(p * 100).toInt()}%"))
+                            offlineState.text = Dates.persianDigits(tr("در حال دانلود مدل «$label»… ٪${(p * 100).toInt()}", "Downloading the $label model… ${(p * 100).toInt()}%"))
                         }
                     }
                 }
                 null
             } catch (e: Exception) {
-                Report.problem("offline_download_failed", e.message ?: e::class.java.simpleName, e)
+                Report.problem("offline_download_failed", "model=${model.id}: ${e.message ?: e::class.java.simpleName}", e)
                 UserErrors.text(e, tr("دانلود نشد", "Download failed"))
             }
             main.post {
@@ -126,7 +178,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
                 offlineBar.visibility = View.GONE
                 renderOffline()
                 if (error != null) { offlineState.text = tr("دانلود نشد: $error", "Download failed: $error"); offlineState.setTextColor(MirzaTokens.Accent.error) }
-                else Snack.show(activity, tr("موتور بدون اینترنت آماده است", "The offline engine is ready"))
+                else Snack.show(activity, tr("مدل «$label» آماده است", "The $label model is ready"))
             }
         }, "mirza-offline-download").start()
     }

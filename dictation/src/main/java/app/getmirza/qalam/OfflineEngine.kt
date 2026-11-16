@@ -25,21 +25,33 @@ fun chooseEngine(preferOffline: Boolean, modelReady: Boolean, signedIn: Boolean,
  * [EnginePack]); one decode at a time. The engine's classes come from the pack, not from the app.
  */
 class OfflineEngine private constructor(private val context: Context) : OfflineDecoder {
-    @Volatile private var bridge: SherpaBridge? = null
+    @Volatile private var bridge: SpeechBridge? = null
+    /** The model file [bridge] was loaded from; another choice means loading again. */
+    private var loadedPath: String? = null
 
     @Synchronized
     override fun prepare() {
-        if (bridge != null) return
-        val model = OfflineModel.find(context) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
-        val tokens = File(model.parentFile, OfflineModel.TOKENS_TXT)
+        val spec = OfflineModels.current(context)
+        val dir = OfflineModel.find(context, spec) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
+        if (bridge != null && loadedPath == dir.absolutePath) return
+        release()
+        fun path(name: String) = File(dir, name).absolutePath
         val started = System.currentTimeMillis()
-        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model (${model.length()} bytes)")
+        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model ${spec.id} (${spec.language}, ${spec.runtime})")
         try {
-            bridge = SherpaBridge(EnginePack.classLoader(context), model.absolutePath, tokens.absolutePath)
+            val loader = EnginePack.classLoader(context)
+            bridge = when (spec.runtime) {
+                ModelRuntime.NEMO_CTC -> SherpaBridge(loader, path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
+                ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
+                    loader, path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
+                )
+            }
+            loadedPath = dir.absolutePath
         } catch (e: Throwable) {
             // Reflection wraps the real cause; the log should show it.
             val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
             AppLog.e("engine", "loading the offline engine failed", real)
+            Report.problem("offline_engine_load_failed", "model=${spec.id}: ${real.message ?: real::class.java.simpleName}", real)
             throw real
         }
         AppLog.d("engine", "offline engine ready in ${System.currentTimeMillis() - started} ms")
@@ -47,7 +59,8 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
 
     @Synchronized
     override fun decode(samples: FloatArray): String {
-        val b = bridge ?: run { prepare(); bridge!! }
+        prepare()
+        val b = bridge!!
         val started = System.currentTimeMillis()
         val text = b.decode(samples)
         AppLog.d("engine", "decoded ${samples.size / 16} ms of audio in ${System.currentTimeMillis() - started} ms -> ${text.length} characters")
@@ -59,6 +72,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     fun release() {
         runCatching { bridge?.close() }
         bridge = null
+        loadedPath = null
     }
 
     companion object {

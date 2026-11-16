@@ -4,9 +4,8 @@ import android.content.Context
 import java.io.File
 import java.io.IOException
 
-/** Everything offline typing needs on the phone: the engine pack (~9 MB) and the speech model (~33 MB). */
+/** Everything offline typing needs on the phone: the engine pack (~9 MB) and the chosen speech model (see [OfflineModels]). */
 object OfflineSetup {
-    const val TOTAL_MB = 42
 
     /** The pack is the smaller part of the download; the model gets the rest of the progress bar. */
     private const val PACK_SHARE = 0.2f
@@ -20,9 +19,14 @@ object OfflineSetup {
      * Blocking; run off the main thread. Downloads what is missing, checking every file against its
      * pinned SHA-256. [onProgress] gets 0..1 over the whole job, or -1 when a size is unknown.
      */
-    fun download(context: Context, isCancelled: () -> Boolean, onProgress: (Float) -> Unit) {
+    fun download(
+        context: Context,
+        isCancelled: () -> Boolean,
+        model: OfflineModelSpec = OfflineModels.current(context),
+        onProgress: (Float) -> Unit,
+    ) {
         val abi = EnginePack.abi() ?: throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
-        AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, modelReady=${OfflineModel.isReady(context)}")
+        AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, model=${model.id}, modelReady=${OfflineModel.isReady(context, model)}")
         if (!EnginePack.isInstalled(context)) {
             val zip = File(context.cacheDir, "engine-pack.zip")
             try {
@@ -38,24 +42,43 @@ object OfflineSetup {
         }
         onProgress(PACK_SHARE)
 
-        val dir = OfflineModel.targetDir(context)
-        val tokens = File(dir, OfflineModel.TOKENS_TXT)
-        if (!hasValidFile(tokens, OfflineModel.TOKENS_SHA256)) {
-            OfflineModel.downloadVerified(OfflineModel.TOKENS_URLS, tokens, OfflineModel.TOKENS_SHA256, isCancelled = isCancelled) {}
-        }
-        val model = File(dir, OfflineModel.MODEL_ONNX)
-        if (!hasValidFile(model, OfflineModel.MODEL_SHA256)) {
-            OfflineModel.downloadVerified(OfflineModel.MODEL_URLS, model, OfflineModel.MODEL_SHA256, isCancelled = isCancelled) { p ->
-                onProgress(if (p < 0) -1f else PACK_SHARE + (1 - PACK_SHARE) * p)
+        val dir = OfflineModel.targetDir(context, model)
+        // Files in catalog order, progress weighted by size, so the bar moves evenly however many files there are.
+        var done = 0L
+        for (f in model.files) {
+            val dest = File(dir, f.name)
+            if (!hasValidFile(dest, f.sha256)) {
+                val before = done
+                OfflineModel.downloadVerified(f.urls, dest, f.sha256, isCancelled = isCancelled) { p ->
+                    onProgress(if (p < 0) -1f else PACK_SHARE + (1 - PACK_SHARE) * (before + p * f.bytes) / model.downloadBytes)
+                }
             }
+            done += f.bytes
         }
-        AppLog.d("offline-setup", "download finished: ready=${isReady(context)}")
+        use(context, model)
+        AppLog.d("offline-setup", "download finished: model=${model.id}, ready=${isReady(context)}")
         onProgress(1f)
+    }
+
+    /**
+     * Makes [model] the offline model of its language and that language the offline one. [model] is on the phone. Removes that language's other models so
+     * only one per language takes space. Models of other languages stay.
+     * Until this runs, a download in progress never touches the model in use.
+     */
+    fun use(context: Context, model: OfflineModelSpec) {
+        val before = OfflineModels.current(context, model.language)
+        OfflineModels.setCurrent(context, model)
+        OfflineModels.setLanguage(context, model.language)
+        if (before.id != model.id) {
+            OfflineEngine.get(context).release()
+            Monitoring.event("offline_model_changed", mapOf("language" to model.language, "from" to before.id, "to" to model.id))
+        }
+        OfflineModels.forLanguage(model.language).filter { it.id != model.id }.forEach { OfflineModel.delete(context, it) }
     }
 
     fun delete(context: Context) {
         OfflineEngine.get(context).release()
-        OfflineModel.delete(context)
+        OfflineModel.deleteAll(context)
         EnginePack.delete(context)
     }
 

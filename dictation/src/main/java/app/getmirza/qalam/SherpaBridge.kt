@@ -7,7 +7,13 @@ import android.content.res.AssetManager
  * downloaded pack through [loader]. Only the handful of calls dictation needs. Config objects are built
  * through their empty constructors and setters, so nothing here depends on the engine's argument order.
  */
-class SherpaBridge(private val loader: ClassLoader, modelPath: String, tokensPath: String) : AutoCloseable {
+/** One loaded model: decodes a whole utterance of 16 kHz samples to text. */
+interface SpeechBridge : AutoCloseable {
+    fun decode(samples: FloatArray): String
+}
+
+/** NeMo CTC models ([ModelRuntime.NEMO_CTC]). */
+class SherpaBridge(private val loader: ClassLoader, modelPath: String, tokensPath: String) : SpeechBridge {
     private fun type(name: String): Class<*> = Class.forName("com.k2fsa.sherpa.onnx.$name", true, loader)
     private fun make(name: String): Any = type(name).getDeclaredConstructor().newInstance()
     private fun Any.set(setter: String, argType: Class<*>, value: Any?) {
@@ -40,13 +46,100 @@ class SherpaBridge(private val loader: ClassLoader, modelPath: String, tokensPat
         recognizer = recognizerType.getConstructor(AssetManager::class.java, config.javaClass).newInstance(null, config)
     }
 
-    fun decode(samples: FloatArray): String {
+    override fun decode(samples: FloatArray): String {
         val stream = recognizerType.getMethod("createStream").invoke(recognizer)!!
         try {
             streamType.getMethod("acceptWaveform", FloatArray::class.java, Int::class.javaPrimitiveType).invoke(stream, samples, MicRecorder.SAMPLE_RATE)
             recognizerType.getMethod("decode", streamType).invoke(recognizer, stream)
             val result = recognizerType.getMethod("getResult", streamType).invoke(recognizer, stream)!!
             return result.javaClass.getMethod("getText").invoke(result) as String
+        } finally {
+            streamType.getMethod("release").invoke(stream)
+        }
+    }
+
+    override fun close() {
+        recognizerType.getMethod("release").invoke(recognizer)
+    }
+
+    private companion object {
+        const val THREADS = 2
+    }
+}
+
+/**
+ * Cache-aware streaming transducers ([ModelRuntime.STREAMING_TRANSDUCER], e.g. Nemotron 3.5 and its per-language
+ * fine-tunes). The calls mirror the run measured on uln (benchmarks/persian-asr-2026-09-21/run_streaming_local.py):
+ * set the language prompt, prime with 0.5 s of silence (else the first word can drop), feed the audio in 100 ms
+ * steps, add 2 s of silence and mark the input finished so the last chunk is decoded.
+ */
+class SherpaStreamingBridge(
+    private val loader: ClassLoader,
+    encoder: String,
+    decoder: String,
+    joiner: String,
+    tokens: String,
+    private val languagePrompt: String?,
+) : SpeechBridge {
+    private fun type(name: String): Class<*> = Class.forName("com.k2fsa.sherpa.onnx.$name", true, loader)
+    private fun make(name: String): Any = type(name).getDeclaredConstructor().newInstance()
+    private fun Any.set(setter: String, argType: Class<*>, value: Any?) {
+        javaClass.getMethod(setter, argType).invoke(this, value)
+    }
+
+    private val recognizer: Any
+    private val recognizerType = type("OnlineRecognizer")
+    private val streamType = type("OnlineStream")
+    private val int = Int::class.javaPrimitiveType!!
+
+    init {
+        val transducer = make("OnlineTransducerModelConfig").also {
+            it.set("setEncoder", String::class.java, encoder)
+            it.set("setDecoder", String::class.java, decoder)
+            it.set("setJoiner", String::class.java, joiner)
+        }
+        val model = make("OnlineModelConfig").also {
+            it.set("setTransducer", transducer.javaClass, transducer)
+            it.set("setTokens", String::class.java, tokens)
+            it.set("setNumThreads", int, THREADS)
+            it.set("setDebug", Boolean::class.javaPrimitiveType!!, false)
+            it.set("setProvider", String::class.java, "cpu")
+        }
+        val features = make("FeatureConfig").also {
+            it.set("setSampleRate", int, MicRecorder.SAMPLE_RATE)
+            it.set("setFeatureDim", int, 80)
+        }
+        val config = make("OnlineRecognizerConfig").also {
+            it.set("setFeatConfig", features.javaClass, features)
+            it.set("setModelConfig", model.javaClass, model)
+            it.set("setEnableEndpoint", Boolean::class.javaPrimitiveType!!, false)
+            it.set("setDecodingMethod", String::class.java, "greedy_search")
+        }
+        recognizer = recognizerType.getConstructor(AssetManager::class.java, config.javaClass).newInstance(null, config)
+    }
+
+    override fun decode(samples: FloatArray): String {
+        val stream = recognizerType.getMethod("createStream", String::class.java).invoke(recognizer, "")!!
+        val accept = streamType.getMethod("acceptWaveform", FloatArray::class.java, int)
+        val isReady = recognizerType.getMethod("isReady", streamType)
+        val decodeStep = recognizerType.getMethod("decode", streamType)
+        fun drain() { while (isReady.invoke(recognizer, stream) as Boolean) decodeStep.invoke(recognizer, stream) }
+        try {
+            if (languagePrompt != null) streamType.getMethod("setOption", String::class.java, String::class.java).invoke(stream, "language", languagePrompt)
+            val rate = MicRecorder.SAMPLE_RATE
+            accept.invoke(stream, FloatArray(rate / 2), rate)
+            val step = rate / 10
+            var i = 0
+            while (i < samples.size) {
+                accept.invoke(stream, samples.copyOfRange(i, minOf(i + step, samples.size)), rate)
+                drain()
+                i += step
+            }
+            accept.invoke(stream, FloatArray(rate * 2), rate)
+            streamType.getMethod("inputFinished").invoke(stream)
+            drain()
+            val result = recognizerType.getMethod("getResult", streamType).invoke(recognizer, stream)!!
+            return (result.javaClass.getMethod("getText").invoke(result) as String).trim()
         } finally {
             streamType.getMethod("release").invoke(stream)
         }
