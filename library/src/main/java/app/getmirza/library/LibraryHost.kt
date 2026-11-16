@@ -61,6 +61,13 @@ interface LibraryHost {
     /** Whether dates are written in the Jalali calendar. */
     fun jalali(): Boolean
 
+    /**
+     * The app's row of what is made from the file's text (minutes, study notes, translations, «+ پردازش»), drawn
+     * by the app above the text; null when the app makes none for this file. [changed] is called on the main
+     * thread when an output arrives, so the page can read the file again (a new summary shows in its tab).
+     */
+    fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? = null
+
     companion object {
         @Volatile private var installed: LibraryHost? = null
 
@@ -70,4 +77,15 @@ interface LibraryHost {
 
         fun get(): LibraryHost? = installed
     }
+}
+
+/** A row of outputs that the app draws on the library page (see [LibraryHost.outputsRow]). */
+interface OutputsRow {
+    val view: android.view.View
+
+    /** Draws the row again from the file as it is now; the page calls it after every load. */
+    fun refresh()
+
+    /** The page is closing: stop listening for outputs. */
+    fun release()
 }

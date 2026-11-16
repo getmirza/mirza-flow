@@ -1,0 +1,44 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import app.getmirza.library.OutputsRow
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * The outputs row on the library's file page: the same [OutputsPanel] the recording and source pages use (minutes,
+ * study notes, translations, «+ پردازش»), for recording or source [id]. The ready summary has its own tab there, so
+ * its chip shows only while one is being made. [changed] runs when an output arrives, so the page reads the file
+ * again.
+ */
+class AppOutputsRow(private val activity: Activity, private val id: Long, private val changed: () -> Unit) : OutputsRow {
+    private val outputs = FileOutputs.get(activity)
+    private val reviews = ReviewStore(File(activity.filesDir, "review"))
+    private val panel = OutputsPanel(activity, readySummaryChip = false)
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val listener: () -> Unit = { main.post { if (!activity.isDestroyed) changed() } }
+
+    override val view: View get() = panel.view
+
+    init {
+        outputs.addListener(listener)
+    }
+
+    override fun refresh() {
+        if (io.isShutdown) return
+        io.execute {
+            val markdown = outputs.textUri(id)?.let { TextFiles.read(activity, it) }
+            val withNotes = !reviews.load(id).isEmpty()
+            main.post { if (!activity.isDestroyed) panel.update(id, markdown, withNotes = withNotes) }
+        }
+    }
+
+    override fun release() {
+        outputs.removeListener(listener)
+        io.shutdown()
+    }
+}
