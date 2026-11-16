@@ -11,8 +11,12 @@
     <application>
         <receiver android:name="app.getmirza.qalam.UpdateReceiver" tools:node="remove" />
 
+        <!-- Not recreated on rotation or theme change: Poolakey hears the purchase result only in the instance that
+             opened Bazaar's payment screen. After the process is killed, the screen opens again and its restore hands
+             the purchase over. -->
         <activity
             android:name=".billing.BazaarSubscriptionActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false" />
     </application>
 </manifest>

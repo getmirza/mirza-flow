@@ -46,6 +46,14 @@ class StoreBuildTest {
         assertTrue(names("src/bazaar/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }.isEmpty())
     }
 
+    // Poolakey hears a purchase only in the screen instance that opened Bazaar; a rotation must not replace it.
+    @Test
+    fun `the purchase screen survives rotation and theme changes`() {
+        val screen = manifest("src/bazaar/AndroidManifest.xml").getElementsByTagName("activity").item(0) as org.w3c.dom.Element
+        val changes = screen.getAttributeNS(ns, "configChanges").split('|').toSet()
+        assertTrue(changes.toString(), changes.containsAll(setOf("orientation", "screenSize", "uiMode", "locale")))
+    }
+
     @Test
     fun `the store overlay adds no permission of its own`() {
         val added = names("src/store/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }

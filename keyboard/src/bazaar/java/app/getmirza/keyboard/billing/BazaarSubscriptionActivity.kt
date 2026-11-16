@@ -162,6 +162,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     }
 
     private fun handOver(purchases: List<PurchaseInfo>, silent: Boolean) {
+        if (io.isShutdown) return // a late Bazaar answer after the screen closed; the next opening restores it
         if (!silent) say(tr("در حال ثبت خرید…", "Adding the purchase…"))
         io.execute {
             var error: Throwable? = null
@@ -189,6 +190,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     }
 
     private fun refreshStatus() {
+        if (io.isShutdown) return
         status.text = tr("در حال خواندن…", "Loading…")
         io.execute {
             val line = runCatching { describe(api.subscription()) }
