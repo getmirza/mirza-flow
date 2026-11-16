@@ -72,6 +72,7 @@ class FlowKeyboardService : InputMethodService() {
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
 
                 override fun commit(text: String) {
+                    RecentDictations.add(this@FlowKeyboardService, text)
                     currentInputConnection?.commitText(text, 1)
                     FirstDictation.count(prefs, "keyboard")
                 }

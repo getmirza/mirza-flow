@@ -72,15 +72,32 @@ interface BubbleHost {
     fun startDictation()
     fun stopDictation()
     fun toggle()
+    /** Drops a dictation that has only just started (the first tap of a double tap); nothing is typed or charged. */
+    fun cancelDictation()
+    /** The double-tap menu: recent dictations to copy, and the spoken language. */
+    fun openMenu()
     fun dragBy(dx: Float, dy: Float)
     fun endDrag(allowDismiss: Boolean)
     fun scheduleHold(delayMs: Long)
     fun cancelHold()
 }
 
-/** Maps raw touch events to bubble behaviour; the view only forwards events and the hold timer. */
-class BubbleTouchDriver(slop: Float, private val host: BubbleHost, private val holdMs: Long) {
+/**
+ * Maps raw touch events to bubble behaviour; the view only forwards events and the hold timer.
+ *
+ * Double tap (owner, 16 Nov) opens the menu. The first tap still starts dictation at once, with no wait to see
+ * whether a second follows; a second tap within [doubleTapMs] drops that just-started dictation and opens the menu.
+ */
+class BubbleTouchDriver(
+    slop: Float,
+    private val host: BubbleHost,
+    private val holdMs: Long,
+    private val doubleTapMs: Long = DOUBLE_TAP_MS,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     private val gesture = BubbleGesture(slop)
+    /** When a tap last started a dictation from idle; null when the last tap did anything else. */
+    private var startedByTapAt: Long? = null
 
     fun down() {
         gesture.down(canHold = host.isIdle())
@@ -106,11 +123,28 @@ class BubbleTouchDriver(slop: Float, private val host: BubbleHost, private val h
     private fun finish(action: BubbleGesture.Action) {
         host.cancelHold()
         when (action) {
-            BubbleGesture.Action.TAP -> host.toggle()
-            BubbleGesture.Action.STOP_HOLD -> host.stopDictation()
+            BubbleGesture.Action.TAP -> tap()
+            BubbleGesture.Action.STOP_HOLD -> { startedByTapAt = null; host.stopDictation() }
             BubbleGesture.Action.DRAG_END -> host.endDrag(allowDismiss = true)
             BubbleGesture.Action.DRAG_ABORT -> host.endDrag(allowDismiss = false)
             else -> Unit
         }
+    }
+
+    private fun tap() {
+        val now = clock()
+        val started = startedByTapAt
+        if (started != null && now - started <= doubleTapMs) {
+            startedByTapAt = null
+            host.cancelDictation()
+            host.openMenu()
+            return
+        }
+        startedByTapAt = if (host.isIdle()) now else null
+        host.toggle()
+    }
+
+    companion object {
+        const val DOUBLE_TAP_MS = 300L
     }
 }

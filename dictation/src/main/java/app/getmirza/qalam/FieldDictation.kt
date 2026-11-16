@@ -109,6 +109,7 @@ class FieldDictation(
             override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
 
             override fun commit(text: String) {
+                RecentDictations.add(activity, text)
                 // Same joining rule as in other apps: one space between dictations, none before punctuation.
                 val s = spliceDictation(field.text.toString(), field.selectionStart, field.selectionEnd, text)
                 field.setText(s.text)
