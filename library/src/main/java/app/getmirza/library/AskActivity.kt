@@ -129,8 +129,9 @@ class AskActivity : Activity() {
         }
     }
 
-    private fun showQuote(c: AskCitation) =
+    private fun showQuote(c: AskCitation) {
         MirzaDialog.show(this, c.title.ifBlank { tr("نشانی", "Source") }, c.quote, listOf(DialogButton(tr("باشد", "OK"), DialogButton.Style.PRIMARY)))
+    }
 
     companion object {
         fun intent(context: Context): Intent = Intent(context, AskActivity::class.java)
