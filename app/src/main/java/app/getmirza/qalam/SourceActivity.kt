@@ -228,9 +228,9 @@ class SourceActivity : Activity() {
                 startActivity(Intent.createChooser(send, tr("اشتراک PDF", "Share PDF")))
             }
         }
-        if (body.isNotBlank()) items += SheetItem(Icon.COPY, tr("کپی متن", "Copy text")) {
+        if (body.isNotBlank()) items += SheetItem(Icon.COPY, tr("کپی همهٔ متن", "Copy the whole text")) {
             getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(item.title, body))
-            Snack.show(this, tr("متن کپی شد", "Text copied"))
+            Snack.show(this, tr("همهٔ متن کپی شد", "The whole text was copied"))
         }
         items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDelete(item) }
         MirzaSheet.show(this, item.title, items)
