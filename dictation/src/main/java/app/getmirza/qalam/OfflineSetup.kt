@@ -62,8 +62,9 @@ object OfflineSetup {
     }
 
     /**
-     * Makes [model] the offline model of its language and that language the offline one. [model] is on the phone. Removes that language's other models so
-     * only one per language takes space. Models of other languages stay.
+     * Makes [model] the offline model of its language and that language the offline one. [model] is on the phone.
+     * The language's other downloaded models stay (owner, 16 Nov: download up to three, one in use per language), so
+     * switching back needs no new download; [deleteModel] removes one.
      * Until this runs, a download in progress never touches the model in use.
      */
     fun use(context: Context, model: OfflineModelSpec) {
@@ -74,7 +75,13 @@ object OfflineSetup {
             OfflineEngine.get(context).release()
             Monitoring.event("offline_model_changed", mapOf("language" to model.language, "from" to before.id, "to" to model.id))
         }
-        OfflineModels.forLanguage(model.language).filter { it.id != model.id }.forEach { OfflineModel.delete(context, it) }
+    }
+
+    /** Deletes one downloaded model that is not in use (the one in use goes only with [delete], the whole engine). */
+    fun deleteModel(context: Context, model: OfflineModelSpec) {
+        check(OfflineModels.current(context, model.language).id != model.id) { "the model in use is deleted with the engine" }
+        OfflineModel.delete(context, model)
+        Monitoring.event("offline_model_deleted", mapOf("model" to model.id))
     }
 
     fun delete(context: Context) {

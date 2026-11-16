@@ -42,12 +42,14 @@ data class OfflineModelSpec(
     /** Folder under the app's storage. */
     val dir: String,
     val files: List<ModelFile>,
-    /** Peak memory while decoding 30 s on uln (2 threads); a hint for which phones can carry it. */
+    /** Peak memory of a process that loads it and decodes 30 s on uln (2 threads); decides which phones can carry it ([OfflineModels.fits]). */
     val peakRamMb: Int,
     /** For [ModelRuntime.STREAMING_TRANSDUCER]: the language prompt the model expects, e.g. `fa-IR`. */
     val languagePrompt: String? = null,
     /** Licence of the weights, kept beside the files we host. */
     val license: String,
+    /** False for a model kept only for the people who already have it. */
+    val offered: Boolean = true,
 ) {
     val downloadBytes: Long get() = files.sumOf { it.bytes }
 }
@@ -65,57 +67,115 @@ object OfflineModels {
         ModelFile(OfflineModel.MODEL_ONNX, modelBytes, modelSha, listOfNotNull("$OURS/$id/${OfflineModel.MODEL_ONNX}", mirror?.let { "$it/${OfflineModel.MODEL_ONNX}" })),
     )
 
+    private const val TOKENS_EN_SHA = "1adce7866285e6a4aac6208b120d5b8e4302b7cae5f2ae541c343097773fd988"
+
+    /** A streaming transducer hosted at `<OURS>/<id>/` (encoder, decoder, joiner, tokens). */
+    private fun transducerFiles(id: String, vararg files: Triple<String, Long, String>) =
+        files.map { (name, bytes, sha) -> ModelFile(name, bytes, sha, listOf("$OURS/$id/$name")) }
+
+    /**
+     * Three models per language, light to accurate (owner, 16 Nov: three to download per language, one in use per
+     * language). Each [OfflineModelSpec.note] says size and how often it gets a word wrong, from our own runs:
+     * Persian on our 20 samples, English on 73 LibriSpeech clips (report: shenava-offline-choice-20261116, round 2).
+     */
     val all: List<OfflineModelSpec> = listOf(
         OfflineModelSpec(
-            id = "rizeh-pizeh", language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            id = "shenava-stream-32m", language = "fa", runtime = ModelRuntime.STREAMING_TRANSDUCER,
             label = { tr("سبک", "Light") },
-            note = { tr("شنوا ریزه‌پیزه، ۳۳ مگابایت. سریع‌ترین، ولی کم‌دقت‌ترین.", "Shenava Rizeh-Pizeh, 33 MB. The fastest, but the least accurate.") },
+            note = { tr("شنوا زنده، ۴۳ مگابایت. سریع و کم‌مصرف؛ از هر ۱۰۰ واژه حدود ۳۳ تا اشتباه.", "Shenava Streaming, 43 MB. Fast and light; about 33 words in 100 wrong.") },
+            dir = "models/shenava-stream-32m",
+            // Our own ONNX export of Reza2kn/shenava-fa-fastconformer-streaming-32m (attention context [70, 13]), INT8.
+            files = transducerFiles(
+                "shenava-stream-32m",
+                Triple(OfflineModel.TOKENS_TXT, 11_862L, "9fdf2c0e7a00b1d6ce223a32a6e5e62a60a08767058d26c5f96021cd000ddda8"),
+                Triple("joiner.onnx", 1_244_340L, "46d022b51097927c2902e56d34caeb0d120c1f1f9e93b205d73b460375642eb5"),
+                Triple("decoder.onnx", 3_955_864L, "d2f780c0653d79db1e4d1289244db439f5f09cd8a7f3afc956ee6234abaeb890"),
+                Triple("encoder.onnx", 38_057_685L, "6ee1adc6df4c8eb47cba5d767e1867516f34bb7565fc11c62e0bccbf26ca9687"),
+            ),
+            peakRamMb = 154, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("متعادل", "Balanced") },
+            note = { tr("شنوا کوچیک، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۳۱ تا اشتباه.", "Shenava Koochik, 132 MB. About 31 words in 100 wrong.") },
+            dir = "models/shenava-koochik-int8",
+            // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
+            files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
+            peakRamMb = 460, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("دقیق", "Accurate") },
+            note = { tr("شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.", "Shenava Koochik, finer compression, 175 MB. About 29 words in 100 wrong; for phones with more memory.") },
+            dir = "models/shenava-koochik-plus-int8",
+            // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
+            files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
+            peakRamMb = 601, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("سبک", "Light") },
+            note = { tr("NVIDIA Conformer کوچک، ۴۶ مگابایت. از هر ۱۰۰ واژه حدود ۶ تا اشتباه.", "NVIDIA Conformer small, 46 MB. About 6 words in 100 wrong.") },
+            dir = "models/en-conformer-small-int8",
+            // sherpa-onnx's INT8 export of nvidia/stt_en_conformer_ctc_small, renamed to model.onnx.
+            files = ctcFiles("en-conformer-small-int8", 46_419_854L, "66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2", 11_611L, TOKENS_EN_SHA),
+            peakRamMb = 220, license = "CC-BY-4.0",
+        ),
+        OfflineModelSpec(
+            id = "en-conformer-medium", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("متعادل", "Balanced") },
+            note = { tr("NVIDIA Conformer متوسط، ۶۸ مگابایت. از هر ۱۰۰ واژه حدود ۵ تا اشتباه.", "NVIDIA Conformer medium, 68 MB. About 5 words in 100 wrong.") },
+            dir = "models/en-conformer-medium-int8",
+            // sherpa-onnx's INT8 export of NVIDIA NeMo stt_en_conformer_ctc_medium, renamed to model.onnx.
+            files = ctcFiles("en-conformer-medium-int8", 67_632_742L, "c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a", 11_611L, TOKENS_EN_SHA),
+            peakRamMb = 291, license = "NGC terms of use",
+        ),
+        OfflineModelSpec(
+            id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("دقیق", "Accurate") },
+            note = { tr("NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.", "NVIDIA FastConformer large, 132 MB. About 4 words in 100 wrong; for phones with more memory.") },
+            dir = "models/en-fastconformer-large-int8",
+            // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
+            files = ctcFiles("en-fastconformer-large-int8", 131_652_491L, "4cfe030e52d0c7022c9c92856ab34139469adc9ab1349ef496fd3e0f95ed7199", 11_433L, "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"),
+            peakRamMb = 444, license = "CC-BY-4.0",
+        ),
+        // Not offered any more, kept so that people who downloaded it before the choice keep offline dictation
+        // without a new download. It is listed only while it is the one in use.
+        OfflineModelSpec(
+            id = LEGACY_ID, language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("قبلی", "Previous") },
+            note = { tr("مدل قبلی (شنوا ریزه‌پیزه)، ۳۳ مگابایت. کم‌دقت‌تر از سه مدل تازه.", "The previous model (Shenava Rizeh-Pizeh), 33 MB. Less accurate than the three new ones.") },
             dir = "models/shenava-rizeh-pizeh",
             // The first model was published at /engine/model/ before there was a choice; that address stays.
             files = listOf(
                 ModelFile(OfflineModel.TOKENS_TXT, 12_236L, TOKENS_FA_SHA, listOf("${EnginePack.BASE_URL}/model/${OfflineModel.TOKENS_TXT}", "$HF/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/${OfflineModel.TOKENS_TXT}")),
                 ModelFile(OfflineModel.MODEL_ONNX, 33_201_018L, "b1478bd8894558c26f0ce8fdd4a52afcc586ed03422510550425f24b21f68f66", listOf("${EnginePack.BASE_URL}/model/${OfflineModel.MODEL_ONNX}", "$HF/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/${OfflineModel.MODEL_ONNX}")),
             ),
-            peakRamMb = 463, license = "Apache-2.0",
-        ),
-        OfflineModelSpec(
-            id = "rizeh", language = "fa", runtime = ModelRuntime.NEMO_CTC,
-            label = { tr("متعادل", "Balanced") },
-            note = { tr("شنوا ریزه، ۳۸ مگابایت. تقریباً هم‌حجم «سبک»، با حدود یک‌چهارم خطای کمتر.", "Shenava Rizeh, 38 MB. About the size of Light, with about a quarter fewer mistakes.") },
-            dir = "models/shenava-rizeh-int8",
-            // Our own INT8 copy of Reza2kn/Shenava-Rizeh-v1.0-sherpa-onnx (only we host it).
-            files = ctcFiles("rizeh-int8", 38_247_095L, "14105b88d47d72ec4dae53966a4ce497a91fa89d8ae6e48457ac45e8199d9350", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 337, license = "Apache-2.0",
-        ),
-        OfflineModelSpec(
-            id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
-            label = { tr("دقیق", "Accurate") },
-            note = { tr("شنوا کوچیک، ۱۳۲ مگابایت. دقیق‌ترین، نزدیک به آنلاین؛ کمی کندتر و برای گوشی‌های قوی‌تر.", "Shenava Koochik, 132 MB. The most accurate, close to online; a bit slower, for stronger phones.") },
-            dir = "models/shenava-koochik-int8",
-            // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
-            files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 458, license = "Apache-2.0",
-        ),
-        OfflineModelSpec(
-            id = "parakeet-110m-en", language = "en", runtime = ModelRuntime.NEMO_CTC,
-            label = { tr("استاندارد", "Standard") },
-            note = { tr("NVIDIA Parakeet، ۱۳۲ مگابایت. ویژهٔ انگلیسی.", "NVIDIA Parakeet, 132 MB. Trained for English.") },
-            dir = "models/parakeet-110m-en-int8",
-            // sherpa-onnx's INT8 export of nvidia/parakeet-tdt_ctc-110m (release asr-models), file renamed to model.onnx.
-            files = ctcFiles("parakeet-110m-en-int8", 131_652_171L, "9177a9146cf32ee0cc8152276ef95116f312018d316be37ccf57f7efea81fc1a", 9_953L, "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"),
-            peakRamMb = 626, license = "CC-BY-4.0",
+            peakRamMb = 463, license = "Apache-2.0", offered = false,
         ),
     )
 
-    /** Spoken languages with at least one model, in catalog order. */
-    val languages: List<String> get() = all.map { it.language }.distinct()
+    /** The model of the first offline version, kept for the people who have it. */
+    const val LEGACY_ID = "rizeh-pizeh"
 
-    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language }
+    /** Spoken languages with at least one model, in catalog order. */
+    val languages: List<String> get() = all.filter { it.offered }.map { it.language }.distinct()
+
+    /** The models offered for [language], light to accurate (the old model is not offered). */
+    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language && it.offered }
+
+    /**
+     * Whether [model] can run on a phone with [totalRamMb] of memory. The keyboard decodes inside other apps, so the
+     * model may use at most a fifth of the phone's memory (the peak we measured, with headroom); a heavier one would
+     * get the keyboard closed by Android. A 4 GB phone takes every model; a 3 GB phone all but Persian «دقیق»; a 2 GB
+     * phone the light and balanced English and the light Persian.
+     */
+    fun fits(model: OfflineModelSpec, totalRamMb: Long): Boolean = totalRamMb <= 0 || model.peakRamMb * 5L <= totalRamMb
 
     fun byId(id: String?): OfflineModelSpec? = all.firstOrNull { it.id == id }
 
-    /** Each language's default for a new user: Persian gets Rizeh (about Light's size, far fewer mistakes). */
-    private val DEFAULTS = mapOf("fa" to "rizeh", "en" to "parakeet-110m-en")
+    /** Each language's default for a new user: the light one (small download, runs on every phone). */
+    private val DEFAULTS = mapOf("fa" to "shenava-stream-32m", "en" to "en-conformer-small")
 
     /**
      * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
@@ -123,7 +183,7 @@ object OfflineModels {
      */
     fun resolve(language: String, saved: String?, legacyReady: Boolean): OfflineModelSpec {
         byId(saved)?.takeIf { it.language == language }?.let { return it }
-        if (language == "fa" && legacyReady) return byId("rizeh-pizeh")!!
+        if (language == "fa" && legacyReady) return byId(LEGACY_ID)!!
         return byId(DEFAULTS[language]) ?: forLanguage(language).first()
     }
 
@@ -150,7 +210,7 @@ object OfflineModels {
     private const val KEY_LANGUAGE = "offline_language"
     private fun keyModel(language: String) = "offline_model.$language"
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private fun legacyReady(context: Context) = OfflineModel.isReady(context, byId("rizeh-pizeh")!!)
+    private fun legacyReady(context: Context) = OfflineModel.isReady(context, byId(LEGACY_ID)!!)
 
     fun language(context: Context): String {
         val saved = prefs(context).getString(KEY_LANGUAGE, null)

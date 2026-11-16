@@ -1,18 +1,39 @@
 package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineModelChoiceTest {
-    @Test fun `each language has its own models, light to accurate`() {
+    // Owner, 16 Nov: Persian and English, three models each to download, one in use per language.
+    @Test fun `Persian and English offer three models each, light to accurate`() {
         assertEquals(listOf("fa", "en"), OfflineModels.languages)
-        assertEquals(listOf("rizeh-pizeh", "rizeh", "koochik"), OfflineModels.forLanguage("fa").map { it.id })
-        assertEquals(listOf("parakeet-110m-en"), OfflineModels.forLanguage("en").map { it.id })
+        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa").map { it.id })
+        assertEquals(listOf("en-conformer-small", "en-conformer-medium", "en-fastconformer-large"), OfflineModels.forLanguage("en").map { it.id })
         OfflineModels.languages.forEach { lang ->
-            val sizes = OfflineModels.forLanguage(lang).map { it.downloadBytes }
-            assertEquals(sizes.sorted(), sizes)
+            val models = OfflineModels.forLanguage(lang)
+            assertEquals(listOf("سبک", "متعادل", "دقیق"), models.map { it.label() })
+            assertEquals(models.map { it.downloadBytes }.sorted(), models.map { it.downloadBytes })
+            assertEquals(models.map { it.peakRamMb }.sorted(), models.map { it.peakRamMb })
         }
+    }
+
+    @Test fun `a model too heavy for the phone's memory is not offered on it`() {
+        val heavy = OfflineModels.byId("koochik-plus")!!
+        val light = OfflineModels.byId("shenava-stream-32m")!!
+        assertTrue(OfflineModels.fits(heavy, totalRamMb = 3_700)) // a 4 GB phone takes every model
+        assertTrue(OfflineModels.all.all { OfflineModels.fits(it, 3_700) })
+        assertFalse(OfflineModels.fits(heavy, totalRamMb = 2_800)) // 3 GB
+        assertTrue(OfflineModels.fits(light, totalRamMb = 1_800)) // 2 GB: the light ones still run
+        assertTrue(OfflineModels.fits(OfflineModels.byId("en-conformer-small")!!, totalRamMb = 1_800))
+        assertTrue(OfflineModels.fits(heavy, totalRamMb = 0)) // unknown: offer it
+    }
+
+    @Test fun `the old light model is kept for its users but not offered`() {
+        val legacy = OfflineModels.byId(OfflineModels.LEGACY_ID)!!
+        assertFalse(legacy.offered)
+        assertFalse(legacy in OfflineModels.forLanguage("fa"))
     }
 
     @Test fun `every file is pinned to a hash and served from our own address first`() {
@@ -34,14 +55,16 @@ class OfflineModelChoiceTest {
     }
 
     @Test fun `a new user gets each language's default`() {
-        assertEquals("rizeh", OfflineModels.resolve("fa", saved = null, legacyReady = false).id)
-        assertEquals("parakeet-110m-en", OfflineModels.resolve("en", saved = null, legacyReady = false).id)
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false).id)
+        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = null, legacyReady = false).id)
     }
 
     @Test fun `the saved choice wins only for its own language, and an unknown id falls back safely`() {
         assertEquals("koochik", OfflineModels.resolve("fa", saved = "koochik", legacyReady = true).id)
-        assertEquals("parakeet-110m-en", OfflineModels.resolve("en", saved = "koochik", legacyReady = false).id)
+        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "koochik", legacyReady = false).id)
         assertEquals("rizeh-pizeh", OfflineModels.resolve("fa", saved = "gone-model", legacyReady = true).id)
+        // A model of an earlier test build that is no longer in the catalog falls back to the default.
+        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "parakeet-110m-en", legacyReady = false).id)
     }
 
     @Test fun `offline language - saved, else Persian when its old model is on the phone, else the phone's first supported language`() {
