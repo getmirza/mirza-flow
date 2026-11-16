@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cafe Bazaar build: the same removals as src/store/AndroidManifest.xml (the store updates the app), plus the screen
+  that sells the online dictation subscription through Bazaar.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <receiver android:name="app.getmirza.qalam.UpdateReceiver" tools:node="remove" />
+
+        <activity
+            android:name=".billing.BazaarSubscriptionActivity"
+            android:exported="false" />
+    </application>
+</manifest>

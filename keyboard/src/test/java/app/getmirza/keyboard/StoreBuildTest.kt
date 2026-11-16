@@ -39,6 +39,14 @@ class StoreBuildTest {
     }
 
     @Test
+    fun `the Bazaar build removes the same and adds only its purchase screen`() {
+        assertEquals("remove", names("src/bazaar/AndroidManifest.xml", "uses-permission")[installPermission])
+        assertEquals("remove", names("src/bazaar/AndroidManifest.xml", "receiver")[updateReceiver])
+        assertEquals(setOf(".billing.BazaarSubscriptionActivity"), names("src/bazaar/AndroidManifest.xml", "activity").keys)
+        assertTrue(names("src/bazaar/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }.isEmpty())
+    }
+
+    @Test
     fun `the store overlay adds no permission of its own`() {
         val added = names("src/store/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }
         assertTrue("store overlay must only remove: $added", added.isEmpty())

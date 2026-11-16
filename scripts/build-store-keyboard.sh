@@ -44,6 +44,16 @@ tree=$("$tools"aapt2 dump xmltree --file AndroidManifest.xml "$apk")
 if grep -q 'app\.getmirza\.qalam\.UpdateReceiver' <<<"$tree"; then
   echo "FAIL: the store APK still has the update receiver" >&2; exit 1
 fi
+# Payment: each store build carries only its own store's library, and no store build links to the site's payment page
+# (Cafe Bazaar's rule, ticket 3518329: a digital product of the Bazaar build is paid only through Bazaar).
+dex=$(unzip -p "$apk" 'classes*.dex' | strings)
+if grep -q 'getmirza\.ir/dashboard/billing' <<<"$dex"; then echo "FAIL: the store APK links to the site's payment page" >&2; exit 1; fi
+if [ "$store" = bazaar ]; then
+  grep -q 'ir/cafebazaar/poolakey/Payment' <<<"$dex" || { echo "FAIL: the Bazaar APK has no Bazaar billing" >&2; exit 1; }
+  grep -q 'BazaarSubscriptionActivity' <<<"$tree" || { echo "FAIL: the Bazaar APK has no purchase screen" >&2; exit 1; }
+elif grep -q 'ir/cafebazaar/poolakey' <<<"$dex"; then
+  echo "FAIL: the $store APK carries Bazaar's billing library" >&2; exit 1
+fi
 badging=$("$tools"aapt2 dump badging "$apk")
 grep -q "package: name='app.getmirza.keyboard'" <<<"$badging" || { echo "FAIL: wrong package name" >&2; exit 1; }
 version=$(grep -oP "versionName='\K[^']+" <<<"$badging" | head -1)

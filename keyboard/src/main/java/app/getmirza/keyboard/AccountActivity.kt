@@ -46,6 +46,7 @@ class AccountActivity : android.app.Activity() {
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private lateinit var settings: KeyboardSettingsCard
     private lateinit var offline: OfflineCard
+    private lateinit var subscription: SubscriptionCard
     /** Test builds look for a new version here too («بررسی به‌روزرسانی»); the stores update their own apps. */
     private var updater: AppUpdater? = null
 
@@ -60,10 +61,12 @@ class AccountActivity : android.app.Activity() {
 
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
+        subscription = SubscriptionCard(this, api, io)
         if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
         val page = scrollPage {
             addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card { addView(account) })
+            addView(subscription.view)
             addView(settings.view)
             addView(card {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
@@ -114,6 +117,7 @@ class AccountActivity : android.app.Activity() {
         super.onResume()
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
+        subscription.refresh()
         settings.refresh()
         offline.refresh()
     }

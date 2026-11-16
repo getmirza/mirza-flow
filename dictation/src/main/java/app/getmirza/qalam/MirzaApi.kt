@@ -182,6 +182,33 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /** Blocking. The keyboard subscription: hours left and live dictations (503 while the server cannot read it). */
+    fun subscription(): DictationSubscription {
+        http.newCall(request("/dictation/subscription").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return DictationSubscription.parse(raw)
+        }
+    }
+
+    /**
+     * Blocking. Hands a Cafe Bazaar subscription purchase to the shop, which checks it with Bazaar and adds its hours
+     * (`POST /api/shop/v1/stores/bazaar/subscriptions`). Safe to repeat. Throws [ApiException] with the shop's code:
+     * 402 Bazaar does not know it, 409 it belongs to another account, 503 try again later.
+     */
+    fun verifyBazaarSubscription(sku: String, purchaseToken: String) {
+        val body = JSONObject().put("sku", sku).put("purchase_token", purchaseToken)
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/stores/bazaar/subscriptions")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+        }
+    }
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
@@ -385,6 +412,7 @@ class MirzaApi(private val prefs: Prefs) {
         languageHints: List<String> = emptyList(),
         attemptId: String? = null,
         attemptMode: String? = null,
+        purpose: String? = null,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -395,7 +423,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose)))
             }
             warmer.warm()
         }
@@ -410,11 +438,12 @@ class MirzaApi(private val prefs: Prefs) {
         languageHints: List<String>,
         attemptId: String?,
         attemptMode: String?,
+        purpose: String?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode))
+                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose))
                     session.flushQueuedAudio(webSocket)
                     listener.onOpen()
                 }

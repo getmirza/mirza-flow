@@ -51,6 +51,9 @@ interface DictationPorts {
     /** How long the user waited after letting go, step by step; joined to the server's records by `task_uid`. */
     fun timing(data: Map<String, Any?>) {}
 
+    /** A short message that does not stop the dictation (e.g. the subscription's session limit). */
+    fun notice(message: String) {}
+
     /** Monotonic milliseconds, for [timing]. */
     fun nowMs(): Long = System.nanoTime() / 1_000_000
 }
@@ -510,6 +513,7 @@ class DictationController(
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
             }
+            is ServerMessage.Session -> sessionNotice(message)?.let { ports.notice(it) }
             ServerMessage.Unknown -> Unit
         }
     }
@@ -622,3 +626,13 @@ class DictationController(
         }
     }
 }
+
+/**
+ * What the user is told when a dictation is not paid from their subscription, or null to say nothing. Only the
+ * session limit is said: without hours left the dictation runs on coins as it always did.
+ */
+fun sessionNotice(message: ServerMessage.Session): String? =
+    if (message.billing != "subscription" && message.reason == "session_limit") {
+        tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
+    } else null
+

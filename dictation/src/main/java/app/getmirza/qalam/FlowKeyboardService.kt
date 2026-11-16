@@ -70,6 +70,7 @@ class FlowKeyboardService : InputMethodService() {
                 }
 
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+                override fun notice(message: String) = Snack.show(this@FlowKeyboardService, message, long = true)
 
                 override fun commit(text: String) {
                     currentInputConnection?.commitText(text, 1)
