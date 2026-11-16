@@ -108,7 +108,7 @@ class FilesScreen(
     private val onOlder: (Boolean) -> Unit = {},
     /** «+ تازه» next to the library chips: ask for a name and make the library. */
     private val onNewLibrary: () -> Unit = {},
-    /** «از کتابخانه بپرس» (built in a later stage; the card says so). */
+    /** «از کتابخانه بپرس»: opens the conversation with the whole library. */
     private val onAsk: () -> Unit = {},
     /** «شروع با یک ضبط» in the first-run explanation. */
     private val onFirstRecord: () -> Unit = {},
@@ -189,7 +189,7 @@ class FilesScreen(
         addView(context.primaryButton(tr("شروع با یک ضبط", "Start with a recording"), Icon.MIC) { onFirstRecord() })
     }
 
-    /** «از کتابخانه بپرس»: built in a later stage, so the card says «به‌زودی» (it is not faked). */
+    /** «از کتابخانه بپرس»: the conversation with the whole library (stage C). */
     private val askCard: View = context.card {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -201,7 +201,6 @@ class FilesScreen(
             addView(context.text(tr("از کتابخانه بپرس", "Ask the library"), MirzaTokens.Type.subtitle2))
             addView(context.text(tr("از میان پرونده‌هایتان جواب بگیرید", "Get answers from your files"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        addView(context.chip(tr("به‌زودی", "Soon"), Tone.MUTED))
         visibility = View.GONE
     }
 

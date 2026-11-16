@@ -68,6 +68,12 @@ interface LibraryHost {
      */
     fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? = null
 
+    /**
+     * Blocking. The page key of the file the account knows as [serverId] (an answer of «بپرس» cites it), or null
+     * when the library no longer lists it.
+     */
+    fun keyForServerId(serverId: String): String? = null
+
     companion object {
         @Volatile private var installed: LibraryHost? = null
 

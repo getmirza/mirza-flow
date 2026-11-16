@@ -144,6 +144,10 @@ class AppLibraryHost(context: Context) : LibraryHost {
     override fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? =
         localId(key)?.let { id -> AppOutputsRow(activity, id, changed) }
 
+    /** The file on this phone when there is one (its own page, with the sound here), else the account-only entry. */
+    override fun keyForServerId(serverId: String): String? =
+        db.syncRows().firstOrNull { it.serverId == serverId && !it.tombstone }?.let { row -> row.localKey ?: "remote:${row.uid}" }
+
     override fun moved(key: String, libraryId: String) {
         val row = if (key.startsWith("remote:")) db.syncRows().firstOrNull { it.uid == key.removePrefix("remote:") } else db.syncRowByKey(key)
         if (row != null) db.setServerLibrary(row.uid, libraryId)
