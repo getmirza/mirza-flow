@@ -79,4 +79,13 @@ class UpdateStateTest {
         val failed = UpdateDownloads.State(UpdateDownloads.Phase.FAILED, "0.3.4", null, "x")
         assertEquals(UpdateDownloads.State(), UpdateCheck.stillNews(failed, "0.3.4"))
     }
+
+    // Owner, 16 Nov: the keyboard's «بررسی به‌روزرسانی» said at once to check the internet: a keyboard build not
+    // marked as a test build looked nowhere.
+    @Test fun `an app with no public release always reads its own list`() {
+        assertTrue(UpdateCheck.readsTestList(UpdateCheck.STABLE, hasPublicRelease = false))
+        assertTrue(UpdateCheck.readsTestList(UpdateCheck.BETA, hasPublicRelease = false))
+        assertTrue(UpdateCheck.readsTestList(UpdateCheck.BETA, hasPublicRelease = true))
+        assertFalse(UpdateCheck.readsTestList(UpdateCheck.STABLE, hasPublicRelease = true))
+    }
 }
