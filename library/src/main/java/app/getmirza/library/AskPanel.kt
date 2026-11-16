@@ -230,7 +230,9 @@ class AskPanel(
                 },
                 activity.dp(MirzaTokens.Radius.CARD),
             )
-            addView(activity.text(m.text, MirzaTokens.Type.body1, if (m.failed) MirzaTokens.Accent.error else MirzaTokens.textPrimary).apply {
+            // «[1]» reads «[۱]» in Persian, like every number in the app.
+            val shown = if (m.fromUser) m.text else Dates.persianDigits(m.text)
+            addView(activity.text(shown, MirzaTokens.Type.body1, if (m.failed) MirzaTokens.Accent.error else MirzaTokens.textPrimary).apply {
                 textDirection = View.TEXT_DIRECTION_ANY_RTL
                 setLineSpacing(activity.dp(3).toFloat(), 1f)
                 setTextIsSelectable(true)
@@ -242,9 +244,17 @@ class AskPanel(
         addView(box, LinearLayout.LayoutParams(if (m.fromUser) WRAP else MATCH, WRAP))
     }
 
+    /**
+     * «۲ — ۰۰:۵۹ — همه موافقت کردند…» for this file; «۲ — جلسهٔ بودجه — ۰۰:۵۹» across the library. (A middle dot
+     * reads as a Persian zero next to digits, so the parts are set apart with dashes.)
+     */
     private fun citationRow(c: AskCitation): View {
-        val at = c.startMs?.let { " · " + Dates.persianDigits(TextLogic.clock(it)) }.orEmpty()
-        val label = Dates.persianDigits("${c.n}") + " · " + c.title.ifBlank { tr("بی‌نام", "Untitled") } + at
+        val parts = ArrayList<String>()
+        parts += Dates.persianDigits("${c.n}")
+        if (scope is AskScope.Library) parts += c.title.ifBlank { tr("بی‌نام", "Untitled") }
+        c.startMs?.let { parts += Dates.persianDigits(TextLogic.clock(it)) }
+        if (scope !is AskScope.Library) parts += c.quote.take(80)
+        val label = parts.joinToString(" — ")
         return TextView(activity).apply {
             text = label
             applyType(MirzaTokens.Type.caption)

@@ -316,6 +316,9 @@ class LibraryFileActivity : Activity() {
         askBox.visibility = if (n == 2) View.VISIBLE else View.GONE
         askInputBox.visibility = if (n == 2) View.VISIBLE else View.GONE
         actionBarView.visibility = if (n == 2) View.GONE else View.VISIBLE
+        // The file's state chips and «ویرایش صدا…» belong to the text, not to the conversation.
+        metaBox.visibility = if (n == 2) View.GONE else View.VISIBLE
+        editBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         if (n == 2) Monitoring.event("ask_open", mapOf("scope" to "file"))
     }
 
