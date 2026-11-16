@@ -364,6 +364,8 @@ class Sources private constructor(context: Context) {
         if (text.length >= LibraryTranscriber.SUMMARY_MIN_CHARS && api.auth.isSignedIn) {
             FileOutputs.get(app).request(done.id, OutputRequest(OutputKind.SUMMARY))
         }
+        // Outputs asked for before the text (minutes, study notes) start now.
+        FileOutputs.get(app).textArrived(done.id)
         notifyChanged()
         return LibraryTranscriber.Outcome.DONE
     }

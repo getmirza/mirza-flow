@@ -99,6 +99,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var holdButton: LinearLayout
     private lateinit var holdLabel: TextView
     private lateinit var transcriptScroll: ScrollView
+    /** The transcript's scroll view with its fast-scroll thumb; hidden as a whole when there is no text to show. */
+    private lateinit var transcriptFrame: View
     private lateinit var transcriptView: TextView
     private lateinit var transcriptEmpty: LinearLayout
     private lateinit var transcriptEmptyText: TextView
@@ -504,7 +506,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setOnTouchListener { _, e -> tap.onTouchEvent(e); false }
         }
         transcriptScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(transcriptView) }
-        card.addView(transcriptScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+        // A long text gets a draggable fast-scroll thumb on its edge. The frame is what hides with the text, so it takes no space.
+        transcriptFrame = FastScrollThumb.wrap(transcriptScroll)
+        card.addView(transcriptFrame, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
 
         editor = EditText(this).apply {
             applyType(MirzaTokens.Type.body1)
@@ -951,7 +955,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val has = sentences.isNotEmpty()
         val job = it?.let { i -> texts.job(i) }
         val showText = has && !editing
-        transcriptScroll.visibility = if (showText) View.VISIBLE else View.GONE
+        transcriptFrame.visibility = if (showText) View.VISIBLE else View.GONE
         editorScroll.visibility = if (editing) View.VISIBLE else View.GONE
         transcriptEmpty.visibility = if (has || editing) View.GONE else View.VISIBLE
         if (!editing) hint.text = if (has) tr("هم‌زمانی تقریبی", "Approximate sync") else ""

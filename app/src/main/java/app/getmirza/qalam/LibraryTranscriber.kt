@@ -298,6 +298,8 @@ class LibraryTranscriber private constructor(context: Context) {
                 }
         }
         Monitoring.event("text_ready", mapOf("titled" to renamed))
+        // Outputs asked for before the text (minutes, study notes) start now.
+        FileOutputs.get(app).textArrived(item.id)
         LibrarySyncing.kick(app)
         notifyChanged()
         return extras(library.get(item.id) ?: item, done, api)
