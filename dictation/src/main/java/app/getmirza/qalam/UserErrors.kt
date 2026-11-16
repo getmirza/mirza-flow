@@ -48,6 +48,7 @@ object UserErrors {
             in 499..599 -> SERVER_DOWN
             else -> UNKNOWN
         }
+        is ModelDownloadException -> error.message.orEmpty()
         is UnknownHostException -> NO_INTERNET
         is SocketTimeoutException -> SLOW
         is SSLException -> CUT

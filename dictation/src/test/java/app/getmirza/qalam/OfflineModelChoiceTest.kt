@@ -62,4 +62,10 @@ class OfflineModelChoiceTest {
         assertEquals(141, OfflineModels.downloadMb(koochik, packInstalled = false))
         assertEquals(132, OfflineModels.downloadMb(koochik, packInstalled = true))
     }
+
+    @Test fun `a model already on the phone is not counted again - only the missing engine`() {
+        val light = OfflineModels.byId("rizeh-pizeh")!!
+        assertEquals(9, OfflineModels.downloadMb(light, packInstalled = false, modelReady = true))
+        assertEquals(0, OfflineModels.downloadMb(light, packInstalled = true, modelReady = true))
+    }
 }

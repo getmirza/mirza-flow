@@ -66,11 +66,20 @@ object EnginePack {
         root(context).deleteRecursively()
     }
 
-    /** A class loader that sees the engine's code and native library on top of the app's own classes. */
+    private var loader: Pair<String, ClassLoader>? = null
+
+    /**
+     * A class loader that sees the engine's code and native library on top of the app's own classes. One per pack
+     * folder for the life of the process: Android refuses to open the same native library from a second class
+     * loader, so a new loader on every model switch would break offline dictation until the app restarts.
+     */
+    @Synchronized
     fun classLoader(context: Context): ClassLoader {
         check(isInstalled(context)) { tr("موتور آفلاین دانلود نشده است", "The offline engine isn't downloaded") }
         val d = dir(context)
+        loader?.takeIf { it.first == d.absolutePath }?.let { return it.second }
         return DexClassLoader(File(d, JAR).absolutePath, null, d.absolutePath, EnginePack::class.java.classLoader)
+            .also { loader = d.absolutePath to it }
     }
 }
 

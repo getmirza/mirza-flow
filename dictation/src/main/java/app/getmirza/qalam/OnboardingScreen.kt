@@ -388,7 +388,7 @@ class OnboardingScreen(
     private fun title(text: String) = activity.text(text, MirzaTokens.Type.h5)
     /** Fills the download size of the model that will be fetched into [template] (one `%s`), in Persian digits when Persian. */
     private fun offlineSizeLine(template: String): String {
-        val mb = OfflineModels.downloadMb(OfflineModels.current(activity), EnginePack.isInstalled(activity))
+        val mb = OfflineModels.downloadMb(activity, OfflineModels.current(activity))
         return Dates.persianDigits(template.replace("%s", mb.toString()))
     }
 

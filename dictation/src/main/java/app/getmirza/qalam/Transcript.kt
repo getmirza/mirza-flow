@@ -90,9 +90,12 @@ fun realtimeConfigJson(
         .toString()
 
 /** Extracts system user languages and country/locale context into ISO language hints (e.g. ["fa", "en"]). */
-fun detectDeviceLanguageHints(context: Context): List<String> {
+/**
+ * The languages the phone itself points to: its locale list in order, with Persian first when it is in that list
+ * or the SIM or network country is Iran or Afghanistan. No fallbacks added (see [detectDeviceLanguageHints]).
+ */
+fun deviceSpokenLanguages(context: Context): List<String> {
     val hints = linkedSetOf<String>()
-
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val locales = LocaleList.getDefault()
         for (i in 0 until locales.size()) {
@@ -103,24 +106,20 @@ fun detectDeviceLanguageHints(context: Context): List<String> {
         val lang = Locale.getDefault().language.lowercase()
         if (lang.isNotEmpty()) hints.add(lang)
     }
-
-    // Check SIM / Telephony network country to bias primary language (e.g., IR -> fa)
     try {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-        val simCountry = tm?.simCountryIso?.lowercase()
-        val netCountry = tm?.networkCountryIso?.lowercase()
-        if (simCountry == "ir" || netCountry == "ir") {
-            hints.add("fa")
-        }
+        val countries = setOfNotNull(tm?.simCountryIso?.lowercase(), tm?.networkCountryIso?.lowercase())
+        if ("ir" in countries || "af" in countries) hints.add("fa")
     } catch (_: Exception) {}
+    return (if ("fa" in hints) listOf("fa") + (hints - "fa") else hints.toList())
+}
 
-    // Ensure Persian is always available as top priority for Mirza Qalam
+/** Language hints for online transcription: the phone's languages, then Persian and English as fallbacks. */
+fun detectDeviceLanguageHints(context: Context): List<String> {
     val result = linkedSetOf<String>()
-    if (hints.contains("fa")) result.add("fa")
-    result.addAll(hints)
-    if (!result.contains("fa")) result.add("fa")
-    if (!result.contains("en")) result.add("en")
-
+    result.addAll(deviceSpokenLanguages(context))
+    result.add("fa")
+    result.add("en")
     return result.toList()
 }
 

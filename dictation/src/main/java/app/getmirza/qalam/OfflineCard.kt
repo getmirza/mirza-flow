@@ -17,6 +17,8 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
     private val offlineState = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     private val offlineBar = GradientBar(activity).apply { visibility = View.GONE }
     private val offlineActions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    /** Download and delete, always last, after the line that describes the model. */
+    private val offlineButtons = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     /** The online/offline choice in [compact] mode, at the end of the title line. */
     private val modeSlot = LinearLayout(activity)
     @Volatile private var downloading = false
@@ -39,11 +41,13 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         addView(offlineBar, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
         addView(offlineState, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
+        addView(offlineButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
     } else context.card {
         addView(context.cardTitle(tr("شیوهٔ پردازش", "Processing")))
         addView(offlineState)
         addView(offlineBar, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
         addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
+        addView(offlineButtons, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     fun refresh() = renderOffline()
@@ -58,7 +62,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
      * without the engine on the phone starts its download; dictation stays online until the engine is ready.
      */
     private fun renderOffline() {
-        offlineActions.removeAllViews()
+        offlineActions.removeAllViews(); offlineButtons.removeAllViews()
         modeSlot.removeAllViews()
         if (downloading) return
         offlineState.setTextColor(MirzaTokens.textSecondary)
@@ -70,7 +74,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         val ready = prefs.isOfflineModelDownloaded()
         val offline = prefs.useOfflineModel
         val model = OfflineModels.current(context)
-        val mb = OfflineModels.downloadMb(model, EnginePack.isInstalled(context))
+        val mb = OfflineModels.downloadMb(context, model)
         (if (compact) modeSlot else offlineActions).addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
             val chosen = i == 1
             if (chosen == prefs.useOfflineModel) return@segmented
@@ -104,13 +108,16 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         }
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
         if (offline && !ready) {
-            offlineActions.addView(context.primaryButton(tr("دانلود مدل", "Download model"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload(model) })
+            offlineButtons.addView(context.primaryButton(tr("دانلود مدل", "Download model"), Icon.CLOUD_DOWNLOAD) { startOfflineDownload(model) })
         }
         if (ready) {
-            offlineActions.addView(context.secondaryButton(tr("حذف موتور", "Delete engine"), Icon.TRASH) {
-                OfflineSetup.delete(activity)
+            offlineButtons.addView(context.secondaryButton(tr("حذف موتور", "Delete engine"), Icon.TRASH) {
                 prefs.useOfflineModel = false
-                renderOffline()
+                offlineActions.removeAllViews(); offlineButtons.removeAllViews()
+                Thread({
+                    OfflineSetup.delete(activity)
+                    main.post { if (!activity.isDestroyed) renderOffline() }
+                }, "mirza-offline-delete").start()
             })
         }
     }
@@ -127,24 +134,26 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         if (language == OfflineModels.language(context)) return
         val model = OfflineModels.current(context, language)
         Monitoring.event("offline_language_picked", mapOf("language" to language, "model" to model.id, "on_phone" to OfflineModel.isReady(context, model)))
-        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) {
+        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) switchTo(model) else startOfflineDownload(model)
+    }
+
+    /**
+     * Off the main thread: releasing the loaded model waits for a decode in progress, which can take seconds with a
+     * big model on a slow phone.
+     */
+    private fun switchTo(model: OfflineModelSpec) {
+        offlineActions.removeAllViews(); offlineButtons.removeAllViews()
+        Thread({
             OfflineSetup.use(activity, model)
-            renderOffline()
-        } else {
-            startOfflineDownload(model)
-        }
+            main.post { if (!activity.isDestroyed) renderOffline() }
+        }, "mirza-offline-switch").start()
     }
 
     /** Uses [model] at once when it is on the phone, else downloads it; the current model works until then. */
     private fun pickModel(model: OfflineModelSpec) {
         if (model.id == OfflineModels.current(context, model.language).id) return
         Monitoring.event("offline_model_picked", mapOf("model" to model.id, "on_phone" to OfflineModel.isReady(context, model)))
-        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) {
-            OfflineSetup.use(activity, model)
-            renderOffline()
-        } else {
-            startOfflineDownload(model)
-        }
+        if (EnginePack.isInstalled(context) && OfflineModel.isReady(context, model)) switchTo(model) else startOfflineDownload(model)
     }
 
     private fun startOfflineDownload(model: OfflineModelSpec) {
@@ -155,7 +164,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
         offlineBar.fraction = null
         offlineState.setTextColor(MirzaTokens.textSecondary)
         offlineState.text = tr("در حال دانلود مدل «$label»…", "Downloading the $label model…")
-        offlineActions.removeAllViews()
+        offlineActions.removeAllViews(); offlineButtons.removeAllViews()
         Monitoring.event("offline_download_start", mapOf("model" to model.id))
         Thread({
             val error = try {
@@ -177,7 +186,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
                 downloading = false
                 offlineBar.visibility = View.GONE
                 renderOffline()
-                if (error != null) { offlineState.text = tr("دانلود نشد: $error", "Download failed: $error"); offlineState.setTextColor(MirzaTokens.Accent.error) }
+                if (error != null) { offlineState.text = error; offlineState.setTextColor(MirzaTokens.Accent.error) }
                 else Snack.show(activity, tr("مدل «$label» آماده است", "The $label model is ready"))
             }
         }, "mirza-offline-download").start()

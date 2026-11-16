@@ -129,7 +129,9 @@ object OfflineModels {
 
     /**
      * The spoken language offline dictation uses: the user's choice; else Persian when its old model is already on
-     * the phone; else the phone's first language we have a model for; else English.
+     * the phone; else the phone's first language we have a model for ([deviceLanguages] puts Persian first on any
+     * Persian sign, so Iranian users get Persian whatever the phone's language); else English, as for the app's own
+     * language (APP_PLAN 10b: Persian for Persian, English for everyone else).
      */
     fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean): String = when {
         saved != null && saved in languages -> saved
@@ -137,9 +139,12 @@ object OfflineModels {
         else -> deviceLanguages.firstOrNull { it in languages } ?: "en"
     }
 
-    /** Megabytes the user downloads to get [model] working (decimal MB, rounded). */
-    fun downloadMb(model: OfflineModelSpec, packInstalled: Boolean): Int =
-        ((model.downloadBytes + (if (packInstalled) 0L else PACK_BYTES) + 500_000) / 1_000_000).toInt()
+    /** Megabytes still to download to get [model] working (decimal MB, rounded): only what is not on the phone. */
+    fun downloadMb(model: OfflineModelSpec, packInstalled: Boolean, modelReady: Boolean = false): Int =
+        (((if (modelReady) 0L else model.downloadBytes) + (if (packInstalled) 0L else PACK_BYTES) + 500_000) / 1_000_000).toInt()
+
+    fun downloadMb(context: Context, model: OfflineModelSpec): Int =
+        downloadMb(model, EnginePack.isInstalled(context), OfflineModel.isReady(context, model))
 
     private const val PREFS = "mirza_flow"
     private const val KEY_LANGUAGE = "offline_language"
@@ -149,7 +154,7 @@ object OfflineModels {
 
     fun language(context: Context): String {
         val saved = prefs(context).getString(KEY_LANGUAGE, null)
-        return pickLanguage(saved, detectDeviceLanguageHints(context), legacyFaReady = saved == null && legacyReady(context))
+        return pickLanguage(saved, deviceSpokenLanguages(context), legacyFaReady = saved == null && legacyReady(context))
     }
 
     fun setLanguage(context: Context, language: String) {
@@ -166,6 +171,9 @@ object OfflineModels {
         prefs(context).edit().putString(keyModel(model.language), model.id).commit()
     }
 }
+
+/** A model download failed for a reason the user should read as is (not "no internet"). */
+class ModelDownloadException(message: String) : java.io.IOException(message)
 
 /** Model files on the phone: lookup, streamed download, delete. */
 object OfflineModel {
@@ -210,12 +218,19 @@ object OfflineModel {
         onProgress: (Float) -> Unit,
     ) {
         var last: Exception? = null
+        // Downloaded under another name and checked there: [dest] only ever exists with the right content, so a
+        // crash between download and check can never leave an unchecked file that looks ready.
+        val unchecked = File(dest.path + ".unchecked")
         for (url in urls) {
             try {
-                download(url, dest, client, isCancelled, onProgress)
-                if (EnginePackFiles.sha256(dest).equals(sha256, ignoreCase = true)) return
-                dest.delete()
-                last = IOException(tr("فایل دانلودشده سالم نیست", "The downloaded file is damaged"))
+                download(url, unchecked, client, isCancelled, onProgress)
+                if (EnginePackFiles.sha256(unchecked).equals(sha256, ignoreCase = true)) {
+                    dest.delete()
+                    if (!unchecked.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
+                    return
+                }
+                unchecked.delete()
+                last = ModelDownloadException(tr("فایل دانلودشده سالم نیست؛ دوباره امتحان کنید.", "The downloaded file is damaged; try again."))
             } catch (e: Exception) {
                 if (isCancelled()) throw e
                 last = e
@@ -240,7 +255,13 @@ object OfflineModel {
         val part = File(dest.path + ".part")
         try {
             client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException(tr("دانلود ناموفق بود (${resp.code})", "Download failed (${resp.code})"))
+                if (!resp.isSuccessful) {
+                    AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
+                    throw ModelDownloadException(
+                        if (resp.code in 400..499) tr("این فایل الان روی سرور میرزا نیست؛ بعداً دوباره امتحان کنید.", "This file isn't on Mirza's server right now; try again later.")
+                        else tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes."),
+                    )
+                }
                 val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
                 val total = body.contentLength()
                 var read = 0L

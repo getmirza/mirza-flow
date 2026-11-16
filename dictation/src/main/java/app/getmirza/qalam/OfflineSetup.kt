@@ -42,7 +42,8 @@ object OfflineSetup {
         }
         onProgress(PACK_SHARE)
 
-        val dir = OfflineModel.targetDir(context, model)
+        // Complete a model where its files already are (internal or external storage), else the preferred place.
+        val dir = OfflineModel.find(context, model) ?: OfflineModel.targetDir(context, model)
         // Files in catalog order, progress weighted by size, so the bar moves evenly however many files there are.
         var done = 0L
         for (f in model.files) {
