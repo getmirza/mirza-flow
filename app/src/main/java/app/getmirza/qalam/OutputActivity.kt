@@ -298,14 +298,15 @@ class OutputActivity : Activity() {
     private fun copy() {
         if (content.isBlank()) return
         Monitoring.event("output_copy_all", mapOf("key" to key, "chars" to content.length))
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, content))
+        // Read as it pastes into a chat: no heading marks or list dashes (the file keeps them).
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, ReadableCopy.of(content)))
         Snack.show(this, tr("همهٔ «$label» کپی شد", "All of “$label” copied"))
     }
 
     private fun share() {
         if (content.isBlank()) return
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, content)
+            .putExtra(Intent.EXTRA_TEXT, ReadableCopy.of(content))
             .putExtra(Intent.EXTRA_SUBJECT, titleView.text.toString())
         startActivity(Intent.createChooser(send, tr("اشتراک $label", "Share $label")))
     }
