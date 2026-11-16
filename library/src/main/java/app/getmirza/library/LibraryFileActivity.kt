@@ -89,6 +89,13 @@ class LibraryFileActivity : Activity() {
     /** The app's outputs row (minutes, study notes, «+ پردازش»), in a box of its own so the «متن» tab alone shows it. */
     private var outputsRow: OutputsRow? = null
     private lateinit var outputsBox: LinearLayout
+    /** The «پرسش» tab: the conversation sits in the page's column, the box to ask in replaces the action bar. */
+    private var askPanel: AskPanel? = null
+    private lateinit var askBox: LinearLayout
+    private lateinit var askInputBox: LinearLayout
+    private lateinit var actionBarView: View
+    /** Opened from a citation of the library's answer: play from this moment once the sound is ready. */
+    private var startAtMs: Long? = null
     private val sentences = ArrayList<TextView>()
     private var activeSentence = -1
 
@@ -107,7 +114,9 @@ class LibraryFileActivity : Activity() {
         window.navigationBarColor = MirzaTokens.background
         host = LibraryHost.get()
         if (host == null || key == null) { finish(); return }
+        startAtMs = intent.getLongExtra(EXTRA_START_MS, -1).takeIf { it >= 0 }
         setContentView(buildUi())
+        if (intent.getBooleanExtra(EXTRA_ASK, false)) selectTab(2)
         load()
         Monitoring.screen("library_file")
     }
@@ -122,6 +131,7 @@ class LibraryFileActivity : Activity() {
         runCatching { player?.release() }
         player = null
         outputsRow?.release()
+        askPanel?.release()
         io.shutdown()
         super.onDestroy()
     }
@@ -169,6 +179,10 @@ class LibraryFileActivity : Activity() {
         summaryText = text("", MirzaTokens.Type.body1).apply { setLineSpacing(dp(3).toFloat(), 1f); setTextIsSelectable(true) }
         summaryBox = card(padV = 16) { addView(summaryText) }.apply { visibility = View.GONE }
         column.addView(summaryBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        askBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        column.addView(askBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        askInputBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        actionBarView = actionBar()
         metaBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(12)) }
         column.addView(metaBox)
         column.addView(editBox, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -179,11 +193,13 @@ class LibraryFileActivity : Activity() {
             layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            addView(actionBar(), LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(askInputBox, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(actionBarView, LinearLayout.LayoutParams(MATCH, WRAP))
             setOnApplyWindowInsetsListener { v, insets ->
                 val top: Int; val bottom: Int
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    // The keyboard counts too, so the box to ask in stays above it.
+                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                     top = b.top; bottom = b.bottom
                 } else {
                     @Suppress("DEPRECATION") run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom }
@@ -193,6 +209,40 @@ class LibraryFileActivity : Activity() {
             }
         }
         return root
+    }
+
+    // ---------------------------------------------------------------- asking this file
+
+    /** What «پرسش» sends: the text this page shows when it is on the phone, else the account's copy by its id. */
+    private fun askScope(): AskScope.OneFile {
+        val file = info
+        val local = file?.localText?.segments?.takeIf { it.isNotEmpty() }
+        val shownHere = shown?.segments?.takeIf { it.isNotEmpty() && file?.serverId == null }
+        return AskScope.OneFile(key.orEmpty(), file?.title.orEmpty(), file?.serverId, local ?: shownHere)
+    }
+
+    private fun ensureAskPanel(): AskPanel {
+        askPanel?.let { return it }
+        val panel = AskPanel(this, host!!.api(), askScope(), onCitation = { c -> openCitation(c) }, onChanged = {
+            if (selectedTab == 2) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        })
+        askBox.addView(panel.messagesView, LinearLayout.LayoutParams(MATCH, WRAP))
+        askInputBox.addView(panel.inputView, LinearLayout.LayoutParams(MATCH, WRAP))
+        askPanel = panel
+        return panel
+    }
+
+    /** A citation of this file: play from its moment; without one (a document) show the quoted piece. */
+    private fun openCitation(c: AskCitation) {
+        val at = c.startMs
+        val mp = player
+        if (at != null && mp != null && prepared) {
+            mp.seekTo(at.toInt())
+            if (!mp.isPlaying) togglePlay() else updatePlayer()
+            Snack.show(this, tr("از ${Dates.persianDigits(TextLogic.clock(at))} پخش می‌شود", "Playing from ${TextLogic.clock(at)}"))
+            return
+        }
+        MirzaDialog.show(this, c.title.ifBlank { tr("نشانی", "Source") }, c.quote, listOf(DialogButton(tr("باشد", "OK"), DialogButton.Style.PRIMARY)))
     }
 
     /** The player: play/pause, the position bar and the clock. Hidden when the audio is not on this phone. */
@@ -247,10 +297,11 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { onTap() }
             contentDescription = if (soon) "$label — ${tr("به‌زودی", "soon")}" else label
         }
-        val soonTap = { Snack.show(this, tr("این برگه در مرحلهٔ بعد ساخته می‌شود.", "This tab is built in the next stage.")) }
+        // No summary yet: it is made from «+ پردازش» (the outputs row) or comes by itself after the text.
+        val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگهٔ «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
         tabsBox.addView(tab(tr("متن", "Text"), selectedTab == 0, false) { selectTab(0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, !summaryHere) { if (summaryHere) selectTab(1) else soonTap() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("پرسش", "Ask"), false, true, soonTap), LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { if (summaryHere) selectTab(1) else noSummary() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("پرسش", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
     private fun selectTab(n: Int) {
@@ -260,6 +311,12 @@ class LibraryFileActivity : Activity() {
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
         summaryBox.visibility = if (n == 1) View.VISIBLE else View.GONE
         if (n == 1) summaryText.text = info?.summary.orEmpty()
+        // «پرسش»: the conversation in the page, the box to ask in where the action bar was.
+        if (n == 2) ensureAskPanel().update(askScope())
+        askBox.visibility = if (n == 2) View.VISIBLE else View.GONE
+        askInputBox.visibility = if (n == 2) View.VISIBLE else View.GONE
+        actionBarView.visibility = if (n == 2) View.GONE else View.VISIBLE
+        if (n == 2) Monitoring.event("ask_open", mapOf("scope" to "file"))
     }
 
     /** Share, copy, export, move: acting on the whole text / the file. */
@@ -295,6 +352,7 @@ class LibraryFileActivity : Activity() {
                 info = file
                 drawTabs()
                 outputsRow?.refresh()
+                askPanel?.update(askScope())
                 showHeader(file)
                 loadText(file)
             }
@@ -337,7 +395,7 @@ class LibraryFileActivity : Activity() {
         shown = null
         stateBox.visibility = View.GONE
         when (outcome) {
-            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file) }
+            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()) }
             is TextOutcome.NotReady -> {
                 if (outcome.state == TextState.FAILED) state(failedWords(outcome.reason), error = true)
                 else {
@@ -446,11 +504,20 @@ class LibraryFileActivity : Activity() {
         runCatching {
             mp.setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
             mp.setDataSource(this, uri)
-            mp.setOnPreparedListener { prepared = true; updatePlayer() }
+            mp.setOnPreparedListener { prepared = true; updatePlayer(); playStartAt() }
             mp.setOnCompletionListener { setPlayIcon(false); updatePlayer() }
             mp.setOnErrorListener { _, _, _ -> prepared = false; playerBox.visibility = View.GONE; true }
             mp.prepareAsync()
         }.onFailure { playerBox.visibility = View.GONE }
+    }
+
+    /** Opened from a citation: once, play from the cited moment. */
+    private fun playStartAt() {
+        val at = startAtMs ?: return
+        val mp = player ?: return
+        startAtMs = null
+        mp.seekTo(at.toInt())
+        if (!mp.isPlaying) togglePlay() else updatePlayer()
     }
 
     private fun togglePlay() {
@@ -509,6 +576,7 @@ class LibraryFileActivity : Activity() {
     private fun menu() {
         val file = info ?: return
         val items = ArrayList<SheetItem>()
+        if (selectedTab == 2 && askPanel?.hasMessages == true) items += SheetItem(Icon.REFRESH, tr("گفت‌وگوی تازه", "New conversation"), tr("پرسش‌های قبلی این پرونده پاک می‌شود", "This file's earlier questions are cleared")) { askPanel?.clear() }
         file.editLabel?.let { label -> items += SheetItem(Icon.PENCIL, label) { host?.openEditor(this, file.key) } }
         items += SheetItem(Icon.MOVE, tr("انتقال به کتابخانهٔ دیگر", "Move to another library")) { askMove() }
         if (file.canRemove) items += SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), tr("فایل و متن پاک نمی‌شود", "No file or text is deleted"), danger = true) { confirmRemove() }
@@ -579,9 +647,15 @@ class LibraryFileActivity : Activity() {
 
     companion object {
         const val EXTRA_KEY = "file_key"
+        private const val EXTRA_START_MS = "start_ms"
+        private const val EXTRA_ASK = "open_ask"
         private const val POLL_MS = 6000L
         private const val MAX_POLLS = 20
 
-        fun intent(context: Context, key: String): Intent = Intent(context, LibraryFileActivity::class.java).putExtra(EXTRA_KEY, key)
+        /** The page of file [key]; [startMs]: play from that moment (a citation); [ask]: open on «پرسش». */
+        fun intent(context: Context, key: String, startMs: Long? = null, ask: Boolean = false): Intent =
+            Intent(context, LibraryFileActivity::class.java).putExtra(EXTRA_KEY, key).putExtra(EXTRA_ASK, ask).apply {
+                startMs?.let { putExtra(EXTRA_START_MS, it) }
+            }
     }
 }

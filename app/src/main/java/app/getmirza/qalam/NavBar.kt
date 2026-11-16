@@ -14,7 +14,7 @@ import app.getmirza.qalam.UiStyle.applyType
 
 /**
  * The app's pages. The menu (owner, 9 Nov) shows FILES as «کتابخانه» (the first page; there is no Home any more),
- * «اسکن» and «بپرس» (not pages: the scanner, and the chat with the library, built in stage C), the record button in the exact middle,
+ * «اسکن» and «بپرس» (not pages: the scanner, and the chat with the library, stage C), the record button in the exact middle,
  * and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
  * menu then marks «تنظیمات». [screen] stays as before, so the usage numbers continue.
  */
@@ -81,7 +81,7 @@ class NavBar(
         bar.addView(FrameLayout(context).apply {
             addView(recordLabel, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = context.dp(8) })
         }, slot())
-        bar.addView(button(tr("بپرس", "Ask"), Icon.CHAT, tr("چت با کتابخانه (به‌زودی)", "Chat with the library (soon)")) { onAsk() }, slot())
+        bar.addView(button(tr("بپرس", "Ask"), Icon.CHAT, tr("چت با کتابخانه", "Chat with the library")) { onAsk() }, slot())
         bar.addView(item(Page.ACCOUNT), slot())
         addView(bar, LayoutParams(MATCH, context.dp(MirzaTokens.Size.NAV_BAR), Gravity.BOTTOM))
         // A thin line on top of the bar, like the design.
