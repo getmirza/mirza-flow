@@ -496,6 +496,9 @@ class MainActivity : Activity() {
         override fun redraw() = recreate()
         override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
         override fun openKeyboard() = show(Page.KEYBOARD)
+        override fun update() = updater.updateNow()
+        override fun installUpdate() = updater.installNow()
+        override fun cancelUpdate() = updater.cancelDownload()
     }
 
     private fun refreshSetupCard() {
@@ -746,7 +749,12 @@ class MainActivity : Activity() {
     }
 
     /** A newer version is downloaded and installed from inside the app (AppUpdater). */
-    private val updater by lazy { AppUpdater(this, io, api, onOffer = { offer -> top.showUpdate(offer) }, onState = { top.showUpdateProgress(it) }) }
+    // The newer-version card is on the library page and on Settings; both always show the same thing.
+    private val updater by lazy {
+        AppUpdater(this, io, api,
+            onOffer = { offer -> top.showUpdate(offer); accountPage.showUpdate(offer) },
+            onState = { state -> top.showUpdateProgress(state); accountPage.showUpdateProgress(state) })
+    }
 
     private fun checkForUpdate() = updater.check(manual = false)
 
