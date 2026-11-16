@@ -182,6 +182,57 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /** Blocking. The account's profile (`GET /profiles/mine` on the account service). */
+    fun fetchProfile(): JSONObject {
+        val req = Request.Builder()
+            .url("${AuthManager.USSO_BASE}/profiles/mine")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .get().build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw)
+        }
+    }
+
+    /**
+     * Blocking. Stores [jpeg] as the profile photo: uploads it to the file service with public read (an avatar is
+     * shown to others, like on the dashboard), then puts its address in the profile, keeping the rest of the profile
+     * ([ProfilePhoto.patchBody]). Returns the photo's address.
+     */
+    fun setProfilePhoto(jpeg: ByteArray): String {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "avatar.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+            .addFormDataPart("public_permission", """{"permission":"read"}""")
+            .addFormDataPart("blocking", "true")
+            .build()
+        val upload = Request.Builder()
+            .url("$siteRoot/api/media/v1/f/upload")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body).build()
+        val url = uploadHttp.newCall(upload).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            JSONObject(raw).optString("url").takeIf { it.startsWith("https://") }
+                ?: throw ApiException(502, tr("نشانی عکس از سرور نیامد", "The server returned no address for the photo"))
+        }
+        val patch = Request.Builder()
+            .url("${AuthManager.USSO_BASE}/profiles/mine")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .patch(ProfilePhoto.patchBody(fetchProfile(), url).toString().toRequestBody(json))
+            .build()
+        http.newCall(patch).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+        }
+        return url
+    }
+
+    /** Blocking. The bytes of a photo at [url] (the profile photo), or null. */
+    fun fetchImage(url: String): ByteArray? = runCatching {
+        http.newCall(Request.Builder().url(url).get().build()).execute().use { if (it.isSuccessful) it.body?.bytes() else null }
+    }.getOrNull()
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
