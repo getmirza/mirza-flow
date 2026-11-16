@@ -68,6 +68,7 @@ class OfflineSession(
 
     /** The last phrase is decoded after the user stops, and a slow phone may need a while. */
     override val finishGraceMs: Long get() = 20_000
+    override val onDevice: Boolean get() = true
 
     private fun submitFinal(segment: ShortArray) {
         worker.execute {

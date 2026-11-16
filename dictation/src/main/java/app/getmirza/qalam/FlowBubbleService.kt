@@ -50,7 +50,8 @@ import kotlin.math.abs
  */
 class FlowBubbleService : Service() {
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
+    // Parallel: an upload given up at its deadline must not hold up the next dictation.
+    private val io = Executors.newCachedThreadPool()
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var controller: DictationController
@@ -129,7 +130,7 @@ class FlowBubbleService : Service() {
                 }
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
+                    io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
                 }
             },
             cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },

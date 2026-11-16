@@ -31,7 +31,8 @@ class FieldDictation(
     private val onCommitted: (String) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-dictation-$from") }
+    // Parallel: an upload given up at its deadline must not hold up the next dictation.
+    private val io = Executors.newCachedThreadPool { Thread(it, "mirza-dictation-$from") }
     private var mic: MicRecorder? = null
     private val controller: DictationController = buildController()
 
@@ -124,7 +125,7 @@ class FieldDictation(
             }
 
             override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
+                io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
             }
         },
         cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
