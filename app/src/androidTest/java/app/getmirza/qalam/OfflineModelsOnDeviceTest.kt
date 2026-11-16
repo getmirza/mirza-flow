@@ -86,6 +86,73 @@ class OfflineModelsOnDeviceTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
+    /**
+     * Live text, as a user sees it: 20 s of Persian speech fed at speaking pace (100 ms pieces) through the same
+     * session a dictation opens. Records when the first words show, how often the text moves, and how long the last
+     * words take after the user stops. The light Persian model goes through [LiveOfflineSession], the others through
+     * [OfflineSession]'s phrase previews.
+     */
+    @Test
+    fun liveTextKeepsUpWithSpeech() {
+        assumeTrue("device-test files not pushed", File(root, "engine/${EnginePack.JAR}").isFile)
+        installEngine()
+        val speech = clip("fa-long-45s").copyOf(16_000 * 20)
+        val pcm = ByteArray(speech.size * 2).also { out ->
+            speech.forEachIndexed { i, f ->
+                val v = (f.coerceIn(-1f, 1f) * 32767).toInt()
+                out[2 * i] = (v and 0xFF).toByte(); out[2 * i + 1] = (v shr 8).toByte()
+            }
+        }
+        val report = StringBuilder()
+        for (id in listOf("shenava-stream-32m", "koochik")) {
+            val spec = OfflineModels.byId(id)!!
+            OfflineModels.setLanguage(context, spec.language)
+            OfflineModels.setCurrent(context, spec)
+            val engine = OfflineEngine.get(context)
+            engine.release()
+            engine.prepare()
+            val opened = java.util.concurrent.CountDownLatch(1)
+            val done = java.util.concurrent.CountDownLatch(1)
+            val start = System.currentTimeMillis()
+            var firstTextMs = -1L
+            var updates = 0
+            val text = StringBuilder()
+            val listener = object : RealtimeListener {
+                override fun onOpen() = opened.countDown()
+                override fun onMessage(message: ServerMessage) {
+                    when (message) {
+                        is ServerMessage.Partial -> if (message.text.isNotEmpty()) updates++
+                        is ServerMessage.Final -> { updates++; text.append(message.text) }
+                        is ServerMessage.Finished -> done.countDown()
+                        else -> Unit
+                    }
+                    val hasText = (message as? ServerMessage.Partial)?.text?.isNotEmpty() == true || message is ServerMessage.Final
+                    if (firstTextMs < 0 && hasText) firstTextMs = System.currentTimeMillis() - start
+                }
+                override fun onFailure(error: Throwable) { Log.e(TAG, "$id failed", error); done.countDown() }
+            }
+            val session = if (engine.isLive()) LiveOfflineSession(engine, listener) else OfflineSession(engine, listener)
+            opened.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            val step = 3200 // 100 ms
+            var i = 0
+            while (i < pcm.size) {
+                session.sendAudio(pcm.copyOfRange(i, minOf(i + step, pcm.size)), minOf(step, pcm.size - i))
+                i += step
+                Thread.sleep(100)
+            }
+            val stoppedAt = System.currentTimeMillis()
+            session.end()
+            done.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            val tailMs = System.currentTimeMillis() - stoppedAt
+            engine.release()
+            val line = "$id\tlive=${engine.isLive()}\tfirstText=${firstTextMs}ms\tupdates=$updates\tafterStop=${tailMs}ms\ttext=${text.toString().trim()}"
+            Log.i(TAG, line)
+            report.appendLine(line)
+            assertTrue("$id wrote nothing", text.isNotBlank())
+        }
+        File(root, "live-results.txt").writeText(report.toString())
+    }
+
     private companion object {
         const val TAG = "OfflineModelsOnDevice"
     }

@@ -12,6 +12,21 @@ interface SpeechBridge : AutoCloseable {
     fun decode(samples: FloatArray): String
 }
 
+/**
+ * Live decoding with a streaming model: each piece of audio is decoded once, as it arrives, and the text so far can
+ * be read at any time. Used by one thread at a time.
+ */
+interface LiveStream : AutoCloseable {
+    /** Feeds 16 kHz samples and decodes what they complete. */
+    fun accept(samples: FloatArray)
+
+    /** The text so far. */
+    fun text(): String
+
+    /** Decodes the rest (adds the silence the model needs to finish its last words) and returns the whole text. */
+    fun finish(): String
+}
+
 /** NeMo CTC models ([ModelRuntime.NEMO_CTC]). */
 class SherpaBridge(private val loader: ClassLoader, modelPath: String, tokensPath: String) : SpeechBridge {
     private fun type(name: String): Class<*> = Class.forName("com.k2fsa.sherpa.onnx.$name", true, loader)
@@ -118,29 +133,56 @@ class SherpaStreamingBridge(
         recognizer = recognizerType.getConstructor(AssetManager::class.java, config.javaClass).newInstance(null, config)
     }
 
-    override fun decode(samples: FloatArray): String {
-        val stream = recognizerType.getMethod("createStream", String::class.java).invoke(recognizer, "")!!
-        val accept = streamType.getMethod("acceptWaveform", FloatArray::class.java, int)
-        val isReady = recognizerType.getMethod("isReady", streamType)
-        val decodeStep = recognizerType.getMethod("decode", streamType)
-        fun drain() { while (isReady.invoke(recognizer, stream) as Boolean) decodeStep.invoke(recognizer, stream) }
-        try {
+    /** A new live stream on this model. Close it when done. */
+    fun openStream(): LiveStream = Live()
+
+    override fun decode(samples: FloatArray): String = Live().use { live ->
+        val step = MicRecorder.SAMPLE_RATE / 10
+        var i = 0
+        while (i < samples.size) {
+            live.accept(samples.copyOfRange(i, minOf(i + step, samples.size)))
+            i += step
+        }
+        live.finish()
+    }
+
+    private inner class Live : LiveStream {
+        private val stream = recognizerType.getMethod("createStream", String::class.java).invoke(recognizer, "")!!
+        private val acceptWaveform = streamType.getMethod("acceptWaveform", FloatArray::class.java, int)
+        private val isReady = recognizerType.getMethod("isReady", streamType)
+        private val decodeStep = recognizerType.getMethod("decode", streamType)
+        private val getResult = recognizerType.getMethod("getResult", streamType)
+        private val rate = MicRecorder.SAMPLE_RATE
+
+        init {
             if (languagePrompt != null) streamType.getMethod("setOption", String::class.java, String::class.java).invoke(stream, "language", languagePrompt)
-            val rate = MicRecorder.SAMPLE_RATE
-            accept.invoke(stream, FloatArray(rate / 2), rate)
-            val step = rate / 10
-            var i = 0
-            while (i < samples.size) {
-                accept.invoke(stream, samples.copyOfRange(i, minOf(i + step, samples.size)), rate)
-                drain()
-                i += step
-            }
-            accept.invoke(stream, FloatArray(rate * 2), rate)
+            // 0.5 s of silence first, else the first word can drop.
+            acceptWaveform.invoke(stream, FloatArray(rate / 2), rate)
+        }
+
+        private fun drain() {
+            while (isReady.invoke(recognizer, stream) as Boolean) decodeStep.invoke(recognizer, stream)
+        }
+
+        override fun accept(samples: FloatArray) {
+            acceptWaveform.invoke(stream, samples, rate)
+            drain()
+        }
+
+        override fun text(): String {
+            val result = getResult.invoke(recognizer, stream)!!
+            return (result.javaClass.getMethod("getText").invoke(result) as String).trim()
+        }
+
+        override fun finish(): String {
+            // 2 s of silence and the end mark, so the model's look-ahead reaches the last words.
+            acceptWaveform.invoke(stream, FloatArray(rate * 2), rate)
             streamType.getMethod("inputFinished").invoke(stream)
             drain()
-            val result = recognizerType.getMethod("getResult", streamType).invoke(recognizer, stream)!!
-            return (result.javaClass.getMethod("getText").invoke(result) as String).trim()
-        } finally {
+            return text()
+        }
+
+        override fun close() {
             streamType.getMethod("release").invoke(stream)
         }
     }

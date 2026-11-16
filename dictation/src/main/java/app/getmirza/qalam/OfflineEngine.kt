@@ -24,7 +24,7 @@ fun chooseEngine(preferOffline: Boolean, modelReady: Boolean, signedIn: Boolean,
  * Loads the downloaded speech model once and decodes utterances with the engine pack (see
  * [EnginePack]); one decode at a time. The engine's classes come from the pack, not from the app.
  */
-class OfflineEngine private constructor(private val context: Context) : OfflineDecoder {
+class OfflineEngine private constructor(private val context: Context) : OfflineDecoder, LiveDecoder {
     @Volatile private var bridge: SpeechBridge? = null
     /** The model file [bridge] was loaded from; another choice means loading again. */
     private var loadedPath: String? = null
@@ -65,6 +65,31 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         val text = b.decode(samples)
         AppLog.d("engine", "decoded ${samples.size / 16} ms of audio in ${System.currentTimeMillis() - started} ms -> ${text.length} characters")
         return text
+    }
+
+    /** True when the chosen model decodes live ([ModelRuntime.STREAMING_TRANSDUCER]); then [openLive] works. */
+    override fun isLive(): Boolean = OfflineModels.current(context).runtime == ModelRuntime.STREAMING_TRANSDUCER
+
+    /**
+     * A live stream on the loaded model. Every call on it holds this engine's lock and fails cleanly when the model
+     * was released or replaced meanwhile (the user switched models during a dictation), never on freed memory.
+     */
+    @Synchronized
+    override fun openLive(): LiveStream {
+        prepare()
+        val owner = bridge as? SherpaStreamingBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
+        val live = owner.openStream()
+        val engine = this
+        return object : LiveStream {
+            private fun <T> guarded(block: () -> T): T = synchronized(engine) {
+                check(bridge === owner) { "the offline model changed during the dictation" }
+                block()
+            }
+            override fun accept(samples: FloatArray) = guarded { live.accept(samples) }
+            override fun text(): String = guarded { live.text() }
+            override fun finish(): String = guarded { live.finish() }
+            override fun close() = synchronized(engine) { if (bridge === owner) live.close() }
+        }
     }
 
     /** Frees the model's memory (e.g. after the user deletes it). */
@@ -118,7 +143,9 @@ object DictationEngines {
             "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=${OfflineEngine.isOnline(context)})",
         )
-        return if (engine == Engine.OFFLINE) OfflineSession(OfflineEngine.get(context), listener)
+        val offline = OfflineEngine.get(context)
+        return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
+        else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
         else api.openRealtime(sampleRate, listener, languageHints, attemptId)
     }
 }
