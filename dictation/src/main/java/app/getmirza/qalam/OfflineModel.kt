@@ -299,10 +299,18 @@ object OfflineModel {
         throw last ?: IOException(tr("دانلود ناموفق بود", "Download failed"))
     }
 
+    /** Size of one request; a broken link costs at most this much again (owner, 17 Nov: models come in pieces). */
+    const val PIECE_BYTES = 4L * 1024 * 1024
+    /** Failures in a row, with no new byte in between, before the download gives up (the pieces stay). */
+    const val RETRIES = 5
+
     /**
-     * Blocking; run off the main thread. Streams to `<file>.part` and renames on success,
-     * so a broken download never looks like a ready model. [onProgress] gets 0..1, or -1 when
-     * the server sends no length. [isCancelled] is polled between chunks.
+     * Blocking; run off the main thread. Fetches [url] in pieces of [pieceBytes] (HTTP Range) into `<file>.part`
+     * and renames it to [dest] when complete, so a broken download never looks like a ready model. What is in the
+     * part file stays when the link breaks, the download is stopped, or the app closes: the next call continues
+     * from that byte. A dropped piece is asked for again, waiting a little longer each time, up to [RETRIES] times
+     * in a row. A server that ignores Range sends the whole file, which is then taken from the start.
+     * [onProgress] gets 0..1, or -1 when the size is unknown. [isCancelled] is polled between reads.
      */
     fun download(
         url: String,
@@ -310,40 +318,91 @@ object OfflineModel {
         client: OkHttpClient = OkHttpClient(),
         isCancelled: () -> Boolean,
         onProgress: (Float) -> Unit,
+        pieceBytes: Long = PIECE_BYTES,
+        pause: (Long) -> Unit = { Thread.sleep(it) },
     ) {
         if (url.isBlank()) throw IOException(tr("نشانی دانلود مدل تنظیم نشده است", "The model download address isn't set"))
         val part = File(dest.path + ".part")
-        try {
-            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
-                    throw ModelDownloadException(
-                        if (resp.code in 400..499) tr("این فایل الان روی سرور میرزا نیست؛ بعداً دوباره امتحان کنید.", "This file isn't on Mirza's server right now; try again later.")
-                        else tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes."),
-                    )
+        var total = -1L
+        var failures = 0
+        while (true) {
+            if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
+            val have = if (part.isFile) part.length() else 0L
+            if (total in 0..have) break
+            try {
+                val piece = fetchPiece(url, part, have, pieceBytes, client, isCancelled) { now ->
+                    onProgress(if (total > 0) now.toFloat() / total else -1f)
                 }
-                val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
-                val total = body.contentLength()
-                var read = 0L
-                body.byteStream().use { input ->
-                    part.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            read += n
-                            onProgress(if (total > 0) read.toFloat() / total else -1f)
-                        }
+                if (piece.total >= 0) total = piece.total
+                if (piece.whole || piece.total < 0) break
+                failures = 0
+            } catch (e: ModelDownloadException) {
+                throw e
+            } catch (e: IOException) {
+                if (isCancelled()) throw e
+                // A piece that brought new bytes is progress: the count of failures in a row starts again.
+                if (part.length() > have) failures = 0
+                if (++failures > RETRIES) throw e
+                AppLog.d("offline-setup", "piece failed at $have (${e.message}); retry $failures of $RETRIES")
+                pause(minOf(1000L shl (failures - 1), 16_000L))
+            }
+        }
+        if (total > 0 && part.length() != total) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
+        dest.delete()
+        if (!part.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
+    }
+
+    /** [total] is the whole file's size (-1 unknown); [whole] is true when the server sent all of it, not a piece. */
+    private class Piece(val total: Long, val whole: Boolean)
+
+    /** Asks for the bytes from [have] on (at most [size]) and adds them to [part]; [onBytes] gets the new length. */
+    private fun fetchPiece(url: String, part: File, have: Long, size: Long, client: OkHttpClient, isCancelled: () -> Boolean, onBytes: (Long) -> Unit): Piece {
+        val request = Request.Builder().url(url).header("Range", "bytes=$have-${have + size - 1}").build()
+        client.newCall(request).execute().use { resp ->
+            // Nothing after the bytes already here: the part file is the whole file (its hash is checked next).
+            if (resp.code == 416 && have > 0) return Piece(have, whole = true)
+            if (!resp.isSuccessful) {
+                AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
+                val text = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+                // A server error may pass; a missing file will not.
+                if (resp.code >= 500) throw IOException(text)
+                throw ModelDownloadException(
+                    if (resp.code in 400..499) tr("این فایل الان روی سرور میرزا نیست؛ بعداً دوباره امتحان کنید.", "This file isn't on Mirza's server right now; try again later.")
+                    else text,
+                )
+            }
+            val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
+            val ranged = resp.code == 206
+            val expected = body.contentLength()
+            val total = if (ranged) resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L else expected
+            var length = if (ranged) have else 0L
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(part, ranged).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        length += n
+                        onBytes(length)
                     }
                 }
-                if (total > 0 && read != total) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
             }
-            if (!part.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
-        } catch (e: Exception) {
-            part.delete()
-            throw e
+            val got = length - (if (ranged) have else 0L)
+            if (expected >= 0 && got != expected) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
+            return Piece(total, whole = !ranged)
         }
     }
+
+    /**
+     * How much of [model] is on the phone, finished files and half-downloaded ones, by size (no hashing): what a
+     * stopped download has kept.
+     */
+    fun bytesOnPhone(context: Context, model: OfflineModelSpec): Long = dirs(context, model).maxOfOrNull { dir ->
+        model.files.sumOf { f ->
+            listOf(f.name, "${f.name}.unchecked", "${f.name}.unchecked.part").map { File(dir, it) }
+                .firstOrNull { it.isFile }?.length()?.coerceAtMost(f.bytes) ?: 0L
+        }
+    } ?: 0L
 }

@@ -23,6 +23,7 @@ object OfflineSetup {
         context: Context,
         isCancelled: () -> Boolean,
         model: OfflineModelSpec = OfflineModels.current(context),
+        andUse: Boolean = true,
         onProgress: (Float) -> Unit,
     ) {
         val abi = EnginePack.abi() ?: throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
@@ -56,7 +57,7 @@ object OfflineSetup {
             }
             done += f.bytes
         }
-        use(context, model)
+        if (andUse) use(context, model)
         AppLog.d("offline-setup", "download finished: model=${model.id}, ready=${isReady(context)}")
         onProgress(1f)
     }
@@ -67,10 +68,10 @@ object OfflineSetup {
      * switching back needs no new download; [deleteModel] removes one.
      * Until this runs, a download in progress never touches the model in use.
      */
-    fun use(context: Context, model: OfflineModelSpec) {
+    fun use(context: Context, model: OfflineModelSpec, setLanguage: Boolean = true) {
         val before = OfflineModels.current(context, model.language)
         OfflineModels.setCurrent(context, model)
-        OfflineModels.setLanguage(context, model.language)
+        if (setLanguage) OfflineModels.setLanguage(context, model.language)
         if (before.id != model.id) {
             OfflineEngine.get(context).release()
             Monitoring.event("offline_model_changed", mapOf("language" to model.language, "from" to before.id, "to" to model.id))
