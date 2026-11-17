@@ -51,7 +51,7 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
         (view.parent as? ViewGroup)?.removeView(view)
         show()
         io.execute {
-            val url = runCatching { ProfilePhoto.avatarUrl(api.fetchProfile()) }.getOrNull() ?: return@execute
+            val url = runCatching { api.fetchProfilePhoto() }.getOrNull() ?: return@execute
             if (url == prefs.getString(KEY_URL, null) && cache.isFile) return@execute
             val bytes = api.fetchImage(url) ?: return@execute
             cache.writeBytes(bytes)

@@ -2,38 +2,17 @@ package app.getmirza.qalam
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 /**
  * The account's profile photo (owner, 16 Nov: a place for the user's photo in the profile). The photo is stored by
- * Mirza's file service with public read, and its address goes into the account's profile (`profile_data.avatar_url`),
- * the same field the web dashboard shows.
+ * Mirza's file service with public read, and Mirza's server puts its address into the account's profile
+ * (`profile_data.avatar_url`, the field the web dashboard shows): the account service refuses the app's own sign-in
+ * on its routes, so the app never writes the profile itself (owner, 17 Nov). This object only shapes the image.
  */
 object ProfilePhoto {
     /** Side of the square photo that is uploaded, in pixels; plenty for an avatar, a few dozen KB. */
     const val SIDE = 512
-
-    /**
-     * The body of `PATCH /profiles/mine` that sets [avatarUrl] and keeps everything else. The account service replaces
-     * the whole `profile_data` on update, so name, saved prompts and other fields are copied from [profile] (the
-     * answer of `GET /profiles/mine`); without that, setting a photo would erase them. Only the fields the service
-     * accepts are sent.
-     */
-    fun patchBody(profile: JSONObject, avatarUrl: String): JSONObject {
-        val stored = (profile.optJSONObject("data") ?: profile).optJSONObject("profile_data") ?: JSONObject()
-        val next = JSONObject()
-        for (key in listOf("first_name", "last_name", "meta_data")) {
-            if (stored.has(key) && !stored.isNull(key)) next.put(key, stored.get(key))
-        }
-        next.put("avatar_url", avatarUrl)
-        return JSONObject().put("profile_data", next)
-    }
-
-    /** The photo address in a `GET /profiles/mine` answer, or null. */
-    fun avatarUrl(profile: JSONObject): String? =
-        (profile.optJSONObject("data") ?: profile).optJSONObject("profile_data")
-            ?.optString("avatar_url")?.takeIf { it.startsWith("https://") }
 
     /** [bitmap] cropped to its centre square and scaled to [SIDE], as JPEG. */
     fun squareJpeg(bitmap: Bitmap, quality: Int = 85): ByteArray {
