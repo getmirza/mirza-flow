@@ -588,7 +588,7 @@ class FlowBubbleService : Service() {
         val model = OfflineModels.current(this, language)
         val name = if (language == "fa") "فارسی" else "English"
         if (!OfflineModel.isReady(this, model)) {
-            flash(tr("مدل $name روی گوشی نیست؛ در تنظیمات ← شیوهٔ پردازش دانلودش کنید.", "The $name model isn't on the phone; download it in Settings → Processing."), error = true)
+            flash(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}."), error = true)
             return
         }
         // The engine loads the new language's model on the next dictation; nothing is loaded now.

@@ -37,7 +37,7 @@ data class OfflineModelSpec(
     val runtime: ModelRuntime,
     /** Short label for the choice control, in the app's language. */
     val label: () -> String,
-    /** One plain sentence: size, accuracy, speed. */
+    /** What this level gives, in everyday words; no model names or error rates (owner, 17 Nov). The size is shown beside it. */
     val note: () -> String,
     /** Folder under the app's storage. */
     val dir: String,
@@ -75,14 +75,15 @@ object OfflineModels {
 
     /**
      * Three models per language, light to accurate (owner, 16 Nov: three to download per language, one in use per
-     * language). Each [OfflineModelSpec.note] says size and how often it gets a word wrong, from our own runs:
+     * language). The comment above each [OfflineModelSpec.note] keeps its size and how often it gets a word wrong, from our own runs:
      * Persian on our 20 samples, English on 73 LibriSpeech clips (report: shenava-offline-choice-20261116, round 2).
      */
     val all: List<OfflineModelSpec> = listOf(
         OfflineModelSpec(
             id = "shenava-stream-32m", language = "fa", runtime = ModelRuntime.STREAMING_TRANSDUCER,
             label = { tr("سبک", "Light") },
-            note = { tr("شنوا زنده، ۴۳ مگابایت. سریع و کم‌مصرف؛ از هر ۱۰۰ واژه حدود ۳۳ تا اشتباه.", "Shenava Streaming, 43 MB. Fast and light; about 33 words in 100 wrong.") },
+            // شنوا زنده (Shenava Streaming): شنوا زنده، ۴۳ مگابایت. سریع و کم‌مصرف؛ از هر ۱۰۰ واژه حدود ۳۳ تا اشتباه.
+            note = { tr("سریع‌ترین و کم‌حجم‌ترین", "Fastest and smallest") },
             dir = "models/shenava-stream-32m",
             // Our own ONNX export of Reza2kn/shenava-fa-fastconformer-streaming-32m (attention context [70, 13]), INT8.
             files = transducerFiles(
@@ -97,7 +98,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("متعادل", "Balanced") },
-            note = { tr("شنوا کوچیک، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۳۱ تا اشتباه.", "Shenava Koochik, 132 MB. About 31 words in 100 wrong.") },
+            // شنوا کوچیک (Shenava Koochik): شنوا کوچیک، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۳۱ تا اشتباه.
+            note = { tr("دقیق‌تر", "More accurate") },
             dir = "models/shenava-koochik-int8",
             // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
             files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
@@ -106,7 +108,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("دقیق", "Accurate") },
-            note = { tr("شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.", "Shenava Koochik, finer compression, 175 MB. About 29 words in 100 wrong; for phones with more memory.") },
+            // شنوا کوچیک، فشرده‌سازی دقیق‌تر: شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
             dir = "models/shenava-koochik-plus-int8",
             // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
             files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
@@ -115,7 +118,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("سبک", "Light") },
-            note = { tr("NVIDIA Conformer کوچک، ۴۶ مگابایت. از هر ۱۰۰ واژه حدود ۶ تا اشتباه.", "NVIDIA Conformer small, 46 MB. About 6 words in 100 wrong.") },
+            // NVIDIA Conformer small: NVIDIA Conformer کوچک، ۴۶ مگابایت. از هر ۱۰۰ واژه حدود ۶ تا اشتباه.
+            note = { tr("سریع‌ترین و کم‌حجم‌ترین", "Fastest and smallest") },
             dir = "models/en-conformer-small-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_conformer_ctc_small, renamed to model.onnx.
             files = ctcFiles("en-conformer-small-int8", 46_419_854L, "66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2", 11_611L, TOKENS_EN_SHA),
@@ -124,7 +128,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = "en-conformer-medium", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("متعادل", "Balanced") },
-            note = { tr("NVIDIA Conformer متوسط، ۶۸ مگابایت. از هر ۱۰۰ واژه حدود ۵ تا اشتباه.", "NVIDIA Conformer medium, 68 MB. About 5 words in 100 wrong.") },
+            // NVIDIA Conformer medium: NVIDIA Conformer متوسط، ۶۸ مگابایت. از هر ۱۰۰ واژه حدود ۵ تا اشتباه.
+            note = { tr("دقیق‌تر", "More accurate") },
             dir = "models/en-conformer-medium-int8",
             // sherpa-onnx's INT8 export of NVIDIA NeMo stt_en_conformer_ctc_medium, renamed to model.onnx.
             files = ctcFiles("en-conformer-medium-int8", 67_632_742L, "c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a", 11_611L, TOKENS_EN_SHA),
@@ -133,7 +138,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("دقیق", "Accurate") },
-            note = { tr("NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.", "NVIDIA FastConformer large, 132 MB. About 4 words in 100 wrong; for phones with more memory.") },
+            // NVIDIA FastConformer large: NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
             dir = "models/en-fastconformer-large-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
             files = ctcFiles("en-fastconformer-large-int8", 131_652_491L, "4cfe030e52d0c7022c9c92856ab34139469adc9ab1349ef496fd3e0f95ed7199", 11_433L, "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"),
@@ -144,7 +150,8 @@ object OfflineModels {
         OfflineModelSpec(
             id = LEGACY_ID, language = "fa", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("قبلی", "Previous") },
-            note = { tr("مدل قبلی (شنوا ریزه‌پیزه)، ۳۳ مگابایت. کم‌دقت‌تر از سه مدل تازه.", "The previous model (Shenava Rizeh-Pizeh), 33 MB. Less accurate than the three new ones.") },
+            // شنوا ریزه‌پیزه، مدل قبلی: مدل قبلی (شنوا ریزه‌پیزه)، ۳۳ مگابایت. کم‌دقت‌تر از سه مدل تازه.
+            note = { tr("مدل قبلی؛ کم‌دقت‌تر از بقیه", "The previous model; less accurate than the others") },
             dir = "models/shenava-rizeh-pizeh",
             // The first model was published at /engine/model/ before there was a choice; that address stays.
             files = listOf(
