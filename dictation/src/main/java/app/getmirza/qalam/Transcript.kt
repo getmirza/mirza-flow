@@ -13,6 +13,12 @@ sealed interface ServerMessage {
     data class Final(val text: String) : ServerMessage
     data class Finished(val taskUid: String?) : ServerMessage
     data class Error(val detail: String) : ServerMessage
+    /**
+     * How a dictation that said `purpose: "dictation"` is paid: `billing` is "subscription" (the user's hours) or
+     * "coin"; [reason] says why not the subscription ("session_limit": two subscription dictations already run;
+     * "no_seconds": no hours left).
+     */
+    data class Session(val billing: String, val reason: String?, val secondsLeft: Long?) : ServerMessage
     data object Unknown : ServerMessage
 }
 
@@ -27,6 +33,11 @@ fun parseServerMessage(raw: String): ServerMessage {
         "final" -> ServerMessage.Final(json.optString("text"))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
         "error" -> ServerMessage.Error(json.optString("detail").ifEmpty { "error" })
+        "session" -> ServerMessage.Session(
+            billing = json.optString("billing"),
+            reason = json.optString("reason").ifEmpty { null }.takeUnless { json.isNull("reason") },
+            secondsLeft = if (json.has("seconds_left")) json.optLong("seconds_left") else null,
+        )
         else -> ServerMessage.Unknown
     }
 }
@@ -65,15 +76,20 @@ class TranscriptAccumulator {
  */
 const val ATTEMPT_SEGMENTS = "segments"
 
+/** A dictation (keyboard or bubble): the server may pay it from the user's subscription hours. */
+const val PURPOSE_DICTATION = "dictation"
+
 /**
  * [attemptId] lets the server charge one dictation once, whatever links and fallbacks it used.
  * [attemptMode] is [ATTEMPT_SEGMENTS] or null; it is sent only with an [attemptId].
+ * [purpose] is [PURPOSE_DICTATION] for a dictation; null for other live text (meetings stay on coins).
  */
 fun realtimeConfigJson(
     sampleRate: Int,
     languageHints: List<String> = listOf("fa", "en"),
     attemptId: String? = null,
     attemptMode: String? = null,
+    purpose: String? = null,
 ): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
@@ -86,6 +102,7 @@ fun realtimeConfigJson(
                 put("attempt_id", attemptId)
                 if (attemptMode != null) put("attempt_mode", attemptMode)
             }
+            if (purpose != null) put("purpose", purpose)
         }
         .toString()
 
