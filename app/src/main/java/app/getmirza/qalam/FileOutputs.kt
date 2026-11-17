@@ -11,9 +11,28 @@ import java.util.concurrent.CopyOnWriteArraySet
 /**
  * An output asked for and not saved yet. [error] set: it stopped, and the page shows why with a retry. [asked]: when
  * it was asked for, so an older run never clears or fails a newer ask. [notBefore] («از نو»): the server must not hand
- * back a result it made before this time.
+ * back a result it made before this time. [waitingText]: asked before the file had its text; it starts once the text
+ * arrives ([WaitForText]).
  */
-data class PendingOutput(val key: String, val error: String? = null, val asked: Long = 0, val notBefore: Long = 0)
+data class PendingOutput(
+    val key: String,
+    val error: String? = null,
+    val asked: Long = 0,
+    val notBefore: Long = 0,
+    val waitingText: Boolean = false,
+)
+
+/**
+ * The rule for an output asked for before its file's text exists: it waits, and starts when the text is there.
+ * Plain functions, so the rule is tested without Android.
+ */
+object WaitForText {
+    /** An ask made now waits when the file has no text yet. */
+    fun waits(hasText: Boolean): Boolean = !hasText
+
+    /** The asks that wait for their text and have not stopped; they start once the text arrives. */
+    fun waiting(pending: List<PendingOutput>): List<PendingOutput> = pending.filter { it.waitingText && it.error == null }
+}
 
 /** The outputs still to come, one small JSON file per recording, written atomically. */
 class OutputJobStore(private val dir: File) {
@@ -21,7 +40,10 @@ class OutputJobStore(private val dir: File) {
         val o = JSONObject(file(id).readText())
         o.keys().asSequence().map { k ->
             val p = o.optJSONObject(k)
-            PendingOutput(k, p?.optString("error")?.ifEmpty { null }, p?.optLong("asked") ?: 0, p?.optLong("not_before") ?: 0)
+            PendingOutput(
+                k, p?.optString("error")?.ifEmpty { null }, p?.optLong("asked") ?: 0, p?.optLong("not_before") ?: 0,
+                waitingText = p?.optBoolean("wait_text", false) ?: false,
+            )
         }.toList()
     }.getOrDefault(emptyList())
 
@@ -41,12 +63,15 @@ class OutputJobStore(private val dir: File) {
         file(id).delete()
     }
 
-    /** Recording ids with outputs still waiting (not stopped). */
+    /** Recording ids with outputs still waiting (not stopped, and not waiting for their text). */
     @Synchronized fun waiting(): List<Pair<Long, String>> =
-        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().flatMap { f ->
-            val id = f.nameWithoutExtension.toLongOrNull() ?: return@flatMap emptyList()
-            load(id).filter { it.error == null }.map { id to it.key }
-        }
+        ids().flatMap { id -> load(id).filter { it.error == null && !it.waitingText }.map { id to it.key } }
+
+    /** File ids with asks waiting for their text. */
+    @Synchronized fun waitingForText(): List<Long> = ids().filter { id -> WaitForText.waiting(load(id)).isNotEmpty() }
+
+    private fun ids(): List<Long> =
+        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { it.nameWithoutExtension.toLongOrNull() }
 
     private fun save(id: Long, list: List<PendingOutput>) {
         if (list.isEmpty()) { file(id).delete(); return }
@@ -57,6 +82,7 @@ class OutputJobStore(private val dir: File) {
                 p.error?.let { put("error", it) }
                 put("asked", p.asked)
                 if (p.notBefore > 0) put("not_before", p.notBefore)
+                if (p.waitingText) put("wait_text", true)
             })
         }
         val tmp = File(dir, "$id.json.tmp")
@@ -95,6 +121,35 @@ class FileOutputs private constructor(context: Context) {
     fun isWorking(id: Long, key: String) = "$id/$key" in running
 
     /**
+     * Asks for [request] on file [id] now, or, while its text has not arrived, keeps the ask until it does
+     * ([textArrived]). The ask is saved, so it survives a closed page or a restart. Returns true when it started now.
+     */
+    fun requestOrWait(id: Long, request: OutputRequest): Boolean {
+        if (!WaitForText.waits(hasText(id))) {
+            request(id, request)
+            return true
+        }
+        store.put(id, PendingOutput(request.key, asked = System.currentTimeMillis(), waitingText = true))
+        Monitoring.event("output_requested", mapOf("kind" to request.kind.id, "target" to (request.target?.code ?: ""), "waiting" to true))
+        notifyChanged()
+        return false
+    }
+
+    /** The file's text is there (it just arrived, or after a restart): the asks waiting for it start now. */
+    fun textArrived(id: Long) {
+        if (!hasText(id)) return
+        val waiting = WaitForText.waiting(store.load(id))
+        if (waiting.isEmpty()) return
+        waiting.forEach { p ->
+            store.put(id, p.copy(waitingText = false))
+            OutputWorker.enqueue(app, id, p.key, afterRunning = true)
+        }
+        notifyChanged()
+    }
+
+    private fun hasText(id: Long) = textUri(id) != null
+
+    /**
      * Queues [request] for file [id]. [fresh] («از نو»): a new version, not the one the server already made. The job
      * runs after any run of the same output still going, so a new ask is never dropped.
      */
@@ -123,7 +178,10 @@ class FileOutputs private constructor(context: Context) {
     private fun exists(id: Long) = library.get(id) != null || Sources.get(app).get(id) != null
 
     /** After a restart: queued outputs go back to the scheduler (asking twice is harmless). */
-    fun resumeUnfinished() = store.waiting().forEach { (id, key) -> OutputWorker.enqueue(app, id, key) }
+    fun resumeUnfinished() {
+        store.waiting().forEach { (id, key) -> OutputWorker.enqueue(app, id, key) }
+        store.waitingForText().forEach { textArrived(it) }
+    }
 
     /** One attempt at output [key] of recording [id]; called by [OutputWorker]. */
     fun work(id: Long, key: String): LibraryTranscriber.Outcome {

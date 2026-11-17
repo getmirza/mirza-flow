@@ -123,7 +123,8 @@ class SourceActivity : Activity() {
         }
         column.addView(card(padV = 16) { addView(bodyView) }, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        return ScrollView(this).apply {
+        // The whole page scrolls (the text is at its end), so a long text gets the fast-scroll thumb here too.
+        return FastScrollThumb.wrap(ScrollView(this).apply {
             layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
             addView(column)
@@ -138,7 +139,7 @@ class SourceActivity : Activity() {
                 v.setPadding(0, top, 0, bottom)
                 insets
             }
-        }
+        })
     }
 
     private fun load() {
@@ -227,9 +228,9 @@ class SourceActivity : Activity() {
                 startActivity(Intent.createChooser(send, tr("اشتراک PDF", "Share PDF")))
             }
         }
-        if (body.isNotBlank()) items += SheetItem(Icon.COPY, tr("کپی متن", "Copy text")) {
+        if (body.isNotBlank()) items += SheetItem(Icon.COPY, tr("کپی همهٔ متن", "Copy the whole text")) {
             getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(item.title, body))
-            Snack.show(this, tr("متن کپی شد", "Text copied"))
+            Snack.show(this, tr("همهٔ متن کپی شد", "The whole text was copied"))
         }
         items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDelete(item) }
         MirzaSheet.show(this, item.title, items)

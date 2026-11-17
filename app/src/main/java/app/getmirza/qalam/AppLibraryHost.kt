@@ -7,6 +7,7 @@ import android.net.Uri
 import app.getmirza.library.FileInfo
 import app.getmirza.library.FileState
 import app.getmirza.library.LibraryHost
+import app.getmirza.library.OutputsRow
 import app.getmirza.library.SourceText
 import app.getmirza.library.TextLogic
 import app.getmirza.library.TextSegment
@@ -139,6 +140,14 @@ class AppLibraryHost(context: Context) : LibraryHost {
         }
     }
 
+    /** Recordings and links/documents on this phone have outputs; an entry only in the account has no text file here. */
+    override fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? =
+        localId(key)?.let { id -> AppOutputsRow(activity, id, changed) }
+
+    /** The file on this phone when there is one (its own page, with the sound here), else the account-only entry. */
+    override fun keyForServerId(serverId: String): String? =
+        db.syncRows().firstOrNull { it.serverId == serverId && !it.tombstone }?.let { row -> row.localKey ?: "remote:${row.uid}" }
+
     override fun moved(key: String, libraryId: String) {
         val row = if (key.startsWith("remote:")) db.syncRows().firstOrNull { it.uid == key.removePrefix("remote:") } else db.syncRowByKey(key)
         if (row != null) db.setServerLibrary(row.uid, libraryId)
@@ -165,5 +174,12 @@ class AppLibraryHost(context: Context) : LibraryHost {
     companion object {
         /** The key the library page opens a file by. */
         fun key(entry: FileEntry): String? = entry.recording?.let { "media:${it.id}" } ?: entry.source?.let { "source:${it.id}" } ?: entry.remote?.let { "remote:${it.uid}" }
+
+        /** The phone's own id behind a page key (a recording or a link/document); null for an entry only in the account. */
+        fun localId(key: String): Long? = when {
+            key.startsWith("media:") -> key.removePrefix("media:").toLongOrNull()
+            key.startsWith("source:") -> key.removePrefix("source:").toLongOrNull()
+            else -> null
+        }
     }
 }

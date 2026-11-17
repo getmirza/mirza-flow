@@ -171,11 +171,12 @@ class MirzaApi(private val prefs: Prefs) {
      * body ("" for 204). [traceId] ties every call of one sync run together on the server (`X-Trace-ID`); a
      * malformed one is replaced by the app's own. Errors are [ApiException] with the server's status code.
      */
-    fun libraryCall(method: String, path: String, body: String? = null, traceId: String? = null): String {
+    /** Blocking. [slow]: a model writes the answer (a question to the library), which can take a minute or more. */
+    fun libraryCall(method: String, path: String, body: String? = null, traceId: String? = null, slow: Boolean = false): String {
         val builder = request("/library$path")
         Tracing.sanitize(traceId)?.let { builder.header(Tracing.HEADER, it) }
         builder.method(method, body?.toRequestBody(json))
-        http.newCall(builder.build()).execute().use { res ->
+        (if (slow) slowHttp else http).newCall(builder.build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             return raw

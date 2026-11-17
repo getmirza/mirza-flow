@@ -37,6 +37,10 @@ class AccountScreen(
         fun checkUpdate(done: () -> Unit)
         /** «کیبرد و حباب»: the keyboard page, which is no longer in the menu. */
         fun openKeyboard()
+        /** The newer-version card's buttons, the same as on the library page's card. */
+        fun update()
+        fun installUpdate()
+        fun cancelUpdate()
     }
 
     private val context get() = activity
@@ -51,8 +55,16 @@ class AccountScreen(
     var credit: String? = null
         private set
 
+    /**
+     * «نسخهٔ تازهٔ میرزا قلم آماده است»: the same card as at the top of the library (owner, 16 Nov: it must show on
+     * both pages), so the download and «نصب» are seen from Settings too, where «بررسی به‌روزرسانی» lives.
+     */
+    private val updateCard = UpdateCard(activity, update = { actions.update() }, install = { actions.installUpdate() },
+        cancel = { actions.cancelUpdate() }, kept = Triple("فایل‌هایتان", "your files", "are"))
+
     val view: View = activity.scrollPage {
         addView(context.pageHeader(tr("تنظیمات", "Settings")))
+        addView(updateCard.view, context.cardParams())
         addView(context.card { addView(profile) })
         addView(keyboardCard())
         addView(choicesCard())
@@ -65,6 +77,11 @@ class AccountScreen(
         advanced.addView(problemCard())
         advanced.addView(context.versionBlock(BuildConfig.VERSION_NAME) { actions.checkUpdate(it) })
     }
+
+    /** The newer version (null hides the card) and its download, told to both cards at once by the app. */
+    fun showUpdate(offer: UpdateCheck.Offer?) = updateCard.showOffer(offer)
+
+    fun showUpdateProgress(state: UpdateDownloads.State) = updateCard.showProgress(state)
 
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */
     fun refresh(onCredit: (String?) -> Unit) {

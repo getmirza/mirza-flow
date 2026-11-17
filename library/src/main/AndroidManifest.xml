@@ -2,9 +2,16 @@
 <!-- The library's own pages; every app that shows the library gets them by depending on this module. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- adjustResize: the box to ask in («پرسش») stays above the keyboard. -->
         <activity
             android:name="app.getmirza.library.LibraryFileActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
+        <activity
+            android:name="app.getmirza.library.AskActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
     </application>
 </manifest>

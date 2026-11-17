@@ -2,6 +2,7 @@ package app.getmirza.qalam
 
 import android.app.Activity
 import android.content.Intent
+import app.getmirza.library.AskActivity
 import app.getmirza.library.LibraryApi
 import app.getmirza.library.LibraryDirectory
 import app.getmirza.library.LibraryFileActivity
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
         top = LibraryTop(this, topActions)
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
-            onAsk = { Snack.show(this, tr("پرسش از کتابخانه در مرحلهٔ بعد ساخته می‌شود.", "Asking the library is built in a later stage.")) },
+            onAsk = { openAsk("card") },
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
             bars = top.view, credit = top.creditHost)
@@ -87,7 +88,7 @@ class MainActivity : Activity() {
         pages[Page.FILES] = filesPage.view
         pages[Page.KEYBOARD] = keyboardPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { Snack.show(this, tr("چت با کتابخانه در مرحلهٔ بعد ساخته می‌شود.", "Chatting with the library is built in a later stage.")) })
+        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { openAsk("menu") })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -202,6 +203,16 @@ class MainActivity : Activity() {
         top.showSummary(LibrarySummary.line(all, api.auth.isSignedIn, prefs.librarySync))
         filesPage.show(all, jalali)
         recentDictations.show(FileEntries.newestFirst(dictations), jalali)
+    }
+
+    /** «بپرس» (the menu) or «از کتابخانه بپرس» (the card above the list): a conversation with the whole library. */
+    private fun openAsk(from: String) {
+        Monitoring.event("ask_entry", mapOf("from" to from))
+        if (!api.auth.isSignedIn) {
+            Snack.show(this, tr("برای پرسیدن از کتابخانه وارد حساب میرزا شوید.", "Sign in to Mirza to ask your library."))
+            return SignIn.start(this, api)
+        }
+        startActivity(AskActivity.intent(this))
     }
 
     private fun openFile(entry: FileEntry) {
@@ -485,6 +496,9 @@ class MainActivity : Activity() {
         override fun redraw() = recreate()
         override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
         override fun openKeyboard() = show(Page.KEYBOARD)
+        override fun update() = updater.updateNow()
+        override fun installUpdate() = updater.installNow()
+        override fun cancelUpdate() = updater.cancelDownload()
     }
 
     private fun refreshSetupCard() {
@@ -735,7 +749,12 @@ class MainActivity : Activity() {
     }
 
     /** A newer version is downloaded and installed from inside the app (AppUpdater). */
-    private val updater by lazy { AppUpdater(this, io, api, onOffer = { offer -> top.showUpdate(offer) }, onState = { top.showUpdateProgress(it) }) }
+    // The newer-version card is on the library page and on Settings; both always show the same thing.
+    private val updater by lazy {
+        AppUpdater(this, io, api,
+            onOffer = { offer -> top.showUpdate(offer); accountPage.showUpdate(offer) },
+            onState = { state -> top.showUpdateProgress(state); accountPage.showUpdateProgress(state) })
+    }
 
     private fun checkForUpdate() = updater.check(manual = false)
 

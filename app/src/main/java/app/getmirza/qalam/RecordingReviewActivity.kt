@@ -99,6 +99,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var holdButton: LinearLayout
     private lateinit var holdLabel: TextView
     private lateinit var transcriptScroll: ScrollView
+    /** The transcript's scroll view with its fast-scroll thumb; hidden as a whole when there is no text to show. */
+    private lateinit var transcriptFrame: View
     private lateinit var transcriptView: TextView
     private lateinit var transcriptEmpty: LinearLayout
     private lateinit var transcriptEmptyText: TextView
@@ -294,6 +296,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     /** Under the text: outputs, «پردازش» and the player; hidden while the text is read full screen. */
     private lateinit var bottomSection: View
     private lateinit var fullAction: TextView
+    /** «کپی همه» beside «تمام‌صفحه»: the whole text in one tap (a part is copied by holding a word and dragging). */
+    private lateinit var copyAction: TextView
     private var fullText = false
 
     /** The text on the whole page: the title bar stays (for back), everything else steps aside. */
@@ -487,6 +491,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             contentDescription = tr("نمایش متن در تمام صفحه", "Show the text full screen")
             setOnClickListener { setFullText(!fullText) }
         }
+        copyAction = label(tr("کپی همه", "Copy all"), MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(GAP), 0, dp(GAP), 0)
+            visibility = View.GONE
+            contentDescription = tr("کپی همهٔ متن", "Copy the whole text")
+            setOnClickListener { copyText() }
+        }
+        head.addView(copyAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(fullAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(cancelAction, LinearLayout.LayoutParams(WRAP, dp(40)))
         head.addView(editAction, LinearLayout.LayoutParams(WRAP, dp(40)))
@@ -497,6 +509,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setTextColor(MirzaTokens.textSecondary)
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             setLineSpacing(dp(4).toFloat(), 1f)
+            // Holding a word selects it, to copy a part; a short tap still plays from that sentence.
+            setTextIsSelectable(true)
             isClickable = true
             val tap = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onSingleTapUp(e: MotionEvent): Boolean { tappedTranscript(e.x, e.y); return true }
@@ -504,7 +518,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setOnTouchListener { _, e -> tap.onTouchEvent(e); false }
         }
         transcriptScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(transcriptView) }
-        card.addView(transcriptScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+        // A long text gets a draggable fast-scroll thumb on its edge. The frame is what hides with the text, so it takes no space.
+        transcriptFrame = FastScrollThumb.wrap(transcriptScroll)
+        card.addView(transcriptFrame, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
 
         editor = EditText(this).apply {
             applyType(MirzaTokens.Type.body1)
@@ -951,7 +967,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val has = sentences.isNotEmpty()
         val job = it?.let { i -> texts.job(i) }
         val showText = has && !editing
-        transcriptScroll.visibility = if (showText) View.VISIBLE else View.GONE
+        transcriptFrame.visibility = if (showText) View.VISIBLE else View.GONE
         editorScroll.visibility = if (editing) View.VISIBLE else View.GONE
         transcriptEmpty.visibility = if (has || editing) View.GONE else View.VISIBLE
         if (!editing) hint.text = if (has) tr("هم‌زمانی تقریبی", "Approximate sync") else ""
@@ -965,6 +981,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             editorBar.view.visibility = if (editing) View.VISIBLE else View.GONE
             bottomSection.visibility = if (editing || fullText) View.GONE else View.VISIBLE
             fullAction.visibility = if (editing) View.GONE else View.VISIBLE
+            copyAction.visibility = if (showText && bodyText.isNotBlank()) View.VISIBLE else View.GONE
         }
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
@@ -1157,7 +1174,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val job = texts.job(it)
         val at = Dates.clock(positionMs)
         val items = ArrayList<SheetItem>()
-        if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, tr("کپی متن", "Copy text")) { copyText() }) }
+        if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, tr("کپی همهٔ متن", "Copy the whole text")) { copyText() }) }
         if (job.done && bodyText.isNotBlank()) items.add(SheetItem(Icon.SPARKLES, tr("پردازش", "Process"), tr("صورت‌جلسه، جزوه، ترجمه", "Minutes, study notes, translation")) { panel.showProcess() })
         else if (!texts.isRunning(it)) items.add(SheetItem(Icon.TEXT, tr("گرفتن متن", "Get text")) { texts.start(it) })
         items.add(SheetItem(Icon.SECTION, tr("افزودن بخش از $at", "Add a section from $at")) { addSection() })
@@ -1169,9 +1186,11 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     }
 
     private fun copyText() {
+        if (bodyText.isBlank()) return
+        Monitoring.event("text_copy_all", mapOf("chars" to bodyText.length))
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(item?.name ?: tr("متن", "Text"), bodyText))
-        toast(tr("متن کپی شد", "Text copied"))
+        toast(tr("همهٔ متن کپی شد", "The whole text was copied"))
     }
 
     /** Share: the audio, the text, or both, from one small sheet. */
