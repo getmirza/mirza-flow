@@ -17,7 +17,15 @@ import android.widget.LinearLayout
  * Words for users only (owner, 17 Nov: no technical terms, no model names): a level (light, balanced, accurate),
  * what it gives in everyday words, and its size.
  */
-class OfflineCard(private val activity: Activity, private val prefs: Prefs, private val compact: Boolean = false) {
+class OfflineCard(
+    private val activity: Activity,
+    private val prefs: Prefs,
+    private val compact: Boolean = false,
+    /** Only the language and the levels, with no online/offline choice (the first run: offline is already chosen). */
+    private val chooserOnly: Boolean = false,
+    /** After every redraw; the first run enables «ادامه» when a level is on the phone. */
+    private val onChanged: () -> Unit = {},
+) {
     private val context get() = activity
     private val main = Handler(Looper.getMainLooper())
     private val offlineState = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
@@ -44,7 +52,10 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
      * The full card (account page), or with [compact] a plain row without card chrome for a settings list
      * (keyboard app): the title, the online/offline choice, and the offline choices under it.
      */
-    val view: View = if (compact) LinearLayout(activity).apply {
+    val view: View = if (chooserOnly) LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP))
+    } else if (compact) LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, context.dp(12), 0, context.dp(12))
         // Same shape as the other settings rows: the name on one side, the choice at the other end.
@@ -88,10 +99,10 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
             return
         }
         val ready = prefs.isOfflineModelDownloaded()
-        val offline = prefs.useOfflineModel
+        val offline = prefs.useOfflineModel || chooserOnly
         val model = OfflineModels.current(context)
         val busy = ModelDownloads.state
-        (if (compact) modeSlot else offlineActions).addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
+        if (!chooserOnly) (if (compact) modeSlot else offlineActions).addView(segmented(context, listOf(tr("آنلاین", "Online"), tr("آفلاین", "Offline")), if (offline) 1 else 0) { i ->
             val chosen = i == 1
             if (chosen == prefs.useOfflineModel) return@segmented
             prefs.useOfflineModel = chosen
@@ -105,7 +116,8 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
                 pickLanguage(languages[i])
             }.apply { for (c in 0 until childCount) getChildAt(c).layoutParams = LinearLayout.LayoutParams(0, context.dp(36), 1f) },
                 LinearLayout.LayoutParams(MATCH, WRAP))
-            if (!ready) offlineActions.addView(notice(tr("برای این زبان هنوز چیزی دانلود نشده. یکی از سطح‌های زیر را دانلود کنید؛ تا آن موقع دیکته با اینترنت انجام می‌شود.", "Nothing is downloaded for this language yet. Download one of the levels below; until then dictation uses the internet.")))
+            // The first run explains this above the chooser, and has no online to fall back on yet.
+            if (!ready && !chooserOnly) offlineActions.addView(notice(tr("برای این زبان هنوز چیزی دانلود نشده. یکی از سطح‌های زیر را دانلود کنید؛ تا آن موقع دیکته با اینترنت انجام می‌شود.", "Nothing is downloaded for this language yet. Download one of the levels below; until then dictation uses the internet.")))
             offlineActions.addView(label(tr("کیفیت", "Quality")))
             // Light to accurate; the old model is listed only while it is the one on.
             val models = OfflineModels.forLanguage(model.language) + listOfNotNull(model.takeUnless { it.offered })
@@ -126,7 +138,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
             else -> tr("دقیق‌تر و با متن مرتب. برای دیکته بدون اینترنت «آفلاین» را بزنید.", "More accurate, with tidy text. To dictate without internet, choose Offline.")
         }
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
-        if (offline && ready && busy == null) {
+        if (offline && ready && busy == null && !chooserOnly) {
             offlineButtons.addView(context.textButton(tr("حذف همهٔ فایل‌های آفلاین", "Delete all offline files")) {
                 prefs.useOfflineModel = false
                 offlineActions.removeAllViews(); offlineButtons.removeAllViews()
@@ -136,6 +148,7 @@ class OfflineCard(private val activity: Activity, private val prefs: Prefs, priv
                 }, "mirza-offline-delete").start()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.START })
         }
+        onChanged()
     }
 
     private fun label(value: String) = context.text(value, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
