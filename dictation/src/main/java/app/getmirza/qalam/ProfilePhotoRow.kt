@@ -51,20 +51,31 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
         (view.parent as? ViewGroup)?.removeView(view)
         show()
         io.execute {
-            val url = runCatching { api.fetchProfilePhoto() }.getOrNull() ?: return@execute
-            if (url == prefs.getString(KEY_URL, null) && cache.isFile) return@execute
+            val answer = runCatching { api.fetchProfilePhoto() }
+            if (answer.isFailure) return@execute
+            val url = answer.getOrNull()
+            if (url == null) {
+                // The account has no photo (or another account signed in): nothing old stays on screen.
+                if (cache.exists()) { cache.delete(); prefs.edit().remove(KEY_URL).remove(KEY_USER).apply() }
+                activity.runOnUiThread { if (!activity.isFinishing) show() }
+                return@execute
+            }
+            if (url == prefs.getString(KEY_URL, null) && cache.isFile && ownPhoto()) return@execute
             val bytes = api.fetchImage(url) ?: return@execute
-            cache.writeBytes(bytes)
-            prefs.edit().putString(KEY_URL, url).apply()
+            if (runCatching { cache.writeBytes(bytes) }.isFailure) return@execute
+            prefs.edit().putString(KEY_URL, url).putString(KEY_USER, Prefs(activity).userId).apply()
             activity.runOnUiThread { if (!activity.isFinishing) show() }
         }
     }
 
     private fun show() {
-        val bitmap = cache.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
+        val bitmap = cache.takeIf { it.isFile && ownPhoto() }?.let { BitmapFactory.decodeFile(it.path) }
         if (bitmap != null) photo.setImageBitmap(bitmap) else photo.setImageDrawable(null)
         button.text = if (bitmap != null) tr("تغییر عکس", "Change photo") else tr("افزودن عکس", "Add photo")
     }
+
+    /** The kept photo is the signed-in account's (after a sign-out another account must not see it). */
+    private fun ownPhoto() = prefs.getString(KEY_USER, null) == Prefs(activity).userId
 
     private fun pick() {
         if (busy) return
@@ -89,7 +100,7 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
                 val jpeg = ProfilePhoto.squareJpeg(bitmap)
                 val url = api.setProfilePhoto(jpeg)
                 cache.writeBytes(jpeg)
-                prefs.edit().putString(KEY_URL, url).apply()
+                prefs.edit().putString(KEY_URL, url).putString(KEY_USER, Prefs(activity).userId).apply()
             }
             result.exceptionOrNull()?.let { Report.problem("profile_photo_failed", it.message ?: it::class.java.simpleName, it) }
             if (result.isSuccess) Monitoring.event("profile_photo_saved")
@@ -108,5 +119,6 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
         const val REQUEST = 7301
         const val PREFS = "mirza_profile_photo"
         const val KEY_URL = "url"
+        const val KEY_USER = "user"
     }
 }

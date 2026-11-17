@@ -72,15 +72,17 @@ object OfflineSetup {
         val before = OfflineModels.current(context, model.language)
         OfflineModels.setCurrent(context, model)
         if (setLanguage) OfflineModels.setLanguage(context, model.language)
+        // No release here: a dictation in progress (e.g. live text when a download finishes) keeps its model; the
+        // next dictation loads the new one, since prepare() reloads when the model's folder changes (review, 17 Nov).
         if (before.id != model.id) {
-            OfflineEngine.get(context).release()
             Monitoring.event("offline_model_changed", mapOf("language" to model.language, "from" to before.id, "to" to model.id))
         }
     }
 
     /** Deletes one downloaded model that is not in use (the one in use goes only with [delete], the whole engine). */
     fun deleteModel(context: Context, model: OfflineModelSpec) {
-        check(OfflineModels.current(context, model.language).id != model.id) { "the model in use is deleted with the engine" }
+        // The model in use goes only with [delete]; a half-downloaded one (not on the phone yet) can always go.
+        check(OfflineModels.current(context, model.language).id != model.id || !OfflineModel.isReady(context, model)) { "the model in use is deleted with the engine" }
         OfflineModel.delete(context, model)
         Monitoring.event("offline_model_deleted", mapOf("model" to model.id))
     }

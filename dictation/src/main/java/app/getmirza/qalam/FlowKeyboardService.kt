@@ -73,7 +73,10 @@ class FlowKeyboardService : InputMethodService() {
                 override fun notice(message: String) = Snack.show(this@FlowKeyboardService, message, long = true)
 
                 override fun commit(text: String) {
-                    RecentDictations.add(this@FlowKeyboardService, text)
+                    val field = currentInputEditorInfo
+                    if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
+                        RecentDictations.add(this@FlowKeyboardService, text)
+                    }
                     currentInputConnection?.commitText(text, 1)
                     FirstDictation.count(prefs, "keyboard")
                 }
