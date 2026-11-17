@@ -107,6 +107,7 @@ class FieldDictation(
             }
 
             override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+            override fun notice(message: String) = Snack.show(activity, message, long = true)
 
             override fun commit(text: String) {
                 RecentDictations.add(activity, text)

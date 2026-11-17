@@ -1,0 +1,33 @@
+package app.getmirza.keyboard
+
+import app.getmirza.qalam.ApiException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+
+class SubscriptionPlansTest {
+    @Test fun `the three packages match the owner's prices and hours`() {
+        assertEquals(listOf(1, 5, 10), SubscriptionPlans.all.map { it.hours })
+        assertEquals(listOf(99_000, 199_000, 349_000), SubscriptionPlans.all.map { it.priceToman })
+        assertNull(SubscriptionPlans.bySku("coins_ten"))
+    }
+
+    @Test fun `the app sells exactly the SKUs the shop grants`() {
+        // The shop's catalog is the other half of this contract; a SKU only one side knows would take money for nothing.
+        val catalog = File("../../shop/app/apps/bazaar/catalog.py").takeIf { it.isFile } ?: return
+        val shopSkus = Regex("""Plan\("([a-z0-9_]+)", (\d+)""").findAll(catalog.readText()).map { it.groupValues[1] to it.groupValues[2].toInt() }.toList()
+        assertEquals(shopSkus, SubscriptionPlans.all.map { it.sku to it.hours * 3600 })
+    }
+
+    @Test fun `a purchase that is paid but not yet added says so, other cases say what to do`() {
+        val taken = SubscriptionPlans.verifyError(ApiException(409, ""))
+        val unknown = SubscriptionPlans.verifyError(ApiException(402, ""))
+        val later = SubscriptionPlans.verifyError(ApiException(503, ""))
+        assertEquals(later, SubscriptionPlans.verifyError(IOException("timeout")))
+        assertNotEquals(taken, later)
+        assertNotEquals(unknown, later)
+    }
+}

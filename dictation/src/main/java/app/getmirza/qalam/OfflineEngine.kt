@@ -146,6 +146,6 @@ object DictationEngines {
         val offline = OfflineEngine.get(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION)
     }
 }

@@ -111,6 +111,7 @@ class FlowBubbleService : Service() {
                 }
 
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+                override fun notice(message: String) = Snack.show(this@FlowBubbleService, message, long = true)
 
                 override fun commit(text: String) {
                     api.logTelemetry("dictation_success", mapOf("text_length" to text.length))

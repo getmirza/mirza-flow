@@ -75,9 +75,11 @@ android {
         }
     }
 
-    // Both store builds remove the self-update parts with the same overlay.
+    // Both store builds remove the self-update parts with the same overlay. The Bazaar build's overlay also adds its
+    // purchase screen (src/bazaar).
     sourceSets {
-        for (store in stores) getByName(store).manifest.srcFile("src/store/AndroidManifest.xml")
+        getByName("myket").manifest.srcFile("src/store/AndroidManifest.xml")
+        getByName("bazaar").manifest.srcFile("src/bazaar/AndroidManifest.xml")
     }
 
     buildFeatures {
@@ -92,5 +94,7 @@ android {
 
 dependencies {
     implementation(project(":dictation"))
+    // Cafe Bazaar's in-app billing, only in the Bazaar build (Bazaar's rule: its build is paid only through Bazaar).
+    "bazaarImplementation"("com.github.cafebazaar.Poolakey:poolakey:2.3.0")
     testImplementation("junit:junit:4.13.2")
 }
