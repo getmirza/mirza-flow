@@ -183,6 +183,79 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Blocking. The photo on the account's profile, or null. Read through Mirza's server: the account service refuses
+     * the app's sign-in on its own routes (owner, 17 Nov).
+     */
+    fun fetchProfilePhoto(): String? {
+        http.newCall(request("/dictation/profile/photo").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return JSONObject(raw).optString("avatar_url").takeIf { it.startsWith("https://") }
+        }
+    }
+
+    /**
+     * Blocking. Stores [jpeg] as the profile photo: uploads it to the file service with public read (an avatar is
+     * shown to others, like on the dashboard), then asks Mirza's server to put its address on the profile (it keeps
+     * the rest of the profile). Returns the photo's address.
+     */
+    fun setProfilePhoto(jpeg: ByteArray): String {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "avatar.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+            .addFormDataPart("public_permission", """{"permission":"read"}""")
+            .addFormDataPart("blocking", "true")
+            .build()
+        val upload = Request.Builder()
+            .url("$siteRoot/api/media/v1/f/upload")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body).build()
+        val url = uploadHttp.newCall(upload).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            JSONObject(raw).optString("url").takeIf { it.startsWith("https://") }
+                ?: throw ApiException(502, tr("نشانی عکس از سرور نیامد", "The server returned no address for the photo"))
+        }
+        val set = request("/dictation/profile/photo").post(JSONObject().put("url", url).toString().toRequestBody(json)).build()
+        http.newCall(set).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+        }
+        return url
+    }
+
+    /** Blocking. The keyboard subscription: hours left and live dictations (503 while the server cannot read it). */
+    fun subscription(): DictationSubscription {
+        http.newCall(request("/dictation/subscription").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return DictationSubscription.parse(raw)
+        }
+    }
+
+    /**
+     * Blocking. Hands a Cafe Bazaar subscription purchase to the shop, which checks it with Bazaar and adds its hours
+     * (`POST /api/shop/v1/stores/bazaar/subscriptions`). Safe to repeat. Throws [ApiException] with the shop's code:
+     * 402 Bazaar does not know it, 409 it belongs to another account, 503 try again later.
+     */
+    fun verifyBazaarSubscription(sku: String, purchaseToken: String) {
+        val body = JSONObject().put("sku", sku).put("purchase_token", purchaseToken)
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/stores/bazaar/subscriptions")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+        }
+    }
+
+    /** Blocking. The bytes of a photo at [url] (the profile photo), or null. */
+    fun fetchImage(url: String): ByteArray? = runCatching {
+        http.newCall(Request.Builder().url(url).get().build()).execute().use { if (it.isSuccessful) it.body?.bytes() else null }
+    }.getOrNull()
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
@@ -386,6 +459,7 @@ class MirzaApi(private val prefs: Prefs) {
         languageHints: List<String> = emptyList(),
         attemptId: String? = null,
         attemptMode: String? = null,
+        purpose: String? = null,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -396,7 +470,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose)))
             }
             warmer.warm()
         }
@@ -411,11 +485,12 @@ class MirzaApi(private val prefs: Prefs) {
         languageHints: List<String>,
         attemptId: String?,
         attemptMode: String?,
+        purpose: String?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode))
+                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose))
                     session.flushQueuedAudio(webSocket)
                     listener.onOpen()
                 }
@@ -516,6 +591,9 @@ open class RealtimeSession {
 
     /** How long, after the user stops, to wait for the last words before inserting what is already there. */
     open val finishGraceMs: Long get() = 1500
+
+    /** True when the words come from recognition on the phone, not over the network. */
+    open val onDevice: Boolean get() = false
 
     open fun sendAudio(buffer: ByteArray, length: Int) {
         val bytes = buffer.toByteString(0, length)

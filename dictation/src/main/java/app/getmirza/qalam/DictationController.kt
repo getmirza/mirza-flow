@@ -51,9 +51,15 @@ interface DictationPorts {
     /** How long the user waited after letting go, step by step; joined to the server's records by `task_uid`. */
     fun timing(data: Map<String, Any?>) {}
 
+    /** A short message that does not stop the dictation (e.g. the subscription's session limit). */
+    fun notice(message: String) {}
+
     /** Monotonic milliseconds, for [timing]. */
     fun nowMs(): Long = System.nanoTime() / 1_000_000
 }
+
+/** How long a one-file send of a dictation waits for its text; ends before the dictation's own deadline. */
+const val BATCH_WAIT_MS = 40_000L
 
 class DictationController(
     private val ports: DictationPorts,
@@ -89,6 +95,10 @@ class DictationController(
     private fun deliver(text: String) {
         ports.commit(text)
         discardSpool()
+        val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
+        if (waited >= SLOW_ANSWER_MS) {
+            report("dictation_slow", "text ${waited} ms after letting go via ${if (finishedViaAsync) "whole audio" else "live link"}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+        }
     }
 
     var state: DictationState = DictationState.Idle
@@ -151,6 +161,8 @@ class DictationController(
         finishedViaAsync = false
         recordedBytes = 0
         audioDone = false
+        releasedAtMs = 0L
+        plainText = null
 
         // Immediate Zero-Delay Feedback: Enter Recording state immediately on UI (under 50ms)
         set(DictationState.Recording(""))
@@ -176,10 +188,65 @@ class DictationController(
 
     fun release() {
         when (state) {
-            DictationState.Connecting -> releasedWhileConnecting = true
-            is DictationState.Recording -> if (!hasOpenedSession) releasedWhileConnecting = true else finish()
+            DictationState.Connecting -> stopBeforeLink()
+            is DictationState.Recording -> if (!hasOpenedSession) stopBeforeLink() else finish()
             is DictationState.AsyncRecording -> finishAsync()
             else -> Unit
+        }
+    }
+
+    /**
+     * The user let go (or the microphone stopped) before the live link opened. The microphone stops now and the
+     * button says it is connecting; if the link is still not open after [OPEN_AFTER_RELEASE_MS], it is left and
+     * the recording goes as one file, which a slow link carries far better than a live stream.
+     */
+    private fun stopBeforeLink() {
+        releasedWhileConnecting = true
+        markReleased()
+        ports.stopMic()
+        set(DictationState.Finishing(tr("در حال اتصال…", "Connecting…")))
+        val gen = generation
+        ports.postDelayed(OPEN_AFTER_RELEASE_MS) {
+            if (gen == generation && !hasOpenedSession && state is DictationState.Finishing && !finishedViaAsync) {
+                report("dictation_link_not_open", "live link not open ${OPEN_AFTER_RELEASE_MS} ms after letting go; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+                sendWholeAudio("link not open after letting go")
+            }
+        }
+    }
+
+    /** Starts the clock for the answer: from here the user waits, and never past [ANSWER_DEADLINE_MS]. */
+    private fun markReleased() {
+        if (releasedAtMs != 0L) return
+        releasedAtMs = ports.nowMs()
+        val op = operationId
+        watchDeadline(op)
+    }
+
+    /**
+     * Ends any wait that has gone on past [ANSWER_DEADLINE_MS] since letting go. The check repeats until the
+     * dictation is over, so it reads the clock instead of trusting one long timer.
+     */
+    private fun watchDeadline(op: String) {
+        ports.postDelayed(DEADLINE_CHECK_MS) {
+            if (op != operationId || releasedAtMs == 0L) return@postDelayed
+            val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
+            if (!waiting) return@postDelayed
+            val waited = ports.nowMs() - releasedAtMs
+            if (waited < answerDeadlineMs(recordedBytes)) {
+                watchDeadline(op)
+                return@postDelayed
+            }
+            report("dictation_deadline", "no answer ${waited} ms after letting go in ${state::class.simpleName}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+            val plain = plainText
+            if (state == DictationState.Cleaning && plain != null) {
+                // The words are there; only the rewrite is late. Insert them as they are.
+                deliver(plain)
+                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
+            } else if (spoolStore != null && recordedBytes >= MIN_SPEECH_BYTES) {
+                fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
+            } else {
+                fail(tr("اینترنت کند است. دوباره بگو.", "The connection is too slow. Please say it again."))
+            }
         }
     }
 
@@ -190,10 +257,7 @@ class DictationController(
     private fun micFailed(error: Throwable) {
         report("dictation_mic", "microphone stopped during ${state::class.simpleName}", error)
         when (state) {
-            is DictationState.Recording -> if (hasOpenedSession) finish() else {
-                releasedWhileConnecting = true
-                ports.stopMic()
-            }
+            is DictationState.Recording -> if (hasOpenedSession) finish() else stopBeforeLink()
             is DictationState.AsyncRecording -> finishAsync()
             else -> Unit
         }
@@ -289,14 +353,25 @@ class DictationController(
 
     private fun cleanText(text: String) = cleanTranscript(text)
 
-    /** When the user let go of the button ([DictationPorts.nowMs]). */
+    /** When the user let go of the button ([DictationPorts.nowMs]); 0 while still recording. */
     private var releasedAtMs = 0L
 
+    /** The words being rewritten, inserted as they are if the rewrite is too late. */
+    private var plainText: String? = null
+
     private fun finish() {
-        releasedAtMs = ports.nowMs()
+        markReleased()
         ports.stopMic()
         val textSoFar = transcript.liveText.trim()
         set(DictationState.Finishing(textSoFar))
+        // A link that is still far behind the microphone would make the user wait about as long again as the
+        // backlog; the same recording sent as one file is much faster on such a link.
+        val unsent = runCatching { session?.queuedBytes() ?: 0L }.getOrDefault(0L)
+        if (unsent >= LAGGING_LINK_BYTES) {
+            report("dictation_link_slow", "live link ${unsent / BYTES_PER_SECOND} s behind at release; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+            sendWholeAudio("live link behind by $unsent bytes")
+            return
+        }
         session?.end()
 
         // The server sends "finished" once it has turned all the audio into text. Recognition can run seconds behind
@@ -309,7 +384,10 @@ class DictationController(
         ports.postDelayed(wait) {
             if (gen == generation && state is DictationState.Finishing && !finishedViaAsync) {
                 report("dictation_finish_timeout", "no end from the server within ${wait} ms; recorded ${recordedBytes / BYTES_PER_SECOND} s, text ${transcript.liveText.length} chars")
-                if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("no text within the wait")
+                // The server never said it had all the audio, so the text so far may stop mid-sentence. Over the
+                // network the whole recording is sent instead; only on-phone recognition keeps what it has.
+                val onPhone = session?.onDevice == true
+                if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone)) sendWholeAudio("no end within the wait")
                 else onFinished(null)
             }
         }
@@ -337,6 +415,7 @@ class DictationController(
 
     /** Finish in async mode: stop mic, collect all buffered audio, send for batch transcription. */
     private fun finishAsync() {
+        markReleased()
         ports.stopMic()
         sendBufferedAudio()
     }
@@ -348,19 +427,22 @@ class DictationController(
             return
         }
         set(DictationState.Finishing(tr("در حال ارسال صدا…", "Sending audio…")))
+        val op = operationId
         ports.transcribeAsync(audio, operationId) { result ->
             ports.post {
-                if (state !is DictationState.Finishing) return@post
+                // An answer for an earlier dictation (given up at its deadline) never lands in this one.
+                if (op != operationId || state !is DictationState.Finishing) return@post
                 result.fold(
                     onSuccess = { text ->
                         val cleaned = cleanText(text.trim())
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
                         } else if (cleanupEnabled()) {
+                            plainText = cleaned
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
                                 ports.post {
-                                    if (state != DictationState.Cleaning) return@post
+                                    if (op != operationId || state != DictationState.Cleaning) return@post
                                     cleanResult.fold(
                                         onSuccess = {
                                             deliver(cleanText(it))
@@ -379,7 +461,15 @@ class DictationController(
                         }
                     },
                     onFailure = { error ->
-                        fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
+                        val seen = cleanText(transcript.liveText.trim())
+                        if (seen.isNotEmpty()) {
+                            // The live link had already shown some words: insert them rather than nothing. The audio
+                            // file stays, so the full text can still come later.
+                            ports.commit(seen)
+                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
+                        } else {
+                            fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
+                        }
                     },
                 )
             }
@@ -423,6 +513,7 @@ class DictationController(
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
             }
+            is ServerMessage.Session -> sessionNotice(message)?.let { ports.notice(it) }
             ServerMessage.Unknown -> Unit
         }
     }
@@ -431,6 +522,7 @@ class DictationController(
         generation++ // the socket is done; later close/failure callbacks are irrelevant
         session = null
         if (state !is DictationState.Finishing && state !is DictationState.Recording) return
+        markReleased()
         ports.stopMic()
         val raw = cleanText(transcript.liveText.trim())
         if (raw.isEmpty()) {
@@ -442,11 +534,13 @@ class DictationController(
             set(DictationState.Idle)
             return
         }
+        plainText = raw
         set(DictationState.Cleaning)
         val finishedAt = ports.nowMs()
+        val op = operationId
         ports.cleanup(raw, taskUid) { result ->
             ports.post {
-                if (state != DictationState.Cleaning) return@post
+                if (op != operationId || state != DictationState.Cleaning) return@post
                 val now = ports.nowMs()
                 ports.timing(
                     mapOf(
@@ -505,6 +599,19 @@ class DictationController(
         const val MIN_SPEECH_BYTES = 16_000L
         /** 16 kHz mono 16-bit audio. */
         const val BYTES_PER_SECOND = 32_000L
+        /** After letting go before the live link opened: how long it may still take before the file is sent. */
+        const val OPEN_AFTER_RELEASE_MS = 2_000L
+        /** A live link with more than this still unsent at release is left for the one-file send. */
+        const val LAGGING_LINK_BYTES = BYTES_PER_SECOND
+        /** Longest wait for text after letting go of a short dictation; longer ones get half their length on top. */
+        const val ANSWER_DEADLINE_MS = 45_000L
+
+        /** The wait limit after letting go: [ANSWER_DEADLINE_MS] plus half the recorded length. */
+        fun answerDeadlineMs(recordedBytes: Long): Long = ANSWER_DEADLINE_MS + recordedBytes * 1000 / BYTES_PER_SECOND / 2
+        /** How often the deadline is checked. */
+        const val DEADLINE_CHECK_MS = 5_000L
+        /** An answer slower than this is reported, so slow dictations are seen without the user telling. */
+        const val SLOW_ANSWER_MS = 8_000L
         /** Longest wait for the server's end after the user stops, however long the dictation. */
         const val FINISH_WAIT_CAP_MS = 30_000L
 
@@ -519,3 +626,13 @@ class DictationController(
         }
     }
 }
+
+/**
+ * What the user is told when a dictation is not paid from their subscription, or null to say nothing. Only the
+ * session limit is said: without hours left the dictation runs on coins as it always did.
+ */
+fun sessionNotice(message: ServerMessage.Session): String? =
+    if (message.billing != "subscription" && message.reason == "session_limit") {
+        tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
+    } else null
+

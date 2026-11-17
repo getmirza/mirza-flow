@@ -24,22 +24,34 @@ fun chooseEngine(preferOffline: Boolean, modelReady: Boolean, signedIn: Boolean,
  * Loads the downloaded speech model once and decodes utterances with the engine pack (see
  * [EnginePack]); one decode at a time. The engine's classes come from the pack, not from the app.
  */
-class OfflineEngine private constructor(private val context: Context) : OfflineDecoder {
-    @Volatile private var bridge: SherpaBridge? = null
+class OfflineEngine private constructor(private val context: Context) : OfflineDecoder, LiveDecoder {
+    @Volatile private var bridge: SpeechBridge? = null
+    /** The model file [bridge] was loaded from; another choice means loading again. */
+    private var loadedPath: String? = null
 
     @Synchronized
     override fun prepare() {
-        if (bridge != null) return
-        val model = OfflineModel.find(context) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
-        val tokens = File(model.parentFile, OfflineModel.TOKENS_TXT)
+        val spec = OfflineModels.current(context)
+        val dir = OfflineModel.find(context, spec) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
+        if (bridge != null && loadedPath == dir.absolutePath) return
+        release()
+        fun path(name: String) = File(dir, name).absolutePath
         val started = System.currentTimeMillis()
-        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model (${model.length()} bytes)")
+        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model ${spec.id} (${spec.language}, ${spec.runtime})")
         try {
-            bridge = SherpaBridge(EnginePack.classLoader(context), model.absolutePath, tokens.absolutePath)
+            val loader = EnginePack.classLoader(context)
+            bridge = when (spec.runtime) {
+                ModelRuntime.NEMO_CTC -> SherpaBridge(loader, path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
+                ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
+                    loader, path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
+                )
+            }
+            loadedPath = dir.absolutePath
         } catch (e: Throwable) {
             // Reflection wraps the real cause; the log should show it.
             val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
             AppLog.e("engine", "loading the offline engine failed", real)
+            Report.problem("offline_engine_load_failed", "model=${spec.id}: ${real.message ?: real::class.java.simpleName}", real)
             throw real
         }
         AppLog.d("engine", "offline engine ready in ${System.currentTimeMillis() - started} ms")
@@ -47,11 +59,37 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
 
     @Synchronized
     override fun decode(samples: FloatArray): String {
-        val b = bridge ?: run { prepare(); bridge!! }
+        prepare()
+        val b = bridge!!
         val started = System.currentTimeMillis()
         val text = b.decode(samples)
         AppLog.d("engine", "decoded ${samples.size / 16} ms of audio in ${System.currentTimeMillis() - started} ms -> ${text.length} characters")
         return text
+    }
+
+    /** True when the chosen model decodes live ([ModelRuntime.STREAMING_TRANSDUCER]); then [openLive] works. */
+    override fun isLive(): Boolean = OfflineModels.current(context).runtime == ModelRuntime.STREAMING_TRANSDUCER
+
+    /**
+     * A live stream on the loaded model. Every call on it holds this engine's lock and fails cleanly when the model
+     * was released or replaced meanwhile (the user switched models during a dictation), never on freed memory.
+     */
+    @Synchronized
+    override fun openLive(): LiveStream {
+        prepare()
+        val owner = bridge as? SherpaStreamingBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
+        val live = owner.openStream()
+        val engine = this
+        return object : LiveStream {
+            private fun <T> guarded(block: () -> T): T = synchronized(engine) {
+                check(bridge === owner) { "the offline model changed during the dictation" }
+                block()
+            }
+            override fun accept(samples: FloatArray) = guarded { live.accept(samples) }
+            override fun text(): String = guarded { live.text() }
+            override fun finish(): String = guarded { live.finish() }
+            override fun close() = synchronized(engine) { if (bridge === owner) live.close() }
+        }
     }
 
     /** Frees the model's memory (e.g. after the user deletes it). */
@@ -59,6 +97,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     fun release() {
         runCatching { bridge?.close() }
         bridge = null
+        loadedPath = null
     }
 
     companion object {
@@ -104,7 +143,9 @@ object DictationEngines {
             "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=${OfflineEngine.isOnline(context)})",
         )
-        return if (engine == Engine.OFFLINE) OfflineSession(OfflineEngine.get(context), listener)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId)
+        val offline = OfflineEngine.get(context)
+        return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
+        else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION)
     }
 }

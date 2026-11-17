@@ -184,17 +184,55 @@ class BubbleLogicTest {
                 else -> Unit
             }
         }
+        var menus = 0
+        override fun cancelDictation() = controller.cancel()
+        override fun openMenu() { menus++ }
         override fun dragBy(dx: Float, dy: Float) { moves++ }
         override fun endDrag(allowDismiss: Boolean) { dragEnds.add(allowDismiss) }
         override fun scheduleHold(delayMs: Long) { holdScheduled = true }
         override fun cancelHold() { holdScheduled = false }
     }
 
-    private class Rig {
+    /** [tapGapMs]: time between successive taps; a second apart unless a test is about double taps. */
+    private class Rig(var tapGapMs: Long = 1_000) {
+        var now = 0L
         val ports = TouchPorts()
         val controller = DictationController(ports, { false }, { })
         val host = Host(controller)
-        val driver = BubbleTouchDriver(8f, host, 350)
+        val driver = BubbleTouchDriver(8f, host, 350, clock = { now.also { now += tapGapMs } })
+    }
+
+    // Owner, 16 Nov: double tap opens the menu of recent dictations.
+    @Test
+    fun `a double tap drops the just-started dictation and opens the menu`() {
+        val r = Rig(tapGapMs = 150)
+        r.driver.down(); r.driver.up()
+        assertTrue(r.controller.state is DictationState.Recording) // the first tap starts at once, no waiting
+        r.driver.down(); r.driver.up()
+        assertEquals(1, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Idle)
+        assertFalse(r.ports.micOn)
+    }
+
+    @Test
+    fun `two slow taps are start and stop, not a double tap`() {
+        val r = Rig(tapGapMs = 1_000)
+        r.driver.down(); r.driver.up()
+        r.ports.listener!!.onOpen()
+        r.driver.down(); r.driver.up()
+        assertEquals(0, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `a quick tap after a tap that stopped dictation starts a new one, not the menu`() {
+        val r = Rig(tapGapMs = 1_000)
+        r.driver.down(); r.driver.up() // start
+        r.ports.listener!!.onOpen()
+        r.tapGapMs = 100
+        r.driver.down(); r.driver.up() // stop, a second later
+        r.driver.down(); r.driver.up() // quick tap after the stop
+        assertEquals(0, r.host.menus)
     }
 
     @Test

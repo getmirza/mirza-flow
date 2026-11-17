@@ -3,10 +3,7 @@ package app.getmirza.qalam
 import app.getmirza.dictation.R
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -25,7 +22,7 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  * speaks, and sees the text written, the same way it will work in Telegram or WhatsApp afterwards.
  *
  *  1. Welcome: one line about what Mirza does.
- *  2. Mode, chosen once: «آفلاین» (no account; the ~42 MB engine goes on the phone) or «آنلاین» (signs in).
+ *  2. Mode, chosen once: «آفلاین» (no account; the engine and the chosen model, about 47 MB by default, go on the phone) or «آنلاین» (signs in).
  *     Stored in `Prefs.useOfflineModel`. Offline is shown disabled, with the reason, on a phone without an engine pack.
  *  3a. Online: sign in (skipped when already signed in). «برگشت» goes back to the mode.
  *  3b. Offline: download the engine with progress (skipped when already on the phone). Continues by itself when
@@ -50,6 +47,8 @@ class OnboardingScreen(
     private val onDone: (setUpBubble: Boolean) -> Unit,
 ) {
     private var step = OnboardingStep.WELCOME
+    /** The language and quality chooser of the offline step, while it shows. */
+    private var chooser: OfflineCard? = null
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val dots = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private var tryField: EditText? = null
@@ -87,7 +86,7 @@ class OnboardingScreen(
 
     fun destroy() {
         hideKeyboard()
-        OfflineDownloadRun.release(this)
+        chooser?.destroy()
     }
 
     private fun show(requested: OnboardingStep) {
@@ -149,7 +148,10 @@ class OnboardingScreen(
         body.addView(line(tr("یکی را انتخاب کنید.", "Choose one.")), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card {
             addView(activity.text(tr("آفلاین", "Offline"), MirzaTokens.Type.subtitle2))
-            addView(activity.text(tr("بدون حساب. موتور دیکته (حدود ۴۲ مگابایت) روی گوشی ذخیره می‌شود. دقتش کمتر از آنلاین است و متن مرتب نمی‌شود.", "No account. The dictation engine (about 42 MB) is kept on the phone. It's less accurate than online and doesn't tidy the text."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(
+                if (OfflineSetup.isReady(activity)) tr("بدون حساب و بدون اینترنت؛ آماده روی همین گوشی. دقتش کمتر از آنلاین است و متن مرتب نمی‌شود.", "No account, no internet; ready on this phone. It's less accurate than online and doesn't tidy the text.")
+                else offlineSizeLine(tr("بدون حساب و بدون اینترنت. یک بار دانلود می‌شود (از حدود %s مگابایت). دقتش کمتر از آنلاین است و متن مرتب نمی‌شود.", "No account, no internet. Downloaded once (from about %s MB). It's less accurate than online and doesn't tidy the text.")),
+                MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             addView(activity.text(tr("آنلاین", "Online"), MirzaTokens.Type.subtitle2).apply { setPadding(0, activity.dp(12), 0, 0) })
             addView(activity.text(tr("با حساب میرزا وارد می‌شوید. دقت بیشتر و متن مرتب‌شده.", "Sign in to your Mirza account. More accurate, and the text is tidied."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
@@ -192,60 +194,30 @@ class OnboardingScreen(
     }
 
     /**
-     * The offline engine, downloaded here. It runs in [OfflineDownloadRun], so a rebuilt page joins the download that
-     * is already running. A failure or a cancel stays on this step with the error and the way out.
+     * Offline chosen: the same choice as in Settings (owner, 17 Nov): the language one speaks, then the quality, each
+     * level with its state and its own download (in pieces, continued after a broken link; [ModelDownloads]).
+     * «ادامه» works once a level of that language is on the phone; the way back to online stays.
      */
     private fun download() {
-        val bar = GradientBar(activity).apply { visibility = View.GONE }
-        val state = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
-        val actions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(title(tr("دانلود موتور دیکته", "Download the dictation engine")))
-        body.addView(line(tr("حدود ۴۲ مگابایت، فقط یک بار. بعد از دانلود بدون اینترنت و بدون حساب دیکته می‌کنید.", "About 42 MB, once. After the download you dictate without internet and without an account.")),
+        body.addView(title(tr("زبان و کیفیت را انتخاب کنید", "Choose your language and quality")))
+        body.addView(line(tr("یکی را دانلود کنید؛ فقط یک بار. بعد بدون اینترنت و بدون حساب دیکته می‌کنید. بعداً در تنظیمات هم می‌توانید عوضش کنید.", "Download one, just once. Then you dictate without internet and without an account. You can change it later in Settings.")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(state)
-            addView(bar, LinearLayout.LayoutParams(MATCH, activity.dp(4)).apply { topMargin = activity.dp(8) })
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP))
-
-        fun downloading(fraction: Float) {
-            bar.visibility = View.VISIBLE
-            bar.fraction = if (fraction < 0) null else fraction
-            state.setTextColor(MirzaTokens.textSecondary)
-            state.text = if (fraction < 0) tr("در حال دانلود…", "Downloading…")
-            else Dates.persianDigits(tr("در حال دانلود… ٪${(fraction * 100).toInt()}", "Downloading… ${(fraction * 100).toInt()}%"))
-            actions.removeAllViews()
-            actions.addView(activity.textButton(tr("انصراف", "Cancel")) {
-                OfflineDownloadRun.cancel()
-                state.text = tr("در حال لغو…", "Cancelling…")
-            }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        val next = activity.primaryButton(tr("ادامه", "Continue")) {
+            if (OfflineSetup.isReady(activity)) show(OnboardingFlow.afterDownload(ready = true))
         }
-
-        fun failed(message: String) {
-            bar.visibility = View.GONE
-            state.text = message
-            state.setTextColor(MirzaTokens.Accent.error)
-            actions.removeAllViews()
-            actions.addView(activity.primaryButton(tr("تلاش دوباره", "Try again")) { show(OnboardingStep.DOWNLOAD) }, LinearLayout.LayoutParams(MATCH, WRAP))
-            actions.addView(activity.textButton(tr("تغییر به حالت آنلاین", "Switch to online")) { show(OnboardingStep.MODE) }.apply {
-                setTextColor(MirzaTokens.textSecondary)
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        chooser?.destroy()
+        val card = OfflineCard(activity, prefs, chooserOnly = true) {
+            val ready = OfflineSetup.isReady(activity)
+            next.isEnabled = ready
+            next.alpha = if (ready) 1f else 0.4f
         }
-
-        // Replaces the handlers of a page that was rebuilt before; the download keeps running.
-        OfflineDownloadRun.owner = this
-        OfflineDownloadRun.onProgress = { p -> if (step == OnboardingStep.DOWNLOAD && !activity.isDestroyed && !OfflineDownloadRun.cancelRequested) downloading(p) }
-        OfflineDownloadRun.onFinished = { outcome ->
-            if (step == OnboardingStep.DOWNLOAD && !activity.isDestroyed) when (outcome) {
-                OfflineDownloadRun.Outcome.Ready -> show(OnboardingFlow.afterDownload(ready = true))
-                OfflineDownloadRun.Outcome.Cancelled -> failed(tr("دانلود لغو شد.", "The download was cancelled."))
-                is OfflineDownloadRun.Outcome.Failed -> failed(outcome.message)
-            }
-        }
-        downloading(-1f)
-        OfflineDownloadRun.startOrJoin(activity)
+        chooser = card
+        body.addView(android.widget.ScrollView(activity).apply { addView(card.view) }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(8) })
+        body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        body.addView(activity.textButton(tr("تغییر به حالت آنلاین", "Switch to online")) { show(OnboardingStep.MODE) }.apply {
+            setTextColor(MirzaTokens.textSecondary)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        card.refresh()
     }
 
     /** Three things, each ticked when done; the one button always does the next one. */
@@ -386,6 +358,12 @@ class OnboardingScreen(
     }
 
     private fun title(text: String) = activity.text(text, MirzaTokens.Type.h5)
+    /** Fills the download size of the model that will be fetched into [template] (one `%s`), in Persian digits when Persian. */
+    private fun offlineSizeLine(template: String): String {
+        val mb = OfflineModels.downloadMb(activity, OfflineModels.current(activity))
+        return Dates.persianDigits(template.replace("%s", mb.toString()))
+    }
+
     private fun line(text: String) = activity.text(text, MirzaTokens.Type.body1, MirzaTokens.textSecondary)
 
     /** One of the three things to do, with a tick when it is done. */
@@ -399,77 +377,5 @@ class OnboardingScreen(
             background = UiStyle.oval(if (done) MirzaTokens.Accent.success else MirzaTokens.divider)
         }, LinearLayout.LayoutParams(activity.dp(28), activity.dp(28)).apply { marginEnd = activity.dp(12) })
         addView(activity.text(label, MirzaTokens.Type.body1, if (done) MirzaTokens.textSecondary else MirzaTokens.textPrimary), LinearLayout.LayoutParams(0, WRAP, 1f))
-    }
-}
-
-/**
- * The offline download, run once for the whole app. A page rebuilt by a turn of the phone asks again and joins the
- * download that is running, so two downloads never write the same file. Events: started, finished, failed (reason).
- */
-private object OfflineDownloadRun {
-    sealed class Outcome {
-        object Ready : Outcome()
-        object Cancelled : Outcome()
-        class Failed(val reason: String, val message: String) : Outcome()
-    }
-
-    private val main = Handler(Looper.getMainLooper())
-    @Volatile private var running = false
-    @Volatile private var cancelled = false
-    val cancelRequested get() = cancelled
-
-    /** The screen whose handlers are set; only it may clear them, so an old page closing late cannot wipe a new one's. */
-    @Volatile var owner: Any? = null
-
-    fun release(screen: Any) {
-        if (owner !== screen) return
-        owner = null
-        onProgress = {}
-        onFinished = {}
-    }
-
-    /** The page on screen; each page that shows the step replaces these. */
-    @Volatile var onProgress: (Float) -> Unit = {}
-    @Volatile var onFinished: (Outcome) -> Unit = {}
-
-    fun cancel() {
-        cancelled = true
-    }
-
-    /** Starts the download, unless one is running already (then it simply carries on). */
-    @Synchronized
-    fun startOrJoin(context: Context) {
-        if (running) return
-        running = true
-        cancelled = false
-        val app = context.applicationContext
-        Monitoring.event("onboarding_download_started")
-        Thread({
-            val outcome = attempt(app)
-            when (outcome) {
-                Outcome.Ready -> Monitoring.event("onboarding_download_finished")
-                Outcome.Cancelled -> Monitoring.event("onboarding_download_failed", mapOf("reason" to "cancelled"))
-                is Outcome.Failed -> Monitoring.event("onboarding_download_failed", mapOf("reason" to outcome.reason))
-            }
-            main.post {
-                running = false
-                onFinished(outcome)
-            }
-        }, "mirza-onboarding-download").start()
-    }
-
-    private fun attempt(app: Context): Outcome = try {
-        OfflineSetup.download(app, isCancelled = { cancelled }) { p -> main.post { onProgress(p) } }
-        when {
-            OfflineSetup.isReady(app) -> Outcome.Ready
-            cancelled -> Outcome.Cancelled
-            else -> Outcome.Failed("incomplete", tr("دانلود کامل نشد.", "The download didn't finish."))
-        }
-    } catch (e: Exception) {
-        if (cancelled) Outcome.Cancelled
-        else {
-            Report.problem("onboarding_download_failed", e.message ?: e::class.java.simpleName, e)
-            Outcome.Failed(e::class.java.simpleName, UserErrors.text(e, tr("دانلود نشد", "Download failed")))
-        }
     }
 }

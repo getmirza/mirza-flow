@@ -59,7 +59,7 @@ class AppUpdater(
             val current = AppIdentity.versionName
             // The public release is announced by the server for the full app only; the keyboard app has test builds so far.
             val stableConfig = if (AppIdentity.hasPublicRelease) api.fetchAppConfig() else null
-            val betaConfig = if (AppIdentity.updateChannel == UpdateCheck.BETA) fetchBeta() else null
+            val betaConfig = if (UpdateCheck.readsTestList(AppIdentity.updateChannel, AppIdentity.hasPublicRelease)) fetchBeta() else null
             val stable = stableConfig?.let { offerFrom(it, current, UpdateCheck.STABLE) }
             val beta = betaConfig?.let { offerFrom(it, current, UpdateCheck.BETA) }
             val found = UpdateCheck.newest(stable, beta)

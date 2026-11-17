@@ -22,6 +22,14 @@ object UpdateCheck {
     const val STABLE = "stable"
     const val BETA = "beta"
 
+    /**
+     * Whether the app reads its test list ([AppIdentity.betaUpdateUrl]): test builds do, and so does every app with
+     * no public release announced by the server (the keyboard app: its list on the site is the only place its new
+     * versions appear). Before this, a keyboard build not marked as a test build looked nowhere, and «بررسی
+     * به‌روزرسانی» said at once to check the internet (owner, 16 Nov).
+     */
+    fun readsTestList(channel: String, hasPublicRelease: Boolean): Boolean = channel == BETA || !hasPublicRelease
+
     /** Only our own site may hand out APKs. */
     private val trustedUrl = Regex("^https://getmirza\\.ir/[^\\s]*\\.apk$")
     private val sha = Regex("^[0-9a-f]{64}$")

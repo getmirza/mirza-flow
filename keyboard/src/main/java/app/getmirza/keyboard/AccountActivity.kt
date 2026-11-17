@@ -18,6 +18,7 @@ import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.ProfilePhotoRow
 import app.getmirza.qalam.SignIn
 import app.getmirza.qalam.SupportForm
 import app.getmirza.qalam.WRAP
@@ -45,7 +46,9 @@ class AccountActivity : android.app.Activity() {
     private lateinit var api: MirzaApi
     private val account by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private lateinit var settings: KeyboardSettingsCard
+    private val photo by lazy { ProfilePhotoRow(this, api, io) }
     private lateinit var offline: OfflineCard
+    private lateinit var subscription: SubscriptionCard
     /** Test builds look for a new version here too («بررسی به‌روزرسانی»); the stores update their own apps. */
     private var updater: AppUpdater? = null
 
@@ -60,10 +63,12 @@ class AccountActivity : android.app.Activity() {
 
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
+        subscription = SubscriptionCard(this, api, io)
         if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
         val page = scrollPage {
             addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card { addView(account) })
+            addView(subscription.view)
             addView(settings.view)
             addView(card {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
@@ -98,6 +103,8 @@ class AccountActivity : android.app.Activity() {
         if (api.auth.isSignedIn) {
             val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
             account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            photo.refresh()
+            account.addView(photo.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
@@ -114,6 +121,7 @@ class AccountActivity : android.app.Activity() {
         super.onResume()
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
+        subscription.refresh()
         settings.refresh()
         offline.refresh()
     }
@@ -122,6 +130,11 @@ class AccountActivity : android.app.Activity() {
         super.onWindowFocusChanged(hasFocus)
         // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
         if (hasFocus) settings.refresh()
+    }
+
+    @Deprecated("Android's photo picker answers here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!photo.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {

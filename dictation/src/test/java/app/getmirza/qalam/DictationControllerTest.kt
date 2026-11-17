@@ -413,8 +413,11 @@ class DictationControllerTest {
         old.onOpen()
         controller.release()
 
+        // The replaced link's open does not count: the new link is still closed, so nothing is ended on it,
+        // and letting go stops the microphone at once (no silent recording after release).
         assertTrue(!ports.session.ended)
-        assertTrue(ports.micOn)
+        assertTrue(!ports.micOn)
+        assertTrue(controller.state is DictationState.Finishing)
     }
 
     @Test
@@ -577,7 +580,7 @@ class DictationControllerTest {
     // ---- A slow link after release (2026-11-01: mobile data with a VPN; the server had the text, the app said
     // «صدایی شنیده نشد» after 1.5 s and dropped the audio) -----------------------------------------------------
 
-    private fun talk(seconds: Int) {
+    internal fun talk(seconds: Int) {
         val second = ByteArray(32_000) // one second of 16 kHz mono 16-bit
         repeat(seconds) { ports.frameSink!!(second, second.size) }
     }
@@ -618,7 +621,9 @@ class DictationControllerTest {
     }
 
     @Test
-    fun `some text when the wait ends is still inserted at once, as before`() {
+    fun `some text when the wait ends is not inserted half-done - the whole recording goes instead`() {
+        // Owner, 16 Nov 2026: «صدا را درست تبدیل نمی‌کنه». The server never said it had all the audio, so the
+        // words so far may stop mid-sentence; the one-file send gives the whole of it.
         controller.press()
         ports.listener!!.onOpen()
         talk(2)
@@ -626,20 +631,24 @@ class DictationControllerTest {
         controller.release()
         ports.runDelayed()
 
-        assertEquals(null, ports.asyncAudio)
-        assertEquals("سلام" to null, ports.cleanupArgs)
+        assertEquals(2 * 32_000, ports.asyncAudio!!.size)
+        ports.asyncDone!!(Result.success("سلام دنیا"))
+        assertEquals("سلام دنیا" to null, ports.cleanupArgs)
     }
 
     @Test
-    fun `the last words, still not final when the wait ends, go to cleanup too`() {
+    fun `when the whole recording cannot be sent either, the words already seen are still inserted`() {
+        cleanupOn = false
         controller.press()
         ports.listener!!.onOpen()
         talk(2)
         speak(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
         controller.release()
-        ports.runDelayed() // no end from the server: what the user saw on screen is what is inserted
+        ports.runDelayed() // no end from the server
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
 
-        assertEquals("سلام دنیا" to null, ports.cleanupArgs)
+        assertEquals(listOf("سلام دنیا"), ports.committed)
+        assertTrue(controller.state is DictationState.Failed)
     }
 
     @Test
@@ -770,6 +779,8 @@ class DictationControllerTest {
 }
 
 internal class FakeSession {
+    /** Bytes the live link has not written to the network yet (a slow upload). */
+    var unsent = 0L
     var ended = false
     var cancelled = false
     var frames = 0
@@ -807,6 +818,7 @@ internal class FakePorts : DictationPorts {
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
+            override fun queuedBytes(): Long = s.unsent
         }
     }
 

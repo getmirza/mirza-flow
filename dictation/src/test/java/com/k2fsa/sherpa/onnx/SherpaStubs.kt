@@ -41,3 +41,49 @@ class OfflineRecognizer(assetManager: android.content.res.AssetManager?, config:
     fun getResult(stream: OfflineStream) = OfflineRecognizerResult("متن ${stream.samples.size}")
     fun release() { Probe.recognizerReleased = true }
 }
+
+// Streaming transducer (Nemotron-style), same shapes as sherpa-onnx 2.0.1's OnlineRecognizer API.
+object OnlineProbe {
+    var config: OnlineRecognizerConfig? = null
+    var options = mutableMapOf<String, String>()
+    var fed = 0
+    var finished = false
+    var decodes = 0
+    var streamsReleased = 0
+    var recognizerReleased = false
+    fun reset() { config = null; options = mutableMapOf(); fed = 0; finished = false; decodes = 0; streamsReleased = 0; recognizerReleased = false }
+}
+
+class OnlineTransducerModelConfig { var encoder = ""; var decoder = ""; var joiner = "" }
+class OnlineModelConfig {
+    var transducer = OnlineTransducerModelConfig()
+    var tokens = ""
+    var numThreads = 0
+    var debug = true
+    var provider = ""
+    var modelType = ""
+}
+class OnlineRecognizerConfig {
+    var featConfig = FeatureConfig()
+    var modelConfig = OnlineModelConfig()
+    var enableEndpoint = true
+    var decodingMethod = ""
+}
+class OnlineRecognizerResult(val text: String)
+
+class OnlineStream {
+    var pending = 0
+    fun acceptWaveform(s: FloatArray, sampleRate: Int) { OnlineProbe.fed += s.size; pending += s.size; Probe.rate = sampleRate }
+    fun inputFinished() { OnlineProbe.finished = true }
+    fun setOption(key: String, value: String) { OnlineProbe.options[key] = value }
+    fun release() { OnlineProbe.streamsReleased++ }
+}
+
+class OnlineRecognizer(assetManager: android.content.res.AssetManager?, config: OnlineRecognizerConfig) {
+    init { OnlineProbe.config = config }
+    fun createStream(hotwords: String) = OnlineStream()
+    fun isReady(stream: OnlineStream) = stream.pending >= 1600
+    fun decode(stream: OnlineStream) { stream.pending -= 1600; OnlineProbe.decodes++ }
+    fun getResult(stream: OnlineStream) = OnlineRecognizerResult(" live ${OnlineProbe.fed} ")
+    fun release() { OnlineProbe.recognizerReleased = true }
+}

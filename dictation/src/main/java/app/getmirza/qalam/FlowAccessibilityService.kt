@@ -69,6 +69,9 @@ class FlowAccessibilityService : AccessibilityService() {
         runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
             ?.takeIf { it.isEditable && it.packageName?.toString() != packageName }
 
+    /** The focused field is a password (its dictations are typed but not kept in the recent list). */
+    fun focusedIsPrivate(): Boolean = focusedEditable()?.isPassword == true
+
     /**
      * Inserts [text] at the cursor of the focused field.
      * Tries ACTION_SET_TEXT first, then clipboard + ACTION_PASTE for apps that

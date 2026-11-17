@@ -13,6 +13,12 @@ sealed interface ServerMessage {
     data class Final(val text: String) : ServerMessage
     data class Finished(val taskUid: String?) : ServerMessage
     data class Error(val detail: String) : ServerMessage
+    /**
+     * How a dictation that said `purpose: "dictation"` is paid: `billing` is "subscription" (the user's hours) or
+     * "coin"; [reason] says why not the subscription ("session_limit": two subscription dictations already run;
+     * "no_seconds": no hours left).
+     */
+    data class Session(val billing: String, val reason: String?, val secondsLeft: Long?) : ServerMessage
     data object Unknown : ServerMessage
 }
 
@@ -27,6 +33,11 @@ fun parseServerMessage(raw: String): ServerMessage {
         "final" -> ServerMessage.Final(json.optString("text"))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
         "error" -> ServerMessage.Error(json.optString("detail").ifEmpty { "error" })
+        "session" -> ServerMessage.Session(
+            billing = json.optString("billing"),
+            reason = json.optString("reason").ifEmpty { null }.takeUnless { json.isNull("reason") },
+            secondsLeft = if (json.has("seconds_left")) json.optLong("seconds_left") else null,
+        )
         else -> ServerMessage.Unknown
     }
 }
@@ -65,15 +76,20 @@ class TranscriptAccumulator {
  */
 const val ATTEMPT_SEGMENTS = "segments"
 
+/** A dictation (keyboard or bubble): the server may pay it from the user's subscription hours. */
+const val PURPOSE_DICTATION = "dictation"
+
 /**
  * [attemptId] lets the server charge one dictation once, whatever links and fallbacks it used.
  * [attemptMode] is [ATTEMPT_SEGMENTS] or null; it is sent only with an [attemptId].
+ * [purpose] is [PURPOSE_DICTATION] for a dictation; null for other live text (meetings stay on coins).
  */
 fun realtimeConfigJson(
     sampleRate: Int,
     languageHints: List<String> = listOf("fa", "en"),
     attemptId: String? = null,
     attemptMode: String? = null,
+    purpose: String? = null,
 ): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
@@ -86,13 +102,17 @@ fun realtimeConfigJson(
                 put("attempt_id", attemptId)
                 if (attemptMode != null) put("attempt_mode", attemptMode)
             }
+            if (purpose != null) put("purpose", purpose)
         }
         .toString()
 
 /** Extracts system user languages and country/locale context into ISO language hints (e.g. ["fa", "en"]). */
-fun detectDeviceLanguageHints(context: Context): List<String> {
+/**
+ * The languages the phone itself points to: its locale list in order, with Persian first when it is in that list
+ * or the SIM or network country is Iran or Afghanistan. No fallbacks added (see [detectDeviceLanguageHints]).
+ */
+fun deviceSpokenLanguages(context: Context): List<String> {
     val hints = linkedSetOf<String>()
-
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val locales = LocaleList.getDefault()
         for (i in 0 until locales.size()) {
@@ -103,24 +123,20 @@ fun detectDeviceLanguageHints(context: Context): List<String> {
         val lang = Locale.getDefault().language.lowercase()
         if (lang.isNotEmpty()) hints.add(lang)
     }
-
-    // Check SIM / Telephony network country to bias primary language (e.g., IR -> fa)
     try {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-        val simCountry = tm?.simCountryIso?.lowercase()
-        val netCountry = tm?.networkCountryIso?.lowercase()
-        if (simCountry == "ir" || netCountry == "ir") {
-            hints.add("fa")
-        }
+        val countries = setOfNotNull(tm?.simCountryIso?.lowercase(), tm?.networkCountryIso?.lowercase())
+        if ("ir" in countries || "af" in countries) hints.add("fa")
     } catch (_: Exception) {}
+    return (if ("fa" in hints) listOf("fa") + (hints - "fa") else hints.toList())
+}
 
-    // Ensure Persian is always available as top priority for Mirza Qalam
+/** Language hints for online transcription: the phone's languages, then Persian and English as fallbacks. */
+fun detectDeviceLanguageHints(context: Context): List<String> {
     val result = linkedSetOf<String>()
-    if (hints.contains("fa")) result.add("fa")
-    result.addAll(hints)
-    if (!result.contains("fa")) result.add("fa")
-    if (!result.contains("en")) result.add("en")
-
+    result.addAll(deviceSpokenLanguages(context))
+    result.add("fa")
+    result.add("en")
     return result.toList()
 }
 

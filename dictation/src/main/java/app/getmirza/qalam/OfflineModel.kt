@@ -6,44 +6,268 @@ import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** Local speech model file (Allahyari INT4): lookup, streamed download, delete. */
+/**
+ * How a model is run by the engine pack. Every kind here is in sherpa-onnx 2.0.1 (checked with `javap`), so a new
+ * model of a known kind needs no new engine, only a catalog entry.
+ */
+enum class ModelRuntime(val requiredFiles: List<String>) {
+    /** NeMo CTC, whole utterance (Shenava, Parakeet CTC). */
+    NEMO_CTC(listOf(OfflineModel.MODEL_ONNX, OfflineModel.TOKENS_TXT)),
+
+    /**
+     * Cache-aware streaming transducer (Nemotron 3.5 and its per-language fine-tunes). Takes a language prompt.
+     * Today the utterance is fed after release, like CTC; live text while speaking is a later step.
+     */
+    STREAMING_TRANSDUCER(listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", OfflineModel.TOKENS_TXT)),
+}
+
+/** One file of a model: the app refuses it unless its SHA-256 matches. Our own address comes first in [urls]. */
+data class ModelFile(val name: String, val bytes: Long, val sha256: String, val urls: List<String>)
+
+/**
+ * One on-device speech model (owner, 16 Nov: people will download a heavier model for better offline text, and for
+ * the international plan each language gets a model fine-tuned on that language). A model serves one language; the
+ * user picks one model per language. Quality numbers are from our own runs, never only the model card:
+ * benchmarks/persian-asr-2026-09-21/results/shenava-offline-choice-20261116.
+ */
+data class OfflineModelSpec(
+    val id: String,
+    /** ISO 639-1 code of the spoken language this model was trained for. */
+    val language: String,
+    val runtime: ModelRuntime,
+    /** Short label for the choice control, in the app's language. */
+    val label: () -> String,
+    /** What this level gives, in everyday words; no model names or error rates (owner, 17 Nov). The size is shown beside it. */
+    val note: () -> String,
+    /** Folder under the app's storage. */
+    val dir: String,
+    val files: List<ModelFile>,
+    /** Peak memory of a process that loads it and decodes 30 s on uln (2 threads); decides which phones can carry it ([OfflineModels.fits]). */
+    val peakRamMb: Int,
+    /** For [ModelRuntime.STREAMING_TRANSDUCER]: the language prompt the model expects, e.g. `fa-IR`. */
+    val languagePrompt: String? = null,
+    /** Licence of the weights, kept beside the files we host. */
+    val license: String,
+    /** False for a model kept only for the people who already have it. */
+    val offered: Boolean = true,
+) {
+    val downloadBytes: Long get() = files.sumOf { it.bytes }
+}
+
+object OfflineModels {
+    /** Rounded size of the engine pack, counted once in the download size shown to the user. */
+    private const val PACK_BYTES = 9_000_000L
+    private const val OURS = "${EnginePack.BASE_URL}/models"
+    private const val HF = "https://huggingface.co/Reza2kn"
+    private const val TOKENS_FA_SHA = "8e192963f6e666dfa5721e5cbd4710bc1ef592460a45f08cefc94b2db16a6954"
+
+    /** A NeMo CTC model hosted at `<OURS>/<id>/`, with optional mirrors of the same bytes. */
+    private fun ctcFiles(id: String, modelBytes: Long, modelSha: String, tokensBytes: Long, tokensSha: String, mirror: String? = null) = listOf(
+        ModelFile(OfflineModel.TOKENS_TXT, tokensBytes, tokensSha, listOfNotNull("$OURS/$id/${OfflineModel.TOKENS_TXT}", mirror?.let { "$it/${OfflineModel.TOKENS_TXT}" })),
+        ModelFile(OfflineModel.MODEL_ONNX, modelBytes, modelSha, listOfNotNull("$OURS/$id/${OfflineModel.MODEL_ONNX}", mirror?.let { "$it/${OfflineModel.MODEL_ONNX}" })),
+    )
+
+    private const val TOKENS_EN_SHA = "1adce7866285e6a4aac6208b120d5b8e4302b7cae5f2ae541c343097773fd988"
+
+    /** A streaming transducer hosted at `<OURS>/<id>/` (encoder, decoder, joiner, tokens). */
+    private fun transducerFiles(id: String, vararg files: Triple<String, Long, String>) =
+        files.map { (name, bytes, sha) -> ModelFile(name, bytes, sha, listOf("$OURS/$id/$name")) }
+
+    /**
+     * Three models per language, light to accurate (owner, 16 Nov: three to download per language, one in use per
+     * language). The comment above each [OfflineModelSpec.note] keeps its size and how often it gets a word wrong, from our own runs:
+     * Persian on our 20 samples, English on 73 LibriSpeech clips (report: shenava-offline-choice-20261116, round 2).
+     */
+    val all: List<OfflineModelSpec> = listOf(
+        OfflineModelSpec(
+            id = "shenava-stream-32m", language = "fa", runtime = ModelRuntime.STREAMING_TRANSDUCER,
+            label = { tr("سبک", "Light") },
+            // شنوا زنده (Shenava Streaming): شنوا زنده، ۴۳ مگابایت. سریع و کم‌مصرف؛ از هر ۱۰۰ واژه حدود ۳۳ تا اشتباه.
+            note = { tr("سریع‌ترین و کم‌حجم‌ترین", "Fastest and smallest") },
+            dir = "models/shenava-stream-32m",
+            // Our own ONNX export of Reza2kn/shenava-fa-fastconformer-streaming-32m (attention context [70, 13]), INT8.
+            files = transducerFiles(
+                "shenava-stream-32m",
+                Triple(OfflineModel.TOKENS_TXT, 11_862L, "9fdf2c0e7a00b1d6ce223a32a6e5e62a60a08767058d26c5f96021cd000ddda8"),
+                Triple("joiner.onnx", 1_244_340L, "46d022b51097927c2902e56d34caeb0d120c1f1f9e93b205d73b460375642eb5"),
+                Triple("decoder.onnx", 3_955_864L, "d2f780c0653d79db1e4d1289244db439f5f09cd8a7f3afc956ee6234abaeb890"),
+                Triple("encoder.onnx", 38_057_685L, "6ee1adc6df4c8eb47cba5d767e1867516f34bb7565fc11c62e0bccbf26ca9687"),
+            ),
+            peakRamMb = 154, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("متعادل", "Balanced") },
+            // شنوا کوچیک (Shenava Koochik): شنوا کوچیک، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۳۱ تا اشتباه.
+            note = { tr("دقیق‌تر", "More accurate") },
+            dir = "models/shenava-koochik-int8",
+            // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
+            files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
+            peakRamMb = 460, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("دقیق", "Accurate") },
+            // شنوا کوچیک، فشرده‌سازی دقیق‌تر: شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
+            dir = "models/shenava-koochik-plus-int8",
+            // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
+            files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
+            peakRamMb = 601, license = "Apache-2.0",
+        ),
+        OfflineModelSpec(
+            id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("سبک", "Light") },
+            // NVIDIA Conformer small: NVIDIA Conformer کوچک، ۴۶ مگابایت. از هر ۱۰۰ واژه حدود ۶ تا اشتباه.
+            note = { tr("سریع‌ترین و کم‌حجم‌ترین", "Fastest and smallest") },
+            dir = "models/en-conformer-small-int8",
+            // sherpa-onnx's INT8 export of nvidia/stt_en_conformer_ctc_small, renamed to model.onnx.
+            files = ctcFiles("en-conformer-small-int8", 46_419_854L, "66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2", 11_611L, TOKENS_EN_SHA),
+            peakRamMb = 220, license = "CC-BY-4.0",
+        ),
+        OfflineModelSpec(
+            id = "en-conformer-medium", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("متعادل", "Balanced") },
+            // NVIDIA Conformer medium: NVIDIA Conformer متوسط، ۶۸ مگابایت. از هر ۱۰۰ واژه حدود ۵ تا اشتباه.
+            note = { tr("دقیق‌تر", "More accurate") },
+            dir = "models/en-conformer-medium-int8",
+            // sherpa-onnx's INT8 export of NVIDIA NeMo stt_en_conformer_ctc_medium, renamed to model.onnx.
+            files = ctcFiles("en-conformer-medium-int8", 67_632_742L, "c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a", 11_611L, TOKENS_EN_SHA),
+            peakRamMb = 291, license = "NGC terms of use",
+        ),
+        OfflineModelSpec(
+            id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("دقیق", "Accurate") },
+            // NVIDIA FastConformer large: NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
+            dir = "models/en-fastconformer-large-int8",
+            // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
+            files = ctcFiles("en-fastconformer-large-int8", 131_652_491L, "4cfe030e52d0c7022c9c92856ab34139469adc9ab1349ef496fd3e0f95ed7199", 11_433L, "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"),
+            peakRamMb = 444, license = "CC-BY-4.0",
+        ),
+        // Not offered any more, kept so that people who downloaded it before the choice keep offline dictation
+        // without a new download. It is listed only while it is the one in use.
+        OfflineModelSpec(
+            id = LEGACY_ID, language = "fa", runtime = ModelRuntime.NEMO_CTC,
+            label = { tr("قبلی", "Previous") },
+            // شنوا ریزه‌پیزه، مدل قبلی: مدل قبلی (شنوا ریزه‌پیزه)، ۳۳ مگابایت. کم‌دقت‌تر از سه مدل تازه.
+            note = { tr("مدل قبلی؛ کم‌دقت‌تر از بقیه", "The previous model; less accurate than the others") },
+            dir = "models/shenava-rizeh-pizeh",
+            // The first model was published at /engine/model/ before there was a choice; that address stays.
+            files = listOf(
+                ModelFile(OfflineModel.TOKENS_TXT, 12_236L, TOKENS_FA_SHA, listOf("${EnginePack.BASE_URL}/model/${OfflineModel.TOKENS_TXT}", "$HF/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/${OfflineModel.TOKENS_TXT}")),
+                ModelFile(OfflineModel.MODEL_ONNX, 33_201_018L, "b1478bd8894558c26f0ce8fdd4a52afcc586ed03422510550425f24b21f68f66", listOf("${EnginePack.BASE_URL}/model/${OfflineModel.MODEL_ONNX}", "$HF/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/${OfflineModel.MODEL_ONNX}")),
+            ),
+            peakRamMb = 463, license = "Apache-2.0", offered = false,
+        ),
+    )
+
+    /** The model of the first offline version, kept for the people who have it. */
+    const val LEGACY_ID = "rizeh-pizeh"
+
+    /** Spoken languages with at least one model, in catalog order. */
+    val languages: List<String> get() = all.filter { it.offered }.map { it.language }.distinct()
+
+    /** The models offered for [language], light to accurate (the old model is not offered). */
+    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language && it.offered }
+
+    /**
+     * Whether [model] can run on a phone with [totalRamMb] of memory. The keyboard decodes inside other apps, so the
+     * model may use at most a fifth of the phone's memory (the peak we measured, with headroom); a heavier one would
+     * get the keyboard closed by Android. A 4 GB phone takes every model; a 3 GB phone all but Persian «دقیق»; a 2 GB
+     * phone the light and balanced English and the light Persian.
+     */
+    fun fits(model: OfflineModelSpec, totalRamMb: Long): Boolean = totalRamMb <= 0 || model.peakRamMb * 5L <= totalRamMb
+
+    fun byId(id: String?): OfflineModelSpec? = all.firstOrNull { it.id == id }
+
+    /** Each language's default for a new user: the light one (small download, runs on every phone). */
+    private val DEFAULTS = mapOf("fa" to "shenava-stream-32m", "en" to "en-conformer-small")
+
+    /**
+     * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
+     * model when it is already on the phone (users from before the choice keep it, no new download), else the default.
+     */
+    fun resolve(language: String, saved: String?, legacyReady: Boolean): OfflineModelSpec {
+        byId(saved)?.takeIf { it.language == language }?.let { return it }
+        if (language == "fa" && legacyReady) return byId(LEGACY_ID)!!
+        return byId(DEFAULTS[language]) ?: forLanguage(language).first()
+    }
+
+    /**
+     * The spoken language offline dictation uses: the user's choice; else Persian when its old model is already on
+     * the phone; else the phone's first language we have a model for ([deviceLanguages] puts Persian first on any
+     * Persian sign, so Iranian users get Persian whatever the phone's language); else English, as for the app's own
+     * language (APP_PLAN 10b: Persian for Persian, English for everyone else).
+     */
+    fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean): String = when {
+        saved != null && saved in languages -> saved
+        legacyFaReady -> "fa"
+        else -> deviceLanguages.firstOrNull { it in languages } ?: "en"
+    }
+
+    /** Megabytes still to download to get [model] working (decimal MB, rounded): only what is not on the phone. */
+    fun downloadMb(model: OfflineModelSpec, packInstalled: Boolean, modelReady: Boolean = false): Int =
+        (((if (modelReady) 0L else model.downloadBytes) + (if (packInstalled) 0L else PACK_BYTES) + 500_000) / 1_000_000).toInt()
+
+    fun downloadMb(context: Context, model: OfflineModelSpec): Int =
+        downloadMb(model, EnginePack.isInstalled(context), OfflineModel.isReady(context, model))
+
+    private const val PREFS = "mirza_flow"
+    private const val KEY_LANGUAGE = "offline_language"
+    private fun keyModel(language: String) = "offline_model.$language"
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun legacyReady(context: Context) = OfflineModel.isReady(context, byId(LEGACY_ID)!!)
+
+    fun language(context: Context): String {
+        val saved = prefs(context).getString(KEY_LANGUAGE, null)
+        return pickLanguage(saved, deviceSpokenLanguages(context), legacyFaReady = saved == null && legacyReady(context))
+    }
+
+    fun setLanguage(context: Context, language: String) {
+        prefs(context).edit().putString(KEY_LANGUAGE, language).commit()
+    }
+
+    /** The model of [language] (by default the offline language). */
+    fun current(context: Context, language: String = language(context)): OfflineModelSpec {
+        val saved = prefs(context).getString(keyModel(language), null)
+        return resolve(language, saved, legacyReady = saved == null && language == "fa" && legacyReady(context))
+    }
+
+    fun setCurrent(context: Context, model: OfflineModelSpec) {
+        prefs(context).edit().putString(keyModel(model.language), model.id).commit()
+    }
+}
+
+/** A model download failed for a reason the user should read as is (not "no internet"). */
+class ModelDownloadException(message: String) : java.io.IOException(message)
+
+/** Model files on the phone: lookup, streamed download, delete. */
 object OfflineModel {
     const val MODEL_ONNX = "model.onnx"
     const val TOKENS_TXT = "tokens.txt"
-    private const val HF_BASE = "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main"
 
-    /** Our own copy first (Hugging Face is slow or blocked for many users in Iran), the original as a fallback. */
-    val MODEL_URLS = listOf("${EnginePack.BASE_URL}/model/$MODEL_ONNX", "$HF_BASE/$MODEL_ONNX")
-    val TOKENS_URLS = listOf("${EnginePack.BASE_URL}/model/$TOKENS_TXT", "$HF_BASE/$TOKENS_TXT")
-    const val MODEL_SHA256 = "b1478bd8894558c26f0ce8fdd4a52afcc586ed03422510550425f24b21f68f66"
-    const val TOKENS_SHA256 = "8e192963f6e666dfa5721e5cbd4710bc1ef592460a45f08cefc94b2db16a6954"
-    const val MODEL_BYTES = 33_201_018L
-    private const val DIR = "models/shenava-rizeh-pizeh"
+    private fun dirs(context: Context, model: OfflineModelSpec) =
+        listOfNotNull(context.getExternalFilesDir(model.dir), File(context.filesDir, model.dir))
 
-    /** Candidate locations in priority order: external app dir, then internal storage. */
-    fun candidates(context: Context): List<File> = listOfNotNull(
-        context.getExternalFilesDir(DIR),
-        File(context.filesDir, DIR),
-    ).map { File(it, MODEL_ONNX) }
+    /**
+     * The folder holding every file [model] needs (external app dir first, then internal storage), or null.
+     * Files are checked by size here; their hash was checked when they were downloaded.
+     */
+    fun find(context: Context, model: OfflineModelSpec = OfflineModels.current(context)): File? =
+        dirs(context, model).firstOrNull { d -> model.runtime.requiredFiles.all { File(d, it).let { f -> f.isFile && f.length() > 0 } } }
 
-    /** The downloaded, non-empty model file, or null. */
-    fun find(context: Context): File? = candidates(context).firstOrNull { it.isFile && it.length() > 0 }
+    fun isReady(context: Context, model: OfflineModelSpec = OfflineModels.current(context)): Boolean = find(context, model) != null
 
-    fun isReady(context: Context): Boolean {
-        val f = find(context) ?: return false
-        val tokens = File(f.parentFile, TOKENS_TXT)
-        return tokens.isFile && tokens.length() > 0
+    fun delete(context: Context, model: OfflineModelSpec) {
+        dirs(context, model).forEach { it.deleteRecursively() }
     }
 
-    fun delete(context: Context) {
-        listOfNotNull(context.getExternalFilesDir(DIR), File(context.filesDir, DIR)).forEach { d ->
-            d.deleteRecursively()
-        }
-    }
+    fun deleteAll(context: Context) = OfflineModels.all.forEach { delete(context, it) }
 
-    /** Where a new download is written. */
-    fun targetDir(context: Context): File {
-        val dir = context.getExternalFilesDir(DIR) ?: File(context.filesDir, DIR)
+    /** Where a new download of [model] is written. */
+    fun targetDir(context: Context, model: OfflineModelSpec): File {
+        val dir = context.getExternalFilesDir(model.dir) ?: File(context.filesDir, model.dir)
         dir.mkdirs()
         return dir
     }
@@ -61,12 +285,19 @@ object OfflineModel {
         onProgress: (Float) -> Unit,
     ) {
         var last: Exception? = null
+        // Downloaded under another name and checked there: [dest] only ever exists with the right content, so a
+        // crash between download and check can never leave an unchecked file that looks ready.
+        val unchecked = File(dest.path + ".unchecked")
         for (url in urls) {
             try {
-                download(url, dest, client, isCancelled, onProgress)
-                if (EnginePackFiles.sha256(dest).equals(sha256, ignoreCase = true)) return
-                dest.delete()
-                last = IOException(tr("فایل دانلودشده سالم نیست", "The downloaded file is damaged"))
+                download(url, unchecked, client, isCancelled, onProgress)
+                if (EnginePackFiles.sha256(unchecked).equals(sha256, ignoreCase = true)) {
+                    dest.delete()
+                    if (!unchecked.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
+                    return
+                }
+                unchecked.delete()
+                last = ModelDownloadException(tr("فایل دانلودشده سالم نیست؛ دوباره امتحان کنید.", "The downloaded file is damaged; try again."))
             } catch (e: Exception) {
                 if (isCancelled()) throw e
                 last = e
@@ -75,10 +306,18 @@ object OfflineModel {
         throw last ?: IOException(tr("دانلود ناموفق بود", "Download failed"))
     }
 
+    /** Size of one request; a broken link costs at most this much again (owner, 17 Nov: models come in pieces). */
+    const val PIECE_BYTES = 4L * 1024 * 1024
+    /** Failures in a row, with no new byte in between, before the download gives up (the pieces stay). */
+    const val RETRIES = 5
+
     /**
-     * Blocking; run off the main thread. Streams to `<file>.part` and renames on success,
-     * so a broken download never looks like a ready model. [onProgress] gets 0..1, or -1 when
-     * the server sends no length. [isCancelled] is polled between chunks.
+     * Blocking; run off the main thread. Fetches [url] in pieces of [pieceBytes] (HTTP Range) into `<file>.part`
+     * and renames it to [dest] when complete, so a broken download never looks like a ready model. What is in the
+     * part file stays when the link breaks, the download is stopped, or the app closes: the next call continues
+     * from that byte. A dropped piece is asked for again, waiting a little longer each time, up to [RETRIES] times
+     * in a row. A server that ignores Range sends the whole file, which is then taken from the start.
+     * [onProgress] gets 0..1, or -1 when the size is unknown. [isCancelled] is polled between reads.
      */
     fun download(
         url: String,
@@ -86,34 +325,91 @@ object OfflineModel {
         client: OkHttpClient = OkHttpClient(),
         isCancelled: () -> Boolean,
         onProgress: (Float) -> Unit,
+        pieceBytes: Long = PIECE_BYTES,
+        pause: (Long) -> Unit = { Thread.sleep(it) },
     ) {
         if (url.isBlank()) throw IOException(tr("نشانی دانلود مدل تنظیم نشده است", "The model download address isn't set"))
         val part = File(dest.path + ".part")
-        try {
-            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException(tr("دانلود ناموفق بود (${resp.code})", "Download failed (${resp.code})"))
-                val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
-                val total = body.contentLength()
-                var read = 0L
-                body.byteStream().use { input ->
-                    part.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            read += n
-                            onProgress(if (total > 0) read.toFloat() / total else -1f)
-                        }
+        var total = -1L
+        var failures = 0
+        while (true) {
+            if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
+            val have = if (part.isFile) part.length() else 0L
+            if (total in 0..have) break
+            try {
+                val piece = fetchPiece(url, part, have, pieceBytes, client, isCancelled) { now ->
+                    onProgress(if (total > 0) now.toFloat() / total else -1f)
+                }
+                if (piece.total >= 0) total = piece.total
+                if (piece.whole || piece.total < 0) break
+                failures = 0
+            } catch (e: ModelDownloadException) {
+                throw e
+            } catch (e: IOException) {
+                if (isCancelled()) throw e
+                // A piece that brought new bytes is progress: the count of failures in a row starts again.
+                if (part.length() > have) failures = 0
+                if (++failures > RETRIES) throw e
+                AppLog.d("offline-setup", "piece failed at $have (${e.message}); retry $failures of $RETRIES")
+                pause(minOf(1000L shl (failures - 1), 16_000L))
+            }
+        }
+        if (total > 0 && part.length() != total) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
+        dest.delete()
+        if (!part.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
+    }
+
+    /** [total] is the whole file's size (-1 unknown); [whole] is true when the server sent all of it, not a piece. */
+    private class Piece(val total: Long, val whole: Boolean)
+
+    /** Asks for the bytes from [have] on (at most [size]) and adds them to [part]; [onBytes] gets the new length. */
+    private fun fetchPiece(url: String, part: File, have: Long, size: Long, client: OkHttpClient, isCancelled: () -> Boolean, onBytes: (Long) -> Unit): Piece {
+        val request = Request.Builder().url(url).header("Range", "bytes=$have-${have + size - 1}").build()
+        client.newCall(request).execute().use { resp ->
+            // Nothing after the bytes already here: the part file is the whole file (its hash is checked next).
+            if (resp.code == 416 && have > 0) return Piece(have, whole = true)
+            if (!resp.isSuccessful) {
+                AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
+                val text = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+                // A server error may pass; a missing file will not.
+                if (resp.code >= 500) throw IOException(text)
+                throw ModelDownloadException(
+                    if (resp.code in 400..499) tr("این فایل الان روی سرور میرزا نیست؛ بعداً دوباره امتحان کنید.", "This file isn't on Mirza's server right now; try again later.")
+                    else text,
+                )
+            }
+            val body = resp.body ?: throw IOException(tr("پاسخ خالی از سرور", "Empty response from the server"))
+            val ranged = resp.code == 206
+            val expected = body.contentLength()
+            val total = if (ranged) resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L else expected
+            var length = if (ranged) have else 0L
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(part, ranged).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (isCancelled()) throw IOException(tr("دانلود لغو شد", "Download cancelled"))
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        length += n
+                        onBytes(length)
                     }
                 }
-                if (total > 0 && read != total) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
             }
-            if (!part.renameTo(dest)) throw IOException(tr("ذخیره‌ی مدل ناموفق بود", "Saving the model failed"))
-        } catch (e: Exception) {
-            part.delete()
-            throw e
+            val got = length - (if (ranged) have else 0L)
+            if (expected >= 0 && got != expected) throw IOException(tr("دانلود ناقص ماند", "Download incomplete"))
+            return Piece(total, whole = !ranged)
         }
     }
+
+    /**
+     * How much of [model] is on the phone, finished files and half-downloaded ones, by size (no hashing): what a
+     * stopped download has kept.
+     */
+    fun bytesOnPhone(context: Context, model: OfflineModelSpec): Long = dirs(context, model).maxOfOrNull { dir ->
+        model.files.sumOf { f ->
+            listOf(f.name, "${f.name}.unchecked", "${f.name}.unchecked.part").map { File(dir, it) }
+                .firstOrNull { it.isFile }?.length()?.coerceAtMost(f.bytes) ?: 0L
+        }
+    } ?: 0L
 }

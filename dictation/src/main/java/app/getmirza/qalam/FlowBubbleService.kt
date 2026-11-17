@@ -50,7 +50,8 @@ import kotlin.math.abs
  */
 class FlowBubbleService : Service() {
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
+    // Parallel: an upload given up at its deadline must not hold up the next dictation.
+    private val io = Executors.newCachedThreadPool()
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var controller: DictationController
@@ -110,10 +111,12 @@ class FlowBubbleService : Service() {
                 }
 
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+                override fun notice(message: String) = Snack.show(this@FlowBubbleService, message, long = true)
 
                 override fun commit(text: String) {
                     api.logTelemetry("dictation_success", mapOf("text_length" to text.length))
                     FirstDictation.count(prefs, "bubble")
+                    if (FlowAccessibilityService.instance?.focusedIsPrivate() != true) RecentDictations.add(this@FlowBubbleService, text)
                     if (FlowAccessibilityService.instance?.insertText(text) != true) {
                         FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
                         flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
@@ -129,7 +132,7 @@ class FlowBubbleService : Service() {
                 }
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeBatch(audio, attemptId = attemptId) }) }
+                    io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
                 }
             },
             cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
@@ -157,6 +160,7 @@ class FlowBubbleService : Service() {
         controller.cancel()
         pulse?.cancel()
         keepAwake.release()
+        closeMenu()
         detachWindow()
         io.shutdownNow()
         super.onDestroy()
@@ -186,6 +190,7 @@ class FlowBubbleService : Service() {
     }
 
     private fun detachWindow() {
+        closeMenu()
         if (!attached) return
         runCatching { windowManager.removeView(root) }
         attached = false
@@ -211,7 +216,7 @@ class FlowBubbleService : Service() {
                 setStroke(dp(2), COLOR_RING)
             }
             elevation = dp(8).toFloat()
-            contentDescription = tr("دیکته‌ی میرزا؛ برای شروع و پایان ضربه بزنید", "Mirza dictation; tap to start and stop")
+            contentDescription = tr("دیکته‌ی میرزا؛ برای شروع و پایان ضربه بزنید، برای دیکته‌های اخیر دو بار", "Mirza dictation; tap to start and stop, double tap for recent dictations")
             addView(core, FrameLayout.LayoutParams(dp(CORE_DP), dp(CORE_DP), Gravity.CENTER))
             setOnClickListener { toggle() }
             setOnTouchListener(BubbleTouch())
@@ -460,6 +465,8 @@ class FlowBubbleService : Service() {
         override fun startDictation() = this@FlowBubbleService.startDictation()
         override fun stopDictation() = controller.release()
         override fun toggle() { bubble.performClick() }
+        override fun cancelDictation() = controller.cancel()
+        override fun openMenu() = this@FlowBubbleService.openMenu()
         override fun scheduleHold(delayMs: Long) { main.postDelayed(holdStart, delayMs) }
         override fun cancelHold() { main.removeCallbacks(holdStart) }
 
@@ -495,6 +502,108 @@ class FlowBubbleService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** The double-tap menu on screen, if any. */
+    private var menu: View? = null
+
+    /**
+     * Double tap (owner, 16 Nov): the last dictations, each copied with one tap, and, when dictation runs offline,
+     * the spoken language (each language has its own model on the phone). A tap outside closes it. Never takes the
+     * focus, so the field and its keyboard stay as they were.
+     */
+    private fun openMenu() {
+        closeMenu()
+        val items = RecentDictations.list(this).take(MENU_ITEMS)
+        api.logTelemetry("bubble_menu_opened", mapOf("items" to items.size))
+        fun row(text: String, bold: Boolean = false, onClick: (() -> Unit)? = null) = TextView(this).apply {
+            this.text = text
+            textSize = if (bold) 14f else 15f
+            setTextColor(if (bold) MirzaTokens.alpha(Color.WHITE, 0.7f) else Color.WHITE)
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            if (onClick != null) {
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+            background = GradientDrawable().apply {
+                setColor(MirzaTokens.alpha(MirzaTokens.grey800, 0.97f))
+                cornerRadius = dp(MirzaTokens.Radius.SHAPE).toFloat()
+            }
+            elevation = dp(12).toFloat()
+            isClickable = true // a tap on the panel itself is not "outside"
+            addView(row(tr("دیکته‌های اخیر؛ برای کپی بزنید", "Recent dictations; tap to copy"), bold = true))
+            if (items.isEmpty()) addView(row(tr("هنوز دیکته‌ای نیست.", "No dictations yet.")))
+            items.forEach { text ->
+                addView(row(text) {
+                    FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
+                    api.logTelemetry("bubble_menu_copied")
+                    closeMenu()
+                    flash(tr("کپی شد", "Copied"), error = false)
+                })
+            }
+            if (prefs.useOfflineModel) addView(languageRow())
+        }
+        val frame = FrameLayout(this).apply {
+            setOnClickListener { closeMenu() }
+            addView(panel, FrameLayout.LayoutParams(dp(MENU_WIDTH_DP), WindowManager.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        )
+        runCatching { windowManager.addView(frame, lp) }.onSuccess { menu = frame }
+    }
+
+    /** «زبان گفتار»: one button per language; a language whose model is not on the phone says where to get it. */
+    private fun languageRow(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(8), dp(6), dp(8), dp(4))
+        val current = OfflineModels.language(this@FlowBubbleService)
+        OfflineModels.languages.forEach { lang ->
+            val name = if (lang == "fa") "فارسی" else if (lang == "en") "English" else lang
+            addView(TextView(this@FlowBubbleService).apply {
+                text = name
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(MirzaTokens.Radius.SHAPE).toFloat()
+                    if (lang == current) setColor(MirzaTokens.alpha(Color.WHITE, 0.22f)) else setStroke(dp(1), MirzaTokens.alpha(Color.WHITE, 0.35f))
+                }
+                setOnClickListener { switchLanguage(lang) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+    }
+
+    private fun switchLanguage(language: String) {
+        closeMenu()
+        if (language == OfflineModels.language(this)) return
+        val model = OfflineModels.current(this, language)
+        val name = if (language == "fa") "فارسی" else "English"
+        if (!OfflineModel.isReady(this, model)) {
+            flash(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}."), error = true)
+            return
+        }
+        // The engine loads the new language's model on the next dictation; nothing is loaded now.
+        OfflineModels.setLanguage(this, language)
+        api.logTelemetry("bubble_language_switched", mapOf("language" to language, "model" to model.id))
+        flash(tr("زبان گفتار: $name", "Spoken language: $name"), error = false)
+    }
+
+    private fun closeMenu() {
+        menu?.let { runCatching { windowManager.removeView(it) } }
+        menu = null
+    }
+
     companion object {
         private const val BUBBLE_DP = 60
         private const val CORE_DP = 50
@@ -503,6 +612,8 @@ class FlowBubbleService : Service() {
         /** Room around the bubble so the pulse and elevation never clip at the window edge. */
         private const val ROOT_PAD_DP = 20
         private const val HOLD_MS = 350L
+        private const val MENU_ITEMS = 5
+        private const val MENU_WIDTH_DP = 300
         private const val HIDE_DELAY_MS = 400L
         private const val FLASH_MS = 4000L
         // Mirza official design system palette
