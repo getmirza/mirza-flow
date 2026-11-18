@@ -89,7 +89,6 @@ class AccountScreen(
         drawProfile()
         offline.refresh()
         if (!api.auth.isSignedIn) { credit = null; onCredit(null); return }
-        photo.refresh()
         io.execute {
             val line = runCatching { creditLine(api.getWallet()) }.getOrNull()
             main.post {
@@ -99,6 +98,8 @@ class AccountScreen(
                 onCredit(line)
             }
         }
+        // After the credit on the same thread, so the library's credit chip doesn't wait for the photo.
+        photo.refresh()
     }
 
     /** True when it was the profile photo picker's answer. */

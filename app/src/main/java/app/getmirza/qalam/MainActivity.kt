@@ -72,7 +72,8 @@ class MainActivity : Activity() {
         Sources.get(this).addListener(textsListener)
         handle(intent)
         checkForUpdate()
-        if (savedInstanceState == null && onboarding == null) starter.hintHold()
+        // Not when the app opened with a shared file: its own message must stay on screen.
+        if (savedInstanceState == null && onboarding == null && intent?.action == Intent.ACTION_MAIN) starter.hintHold()
     }
 
     private fun buildScreen(): View {

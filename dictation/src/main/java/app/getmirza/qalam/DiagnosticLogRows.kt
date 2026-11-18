@@ -25,7 +25,8 @@ object DiagnosticLogRows {
 
     private fun share(activity: Activity, authority: String, title: String) {
         val file = AppLog.file() ?: return Snack.show(activity, tr("هنوز گزارشی ثبت نشده؛ کلید بالا را روشن کنید و کار را تکرار کنید", "Nothing logged yet; turn on the switch above and repeat what you did"))
-        val uri = FileProvider.getUriForFile(activity, authority, file)
+        val uri = runCatching { FileProvider.getUriForFile(activity, authority, file) }.getOrNull()
+            ?: return Snack.show(activity, tr("فایل گزارش فرستاده نشد", "The log file couldn't be sent"))
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_STREAM, uri)
