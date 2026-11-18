@@ -2,6 +2,7 @@ package app.getmirza.keyboard
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.widget.LinearLayout
 import app.getmirza.qalam.AppLanguage
 import app.getmirza.qalam.Dates
@@ -13,22 +14,28 @@ import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.card
 import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
+import app.getmirza.qalam.Snack
 import app.getmirza.qalam.primaryButton
+import app.getmirza.qalam.secondaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.concurrent.ExecutorService
 
-/** Store builds that sell the subscription inside the app; every other build only shows the hours left. */
+/** Store builds that sell the subscription through the store; the site build sells it through the site's gateway. */
 private val SELLING_STORES = setOf("bazaar")
 
 /** The purchase screen of the Cafe Bazaar build (src/bazaar); no other build has it. */
 private const val BAZAAR_SCREEN = "app.getmirza.keyboard.billing.BazaarSubscriptionActivity"
 
 /**
- * «اشتراک دیکتهٔ آنلاین»: the hours left of the user's subscription and, in the Cafe Bazaar build, the way to buy
- * or restore it (Bazaar's rule: a digital product of the Bazaar build is paid only through Bazaar, never the site).
+ * «اشتراک دیکتهٔ آنلاین»: the hours left of the user's subscription and the way to buy it.
+ * - Cafe Bazaar build: buy or restore through Bazaar (Bazaar's rule: a digital product of the Bazaar build is paid
+ *   only through Bazaar, never the site).
+ * - Site build (no store): one button per monthly package; it opens the site's payment page in the browser, and the
+ *   hours show here when the user comes back (onResume refreshes the card).
+ * - Other store builds (Myket): only the hours left, until Myket's own purchase exists.
  */
 class SubscriptionCard(private val activity: Activity, private val api: MirzaApi, private val io: ExecutorService) {
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -59,6 +66,33 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
                 },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
             )
+        } else if (BuildConfig.STORE.isEmpty()) {
+            for (plan in SubscriptionPlans.all) {
+                body.addView(
+                    activity.secondaryButton(tr("خرید ${plan.label()}", "Buy ${plan.label()}")) { buyOnSite(plan) },
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
+                )
+            }
+        }
+    }
+
+    private var opening = false
+
+    /** Site build: gets the package's payment link from the shop and opens it in the browser. */
+    private fun buyOnSite(plan: SubscriptionPlan) {
+        if (opening) return
+        opening = true
+        Snack.show(activity, tr("در حال باز کردن صفحهٔ پرداخت…", "Opening the payment page…"))
+        io.execute {
+            val link = runCatching { api.keyboardPurchaseLink(plan.sku) }
+            activity.runOnUiThread {
+                opening = false
+                if (activity.isFinishing) return@runOnUiThread
+                link.onSuccess { url ->
+                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        .onFailure { Snack.show(activity, tr("مرورگری برای پرداخت پیدا نشد.", "No browser to pay in."), long = true) }
+                }.onFailure { Snack.show(activity, SubscriptionPlans.siteBuyError(it), long = true) }
+            }
         }
     }
 }

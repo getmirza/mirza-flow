@@ -141,6 +141,11 @@ class KeyboardActivity : android.app.Activity() {
 
     private fun handle(intent: Intent?) {
         val uri = intent?.data ?: return
+        // The site's payment page sends the buyer back with app.getmirza.keyboard:/paid: show the hours on «تنظیمات».
+        if (uri.scheme == "app.getmirza.keyboard" && uri.path == "/paid") {
+            intent.data = null
+            return openSettings()
+        }
         if (!SignIn.isCallback(uri)) return
         intent.data = null // a rebuilt screen must not use the same code twice
         SignIn.finish(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }

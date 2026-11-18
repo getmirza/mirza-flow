@@ -32,4 +32,10 @@ object SubscriptionPlans {
         401, 403 -> tr("دوباره وارد حساب میرزا شوید.", "Sign in to Mirza again.")
         else -> tr("خرید در بازار انجام شده ولی هنوز به حساب شما اضافه نشده. چند دقیقهٔ دیگر «بازیابی خرید» را بزنید.", "The purchase is done in Bazaar but not yet added to your account. Tap «Restore» in a few minutes.")
     }
+
+    /** What the user reads when the site's payment page could not be opened (site build). */
+    fun siteBuyError(error: Throwable): String = when ((error as? ApiException)?.code) {
+        401, 403 -> tr("دوباره وارد حساب میرزا شوید.", "Sign in to Mirza again.")
+        else -> tr("صفحهٔ پرداخت اکنون باز نشد. کمی بعد دوباره امتحان کنید.", "The payment page didn't open. Try again in a moment.")
+    }
 }
