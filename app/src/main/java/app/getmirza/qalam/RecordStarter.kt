@@ -44,12 +44,22 @@ class RecordStarter(private val activity: Activity) {
     /** Holding the record button: choose what to record. While a recording runs, it just goes back to it. */
     fun hold() {
         if (Recorder.isActive) return openRecordingPage(start = false)
+        prefs.recordHoldHints = HOLD_HINTS
         RecordChoices.show(
             activity,
             onInPerson = { start(RecordKind.IN_PERSON, "menu_hold") },
             onOnline = { start(RecordKind.ONLINE, "menu_hold") },
-            onCall = { start(RecordKind.CALL, "menu_hold") },
         )
+    }
+
+    /**
+     * Holding the button shows nothing on screen (owner, 18 Nov: it was like a hidden trick), so the first few times
+     * the app opens it says so above the button, until the user has held it once.
+     */
+    fun hintHold() {
+        if (!supported || Recorder.isActive || prefs.recordHoldHints >= HOLD_HINTS) return
+        prefs.recordHoldHints += 1
+        Snack.show(activity, tr("برای ضبط صدای ویدیو یا وبینار، دکمهٔ قرمز را نگه دارید", "To record a video's or webinar's sound, hold the red button"), long = true)
     }
 
     fun start(kind: RecordKind, from: String) {
@@ -277,6 +287,7 @@ class RecordStarter(private val activity: Activity) {
     }
 
     companion object {
+        const val HOLD_HINTS = 3
         const val REQ_MIC = 21
         const val REQ_SHARE = 22
         const val REQ_NOTIFY = 23

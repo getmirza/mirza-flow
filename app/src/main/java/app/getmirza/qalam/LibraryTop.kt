@@ -25,6 +25,8 @@ class LibraryTop(
         fun openRecording()
         fun stopRecording()
         fun signIn()
+        /** The credit chip: the billing page (owner, 18 Nov). */
+        fun openBilling()
         fun openKeyboardPage()
         fun closeSetupCard()
         fun update()
@@ -125,7 +127,12 @@ class LibraryTop(
     fun showAccount(signedIn: Boolean, credit: String?) {
         creditHost.removeAllViews()
         if (signedIn) {
-            if (credit != null) creditHost.addView(context.chip(credit, Tone.MUTED).apply { startIcon(Icon.CREDIT, MirzaTokens.textSecondary, 14) })
+            if (credit != null) creditHost.addView(context.chip(credit, Tone.MUTED).apply {
+                startIcon(Icon.CREDIT, MirzaTokens.textSecondary, 14)
+                isClickable = true
+                contentDescription = tr("$credit؛ خرید اعتبار", "$credit; buy credit")
+                setOnClickListener { actions.openBilling() }
+            })
         } else {
             creditHost.addView(context.textButton(tr("ورود", "Sign in")) { actions.signIn() })
         }

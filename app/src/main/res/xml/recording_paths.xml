@@ -3,4 +3,5 @@
 <paths>
     <files-path name="recordings" path="recordings/" />
     <external-files-path name="logs" path="logs/" />
+    <files-path name="logs-internal" path="logs/" />
 </paths>

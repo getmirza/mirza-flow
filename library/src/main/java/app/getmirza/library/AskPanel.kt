@@ -209,7 +209,7 @@ class AskPanel(
         val examples = if (library) listOf(tr("آخرین بار دربارهٔ بودجه چه گفتیم؟", "What did we last say about the budget?"), tr("کارهای باز من چیست؟", "What are my open tasks?"))
         else listOf(tr("چه تصمیم‌هایی گرفته شد؟", "What was decided?"), tr("کارها با چه کسی است؟", "Who owns which task?"), tr("نکته‌های اصلی چه بود؟", "What were the main points?"))
         examples.forEach { q ->
-            addView(activity.textButton(q) { field.setText(q); field.setSelection(q.length); field.requestFocus() }.apply {
+            addView(activity.textButton(q) { send(q) }.apply {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 textDirection = View.TEXT_DIRECTION_ANY_RTL
             }, LinearLayout.LayoutParams(MATCH, activity.dp(40)).apply { topMargin = activity.dp(4) })

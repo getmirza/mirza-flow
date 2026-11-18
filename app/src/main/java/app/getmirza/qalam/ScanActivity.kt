@@ -494,6 +494,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         addView(IconView(this@ScanActivity, icon, Color.WHITE).apply { isClickable = false }, LinearLayout.LayoutParams(dp(28), dp(28)))
         addView(TextView(this@ScanActivity).apply {
             text = label
+            gravity = Gravity.CENTER
             applyType(MirzaTokens.Type.caption)
             setTextColor(0xFFCBD5E1.toInt())
         })

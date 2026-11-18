@@ -12,7 +12,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.FileProvider
 import app.getmirza.qalam.UiStyle.styleOutlined
 import java.util.concurrent.Executors
 
@@ -50,6 +49,8 @@ class AccountScreen(
     private val advanced = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     /** Shared with the keyboard app. */
     private val offline = OfflineCard(activity, prefs)
+    /** The profile photo and «افزودن عکس», shared with the keyboard app; MainActivity forwards the picker's answer. */
+    private val photo = ProfilePhotoRow(activity, api, io)
 
     /** The last credit line read from the account, also shown on Home's header. */
     var credit: String? = null
@@ -97,7 +98,12 @@ class AccountScreen(
                 onCredit(line)
             }
         }
+        // After the credit on the same thread, so the library's credit chip doesn't wait for the photo.
+        photo.refresh()
     }
+
+    /** True when it was the profile photo picker's answer. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = photo.onActivityResult(requestCode, resultCode, data)
 
     fun destroy() {
         offline.destroy()
@@ -122,25 +128,20 @@ class AccountScreen(
         }
         val name = prefs.userDisplayName
         profile.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // The first letter of the name on a soft tile, like the panel.
-            addView(context.text(name.trim().take(1).ifEmpty { tr("م", "M") }, MirzaTokens.Type.h6, MirzaTokens.Accent.primary).apply {
-                gravity = Gravity.CENTER
-                background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG), context.dp(MirzaTokens.Radius.SHAPE))
-            }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginEnd = context.dp(12) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(context.text(name.ifEmpty { tr("حساب میرزا", "Mirza account") }, MirzaTokens.Type.subtitle1).singleLine())
-                addView(context.text(credit ?: "…", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            orientation = LinearLayout.VERTICAL
+            addView(context.text(name.ifEmpty { tr("حساب میرزا", "Mirza account") }, MirzaTokens.Type.subtitle1).singleLine())
+            addView(context.text(credit ?: "…", MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
+        profile.addView(photo.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
         profile.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(context.primaryButton(tr("خرید اعتبار", "Buy credit")) { open("https://getmirza.ir/dashboard/billing") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.primaryButton(tr("خرید اعتبار", "Buy credit")) { openBilling() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             addView(context.secondaryButton(tr("خروج", "Sign out"), Icon.LOGOUT) { confirmSignOut() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(16) })
     }
+
+    /** «خرید اعتبار», and the credit chip on the library page. */
+    fun openBilling() = open("https://getmirza.ir/dashboard/billing")
 
     private fun confirmSignOut() {
         MirzaDialog.show(
@@ -264,26 +265,7 @@ class AccountScreen(
         addView(context.cardTitle(tr("گزارش مشکل", "Report a problem")))
         addView(SupportForm(activity, api, io).view)
         addView(rowDivider(context), LinearLayout.LayoutParams(MATCH, context.dp(1)).apply { topMargin = context.dp(12) })
-        addView(ToggleRow(context, tr("ثبت گزارش عیب‌یابی", "Keep a diagnostic log"), tr("مراحل کار اپ روی همین گوشی نوشته می‌شود؛ بدون متن و صدا. با خطا هم به تیم می‌رسد.", "The app's steps are written down on this phone, without any text or audio. It also reaches the team with an error.")).apply {
-            isChecked = prefs.debugLog
-            onChange = { on ->
-                prefs.debugLog = on
-                AppLog.fileEnabled = on
-                if (on) AppLog.d("log", "diagnostic log turned on, app ${BuildConfig.VERSION_NAME}")
-            }
-        })
-        addView(context.secondaryButton(tr("فرستادن فایل گزارش", "Send the log file"), Icon.SHARE) { shareLog() })
-    }
-
-    private fun shareLog() {
-        val file = AppLog.file() ?: return Snack.show(activity, tr("هنوز گزارشی ثبت نشده؛ کلید بالا را روشن کنید و کار را تکرار کنید", "Nothing logged yet; turn on the switch above and repeat what you did"))
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.recordings", file)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, tr("گزارش میرزا قلم ${BuildConfig.VERSION_NAME}", "Mirza Qalam log ${BuildConfig.VERSION_NAME}"))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        activity.startActivity(Intent.createChooser(send, tr("فرستادن گزارش", "Send log")))
+        DiagnosticLogRows.addTo(this, activity, prefs, "${activity.packageName}.recordings", tr("میرزا قلم ${BuildConfig.VERSION_NAME}", "Mirza Qalam ${BuildConfig.VERSION_NAME}"))
     }
 
     private fun open(url: String) {
