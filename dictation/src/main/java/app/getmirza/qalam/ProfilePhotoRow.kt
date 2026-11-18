@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -48,7 +47,6 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
 
     /** Shows the kept photo, then asks the account for its current one (it may have changed on the website). */
     fun refresh() {
-        (view.parent as? ViewGroup)?.removeView(view)
         show()
         io.execute {
             val answer = runCatching { api.fetchProfilePhoto() }
@@ -71,7 +69,7 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
     private fun show() {
         val bitmap = cache.takeIf { it.isFile && ownPhoto() }?.let { BitmapFactory.decodeFile(it.path) }
         if (bitmap != null) photo.setImageBitmap(bitmap) else photo.setImageDrawable(null)
-        button.text = if (bitmap != null) tr("تغییر عکس", "Change photo") else tr("افزودن عکس", "Add photo")
+        if (!busy) button.text = if (bitmap != null) tr("تغییر عکس", "Change photo") else tr("افزودن عکس", "Add photo")
     }
 
     /** The kept photo is the signed-in account's (after a sign-out another account must not see it). */

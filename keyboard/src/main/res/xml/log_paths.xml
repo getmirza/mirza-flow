@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the diagnostic log may be shared («فرستادن فایل گزارش» in Settings); nothing else is exposed. -->
+<paths>
+    <external-files-path name="logs" path="logs/" />
+    <files-path name="logs-internal" path="logs/" />
+</paths>

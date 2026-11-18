@@ -10,6 +10,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.getmirza.qalam.AppUpdater
+import app.getmirza.qalam.DiagnosticLogRows
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.KeyboardSettingsCard
 import app.getmirza.qalam.OfflineCard
@@ -26,6 +27,7 @@ import app.getmirza.qalam.card
 import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
+import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.scrollPage
 import app.getmirza.qalam.text
@@ -73,6 +75,8 @@ class AccountActivity : android.app.Activity() {
             addView(card {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
                 addView(SupportForm(this@AccountActivity, api, io).view)
+                addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
+                DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Voice Keyboard ${BuildConfig.VERSION_NAME}"))
             })
             addView(privacyButton())
             addView(versionBlock(BuildConfig.VERSION_NAME, updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))

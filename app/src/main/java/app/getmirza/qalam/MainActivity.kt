@@ -72,6 +72,8 @@ class MainActivity : Activity() {
         Sources.get(this).addListener(textsListener)
         handle(intent)
         checkForUpdate()
+        // Not when the app opened with a shared file: its own message must stay on screen.
+        if (savedInstanceState == null && onboarding == null && intent?.action == Intent.ACTION_MAIN) starter.hintHold()
     }
 
     private fun buildScreen(): View {
@@ -472,6 +474,7 @@ class MainActivity : Activity() {
             RecorderService.stop(this@MainActivity)
         }
         override fun signIn() = SignIn.start(this@MainActivity, api)
+        override fun openBilling() = accountPage.openBilling()
         override fun openKeyboardPage() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
@@ -664,6 +667,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (recordingActions.onActivityResult(requestCode, resultCode)) return
+        if (accountPage.onActivityResult(requestCode, resultCode, data)) return
         starter.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data != null) {
             val picked = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
