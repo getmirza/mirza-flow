@@ -34,10 +34,30 @@ class SubscriptionSessionTest {
     }
 
     @Test
-    fun `only the session limit is told to the user`() {
-        assertNotNull(sessionNotice(ServerMessage.Session("coin", "session_limit", null)))
-        assertNull(sessionNotice(ServerMessage.Session("coin", "no_seconds", null)))
-        assertNull(sessionNotice(ServerMessage.Session("coin", null, null)))
-        assertNull(sessionNotice(ServerMessage.Session("subscription", null, 60)))
+    fun `the session limit is always told`() {
+        val limit = ServerMessage.Session("coin", "session_limit", null)
+        assertNotNull(sessionNotice(limit, lastPaidFrom = null))
+        assertNotNull(sessionNotice(limit, lastPaidFrom = "coin"))
+    }
+
+    @Test
+    fun `where a dictation is paid from is told on the first one and when it changes`() {
+        val coins = ServerMessage.Session("coin", "no_seconds", null)
+        val hours = ServerMessage.Session("subscription", null, 3540)
+        assertEquals(
+            "بستهٔ دیکتهٔ فعالی ندارید؛ دیکتهٔ آنلاین از سکه‌های شما کم می‌شود.",
+            sessionNotice(coins, lastPaidFrom = null),
+        )
+        assertNull(sessionNotice(coins, lastPaidFrom = "coin"))
+        assertEquals("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود؛ ۵۹ دقیقه مانده.", sessionNotice(hours, lastPaidFrom = "coin"))
+        assertNull(sessionNotice(hours, lastPaidFrom = "subscription"))
+        assertNotNull(sessionNotice(coins, lastPaidFrom = "subscription"))
+    }
+
+    @Test
+    fun `a coin session for another reason says nothing`() {
+        // The server could not ask the finance service, or an earlier link of the same dictation was on coins.
+        assertNull(sessionNotice(ServerMessage.Session("coin", "unavailable", null), lastPaidFrom = null))
+        assertNull(sessionNotice(ServerMessage.Session("coin", null, null), lastPaidFrom = null))
     }
 }

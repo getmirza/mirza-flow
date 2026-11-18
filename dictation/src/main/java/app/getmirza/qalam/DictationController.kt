@@ -513,7 +513,10 @@ class DictationController(
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
             }
-            is ServerMessage.Session -> sessionNotice(message)?.let { ports.notice(it) }
+            is ServerMessage.Session -> {
+                sessionNotice(message, PaidFrom.last)?.let { ports.notice(it) }
+                PaidFrom.seen(message)
+            }
             ServerMessage.Unknown -> Unit
         }
     }
@@ -628,11 +631,35 @@ class DictationController(
 }
 
 /**
- * What the user is told when a dictation is not paid from their subscription, or null to say nothing. Only the
- * session limit is said: without hours left the dictation runs on coins as it always did.
+ * How the last dictation of this app run was paid ("subscription" or "coin"), so the user is told where a dictation
+ * is paid from on the first one and whenever it changes, not on every dictation.
  */
-fun sessionNotice(message: ServerMessage.Session): String? =
-    if (message.billing != "subscription" && message.reason == "session_limit") {
-        tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
-    } else null
+object PaidFrom {
+    @Volatile
+    var last: String? = null
+        private set
 
+    fun seen(message: ServerMessage.Session) {
+        if (message.billing == "subscription" || message.reason == "no_seconds") last = message.billing
+    }
+}
+
+/**
+ * What the user is told about how a dictation is paid, or null to say nothing:
+ * - the session limit, always (two dictations already use the package);
+ * - on the first dictation and when it changes: from the package (with the time left), or from coins because there
+ *   is no package left. Other coin sessions (the finance service did not answer, an earlier link of the same
+ *   dictation) say nothing: the user has not learned anything true from them.
+ */
+fun sessionNotice(message: ServerMessage.Session, lastPaidFrom: String?): String? = when {
+    message.billing != "subscription" && message.reason == "session_limit" ->
+        tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
+    message.billing == lastPaidFrom -> null
+    message.billing == "subscription" -> {
+        val left = message.secondsLeft?.let { tr("؛ ${hoursLeftText(it)} مانده", "; ${hoursLeftText(it)} left") }.orEmpty()
+        tr("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود$left.", "This dictation uses your dictation package$left.")
+    }
+    message.reason == "no_seconds" ->
+        tr("بستهٔ دیکتهٔ فعالی ندارید؛ دیکتهٔ آنلاین از سکه‌های شما کم می‌شود.", "You have no active dictation package; online dictation uses your coins.")
+    else -> null
+}

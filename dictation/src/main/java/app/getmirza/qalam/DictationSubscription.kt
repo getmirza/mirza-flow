@@ -26,3 +26,16 @@ data class DictationSubscription(
         }
     }
 }
+
+/** «۴ ساعت و ۱۲ دقیقه» from seconds. */
+fun hoursLeftText(seconds: Long): String {
+    val minutes = (seconds.coerceAtLeast(0) / 60)
+    val h = minutes / 60
+    val m = minutes % 60
+    val text = when {
+        h > 0 && m > 0 -> tr("$h ساعت و $m دقیقه", "$h h $m min")
+        h > 0 -> tr("$h ساعت", "$h h")
+        else -> tr("$m دقیقه", "$m min")
+    }
+    return Dates.persianDigits(text)
+}
