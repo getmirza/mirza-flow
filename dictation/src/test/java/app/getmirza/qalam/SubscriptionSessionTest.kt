@@ -52,6 +52,8 @@ class SubscriptionSessionTest {
         assertEquals("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود؛ ۵۹ دقیقه مانده.", sessionNotice(hours, lastPaidFrom = "coin"))
         assertNull(sessionNotice(hours, lastPaidFrom = "subscription"))
         assertNotNull(sessionNotice(coins, lastPaidFrom = "subscription"))
+        // Under a minute left: no «۰ دقیقه».
+        assertEquals("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود.", sessionNotice(ServerMessage.Session("subscription", null, 30), null))
     }
 
     @Test

@@ -656,7 +656,7 @@ fun sessionNotice(message: ServerMessage.Session, lastPaidFrom: String?): String
         tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
     message.billing == lastPaidFrom -> null
     message.billing == "subscription" -> {
-        val left = message.secondsLeft?.let { tr("؛ ${hoursLeftText(it)} مانده", "; ${hoursLeftText(it)} left") }.orEmpty()
+        val left = message.secondsLeft?.takeIf { it >= 60 }?.let { tr("؛ ${hoursLeftText(it)} مانده", "; ${hoursLeftText(it)} left") }.orEmpty()
         tr("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود$left.", "This dictation uses your dictation package$left.")
     }
     message.reason == "no_seconds" ->
