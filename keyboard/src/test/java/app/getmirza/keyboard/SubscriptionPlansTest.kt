@@ -30,4 +30,12 @@ class SubscriptionPlansTest {
         assertNotEquals(taken, later)
         assertNotEquals(unknown, later)
     }
+
+    @Test fun `when the site payment page does not open, a lost sign-in says sign in, anything else says try again`() {
+        val signIn = SubscriptionPlans.siteBuyError(ApiException(401, ""))
+        assertEquals(signIn, SubscriptionPlans.siteBuyError(ApiException(403, "")))
+        val later = SubscriptionPlans.siteBuyError(ApiException(503, ""))
+        assertEquals(later, SubscriptionPlans.siteBuyError(IOException("timeout")))
+        assertNotEquals(signIn, later)
+    }
 }
