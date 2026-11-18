@@ -90,6 +90,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("setup_card_closed", false)
         set(value) = prefs.edit().putBoolean("setup_card_closed", value).apply()
 
+    /** How often Mirza Qalam said «hold the record button»; set to its limit once the user has held it. */
+    var recordHoldHints: Int
+        get() = prefs.getInt("record_hold_hints", 0)
+        set(value) = prefs.edit().putInt("record_hold_hints", value).apply()
+
     /** True once the recordings of the old recorder (before 0.9.35) were moved into the recordings folder. */
     var legacyRecordingsMoved: Boolean
         get() = prefs.getBoolean("legacy_recordings_moved", false)

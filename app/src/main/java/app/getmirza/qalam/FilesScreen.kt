@@ -208,7 +208,7 @@ class FilesScreen(
         addView(context.pageHeader(tr("کتابخانه", "Library"), LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             credit?.let { addView(it) }
-            addView(context.textButton(tr("+ افزودن", "+ Add")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") })
+            addView(context.textButton(tr("+ افزودن فایل", "+ Add file")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") })
         }))
         bars?.let { addView(it) }
         addView(libraryChips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
@@ -340,7 +340,7 @@ class FilesScreen(
 
     private companion object {
         const val MAX_ROWS = 300
-        val EMPTY: String get() = tr("هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.", "No files yet. Record a meeting with the red button below, bring a link or a file with “+ Add”, or share something with Mirza.")
+        val EMPTY: String get() = tr("هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن فایل» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.", "No files yet. Record a meeting with the red button below, bring a link or a file with “+ Add file”, or share something with Mirza.")
         val NO_MATCH: String get() = tr("چیزی پیدا نشد.", "Nothing found.")
     }
 }
