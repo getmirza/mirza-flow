@@ -23,6 +23,7 @@ class KeyboardApp : Application() {
             betaUpdateUrl = "https://getmirza.ir/app/beta/keyboard/latest.json",
             hasPublicRelease = false,
             storeBuild = !BuildConfig.IN_APP_UPDATE,
+            clientId = "mirza-keyboard",
         ))
         app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی میرزا", "Mirza Voice Keyboard")
     }

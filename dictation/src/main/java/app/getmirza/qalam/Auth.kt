@@ -111,8 +111,9 @@ fun cookieValue(cookies: String?, name: String): String? =
 class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     val isSignedIn: Boolean get() = prefs.refreshToken.isNotEmpty() || prefs.accessToken.isNotEmpty()
 
-    fun save(tokens: UssoTokens) {
-        prefs.saveSession(tokens.access, tokens.refresh)
+    /** [clientId] is given by a new sign-in only; a renewal keeps the one the session already has. */
+    fun save(tokens: UssoTokens, clientId: String = "") {
+        prefs.saveSession(tokens.access, tokens.refresh, clientId)
         prefs.sessionEndedNotice = false
         val displayName = extractUserDisplayName(tokens.access)
         if (!displayName.isNullOrBlank()) {
@@ -134,6 +135,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     fun signOut() {
         prefs.accessToken = ""
         prefs.refreshToken = ""
+        prefs.sessionClientId = ""
         prefs.userDisplayName = ""
         prefs.userId = ""
         Monitoring.setUser(null)
@@ -192,7 +194,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
                 throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
             }
             val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
-            save(tokens)
+            save(tokens, CLIENT_ID)
             return tokens
         }
     }
@@ -211,7 +213,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     private fun exchange(refreshToken: String): TokenRefresher.Exchange {
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
-            .add("client_id", CLIENT_ID)
+            .add("client_id", prefs.sessionClientId.ifEmpty { LEGACY_CLIENT_ID })
             .add("refresh_token", refreshToken)
             .build()
 
@@ -231,7 +233,10 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     }
 
     companion object {
-        const val CLIENT_ID = "mirza-flow"
+        /** This app's name at the sign-in server: used for a new sign-in and saved with the session. */
+        val CLIENT_ID: String get() = AppIdentity.clientId
+        /** The name every session had before the keyboard app got its own; a session with no saved name renews with it. */
+        const val LEGACY_CLIENT_ID = "mirza-flow"
         /** Where the sign-in page comes back to: this app's own link, so the full app and the keyboard app never catch each other's sign-in. */
         val REDIRECT_URI: String get() = "${AppIdentity.appId}:/oauth"
         const val USSO_BASE = "https://sso.getmirza.ir/api/sso/v1"
