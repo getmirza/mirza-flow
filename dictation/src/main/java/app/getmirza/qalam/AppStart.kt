@@ -47,6 +47,8 @@ object AppStart {
         val hasPublicRelease: Boolean,
         /** A store build (see [AppIdentity.storeBuild]). */
         val storeBuild: Boolean = false,
+        /** The app's name at the sign-in server (see [AppIdentity.clientId]). */
+        val clientId: String = "mirza-flow",
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
@@ -56,6 +58,7 @@ object AppStart {
         AppLanguage.applyTo(app)
         AppIdentity.appId = config.appId
         AppIdentity.source = config.source
+        AppIdentity.clientId = config.clientId
         AppIdentity.versionName = config.versionName
         AppIdentity.versionCode = config.versionCode
         AppIdentity.debug = config.debug

@@ -15,6 +15,8 @@ object AppIdentity {
     /** The app's package; also its sign-in return link (app.getmirza.qalam:/oauth). */
     var appId: String = "app.getmirza.qalam"
     var source: String = "mirza-qalam"
+    /** The app's name at the sign-in server (its OAuth client). */
+    var clientId: String = "mirza-flow"
     /** The app's name for the user (support email), Persian and English. */
     var displayName: AppName = AppName("میرزا قلم", "Mirza Qalam")
     var versionName: String = "unknown"

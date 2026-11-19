@@ -17,11 +17,22 @@ class Prefs(private val context: Context) {
     /**
      * Keeps a renewed sign-in as one synchronous write. The sign-in server accepts each refresh token once, so the
      * new pair must be on disk before anything else runs: a lost pair means the next renewal sends a spent token and
-     * the user is signed out. [refresh] empty keeps the saved one.
+     * the user is signed out. [refresh] empty keeps the saved one, and so does [clientId] (a renewal passes none).
      */
-    fun saveSession(access: String, refresh: String) {
-        prefs.edit().putString(KEY_ACCESS, access).apply { if (refresh.isNotEmpty()) putString(KEY_REFRESH, refresh) }.commit()
+    fun saveSession(access: String, refresh: String, clientId: String = "") {
+        prefs.edit().putString(KEY_ACCESS, access).apply {
+            if (refresh.isNotEmpty()) putString(KEY_REFRESH, refresh)
+            if (clientId.isNotEmpty()) putString(KEY_CLIENT_ID, clientId)
+        }.commit()
     }
+
+    /**
+     * The name the session was signed in under at the sign-in server ([AppIdentity.clientId]); a renewal must use the
+     * same one. Empty for a session saved before the keyboard app had its own name: that one is "mirza-flow".
+     */
+    var sessionClientId: String
+        get() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
     /** The server ended the session (a refused renewal): the next screen explains it once, then clears this. */
     var sessionEndedNotice: Boolean
@@ -207,6 +218,7 @@ class Prefs(private val context: Context) {
         const val DEFAULT_API_BASE = "https://getmirza.ir/api/ai/v1"
         private const val KEY_ACCESS = "usso_access"
         private const val KEY_REFRESH = "usso_refresh"
+        private const val KEY_CLIENT_ID = "usso_client_id"
         private const val KEY_API_BASE = "api_base"
         private const val KEY_CLEANUP = "cleanup"
         private const val KEY_CLEANUP_MODE = "cleanup_mode"
