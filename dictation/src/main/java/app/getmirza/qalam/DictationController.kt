@@ -277,6 +277,24 @@ class DictationController(
         if (state !is DictationState.Idle) set(DictationState.Idle)
     }
 
+    /**
+     * The user stops the wait after letting go (owner, 2026-11-20): nothing is written, the recording is dropped and
+     * not recovered later. Ignored while listening, so a stray tap never loses a recording.
+     */
+    fun cancelProcessing() {
+        if (state !is DictationState.Finishing && state != DictationState.Cleaning) return
+        // Not a problem report: a timing record, so support sees how long the person waited before cancelling.
+        ports.timing(
+            mapOf(
+                "cancelled" to true,
+                "cancelled_during" to if (state == DictationState.Cleaning) "cleanup" else "finishing",
+                "release_to_cancel_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
+            ),
+        )
+        discardSpool()
+        cancel()
+    }
+
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
         return ports.openSession(attemptId = operationId, listener = object : RealtimeListener {
