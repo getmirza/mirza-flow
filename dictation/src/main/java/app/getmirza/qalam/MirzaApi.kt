@@ -510,8 +510,7 @@ class MirzaApi(private val prefs: Prefs) {
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    webSocket.send(realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose))
-                    session.flushQueuedAudio(webSocket)
+                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose))
                     listener.onOpen()
                 }
             }
@@ -590,6 +589,13 @@ open class RealtimeSession {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var cancelled = false
 
+    /**
+     * True once the config is on the wire. Audio goes straight to the socket only then: before it, OkHttp would write
+     * it ahead of the config and the server drops audio that comes before the config (the lost first seconds).
+     */
+    @Volatile private var live = false
+    private val sendLock = Any()
+
     /** Runs when the user stops; the client readies the rewrite connection while the server finishes the text. */
     @Volatile var onEnd: (() -> Unit)? = null
     private val pendingAudio = java.util.concurrent.ConcurrentLinkedQueue<ByteString>()
@@ -602,11 +608,15 @@ open class RealtimeSession {
         }
     }
 
-    fun flushQueuedAudio(ws: WebSocket) {
+    /** Called when the link opens: the config first, then the audio held so far, then live audio. */
+    fun ready(ws: WebSocket, config: String) = synchronized(sendLock) {
+        if (cancelled) return
+        ws.send(config)
         while (true) {
             val chunk = pendingAudio.poll() ?: break
             ws.send(chunk)
         }
+        live = true
     }
 
     /** How long, after the user stops, to wait for the last words before inserting what is already there. */
@@ -617,16 +627,14 @@ open class RealtimeSession {
 
     open fun sendAudio(buffer: ByteArray, length: Int) {
         val bytes = buffer.toByteString(0, length)
-        val ws = socket
-        if (ws != null) {
-            ws.send(bytes)
-        } else if (!cancelled) {
-            pendingAudio.add(bytes)
+        synchronized(sendLock) {
+            val ws = socket
+            if (live && ws != null) ws.send(bytes) else if (!cancelled) pendingAudio.add(bytes)
         }
     }
 
     /** Bytes accepted but not yet written to the network; used for file-upload backpressure. */
-    open fun queuedBytes(): Long = socket?.queueSize() ?: pendingAudio.sumOf { it.size.toLong() }
+    open fun queuedBytes(): Long = (socket?.takeIf { live }?.queueSize() ?: 0L) + pendingAudio.sumOf { it.size.toLong() }
 
     open fun end() {
         socket?.send("""{"type":"end"}""")
@@ -634,8 +642,10 @@ open class RealtimeSession {
     }
 
     open fun cancel() {
-        cancelled = true
-        pendingAudio.clear()
+        synchronized(sendLock) {
+            cancelled = true
+            pendingAudio.clear()
+        }
         socket?.cancel()
     }
 }
