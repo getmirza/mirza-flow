@@ -208,7 +208,7 @@ class FlowKeyboardService : InputMethodService() {
                 when (controller.state) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
-                    else -> Unit // finishing / cleaning: ignore taps
+                    else -> controller.cancelProcessing() // finishing / cleaning: the button is "cancel"
                 }
             }
         }
@@ -348,7 +348,7 @@ class FlowKeyboardService : InputMethodService() {
                     when {
                         wasListening -> Unit
                         controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
-                        else -> wasListening = true // finishing or cleaning: this press only waits
+                        else -> { wasListening = true; controller.cancelProcessing() } // finishing or cleaning: cancel
                     }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -389,14 +389,15 @@ class FlowKeyboardService : InputMethodService() {
         statusView?.setTextColor(
             if (state is DictationState.Failed) theme.error else theme.statusText,
         )
-        val description = if (recording) RECORDING_LABEL else IDLE_LABEL
+        // While the text is being prepared the button cancels it: grey, a cross, "cancel" (owner, 2026-11-20).
+        val processing = state is DictationState.Finishing || state == DictationState.Cleaning
         micButton?.apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (recording) RECORDING_RED else MIRZA_CYAN)
+                setColor(when { processing -> PROCESSING_GREY; recording -> RECORDING_RED; else -> MIRZA_CYAN })
             }
-            setImageResource(if (recording) R.drawable.sol_stop else R.drawable.sol_mic)
-            contentDescription = description
+            setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.sol_mic })
+            contentDescription = when { processing -> CANCEL_LABEL; recording -> RECORDING_LABEL; else -> IDLE_LABEL }
         }
     }
 
@@ -465,6 +466,7 @@ class FlowKeyboardService : InputMethodService() {
     companion object {
         private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
         private val RECORDING_RED = MirzaTokens.error.main
+        private val PROCESSING_GREY = MirzaTokens.grey500
         /** Live text shows this many lines; earlier ones scroll up and out as the sentence grows. */
         private const val STATUS_LINES = 3
         private const val FAB_DP = 68
@@ -478,6 +480,7 @@ class FlowKeyboardService : InputMethodService() {
         private const val KEY_H_DP = 48
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
+        private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),
