@@ -17,7 +17,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -54,6 +53,9 @@ class FlowKeyboardService : InputMethodService() {
     private var panelHost: FrameLayout? = null
     private val toolButtons = mutableMapOf<KeyboardTools.Panel, View>()
     private var languageButton: TextView? = null
+    private var toolsBar: View? = null
+    /** The tools bar is closed until the user opens it with «بیشتر»; it stays as they left it while the keyboard runs. */
+    private var toolsOpen = false
     /** Delete stays at hand while a panel covers the dictation area's delete key (owner, 21 Nov). */
     private var panelBackspace: View? = null
     /**
@@ -200,8 +202,13 @@ class FlowKeyboardService : InputMethodService() {
             insets
         }
 
-        // 0. Top bar: settings, emoji, clipboard, recent dictations.
-        root.addView(toolbar(), LinearLayout.LayoutParams(
+        // A user, 21 Nov: "far too busy; like the voice keyboard: settings, microphone, delete". The owner chose to
+        // keep the tools behind one small «بیشتر» button: emoji, clipboard, recent dictations and the spoken language.
+        // 0. The tools bar, hidden until «بیشتر» opens it.
+        val tools = toolbar()
+        toolsBar = tools
+        tools.visibility = if (toolsOpen) View.VISIBLE else View.GONE
+        root.addView(tools, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(TOOL_DP),
         ).apply { bottomMargin = dp(8) })
@@ -217,14 +224,32 @@ class FlowKeyboardService : InputMethodService() {
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        area.addView(status, LinearLayout.LayoutParams(
+        // «بیشتر» sits in the status line's corner, so it adds no height.
+        val more = ImageView(this).apply {
+            setImageResource(R.drawable.sol_more)
+            scaleType = ImageView.ScaleType.CENTER
+            setColorFilter(theme.statusText)
+            contentDescription = tr("ابزارهای بیشتر", "More tools")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                setToolsOpen(!toolsOpen)
+            }
+        }
+        area.addView(FrameLayout(this).apply {
+            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP)
+            })
+            addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
+        }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { bottomMargin = dp(12) })
         statusView = status
 
-        // 2. Hero row. Forced LTR so the globe is physically left and backspace right;
-        // three equal-weight cells keep the FAB at the exact horizontal center.
+        // 2. Hero row, the whole keyboard: settings | microphone | delete. Forced LTR so settings is physically left
+        // and delete right; three equal-weight cells keep the microphone at the exact horizontal center.
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -251,14 +276,14 @@ class FlowKeyboardService : InputMethodService() {
                 }
             }
         }
-        val comma = textKey("،", tr("ویرگول", "Comma"), dp(SIDE_DP), dp(SIDE_DP)).apply {
+        val settings = sideButton(R.drawable.sol_settings, tr("تنظیمات", "Settings")).apply {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                commit("،")
+                openSettings()
             }
         }
         val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
-        hero.addView(cell(comma, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+        hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
         area.addView(hero, LinearLayout.LayoutParams(
@@ -281,13 +306,7 @@ class FlowKeyboardService : InputMethodService() {
         dictationArea = area
         panelHost = panels
 
-        // 3. Bottom row (forced LTR): switch keyboard | wide space | enter.
-        val globe = sideButton(R.drawable.sol_globe, tr("تغییر کیبورد", "Switch keyboard")).apply {
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                switchKeyboard()
-            }
-        }
+        // 3. Under an open panel only (its delete key is covered): space and delete.
         val space = textKey(tr("فاصله", "Space"), tr("فاصله", "Space"), 0, dp(KEY_H_DP), dp(22).toFloat()).apply {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
@@ -296,27 +315,15 @@ class FlowKeyboardService : InputMethodService() {
                 commit(" ")
             }
         }
-        val enter = sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                enter()
-            }
-        }
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            addView(globe)
-            addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply {
-                leftMargin = dp(12)
-                rightMargin = dp(12)
-            })
-            val del = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
-            del.visibility = View.GONE
-            panelBackspace = del
-            addView(del, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
-            addView(enter)
+            visibility = View.GONE
+            addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply { rightMargin = dp(12) })
+            addView(sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete))
         }
+        panelBackspace = bottom
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -333,7 +340,6 @@ class FlowKeyboardService : InputMethodService() {
         gravity = Gravity.CENTER_VERTICAL
         toolButtons.clear()
         fun add(view: View) = addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        add(toolIcon(R.drawable.sol_settings, tr("تنظیمات", "Settings")) { openSettings() })
         // Spoken language of the on-phone model (owner, 21 Nov); online dictation needs no choice, so it shows offline only.
         languageButton = TextView(context).apply {
             textSize = 15f
@@ -373,6 +379,13 @@ class FlowKeyboardService : InputMethodService() {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             if (panel != null) showPanel(KeyboardTools.toggle(openPanel, panel)) else onTap?.invoke()
         }
+    }
+
+    /** Shows or hides the tools bar; hiding it also closes its panel. */
+    private fun setToolsOpen(open: Boolean) {
+        toolsOpen = open
+        toolsBar?.visibility = if (open) View.VISIBLE else View.GONE
+        if (!open) showPanel(null)
     }
 
     /** Opens [panel] over the dictation area, or closes the open one when null. */
@@ -677,24 +690,7 @@ class FlowKeyboardService : InputMethodService() {
         if (n > 0) ic.deleteSurroundingText(n, 0)
     }
 
-    private fun enter() {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo
-        val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
-        val noEnterAction = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
-        if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-            ic.performEditorAction(action)
-        } else {
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-        }
-    }
 
-    private fun switchKeyboard() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        // Open the native system keyboard picker so user can explicitly pick Samsung / Gboard / etc.
-        imm.showInputMethodPicker()
-    }
 
     private fun rounded(color: Int, radiusDp: Int = 8) = GradientDrawable().apply {
         setColor(color)
@@ -737,6 +733,7 @@ class FlowKeyboardService : InputMethodService() {
         private const val BOTTOM_PAD_DP = 56
         private const val KEY_H_DP = 48
         private const val TOOL_DP = 40
+        private const val MORE_DP = 32
         private const val EMOJI_COLUMNS = 8
         /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
