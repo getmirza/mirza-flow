@@ -384,7 +384,12 @@ class FlowKeyboardService : InputMethodService() {
         if (panel == null) return
         val content = when (panel) {
             KeyboardTools.Panel.EMOJI -> emojiGrid()
-            KeyboardTools.Panel.CLIPBOARD -> textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
+            // A password field never shows copied texts: before Android 13 a copied password is not marked (review, 21 Nov).
+            KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
+                textList(emptyList(), tr("در خانهٔ رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
+            } else {
+                textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
+            }
             KeyboardTools.Panel.RECENT -> textList(
                 RecentDictations.list(this).take(KeyboardTools.RECENT_ITEMS),
                 tr("هنوز دیکته‌ای نیست.", "No dictations yet."),
@@ -449,6 +454,8 @@ class FlowKeyboardService : InputMethodService() {
             })
         }
     }
+
+    private fun inPrivateField() = currentInputEditorInfo?.let { RecentDictations.isPrivateField(it.inputType, it.imeOptions) } == true
 
     /** The copied text, unless the copying app marked it sensitive (a password, a code). */
     private fun readClip() {

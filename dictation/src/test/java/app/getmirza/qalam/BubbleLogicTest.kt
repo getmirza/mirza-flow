@@ -242,6 +242,27 @@ class BubbleLogicTest {
     }
 
     @Test
+    fun `a long second press soon after the first tap stops and keeps the speech`() {
+        val r = Rig()
+        r.driver.down(0); r.driver.up(90)
+        r.ports.listener!!.onOpen()
+        r.driver.down(250); r.driver.up(2_250) // pressed for two seconds
+        assertEquals(0, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `a drag between two taps ends the double tap window`() {
+        val r = Rig()
+        r.driver.down(0); r.driver.up(90)
+        r.ports.listener!!.onOpen()
+        r.driver.down(150); r.driver.move(40f, 0f); r.driver.up(250) // moves the bubble
+        r.driver.down(400); r.driver.up(460)
+        assertEquals(0, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Finishing)
+    }
+
+    @Test
     fun `two slow taps are start and stop, not a double tap`() {
         val r = Rig(tapGapMs = 1_000)
         r.down(); r.up()

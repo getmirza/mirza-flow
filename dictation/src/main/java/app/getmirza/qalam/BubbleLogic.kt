@@ -131,15 +131,16 @@ class BubbleTouchDriver(
         when (action) {
             BubbleGesture.Action.TAP -> tap(atMs)
             BubbleGesture.Action.STOP_HOLD -> { startedByTapAt = null; host.stopDictation() }
-            BubbleGesture.Action.DRAG_END -> host.endDrag(allowDismiss = true)
-            BubbleGesture.Action.DRAG_ABORT -> host.endDrag(allowDismiss = false)
+            BubbleGesture.Action.DRAG_END -> { startedByTapAt = null; host.endDrag(allowDismiss = true) }
+            BubbleGesture.Action.DRAG_ABORT -> { startedByTapAt = null; host.endDrag(allowDismiss = false) }
             else -> Unit
         }
     }
 
     private fun tap(upAt: Long) {
         val started = startedByTapAt
-        if (started != null && downAt - started <= doubleTapMs) {
+        // A long second press is a deliberate stop, never the menu: the menu drops the speech (review, 21 Nov).
+        if (started != null && downAt - started <= doubleTapMs && upAt - downAt < holdMs) {
             startedByTapAt = null
             host.cancelDictation()
             host.openMenu()
