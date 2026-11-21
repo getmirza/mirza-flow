@@ -56,8 +56,13 @@ class FlowKeyboardService : InputMethodService() {
     private var languageButton: TextView? = null
     /** Delete stays at hand while a panel covers the dictation area's delete key (owner, 21 Nov). */
     private var panelBackspace: View? = null
-    /** Texts copied while the keyboard runs; memory only, never saved. */
-    private var clips: List<String> = emptyList()
+    /**
+     * Texts copied anywhere on the phone. Android lets the phone's chosen keyboard see each new copy, so while Mirza is
+     * that keyboard every copy is caught, even with the keyboard hidden; kept in the app's private storage.
+     */
+    private var clips: List<String>
+        get() = ClipHistory.list(this)
+        set(value) = ClipHistory.save(this, value)
     private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { readClip() }
 
@@ -388,7 +393,12 @@ class FlowKeyboardService : InputMethodService() {
             KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
                 textList(emptyList(), tr("در خانهٔ رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
             } else {
-                textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
+                textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet.")).apply {
+                    if (clips.isNotEmpty()) addView(listRow(tr("پاک کردن فهرست کپی‌ها", "Clear copied texts")) {
+                        clips = emptyList()
+                        showPanel(KeyboardTools.Panel.CLIPBOARD)
+                    })
+                }
             }
             KeyboardTools.Panel.RECENT -> textList(
                 RecentDictations.list(this).take(KeyboardTools.RECENT_ITEMS),
@@ -726,5 +736,22 @@ class FlowKeyboardService : InputMethodService() {
             "ش س ی ب ل ا ت ن م ک گ".split(" "),
             "ظ ط ز ر ذ د پ و ژ ، ؟".split(" "),
         )
+    }
+}
+
+/** The clipboard panel's list, in the app's private storage (never sent anywhere). */
+private object ClipHistory {
+    private const val PREFS = "mirza_clipboard"
+    private const val KEY = "items"
+
+    fun list(context: android.content.Context): List<String> = runCatching {
+        val raw = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
+        val array = org.json.JSONArray(raw)
+        (0 until array.length()).map { array.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun save(context: android.content.Context, items: List<String>) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .putString(KEY, org.json.JSONArray(items).toString()).apply()
     }
 }

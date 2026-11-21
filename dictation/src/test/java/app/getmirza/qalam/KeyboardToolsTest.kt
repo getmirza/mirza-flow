@@ -15,10 +15,13 @@ class KeyboardToolsTest {
     }
 
     @Test
-    fun `the clipboard list keeps the newest five, once each, and skips empty copies`() {
+    fun `the clipboard list keeps the newest twenty, once each, and skips empty copies`() {
         var clips = emptyList<String>()
-        listOf("a", "b", "c", "d", "e", "f", "c", "  ", null).forEach { clips = KeyboardTools.pushClip(clips, it) }
-        assertEquals(listOf("c", "f", "e", "d", "b"), clips)
+        (1..25).forEach { clips = KeyboardTools.pushClip(clips, "t$it") }
+        listOf("t10", "  ", null).forEach { clips = KeyboardTools.pushClip(clips, it) }
+        assertEquals(20, clips.size)
+        assertEquals(listOf("t10", "t25", "t24"), clips.take(3))
+        assertEquals("t6", clips.last())
     }
 
     @Test
