@@ -77,6 +77,8 @@ to the store; same package name (`app.getmirza.keyboard`) and signing key as the
 `scripts/build-store-keyboard.sh <bazaar|myket> [git-ref]`. It runs the tests, builds, checks the finished APK
 (permissions, receiver, store mark, package, version) and writes
 `~/store-builds/keyboard/<store>/<version>/mirza-keyboard-<store>-<version>.apk` plus its `.sha256`. It publishes nothing.
+The Myket build reads its public app key from `myketRsaKey` in `~/.gradle/gradle.properties` (or Gradle's `-P`/environment
+property forms); the script stops before building when the key is absent or empty.
 Store rules and owner tasks: `docs/STORE_RELEASE_PLAN_2026-11.md` in the hub.
 
 ## CI

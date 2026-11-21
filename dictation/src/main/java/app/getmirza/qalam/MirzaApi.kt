@@ -252,6 +252,23 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /**
+     * Blocking. Hands a Myket consumable purchase to the shop. Safe to repeat; the caller consumes it only after this
+     * returns successfully (`POST /api/shop/v1/stores/myket/purchases`).
+     */
+    fun verifyMyketPurchase(sku: String, purchaseToken: String) {
+        val body = JSONObject().put("sku", sku).put("purchase_token", purchaseToken)
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/stores/myket/purchases")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(body.toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+        }
+    }
+
+    /**
      * Blocking. The payment gateway link of one keyboard package bought on the site (site build only;
      * `POST /api/shop/v1/keyboard/purchases`). The browser opens it; once paid, the shop adds the package's hours.
      * Throws [ApiException] with the shop's code.

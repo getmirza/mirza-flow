@@ -25,10 +25,12 @@ import java.time.OffsetDateTime
 import java.util.concurrent.ExecutorService
 
 /** Store builds that sell the subscription through the store; the site build sells it through the site's gateway. */
-private val SELLING_STORES = setOf("bazaar")
+private val SELLING_STORES = setOf("bazaar", "myket")
 
-/** The purchase screen of the Cafe Bazaar build (src/bazaar); no other build has it. */
+/** Build-specific purchase screens; main code opens them by name and never links either billing library. */
 private const val BAZAAR_SCREEN = "app.getmirza.keyboard.billing.BazaarSubscriptionActivity"
+private const val MYKET_SCREEN = "app.getmirza.keyboard.billing.MyketSubscriptionActivity"
+private const val MYKET_SYNC = "app.getmirza.keyboard.billing.MyketPurchaseSync"
 
 /**
  * «اشتراک دیکتهٔ آنلاین»: the hours left of the user's subscription and the way to buy it.
@@ -36,7 +38,8 @@ private const val BAZAAR_SCREEN = "app.getmirza.keyboard.billing.BazaarSubscript
  *   only through Bazaar, never the site).
  * - Site build (no store): one button per monthly package; it opens the site's payment page in the browser, and the
  *   hours show here when the user comes back (onResume refreshes the card).
- * - Other store builds (Myket): only the hours left, until Myket's own purchase exists.
+ * - Myket build: buy or restore one-off consumable dictation packs through Myket; the shop grants the hours before the
+ *   app consumes a purchase.
  */
 class SubscriptionCard(private val activity: Activity, private val api: MirzaApi, private val io: ExecutorService) {
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -49,6 +52,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     fun refresh() {
         view.visibility = if (api.auth.isSignedIn) android.view.View.VISIBLE else android.view.View.GONE
         if (!api.auth.isSignedIn) return
+        if (BuildConfig.STORE == "myket") retryMyketPurchases()
         draw(tr("در حال خواندن…", "Loading…"))
         io.execute {
             val line = runCatching { describe(api.subscription()) }
@@ -63,7 +67,8 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         if (BuildConfig.STORE in SELLING_STORES) {
             body.addView(
                 activity.primaryButton(tr("خرید یا بازیابی اشتراک", "Buy or restore a subscription")) {
-                    runCatching { activity.startActivity(Intent().setClassName(activity, BAZAAR_SCREEN)) }
+                    val screen = if (BuildConfig.STORE == "myket") MYKET_SCREEN else BAZAAR_SCREEN
+                    runCatching { activity.startActivity(Intent().setClassName(activity, screen)) }
                 },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
             )
@@ -78,6 +83,16 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     }
 
     private var opening = false
+
+    /** Myket-only restore without a main-source dependency on Myket's billing library. */
+    private fun retryMyketPurchases() {
+        runCatching {
+            Class.forName(MYKET_SYNC).getMethod("start", android.content.Context::class.java)
+                .invoke(null, activity.applicationContext)
+        }.onFailure {
+            api.logTelemetry("myket_purchase_sync_start_failed", mapOf("error" to it.javaClass.simpleName))
+        }
+    }
 
     /** Site build: gets the package's payment link from the shop and opens it in the browser. */
     private fun buyOnSite(plan: SubscriptionPlan) {

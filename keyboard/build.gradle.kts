@@ -71,14 +71,21 @@ android {
                 buildConfigField("boolean", "IN_APP_UPDATE", "false")
                 buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
                 buildConfigField("String", "STORE", "\"$store\"")
+                if (store == "myket") {
+                    // Myket's public app key comes from ~/.gradle/gradle.properties or -P; never put it in source.
+                    val myketRsaKey = providers.gradleProperty("myketRsaKey").getOrElse("")
+                    buildConfigField("String", "MYKET_RSA_KEY", "\"$myketRsaKey\"")
+                    manifestPlaceholders["marketApplicationId"] = "ir.mservices.market"
+                    manifestPlaceholders["marketBindAddress"] = "ir.mservices.market.InAppBillingService.BIND"
+                    manifestPlaceholders["marketPermission"] = "ir.mservices.market.BILLING"
+                }
             }
         }
     }
 
-    // Both store builds remove the self-update parts with the same overlay. The Bazaar build's overlay also adds its
-    // purchase screen (src/bazaar).
+    // Each store overlay removes self-update and declares only that store's purchase screen.
     sourceSets {
-        getByName("myket").manifest.srcFile("src/store/AndroidManifest.xml")
+        getByName("myket").manifest.srcFile("src/myket/AndroidManifest.xml")
         getByName("bazaar").manifest.srcFile("src/bazaar/AndroidManifest.xml")
     }
 
@@ -96,5 +103,7 @@ dependencies {
     implementation(project(":dictation"))
     // Cafe Bazaar's in-app billing, only in the Bazaar build (Bazaar's rule: its build is paid only through Bazaar).
     "bazaarImplementation"("com.github.cafebazaar.Poolakey:poolakey:2.3.0")
+    // Myket's consumable in-app billing, only in the Myket build.
+    "myketImplementation"("com.github.myketstore:myket-billing-client:1.19")
     testImplementation("junit:junit:4.13.2")
 }
