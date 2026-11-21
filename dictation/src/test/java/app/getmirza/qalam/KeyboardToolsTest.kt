@@ -26,4 +26,12 @@ class KeyboardToolsTest {
         assertTrue(KeyboardTools.EMOJI.size >= 40)
         assertEquals(KeyboardTools.EMOJI.size, KeyboardTools.EMOJI.toSet().size)
     }
+
+    @Test
+    fun `the language button goes round the offered languages`() {
+        assertEquals("en", KeyboardTools.nextLanguage(listOf("fa", "en"), "fa"))
+        assertEquals("fa", KeyboardTools.nextLanguage(listOf("fa", "en"), "en"))
+        assertEquals("fa", KeyboardTools.nextLanguage(listOf("fa", "en"), "xx"))
+        assertNull(KeyboardTools.nextLanguage(listOf("fa"), "fa"))
+    }
 }

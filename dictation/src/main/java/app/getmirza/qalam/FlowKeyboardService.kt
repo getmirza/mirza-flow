@@ -53,6 +53,9 @@ class FlowKeyboardService : InputMethodService() {
     private var dictationArea: View? = null
     private var panelHost: FrameLayout? = null
     private val toolButtons = mutableMapOf<KeyboardTools.Panel, View>()
+    private var languageButton: TextView? = null
+    /** Delete stays at hand while a panel covers the dictation area's delete key (owner, 21 Nov). */
+    private var panelBackspace: View? = null
     /** Texts copied while the keyboard runs; memory only, never saved. */
     private var clips: List<String> = emptyList()
     private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
@@ -125,6 +128,7 @@ class FlowKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        showLanguage()
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
 
@@ -301,6 +305,10 @@ class FlowKeyboardService : InputMethodService() {
                 leftMargin = dp(12)
                 rightMargin = dp(12)
             })
+            val del = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
+            del.visibility = View.GONE
+            panelBackspace = del
+            addView(del, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
             addView(enter)
         }
         root.addView(bottom, LinearLayout.LayoutParams(
@@ -320,6 +328,16 @@ class FlowKeyboardService : InputMethodService() {
         toolButtons.clear()
         fun add(view: View) = addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         add(toolIcon(R.drawable.sol_settings, tr("تنظیمات", "Settings")) { openSettings() })
+        // Spoken language of the on-phone model (owner, 21 Nov); online dictation needs no choice, so it shows offline only.
+        languageButton = TextView(context).apply {
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(theme.keyText)
+            asTool(tr("زبان گفتار", "Spoken language"), null) { switchLanguage() }
+        }
+        add(languageButton!!)
+        showLanguage()
         add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
         add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
         add(toolIcon(R.drawable.sol_wave, tr("دیکته‌های اخیر", "Recent dictations"), KeyboardTools.Panel.RECENT))
@@ -362,6 +380,7 @@ class FlowKeyboardService : InputMethodService() {
         host.removeAllViews()
         // INVISIBLE, not GONE: the area keeps its height, so the keyboard does not change size.
         dictationArea?.visibility = if (panel == null) View.VISIBLE else View.INVISIBLE
+        panelBackspace?.visibility = if (panel == null) View.GONE else View.VISIBLE
         if (panel == null) return
         val content = when (panel) {
             KeyboardTools.Panel.EMOJI -> emojiGrid()
@@ -439,6 +458,36 @@ class FlowKeyboardService : InputMethodService() {
         if (sensitive || clip.itemCount == 0) return
         clips = KeyboardTools.pushClip(clips, clip.getItemAt(0).text?.toString())
         if (openPanel == KeyboardTools.Panel.CLIPBOARD) showPanel(openPanel)
+    }
+
+    private fun languageName(language: String) = when (language) {
+        "fa" -> tr("فارسی", "Persian")
+        "en" -> "English"
+        else -> language
+    }
+
+    private fun showLanguage() {
+        val button = languageButton ?: return
+        val many = OfflineModels.languages.size > 1
+        button.visibility = if (prefs.useOfflineModel && many) View.VISIBLE else View.GONE
+        button.text = if (OfflineModels.language(this) == "en") "EN" else "فا"
+    }
+
+    /** Next spoken language; one whose model is not on the phone says where to get it. */
+    private fun switchLanguage() {
+        val language = KeyboardTools.nextLanguage(OfflineModels.languages, OfflineModels.language(this)) ?: return
+        val name = languageName(language)
+        val model = OfflineModels.current(this, language)
+        if (!OfflineModel.isReady(this, model)) {
+            render(DictationState.Failed(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}.")))
+            return
+        }
+        // The engine loads the new language's model on the next dictation; nothing is loaded now.
+        OfflineModels.setLanguage(this, language)
+        api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
+        showLanguage()
+        showPanel(null)
+        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
     }
 
     /** The app's settings page; an app without one opens at its start page. */

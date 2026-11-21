@@ -16,6 +16,13 @@ object KeyboardTools {
     /** Tapping the open panel's button closes it; any other button opens its own panel. */
     fun toggle(open: Panel?, tapped: Panel): Panel? = if (open == tapped) null else tapped
 
+    /** The language after [current] in [languages], round and round; null when there is nothing to switch to. */
+    fun nextLanguage(languages: List<String>, current: String): String? {
+        if (languages.size < 2) return null
+        val i = languages.indexOf(current)
+        return languages[(i + 1).mod(languages.size)]
+    }
+
     /** Common emoji, most used first; one tap types one. */
     val EMOJI: List<String> = (
         "😂 ❤️ 😍 🙏 😊 👍 😭 🥰 😘 🌹 💐 🙂 😁 😅 🤣 😉 😎 🤔 😐 😔 😢 😡 😱 🥺 😴 🤲 👏 💪 🤝 👌 ✌️ " +
