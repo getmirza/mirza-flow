@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Build without the floating dictation button (-PfloatingButton=false; owner, 21 Nov). Merged over the main manifest
+  for release builds: drops the overlay permission and both services the button needs. The code stays; the app reads
+  FloatingButton.isAvailable() and hides the button's settings.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+
+    <application>
+        <service android:name="app.getmirza.qalam.FlowAccessibilityService" tools:node="remove" />
+        <service android:name="app.getmirza.qalam.FlowBubbleService" tools:node="remove" />
+    </application>
+</manifest>

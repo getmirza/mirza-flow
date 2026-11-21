@@ -38,9 +38,12 @@ class KeyboardSettingsCard(
             Monitoring.event("bubble_toggle", mapOf("on" to on))
             refresh()
         }
-        addView(bubbleToggle)
-        addView(permissionRow)
-        addView(rowDivider(context))
+        // A build without the floating button shows neither its switch nor its permissions.
+        if (FloatingButton.isAvailable(context)) {
+            addView(bubbleToggle)
+            addView(permissionRow)
+            addView(rowDivider(context))
+        }
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -117,6 +120,7 @@ class KeyboardSettingsCard(
             return if (MirzaKeyboard.isOn(activity)) tr("کیبرد میرزا یک قدم مانده تا آماده شود", "The Mirza keyboard is one step from ready")
             else tr("کیبرد میرزا را روشن کنید", "Turn on the Mirza keyboard")
         }
+        if (!FloatingButton.isAvailable(activity)) return null
         val bubble = bubbleMissing()
         return if (prefs.bubbleEnabled && bubble.isNotEmpty()) bubbleLine(bubble) else null
     }

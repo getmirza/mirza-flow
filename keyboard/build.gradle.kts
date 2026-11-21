@@ -87,6 +87,11 @@ android {
     sourceSets {
         getByName("myket").manifest.srcFile("src/myket/AndroidManifest.xml")
         getByName("bazaar").manifest.srcFile("src/bazaar/AndroidManifest.xml")
+        // -PfloatingButton=false (owner, 21 Nov): a site build without the floating button's permissions, so Google
+        // Play Protect has less to warn about. The code stays; FloatingButton.isAvailable() hides its settings.
+        if (!providers.gradleProperty("floatingButton").getOrElse("true").toBoolean()) {
+            getByName("release").manifest.srcFile("src/noFloating/AndroidManifest.xml")
+        }
     }
 
     buildFeatures {

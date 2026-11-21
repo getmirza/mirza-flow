@@ -629,7 +629,8 @@ class FlowBubbleService : Service() {
 
         /** True when every permission the bubble needs is in place. */
         fun canRun(context: Context) =
-            Prefs(context).bubbleEnabled &&
+            FloatingButton.isAvailable(context) &&
+                Prefs(context).bubbleEnabled &&
                 Settings.canDrawOverlays(context) &&
                 FlowAccessibilityService.instance != null
 

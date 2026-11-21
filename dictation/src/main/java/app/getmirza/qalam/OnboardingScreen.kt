@@ -110,7 +110,7 @@ class OnboardingScreen(
             OnboardingStep.SIGN_IN -> signIn()
             OnboardingStep.DOWNLOAD -> download()
             OnboardingStep.KEYBOARD -> keyboard()
-            OnboardingStep.BUBBLE -> bubble()
+            OnboardingStep.BUBBLE -> if (FloatingButton.isAvailable(activity)) bubble() else answerBubble(false)
             OnboardingStep.TRY -> tryWithKeyboard()
             OnboardingStep.READY -> ready()
         }
