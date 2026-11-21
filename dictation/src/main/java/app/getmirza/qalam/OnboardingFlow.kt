@@ -11,7 +11,13 @@ enum class ProcessingMode { OFFLINE, ONLINE }
  * these questions and shows whatever step comes back.
  */
 object OnboardingFlow {
-    fun afterWelcome(): OnboardingStep = OnboardingStep.MODE
+    /**
+     * Owner, 21 Nov: "the first run is far too complicated; fewer taps". The run is now three screens: welcome (sign
+     * in right there, or «بدون حساب» for offline), the download for offline, the keyboard; then the home page. The
+     * mode, sign-in, floating button, try-out and ready screens are no longer shown; their names stay so a saved step
+     * still restores (see [restore]). The floating button is offered on the home page; trying is done there too.
+     */
+    val shown = listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD)
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -25,16 +31,12 @@ object OnboardingFlow {
 
     /** The keyboard step is done only when all three are: on in Android's list, in use, microphone allowed. */
     fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean): OnboardingStep =
-        if (on && inUse && mic) OnboardingStep.BUBBLE else OnboardingStep.KEYBOARD
+        if (on && inUse && mic) OnboardingStep.READY else OnboardingStep.KEYBOARD
 
-    /** Both answers of the bubble step (keep the own keyboard, or not now) lead to the try-out. */
-    fun afterBubble(): OnboardingStep = OnboardingStep.TRY
-
-    fun afterTry(): OnboardingStep = OnboardingStep.READY
 
     /** The step the «برگشت» button goes to, or null when the step has none. */
     fun backFrom(step: OnboardingStep): OnboardingStep? = when (step) {
-        OnboardingStep.SIGN_IN, OnboardingStep.DOWNLOAD -> OnboardingStep.MODE
+        OnboardingStep.SIGN_IN, OnboardingStep.DOWNLOAD -> OnboardingStep.WELCOME
         else -> null
     }
 
@@ -47,7 +49,9 @@ object OnboardingFlow {
         val step = if (saved == "EVERYWHERE") OnboardingStep.READY
         else OnboardingStep.entries.firstOrNull { it.name == saved } ?: OnboardingStep.WELCOME
         return when (step) {
-            OnboardingStep.SIGN_IN -> if (signedIn) OnboardingStep.KEYBOARD else step
+            // Screens that are no longer shown: the welcome page does their work now, or the run is done.
+            OnboardingStep.MODE, OnboardingStep.SIGN_IN -> if (signedIn) OnboardingStep.KEYBOARD else OnboardingStep.WELCOME
+            OnboardingStep.BUBBLE, OnboardingStep.TRY -> OnboardingStep.READY
             OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
             else -> step
         }
