@@ -316,12 +316,14 @@ class FlowBubbleService : Service() {
         }
 
     private fun toggle() {
+        if (controller.cancelPending) { controller.undoCancel(); return }
         when (controller.state) {
             DictationState.Idle, is DictationState.Failed -> startDictation()
             DictationState.Connecting -> controller.cancel() // Immediate cancel when connecting
             is DictationState.Recording -> controller.release()
             is DictationState.AsyncRecording -> controller.release()
-            else -> Unit
+            // While the text is being prepared a tap cancels it; for three seconds a tap takes that back (owner, 21 Nov).
+            is DictationState.Finishing, DictationState.Cleaning -> controller.cancelProcessing()
         }
     }
 
@@ -370,7 +372,8 @@ class FlowBubbleService : Service() {
         keepAwake.update(state)
         // Live transcript updates must not restart the pulse.
         if (phaseChanged) animateFor(state)
-        if (!flashing()) showLabel(labelFor(state), error = false)
+        if (controller.cancelPending) showLabel(tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap within 3 seconds to undo."), error = false)
+        else if (!flashing()) showLabel(labelFor(state), error = false)
         updateVisibility()
     }
 
@@ -461,7 +464,7 @@ class FlowBubbleService : Service() {
             return true
         }
 
-        override fun isIdle() = controller.state is DictationState.Idle || controller.state is DictationState.Failed
+        override fun isIdle() = !controller.cancelPending && (controller.state is DictationState.Idle || controller.state is DictationState.Failed)
         override fun startDictation() = this@FlowBubbleService.startDictation()
         override fun stopDictation() = controller.release()
         override fun toggle() { bubble.performClick() }

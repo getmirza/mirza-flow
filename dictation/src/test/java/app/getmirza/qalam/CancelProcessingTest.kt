@@ -24,6 +24,8 @@ class CancelProcessingTest {
         assertTrue(controller.state is DictationState.Finishing)
 
         controller.cancelProcessing()
+        assertTrue(controller.cancelPending)
+        ports.runDelayed() // the three seconds to undo pass
         assertEquals(DictationState.Idle, controller.state)
 
         speak(ServerMessage.Final("سلام دنیا"), ServerMessage.Finished("tr1"))
@@ -39,6 +41,7 @@ class CancelProcessingTest {
 
         controller.cancelProcessing()
         ports.cleanupDone!!(Result.success("سلام دنیا."))
+        ports.runDelayed()
 
         assertTrue(ports.committed.isEmpty())
         assertEquals(DictationState.Idle, controller.state)
@@ -69,9 +72,58 @@ class CancelProcessingTest {
         recordAndLetGo()
         ports.clockMs = 4_000
         controller.cancelProcessing()
+        ports.runDelayed()
         val t = ports.timings.single()
         assertEquals(true, t["cancelled"])
         assertEquals("finishing", t["cancelled_during"])
         assertEquals(3_000L, t["release_to_cancel_ms"])
+    }
+
+    // Owner, 21 Nov: a cancel can be taken back for three seconds.
+    @Test
+    fun `undo within three seconds writes the text that arrived meanwhile`() {
+        recordAndLetGo()
+        speak(ServerMessage.Finished("tr1"))
+        controller.cancelProcessing()
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertTrue(ports.committed.isEmpty()) // held, not written
+        controller.undoCancel()
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+        assertTrue(!controller.cancelPending)
+        ports.runDelayed() // the old timer must not cancel anything now
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+    }
+
+    @Test
+    fun `undo before the text arrives lets the wait go on and writes it when it comes`() {
+        recordAndLetGo()
+        controller.cancelProcessing()
+        controller.undoCancel()
+        ports.runDelayed()
+        speak(ServerMessage.Finished("tr1"))
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+    }
+
+    @Test
+    fun `a new dictation inside the undo window confirms the cancel`() {
+        recordAndLetGo()
+        speak(ServerMessage.Finished("tr1"))
+        controller.cancelProcessing()
+        ports.cleanupDone!!(Result.success("قبلی"))
+        assertEquals(DictationState.Idle, controller.state)
+        recordAndLetGo()
+        controller.undoCancel() // nothing to undo any more
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `closing the keyboard inside the undo window keeps the cancel and drops the recording`() {
+        recordAndLetGo()
+        controller.cancelProcessing()
+        controller.cancel()
+        assertTrue(!controller.cancelPending)
+        speak(ServerMessage.Finished("tr1"))
+        assertTrue(ports.committed.isEmpty())
     }
 }

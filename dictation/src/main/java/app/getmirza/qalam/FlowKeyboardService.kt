@@ -243,6 +243,7 @@ class FlowKeyboardService : InputMethodService() {
             // TalkBack's double tap comes here: it toggles, as a tap always did.
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (controller.cancelPending) { controller.undoCancel(); return@setOnClickListener }
                 when (controller.state) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
@@ -591,6 +592,8 @@ class FlowKeyboardService : InputMethodService() {
                     downAt = e.eventTime
                     wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     when {
+                        // Inside the three seconds after a cancel the button takes the cancel back (owner, 21 Nov).
+                        controller.cancelPending -> { wasListening = true; controller.undoCancel() }
                         wasListening -> Unit
                         controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
                         else -> { wasListening = true; controller.cancelProcessing() } // finishing or cleaning: cancel
@@ -630,10 +633,20 @@ class FlowKeyboardService : InputMethodService() {
             DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
             is DictationState.Failed -> state.message to false
         }
-        statusView?.showTail(label, STATUS_LINES)
+        val undo = controller.cancelPending
+        statusView?.showTail(if (undo) UNDO_TEXT else label, STATUS_LINES)
         statusView?.setTextColor(
-            if (state is DictationState.Failed) theme.error else theme.statusText,
+            if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
+        if (undo) {
+            // Cancelled: for three seconds the button takes it back (owner, 21 Nov).
+            micButton?.apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PROCESSING_GREY) }
+                setImageResource(R.drawable.sol_undo)
+                contentDescription = UNDO_LABEL
+            }
+            return
+        }
         // While the text is being prepared the button cancels it: grey, a cross, "cancel" (owner, 2026-11-20).
         val processing = state is DictationState.Finishing || state == DictationState.Cleaning
         micButton?.apply {
@@ -730,6 +743,8 @@ class FlowKeyboardService : InputMethodService() {
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
+        private val UNDO_LABEL: String get() = tr("بازگرداندن دیکته", "Undo the cancel")
+        private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),

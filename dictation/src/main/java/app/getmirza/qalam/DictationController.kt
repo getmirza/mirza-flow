@@ -93,7 +93,8 @@ class DictationController(
     }
 
     private fun deliver(text: String) {
-        ports.commit(text)
+        // Cancelled, but the undo window is still open: hold the text instead of writing it.
+        if (cancelPending) heldText = listOfNotNull(heldText, text).joinToString(" ") else ports.commit(text)
         discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
@@ -146,6 +147,7 @@ class DictationController(
     }
 
     fun press() {
+        if (cancelPending) confirmCancel() // a new dictation ends the undo window of the last one
         if (state !is DictationState.Idle && state !is DictationState.Failed) return
         transcript.reset()
         operationId = Report.newOperationId()
@@ -265,6 +267,8 @@ class DictationController(
 
     /** Abort without inserting anything (e.g. keyboard hidden). */
     fun cancel() {
+        // The keyboard closed inside the undo window: the cancel stands, and the recording is not recovered later.
+        if (cancelPending) { cancelPending = false; heldText = null; discardSpool() }
         ports.stopMic()
         generation++
         micGeneration++
@@ -278,21 +282,56 @@ class DictationController(
     }
 
     /**
-     * The user stops the wait after letting go (owner, 2026-11-20): nothing is written, the recording is dropped and
-     * not recovered later. Ignored while listening, so a stray tap never loses a recording.
+     * True for [UNDO_MS] after the user cancelled the wait. The work goes on unseen; text that arrives meanwhile is held,
+     * and [undoCancel] writes it (owner, 21 Nov: "a cancel can be undone for three seconds").
+     */
+    var cancelPending = false
+        private set
+    private var heldText: String? = null
+    private var cancelledDuring = ""
+
+    /**
+     * The user stops the wait after letting go (owner, 2026-11-20): nothing is written. Ignored while listening, so a
+     * stray tap never loses a recording. For [UNDO_MS] it can be undone ([undoCancel]); after that the recording is
+     * dropped and not recovered later.
      */
     fun cancelProcessing() {
+        if (cancelPending) return
         if (state !is DictationState.Finishing && state != DictationState.Cleaning) return
+        cancelPending = true
+        heldText = null
+        cancelledDuring = if (state == DictationState.Cleaning) "cleanup" else "finishing"
+        val op = operationId
+        onState(state) // the UI shows "cancelled; tap to undo"
+        ports.postDelayed(UNDO_MS) { if (cancelPending && op == operationId) confirmCancel() }
+    }
+
+    /** Takes back a cancel within [UNDO_MS]: text that already arrived is written now, otherwise the wait goes on. */
+    fun undoCancel() {
+        if (!cancelPending) return
+        cancelPending = false
+        ports.timing(mapOf("cancel_undone" to true, "cancelled_during" to cancelledDuring))
+        val text = heldText
+        heldText = null
+        if (text != null) ports.commit(text)
+        onState(state)
+    }
+
+    /** The undo window has passed: nothing is written and the recording is dropped. */
+    private fun confirmCancel() {
+        cancelPending = false
+        heldText = null
         // Not a problem report: a timing record, so support sees how long the person waited before cancelling.
         ports.timing(
             mapOf(
                 "cancelled" to true,
-                "cancelled_during" to if (state == DictationState.Cleaning) "cleanup" else "finishing",
+                "cancelled_during" to cancelledDuring,
                 "release_to_cancel_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
             ),
         )
         discardSpool()
-        cancel()
+        val busy = state is DictationState.Finishing || state == DictationState.Cleaning
+        if (busy) cancel() else onState(state)
     }
 
     private fun openNewSession(): RealtimeSession {
@@ -483,7 +522,7 @@ class DictationController(
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
-                            ports.commit(seen)
+                            if (cancelPending) heldText = seen else ports.commit(seen)
                             fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
@@ -628,6 +667,9 @@ class DictationController(
         const val ANSWER_DEADLINE_MS = 45_000L
 
         /** The wait limit after letting go: [ANSWER_DEADLINE_MS] plus half the recorded length. */
+        /** How long a cancel of the wait can be taken back (owner, 21 Nov). */
+        const val UNDO_MS = 3_000L
+
         fun answerDeadlineMs(recordedBytes: Long): Long = ANSWER_DEADLINE_MS + recordedBytes * 1000 / BYTES_PER_SECOND / 2
         /** How often the deadline is checked. */
         const val DEADLINE_CHECK_MS = 5_000L
