@@ -51,7 +51,13 @@
         <activity
             android:name=".AccountActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <!-- The keyboard's top bar settings button (FlowKeyboardService.ACTION_SETTINGS). -->
+            <intent-filter>
+                <action android:name="app.getmirza.qalam.OPEN_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".WritingsActivity"
