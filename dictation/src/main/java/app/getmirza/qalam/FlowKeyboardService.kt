@@ -68,8 +68,17 @@ class FlowKeyboardService : InputMethodService() {
     private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { readClip() }
 
+    /** False until the phone is unlocked once after a restart ([DirectBoot]); nothing below may run before. */
+    private var ready = false
+
     override fun onCreate() {
         super.onCreate()
+        if (!DirectBoot.locked(this)) setUp()
+    }
+
+    private fun setUp() {
+        if (ready) return
+        ready = true
         AppLanguage.applyTo(this)
         prefs = Prefs(this)
         api = MirzaApi(prefs)
@@ -127,19 +136,26 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
-        runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
-        controller.cancel()
+        if (ready) {
+            runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
+            controller.cancel()
+        }
         io.shutdownNow()
         super.onDestroy()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
+        // Mirza would no longer be the phone's keyboard (tested 21 Nov).
+        if (DirectBoot.locked(this)) return
+        if (!ready) { setUp(); setInputView(onCreateInputView()) }
         showLanguage()
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        if (!ready) return super.onFinishInputView(finishingInput)
         showPanel(null)
         controller.cancel()
         super.onFinishInputView(finishingInput)
@@ -182,6 +198,8 @@ class FlowKeyboardService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         theme = resolveTheme()
+        if (DirectBoot.locked(this)) return lockedView()
+        setUp()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -333,6 +351,42 @@ class FlowKeyboardService : InputMethodService() {
         keyboardRoot = root
         showPanel(openPanel)
         return root
+    }
+
+    /**
+     * Before the first unlock (a password field on the lock screen): this keyboard has no letters, so its one button
+     * gives way to the previous keyboard.
+     */
+    private fun handOff() {
+        val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            switchToPreviousInputMethod() || switchToNextInputMethod(false)
+        } else false
+        if (!switched) AppLog.d("keyboard", "locked: no other keyboard to switch to")
+    }
+
+    private fun lockedView(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundColor(theme.background)
+        setPadding(dp(20), dp(20), dp(20), dp(BOTTOM_PAD_DP))
+        addView(TextView(context).apply {
+            text = "قفل گوشی را باز کنید؛ بعد کیبرد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(theme.statusText)
+        })
+        addView(TextView(context).apply {
+            text = "کیبرد دیگر · Other keyboard"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(theme.keyText)
+            background = keyBackground(dp(22).toFloat())
+            isClickable = true
+            setOnClickListener {
+                handOff()
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(KEY_H_DP)).apply { topMargin = dp(16) })
     }
 
     private fun toolbar() = LinearLayout(this).apply {

@@ -18,8 +18,8 @@ android {
         applicationId = "app.getmirza.keyboard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.3.22"
+        versionCode = 26
+        versionName = "0.3.23"
         // Crash reports: the same GlitchTip project as the full app; reports are filed under this app's package.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
         buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")
@@ -87,9 +87,9 @@ android {
     sourceSets {
         getByName("myket").manifest.srcFile("src/myket/AndroidManifest.xml")
         getByName("bazaar").manifest.srcFile("src/bazaar/AndroidManifest.xml")
-        // -PfloatingButton=false (owner, 21 Nov): a site build without the floating button's permissions, so Google
+        // Off by default (owner, 21 Nov: install without warnings); -PfloatingButton=true builds the test version with the floating button's permissions, so Google
         // Play Protect has less to warn about. The code stays; FloatingButton.isAvailable() hides its settings.
-        if (!providers.gradleProperty("floatingButton").getOrElse("true").toBoolean()) {
+        if (!providers.gradleProperty("floatingButton").getOrElse("false").toBoolean()) {
             getByName("release").manifest.srcFile("src/noFloating/AndroidManifest.xml")
         }
     }
