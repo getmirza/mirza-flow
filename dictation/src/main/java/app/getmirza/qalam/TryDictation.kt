@@ -59,7 +59,12 @@ class TryDictation(
         } else {
             addView(FrameLayout(activity).apply {
                 addView(field, FrameLayout.LayoutParams(MATCH, WRAP))
-                addView(micButton, FrameLayout.LayoutParams(activity.dp(40), activity.dp(40), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, activity.dp(8), activity.dp(8)) })
+                // Margin on the END side (owner, 21 Nov): a right/left margin put the gap on the wrong side in Persian, and the
+                // microphone sat on the field's border.
+                addView(micButton, FrameLayout.LayoutParams(activity.dp(40), activity.dp(40), Gravity.END or Gravity.BOTTOM).apply {
+                    marginEnd = activity.dp(8)
+                    bottomMargin = activity.dp(8)
+                })
             })
             addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         }
