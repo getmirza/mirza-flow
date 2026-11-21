@@ -1,0 +1,29 @@
+package app.getmirza.qalam
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
+
+/**
+ * The phone right after a restart, before its first unlock (owner, 21 Nov: Android's «after a reboot, this app can't
+ * start until you unlock your phone» note had to go). The keyboard is marked to start then too, so Android no longer
+ * shows the note; until the unlock, the app's own storage is closed, so nothing that reads it may run.
+ */
+object DirectBoot {
+    fun locked(context: Context): Boolean =
+        context.getSystemService(UserManager::class.java)?.isUserUnlocked == false
+
+    /** Runs [block] now when the phone is unlocked, else once, right after the first unlock. */
+    fun whenUnlocked(context: Context, block: () -> Unit) {
+        if (!locked(context)) return block()
+        val app = context.applicationContext
+        app.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                runCatching { app.unregisterReceiver(this) }
+                block()
+            }
+        }, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+    }
+}

@@ -7,6 +7,11 @@ import app.getmirza.qalam.AppStart
 class KeyboardApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The keyboard may start before the first unlock after a restart; the app's storage opens only then.
+        app.getmirza.qalam.DirectBoot.whenUnlocked(this) { start() }
+    }
+
+    private fun start() {
         AppStart.begin(this, AppStart.Config(
             appId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,

@@ -316,12 +316,14 @@ class FlowBubbleService : Service() {
         }
 
     private fun toggle() {
+        if (controller.cancelPending) { controller.undoCancel(); return }
         when (controller.state) {
             DictationState.Idle, is DictationState.Failed -> startDictation()
             DictationState.Connecting -> controller.cancel() // Immediate cancel when connecting
             is DictationState.Recording -> controller.release()
             is DictationState.AsyncRecording -> controller.release()
-            else -> Unit
+            // While the text is being prepared a tap cancels it; for three seconds a tap takes that back (owner, 21 Nov).
+            is DictationState.Finishing, DictationState.Cleaning -> controller.cancelProcessing()
         }
     }
 
@@ -370,7 +372,8 @@ class FlowBubbleService : Service() {
         keepAwake.update(state)
         // Live transcript updates must not restart the pulse.
         if (phaseChanged) animateFor(state)
-        if (!flashing()) showLabel(labelFor(state), error = false)
+        if (controller.cancelPending) showLabel(tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap within 3 seconds to undo."), error = false)
+        else if (!flashing()) showLabel(labelFor(state), error = false)
         updateVisibility()
     }
 
@@ -461,7 +464,7 @@ class FlowBubbleService : Service() {
             return true
         }
 
-        override fun isIdle() = controller.state is DictationState.Idle || controller.state is DictationState.Failed
+        override fun isIdle() = !controller.cancelPending && (controller.state is DictationState.Idle || controller.state is DictationState.Failed)
         override fun startDictation() = this@FlowBubbleService.startDictation()
         override fun stopDictation() = controller.release()
         override fun toggle() { bubble.performClick() }
@@ -536,14 +539,20 @@ class FlowBubbleService : Service() {
             }
             elevation = dp(12).toFloat()
             isClickable = true // a tap on the panel itself is not "outside"
-            addView(row(tr("دیکته‌های اخیر؛ برای کپی بزنید", "Recent dictations; tap to copy"), bold = true))
+            addView(row(tr("دیکته‌های اخیر؛ برای نوشتن بزنید", "Recent dictations; tap to type"), bold = true))
             if (items.isEmpty()) addView(row(tr("هنوز دیکته‌ای نیست.", "No dictations yet.")))
             items.forEach { text ->
+                // Owner, 21 Nov: type the chosen dictation into the field, not the clipboard. The menu never takes the
+                // focus, so the field is still the one in use; only when it cannot take text is it copied instead.
                 addView(row(text) {
-                    FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
-                    api.logTelemetry("bubble_menu_copied")
                     closeMenu()
-                    flash(tr("کپی شد", "Copied"), error = false)
+                    if (FlowAccessibilityService.instance?.insertText(text) == true) {
+                        api.logTelemetry("bubble_menu_inserted")
+                    } else {
+                        FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
+                        api.logTelemetry("bubble_menu_copied")
+                        flash(tr("کادر نوشتن پیدا نشد؛ متن کپی شد", "No text box found; the text was copied"), error = false)
+                    }
                 })
             }
             if (prefs.useOfflineModel) addView(languageRow())
@@ -626,7 +635,8 @@ class FlowBubbleService : Service() {
 
         /** True when every permission the bubble needs is in place. */
         fun canRun(context: Context) =
-            Prefs(context).bubbleEnabled &&
+            FloatingButton.isAvailable(context) &&
+                Prefs(context).bubbleEnabled &&
                 Settings.canDrawOverlays(context) &&
                 FlowAccessibilityService.instance != null
 

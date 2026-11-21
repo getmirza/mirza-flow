@@ -15,8 +15,8 @@ import org.junit.Test
 class OnboardingFlowTest {
     // ---- Order of the steps -------------------------------------------------------------------------
 
-    @Test fun `welcome leads to the mode choice`() {
-        assertEquals(MODE, OnboardingFlow.afterWelcome())
+    @Test fun `the first run shows three screens at most`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown)
     }
 
     @Test fun `offline without the engine goes to the download`() {
@@ -47,24 +47,17 @@ class OnboardingFlowTest {
     @Test fun `keyboard cannot advance while anything is missing`() {
         for (on in listOf(false, true)) for (inUse in listOf(false, true)) for (mic in listOf(false, true)) {
             val complete = on && inUse && mic
-            val expected = if (complete) BUBBLE else KEYBOARD
+            val expected = if (complete) READY else KEYBOARD
             assertEquals("on=$on inUse=$inUse mic=$mic", expected, OnboardingFlow.afterKeyboard(on, inUse, mic))
         }
     }
 
-    @Test fun `bubble step always leads to the try-out`() {
-        assertEquals(TRY, OnboardingFlow.afterBubble())
-    }
-
-    @Test fun `try-out leads to ready`() {
-        assertEquals(READY, OnboardingFlow.afterTry())
-    }
 
     // ---- Back ---------------------------------------------------------------------------------------
 
-    @Test fun `sign in and download go back to the mode choice`() {
-        assertEquals(MODE, OnboardingFlow.backFrom(SIGN_IN))
-        assertEquals(MODE, OnboardingFlow.backFrom(DOWNLOAD))
+    @Test fun `sign in and download go back to the welcome page`() {
+        assertEquals(WELCOME, OnboardingFlow.backFrom(SIGN_IN))
+        assertEquals(WELCOME, OnboardingFlow.backFrom(DOWNLOAD))
     }
 
     @Test fun `other steps have no back`() {
@@ -83,14 +76,16 @@ class OnboardingFlowTest {
     }
 
     @Test fun `a saved step keeps its place`() {
-        assertEquals(MODE, OnboardingFlow.restore("MODE", signedIn = false, offlineReady = false))
-        assertEquals(BUBBLE, OnboardingFlow.restore("BUBBLE", signedIn = false, offlineReady = false))
-        assertEquals(TRY, OnboardingFlow.restore("TRY", signedIn = false, offlineReady = false))
+        // Screens no longer shown restore to where their work is done now.
+        assertEquals(WELCOME, OnboardingFlow.restore("MODE", signedIn = false, offlineReady = false))
+        assertEquals(KEYBOARD, OnboardingFlow.restore("SIGN_IN", signedIn = true, offlineReady = false))
+        assertEquals(READY, OnboardingFlow.restore("BUBBLE", signedIn = false, offlineReady = false))
+        assertEquals(READY, OnboardingFlow.restore("TRY", signedIn = false, offlineReady = false))
         assertEquals(READY, OnboardingFlow.restore("READY", signedIn = false, offlineReady = false))
     }
 
-    @Test fun `saved sign in is skipped once signed in`() {
-        assertEquals(SIGN_IN, OnboardingFlow.restore("SIGN_IN", signedIn = false, offlineReady = false))
+    @Test fun `a saved sign in goes to the welcome page, or on once signed in`() {
+        assertEquals(WELCOME, OnboardingFlow.restore("SIGN_IN", signedIn = false, offlineReady = false))
         assertEquals(KEYBOARD, OnboardingFlow.restore("SIGN_IN", signedIn = true, offlineReady = false))
     }
 
