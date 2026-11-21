@@ -451,12 +451,12 @@ class FlowBubbleService : Service() {
                     downY = e.rawY
                     startX = posX
                     startY = posY
-                    driver.down()
+                    driver.down(e.eventTime)
                 }
                 MotionEvent.ACTION_MOVE -> driver.move(e.rawX - downX, e.rawY - downY)
-                MotionEvent.ACTION_UP -> driver.up()
+                MotionEvent.ACTION_UP -> driver.up(e.eventTime)
                 // Cancel keeps the speech: it ends a hold like a release and never counts as a tap.
-                MotionEvent.ACTION_CANCEL -> driver.cancel()
+                MotionEvent.ACTION_CANCEL -> driver.cancel(e.eventTime)
             }
             return true
         }

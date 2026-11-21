@@ -86,20 +86,26 @@ interface BubbleHost {
  * Maps raw touch events to bubble behaviour; the view only forwards events and the hold timer.
  *
  * Double tap (owner, 16 Nov) opens the menu. The first tap still starts dictation at once, with no wait to see
- * whether a second follows; a second tap within [doubleTapMs] drops that just-started dictation and opens the menu.
+ * whether a second follows; a second press that comes down within [doubleTapMs] of the first tap's lift drops that
+ * just-started dictation and opens the menu.
+ *
+ * Times are the touch events' own times, not the time they are handled: starting the microphone on the first tap
+ * can hold the main thread, and the second tap was then handled late and taken for "stop" (owner, 21 Nov).
  */
 class BubbleTouchDriver(
     slop: Float,
     private val host: BubbleHost,
     private val holdMs: Long,
     private val doubleTapMs: Long = DOUBLE_TAP_MS,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val gesture = BubbleGesture(slop)
-    /** When a tap last started a dictation from idle; null when the last tap did anything else. */
+    /** When the finger lifted on a tap that started a dictation from idle; null when the last tap did anything else. */
     private var startedByTapAt: Long? = null
+    private var downAt = 0L
 
-    fun down() {
+    /** [atMs]: the event's own time (MotionEvent.eventTime). */
+    fun down(atMs: Long) {
+        downAt = atMs
         gesture.down(canHold = host.isIdle())
         if (gesture.holdArmed) host.scheduleHold(holdMs)
     }
@@ -116,14 +122,14 @@ class BubbleTouchDriver(
         if (gesture.holdElapsed() == BubbleGesture.Action.START_HOLD && host.isIdle()) host.startDictation()
     }
 
-    fun up() = finish(gesture.up())
+    fun up(atMs: Long) = finish(gesture.up(), atMs)
 
-    fun cancel() = finish(gesture.cancel())
+    fun cancel(atMs: Long) = finish(gesture.cancel(), atMs)
 
-    private fun finish(action: BubbleGesture.Action) {
+    private fun finish(action: BubbleGesture.Action, atMs: Long) {
         host.cancelHold()
         when (action) {
-            BubbleGesture.Action.TAP -> tap()
+            BubbleGesture.Action.TAP -> tap(atMs)
             BubbleGesture.Action.STOP_HOLD -> { startedByTapAt = null; host.stopDictation() }
             BubbleGesture.Action.DRAG_END -> host.endDrag(allowDismiss = true)
             BubbleGesture.Action.DRAG_ABORT -> host.endDrag(allowDismiss = false)
@@ -131,16 +137,15 @@ class BubbleTouchDriver(
         }
     }
 
-    private fun tap() {
-        val now = clock()
+    private fun tap(upAt: Long) {
         val started = startedByTapAt
-        if (started != null && now - started <= doubleTapMs) {
+        if (started != null && downAt - started <= doubleTapMs) {
             startedByTapAt = null
             host.cancelDictation()
             host.openMenu()
             return
         }
-        startedByTapAt = if (host.isIdle()) now else null
+        startedByTapAt = if (host.isIdle()) upAt else null
         host.toggle()
     }
 

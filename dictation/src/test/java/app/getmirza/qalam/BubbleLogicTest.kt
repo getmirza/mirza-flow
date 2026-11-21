@@ -193,33 +193,60 @@ class BubbleLogicTest {
         override fun cancelHold() { holdScheduled = false }
     }
 
-    /** [tapGapMs]: time between successive taps; a second apart unless a test is about double taps. */
+    /**
+     * Touch events carry their own times: a press goes down at [now] and lifts [PRESS_MS] later; the next press comes
+     * [tapGapMs] after that lift (a second apart unless a test is about double taps).
+     */
     private class Rig(var tapGapMs: Long = 1_000) {
         var now = 0L
         val ports = TouchPorts()
         val controller = DictationController(ports, { false }, { })
         val host = Host(controller)
-        val driver = BubbleTouchDriver(8f, host, 350, clock = { now.also { now += tapGapMs } })
+        val driver = BubbleTouchDriver(8f, host, 350)
+        fun down() = driver.down(now)
+        fun up() { now += PRESS_MS; driver.up(now); now += tapGapMs }
+        fun cancel() { now += PRESS_MS; driver.cancel(now); now += tapGapMs }
     }
 
     // Owner, 16 Nov: double tap opens the menu of recent dictations.
     @Test
     fun `a double tap drops the just-started dictation and opens the menu`() {
         val r = Rig(tapGapMs = 150)
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         assertTrue(r.controller.state is DictationState.Recording) // the first tap starts at once, no waiting
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         assertEquals(1, r.host.menus)
         assertTrue(r.controller.state is DictationState.Idle)
         assertFalse(r.ports.micOn)
     }
 
+    // Owner, 21 Nov: the menu stopped opening. Starting the microphone on the first tap can hold the phone for a
+    // moment, so the second tap is handled late; only the touch times decide, not when the taps are handled.
+    @Test
+    fun `a double tap opens the menu even when the first tap is handled slowly`() {
+        val r = Rig()
+        r.driver.down(0); r.driver.up(90) // the first tap starts dictation; the phone is busy for a while
+        r.driver.down(330); r.driver.up(420) // a normal double tap: 240 ms between lift and the next press
+        assertEquals(1, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Idle)
+    }
+
+    @Test
+    fun `a second press well after the lift is a stop, not a double tap`() {
+        val r = Rig()
+        r.driver.down(0); r.driver.up(90)
+        r.ports.listener!!.onOpen()
+        r.driver.down(500); r.driver.up(590)
+        assertEquals(0, r.host.menus)
+        assertTrue(r.controller.state is DictationState.Finishing)
+    }
+
     @Test
     fun `two slow taps are start and stop, not a double tap`() {
         val r = Rig(tapGapMs = 1_000)
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         r.ports.listener!!.onOpen()
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         assertEquals(0, r.host.menus)
         assertTrue(r.controller.state is DictationState.Finishing)
     }
@@ -227,25 +254,25 @@ class BubbleLogicTest {
     @Test
     fun `a quick tap after a tap that stopped dictation starts a new one, not the menu`() {
         val r = Rig(tapGapMs = 1_000)
-        r.driver.down(); r.driver.up() // start
+        r.down(); r.up() // start
         r.ports.listener!!.onOpen()
         r.tapGapMs = 100
-        r.driver.down(); r.driver.up() // stop, a second later
-        r.driver.down(); r.driver.up() // quick tap after the stop
+        r.down(); r.up() // stop, a second later
+        r.down(); r.up() // quick tap after the stop
         assertEquals(0, r.host.menus)
     }
 
     @Test
     fun `press and hold starts recording and release stops it`() {
         val r = Rig()
-        r.driver.down()
+        r.down()
         assertTrue(r.host.holdScheduled)
         assertEquals(0, r.ports.opened) // nothing before the hold timeout
         r.driver.holdFired()
         assertTrue(r.controller.state is DictationState.Recording)
         assertTrue(r.ports.micOn)
         r.ports.listener!!.onOpen()
-        r.driver.up()
+        r.up()
         assertTrue(r.controller.state is DictationState.Finishing)
         assertFalse(r.ports.micOn)
     }
@@ -253,35 +280,35 @@ class BubbleLogicTest {
     @Test
     fun `tap toggles on then off`() {
         val r = Rig()
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         assertTrue(r.controller.state is DictationState.Recording)
         r.ports.listener!!.onOpen()
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         assertTrue(r.controller.state is DictationState.Finishing)
     }
 
     @Test
     fun `holding while already recording is a tap to stop not a new hold`() {
         val r = Rig()
-        r.driver.down(); r.driver.up()
+        r.down(); r.up()
         r.ports.listener!!.onOpen()
-        r.driver.down()
+        r.down()
         assertFalse(r.host.holdScheduled)
         r.driver.holdFired()
         assertTrue(r.controller.state is DictationState.Recording)
-        r.driver.up()
+        r.up()
         assertTrue(r.controller.state is DictationState.Finishing)
     }
 
     @Test
     fun `drag never starts recording even if the hold timer fires late`() {
         val r = Rig()
-        r.driver.down()
+        r.down()
         r.driver.move(30f, 0f)
         assertFalse(r.host.holdScheduled)
         r.driver.holdFired()
         r.driver.move(60f, 0f)
-        r.driver.up()
+        r.up()
         assertEquals(DictationState.Idle, r.controller.state)
         assertEquals(0, r.ports.opened)
         assertEquals(listOf(true), r.host.dragEnds)
@@ -291,7 +318,7 @@ class BubbleLogicTest {
     @Test
     fun `cancelled drag settles without dismissal and without recording`() {
         val r = Rig()
-        r.driver.down(); r.driver.move(30f, 0f); r.driver.cancel()
+        r.down(); r.driver.move(30f, 0f); r.cancel()
         assertEquals(listOf(false), r.host.dragEnds)
         assertEquals(0, r.ports.opened)
     }
@@ -299,16 +326,16 @@ class BubbleLogicTest {
     @Test
     fun `cancel while holding ends the recording`() {
         val r = Rig()
-        r.driver.down(); r.driver.holdFired()
+        r.down(); r.driver.holdFired()
         r.ports.listener!!.onOpen()
-        r.driver.cancel()
+        r.cancel()
         assertTrue(r.controller.state is DictationState.Finishing)
     }
 
     @Test
     fun `cancel before the hold fires does not start or toggle`() {
         val r = Rig()
-        r.driver.down(); r.driver.cancel(); r.driver.holdFired()
+        r.down(); r.cancel(); r.driver.holdFired()
         assertEquals(DictationState.Idle, r.controller.state)
     }
 }
@@ -330,3 +357,6 @@ private class TouchPorts : DictationPorts {
     override fun postDelayed(delayMs: Long, block: () -> Unit) = Unit
     override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) = Unit
 }
+
+/** How long a finger stays down on a tap in these tests. */
+private const val PRESS_MS = 60L
