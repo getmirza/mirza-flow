@@ -3,6 +3,9 @@ package app.getmirza.qalam
 import app.getmirza.dictation.R
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -24,6 +27,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -43,6 +47,19 @@ class FlowKeyboardService : InputMethodService() {
     private var micButton: ImageView? = null
     private var theme = KeyboardTheme.LIGHT
     private var keyboardRoot: View? = null
+
+    // Top bar (owner, 21 Nov): a panel opens over the dictation area, which keeps its size so the keyboard never jumps.
+    private var openPanel: KeyboardTools.Panel? = null
+    private var dictationArea: View? = null
+    private var panelHost: FrameLayout? = null
+    private val toolButtons = mutableMapOf<KeyboardTools.Panel, View>()
+    private var languageButton: TextView? = null
+    /** Delete stays at hand while a panel covers the dictation area's delete key (owner, 21 Nov). */
+    private var panelBackspace: View? = null
+    /** Texts copied while the keyboard runs; memory only, never saved. */
+    private var clips: List<String> = emptyList()
+    private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { readClip() }
 
     override fun onCreate() {
         super.onCreate()
@@ -99,15 +116,24 @@ class FlowKeyboardService : InputMethodService() {
             // Speech that did not become text now: sent again by itself once there is internet.
             onAudioKept = { DictationRecoveryWorker.enqueue(this) },
         )
+        runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
     }
 
     override fun onDestroy() {
+        runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
         controller.cancel()
         io.shutdownNow()
         super.onDestroy()
     }
 
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        showLanguage()
+        readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        showPanel(null)
         controller.cancel()
         super.onFinishInputView(finishingInput)
     }
@@ -169,6 +195,13 @@ class FlowKeyboardService : InputMethodService() {
             insets
         }
 
+        // 0. Top bar: settings, emoji, clipboard, recent dictations.
+        root.addView(toolbar(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(TOOL_DP),
+        ).apply { bottomMargin = dp(8) })
+        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         // 1. Subtle status / live transcript line.
         val status = TextView(this).apply {
             textSize = 14f
@@ -179,7 +212,7 @@ class FlowKeyboardService : InputMethodService() {
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        root.addView(status, LinearLayout.LayoutParams(
+        area.addView(status, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { bottomMargin = dp(12) })
@@ -222,11 +255,25 @@ class FlowKeyboardService : InputMethodService() {
         hero.addView(cell(comma, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
-        root.addView(hero, LinearLayout.LayoutParams(
+        area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
         ))
         micButton = fab
+        val panels = FrameLayout(this)
+        // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.
+        val stage = object : FrameLayout(this) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(area.measuredHeight, MeasureSpec.EXACTLY))
+            }
+        }.apply {
+            addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(panels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dictationArea = area
+        panelHost = panels
 
         // 3. Bottom row (forced LTR): switch keyboard | wide space | enter.
         val globe = sideButton(R.drawable.sol_globe, tr("تغییر کیبورد", "Switch keyboard")).apply {
@@ -258,6 +305,10 @@ class FlowKeyboardService : InputMethodService() {
                 leftMargin = dp(12)
                 rightMargin = dp(12)
             })
+            val del = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
+            del.visibility = View.GONE
+            panelBackspace = del
+            addView(del, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
             addView(enter)
         }
         root.addView(bottom, LinearLayout.LayoutParams(
@@ -267,7 +318,191 @@ class FlowKeyboardService : InputMethodService() {
 
         render(controller.state)
         keyboardRoot = root
+        showPanel(openPanel)
         return root
+    }
+
+    private fun toolbar() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        toolButtons.clear()
+        fun add(view: View) = addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        add(toolIcon(R.drawable.sol_settings, tr("تنظیمات", "Settings")) { openSettings() })
+        // Spoken language of the on-phone model (owner, 21 Nov); online dictation needs no choice, so it shows offline only.
+        languageButton = TextView(context).apply {
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(theme.keyText)
+            asTool(tr("زبان گفتار", "Spoken language"), null) { switchLanguage() }
+        }
+        add(languageButton!!)
+        showLanguage()
+        add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
+        add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
+        add(toolIcon(R.drawable.sol_wave, tr("دیکته‌های اخیر", "Recent dictations"), KeyboardTools.Panel.RECENT))
+    }
+
+    private fun toolIcon(icon: Int, description: String, panel: KeyboardTools.Panel? = null, onTap: (() -> Unit)? = null) =
+        ImageView(this).apply {
+            setImageResource(icon)
+            scaleType = ImageView.ScaleType.CENTER
+            setColorFilter(theme.keyText)
+            asTool(description, panel, onTap)
+        }
+
+    private fun toolText(label: String, description: String, panel: KeyboardTools.Panel) = TextView(this).apply {
+        text = label
+        textSize = 20f
+        gravity = Gravity.CENTER
+        asTool(description, panel, null)
+    }
+
+    private fun View.asTool(description: String, panel: KeyboardTools.Panel?, onTap: (() -> Unit)?) {
+        contentDescription = description
+        isClickable = true
+        isFocusable = true
+        if (panel != null) toolButtons[panel] = this
+        setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (panel != null) showPanel(KeyboardTools.toggle(openPanel, panel)) else onTap?.invoke()
+        }
+    }
+
+    /** Opens [panel] over the dictation area, or closes the open one when null. */
+    private fun showPanel(panel: KeyboardTools.Panel?) {
+        openPanel = panel
+        toolButtons.forEach { (p, v) ->
+            v.background = if (p == panel) rounded(theme.key, 12) else null
+            v.isSelected = p == panel
+        }
+        val host = panelHost ?: return
+        host.removeAllViews()
+        // INVISIBLE, not GONE: the area keeps its height, so the keyboard does not change size.
+        dictationArea?.visibility = if (panel == null) View.VISIBLE else View.INVISIBLE
+        panelBackspace?.visibility = if (panel == null) View.GONE else View.VISIBLE
+        if (panel == null) return
+        val content = when (panel) {
+            KeyboardTools.Panel.EMOJI -> emojiGrid()
+            // A password field never shows copied texts: before Android 13 a copied password is not marked (review, 21 Nov).
+            KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
+                textList(emptyList(), tr("در خانهٔ رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
+            } else {
+                textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
+            }
+            KeyboardTools.Panel.RECENT -> textList(
+                RecentDictations.list(this).take(KeyboardTools.RECENT_ITEMS),
+                tr("هنوز دیکته‌ای نیست.", "No dictations yet."),
+            )
+        }
+        host.addView(ScrollView(this).apply { addView(content) }, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+    }
+
+    /** One row per text; a tap types it and goes back to dictation. */
+    private fun textList(items: List<String>, empty: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        if (items.isEmpty()) addView(listRow(empty, null))
+        items.forEach { text ->
+            addView(listRow(text) {
+                commit(text)
+                showPanel(null)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+        }
+    }
+
+    private fun listRow(text: String, onTap: (() -> Unit)?) = TextView(this).apply {
+        this.text = text
+        textSize = 15f
+        setTextColor(if (onTap == null) theme.statusText else theme.keyText)
+        textDirection = View.TEXT_DIRECTION_ANY_RTL
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        if (onTap != null) {
+            background = keyBackground(dp(12).toFloat())
+            isClickable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onTap()
+            }
+        }
+    }
+
+    /** The emoji, [EMOJI_COLUMNS] to a row; the panel stays open so several can be typed. */
+    private fun emojiGrid() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        KeyboardTools.EMOJI.chunked(EMOJI_COLUMNS).forEach { row ->
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                row.forEach { emoji ->
+                    addView(TextView(context).apply {
+                        text = emoji
+                        textSize = 24f
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        setOnClickListener {
+                            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            commit(emoji)
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                }
+                repeat(EMOJI_COLUMNS - row.size) { addView(View(context), LinearLayout.LayoutParams(0, dp(44), 1f)) }
+            })
+        }
+    }
+
+    private fun inPrivateField() = currentInputEditorInfo?.let { RecentDictations.isPrivateField(it.inputType, it.imeOptions) } == true
+
+    /** The copied text, unless the copying app marked it sensitive (a password, a code). */
+    private fun readClip() {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull() ?: return
+        val sensitive = Build.VERSION.SDK_INT >= 33 &&
+            clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+        if (sensitive || clip.itemCount == 0) return
+        clips = KeyboardTools.pushClip(clips, clip.getItemAt(0).text?.toString())
+        if (openPanel == KeyboardTools.Panel.CLIPBOARD) showPanel(openPanel)
+    }
+
+    private fun languageName(language: String) = when (language) {
+        "fa" -> tr("فارسی", "Persian")
+        "en" -> "English"
+        else -> language
+    }
+
+    private fun showLanguage() {
+        val button = languageButton ?: return
+        val many = OfflineModels.languages.size > 1
+        button.visibility = if (prefs.useOfflineModel && many) View.VISIBLE else View.GONE
+        button.text = if (OfflineModels.language(this) == "en") "EN" else "فا"
+    }
+
+    /** Next spoken language; one whose model is not on the phone says where to get it. */
+    private fun switchLanguage() {
+        val language = KeyboardTools.nextLanguage(OfflineModels.languages, OfflineModels.language(this)) ?: return
+        val name = languageName(language)
+        val model = OfflineModels.current(this, language)
+        if (!OfflineModel.isReady(this, model)) {
+            render(DictationState.Failed(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}.")))
+            return
+        }
+        // The engine loads the new language's model on the next dictation; nothing is loaded now.
+        OfflineModels.setLanguage(this, language)
+        api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
+        showLanguage()
+        showPanel(null)
+        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
+    }
+
+    /** The app's settings page; an app without one opens at its start page. */
+    private fun openSettings() {
+        val settings = Intent(ACTION_SETTINGS).setPackage(packageName)
+        val intent = if (packageManager.resolveActivity(settings, 0) != null) settings else packageManager.getLaunchIntentForPackage(packageName)
+        intent ?: return
+        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     private fun cell(child: View, gravity: Int) = FrameLayout(this).apply {
@@ -478,6 +713,10 @@ class FlowKeyboardService : InputMethodService() {
         // and never overlap or touch the Samsung keyboard navigation bar.
         private const val BOTTOM_PAD_DP = 56
         private const val KEY_H_DP = 48
+        private const val TOOL_DP = 40
+        private const val EMOJI_COLUMNS = 8
+        /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
+        const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
