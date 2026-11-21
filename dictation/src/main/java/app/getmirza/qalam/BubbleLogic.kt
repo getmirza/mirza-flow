@@ -76,6 +76,8 @@ interface BubbleHost {
     fun cancelDictation()
     /** The double-tap menu: recent dictations to copy, and the spoken language. */
     fun openMenu()
+    /** How a second tap after a starting tap was read: [gapMs] lift-to-press, [pressMs], and whether it opened the menu. */
+    fun secondTap(gapMs: Long, pressMs: Long, menu: Boolean) {}
     fun dragBy(dx: Float, dy: Float)
     fun endDrag(allowDismiss: Boolean)
     fun scheduleHold(delayMs: Long)
@@ -139,6 +141,7 @@ class BubbleTouchDriver(
 
     private fun tap(upAt: Long) {
         val started = startedByTapAt
+        if (started != null) host.secondTap(downAt - started, upAt - downAt, downAt - started <= doubleTapMs && upAt - downAt < holdMs)
         // A long second press is a deliberate stop, never the menu: the menu drops the speech (review, 21 Nov).
         if (started != null && downAt - started <= doubleTapMs && upAt - downAt < holdMs) {
             startedByTapAt = null
@@ -151,6 +154,26 @@ class BubbleTouchDriver(
     }
 
     companion object {
-        const val DOUBLE_TAP_MS = 300L
+        /**
+         * From the first tap's lift to the second press. 300 ms (Android's own) missed real double taps on the
+         * owner's phone once the first tap had started the microphone (21 Nov); half a second is still far too short
+         * to say anything, so a start-then-stop that fast loses nothing.
+         */
+        const val DOUBLE_TAP_MS = 500L
+    }
+}
+
+
+/**
+ * What a tap on the floating button does, for the service and the tests alike (owner, 21 Nov): idle starts, listening
+ * stops, connecting cancels, preparing the text cancels it, and within three seconds of a cancel a tap takes it back.
+ */
+fun bubbleTap(controller: DictationController, start: () -> Unit) {
+    if (controller.cancelPending) return controller.undoCancel()
+    when (controller.state) {
+        DictationState.Idle, is DictationState.Failed -> start()
+        DictationState.Connecting -> controller.cancel()
+        is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
+        is DictationState.Finishing, DictationState.Cleaning -> controller.cancelProcessing()
     }
 }
