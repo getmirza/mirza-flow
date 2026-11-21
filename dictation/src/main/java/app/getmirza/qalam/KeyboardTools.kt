@@ -10,8 +10,11 @@ object KeyboardTools {
     /** How many recent dictations the bar shows (owner, 21 Nov). */
     const val RECENT_ITEMS = 5
 
-    /** How many copied texts the clipboard panel keeps while the keyboard runs; memory only, never saved. */
-    const val CLIP_ITEMS = 5
+    /**
+     * How many copied texts the clipboard panel keeps (owner, 21 Nov: "like Samsung's, many items"). Saved on the phone
+     * only, in the app's private storage; the panel has a button that clears them.
+     */
+    const val CLIP_ITEMS = 20
 
     /** Tapping the open panel's button closes it; any other button opens its own panel. */
     fun toggle(open: Panel?, tapped: Panel): Panel? = if (open == tapped) null else tapped
