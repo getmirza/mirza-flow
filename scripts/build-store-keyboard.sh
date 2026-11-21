@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the STORE version of «کیبرد صوتی میرزا» for ONE store (Cafe Bazaar or Myket) from a git ref, on uln.
-# Usage: scripts/build-store-keyboard.sh <bazaar|myket> [git-ref]      (default ref: origin/main)
+# Usage: scripts/build-store-keyboard.sh <bazaar|myket> [git-ref] [-PmyketRsaKey=...] (default ref: origin/main)
 #
 # Each store has its own build (keyboard module, build type "bazaar" or "myket"), so each store's payment is
 # separate. What makes it a store build: no self-update, no REQUEST_INSTALL_PACKAGES, never the test channel,
@@ -14,9 +14,35 @@ store=${1:-}
 case "$store" in
   bazaar) task=assembleBazaar ;;
   myket) task=assembleMyket ;;
-  *) echo "usage: $0 <bazaar|myket> [git-ref]" >&2; exit 2 ;;
+  *) echo "usage: $0 <bazaar|myket> [git-ref] [-PmyketRsaKey=...]" >&2; exit 2 ;;
 esac
-ref=${2:-origin/main}
+if [[ ${2:-} == -P* || -z ${2:-} ]]; then
+  ref=origin/main
+  gradle_args=("${@:2}")
+else
+  ref=$2
+  gradle_args=("${@:3}")
+fi
+
+# Refuse a Myket build before fetching or creating a worktree when its public app key is unavailable. Never print it.
+if [ "$store" = myket ]; then
+  has_myket_key=false
+  [[ "${ORG_GRADLE_PROJECT_myketRsaKey:-}" =~ [^[:space:]] ]] && has_myket_key=true
+  for arg in "${gradle_args[@]}"; do
+    if [[ "$arg" == -PmyketRsaKey=* ]]; then
+      key_arg=${arg#-PmyketRsaKey=}
+      [[ "$key_arg" =~ [^[:space:]] ]] && has_myket_key=true
+    fi
+  done
+  if [ "$has_myket_key" = false ] && [ -f "$HOME/.gradle/gradle.properties" ] &&
+      grep -Eq '^[[:space:]]*myketRsaKey[[:space:]]*=[[:space:]]*[^[:space:]#]+' "$HOME/.gradle/gradle.properties"; then
+    has_myket_key=true
+  fi
+  if [ "$has_myket_key" = false ]; then
+    echo "FAIL: myketRsaKey is missing or empty; set it in ~/.gradle/gradle.properties, ORG_GRADLE_PROJECT_myketRsaKey, or -PmyketRsaKey" >&2
+    exit 1
+  fi
+fi
 out_root=${STORE_BUILDS_DIR:-$HOME/store-builds/keyboard}/$store
 wt=$(mktemp -d /tmp/keyboard-store.XXXXXX)
 cleanup() { git -C "$repo" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"; }
@@ -27,7 +53,7 @@ cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
 
-./gradlew --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:$task
+./gradlew "${gradle_args[@]}" --no-daemon -q :dictation:testDebugUnitTest :keyboard:testDebugUnitTest :keyboard:$task
 apk=keyboard/build/outputs/apk/$store/keyboard-$store.apk
 [ -f "$apk" ] || { echo "no signed store APK: is ~/.mirza/signing/qalam.properties present?" >&2; exit 1; }
 
@@ -51,8 +77,13 @@ if grep -q 'getmirza\.ir/dashboard/billing' <<<"$dex"; then echo "FAIL: the stor
 if [ "$store" = bazaar ]; then
   grep -q 'ir/cafebazaar/poolakey/Payment' <<<"$dex" || { echo "FAIL: the Bazaar APK has no Bazaar billing" >&2; exit 1; }
   grep -q 'BazaarSubscriptionActivity' <<<"$tree" || { echo "FAIL: the Bazaar APK has no purchase screen" >&2; exit 1; }
-elif grep -q 'ir/cafebazaar/poolakey' <<<"$dex"; then
-  echo "FAIL: the $store APK carries Bazaar's billing library" >&2; exit 1
+  if grep -q 'ir/myket/billingclient' <<<"$dex"; then echo "FAIL: the Bazaar APK carries Myket billing" >&2; exit 1; fi
+else
+  grep -q 'ir/myket/billingclient/IabHelper' <<<"$dex" || { echo "FAIL: the Myket APK has no Myket billing" >&2; exit 1; }
+  grep -q 'MyketSubscriptionActivity' <<<"$tree" || { echo "FAIL: the Myket APK has no purchase screen" >&2; exit 1; }
+  if grep -q 'ir/cafebazaar/poolakey' <<<"$dex"; then
+    echo "FAIL: the Myket APK carries Bazaar's billing library" >&2; exit 1
+  fi
 fi
 badging=$("$tools"aapt2 dump badging "$apk")
 grep -q "package: name='app.getmirza.keyboard'" <<<"$badging" || { echo "FAIL: wrong package name" >&2; exit 1; }

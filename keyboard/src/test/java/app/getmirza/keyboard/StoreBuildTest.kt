@@ -1,6 +1,7 @@
 package app.getmirza.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -15,6 +16,7 @@ class StoreBuildTest {
     private val tools = "http://schemas.android.com/tools"
     private val installPermission = "android.permission.REQUEST_INSTALL_PACKAGES"
     private val updateReceiver = "app.getmirza.qalam.UpdateReceiver"
+    private val myketPermission = "ir.mservices.market.BILLING"
 
     private fun manifest(path: String) = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         .newDocumentBuilder().parse(File(path))
@@ -26,16 +28,18 @@ class StoreBuildTest {
         }
     }
 
+    private fun removed(path: String): Set<String> = manifest(path).getElementsByTagName("*").let { list ->
+        (0 until list.length).mapNotNull { i ->
+            val e = list.item(i) as org.w3c.dom.Element
+            e.takeIf { it.getAttributeNS(tools, "node") == "remove" }
+                ?.let { "${it.tagName}:${it.getAttributeNS(ns, "name")}" }
+        }.toSet()
+    }
+
     @Test
     fun `test builds keep the install permission and the update receiver`() {
         assertEquals("", names("src/main/AndroidManifest.xml", "uses-permission")[installPermission])
         assertEquals("", names("src/main/AndroidManifest.xml", "receiver")[updateReceiver])
-    }
-
-    @Test
-    fun `the store build removes the install permission and the update receiver`() {
-        assertEquals("remove", names("src/store/AndroidManifest.xml", "uses-permission")[installPermission])
-        assertEquals("remove", names("src/store/AndroidManifest.xml", "receiver")[updateReceiver])
     }
 
     @Test
@@ -44,6 +48,20 @@ class StoreBuildTest {
         assertEquals("remove", names("src/bazaar/AndroidManifest.xml", "receiver")[updateReceiver])
         assertEquals(setOf(".billing.BazaarSubscriptionActivity"), names("src/bazaar/AndroidManifest.xml", "activity").keys)
         assertTrue(names("src/bazaar/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }.isEmpty())
+    }
+
+    @Test
+    fun `the Myket build removes updater parts and adds only Myket billing and its purchase screen`() {
+        val path = "src/myket/AndroidManifest.xml"
+        assertEquals("remove", names(path, "uses-permission")[installPermission])
+        assertEquals("remove", names(path, "receiver")[updateReceiver])
+        assertEquals(setOf(".billing.MyketSubscriptionActivity"), names(path, "activity").keys)
+        assertEquals(setOf(myketPermission), names(path, "uses-permission").filterValues { it != "remove" }.keys)
+        assertEquals(setOf("ir.mservices.market"), names(path, "package").keys)
+        assertEquals(
+            setOf("uses-permission:$installPermission", "receiver:$updateReceiver"),
+            removed(path),
+        )
     }
 
     // Poolakey hears a purchase only in the screen instance that opened Bazaar; a rotation must not replace it.
@@ -55,9 +73,22 @@ class StoreBuildTest {
     }
 
     @Test
-    fun `the store overlay adds no permission of its own`() {
-        val added = names("src/store/AndroidManifest.xml", "uses-permission").filterValues { it != "remove" }
-        assertTrue("store overlay must only remove: $added", added.isEmpty())
+    fun `the Myket purchase screen survives rotation and theme changes`() {
+        val screen = manifest("src/myket/AndroidManifest.xml").getElementsByTagName("activity").item(0) as org.w3c.dom.Element
+        val changes = screen.getAttributeNS(ns, "configChanges").split('|').toSet()
+        assertTrue(changes.toString(), changes.containsAll(setOf("orientation", "screenSize", "uiMode", "locale")))
+    }
+
+    @Test
+    fun `each store billing library stays in only its own build`() {
+        val gradle = File("build.gradle.kts").readText()
+        assertTrue(gradle.contains("\"myketImplementation\"(\"com.github.myketstore:myket-billing-client:1.19\")"))
+        assertFalse(Regex("(?m)^\\s*(implementation|bazaarImplementation)\\([^\\n]*myket-billing-client").containsMatchIn(gradle))
+        assertFalse(gradle.contains("\"bazaarImplementation\"(\"com.github.myketstore:myket-billing-client"))
+        assertTrue(gradle.contains("\"bazaarImplementation\"(\"com.github.cafebazaar.Poolakey:poolakey:2.3.0\")"))
+        assertFalse(Regex("(?m)^\\s*(implementation|myketImplementation)\\([^\\n]*Poolakey").containsMatchIn(gradle))
+        assertFalse(gradle.contains("\"myketImplementation\"(\"com.github.cafebazaar.Poolakey"))
+        assertTrue(gradle.contains("getByName(\"myket\").manifest.srcFile(\"src/myket/AndroidManifest.xml\")"))
     }
 
     // JVM tests only run for the debug build (the same as the test builds). The finished store APK is checked by

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Cafe Bazaar build: the same removals as src/store/AndroidManifest.xml (the store updates the app), plus the screen
-  that sells the online dictation subscription through Bazaar.
+  Cafe Bazaar build: the store updates the app, so remove the self-update parts and add the screen that sells the
+  online dictation subscription through Bazaar.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
