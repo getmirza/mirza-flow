@@ -539,14 +539,20 @@ class FlowBubbleService : Service() {
             }
             elevation = dp(12).toFloat()
             isClickable = true // a tap on the panel itself is not "outside"
-            addView(row(tr("دیکته‌های اخیر؛ برای کپی بزنید", "Recent dictations; tap to copy"), bold = true))
+            addView(row(tr("دیکته‌های اخیر؛ برای نوشتن بزنید", "Recent dictations; tap to type"), bold = true))
             if (items.isEmpty()) addView(row(tr("هنوز دیکته‌ای نیست.", "No dictations yet.")))
             items.forEach { text ->
+                // Owner, 21 Nov: type the chosen dictation into the field, not the clipboard. The menu never takes the
+                // focus, so the field is still the one in use; only when it cannot take text is it copied instead.
                 addView(row(text) {
-                    FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
-                    api.logTelemetry("bubble_menu_copied")
                     closeMenu()
-                    flash(tr("کپی شد", "Copied"), error = false)
+                    if (FlowAccessibilityService.instance?.insertText(text) == true) {
+                        api.logTelemetry("bubble_menu_inserted")
+                    } else {
+                        FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
+                        api.logTelemetry("bubble_menu_copied")
+                        flash(tr("کادر نوشتن پیدا نشد؛ متن کپی شد", "No text box found; the text was copied"), error = false)
+                    }
                 })
             }
             if (prefs.useOfflineModel) addView(languageRow())
