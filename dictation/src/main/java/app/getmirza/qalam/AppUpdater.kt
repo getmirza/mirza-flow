@@ -72,6 +72,7 @@ class AppUpdater(
                 onOffer(found)
                 if (manual) Monitoring.event("update_check_manual", mapOf("found" to (found != null), "reached" to reached))
                 when {
+                    found != null && prefs.getString(KEY_INSTALL_ASKED, null) == found.version && !manual -> Unit // already on its way
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
                     found == null && manual && !reached -> Snack.show(activity, tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again."), long = true)
                     found == null && manual -> Snack.show(activity, tr("نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
@@ -97,7 +98,24 @@ class AppUpdater(
      * when the last look is old (an app left open in the background never starts again, so a check only at
      * start would miss new versions for days).
      */
-    private val stateListener: (UpdateDownloads.State) -> Unit = { s -> if (!activity.isDestroyed) onState(s) }
+    private val stateListener: (UpdateDownloads.State) -> Unit = { s ->
+        if (!activity.isDestroyed) {
+            onState(s)
+            installIfAsked(s)
+        }
+    }
+
+    /**
+     * The user pressed «به‌روزرسانی» for this version: once its file is ready, Android's install screen opens by
+     * itself (owner, 21 Nov: the window's button only downloaded, and pressing it again downloaded again; the
+     * install lived on a Home card the user never saw). Kept in prefs, so it holds after the app was closed.
+     */
+    private fun installIfAsked(s: UpdateDownloads.State) {
+        val asked = prefs.getString(KEY_INSTALL_ASKED, null) ?: return
+        if (s.phase != UpdateDownloads.Phase.READY || s.version != asked) return
+        prefs.edit().remove(KEY_INSTALL_ASKED).apply()
+        if (!UpdateDownloads.install(activity, asked)) Snack.show(activity, tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."), long = true)
+    }
 
     fun onPause() {
         UpdateDownloads.removeListener(stateListener)
@@ -105,7 +123,9 @@ class AppUpdater(
 
     fun onResume() {
         UpdateDownloads.addListener(stateListener)
-        onState(UpdateDownloads.state(activity))
+        val now = UpdateDownloads.state(activity)
+        onState(now)
+        installIfAsked(now)
         val waiting = waitingForPermission
         if (waiting != null) {
             if (!canInstall()) return
@@ -153,6 +173,13 @@ class AppUpdater(
     }
 
     private fun start(offer: UpdateCheck.Offer) {
+        prefs.edit().putString(KEY_INSTALL_ASKED, offer.version).apply()
+        val now = UpdateDownloads.state(activity)
+        if (now.version == offer.version && now.phase == UpdateDownloads.Phase.READY) { installIfAsked(now); return }
+        if (now.version == offer.version && now.phase == UpdateDownloads.Phase.DOWNLOADING) {
+            Snack.show(activity, tr("در حال دریافت است؛ وقتی تمام شد، صفحهٔ نصب باز می‌شود.", "Downloading; the install screen opens when it's done."))
+            return
+        }
         if (canInstall()) { download(offer); return }
         // Android asks once per app: «اجازهٔ نصب از این منبع».
         dialog = MirzaDialog.show(
@@ -176,7 +203,7 @@ class AppUpdater(
     /** Starts the background download (see [UpdateDownloads]); the app stays usable and shows the progress on its card. */
     private fun download(offer: UpdateCheck.Offer) {
         UpdateDownloads.start(activity, offer)
-        Snack.show(activity, tr("دریافت در پس‌زمینه شروع شد؛ می‌توانید به کارتان ادامه دهید.", "The download runs in the background; keep using the app."))
+        Snack.show(activity, tr("دریافت شروع شد؛ وقتی تمام شد، صفحهٔ نصب باز می‌شود.", "The download started; the install screen opens when it's done."))
     }
 
     /** «نصب»: hands the downloaded, checked file to Android's installer. */
@@ -203,6 +230,8 @@ class AppUpdater(
         private const val KEY_TO = "to"
         private const val KEY_SNOOZED_VERSION = "snoozed_version"
         private const val KEY_SNOOZED_UNTIL = "snoozed_until"
+        /** The version the user asked to update to; its install opens as soon as the file is ready. */
+        private const val KEY_INSTALL_ASKED = "install_asked"
         /** «بعداً» keeps the window away for this long; Home's card stays. */
         private const val SNOOZE_MS = 6 * 60 * 60 * 1000L
         /** Coming back to the app looks again when the last look is older than this. */
