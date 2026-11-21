@@ -116,7 +116,7 @@ class KeyboardActivity : android.app.Activity() {
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName) { openSettings() } })
+        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))

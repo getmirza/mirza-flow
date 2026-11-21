@@ -42,7 +42,7 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
         addView(button, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = activity.dp(12) })
     }
 
-    private val cache get() = File(activity.filesDir, "profile-photo.jpg")
+    private val cache get() = cacheFile(activity)
     private val prefs get() = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Shows the kept photo, then asks the account for its current one (it may have changed on the website). */
@@ -67,13 +67,12 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
     }
 
     private fun show() {
-        val bitmap = cache.takeIf { it.isFile && ownPhoto() }?.let { BitmapFactory.decodeFile(it.path) }
+        val bitmap = kept(activity)
         if (bitmap != null) photo.setImageBitmap(bitmap) else photo.setImageDrawable(null)
         if (!busy) button.text = if (bitmap != null) tr("تغییر عکس", "Change photo") else tr("افزودن عکس", "Add photo")
     }
 
-    /** The kept photo is the signed-in account's (after a sign-out another account must not see it). */
-    private fun ownPhoto() = prefs.getString(KEY_USER, null) == Prefs(activity).userId
+    private fun ownPhoto() = ownPhoto(activity)
 
     private fun pick() {
         if (busy) return
@@ -112,11 +111,24 @@ class ProfilePhotoRow(private val activity: Activity, private val api: MirzaApi,
         return true
     }
 
-    private companion object {
-        const val SIZE_DP = 56
-        const val REQUEST = 7301
-        const val PREFS = "mirza_profile_photo"
-        const val KEY_URL = "url"
-        const val KEY_USER = "user"
+    companion object {
+        /**
+         * The photo kept on the phone for the signed-in account, or null. The home page's account icon shows it too
+         * (owner, 21 Nov: the icon kept the letter after a new photo was saved).
+         */
+        fun kept(context: Context): android.graphics.Bitmap? =
+            cacheFile(context).takeIf { it.isFile && ownPhoto(context) }?.let { BitmapFactory.decodeFile(it.path) }
+
+        private fun cacheFile(context: Context) = File(context.filesDir, "profile-photo.jpg")
+
+        /** The kept photo is the signed-in account's (after a sign-out another account must not see it). */
+        private fun ownPhoto(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_USER, null) == Prefs(context).userId
+
+        private const val SIZE_DP = 56
+        private const val REQUEST = 7301
+        private const val PREFS = "mirza_profile_photo"
+        private const val KEY_URL = "url"
+        private const val KEY_USER = "user"
     }
 }
