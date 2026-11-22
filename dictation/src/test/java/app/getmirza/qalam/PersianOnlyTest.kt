@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Locale
 
-/** The Persian keyboard turns English off (owner, 22 Nov): the app speaks Persian and dictates Persian only. */
+/** The Persian keyboard turns English screens off (owner, 22 Nov); English offline dictation models stay. */
 class PersianOnlyTest {
     @After fun reset() { AppLanguage.englishEnabled = true }
 
@@ -15,10 +15,9 @@ class PersianOnlyTest {
         assertEquals(Lang.FA, AppLanguage.resolve(LanguageMode.EN, Locale.ENGLISH))
     }
 
-    @Test fun `with English off only Persian is offered for offline dictation`() {
+    @Test fun `with English screens off, English offline models are still offered (owner, 22 Nov)`() {
         AppLanguage.englishEnabled = false
-        assertEquals(listOf("fa"), OfflineModels.languages)
-        assertEquals("fa", OfflineModels.pickLanguage(saved = "en", deviceLanguages = listOf("en"), legacyFaReady = false))
+        assertEquals(listOf("fa", "en"), OfflineModels.languages)
     }
 
     @Test fun `with English on nothing changes`() {

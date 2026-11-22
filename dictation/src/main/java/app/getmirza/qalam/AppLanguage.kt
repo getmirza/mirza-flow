@@ -31,7 +31,7 @@ object AppLanguage {
 
     val isFa: Boolean get() = current == Lang.FA
 
-    /** Off in an app that is Persian only (the Persian keyboard, owner 22 Nov): no English screens, no English dictation. */
+    /** Off in an app that is Persian only (the Persian keyboard, owner 22 Nov): no English screens. English offline dictation models stay (owner, 22 Nov). */
     @Volatile var englishEnabled: Boolean = true
 
     /** The language for a choice: SYSTEM is Persian on a Persian phone, English on any other. */

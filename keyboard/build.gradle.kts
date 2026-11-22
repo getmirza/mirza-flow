@@ -18,12 +18,12 @@ android {
         applicationId = "app.getmirza.keyboard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.3.25"
+        versionCode = 29
+        versionName = "0.3.26"
         // Crash reports: the same GlitchTip project as the full app; reports are filed under this app's package.
         buildConfigField("String", "SENTRY_DSN", "\"${providers.gradleProperty("sentryDsn").getOrElse("")}\"")
         buildConfigField("String", "USAGE_URL", "\"${providers.gradleProperty("usageUrl").getOrElse("")}\"")
-        // Usage events stay off until the keyboard app has its own site in Rybbit (-PkeyboardUsageSiteId=...),
+        // Usage events go to the keyboard app's own site in Rybbit (keyboardUsageSiteId in gradle.properties),
         // so its numbers never mix with the full app's.
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("keyboardUsageSiteId").getOrElse("")}\"")
         // Test builds (-PupdateChannel=beta) update themselves from getmirza.ir/app/beta/keyboard/.
@@ -36,7 +36,7 @@ android {
         // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
         val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
-        // English screens and English dictation (owner, 22 Nov: the Persian keyboard ships Persian only); -Penglish=true turns them on.
+        // English screens (owner, 22 Nov: the Persian keyboard shows Persian only; English offline models stay); -Penglish=true turns them on.
         buildConfigField("boolean", "ENGLISH", providers.gradleProperty("english").getOrElse("false"))
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
     }

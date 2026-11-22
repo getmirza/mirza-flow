@@ -101,6 +101,8 @@ class KeyboardActivity : android.app.Activity() {
                 onboarding?.destroy()
                 onboarding = null
                 showHome()
+                // Straight into the try field with the Mirza keyboard open (owner, 22 Nov): what to do next is the keyboard itself.
+                keyboardPage?.openKeyboardToTry()
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
                 if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
@@ -116,7 +118,7 @@ class KeyboardActivity : android.app.Activity() {
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
+        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
