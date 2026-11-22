@@ -208,4 +208,16 @@ class MirzaFullKeyboardRegressionTest {
         val firstRow = Regex("<Row[^>]*>").find(xml)!!.value
         assertFalse("number row must not be short: $firstRow", firstRow.contains("key_short_height"))
     }
+
+    /** Owner, 22 Nov: the Arabic keys touched each other. A layout must not fix its own key size or zero gaps. */
+    @Test
+    fun `arabic layout keeps the theme's key size and gaps`() {
+        val xml = listOf(
+            File("../addons/languages/arabic/pack/src/main/res/xml/arabic_qwerty.xml"),
+            File("addons/languages/arabic/pack/src/main/res/xml/arabic_qwerty.xml"),
+            File("fullkeyboard/addons/languages/arabic/pack/src/main/res/xml/arabic_qwerty.xml"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("arabic_qwerty.xml not found")
+        assertFalse("no zero gaps", Regex("Gap=\"0").containsMatchIn(xml))
+        assertFalse("no fixed key height", Regex("keyHeight=\"[0-9]").containsMatchIn(xml))
+    }
 }
