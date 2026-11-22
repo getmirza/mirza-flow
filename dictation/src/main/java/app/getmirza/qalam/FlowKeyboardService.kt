@@ -232,8 +232,12 @@ class FlowKeyboardService : InputMethodService() {
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            // Some phones (owner's, 22 Nov) draw their keyboard bar (switch keyboard / hide) over the bottom of the
+            // keyboard and report it only as a tappable or gesture area: pad by the largest of them, so the microphone
+            // is never cut.
             val nav = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
             v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
             insets
@@ -288,6 +292,9 @@ class FlowKeyboardService : InputMethodService() {
         // 2. Hero row, the whole keyboard: settings | microphone | delete. Forced LTR so settings is physically left
         // and delete right; three equal-weight cells keep the microphone at the exact horizontal center.
         val hero = LinearLayout(this).apply {
+            // The microphone's shadow may reach past the row; never cut it.
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
@@ -603,6 +610,7 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     private fun cell(child: View, gravity: Int) = FrameLayout(this).apply {
+        clipChildren = false
         addView(child, FrameLayout.LayoutParams(child.layoutParams).apply { this.gravity = gravity })
     }
 
