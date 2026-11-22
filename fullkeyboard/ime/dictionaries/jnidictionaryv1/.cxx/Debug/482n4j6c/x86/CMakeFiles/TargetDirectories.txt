@@ -1,0 +1,3 @@
+/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86/CMakeFiles/anysoftkey_jni.dir
+/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86/CMakeFiles/edit_cache.dir
+/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86/CMakeFiles/rebuild_cache.dir

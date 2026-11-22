@@ -5,6 +5,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -34,8 +35,58 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
-/** Persian keyboard with a tap-to-toggle dictation key. */
+/** Persian keyboard with a tap-to-toggle dictation key: the voice panel below, as Android's keyboard. */
 class FlowKeyboardService : InputMethodService() {
+    private val voice = VoicePanel(this)
+
+    override fun onCreate() { super.onCreate(); voice.onCreate() }
+    override fun onDestroy() { voice.onDestroy(); super.onDestroy() }
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        voice.onStartInputView(restarting)
+    }
+    override fun onFinishInputView(finishingInput: Boolean) {
+        voice.onFinishInputView()
+        super.onFinishInputView(finishingInput)
+    }
+    override fun onEvaluateInputViewShown(): Boolean {
+        super.onEvaluateInputViewShown()
+        return true
+    }
+    override fun onEvaluateFullscreenMode(): Boolean = false
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        voice.configureWindow(win)
+    }
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        voice.computeInsets(outInsets)
+    }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Day/night flipped while the keyboard exists: rebuild with the new palette.
+        setInputView(onCreateInputView())
+    }
+    override fun onCreateInputView(): View = voice.createView()
+
+    companion object {
+        /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
+        const val ACTION_SETTINGS = VoicePanel.ACTION_SETTINGS
+    }
+}
+
+/**
+ * The dictation panel of Mirza's keyboard, for any keyboard service that shows it: [FlowKeyboardService] (voice only)
+ * and the full keyboard (keys and voice), which passes [onShowKeys] to put a keyboard button in the panel.
+ * [rebuild] replaces the panel's view after a change the service cannot see (the first unlock).
+ */
+class VoicePanel(
+    private val ims: InputMethodService,
+    private val onShowKeys: (() -> Unit)? = null,
+    private val rebuild: () -> Unit = { ims.setInputView(ims.onCreateInputView()) },
+) : ContextWrapper(ims) {
+    private val currentInputConnection get() = ims.currentInputConnection
+    private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
     // Parallel: an upload given up at its deadline must not hold up the next dictation.
     private val io = Executors.newCachedThreadPool()
@@ -73,8 +124,7 @@ class FlowKeyboardService : InputMethodService() {
     /** False until the phone is unlocked once after a restart ([DirectBoot]); nothing below may run before. */
     private var ready = false
 
-    override fun onCreate() {
-        super.onCreate()
+    fun onCreate() {
         if (!DirectBoot.locked(this)) setUp()
     }
 
@@ -87,7 +137,7 @@ class FlowKeyboardService : InputMethodService() {
         controller = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener, attemptId: String) =
-                    DictationEngines.open(this@FlowKeyboardService, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@FlowKeyboardService), attemptId)
+                    DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId)
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -105,12 +155,12 @@ class FlowKeyboardService : InputMethodService() {
                 }
 
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
-                override fun notice(message: String) = Snack.show(this@FlowKeyboardService, message, long = true)
+                override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
                 override fun commit(text: String) {
                     val field = currentInputEditorInfo
                     if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
-                        RecentDictations.add(this@FlowKeyboardService, text)
+                        RecentDictations.add(this@VoicePanel, text)
                     }
                     val ic = currentInputConnection
                     if (liveInField && ic != null) {
@@ -145,63 +195,45 @@ class FlowKeyboardService : InputMethodService() {
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
     }
 
-    override fun onDestroy() {
+    fun onDestroy() {
         if (ready) {
             runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
             controller.cancel()
         }
         io.shutdownNow()
-        super.onDestroy()
     }
 
-    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
+    fun onStartInputView(restarting: Boolean) {
         // A new field: Android has already settled any live text left in the old one.
         if (!restarting) liveInField = false
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
-        if (!ready) { setUp(); setInputView(onCreateInputView()) }
+        if (!ready) { setUp(); rebuild() }
         showLanguage()
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) {
-        if (!ready) return super.onFinishInputView(finishingInput)
+    fun onFinishInputView() {
+        if (!ready) return
         showPanel(null)
         controller.cancel()
-        super.onFinishInputView(finishingInput)
     }
 
-    override fun onEvaluateInputViewShown(): Boolean {
-        super.onEvaluateInputViewShown()
-        return true
-    }
-
-    override fun onEvaluateFullscreenMode(): Boolean = false
-
-    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
-        super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+    fun configureWindow(win: Window) {
         // Keep the window inside the system bounds so the system navigation bar
         // (hide-keyboard arrow, IME switcher) renders below the input view, not under it.
         win.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         win.navigationBarColor = resolveTheme().background
     }
 
-    override fun onComputeInsets(outInsets: Insets) {
-        super.onComputeInsets(outInsets)
+    fun computeInsets(outInsets: InputMethodService.Insets) {
         keyboardRoot?.let { root ->
             val loc = IntArray(2)
             root.getLocationInWindow(loc)
             outInsets.contentTopInsets = loc[1]
             outInsets.visibleTopInsets = loc[1]
         }
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        // Day/night flipped while the keyboard exists: rebuild with the new palette.
-        setInputView(onCreateInputView())
     }
 
     /** The panel's colour, with a thin line on top in the border colour: it sets the keyboard apart from the app behind it. */
@@ -216,7 +248,7 @@ class FlowKeyboardService : InputMethodService() {
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
 
-    override fun onCreateInputView(): View {
+    fun createView(): View {
         theme = resolveTheme()
         if (DirectBoot.locked(this)) return lockedView()
         setUp()
@@ -276,6 +308,25 @@ class FlowKeyboardService : InputMethodService() {
                 marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP)
             })
             addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
+            // Full keyboard only: the keys, in the other corner (owner, 22 Nov: a keyboard icon on the voice screen).
+            onShowKeys?.let { showKeys ->
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.sol_keyboard)
+                    scaleType = ImageView.ScaleType.CENTER
+                    setColorFilter(theme.statusText)
+                    contentDescription = tr("صفحه‌کلید", "Keyboard")
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        // Speech already said is kept: a running dictation ends and its text is still written.
+                        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
+                            controller.release()
+                        }
+                        showKeys()
+                    }
+                }, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.START))
+            }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -375,7 +426,7 @@ class FlowKeyboardService : InputMethodService() {
      */
     private fun handOff() {
         val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            switchToPreviousInputMethod() || switchToNextInputMethod(false)
+            ims.switchToPreviousInputMethod() || ims.switchToNextInputMethod(false)
         } else false
         if (!switched) AppLog.d("keyboard", "locked: no other keyboard to switch to")
     }

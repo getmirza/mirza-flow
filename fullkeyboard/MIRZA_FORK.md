@@ -1,0 +1,13 @@
+# AnySoftKeyboard inside Mirza (full keyboard 1.0)
+
+Source: https://github.com/AnySoftKeyboard/AnySoftKeyboard at commit
+1ee43e7f037b905e1c762e3beceac1c0178797b6 (2026-11-09), Apache License 2.0 (see LICENSE).
+Language packs (Persian, Arabic, English) from the same repository, Apache License 2.0.
+
+Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
+Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
+
+Mirza's changes are listed in git history under this folder (`git log -- fullkeyboard`).
+Owner decision for this base: 2026-11-22 (Trello card «کیبرد کامل میرزا ۱.۰»).
+
+Build (on uln, never on the workstation): `cd fullkeyboard && ./gradlew :ime:app:assembleDebug`.
