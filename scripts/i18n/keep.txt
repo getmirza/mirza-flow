@@ -70,3 +70,4 @@
 قفل گوشی را باز کنید؛ بعد کیبرد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works.	FlowKeyboardService.kt (locked phone: settings cannot be read, so both languages at once)
 کیبرد دیگر · Other keyboard	FlowKeyboardService.kt (locked phone: both languages at once)
 فا	FlowKeyboardService.kt (language switch label)
+کد ورود\\s*[:：]?\\s*(\\d{4,8})(?!\\d)	NativeSignIn.kt

@@ -92,7 +92,7 @@ class KeyboardActivity : android.app.Activity() {
     private fun showOnboarding() {
         val screen = OnboardingScreen(
             this, prefs, api,
-            onSignIn = { SignIn.start(this, api, it) },
+            onSignedIn = { afterSignIn(null) },
             askMicrophone = { askMicrophone() },
             onDone = { setUpBubble ->
                 prefs.onboardingCompleted = true
@@ -146,9 +146,17 @@ class KeyboardActivity : android.app.Activity() {
             intent.data = null
             return openSettings()
         }
-        if (!SignIn.isCallback(uri)) return
-        intent.data = null // a rebuilt screen must not use the same code twice
-        SignIn.finish(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }
+        val done = { error: String? -> main.post { afterSignIn(error) } }
+        when {
+            SignIn.isCallback(uri) -> {
+                intent.data = null // a rebuilt screen must not use the same code twice
+                SignIn.finish(uri, prefs, api, { io.execute(it) }) { done(it) }
+            }
+            SignIn.isTelegramReturn(uri) -> {
+                intent.data = null
+                SignIn.finishTelegram(uri, prefs, api, { io.execute(it) }) { done(it) }
+            }
+        }
     }
 
     private fun afterSignIn(error: String?) {
@@ -172,7 +180,7 @@ class KeyboardActivity : android.app.Activity() {
     override fun onResume() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
-        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api)
+        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         onboarding?.refresh()
         refresh()

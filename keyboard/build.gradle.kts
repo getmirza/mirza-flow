@@ -32,6 +32,11 @@ android {
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // Which store this build is for: "" for the site and test builds; "bazaar" or "myket" for a store build.
         buildConfigField("String", "STORE", "\"\"")
+        // Telegram sign-in returns to this App Link host (owner: register the apps in BotFather first). Empty until then:
+        // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
+        buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
+        manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
     }
 
     // The same signing key as the full app (~/.mirza/signing/qalam.properties), so the two apps can later share

@@ -50,6 +50,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="app.getmirza.qalam" />
             </intent-filter>
+            <!-- Telegram's sign-in comes back here as an App Link (the host is set per build; see TelegramSignIn). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${telegramLoginHost}" android:pathPrefix="/tglogin" />
+            </intent-filter>
 
             <!-- Receive shared audio/video files from Telegram, WhatsApp, Voice Recorder -->
             <intent-filter>

@@ -41,7 +41,8 @@ class OnboardingScreen(
     private val activity: Activity,
     private val prefs: Prefs,
     private val api: MirzaApi,
-    private val onSignIn: (provider: String?) -> Unit,
+    /** The sign-in is done (the panel on the first screen): the Activity goes on with what it does after a sign-in. */
+    private val onSignedIn: () -> Unit,
     private val askMicrophone: () -> Unit,
     /** [setUpBubble]: the user chose the floating bubble; the Activity turns it on and opens its setup. */
     private val onDone: (setUpBubble: Boolean) -> Unit,
@@ -52,6 +53,8 @@ class OnboardingScreen(
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val dots = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private var tryField: EditText? = null
+    /** The three sign-in choices of the welcome screen, while it shows. */
+    private var signInPanel: SignInPanel? = null
 
     val view: View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -87,6 +90,8 @@ class OnboardingScreen(
     fun destroy() {
         hideKeyboard()
         chooser?.destroy()
+        signInPanel?.destroy()
+        signInPanel = null
     }
 
     private fun show(requested: OnboardingStep) {
@@ -95,6 +100,8 @@ class OnboardingScreen(
             OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed())
         } else requested
         if (next != OnboardingStep.TRY) hideKeyboard()
+        signInPanel?.destroy()
+        signInPanel = null
         val changed = next != step || body.childCount == 0
         step = next
         prefs.onboardingStep = next.name
@@ -127,8 +134,9 @@ class OnboardingScreen(
     // ---- The steps ------------------------------------------------------------------------------------
 
     /**
-     * The first screen signs in right away (owner, 21 Nov: fewer taps). Online is the default; «بدون حساب» picks
-     * offline and goes to its download. Already signed in (a restore): one «ادامه».
+     * The first screen signs in right away (owner, 21 Nov: fewer taps). The three ways in are one under another, each
+     * with its logo ([SignInPanel]); «بدون حساب» picks offline and goes to its download. Already signed in (a restore):
+     * one «ادامه».
      */
     private fun welcome() {
         body.addView(LinearLayout(activity).apply {
@@ -143,12 +151,9 @@ class OnboardingScreen(
         if (api.auth.isSignedIn) {
             body.addView(activity.primaryButton(tr("ادامه", "Continue")) { online(); show(OnboardingFlow.afterSignIn()) }, LinearLayout.LayoutParams(MATCH, WRAP))
         } else {
-            body.addView(activity.primaryButton(tr("ورود با حساب میرزا", "Sign in with Mirza")) { online(); onSignIn(null) }, LinearLayout.LayoutParams(MATCH, WRAP))
-            body.addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(activity.secondaryButton(tr("با گوگل", "With Google")) { online(); onSignIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = activity.dp(8) })
-                addView(activity.secondaryButton(tr("با تلگرام", "With Telegram")) { online(); onSignIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+            val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() })
+            signInPanel = panel
+            body.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         if (OfflineSetup.isSupported()) {
             body.addView(activity.textButton(tr("بدون حساب (آفلاین)", "Without an account (offline)")) { choose(ProcessingMode.OFFLINE) }.apply {

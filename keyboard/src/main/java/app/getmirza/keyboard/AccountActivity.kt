@@ -20,7 +20,7 @@ import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.ProfilePhotoRow
-import app.getmirza.qalam.SignIn
+import app.getmirza.qalam.SignInPanel
 import app.getmirza.qalam.SupportForm
 import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.card
@@ -28,7 +28,6 @@ import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
 import app.getmirza.qalam.rowDivider
-import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.scrollPage
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
@@ -53,6 +52,8 @@ class AccountActivity : android.app.Activity() {
     private lateinit var subscription: SubscriptionCard
     /** Test builds look for a new version here too («بررسی به‌روزرسانی»); the stores update their own apps. */
     private var updater: AppUpdater? = null
+    /** The three sign-in choices, while signed out. */
+    private var signInPanel: SignInPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -105,6 +106,8 @@ class AccountActivity : android.app.Activity() {
         account.removeAllViews()
         account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
         if (api.auth.isSignedIn) {
+            signInPanel?.destroy()
+            signInPanel = null
             val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
             account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             photo.refresh()
@@ -116,8 +119,9 @@ class AccountActivity : android.app.Activity() {
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
-            // The sign-in page returns to the home page (it owns the sign-in link); this page then closes.
-            account.addView(primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { SignIn.start(this, api) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            // Kept while the page is only drawn again, so a phone number typed here stays.
+            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh() }).also { signInPanel = it }
+            account.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
 
@@ -143,6 +147,7 @@ class AccountActivity : android.app.Activity() {
 
     override fun onDestroy() {
         offline.destroy()
+        signInPanel?.destroy()
         io.shutdownNow()
         super.onDestroy()
     }

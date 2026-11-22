@@ -49,6 +49,8 @@ object AppStart {
         val storeBuild: Boolean = false,
         /** The app's name at the sign-in server (see [AppIdentity.clientId]). */
         val clientId: String = "mirza-flow",
+        /** The App Link host of Telegram's sign-in (see [AppIdentity.telegramLoginHost]); empty = not set up yet. */
+        val telegramLoginHost: String = "",
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
@@ -66,6 +68,7 @@ object AppStart {
         AppIdentity.betaUpdateUrl = config.betaUpdateUrl
         AppIdentity.hasPublicRelease = config.hasPublicRelease
         AppIdentity.storeBuild = config.storeBuild
+        AppIdentity.telegramLoginHost = config.telegramLoginHost
         val prefs = Prefs(app)
         AppLog.init(app, prefs.debugLog)
         UiStyle.loadFonts(app)

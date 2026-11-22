@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             // The first run: welcome, sign in, turn the Mirza keyboard on, try it (plan step 4).
             val firstRun = OnboardingScreen(
                 this, prefs, api,
-                onSignIn = { SignIn.start(this, api, it) },
+                onSignedIn = { afterSignIn(null) },
                 askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC) },
                 onDone = { setUpBubble ->
                     finishSignInPage()
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
 
     /** «+ تازه»: asks for a name and makes the library in the account. */
     private fun newLibrary() {
-        if (!api.auth.isSignedIn) return SignIn.start(this, api)
+        if (!api.auth.isSignedIn) return signIn()
         MirzaDialog.askText(this, tr("کتابخانهٔ تازه", "New library"), "", tr("ساخت", "Create"), message = tr("مثلاً «جلسات کاری»", "For example “Work meetings”")) { name ->
             io.execute {
                 val made = LibraryApi(api).create(name)
@@ -212,7 +212,7 @@ class MainActivity : Activity() {
         Monitoring.event("ask_entry", mapOf("from" to from))
         if (!api.auth.isSignedIn) {
             Snack.show(this, tr("برای پرسیدن از کتابخانه وارد حساب میرزا شوید.", "Sign in to Mirza to ask your library."))
-            return SignIn.start(this, api)
+            return signIn()
         }
         startActivity(AskActivity.intent(this))
     }
@@ -281,7 +281,7 @@ class MainActivity : Activity() {
      * the file. The tap is the user's yes to spending credit, as on the file page.
      */
     private fun getText(entry: FileEntry) {
-        if (!api.auth.isSignedIn) return SignIn.start(this, api)
+        if (!api.auth.isSignedIn) return signIn()
         entry.recording?.let { item ->
             // A text made before but unreadable now comes back from the account, at no cost; it is not made again.
             if (LibraryTranscriber.get(this).job(item).done) {
@@ -473,7 +473,7 @@ class MainActivity : Activity() {
             openWhenSaved = true
             RecorderService.stop(this@MainActivity)
         }
-        override fun signIn() = SignIn.start(this@MainActivity, api)
+        override fun signIn() = this@MainActivity.signIn()
         override fun openBilling() = accountPage.openBilling()
         override fun openKeyboardPage() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
@@ -490,7 +490,7 @@ class MainActivity : Activity() {
     }
 
     private val accountActions = object : AccountScreen.Actions {
-        override fun signIn(provider: String?) = SignIn.start(this@MainActivity, api, provider)
+        override fun signedIn() = afterSignIn(null)
         override fun signedOut() {
             dictations = emptyList()
             showFiles()
@@ -579,6 +579,11 @@ class MainActivity : Activity() {
                 intent.data = null // a rebuilt screen must not use the same code twice
                 SignIn.finish(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }
             }
+            SignIn.isTelegramReturn(intent.data) -> {
+                val uri = intent.data!!
+                intent.data = null
+                SignIn.finishTelegram(uri, prefs, api, { io.execute(it) }) { error -> main.post { afterSignIn(error) } }
+            }
             intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = SharedAudio.uris(intent)
                 // Formatted text arrives as a CharSequence, not a String.
@@ -596,6 +601,9 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The sign-in card, or the first screen's panel, starts here; when the account is signed in, [afterSignIn] goes on. */
+    private fun signIn() = SignIn.start(this, api) { afterSignIn(null) }
+
     private fun afterSignIn(error: String?) {
         if (isDestroyed) return
         if (error != null) return Snack.show(this, error, long = true)
@@ -604,13 +612,7 @@ class MainActivity : Activity() {
             finishSignInPage()
             Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
-        // Recordings made before signing in (since automatic text began) get their text now.
-        io.execute {
-            runCatching { LibraryTranscriber.get(this).catchUp() }
-            // Links and files added while signed out are read now.
-            runCatching { Sources.get(this).resumeUnfinished() }
-            LibrarySyncing.kick(this)
-        }
+        SignedInTasks.run(this)
         accountPage.refresh { top.showAccount(true, it) }
         loadFiles()
     }
@@ -688,7 +690,7 @@ class MainActivity : Activity() {
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         showRecorder()
         refreshSetupCard()
-        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api)
+        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         if (page == Page.KEYBOARD) keyboardPage.refresh()
         // Back from Android's list of keyboards: the first run ticks what is done.
         onboarding?.refresh()

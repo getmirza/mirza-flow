@@ -29,6 +29,11 @@ android {
         // which also sees getmirza.ir/app/beta/. See AppUpdater.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
+        // Telegram sign-in returns to this App Link host (owner: register the apps in BotFather first). Empty until then:
+        // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
+        buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
+        manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The document scanner's engine (LiteRT) is native code. Ship it for real phones only:
         // 64-bit and older 32-bit ARM. The debug build adds the emulator's type below.

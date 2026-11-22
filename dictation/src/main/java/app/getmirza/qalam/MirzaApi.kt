@@ -30,6 +30,8 @@ class MirzaApi(private val prefs: Prefs) {
     private val slowHttp by lazy { http.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
 
     val auth = AuthManager(prefs, http)
+    /** Sign-in without a browser (phone, Google, Telegram); it shares this client, which keeps no cookies. */
+    val nativeSignIn = NativeSignIn(http)
     private val connector = Executors.newSingleThreadExecutor()
 
     /**

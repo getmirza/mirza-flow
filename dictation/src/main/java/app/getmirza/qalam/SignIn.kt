@@ -1,18 +1,50 @@
 package app.getmirza.qalam
 
 import android.app.Activity
+import android.app.Dialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.ScrollView
 import androidx.browser.customtabs.CustomTabsIntent
 
 /**
- * Signing in to the Mirza account (USSO, OAuth 2.0 with PKCE). [start] opens the sign-in page in a browser tab;
- * the page comes back to the app through this app's own link (`app.getmirza.qalam:` for the full app), which [finish] turns into tokens.
+ * Signing in to the Mirza account. The usual way is inside the app ([SignInPanel]): Google, Telegram, or the phone number
+ * with the SMS code. Those end in the same OIDC client tokens as always ([NativeSignIn.finish]).
+ *
+ * The browser sign-in (USSO's page, OAuth 2.0 with PKCE, back through this app's own link) stays for the cases the app
+ * does not do yet: a second check, and Telegram while this build has no Telegram link ([AppIdentity.telegramLoginHost]).
  */
 object SignIn {
-    /** Chrome first, so a user already signed in to Mirza in Chrome stays signed in; then any browser. */
-    fun start(activity: Activity, api: MirzaApi, provider: String? = null) {
+    /**
+     * What the full app does once an account is signed in, wherever that happened (its text and library catch-up). Set once
+     * by the full app at its start; the keyboard app has none of it.
+     */
+    var signedInTasks: (Context) -> Unit = {}
+
+    /**
+     * Opens the sign-in card. [onSignedIn] runs when the account is signed in (not when the person closes the card); by default
+     * it runs [signedInTasks].
+     */
+    fun start(activity: Activity, api: MirzaApi, onSignedIn: () -> Unit = { signedInTasks(activity) }) {
+        if (activity.isFinishing) return
+        lateinit var dialog: Dialog
+        val panel = SignInPanel(
+            activity, Prefs(activity), api,
+            onSignedIn = { dialog.dismiss(); onSignedIn() },
+            onLeave = { dialog.dismiss() },
+        )
+        dialog = MirzaDialog.show(
+            activity, tr("ورود به حساب میرزا", "Sign in to Mirza"), null,
+            listOf(DialogButton(tr("بستن", "Close"))),
+            content = ScrollView(activity).apply { addView(panel.view) },
+        )
+        dialog.setOnDismissListener { panel.destroy() }
+    }
+
+    /** The browser sign-in: Chrome first, so a person already signed in to Mirza there stays signed in; then any browser. */
+    fun startBrowser(activity: Activity, api: MirzaApi, provider: String? = null) {
         Monitoring.event("sign_in_start", mapOf("provider" to (provider ?: "mirza")))
         val uri = api.auth.createAuthorizationUri(provider)
         val tabs = CustomTabsIntent.Builder().setShowTitle(true).build()
@@ -32,11 +64,20 @@ object SignIn {
         runCatching { tabs.launchUrl(activity, uri) }.onFailure { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     }
 
-    /** True when [uri] is the sign-in page coming back to the app. */
+    /** The message to show for a failed sign-in: the sign-in's own text, or the plain text for the error. */
+    fun messageOf(e: Throwable): String = (e as? SignInException)?.message ?: UserErrors.text(e, tr("ورود انجام نشد", "Sign-in failed"))
+
+    /** True when [uri] is the browser sign-in page coming back to the app. */
     fun isCallback(uri: Uri?) = uri?.scheme == AppIdentity.appId
 
+    /** True when [uri] is Telegram's answer coming back to this build (its App Link). */
+    fun isTelegramReturn(uri: Uri?): Boolean {
+        val host = AppIdentity.telegramLoginHost
+        return host.isNotEmpty() && uri?.scheme == "https" && uri.host == host && uri.path == TelegramSignIn.RETURN_PATH
+    }
+
     /**
-     * Turns the returned code into tokens, off the main thread. [done] gets null on success,
+     * Turns the browser sign-in's code into tokens, off the main thread. [done] gets null on success,
      * or the message to show.
      */
     fun finish(uri: Uri, prefs: Prefs, api: MirzaApi, run: (Runnable) -> Unit, done: (String?) -> Unit) {
@@ -57,6 +98,33 @@ object SignIn {
             }
             if (result.isSuccess) Monitoring.event("sign_in")
             done(result.exceptionOrNull()?.let { UserErrors.text(it, tr("ورود انجام نشد", "Sign-in failed")) })
+        })
+    }
+
+    /**
+     * Telegram's answer: the code becomes an ID token, the ID token becomes the session, and the session becomes the
+     * app's tokens. The state and the PKCE verifier come from [Prefs], so this works after the app was closed in between.
+     * [done] gets null on success, or the message to show.
+     */
+    fun finishTelegram(uri: Uri, prefs: Prefs, api: MirzaApi, run: (Runnable) -> Unit, done: (String?) -> Unit) {
+        val error = uri.getQueryParameter("error")
+        if (error != null) return done(uri.getQueryParameter("error_description") ?: tr("ورود با تلگرام انجام نشد", "Sign-in with Telegram failed"))
+        val expected = prefs.oauthState
+        val verifier = prefs.oauthCodeVerifier
+        // One-shot, as the browser sign-in.
+        prefs.oauthState = ""
+        prefs.oauthCodeVerifier = ""
+        val code = uri.getQueryParameter("code")
+        if (expected.isEmpty() || verifier.isEmpty() || uri.getQueryParameter("state") != expected) return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
+        if (code.isNullOrEmpty()) return done(tr("کد ورود نرسید؛ دوباره امتحان کنید", "No sign-in code arrived; try again"))
+        run(Runnable {
+            val result = runCatching {
+                val idToken = api.nativeSignIn.telegramIdToken(AppIdentity.telegramLoginHost, code, verifier)
+                api.nativeSignIn.finish(api.nativeSignIn.loginWithTelegram(idToken), api.auth)
+                api.ping()
+            }
+            if (result.isSuccess) Monitoring.event("sign_in")
+            done(result.exceptionOrNull()?.let { messageOf(it) })
         })
     }
 }
