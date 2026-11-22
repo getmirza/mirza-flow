@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
-    <color name="mirza_dark_surface">#14181F</color>
-    <color name="mirza_light_surface">#E8EDF4</color>
+    <color name="mirza_dark_surface">#1A1C1E</color>
+    <color name="mirza_light_surface">#E8EAED</color>
     <string name="mirza_dark_theme_name">میرزا تیره</string>
     <string name="mirza_dark_theme_description">Mirza modern dark keyboard theme</string>
     <string name="mirza_light_theme_name">میرزا روشن</string>
     <string name="mirza_light_theme_description">Mirza modern light keyboard theme</string>
 
     <style name="MirzaGestureTrailTheme">
-        <item name="gestureTrailStartColor">#DD3B82F6</item>
-        <item name="gestureTrailEndColor">#2260A5FA</item>
+        <item name="gestureTrailStartColor">#DD3366FF</item>
+        <item name="gestureTrailEndColor">#2284A9FF</item>
         <item name="gestureTrailStartStrokeSize">7dp</item>
         <item name="gestureTrailEndStrokeSize">2dp</item>
         <item name="gestureTrailMaxSectionsLength">64</item>
         <item name="previewGestureTextSize">14sp</item>
         <item name="previewGestureTextColor">#FFFFFFFF</item>
-        <item name="gestureTrailShadowColor">#441D4ED8</item>
+        <item name="gestureTrailShadowColor">#441939B7</item>
         <item name="gestureTrailShadowRadius">3dp</item>
         <item name="gestureTrailShadowOffsetX">0dp</item>
         <item name="gestureTrailShadowOffsetY">1dp</item>
@@ -60,16 +60,16 @@
         <item name="android:background">@color/mirza_dark_surface</item>
         <item name="keyBackground">@drawable/mirza_dark_btn_key</item>
         <item name="keyPreviewBackground">@drawable/mirza_dark_popup_bg</item>
-        <item name="keyTextColor">#F8FAFC</item>
-        <item name="keyPreviewTextColor">#F8FAFC</item>
-        <item name="hintTextColor">#8B97AA</item>
-        <item name="keyboardNameTextColor">#94A3B8</item>
+        <item name="keyTextColor">#FFFFFF</item>
+        <item name="keyPreviewTextColor">#FFFFFF</item>
+        <item name="hintTextColor">#9AA0A6</item>
+        <item name="keyboardNameTextColor">#9AA0A6</item>
         <item name="symbolColorScheme">white</item>
 
         <item name="suggestionBackgroundImage">@color/mirza_dark_surface</item>
         <item name="suggestionRecommendedTextColor">#FFFFFF</item>
-        <item name="suggestionNormalTextColor">#CBD5E1</item>
-        <item name="suggestionOthersTextColor">#94A3B8</item>
+        <item name="suggestionNormalTextColor">#E8EAED</item>
+        <item name="suggestionOthersTextColor">#9AA0A6</item>
         <item name="suggestionDividerImage">@drawable/mirza_dark_divider</item>
     </style>
 
@@ -78,23 +78,23 @@
         <item name="keyBackground">@drawable/mirza_dark_key_pressed</item>
         <item name="keyTextStyle">normal</item>
         <item name="shadowRadius">0px</item>
-        <item name="keyTextColor">#F8FAFC</item>
+        <item name="keyTextColor">#FFFFFF</item>
     </style>
 
     <style name="MirzaLightTheme" parent="MirzaBaseTheme">
         <item name="android:background">@color/mirza_light_surface</item>
         <item name="keyBackground">@drawable/mirza_light_btn_key</item>
         <item name="keyPreviewBackground">@drawable/mirza_light_popup_bg</item>
-        <item name="keyTextColor">#0F172A</item>
-        <item name="keyPreviewTextColor">#0F172A</item>
-        <item name="hintTextColor">#64748B</item>
-        <item name="keyboardNameTextColor">#475569</item>
+        <item name="keyTextColor">#202124</item>
+        <item name="keyPreviewTextColor">#202124</item>
+        <item name="hintTextColor">#5F6368</item>
+        <item name="keyboardNameTextColor">#5F6368</item>
         <item name="symbolColorScheme">black</item>
 
         <item name="suggestionBackgroundImage">@color/mirza_light_surface</item>
-        <item name="suggestionRecommendedTextColor">#0F172A</item>
-        <item name="suggestionNormalTextColor">#334155</item>
-        <item name="suggestionOthersTextColor">#64748B</item>
+        <item name="suggestionRecommendedTextColor">#202124</item>
+        <item name="suggestionNormalTextColor">#3C4043</item>
+        <item name="suggestionOthersTextColor">#5F6368</item>
         <item name="suggestionDividerImage">@drawable/mirza_light_divider</item>
         <item name="suggestionSelectionHighlight">@drawable/light_candidate_selected_background</item>
     </style>
@@ -104,6 +104,6 @@
         <item name="keyBackground">@drawable/mirza_light_key_normal</item>
         <item name="keyTextStyle">normal</item>
         <item name="shadowRadius">0px</item>
-        <item name="keyTextColor">#0F172A</item>
+        <item name="keyTextColor">#202124</item>
     </style>
 </resources>

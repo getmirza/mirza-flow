@@ -24,16 +24,17 @@ data class TopBarPalette(
 ) {
     companion object {
         val LIGHT = TopBarPalette(
-            background = 0xFFE8EDF4.toInt(),
-            border = 0xFFCBD5E1.toInt(),
-            icon = 0xFF334155.toInt(),
-            accent = 0xFF2563EB.toInt(),
+            // The voice keyboard's Gboard-like greys (dictation KeyboardTheme) and Mirza's blue.
+            background = 0xFFE8EAED.toInt(),
+            border = 0xFFDADCE0.toInt(),
+            icon = 0xFF444746.toInt(),
+            accent = 0xFF3366FF.toInt(),
         )
         val DARK = TopBarPalette(
-            background = 0xFF14181F.toInt(),
-            border = 0xFF2B3445.toInt(),
-            icon = 0xFFCBD5E1.toInt(),
-            accent = 0xFF3B82F6.toInt(),
+            background = 0xFF1A1C1E.toInt(),
+            border = 0xFF3C4043.toInt(),
+            icon = 0xFFE8EAED.toInt(),
+            accent = 0xFF84A9FF.toInt(),
         )
     }
 }
@@ -133,7 +134,7 @@ class MirzaTopBar(
         )
 
         // Pinned 5th button: Microphone, always in the corner to switch back to voice mode.
-        micButton = makeIconButton(DictR.drawable.sol_mic, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
+        micButton = makeIconButton(KbR.drawable.sol_l_mic, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
             closeOverflow()
             onToolbarAction(ToolbarAction.MIC)
         }.apply {
@@ -234,11 +235,12 @@ class MirzaTopBar(
     }
 
     private fun iconFor(action: ToolbarAction): Int = when (action) {
-        ToolbarAction.EMOJI -> KbR.drawable.sol_emoji
-        ToolbarAction.CLIPBOARD -> DictR.drawable.sol_copy
-        ToolbarAction.SETTINGS -> DictR.drawable.sol_settings
-        ToolbarAction.MORE -> DictR.drawable.sol_more
-        ToolbarAction.MIC -> DictR.drawable.sol_mic
+        // Thin outline icons (Solar Linear), as on Gboard and Samsung's bars (owner, 22 Nov: change the icon pack).
+        ToolbarAction.EMOJI -> KbR.drawable.sol_l_emoji
+        ToolbarAction.CLIPBOARD -> KbR.drawable.sol_l_copy
+        ToolbarAction.SETTINGS -> KbR.drawable.sol_l_settings
+        ToolbarAction.MORE -> KbR.drawable.sol_l_more
+        ToolbarAction.MIC -> KbR.drawable.sol_l_mic
     }
 
     private fun descriptionFor(action: ToolbarAction): String = when (action) {

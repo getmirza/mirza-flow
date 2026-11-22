@@ -55,12 +55,23 @@ class MirzaFullKeyboardApp : AnyApplication() {
 
     /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance. */
     fun syncSystemTheme() {
-        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val isDark = isDarkLook(this)
         val themeId = if (isDark) THEME_MIRZA_DARK else THEME_MIRZA_LIGHT
         getKeyboardThemeFactory(this).setAddOnEnabled(themeId, true)
     }
 
     companion object {
+        /** The voice panel's «ظاهر کیبرد» setting (phone / light / dark), so keys, bar and voice panel always match. */
+        fun isDarkLook(context: android.content.Context): Boolean {
+            val phoneDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val look = runCatching { app.getmirza.qalam.Prefs(context).keyboardLook }.getOrDefault(app.getmirza.qalam.KeyboardLook.PHONE)
+            return when (look) {
+                app.getmirza.qalam.KeyboardLook.DARK -> true
+                app.getmirza.qalam.KeyboardLook.LIGHT -> false
+                app.getmirza.qalam.KeyboardLook.PHONE -> phoneDark
+            }
+        }
+
         private const val PREF_DEFAULTS_APPLIED = "mirza_full_keyboard_defaults_v2"
         const val PERSIAN_KEYBOARD_ID = "57fe6e29-f514-4ae8-a268-88fe2c1d8332"
         const val ENGLISH_KEYBOARD_ID = "c7535083-4fe6-49dc-81aa-c5438a1a343a"

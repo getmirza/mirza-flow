@@ -44,7 +44,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
-            rebuild = { setInputView(onCreateInputView()) },
+            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
         )
         voicePanel.onCreate()
     }
@@ -297,9 +297,8 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         runCatching { startActivity(intent) }
     }
 
-    private fun resolvePalette(): TopBarPalette = if (
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    ) TopBarPalette.DARK else TopBarPalette.LIGHT
+    private fun resolvePalette(): TopBarPalette =
+        if (MirzaFullKeyboardApp.isDarkLook(this)) TopBarPalette.DARK else TopBarPalette.LIGHT
 
     private fun hideAskStripActions(container: KeyboardViewContainerView?) {
         if (container == null) return
