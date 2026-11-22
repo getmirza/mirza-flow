@@ -10,7 +10,9 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -192,6 +194,14 @@ class FlowKeyboardService : InputMethodService() {
         setInputView(onCreateInputView())
     }
 
+    /** The panel's colour, with a thin line on top in the border colour: it sets the keyboard apart from the app behind it. */
+    private fun panelBackground(): Drawable {
+        val r = dp(24).toFloat()
+        val radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadii = radii }
+        return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+    }
+
     private fun resolveTheme() = if (
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
@@ -204,11 +214,7 @@ class FlowKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = appLayoutDirection
-            background = GradientDrawable().apply {
-                setColor(theme.background)
-                val r = dp(24).toFloat()
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
+            background = panelBackground()
             setPadding(dp(20), dp(16), dp(20), dp(BOTTOM_PAD_DP))
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
@@ -760,14 +766,16 @@ class FlowKeyboardService : InputMethodService() {
         val keyText: Int,
         val statusText: Int,
         val error: Int,
+        /** The line on top of the panel. The app behind is grey50 (light) and grey900 (dark); the panel is set apart from it. */
+        val border: Int,
     ) {
         LIGHT(
-            MirzaTokens.grey100, MirzaTokens.white, MirzaTokens.grey300, MirzaTokens.grey800,
-            MirzaTokens.grey600, MirzaTokens.error.dark,
+            MirzaTokens.grey200, MirzaTokens.white, MirzaTokens.grey300, MirzaTokens.grey800,
+            MirzaTokens.grey600, MirzaTokens.error.dark, MirzaTokens.grey400,
         ),
         DARK(
-            MirzaTokens.grey900, MirzaTokens.grey800, MirzaTokens.grey700, MirzaTokens.white,
-            MirzaTokens.grey50, MirzaTokens.error.light,
+            MirzaTokens.grey800, MirzaTokens.grey700, MirzaTokens.grey600, MirzaTokens.white,
+            MirzaTokens.grey50, MirzaTokens.error.light, MirzaTokens.grey600,
         ),
     }
 

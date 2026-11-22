@@ -21,6 +21,12 @@ class SubscriptionCardTextTest {
         assertTrue(now, now.contains("سکه") || now.contains("coins"))
     }
 
+    @Test fun `the free week is named only while it runs`() {
+        assertTrue(trialLine(sub(active = true).copy(trial = true))!!.contains("آزمایشی"))
+        assertNull(trialLine(sub(active = true)))
+        assertNull(trialLine(sub(active = false).copy(trial = true)))
+    }
+
     @Test fun `without a subscription it says coins and shows no time left`() {
         val now = nowLine(sub(active = false))
         assertTrue(now, now.contains("سکه") || now.contains("coins"))

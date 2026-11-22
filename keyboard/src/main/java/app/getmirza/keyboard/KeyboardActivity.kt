@@ -106,6 +106,7 @@ class KeyboardActivity : android.app.Activity() {
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
                 if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
+            keyboardApp = true,
         )
         onboarding = screen
         content.removeAllViews()

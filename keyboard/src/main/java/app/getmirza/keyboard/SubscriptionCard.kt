@@ -69,6 +69,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         } else {
             // Owner, 22 Nov: "I don't understand how I'm being charged right now." First what pays now, then what
             // is left, then the three rules, then buying.
+            trialLine(sub)?.let { body.addView(activity.text(it, MirzaTokens.Type.subtitle1, MirzaTokens.Accent.success)) }
             body.addView(activity.text(nowLine(sub), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
             leftLine(sub)?.let { body.addView(activity.text(it, MirzaTokens.Type.body2, MirzaTokens.textSecondary)) }
             body.addView(
@@ -133,6 +134,10 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         }
     }
 }
+
+/** The main line while the free week runs (owner, 22 Nov); null otherwise. */
+fun trialLine(sub: DictationSubscription): String? =
+    if (sub.active && sub.trial) tr("هفتهٔ آزمایشی رایگان شما فعال است.", "Your free one-week trial is active.") else null
 
 /** What pays for an online dictation started now. */
 fun nowLine(sub: DictationSubscription): String {

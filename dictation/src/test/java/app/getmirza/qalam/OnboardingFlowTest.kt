@@ -15,8 +15,12 @@ import org.junit.Test
 class OnboardingFlowTest {
     // ---- Order of the steps -------------------------------------------------------------------------
 
-    @Test fun `the first run shows three screens at most`() {
-        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown)
+    @Test fun `qalam shows welcome, download and keyboard`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
+    }
+
+    @Test fun `the keyboard app ends with the try screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
     }
 
     @Test fun `offline without the engine goes to the download`() {
@@ -47,9 +51,16 @@ class OnboardingFlowTest {
     @Test fun `keyboard cannot advance while anything is missing`() {
         for (on in listOf(false, true)) for (inUse in listOf(false, true)) for (mic in listOf(false, true)) {
             val complete = on && inUse && mic
-            val expected = if (complete) READY else KEYBOARD
-            assertEquals("on=$on inUse=$inUse mic=$mic", expected, OnboardingFlow.afterKeyboard(on, inUse, mic))
+            for (tryScreen in listOf(false, true)) {
+                val expected = if (!complete) KEYBOARD else if (tryScreen) TRY else READY
+                assertEquals("on=$on inUse=$inUse mic=$mic try=$tryScreen", expected,
+                    OnboardingFlow.afterKeyboard(on, inUse, mic, tryScreen))
+            }
         }
+    }
+
+    @Test fun `the keyboard app goes to its try screen once the keyboard is ready`() {
+        assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = true, tryScreen = true))
     }
 
 
