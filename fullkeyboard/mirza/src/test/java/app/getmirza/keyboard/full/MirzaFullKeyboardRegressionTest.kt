@@ -155,4 +155,41 @@ class MirzaFullKeyboardRegressionTest {
         }
         assertTrue("ZWNJ (نیم‌فاصله, code 8204) must be on the bottom row", hasZwnj)
     }
+
+    @Test
+    fun `persian dictionary has real frequency rankings for common persian words`() {
+        val candidates = listOf(
+            File("../addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml"),
+            File("addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml"),
+            File("fullkeyboard/addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml"),
+        )
+        val xmlFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate PersianPrebuild.xml")
+
+        val text = xmlFile.readText()
+        fun freqOf(word: String): Int {
+            val match = Regex("""<w f="(\d+)">${Regex.escape(word)}</w>""").find(text)
+            return match?.groupValues?.get(1)?.toInt() ?: 0
+        }
+        assertTrue("«سلام» must have high frequency (>200), got ${freqOf("سلام")}", freqOf("سلام") > 200)
+        assertTrue("«سلامت» must have high frequency (>180), got ${freqOf("سلامت")}", freqOf("سلامت") > 180)
+        assertTrue("«خوبی» must have high frequency (>180), got ${freqOf("خوبی")}", freqOf("خوبی") > 180)
+        assertTrue("«کتاب» must have high frequency (>180), got ${freqOf("کتاب")}", freqOf("کتاب") > 180)
+        assertTrue("«می‌خواهم» must have high frequency (>180), got ${freqOf("می‌خواهم")}", freqOf("می‌خواهم") > 180)
+        assertTrue("«سلام» must outrank obscure «سلخ»", freqOf("سلام") > freqOf("سلخ") + 100)
+    }
+
+    @Test
+    fun `mirza modern light and dark themes are registered`() {
+        val candidates = listOf(
+            File("../ime/addons/keyboard_themes/src/main/res/xml/keyboard_themes.xml"),
+            File("ime/addons/keyboard_themes/src/main/res/xml/keyboard_themes.xml"),
+            File("fullkeyboard/ime/addons/keyboard_themes/src/main/res/xml/keyboard_themes.xml"),
+        )
+        val xmlFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate keyboard_themes.xml")
+        val content = xmlFile.readText()
+        assertTrue(content.contains(MirzaFullKeyboardApp.THEME_MIRZA_DARK))
+        assertTrue(content.contains(MirzaFullKeyboardApp.THEME_MIRZA_LIGHT))
+    }
 }

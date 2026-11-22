@@ -35,6 +35,7 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import com.anysoftkeyboard.addons.AddOn;
@@ -88,6 +89,8 @@ public class CandidateView extends View implements ThemeableChild {
 
   private boolean mAlwaysUseDrawText;
   private boolean mEvenDistribution = false;
+  @Nullable private Typeface mCustomRegularTypeface;
+  @Nullable private Typeface mCustomBoldTypeface;
   private boolean mIsDimmed;
   private float mBackgroundDimAmount = AnyKeyboardViewBase.DEFAULT_BACKGROUND_DIM_AMOUNT;
   @NonNull private Disposable mDisposable = Disposables.empty();
@@ -243,6 +246,14 @@ public class CandidateView extends View implements ThemeableChild {
     mDisposable.dispose();
   }
 
+  /** Optional custom typeface (e.g. Estedad for Persian) used in the suggestion bar. */
+  public void setCustomTypeface(@Nullable Typeface regular, @Nullable Typeface bold) {
+    mCustomRegularTypeface = regular;
+    mCustomBoldTypeface = bold;
+    Arrays.fill(mWordWidth, 0);
+    invalidate();
+  }
+
   /** When true, 1-3 suggestions share the available width evenly (Gboard/Samsung style). */
   public void setEvenDistribution(boolean enabled) {
     if (mEvenDistribution != enabled) {
@@ -302,9 +313,9 @@ public class CandidateView extends View implements ThemeableChild {
       final int wordLength = suggestion.length();
 
       paint.setColor(themeResources.getNameTextColor());
-      paint.setTypeface(Typeface.DEFAULT);
+      paint.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT);
       if (i == mHighlightedIndex) {
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTypeface(mCustomBoldTypeface != null ? mCustomBoldTypeface : Typeface.DEFAULT_BOLD);
         paint.setColor(themeResources.getKeyTextColor().getDefaultColor());
         // existsAutoCompletion = true;
       } else if (i != 0 || (wordLength == 1 && count > 1)) {

@@ -15,15 +15,26 @@ import app.getmirza.keyboard.R as KbR
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
-/** Colours for [MirzaTopBar], aligned with Mirza's light and dark keyboard palettes. */
+/** Colours for [MirzaTopBar], unified with MirzaDarkTheme (#14181F) and MirzaLightTheme (#E8EDF4). */
 data class TopBarPalette(
     val background: Int,
+    val border: Int,
     val icon: Int,
     val accent: Int,
 ) {
     companion object {
-        val LIGHT = TopBarPalette(background = 0xFFECEFF4.toInt(), icon = 0xFF334155.toInt(), accent = 0xFF0A66C2.toInt())
-        val DARK = TopBarPalette(background = 0xFF1A1F29.toInt(), icon = 0xFFCBD5E1.toInt(), accent = 0xFF38BDF8.toInt())
+        val LIGHT = TopBarPalette(
+            background = 0xFFE8EDF4.toInt(),
+            border = 0xFFCBD5E1.toInt(),
+            icon = 0xFF334155.toInt(),
+            accent = 0xFF2563EB.toInt(),
+        )
+        val DARK = TopBarPalette(
+            background = 0xFF14181F.toInt(),
+            border = 0xFF2B3445.toInt(),
+            icon = 0xFFCBD5E1.toInt(),
+            accent = 0xFF3B82F6.toInt(),
+        )
     }
 }
 
@@ -139,6 +150,11 @@ class MirzaTopBar(
         view.addView(
             micButton,
             FrameLayout.LayoutParams(micSlotWidthPx, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL),
+        )
+        // Subtle top border separating the keyboard cleanly from the app behind it.
+        view.addView(
+            View(context).apply { setBackgroundColor(palette.border) },
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, context.dp(1), Gravity.TOP),
         )
     }
 

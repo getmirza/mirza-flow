@@ -11,9 +11,12 @@ import android.view.Window
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import app.getmirza.dictation.R as DictR
 import app.getmirza.qalam.VoicePanel
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
 import com.anysoftkeyboard.ui.settings.MainSettingsActivity
 import com.menny.android.anysoftkeyboard.R as AskR
@@ -63,8 +66,13 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         )
         topBar = bar
 
+        val estedadMedium = runCatching { ResourcesCompat.getFont(this, DictR.font.estedad_medium) }.getOrNull()
+        val estedadBold = runCatching { ResourcesCompat.getFont(this, DictR.font.estedad_bold) }.getOrNull()
+
+        (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(estedadMedium, estedadBold)
         askContainer.candidateView?.apply {
             setEvenDistribution(true)
+            setCustomTypeface(estedadMedium, estedadBold)
             setPadding(0, 0, bar.micSlotWidthPx, 0)
         }
         hideAskStripActions(askContainer)

@@ -375,6 +375,71 @@ class VoicePanel(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
         ))
+        // Full keyboard only: Gboard Audio Keyboard style quick row (punctuation, space, blue Enter/Send)
+        // so the user can finish and send messages straight from voice mode without switching to keys.
+        if (onShowKeys != null) {
+            val font = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.estedad_medium) }.getOrNull()
+            val quickBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun punctChip(symbol: String, desc: String) = textKey(symbol, desc, 0, dp(42), dp(12).toFloat()).apply {
+                textSize = 18f
+                typeface = font ?: Typeface.DEFAULT_BOLD
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    commit(symbol)
+                }
+            }
+            val gap = dp(6)
+            for ((sym, desc) in listOf(
+                "،" to tr("ویرگول", "Comma"),
+                "." to tr("نقطه", "Period"),
+                "؟" to tr("علامت سؤال", "Question mark"),
+                "!" to tr("علامت تعجب", "Exclamation mark"),
+            )) {
+                quickBar.addView(
+                    punctChip(sym, desc),
+                    LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = gap },
+                )
+            }
+            val quickSpace = textKey(tr("فاصله", "Space"), tr("فاصله", "Space"), 0, dp(42), dp(12).toFloat()).apply {
+                textSize = 14f
+                typeface = font ?: Typeface.DEFAULT_BOLD
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    commit(" ")
+                }
+            }
+            quickBar.addView(
+                quickSpace,
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = gap },
+            )
+            val quickEnter = ImageView(this).apply {
+                setImageResource(R.drawable.sol_enter)
+                scaleType = ImageView.ScaleType.CENTER
+                setColorFilter(android.graphics.Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(0xFF2563EB.toInt())
+                    cornerRadius = dp(21).toFloat()
+                }
+                contentDescription = tr("ارسال یا خط بعد", "Send or Enter")
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (!ims.sendDefaultEditorAction(true)) {
+                        commit("\n")
+                    }
+                }
+            }
+            quickBar.addView(quickEnter, LinearLayout.LayoutParams(dp(58), dp(42)))
+            area.addView(quickBar, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(14) })
+        }
         micButton = fab
         val panels = FrameLayout(this)
         // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.

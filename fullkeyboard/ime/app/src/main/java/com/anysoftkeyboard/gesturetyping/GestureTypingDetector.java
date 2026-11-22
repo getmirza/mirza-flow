@@ -267,6 +267,27 @@ public class GestureTypingDetector {
                               keysByCharacter.put(c, key);
                             }
                           }
+                          // Also map shifted letters and popup characters (e.g. Persian 10-key layout:
+                          // ض→ص, غ→ع, آ→ا, ئ→ی, ظ→ط, ژ→ز, ذ→د, ؤ→و) without overwriting primary keys.
+                          for (Keyboard.Key key : keys) {
+                            for (int i = 0; i < key.getCodesCount(); ++i) {
+                              int shifted = key.getCodeAtIndex(i, true);
+                              if (shifted > 0) {
+                                char sc = Character.toLowerCase((char) shifted);
+                                if (keysByCharacter.get(sc) == null) {
+                                  keysByCharacter.put(sc, key);
+                                }
+                              }
+                            }
+                            if (key.popupCharacters != null) {
+                              for (int i = 0; i < key.popupCharacters.length(); ++i) {
+                                char pc = Character.toLowerCase(key.popupCharacters.charAt(i));
+                                if (Character.isLetter(pc) && keysByCharacter.get(pc) == null) {
+                                  keysByCharacter.put(pc, key);
+                                }
+                              }
+                            }
+                          }
                         }
 
                         final char[][] dictionary = words.get(dictIndex);
@@ -341,6 +362,8 @@ public class GestureTypingDetector {
 
     // Add points for each key
     for (char c : word) {
+      // Skip ZWNJ (نیم‌فاصله) in gesture geometry so swiping «میخواهم» matches «می‌خواهم».
+      if (c == '\u200C') continue;
       c = Character.toLowerCase(c);
       if (lastLetter == c) continue; // Avoid duplicate letters
 

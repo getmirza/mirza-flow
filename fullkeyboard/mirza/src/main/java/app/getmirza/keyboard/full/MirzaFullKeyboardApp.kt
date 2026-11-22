@@ -53,19 +53,19 @@ class MirzaFullKeyboardApp : AnyApplication() {
         sp.edit().putBoolean(PREF_DEFAULTS_APPLIED, true).apply()
     }
 
-    /** Match ASK's Material/AOSP keyboard theme to the phone's light/dark appearance. */
+    /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance. */
     fun syncSystemTheme() {
         val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val themeId = if (isDark) THEME_AOSP_DARK else THEME_AOSP_LIGHT
+        val themeId = if (isDark) THEME_MIRZA_DARK else THEME_MIRZA_LIGHT
         getKeyboardThemeFactory(this).setAddOnEnabled(themeId, true)
     }
 
     companion object {
-        private const val PREF_DEFAULTS_APPLIED = "mirza_full_keyboard_defaults_v1"
+        private const val PREF_DEFAULTS_APPLIED = "mirza_full_keyboard_defaults_v2"
         const val PERSIAN_KEYBOARD_ID = "57fe6e29-f514-4ae8-a268-88fe2c1d8332"
         const val ENGLISH_KEYBOARD_ID = "c7535083-4fe6-49dc-81aa-c5438a1a343a"
         const val ARABIC_KEYBOARD_ID = "141e77eb-bbe9-4e04-b1cc-8b6fd99a5f09"
-        const val THEME_AOSP_LIGHT = "3ef2055d-d99e-4862-85ac-2b97932aa3f9"
-        const val THEME_AOSP_DARK = "def50bd0-2b3c-4112-bca8-318740a1878b"
+        const val THEME_MIRZA_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000001"
+        const val THEME_MIRZA_LIGHT = "f4b8c1d0-6a9e-4b3a-9d21-100000000002"
     }
 }

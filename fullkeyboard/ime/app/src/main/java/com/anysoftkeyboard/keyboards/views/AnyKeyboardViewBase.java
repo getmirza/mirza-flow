@@ -1196,7 +1196,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         final FontMetrics fm;
         if (keyIsSpace) {
           paint.setTextSize(mKeyboardNameTextSize);
-          paint.setTypeface(Typeface.DEFAULT_BOLD);
+          paint.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT_BOLD);
           if (mKeyboardNameFontMetrics == null) {
             mKeyboardNameFontMetrics = paint.getFontMetrics();
           }
@@ -1306,7 +1306,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         }
 
         // now draw hint
-        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT);
         paint.setColor(themeResourcesHolder.getHintTextColor());
         paint.setTextSize(mHintTextSize * mHintTextSizeMultiplier);
         // get the hint text font metrics so that we know the size
@@ -1392,14 +1392,27 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return textWidth;
   }
 
+  @Nullable private Typeface mCustomRegularTypeface;
+  @Nullable private Typeface mCustomBoldTypeface;
+
+  public void setCustomTypeface(@Nullable Typeface regular, @Nullable Typeface bold) {
+    mCustomRegularTypeface = regular;
+    mCustomBoldTypeface = bold;
+    mTextWidthCache.clear();
+    mKeyboardNameFontMetrics = null;
+    mLabelFontMetrics = null;
+    mHintTextFontMetrics = null;
+    invalidateAllKeys();
+  }
+
   protected void setPaintForLabelText(Paint paint) {
     paint.setTextSize(mLabelTextSize);
-    paint.setTypeface(Typeface.DEFAULT_BOLD);
+    paint.setTypeface(mCustomBoldTypeface != null ? mCustomBoldTypeface : Typeface.DEFAULT_BOLD);
   }
 
   public void setPaintToKeyText(final Paint paint) {
     paint.setTextSize(mKeyTextSize);
-    paint.setTypeface(mKeyTextStyle);
+    paint.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : mKeyTextStyle);
   }
 
   @Override

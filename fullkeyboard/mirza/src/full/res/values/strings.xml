@@ -13,8 +13,8 @@
     <string name="settings_default_top_row_key">1fae0220-ded6-11e0-9572-0800200c9a66</string>
     <!-- Clean AOSP bottom row for English/Arabic (Persian defines its own Samsung-like bottom row). -->
     <string name="settings_default_ext_kbd_bottom_row_key">4bd88cea-f31e-4500-b20d-f51757350d8d</string>
-    <!-- Clean Material / AOSP light theme by default; follows night mode automatically. -->
-    <string name="settings_default_keyboard_theme_key">3ef2055d-d99e-4862-85ac-2b97932aa3f9</string>
+    <!-- Mirza modern Gboard/Samsung-style theme by default; synced with light/dark mode automatically. -->
+    <string name="settings_default_keyboard_theme_key">f4b8c1d0-6a9e-4b3a-9d21-100000000002</string>
     <string name="settings_default_night_mode_value">follow_system</string>
     <!-- Mirza handles crash reporting via Sentry, not ASK's Chewbacca dialog or second launcher icon. -->
     <bool name="settings_default_show_chewbacca">false</bool>
@@ -22,7 +22,7 @@
     <!-- Never fullscreen extract mode. -->
     <bool name="settings_default_landscape_fullscreen">false</bool>
     <bool name="settings_default_portrait_fullscreen">false</bool>
-    <!-- Swipe left or right on the spacebar switches between Persian, English and Arabic. -->
-    <string name="settings_default_swipe_left_space_bar_action">next_alphabet</string>
-    <string name="settings_default_swipe_right_space_bar_action">next_alphabet</string>
+    <!-- Gboard-style cursor control when swiping left/right on the spacebar (Globe key switches language). -->
+    <string name="settings_default_swipe_left_space_bar_action">cursor_left</string>
+    <string name="settings_default_swipe_right_space_bar_action">cursor_right</string>
 </resources>
