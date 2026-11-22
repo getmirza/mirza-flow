@@ -39,7 +39,7 @@
     </string-array>
     <string name="key_preview_position_override_above_keyboard">ಕೀಲಿಮಣೆ ಮೇಲೆ</string>
     <!-- settings - keyboard group -->
-    <string name="symbols_keyboard">೧೨೩!#()</string>
+    <string name="symbols_keyboard">!#1</string>
     <string name="symbols_alt_keyboard">{}\_</string>
     <string name="symbols_alt_num_keyboard">೧೨೩</string>
     <!-- settings - quick text keys -->

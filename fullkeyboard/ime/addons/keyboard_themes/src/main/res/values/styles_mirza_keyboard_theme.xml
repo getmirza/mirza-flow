@@ -22,8 +22,8 @@
     </style>
 
     <style name="MirzaBaseTheme" parent="@style/AnyKeyboardBaseTheme">
-        <item name="keyHorizontalGap">4.5dp</item>
-        <item name="keyVerticalGap">7.5dp</item>
+        <item name="keyHorizontalGap">4dp</item>
+        <item name="keyVerticalGap">6dp</item>
         <item name="android:paddingLeft">3dp</item>
         <item name="android:paddingRight">3dp</item>
         <item name="android:paddingTop">4dp</item>
@@ -35,9 +35,9 @@
         <item name="shadowRadius">0px</item>
         <item name="keyboardNameTextSize">13sp</item>
 
-        <item name="hintTextSize">10sp</item>
+        <item name="hintTextSize">9sp</item>
         <item name="hintLabelVAlign">top</item>
-        <item name="hintLabelAlign">right</item>
+        <item name="hintLabelAlign">left</item>
 
         <item name="keyPreviewTextSize">30sp</item>
         <item name="keyPreviewLabelTextSize">20sp</item>

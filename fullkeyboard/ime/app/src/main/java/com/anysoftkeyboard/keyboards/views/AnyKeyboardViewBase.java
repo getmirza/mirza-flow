@@ -1291,7 +1291,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           if (Character.isLetterOrDigit(key.longPressCode)) {
             hintText = new String(new int[] {key.longPressCode}, 0, 1);
           }
-        } else if (key.popupCharacters != null) {
+        } else if (key.popupCharacters != null && !MIRZA_ONLY_LAYOUT_HINTS) {
           final String hintString = key.popupCharacters.toString();
           final int hintLength = Character.codePointCount(hintString, 0, hintString.length());
           if (hintLength <= 3) {
@@ -1324,7 +1324,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         // a little more room
         // in case the theme designer didn't account for the hint
         // label location
-        if (hintAlign == Gravity.START) {
+        if (hintAlign == Gravity.START || hintAlign == Gravity.LEFT) { // the theme sends LEFT (3), never START
           paint.setTextAlign(Align.LEFT);
           hintX = mKeyBackgroundPadding.left + 0.5f;
         } else if (hintAlign == Gravity.CENTER_HORIZONTAL) {
@@ -1358,6 +1358,12 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
     mDirtyRect.setEmpty();
   }
+
+  /**
+   * Mirza (owner, 22 Nov: keys like Samsung's): a key shows only the one alternate letter its layout names
+   * (hintLabel), never a list of its long-press characters.
+   */
+  private static final boolean MIRZA_ONLY_LAYOUT_HINTS = true;
 
   private float adjustTextSizeForLabel(
       final Paint paint, final CharSequence label, final int width) {

@@ -4,6 +4,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -191,5 +192,17 @@ class MirzaFullKeyboardRegressionTest {
         val content = xmlFile.readText()
         assertTrue(content.contains(MirzaFullKeyboardApp.THEME_MIRZA_DARK))
         assertTrue(content.contains(MirzaFullKeyboardApp.THEME_MIRZA_LIGHT))
+    }
+
+    /** Owner, 22 Nov: "why are the numbers shorter?" The number row is as tall as the letter rows, as on Samsung's. */
+    @Test
+    fun `persian number row is as tall as the letter rows`() {
+        val xml = listOf(
+            File("../addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+            File("addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+            File("fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("persian_qwerty.xml not found")
+        val firstRow = Regex("<Row[^>]*>").find(xml)!!.value
+        assertFalse("number row must not be short: $firstRow", firstRow.contains("key_short_height"))
     }
 }

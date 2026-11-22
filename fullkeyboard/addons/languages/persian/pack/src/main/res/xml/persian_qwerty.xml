@@ -10,7 +10,7 @@
           ask:autoCap="false">
 
     <!-- Top number row: ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰ -->
-    <Row android:rowEdgeFlags="top" android:keyWidth="10%p" android:keyHeight="@integer/key_short_height">
+    <Row android:rowEdgeFlags="top" android:keyWidth="10%p" android:keyHeight="@integer/key_normal_height">
         <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1!" android:keyEdgeFlags="left"/>
         <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2\@"/>
         <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3#"/>

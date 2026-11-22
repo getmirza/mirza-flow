@@ -43,7 +43,7 @@
     <string name="tweak_animations_level_types_none">একদম না</string>
     <string name="grammar_group">ব্যাকরণ</string>
     <!-- settings - keyboard group -->
-    <string name="symbols_keyboard">১২৩!#()</string>
+    <string name="symbols_keyboard">!#1</string>
     <string name="symbols_alt_keyboard">{}\_</string>
     <string name="symbols_alt_num_keyboard">১২৩</string>
     <string name="symbols_phone_keyboard">ফোন</string>
