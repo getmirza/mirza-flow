@@ -28,6 +28,9 @@ object MirzaKeyboard {
         activity.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
 
+    /** The keyboard's name as Android lists it. */
+    fun name(): String = AppIdentity.displayName.let { tr(it.fa, it.en) }
+
     /** The next thing to do: turn it on, then pick it. */
     fun setUp(activity: Activity) {
         if (!isOn(activity)) openList(activity) else openPicker(activity)

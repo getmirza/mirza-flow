@@ -117,8 +117,9 @@ class KeyboardSettingsCard(
     /** What is still off, in one line for a page without this card, or null when all is set. */
     fun missing(): String? {
         if (!MirzaKeyboard.isInUse(activity)) {
-            return if (MirzaKeyboard.isOn(activity)) tr("کیبرد میرزا یک قدم مانده تا آماده شود", "The Mirza keyboard is one step from ready")
-            else tr("کیبرد میرزا را روشن کنید", "Turn on the Mirza keyboard")
+            // Says what the tap does (owner, 22 Nov: a user who had switched keyboards did not know what to do).
+            return if (MirzaKeyboard.isOn(activity)) tr("کیبرد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
+            else tr("کیبرد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
         }
         if (!FloatingButton.isAvailable(activity)) return null
         val bubble = bubbleMissing()

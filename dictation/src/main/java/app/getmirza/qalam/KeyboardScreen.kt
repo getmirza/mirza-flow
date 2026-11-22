@@ -73,7 +73,7 @@ class KeyboardScreen(
         minimumHeight = activity.dp(48)
         isClickable = true
         foreground = pressable(activity)
-        setOnClickListener { openSettings?.invoke() }
+        setOnClickListener { fixSetup() }
         addView(IconView(activity, Icon.WARNING, MirzaTokens.Accent.warning).apply { isClickable = false },
             LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(12) })
         addView(setupText, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -107,8 +107,27 @@ class KeyboardScreen(
 
     // ---- What the Activity hands in --------------------------------------------------------------
 
+    /** Back from Android's list with the keyboard now on: the picker comes up by itself, the one step left. */
+    private var pickAfterList = false
+
+    /** The setup line's tap goes straight to the fix (Android's list or picker), not to the settings page. */
+    private fun fixSetup() {
+        val on = MirzaKeyboard.isOn(activity)
+        val inUse = MirzaKeyboard.isInUse(activity)
+        Monitoring.event("keyboard_setup_tapped", mapOf("on" to on, "in_use" to inUse))
+        when {
+            !on -> { pickAfterList = true; MirzaKeyboard.openList(activity) }
+            !inUse -> MirzaKeyboard.openPicker(activity)
+            else -> openSettings?.invoke()
+        }
+    }
+
     /** Re-reads what is turned on (the user may come back from Android's settings). */
     fun refresh() {
+        if (pickAfterList && MirzaKeyboard.isOn(activity) && !MirzaKeyboard.isInUse(activity) && activity.hasWindowFocus()) {
+            pickAfterList = false
+            MirzaKeyboard.openPicker(activity)
+        }
         settings.refresh()
         headerBar.removeAllViews()
         headerEnd?.let { headerBar.addView(it()) }
