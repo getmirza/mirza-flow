@@ -51,11 +51,14 @@ object AppStart {
         val clientId: String = "mirza-flow",
         /** The App Link host of Telegram's sign-in (see [AppIdentity.telegramLoginHost]); empty = not set up yet. */
         val telegramLoginHost: String = "",
+        /** False in a Persian-only app (see [AppLanguage.englishEnabled]). */
+        val english: Boolean = true,
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
     fun begin(app: Application, config: Config): Prefs {
         // The app's language first: every text after this point is in it ([AppLanguage]).
+        AppLanguage.englishEnabled = config.english
         AppLanguage.init(app)
         AppLanguage.applyTo(app)
         AppIdentity.appId = config.appId

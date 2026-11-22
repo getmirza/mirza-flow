@@ -31,11 +31,17 @@ object AppLanguage {
 
     val isFa: Boolean get() = current == Lang.FA
 
+    /** Off in an app that is Persian only (the Persian keyboard, owner 22 Nov): no English screens, no English dictation. */
+    @Volatile var englishEnabled: Boolean = true
+
     /** The language for a choice: SYSTEM is Persian on a Persian phone, English on any other. */
-    fun resolve(mode: LanguageMode, phone: Locale): Lang = when (mode) {
+    fun resolve(mode: LanguageMode, phone: Locale): Lang = when {
+        !englishEnabled -> Lang.FA
+        else -> when (mode) {
         LanguageMode.FA -> Lang.FA
         LanguageMode.EN -> Lang.EN
         LanguageMode.SYSTEM -> if (phone.language == "fa") Lang.FA else Lang.EN
+        }
     }
 
     /** At app start, before any screen: reads the choice and sets [current]. */

@@ -36,6 +36,8 @@ android {
         // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
         val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
+        // English screens and English dictation (owner, 22 Nov: the Persian keyboard ships Persian only); -Penglish=true turns them on.
+        buildConfigField("boolean", "ENGLISH", providers.gradleProperty("english").getOrElse("false"))
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
     }
 

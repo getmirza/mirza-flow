@@ -30,6 +30,7 @@ class KeyboardApp : Application() {
             storeBuild = !BuildConfig.IN_APP_UPDATE,
             clientId = "mirza-keyboard",
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
+            english = BuildConfig.ENGLISH,
         ))
         app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
     }

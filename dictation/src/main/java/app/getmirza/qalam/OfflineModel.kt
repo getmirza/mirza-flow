@@ -166,10 +166,10 @@ object OfflineModels {
     const val LEGACY_ID = "rizeh-pizeh"
 
     /** Spoken languages with at least one model, in catalog order. */
-    val languages: List<String> get() = all.filter { it.offered }.map { it.language }.distinct()
+    val languages: List<String> get() = all.filter { it.offered && (AppLanguage.englishEnabled || it.language != "en") }.map { it.language }.distinct()
 
     /** The models offered for [language], light to accurate (the old model is not offered). */
-    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language && it.offered }
+    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language && it.offered && language in languages }
 
     /**
      * Whether [model] can run on a phone with [totalRamMb] of memory. The keyboard decodes inside other apps, so the
@@ -203,7 +203,7 @@ object OfflineModels {
     fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean): String = when {
         saved != null && saved in languages -> saved
         legacyFaReady -> "fa"
-        else -> deviceLanguages.firstOrNull { it in languages } ?: "en"
+        else -> deviceLanguages.firstOrNull { it in languages } ?: if ("en" in languages) "en" else languages.first()
     }
 
     /** Megabytes still to download to get [model] working (decimal MB, rounded): only what is not on the phone. */
