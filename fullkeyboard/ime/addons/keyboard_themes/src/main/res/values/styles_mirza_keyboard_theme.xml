@@ -47,13 +47,22 @@
 
     <!-- Dark icons: clean white icons, transparent spacebar icon so the pill shows only language name -->
     <style name="MirzaDarkKeyIconTheme" parent="AnyKeyboardBaseKeyIconTheme">
+        <!-- Thin Solar Linear icons, the same set as the top bar (owner, 22 Nov). -->
+        <item name="iconKeyShift">@drawable/mirza_dark_shift_set</item>
+        <item name="iconKeyBackspace">@drawable/mirza_dark_ic_backspace</item>
+        <item name="iconKeyGlobe">@drawable/mirza_dark_ic_globe</item>
+        <item name="iconKeyAction">@drawable/mirza_dark_action_set</item>
         <item name="iconKeySpace">@drawable/mirza_empty_icon</item>
     </style>
 
     <!-- Light icons: dark icons on light keys, white icon on the blue Enter pill -->
     <style name="MirzaLightKeyIconTheme" parent="LeanLightKeyIconTheme">
+        <!-- Thin Solar Linear icons, the same set as the top bar (owner, 22 Nov). -->
+        <item name="iconKeyShift">@drawable/mirza_light_shift_set</item>
+        <item name="iconKeyBackspace">@drawable/mirza_light_ic_backspace</item>
+        <item name="iconKeyGlobe">@drawable/mirza_light_ic_globe</item>
+        <item name="iconKeyAction">@drawable/mirza_light_action_set</item>
         <item name="iconKeySpace">@drawable/mirza_empty_icon</item>
-        <item name="iconKeyAction">@drawable/dark_key_action_set</item>
     </style>
 
     <style name="MirzaDarkTheme" parent="MirzaBaseTheme">

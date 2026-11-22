@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:ask="http://schemas.android.com/apk/res-auto">
+    <item ask:action_search="true" android:drawable="@drawable/mirza_light_ic_search"/>
+    <item ask:action_done="true" android:drawable="@drawable/mirza_light_ic_done"/>
+    <item android:drawable="@drawable/mirza_light_ic_return"/>
+</selector>

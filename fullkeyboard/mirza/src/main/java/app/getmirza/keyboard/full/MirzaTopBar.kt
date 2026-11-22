@@ -134,13 +134,19 @@ class MirzaTopBar(
         )
 
         // Pinned 5th button: Microphone, always in the corner to switch back to voice mode.
-        micButton = makeIconButton(KbR.drawable.sol_l_mic, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
+        // Voice first (owner, 22 Nov): the microphone is the only coloured button on the keyboard, a filled circle in
+        // Mirza's blue as on the voice screen, so going back to voice is always one obvious tap.
+        micButton = makeIconButton(DictR.drawable.sol_mic, tr("حالت صوتی", "Voice mode"), tint = Color.WHITE) {
             closeOverflow()
             onToolbarAction(ToolbarAction.MIC)
         }.apply {
-            background = GradientDrawable().apply {
-                setColor(palette.background)
-            }
+            background = android.graphics.drawable.InsetDrawable(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(app.getmirza.qalam.MirzaTokens.primary.main)
+                },
+                context.dp(10), context.dp(2), context.dp(10), context.dp(2),
+            )
         }
 
         primaryRow.setBackgroundColor(palette.background)
