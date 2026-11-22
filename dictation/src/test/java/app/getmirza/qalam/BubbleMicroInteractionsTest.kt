@@ -1,0 +1,158 @@
+package app.getmirza.qalam
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The floating button's four everyday moves, end to end through the real touch driver, the real tap action
+ * ([bubbleTap]) and the real dictation controller; only the microphone, the link and the clean-up are fakes
+ * (owner, 21 Nov: "write tests for these micro-interactions and make sure they run fully every time").
+ * They run with every build: the release script runs the unit tests before it builds.
+ */
+class BubbleMicroInteractionsTest {
+    private val ports = FakePorts()
+    private val controller = DictationController(ports, { true }, {})
+    private var menus = 0
+    private val secondTaps = mutableListOf<Triple<Long, Long, Boolean>>()
+
+    private val host = object : BubbleHost {
+        override fun isIdle() = !controller.cancelPending &&
+            (controller.state is DictationState.Idle || controller.state is DictationState.Failed)
+        override fun startDictation() = controller.press()
+        override fun stopDictation() = controller.release()
+        override fun toggle() = bubbleTap(controller) { controller.press() }
+        override fun cancelDictation() = controller.cancel()
+        override fun openMenu() { menus++ }
+        override fun secondTap(gapMs: Long, pressMs: Long, menu: Boolean) { secondTaps += Triple(gapMs, pressMs, menu) }
+        override fun dragBy(dx: Float, dy: Float) {}
+        override fun endDrag(allowDismiss: Boolean) {}
+        override fun scheduleHold(delayMs: Long) {}
+        override fun cancelHold() {}
+    }
+    private val driver = BubbleTouchDriver(8f, host, HOLD_MS)
+
+    private fun tap(downAt: Long, pressMs: Long = 80) { driver.down(downAt); driver.up(downAt + pressMs) }
+
+    /** One microphone frame: 100 ms of 16 kHz mono 16-bit audio, every byte [tag] so its place can be checked. */
+    private fun frame(tag: Int) = ByteArray(3200) { tag.toByte() }.also { ports.frameSink!!(it, it.size) }
+
+    private fun speak(vararg m: ServerMessage) = m.forEach { ports.listener!!.onMessage(it) }
+
+    // ---- 1. Tap to start, speak, tap to stop: every sound from the first tap to the second is sent, then cleaned up.
+
+    @Test
+    fun `tap, speak, tap - all audio from the first tap to the second is sent, then the cleaned text is typed`() {
+        tap(0)
+        assertTrue("the first tap starts at once", controller.state is DictationState.Recording)
+        assertTrue(ports.micOn)
+
+        // Speech before the link is open (the first seconds) and after it.
+        val early = listOf(frame(1), frame(2))
+        ports.listener!!.onOpen()
+        val late = listOf(frame(3), frame(4), frame(5))
+
+        tap(2_000)
+        assertFalse("the second tap stops the microphone", ports.micOn)
+        assertTrue("and ends the link", ports.session.ended)
+        assertEquals(0, menus)
+
+        val expected = (early + late).fold(ByteArray(0)) { all, f -> all + f }
+        assertArrayEquals("every frame, first to last, in order", expected, ports.session.audio.toByteArray())
+
+        speak(ServerMessage.Final("سلام دنیا"), ServerMessage.Finished("t1"))
+        assertEquals(DictationState.Cleaning, controller.state)
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    // ---- 2. Hold to talk: recording while held, sent on release.
+
+    @Test
+    fun `hold, speak, let go - the speech is sent and typed`() {
+        driver.down(0)
+        driver.holdFired()
+        assertTrue(controller.state is DictationState.Recording)
+        ports.listener!!.onOpen()
+        val spoken = listOf(frame(7), frame(8))
+        driver.up(3_000)
+        assertFalse(ports.micOn)
+        assertTrue(ports.session.ended)
+        assertArrayEquals(spoken.fold(ByteArray(0)) { a, f -> a + f }, ports.session.audio.toByteArray())
+
+        speak(ServerMessage.Final("یک جمله"), ServerMessage.Finished("t2"))
+        ports.cleanupDone!!(Result.success("یک جمله."))
+        assertEquals(listOf("یک جمله."), ports.committed)
+    }
+
+    // ---- 3. A tap while the text is being cleaned up cancels it (and can be undone for three seconds).
+
+    @Test
+    fun `a tap during clean-up cancels it - nothing is typed after the three seconds`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("نه این را"), ServerMessage.Finished("t3"))
+        assertEquals(DictationState.Cleaning, controller.state)
+
+        tap(4_000)
+        assertTrue("cancelled, the undo window is open", controller.cancelPending)
+        assertEquals(0, menus)
+        ports.cleanupDone!!(Result.success("نه این را."))
+        ports.runDelayed() // three seconds pass
+        assertTrue(ports.committed.isEmpty())
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `a second tap within three seconds of the cancel takes it back and the text is typed`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("بماند"), ServerMessage.Finished("t4"))
+        tap(4_000) // cancel
+        ports.cleanupDone!!(Result.success("بماند."))
+        tap(5_000) // undo
+        assertEquals(listOf("بماند."), ports.committed)
+    }
+
+    // ---- 4. Double tap opens the list of recent dictations; nothing is recorded or typed.
+
+    @Test
+    fun `double tap opens the recent list and drops the just-started dictation`() {
+        tap(0)
+        tap(80 + 250) // 250 ms after the first lift
+        assertEquals(1, menus)
+        assertFalse(ports.micOn)
+        assertEquals("not a failed dictation («صدایی شنیده نشد»)", DictationState.Idle, controller.state)
+        assertTrue(ports.committed.isEmpty())
+        assertEquals(listOf(Triple(250L, 80L, true)), secondTaps)
+    }
+
+    @Test
+    fun `a slower double tap, up to half a second between the taps, still opens the list`() {
+        tap(0)
+        tap(80 + 480)
+        assertEquals(1, menus)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `two taps a second apart are start and stop, not the list`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        tap(1_100)
+        assertEquals(0, menus)
+        assertTrue(controller.state is DictationState.Finishing)
+        assertEquals(false, secondTaps.single().third)
+    }
+
+    private companion object {
+        const val HOLD_MS = 350L
+    }
+}

@@ -236,7 +236,7 @@ class BubbleLogicTest {
         val r = Rig()
         r.driver.down(0); r.driver.up(90)
         r.ports.listener!!.onOpen()
-        r.driver.down(500); r.driver.up(590)
+        r.driver.down(700); r.driver.up(790)
         assertEquals(0, r.host.menus)
         assertTrue(r.controller.state is DictationState.Finishing)
     }

@@ -315,17 +315,7 @@ class FlowBubbleService : Service() {
             resources.displayMetrics.let { it.widthPixels to it.heightPixels }
         }
 
-    private fun toggle() {
-        if (controller.cancelPending) { controller.undoCancel(); return }
-        when (controller.state) {
-            DictationState.Idle, is DictationState.Failed -> startDictation()
-            DictationState.Connecting -> controller.cancel() // Immediate cancel when connecting
-            is DictationState.Recording -> controller.release()
-            is DictationState.AsyncRecording -> controller.release()
-            // While the text is being prepared a tap cancels it; for three seconds a tap takes that back (owner, 21 Nov).
-            is DictationState.Finishing, DictationState.Cleaning -> controller.cancelProcessing()
-        }
-    }
+    private fun toggle() = bubbleTap(controller) { startDictation() }
 
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
@@ -469,6 +459,9 @@ class FlowBubbleService : Service() {
         override fun stopDictation() = controller.release()
         override fun toggle() { bubble.performClick() }
         override fun cancelDictation() = controller.cancel()
+        // The real gap of a double tap, so a missed one can be read in the logs (owner, 21 Nov).
+        override fun secondTap(gapMs: Long, pressMs: Long, menu: Boolean) =
+            api.logTelemetry("bubble_second_tap", mapOf("gap_ms" to gapMs, "press_ms" to pressMs, "menu" to menu))
         override fun openMenu() = this@FlowBubbleService.openMenu()
         override fun scheduleHold(delayMs: Long) { main.postDelayed(holdStart, delayMs) }
         override fun cancelHold() { main.removeCallbacks(holdStart) }

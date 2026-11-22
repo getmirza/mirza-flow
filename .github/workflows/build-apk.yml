@@ -57,7 +57,7 @@ jobs:
           echo "qalam=$qalam keyboard=$keyboard"
 
       - name: Test, lint, build
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest :keyboard:assembleDebug
+        run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest :keyboard:assembleDebug
 
       - name: Name the APKs
         id: apk

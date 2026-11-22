@@ -1,0 +1,29 @@
+name: Unit tests
+
+# Every pull request runs all unit tests before it can be merged, including the floating button's
+# everyday moves (BubbleMicroInteractionsTest: tap-speak-tap, hold, cancel during clean-up, double tap)
+# (owner, 21 Nov: "make sure they run fully every time").
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :keyboard:testDebugUnitTest
