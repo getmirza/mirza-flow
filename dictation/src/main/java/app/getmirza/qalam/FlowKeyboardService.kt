@@ -112,7 +112,15 @@ class FlowKeyboardService : InputMethodService() {
                     if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
                         RecentDictations.add(this@FlowKeyboardService, text)
                     }
-                    currentInputConnection?.commitText(text, 1)
+                    val ic = currentInputConnection
+                    if (liveInField && ic != null) {
+                        // Replaces the live text already in the field with the final (cleaned) text.
+                        ic.setComposingText(text, 1)
+                        ic.finishComposingText()
+                        liveInField = false
+                    } else {
+                        ic?.commitText(text, 1)
+                    }
                     FirstDictation.count(prefs, "keyboard")
                 }
 
@@ -148,6 +156,8 @@ class FlowKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // A new field: Android has already settled any live text left in the old one.
+        if (!restarting) liveInField = false
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -696,7 +706,29 @@ class FlowKeyboardService : InputMethodService() {
         controller.press()
     }
 
+    /** True while live text of the current dictation sits in the field as composing text. */
+    private var liveInField = false
+
+    /** Live text in the field itself ([AppIdentity.liveTextInField]); removed again when the dictation ends without text. */
+    private fun showLiveInField(state: DictationState) {
+        if (!AppIdentity.liveTextInField) return
+        val ic = currentInputConnection ?: return
+        val live = when (state) {
+            is DictationState.Recording -> state.live
+            is DictationState.Finishing -> state.live
+            DictationState.Idle, is DictationState.Failed -> {
+                if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
+                return
+            }
+            else -> return
+        }
+        if (live.isEmpty()) return
+        ic.setComposingText(live, 1)
+        liveInField = true
+    }
+
     private fun render(state: DictationState) {
+        showLiveInField(state)
         val (label, recording) = when (state) {
             DictationState.Idle -> "" to false
             DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true

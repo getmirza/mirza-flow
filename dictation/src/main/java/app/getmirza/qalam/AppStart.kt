@@ -53,6 +53,8 @@ object AppStart {
         val telegramLoginHost: String = "",
         /** False in a Persian-only app (see [AppLanguage.englishEnabled]). */
         val english: Boolean = true,
+        /** See [AppIdentity.liveTextInField]. */
+        val liveTextInField: Boolean = false,
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
@@ -72,6 +74,7 @@ object AppStart {
         AppIdentity.hasPublicRelease = config.hasPublicRelease
         AppIdentity.storeBuild = config.storeBuild
         AppIdentity.telegramLoginHost = config.telegramLoginHost
+        AppIdentity.liveTextInField = config.liveTextInField
         val prefs = Prefs(app)
         AppLog.init(app, prefs.debugLog)
         UiStyle.loadFonts(app)
