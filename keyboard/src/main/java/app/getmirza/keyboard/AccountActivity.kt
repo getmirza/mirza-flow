@@ -77,7 +77,7 @@ class AccountActivity : android.app.Activity() {
                 addView(cardTitle(tr("پشتیبانی", "Support")))
                 addView(SupportForm(this@AccountActivity, api, io).view)
                 addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
-                DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Voice Keyboard ${BuildConfig.VERSION_NAME}"))
+                DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
             })
             addView(privacyButton())
             addView(versionBlock(BuildConfig.VERSION_NAME, updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))

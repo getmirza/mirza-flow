@@ -31,6 +31,6 @@ class KeyboardApp : Application() {
             clientId = "mirza-keyboard",
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
-        app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی میرزا", "Mirza Voice Keyboard")
+        app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
     }
 }
