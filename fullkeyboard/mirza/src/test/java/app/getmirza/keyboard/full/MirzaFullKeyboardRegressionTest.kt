@@ -220,4 +220,14 @@ class MirzaFullKeyboardRegressionTest {
         assertFalse("no zero gaps", Regex("Gap=\"0").containsMatchIn(xml))
         assertFalse("no fixed key height", Regex("keyHeight=\"[0-9]").containsMatchIn(xml))
     }
+
+    /** Owner, 22 Nov: "why are the key heights unequal again?" The number row added above Arabic and English is full height. */
+    @Test
+    fun `number row added above arabic and english keys is full height`() {
+        for (name in listOf("ext_kbd_top_row_numbers.xml", "ext_kbd_top_row_numbers_simple.xml", "ext_kbd_top_row_numbers_alt.xml")) {
+            val xml = listOf(File("../ime/app/src/main/res/xml/$name"), File("ime/app/src/main/res/xml/$name"))
+                .firstOrNull { it.isFile }?.readText() ?: error("$name not found")
+            assertFalse("$name must not be short", xml.contains("key_short_height"))
+        }
+    }
 }

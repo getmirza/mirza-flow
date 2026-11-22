@@ -1408,6 +1408,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     mKeyboardNameFontMetrics = null;
     mLabelFontMetrics = null;
     mHintTextFontMetrics = null;
+    mTextFontMetrics = null;
     invalidateAllKeys();
   }
 

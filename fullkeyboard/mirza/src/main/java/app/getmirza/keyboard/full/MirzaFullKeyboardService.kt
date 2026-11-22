@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.keyboard.R
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
@@ -54,6 +55,30 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         super.onDestroy()
     }
 
+    private var askContainerView: KeyboardViewContainerView? = null
+    private var currentLanguage = "fa"
+
+    /**
+     * Persian and English use Mirza's Estedad; Arabic uses Noto Sans Arabic, a typeface drawn for Arabic (SIL OFL 1.1,
+     * licenses/NotoSansArabic-OFL.txt), so Arabic letters are not shown in a Persian typeface (owner, 22 Nov).
+     */
+    private fun applyFont(language: String) {
+        val arabic = language == "ar"
+        val regular = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_medium else DictR.font.estedad_medium) }.getOrNull()
+        val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else DictR.font.estedad_bold) }.getOrNull()
+        (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(regular, bold)
+        askContainerView?.candidateView?.setCustomTypeface(regular, bold)
+    }
+
+    override fun onAlphabetKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        super.onAlphabetKeyboardSet(keyboard)
+        val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
+        if (language != currentLanguage) {
+            currentLanguage = language
+            applyFont(language)
+        }
+    }
+
     override fun onCreateInputView(): View {
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
@@ -66,15 +91,12 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         )
         topBar = bar
 
-        val estedadMedium = runCatching { ResourcesCompat.getFont(this, DictR.font.estedad_medium) }.getOrNull()
-        val estedadBold = runCatching { ResourcesCompat.getFont(this, DictR.font.estedad_bold) }.getOrNull()
-
-        (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(estedadMedium, estedadBold)
+        askContainerView = askContainer
         askContainer.candidateView?.apply {
             setEvenDistribution(true)
-            setCustomTypeface(estedadMedium, estedadBold)
             setPadding(0, 0, bar.micSlotWidthPx, 0)
         }
+        applyFont(currentLanguage)
         hideAskStripActions(askContainer)
         askContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View?, child: View?) {
