@@ -66,7 +66,8 @@ class KeyboardScreen(
     private val headerBar = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
     private val settingsHere get() = openSettings == null
     private val settings = KeyboardSettingsCard(activity, prefs, moreSettings)
-    private val setupText = activity.text("", MirzaTokens.Type.body2).singleLine()
+    // Up to three lines: the line says what the tap does, and cut short it said nothing (owner, 22 Nov).
+    private val setupText = activity.text("", MirzaTokens.Type.body2).apply { maxLines = 3 }
     private val setupRow = activity.card(padV = 4) {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -126,7 +127,8 @@ class KeyboardScreen(
     fun refresh() {
         if (pickAfterList && MirzaKeyboard.isOn(activity) && !MirzaKeyboard.isInUse(activity) && activity.hasWindowFocus()) {
             pickAfterList = false
-            MirzaKeyboard.openPicker(activity)
+            // Android ignores the picker until the returning window is the keyboard's client again.
+            main.postDelayed({ if (activity.hasWindowFocus() && !MirzaKeyboard.isInUse(activity)) MirzaKeyboard.openPicker(activity) }, 600)
         }
         settings.refresh()
         headerBar.removeAllViews()
