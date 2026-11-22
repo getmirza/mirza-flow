@@ -12,6 +12,8 @@ class KeyboardApp : Application() {
     }
 
     private fun start() {
+        // Emulator tests: adb push a 16 kHz mono PCM16 file to Android/data/<package>/files/test-mic.pcm.
+        if (BuildConfig.DEBUG) app.getmirza.qalam.MicRecorder.testInput = getExternalFilesDir(null)?.resolve("test-mic.pcm")
         AppStart.begin(this, AppStart.Config(
             appId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,

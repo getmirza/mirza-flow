@@ -21,6 +21,7 @@ class MicRecorder(
     @SuppressLint("MissingPermission")
     fun start(): Boolean {
         if (running) return true
+        testInput?.takeIf { it.exists() }?.let { return startFromFile(it) }
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         if (minBuffer <= 0) return false
         val sources = listOf(
@@ -80,6 +81,23 @@ class MicRecorder(
         return true
     }
 
+    /** Test builds only ([testInput]): plays a PCM file as if spoken, at real-time pace, then silence until stopped. */
+    private fun startFromFile(file: java.io.File): Boolean {
+        running = true
+        worker = thread(name = "mirza-mic-test") {
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(FRAME_BYTES)
+                while (running) {
+                    val n = input.read(buffer)
+                    if (n <= 0) buffer.fill(0)
+                    onFrame(buffer, if (n <= 0) buffer.size else n)
+                    Thread.sleep(100)
+                }
+            }
+        }
+        return true
+    }
+
     /** Stops capture and waits for the last frame to be delivered. */
     fun stop() {
         sessionId = 0
@@ -90,6 +108,12 @@ class MicRecorder(
 
     companion object {
         const val SAMPLE_RATE = 16_000
+
+        /**
+         * Debug builds only (set by the app when BuildConfig.DEBUG): when this 16 kHz mono PCM16 file exists, it is
+         * the microphone. Lets the emulator, which has no microphone, run real dictations in tests.
+         */
+        @Volatile var testInput: java.io.File? = null
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
 
