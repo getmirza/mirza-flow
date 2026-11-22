@@ -134,19 +134,11 @@ class MirzaTopBar(
         )
 
         // Pinned 5th button: Microphone, always in the corner to switch back to voice mode.
-        // Voice first (owner, 22 Nov): the microphone is the only coloured button on the keyboard, a filled circle in
-        // Mirza's blue as on the voice screen, so going back to voice is always one obvious tap.
-        micButton = makeIconButton(KbR.drawable.sol_l_mic, tr("حالت صوتی", "Voice mode"), tint = Color.WHITE) {
+        // Voice first (owner, 22 Nov): the microphone is the only coloured button, Mirza's blue. Its icon is the
+        // design system's microphone (dictation sol_mic, as on the voice screen), at the size of the bar's other icons.
+        micButton = makeIconButton(DictR.drawable.sol_mic, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
             closeOverflow()
             onToolbarAction(ToolbarAction.MIC)
-        }.apply {
-            background = android.graphics.drawable.InsetDrawable(
-                GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(app.getmirza.qalam.MirzaTokens.primary.main)
-                },
-                context.dp(9), context.dp(6), context.dp(9), context.dp(6),
-            )
         }
 
         primaryRow.setBackgroundColor(palette.background)
@@ -241,12 +233,12 @@ class MirzaTopBar(
     }
 
     private fun iconFor(action: ToolbarAction): Int = when (action) {
-        // Thin outline icons (Solar Linear), as on Gboard and Samsung's bars (owner, 22 Nov: change the icon pack).
-        ToolbarAction.EMOJI -> KbR.drawable.sol_l_emoji
-        ToolbarAction.CLIPBOARD -> KbR.drawable.sol_l_copy
-        ToolbarAction.SETTINGS -> KbR.drawable.sol_l_settings
-        ToolbarAction.MORE -> KbR.drawable.sol_l_more
-        ToolbarAction.MIC -> KbR.drawable.sol_l_mic
+        // Mirza's design system: the Solar set of the Mirza panel, solid style for actions (dictation IconView).
+        ToolbarAction.EMOJI -> KbR.drawable.sol_emoji
+        ToolbarAction.CLIPBOARD -> DictR.drawable.sol_copy
+        ToolbarAction.SETTINGS -> DictR.drawable.sol_settings
+        ToolbarAction.MORE -> DictR.drawable.sol_more
+        ToolbarAction.MIC -> DictR.drawable.sol_mic
     }
 
     private fun descriptionFor(action: ToolbarAction): String = when (action) {
