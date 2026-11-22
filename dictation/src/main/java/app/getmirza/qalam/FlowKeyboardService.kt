@@ -206,6 +206,8 @@ class VoicePanel(
     fun onStartInputView(restarting: Boolean) {
         // A new field: Android has already settled any live text left in the old one.
         if (!restarting) liveInField = false
+        // The look was changed in settings (or the phone's mode): rebuild with the new colours.
+        if (ready && keyboardRoot != null && theme != resolveTheme()) setInputView(onCreateInputView())
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -244,9 +246,10 @@ class VoicePanel(
         return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(KeyboardTheme.BORDER_DP), 0, 0) }
     }
 
-    private fun resolveTheme() = if (
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
+    private fun resolveTheme() = keyboardTheme(
+        prefs.keyboardLook,
+        phoneDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
+    )
 
     fun createView(): View {
         theme = resolveTheme()
@@ -261,8 +264,12 @@ class VoicePanel(
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            // Some phones (owner's, 22 Nov) draw their keyboard bar (switch keyboard / hide) over the bottom of the
+            // keyboard and report it only as a tappable or gesture area: pad by the largest of them, so the microphone
+            // is never cut.
             val nav = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
             v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
             insets
@@ -336,6 +343,9 @@ class VoicePanel(
         // 2. Hero row, the whole keyboard: settings | microphone | delete. Forced LTR so settings is physically left
         // and delete right; three equal-weight cells keep the microphone at the exact horizontal center.
         val hero = LinearLayout(this).apply {
+            // The microphone's shadow may reach past the row; never cut it.
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
@@ -716,6 +726,7 @@ class VoicePanel(
     }
 
     private fun cell(child: View, gravity: Int) = FrameLayout(this).apply {
+        clipChildren = false
         addView(child, FrameLayout.LayoutParams(child.layoutParams).apply { this.gravity = gravity })
     }
 
