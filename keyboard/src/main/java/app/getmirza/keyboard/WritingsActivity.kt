@@ -137,7 +137,7 @@ class WritingsActivity : android.app.Activity() {
         val none = pager.items.isEmpty()
         status.text = when {
             none && query.isNotEmpty() -> tr("چیزی پیدا نشد.", "Nothing found.")
-            none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون کیبرد میرزا را نگه دارید و حرف بزنید.", "Nothing yet. In any app, hold the Mirza keyboard's microphone and speak.")
+            none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبرد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak.")
             !pager.hasMore -> tr("همهٔ نوشته‌ها همین‌هاست (${pager.items.size}).", "That is all of it (${pager.items.size}).")
             else -> ""
         }

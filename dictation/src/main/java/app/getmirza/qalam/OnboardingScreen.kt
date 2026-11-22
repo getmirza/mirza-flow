@@ -234,7 +234,7 @@ class OnboardingScreen(
             else -> KeyboardStepCard(
                 tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
                 tr("اجازهٔ میکروفون", "Allow the microphone"),
-                tr("میرزا فقط وقتی میکروفون کیبرد را نگه‌داشته‌اید صدا را می‌شنود.", "Mirza only hears you while you hold the keyboard's microphone."),
+                tr("میرزا فقط از وقتی میکروفون کیبرد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
                 radioRow(keyboardName, selected = true),
             )
         }
