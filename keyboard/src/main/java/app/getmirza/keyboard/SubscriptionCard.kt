@@ -55,15 +55,36 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         if (BuildConfig.STORE == "myket") retryMyketPurchases()
         draw(tr("در حال خواندن…", "Loading…"))
         io.execute {
-            val line = runCatching { describe(api.subscription()) }
-                .getOrElse { tr("اکنون اشتراک خوانده نمی‌شود.", "The subscription can't be read now.") }
-            activity.runOnUiThread { if (!activity.isFinishing) draw(line) }
+            val sub = runCatching { api.subscription() }.getOrNull()
+            val line = tr("اکنون اشتراک خوانده نمی‌شود.", "The subscription can't be read now.")
+            activity.runOnUiThread { if (!activity.isFinishing) draw(line, sub) }
         }
     }
 
-    private fun draw(line: String) {
+    /** [sub] null: still loading or unreadable; [line] says which. */
+    private fun draw(line: String, sub: DictationSubscription? = null) {
         body.removeAllViews()
-        body.addView(activity.text(line, MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+        if (sub == null) {
+            body.addView(activity.text(line, MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+        } else {
+            // Owner, 22 Nov: "I don't understand how I'm being charged right now." First what pays now, then what
+            // is left, then the three rules, then buying.
+            body.addView(activity.text(nowLine(sub), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
+            leftLine(sub)?.let { body.addView(activity.text(it, MirzaTokens.Type.body2, MirzaTokens.textSecondary)) }
+            body.addView(
+                activity.text(rules(), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
+            )
+            if (BuildConfig.STORE.isEmpty()) {
+                body.addView(
+                    activity.text(
+                        if (sub.active) tr("خرید ساعت بیشتر:", "Buy more hours:") else tr("خرید اشتراک:", "Buy a subscription:"),
+                        MirzaTokens.Type.body2, MirzaTokens.textPrimary,
+                    ),
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
+                )
+            }
+        }
         if (BuildConfig.STORE in SELLING_STORES) {
             body.addView(
                 activity.primaryButton(tr("خرید یا بازیابی اشتراک", "Buy or restore a subscription")) {
@@ -113,17 +134,33 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     }
 }
 
-/** One line about the subscription for the card. */
-fun describe(sub: DictationSubscription): String {
-    if (!sub.active) return tr("اشتراک فعالی ندارید. دیکتهٔ آنلاین با سکه کار می‌کند.", "No active subscription. Online dictation uses coins.")
-    val left = tr("${hoursLeftText(sub.secondsLeft)} دیکتهٔ آنلاین باقی مانده", "${hoursLeftText(sub.secondsLeft)} of online dictation left")
-    val until = sub.expiresAt?.let(::endDate)?.let { tr("، تا $it", ", until $it") }.orEmpty()
-    val busy = sub.maxSessions?.takeIf { sub.activeSessions >= it }?.let { max ->
-        val n = Dates.persianDigits(max.toString())
-        tr(". اکنون $n دیکتهٔ هم‌زمان در حال اجراست", ". $n dictations are running now")
-    }.orEmpty()
-    return "$left$until$busy."
+/** What pays for an online dictation started now. */
+fun nowLine(sub: DictationSubscription): String {
+    val max = sub.maxSessions
+    return when {
+    !sub.active -> tr("اکنون دیکتهٔ آنلاین با سکه حساب می‌شود؛ اشتراک فعالی ندارید.", "Online dictation is paid with coins now; you have no active subscription.")
+    max != null && sub.activeSessions >= max ->
+        tr("اکنون دیکتهٔ تازه با سکه حساب می‌شود، چون ${Dates.persianDigits(max.toString())} دیکتهٔ هم‌زمان از اشتراک در حال اجراست.",
+            "A new dictation is paid with coins now: $max dictations already run on the subscription.")
+    else -> tr("اکنون دیکتهٔ آنلاین از اشتراک کم می‌شود، نه از سکه.", "Online dictation now comes out of your subscription, not your coins.")
+    }
 }
+
+/** «۴۷ دقیقه باقی مانده، تا ۴ آذر ۱۴۰۵». Null without a subscription. */
+fun leftLine(sub: DictationSubscription): String? {
+    if (!sub.active) return null
+    val until = sub.expiresAt?.let(::endDate)?.let { tr("، تا $it", ", until $it") }.orEmpty()
+    return tr("${hoursLeftText(sub.secondsLeft)} باقی مانده$until.", "${hoursLeftText(sub.secondsLeft)} left$until.")
+}
+
+/** One short text for the store purchase screens: what pays now and what is left. */
+fun describe(sub: DictationSubscription): String = listOfNotNull(nowLine(sub), leftLine(sub)).joinToString("\n")
+
+/** How the time is counted, the same for everyone. */
+fun rules(): String = tr(
+    "• فقط مدت ضبطِ دیکتهٔ آنلاین کم می‌شود.\n• دیکتهٔ آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکتهٔ آنلاین با سکه حساب می‌شود.",
+    "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.",
+)
 
 private fun endDate(iso: String): String? = runCatching {
     val date = runCatching { OffsetDateTime.parse(iso).toLocalDate() }.getOrElse { LocalDateTime.parse(iso).toLocalDate() }
