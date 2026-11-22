@@ -87,6 +87,7 @@ public class CandidateView extends View implements ThemeableChild {
   private int mTotalWidth;
 
   private boolean mAlwaysUseDrawText;
+  private boolean mEvenDistribution = false;
   private boolean mIsDimmed;
   private float mBackgroundDimAmount = AnyKeyboardViewBase.DEFAULT_BACKGROUND_DIM_AMOUNT;
   @NonNull private Disposable mDisposable = Disposables.empty();
@@ -242,6 +243,15 @@ public class CandidateView extends View implements ThemeableChild {
     mDisposable.dispose();
   }
 
+  /** When true, 1-3 suggestions share the available width evenly (Gboard/Samsung style). */
+  public void setEvenDistribution(boolean enabled) {
+    if (mEvenDistribution != enabled) {
+      mEvenDistribution = enabled;
+      Arrays.fill(mWordWidth, 0);
+      invalidate();
+    }
+  }
+
   /** A connection back to the service to communicate with the text field */
   public void setService(AnySoftKeyboardSuggestions listener) {
     mService = listener;
@@ -278,7 +288,12 @@ public class CandidateView extends View implements ThemeableChild {
     final boolean scrolled = mScrolled;
 
     final ThemeResourcesHolder themeResources = mThemeOverlayCombiner.getThemeResources();
-    int x = 0;
+    final int availableWidth = Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight());
+    final int evenSlotWidth =
+        (mEvenDistribution && count > 0 && count <= 3 && availableWidth > 0)
+            ? (availableWidth / count)
+            : 0;
+    int x = getPaddingLeft();
     for (int i = 0; i < count; i++) {
       CharSequence suggestion = mSuggestions.get(i);
       if (suggestion == null) {
@@ -302,7 +317,10 @@ public class CandidateView extends View implements ThemeableChild {
 
       // now that we set the typeFace, we can measure
       int wordWidth;
-      if ((wordWidth = mWordWidth[i]) == 0) {
+      if (evenSlotWidth > 0) {
+        wordWidth = evenSlotWidth;
+        mWordWidth[i] = wordWidth;
+      } else if ((wordWidth = mWordWidth[i]) == 0) {
         float textWidth = paint.measureText(suggestion, 0, wordLength);
         // wordWidth = Math.max(0, (int) textWidth + X_GAP * 2);
         wordWidth = (int) (textWidth + mHorizontalGap * 2);

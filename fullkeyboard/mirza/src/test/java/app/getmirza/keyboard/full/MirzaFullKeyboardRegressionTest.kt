@@ -1,0 +1,158 @@
+package app.getmirza.keyboard.full
+
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Regression tests for the owner's fixed requirements on Mirza Full Keyboard 1.0 (2026-11-22):
+ * 1. Voice is always the default mode; every new field opens in voice mode (never remembers keys).
+ * 2. Top bar shows at most 3 suggestions while typing.
+ * 3. Top toolbar has strictly 5 default buttons (Emoji, Clipboard, Settings, More, Mic).
+ * 4. Persian layout follows the Samsung-like 10-key layout with Persian digits and all 32 Persian letters.
+ */
+class MirzaFullKeyboardRegressionTest {
+
+    @Test
+    fun `voice is default and every new text field resets back to voice`() {
+        val controller = KeyboardModeController()
+        assertEquals(KeyboardMode.VOICE, controller.mode)
+
+        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
+        assertEquals(KeyboardMode.KEYS, controller.showKeys())
+
+        // Mid-field restart keeps keys so typing is not interrupted.
+        assertEquals(KeyboardMode.KEYS, controller.onStartInputView(restarting = true))
+
+        // Focusing a different text field always returns to voice.
+        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
+
+        // Switching to keys, hiding the keyboard, then reopening the same field resets to voice.
+        assertEquals(KeyboardMode.KEYS, controller.showKeys())
+        controller.onFinishInputView()
+        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = true))
+
+        // Mic button always returns to voice.
+        assertEquals(KeyboardMode.KEYS, controller.showKeys())
+        assertEquals(KeyboardMode.VOICE, controller.showVoice())
+    }
+
+    @Test
+    fun `suggestions strip is strictly capped at 3 items`() {
+        val many = listOf("سلام", "سلامت", "سلامتی", "سلاح", "سلاخی", "سال")
+        val trimmed = MirzaSuggestionsPolicy.trim(many, highlightedIndex = 1)
+        assertEquals(3, trimmed.suggestions.size)
+        assertEquals(listOf("سلام", "سلامت", "سلامتی"), trimmed.suggestions)
+        assertEquals(1, trimmed.highlightedIndex)
+
+        // Highlight past index 2 is safely cleared instead of going out of bounds.
+        val clamped = MirzaSuggestionsPolicy.trim(many, highlightedIndex = 4)
+        assertEquals(3, clamped.suggestions.size)
+        assertEquals(-1, clamped.highlightedIndex)
+
+        // Fewer than 3 suggestions are kept intact.
+        val two = MirzaSuggestionsPolicy.trim(listOf("کتاب", "کتاب‌ها"), highlightedIndex = 0)
+        assertEquals(2, two.suggestions.size)
+        assertEquals(0, two.highlightedIndex)
+
+        // Empty list stays empty.
+        val empty = MirzaSuggestionsPolicy.trim(emptyList(), highlightedIndex = 0)
+        assertTrue(empty.suggestions.isEmpty())
+        assertEquals(-1, empty.highlightedIndex)
+    }
+
+    @Test
+    fun `default top toolbar has strictly 5 buttons with mic pinned`() {
+        assertEquals(5, MirzaToolbarSpec.DEFAULT_ACTIONS.size)
+        assertEquals(
+            listOf(
+                ToolbarAction.EMOJI,
+                ToolbarAction.CLIPBOARD,
+                ToolbarAction.SETTINGS,
+                ToolbarAction.MORE,
+                ToolbarAction.MIC,
+            ),
+            MirzaToolbarSpec.DEFAULT_ACTIONS,
+        )
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.ONE_HANDED))
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.UNDO))
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.REDO))
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.INCOGNITO))
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.TEXT_SELECT))
+    }
+
+    @Test
+    fun `persian layout matches samsung 10-key specification and covers all 32 persian letters`() {
+        val candidates = listOf(
+            File("../addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+            File("addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+            File("fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+        )
+        val xmlFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate persian_qwerty.xml from ${File(".").absolutePath}")
+
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(xmlFile)
+        // Persian has no uppercase; auto-cap must stay off so the keyboard never opens shifted.
+        val autoCap = doc.documentElement.getAttributeNS("http://schemas.android.com/apk/res-auto", "autoCap")
+        assertEquals("Persian layout must disable autoCap", "false", autoCap)
+        val rows = doc.getElementsByTagName("Row")
+        assertEquals("Expected 5 rows (numbers + 3 letter rows + bottom row)", 5, rows.length)
+
+        fun rowLabels(rowIdx: Int): List<String> {
+            val row = rows.item(rowIdx) as org.w3c.dom.Element
+            val keys = row.getElementsByTagName("Key")
+            return (0 until keys.length).map { i ->
+                val el = keys.item(i) as org.w3c.dom.Element
+                el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel")
+                    .ifEmpty { el.getAttributeNS("http://schemas.android.com/apk/res/android", "codes") }
+            }
+        }
+
+        // Row 0: Persian digits ۱..۰
+        assertEquals(listOf("۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۰"), rowLabels(0))
+        // Row 1 (LTR in XML = RTL چ ج ح خ ه ع ف ق ث ص)
+        assertEquals(listOf("ص", "ث", "ق", "ف", "ع", "ه", "خ", "ح", "ج", "چ"), rowLabels(1))
+        // Row 2 (LTR in XML = RTL پ م ن ت ا ل ب ی س ش)
+        assertEquals(listOf("ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "پ"), rowLabels(2))
+        // Row 3 (LTR in XML = Shift, ط ز ر د و ک گ, Backspace)
+        assertEquals(listOf("-1", "ط", "ز", "ر", "د", "و", "ک", "گ", "-5"), rowLabels(3))
+
+        // Every row's key widths sum cleanly to 100%p.
+        for (r in 0 until rows.length) {
+            val row = rows.item(r) as org.w3c.dom.Element
+            val defaultWidth = row.getAttributeNS("http://schemas.android.com/apk/res/android", "keyWidth")
+                .removeSuffix("%p").toDoubleOrNull() ?: 10.0
+            val keys = row.getElementsByTagName("Key")
+            var total = 0.0
+            for (i in 0 until keys.length) {
+                val el = keys.item(i) as org.w3c.dom.Element
+                val w = el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyWidth")
+                    .removeSuffix("%p").toDoubleOrNull() ?: defaultWidth
+                total += w
+            }
+            assertEquals("Row $r widths should sum to 100%p", 100.0, total, 0.01)
+        }
+
+        // All 32 Persian letters must be reachable via keyLabel or popupCharacters.
+        val allReachable = StringBuilder()
+        val allKeys = doc.getElementsByTagName("Key")
+        var hasZwnj = false
+        for (i in 0 until allKeys.length) {
+            val el = allKeys.item(i) as org.w3c.dom.Element
+            allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel"))
+            allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "popupCharacters"))
+            if (el.getAttributeNS("http://schemas.android.com/apk/res/android", "codes") == "8204") {
+                hasZwnj = true
+            }
+        }
+        val persianAlphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
+        for (ch in persianAlphabet) {
+            assertTrue("Missing Persian letter '$ch' from layout", allReachable.contains(ch))
+        }
+        assertTrue("ZWNJ (نیم‌فاصله, code 8204) must be on the bottom row", hasZwnj)
+    }
+}

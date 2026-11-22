@@ -214,13 +214,17 @@ public class AnyApplication extends Application {
             .asObservable()
             .subscribe(
                 showApp -> {
-                  PackageManager pm = getPackageManager();
-                  pm.setComponentEnabledSetting(
-                      new ComponentName(getApplicationContext(), LauncherSettingsActivity.class),
-                      showApp
-                          ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                          : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                      PackageManager.DONT_KILL_APP);
+                  try {
+                    PackageManager pm = getPackageManager();
+                    pm.setComponentEnabledSetting(
+                        new ComponentName(getApplicationContext(), LauncherSettingsActivity.class),
+                        showApp
+                            ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP);
+                  } catch (IllegalArgumentException ignored) {
+                    // Component removed by host app (e.g. Mirza full keyboard).
+                  }
                 }));
     mCompositeDisposable.add(
         NightMode.observeNightModeState(
@@ -237,11 +241,17 @@ public class AnyApplication extends Application {
         (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES);
 
-    mPublicNotices = new ArrayList<>(EasterEggs.create());
-    mPublicNotices.addAll(Notices.create(this));
+    mPublicNotices = new ArrayList<>(createPublicNotices());
   }
 
-  private void onSharedPreferencesReady(@NonNull SharedPreferences sp) {
+  @NonNull
+  protected List<PublicNotice> createPublicNotices() {
+    ArrayList<PublicNotice> notices = new ArrayList<>(EasterEggs.create());
+    notices.addAll(Notices.create(this));
+    return notices;
+  }
+
+  protected void onSharedPreferencesReady(@NonNull SharedPreferences sp) {
     setupCrashHandler(sp);
     updateStatistics(sp);
     TesterNotification.showDragonsIfNeeded(

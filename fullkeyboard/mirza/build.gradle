@@ -1,0 +1,89 @@
+// «کیبرد کامل میرزا» (test app, app.getmirza.keyboard.next): AnySoftKeyboard's keys with Mirza's voice panel.
+// It installs beside the voice keyboard (app.getmirza.keyboard) and reuses that app's screens: sign-in, subscription,
+// offline models and settings come from ../../keyboard, unchanged.
+apply plugin: 'com.android.application'
+
+def kb = "${rootDir}/../keyboard"
+
+android {
+    namespace 'app.getmirza.keyboard'
+    compileSdk sdkCompileVersion
+
+    defaultConfig {
+        applicationId 'app.getmirza.keyboard.next'
+        minSdk 26
+        targetSdk sdkTargetVersion
+        versionCode 1
+        versionName '1.0.0-alpha1'
+        // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
+        buildConfigField 'String', 'SENTRY_DSN', "\"${providers.gradleProperty('sentryDsn').getOrElse('')}\""
+        buildConfigField 'String', 'USAGE_URL', "\"${providers.gradleProperty('usageUrl').getOrElse('')}\""
+        buildConfigField 'String', 'USAGE_SITE_ID', "\"${providers.gradleProperty('keyboardUsageSiteId').getOrElse('')}\""
+        buildConfigField 'String', 'UPDATE_CHANNEL', '"stable"'
+        // A test app: no in-app update, which would offer the voice keyboard app instead.
+        buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+        buildConfigField 'String', 'STORE', '""'
+        def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
+        buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
+        buildConfigField 'boolean', 'ENGLISH', 'false'
+        manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
+            java.srcDirs = ["${kb}/src/main/java", 'src/main/java']
+            kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java']
+            res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
+        }
+        // The keyboard service, app class and full-keyboard strings/defaults override the voice keyboard's.
+        debug {
+            manifest.srcFile 'src/full/AndroidManifest.xml'
+            res.srcDirs = ['src/full/res']
+        }
+        release {
+            manifest.srcFile 'src/full/AndroidManifest.xml'
+            res.srcDirs = ['src/full/res']
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    packagingOptions {
+        resources {
+            excludes += [
+                'LICENSE.txt',
+                'META-INF/LICENSE',
+                'META-INF/LICENSE.txt',
+                'META-INF/NOTICE',
+            ]
+        }
+        jniLibs { useLegacyPackaging true }
+        doNotStrip '**/anysoftkey*_jni.so'
+    }
+}
+
+dependencies {
+    implementation project(':dictation')
+    implementation project(':ime:app')
+    implementation project(':api')
+    implementation project(':ime:base')
+    implementation project(':ime:base-rx')
+    implementation project(':ime:prefs')
+    implementation project(':ime:pixel')
+    implementation project(':ime:overlay')
+    implementation project(':ime:addons')
+    implementation project(':ime:dictionaries')
+    implementation project(':ime:gesturetyping')
+    implementation project(':ime:nextword')
+    implementation project(':ime:notification')
+    implementation project(':ime:voiceime')
+    implementation project(':ime:chewbacca')
+    implementation project(':ime:permissions')
+    testImplementation 'junit:junit:4.13.2'
+}

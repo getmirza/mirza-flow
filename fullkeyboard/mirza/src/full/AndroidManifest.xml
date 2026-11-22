@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.next).
+  Replaces the voice-only service and app class with the combined voice + AnySoftKeyboard service,
+  and removes AnySoftKeyboard's standalone IME service and launcher icon so only one app icon and
+  one keyboard entry appear on the phone.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name="app.getmirza.keyboard.full.MirzaFullKeyboardApp"
+        android:allowBackup="false"
+        android:fullBackupOnly="false"
+        android:icon="@drawable/ic_keyboard_app_icon"
+        android:label="@string/keyboard_app_name"
+        android:roundIcon="@drawable/ic_keyboard_app_icon"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        tools:replace="android:name,android:allowBackup,android:fullBackupOnly,android:icon,android:label,android:roundIcon,android:theme">
+
+        <!-- Also accept OAuth / payment callbacks under app.getmirza.keyboard.next alongside app.getmirza.keyboard. -->
+        <activity
+            android:name="app.getmirza.keyboard.KeyboardActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
+        <service
+            android:name="app.getmirza.qalam.FlowKeyboardService"
+            tools:node="remove" />
+        <service
+            android:name="com.menny.android.anysoftkeyboard.SoftKeyboard"
+            tools:node="remove" />
+        <activity
+            android:name="com.menny.android.anysoftkeyboard.LauncherSettingsActivity"
+            tools:node="remove" />
+
+        <!-- The unified Mirza full keyboard (voice by default; switches to Persian/English/Arabic keys). -->
+        <service
+            android:name="app.getmirza.keyboard.full.MirzaFullKeyboardService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/mirza_full_method" />
+        </service>
+        <!-- Keep Mirza's diagnostic log FileProvider over :ime:remote's FileProvider declaration. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            tools:replace="android:authorities">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_paths"
+                tools:replace="android:resource" />
+        </provider>
+    </application>
+</manifest>

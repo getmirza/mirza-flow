@@ -3,13 +3,9 @@ import java.util.stream.Collectors
 
 group 'net.evendanan'
 
-ext.override_app_id = 'com.menny.android.anysoftkeyboard'
-ext.shouldBePublished = true
-ext.override_release_key_alias = 'anysoftkeyboard'
-ext.closedTestingTrackName = 'alpha'
-ext.openTestingTrackName = 'beta'
-
-apply from: "${rootDir}/gradle/apk_module.gradle"
+// Mirza: a library inside the Mirza full keyboard app (fullkeyboard/mirza), not an app of its own.
+apply plugin: 'com.android.library'
+apply from: "${rootDir}/gradle/android_general.gradle"
 
 apply plugin: 'androidx.navigation.safeargs'
 
@@ -20,12 +16,15 @@ android {
         println 'crash report email is: ' + support_email_address
 
         buildConfigField "String", "CRASH_REPORT_EMAIL_ADDRESS", '"' + support_email_address + '"'
+        // Library modules do not auto-generate app BuildConfig fields; ASK's internal classes still read them.
+        buildConfigField "String", "APPLICATION_ID", '"app.getmirza.keyboard.next"'
+        buildConfigField "String", "VERSION_NAME", '"1.0.0-alpha1"'
+        buildConfigField "int", "VERSION_CODE", "1"
     }
 
     buildTypes {
         release {
-            shrinkResources true
-            minifyEnabled true
+            minifyEnabled false
             proguardFiles 'proguard-android-optimize.txt', 'proguard-rules.txt', 'proguard-anysoftkeyboard.txt', 'proguard-dont-obs.txt'
         }
 
