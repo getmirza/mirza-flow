@@ -209,7 +209,7 @@ class FlowKeyboardService : InputMethodService() {
         val r = dp(24).toFloat()
         val radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadii = radii }
-        return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+        return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(KeyboardTheme.BORDER_DP), 0, 0) }
     }
 
     private fun resolveTheme() = if (
@@ -790,26 +790,6 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private enum class KeyboardTheme(
-        val background: Int,
-        val key: Int,
-        val keyBorder: Int,
-        val keyText: Int,
-        val statusText: Int,
-        val error: Int,
-        /** The line on top of the panel. The app behind is grey50 (light) and grey900 (dark); the panel is set apart from it. */
-        val border: Int,
-    ) {
-        LIGHT(
-            MirzaTokens.grey200, MirzaTokens.white, MirzaTokens.grey300, MirzaTokens.grey800,
-            MirzaTokens.grey600, MirzaTokens.error.dark, MirzaTokens.grey400,
-        ),
-        DARK(
-            MirzaTokens.grey800, MirzaTokens.grey700, MirzaTokens.grey600, MirzaTokens.white,
-            MirzaTokens.grey50, MirzaTokens.error.light, MirzaTokens.grey600,
-        ),
-    }
 
     companion object {
         private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
