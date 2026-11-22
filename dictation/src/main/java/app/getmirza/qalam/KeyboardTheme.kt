@@ -2,8 +2,8 @@ package app.getmirza.qalam
 
 /**
  * The keyboard's colours. The panel must stand apart from the app behind it (owner, 22 Nov, after a dark keyboard
- * that looked like one more card of the app): KeyboardThemeTest measures the contrast against the app's background
- * and its cards in both modes, and that the top line is clearly visible.
+ * that looked like one more card of the app): KeyboardThemeTest checks the top line is clearly visible against the
+ * keyboard and the app, the keys stand out from the panel, and the panel is not lighter than the app (owner: too light).
  */
 internal enum class KeyboardTheme(
     val background: Int,
@@ -18,14 +18,16 @@ internal enum class KeyboardTheme(
     val appBackground: Int,
     val appCard: Int,
 ) {
+    // Gboard-like (owner, 22 Nov: 0.3.28's greys were too light in both modes). The keyboard is set apart by its
+    // clear top line and keys that stand out from the panel, not by a bright panel.
     LIGHT(
-        MirzaTokens.grey300, MirzaTokens.white, MirzaTokens.grey400, MirzaTokens.grey800,
-        MirzaTokens.grey700, MirzaTokens.error.dark, MirzaTokens.grey500,
+        c(0xE8EAED), MirzaTokens.white, c(0xDADCE0), c(0x202124),
+        MirzaTokens.grey700, MirzaTokens.error.dark, c(0x757B80),
         MirzaTokens.grey50, MirzaTokens.white,
     ),
     DARK(
-        MirzaTokens.grey600, MirzaTokens.grey800, MirzaTokens.grey500, MirzaTokens.white,
-        MirzaTokens.grey50, MirzaTokens.error.light, MirzaTokens.grey300,
+        c(0x1A1C1E), c(0x3C4043), c(0x4A4E52), MirzaTokens.white,
+        MirzaTokens.grey50, MirzaTokens.error.light, c(0x70757A),
         MirzaTokens.grey900, MirzaTokens.grey800,
     ),
     ;
@@ -34,6 +36,17 @@ internal enum class KeyboardTheme(
         /** Thickness of the top line in dp: thin lines vanish on dense screens. */
         const val BORDER_DP = 2
     }
+}
+
+private fun c(hex: Long) = (0xFF000000L or hex).toInt()
+
+/** The user's choice in the keyboard settings (owner, 22 Nov): follow the phone, or always light or dark. */
+enum class KeyboardLook { PHONE, LIGHT, DARK }
+
+internal fun keyboardTheme(look: KeyboardLook, phoneDark: Boolean): KeyboardTheme = when (look) {
+    KeyboardLook.LIGHT -> KeyboardTheme.LIGHT
+    KeyboardLook.DARK -> KeyboardTheme.DARK
+    KeyboardLook.PHONE -> if (phoneDark) KeyboardTheme.DARK else KeyboardTheme.LIGHT
 }
 
 /** WCAG contrast ratio of two opaque colours (1 = same, 21 = black on white). */

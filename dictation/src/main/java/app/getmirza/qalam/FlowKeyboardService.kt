@@ -158,6 +158,8 @@ class FlowKeyboardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         // A new field: Android has already settled any live text left in the old one.
         if (!restarting) liveInField = false
+        // The look was changed in settings (or the phone's mode): rebuild with the new colours.
+        if (ready && keyboardRoot != null && theme != resolveTheme()) setInputView(onCreateInputView())
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -212,9 +214,10 @@ class FlowKeyboardService : InputMethodService() {
         return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(KeyboardTheme.BORDER_DP), 0, 0) }
     }
 
-    private fun resolveTheme() = if (
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
+    private fun resolveTheme() = keyboardTheme(
+        prefs.keyboardLook,
+        phoneDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
+    )
 
     override fun onCreateInputView(): View {
         theme = resolveTheme()

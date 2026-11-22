@@ -49,6 +49,11 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_CLEANUP, value).apply()
 
     /** Cleanup mode: "speed" (ultra-fast) or "accuracy" (grammatical refinement). */
+    /** The keyboard's look (KeyboardLook); follows the phone by default. */
+    var keyboardLook: KeyboardLook
+        get() = KeyboardLook.entries.getOrElse(prefs.getInt("keyboard_look", 0)) { KeyboardLook.PHONE }
+        set(value) = prefs.edit().putInt("keyboard_look", value.ordinal).apply()
+
     var cleanupMode: String
         get() = prefs.getString(KEY_CLEANUP_MODE, "speed").orEmpty().ifEmpty { "speed" }
         set(value) = prefs.edit().putString(KEY_CLEANUP_MODE, value).apply()

@@ -75,6 +75,16 @@ class KeyboardSettingsCard(
                 if (i == 2) prefs.cleanupMode = "accuracy"
             })
         })
+        addView(rowDivider(context))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
+            addView(context.text(tr("ظاهر کیبرد", "Keyboard look"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(segmented(context, listOf(tr("مثل گوشی", "Like phone"), tr("روشن", "Light"), tr("تیره", "Dark")), prefs.keyboardLook.ordinal) { i ->
+                prefs.keyboardLook = KeyboardLook.entries[i]
+            })
+        })
         moreSettings?.let {
             addView(rowDivider(context))
             addView(it)
