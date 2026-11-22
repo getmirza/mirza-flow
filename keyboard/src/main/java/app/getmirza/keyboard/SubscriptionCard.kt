@@ -140,8 +140,7 @@ fun nowLine(sub: DictationSubscription): String {
     return when {
     !sub.active -> tr("اکنون دیکتهٔ آنلاین با سکه حساب می‌شود؛ اشتراک فعالی ندارید.", "Online dictation is paid with coins now; you have no active subscription.")
     max != null && sub.activeSessions >= max ->
-        tr("اکنون دیکتهٔ تازه با سکه حساب می‌شود، چون ${Dates.persianDigits(max.toString())} دیکتهٔ هم‌زمان از اشتراک در حال اجراست.",
-            "A new dictation is paid with coins now: $max dictations already run on the subscription.")
+        tr("اکنون دیکتهٔ تازه با سکه حساب می‌شود، چون ${Dates.persianDigits(max.toString())} دیکتهٔ هم‌زمان از اشتراک در حال اجراست.", "A new dictation is paid with coins now: $max dictations already run on the subscription.")
     else -> tr("اکنون دیکتهٔ آنلاین از اشتراک کم می‌شود، نه از سکه.", "Online dictation now comes out of your subscription, not your coins.")
     }
 }
@@ -157,10 +156,7 @@ fun leftLine(sub: DictationSubscription): String? {
 fun describe(sub: DictationSubscription): String = listOfNotNull(nowLine(sub), leftLine(sub)).joinToString("\n")
 
 /** How the time is counted, the same for everyone. */
-fun rules(): String = tr(
-    "• فقط مدت ضبطِ دیکتهٔ آنلاین کم می‌شود.\n• دیکتهٔ آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکتهٔ آنلاین با سکه حساب می‌شود.",
-    "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.",
-)
+fun rules(): String = tr("• فقط مدت ضبطِ دیکتهٔ آنلاین کم می‌شود.\n• دیکتهٔ آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکتهٔ آنلاین با سکه حساب می‌شود.", "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.")
 
 private fun endDate(iso: String): String? = runCatching {
     val date = runCatching { OffsetDateTime.parse(iso).toLocalDate() }.getOrElse { LocalDateTime.parse(iso).toLocalDate() }
