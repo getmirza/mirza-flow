@@ -1227,7 +1227,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         final float centerY =
             mKeyBackgroundPadding.top
                 + ((float) (key.height - mKeyBackgroundPadding.top - mKeyBackgroundPadding.bottom)
-                    / (keyIsSpace ? 3 : 2)); // the label on the space is a bit higher
+                    / 2); // Mirza (owner, 22 Nov): the language name sits in the middle of the space bar
 
         // the X coordinate for the center of the main label text is
         // unaffected by the hints

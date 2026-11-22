@@ -17,7 +17,9 @@ fun startMirzaKeyboard(application: Application) = with(application) {
     // Emulator tests: adb push a 16 kHz mono PCM16 file to Android/data/<package>/files/test-mic.pcm.
     if (BuildConfig.DEBUG) app.getmirza.qalam.MicRecorder.testInput = getExternalFilesDir(null)?.resolve("test-mic.pcm")
     AppStart.begin(this, AppStart.Config(
-        appId = BuildConfig.APPLICATION_ID,
+        // The sign-in identity (redirect app.getmirza.keyboard:/oauth, registered at USSO), not the install id: the full
+        // keyboard test app (app.getmirza.keyboard.next) signs in as this app; with its own id the server refused it.
+        appId = "app.getmirza.keyboard",
         versionName = BuildConfig.VERSION_NAME,
         versionCode = BuildConfig.VERSION_CODE,
         debug = BuildConfig.DEBUG,

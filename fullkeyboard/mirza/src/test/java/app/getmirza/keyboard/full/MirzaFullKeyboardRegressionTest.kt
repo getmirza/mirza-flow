@@ -154,7 +154,10 @@ class MirzaFullKeyboardRegressionTest {
         for (ch in persianAlphabet) {
             assertTrue("Missing Persian letter '$ch' from layout", allReachable.contains(ch))
         }
-        assertTrue("ZWNJ (نیم‌فاصله, code 8204) must be on the bottom row", hasZwnj)
+        // Owner, 22 Nov: a half-space key on the bottom row was the wrong key; it lives on the space bar's long press.
+        assertFalse("no separate half-space key on the layout", hasZwnj)
+        val spacePopup = File(xmlFile.parentFile, "popup_qwerty_space.xml").readText()
+        assertTrue("half-space (8204) on the space bar's long press", spacePopup.contains("android:codes=\"8204\""))
     }
 
     @Test
