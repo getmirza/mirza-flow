@@ -1,0 +1,1 @@
+/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86

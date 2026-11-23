@@ -47,6 +47,27 @@ android {
         }
     }
 
+    // Signed with Mirza's release key (same file as the voice keyboard app), outside the repository.
+    def signingProps = new Properties()
+    def signingPath = System.getenv('MIRZA_SIGNING_PROPERTIES') ?: "${System.getProperty('user.home')}/.mirza/signing/qalam.properties"
+    if (file(signingPath).isFile()) file(signingPath).withInputStream { signingProps.load(it) }
+    signingConfigs {
+        if (signingProps.getProperty('storeFile')) {
+            release {
+                storeFile file(signingProps.getProperty('storeFile'))
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
+        }
+    }
+
     buildFeatures { buildConfig true }
 
     compileOptions {
