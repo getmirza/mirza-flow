@@ -740,6 +740,7 @@ class FlowKeyboardService : InputMethodService() {
 
     private fun render(state: DictationState) {
         showLiveInField(state)
+        keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         val (label, recording) = when (state) {
             DictationState.Idle -> "" to false
             DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
