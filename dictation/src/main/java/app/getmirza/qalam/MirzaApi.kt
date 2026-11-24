@@ -49,8 +49,17 @@ class MirzaApi(private val prefs: Prefs) {
         .url(prefs.apiBase.trimEnd('/') + path)
         .header("Authorization", "Bearer ${auth.accessToken()}")
 
-    /** Blocking. Returns (cleaned text, promptic uid). */
-    fun cleanup(text: String, transcribeTaskUid: String?, mode: String = "speed"): Pair<String, String> {
+    /**
+     * Blocking. Returns (cleaned text, promptic uid). [timeoutMs] > 0 bounds the whole call; [onCall] gets the call
+     * before it is sent, so the keyboard can cancel it (spec ب۶).
+     */
+    fun cleanup(
+        text: String,
+        transcribeTaskUid: String?,
+        mode: String = "speed",
+        timeoutMs: Long = 0,
+        onCall: (okhttp3.Call) -> Unit = {},
+    ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
@@ -59,7 +68,10 @@ class MirzaApi(private val prefs: Prefs) {
         val req = request("/dictation/cleanup")
             .post(body.toString().toRequestBody(json))
             .build()
-        http.newCall(req).execute().use { res ->
+        val call = http.newCall(req)
+        if (timeoutMs > 0) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        onCall(call)
+        call.execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
