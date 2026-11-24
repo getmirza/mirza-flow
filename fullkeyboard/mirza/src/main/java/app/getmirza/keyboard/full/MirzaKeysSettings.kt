@@ -1,6 +1,9 @@
 package app.getmirza.keyboard.full
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -8,10 +11,17 @@ import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.ToggleRow
 import app.getmirza.qalam.rowDivider
+import app.getmirza.qalam.segmented
+import app.getmirza.qalam.pressable
+import app.getmirza.qalam.IconView
+import app.getmirza.qalam.Icon
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
+import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
+import com.anysoftkeyboard.nextword.R as NextWordR
 
 /** Keyboard languages the person can switch on and off in Mirza's settings (owner, 24 Nov). */
 object MirzaLanguages {
@@ -27,16 +37,49 @@ object MirzaLanguages {
     fun canTurnOff(id: String, enabled: Collection<String>) = id !in enabled || ALL.count { it.id in enabled } > 1
 }
 
-/** The keys rows at the end of Mirza's keyboard settings card: languages and the key preview above a pressed key. */
+/** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
+object MirzaNumberRow {
+    private const val PREF = "mirza_number_row"
+    const val TOP_ROW_NUMBERS = "1fae0220-ded6-11e0-9572-0800200c9a66"
+    const val TOP_ROW_NONE = "82910c70-ded1-11e0-9572-0800200c9a66"
+
+    fun isOn(context: Context) = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, true)
+
+    /** Reads the saved value into the engine at start-up. */
+    fun load(context: Context) {
+        Keyboard.sMirzaNumberRowShown = isOn(context)
+    }
+
+    fun set(context: Context, on: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
+        Keyboard.sMirzaNumberRowShown = on
+        // Changing the top row also makes the engine rebuild its keyboards, so the Persian row follows at once.
+        AnyApplication.getTopRowFactory(context).setAddOnEnabled(topRowFor(on), true)
+    }
+
+    fun topRowFor(on: Boolean) = if (on) TOP_ROW_NUMBERS else TOP_ROW_NONE
+}
+
+/** Keyboard height choices: the engine's key-size percentage in portrait. */
+object MirzaKeyboardHeight {
+    val PERCENTS = listOf(85, 100, 115)
+
+    /** The choice closest to a saved percentage (the engine's own settings allow any value). */
+    fun indexOf(percent: Int) = PERCENTS.indices.minBy { kotlin.math.abs(PERCENTS[it] - percent) }
+}
+
+/** The keys rows at the end of Mirza's keyboard settings card (owner, 24 Nov). */
 object MirzaKeysSettings {
+    /** Key-press vibration when switched on, in milliseconds (light, like Gboard). */
+    const val VIBRATION_MS = 20
+
     fun view(activity: Activity): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         val factory = AnyApplication.getKeyboardFactory(activity)
         factory.allAddOns // load the add-on list before reading which ones are on
+        val prefs = AnyApplication.prefs(activity)
 
-        addView(activity.text(tr("زبان‌های کیبرد", "Keyboard languages"), MirzaTokens.Type.subtitle2).apply {
-            setPadding(0, activity.dp(12), 0, activity.dp(4))
-        })
+        addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
         for (language in MirzaLanguages.ALL) {
             val row = ToggleRow(activity, language.name)
             row.isChecked = factory.isAddOnEnabled(language.id)
@@ -52,13 +95,67 @@ object MirzaKeysSettings {
         }
 
         addView(rowDivider(activity))
-        val preview = AnyApplication.prefs(activity).getBoolean(
-            AskR.string.settings_key_key_press_shows_preview_popup,
-            AskR.bool.settings_default_key_press_shows_preview_popup,
-        )
-        addView(ToggleRow(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it")).apply {
-            isChecked = preview.get()
-            onChange = { on -> preview.set(on) }
+        addView(header(activity, tr("کلیدها", "Keys")))
+        val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
+        addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
+        val vibration = prefs.getInteger(AskR.string.settings_key_vibrate_on_key_press_duration_int, AskR.integer.settings_default_vibrate_on_key_press_duration_int)
+        addView(toggle(activity, tr("لرزش هنگام زدن کلید", "Vibrate on key press"), null, vibration.get() > 0) { vibration.set(if (it) VIBRATION_MS else 0) })
+        val sound = prefs.getBoolean(AskR.string.settings_key_sound_on, AskR.bool.settings_default_sound_on)
+        addView(toggle(activity, tr("صدای کلید", "Key sound"), null, sound.get()) { sound.set(it) })
+        addView(toggle(activity, tr("ردیف عدد", "Number row"), tr("ردیف عددها بالای حرف‌ها", "Digits above the letters"), MirzaNumberRow.isOn(activity)) { MirzaNumberRow.set(activity, it) })
+        val height = prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait)
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            addView(activity.text(tr("ارتفاع کیبرد", "Keyboard height"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(segmented(activity, listOf(tr("کوتاه", "Short"), tr("معمولی", "Normal"), tr("بلند", "Tall")), MirzaKeyboardHeight.indexOf(height.get())) { i ->
+                height.set(MirzaKeyboardHeight.PERCENTS[i])
+            })
+        })
+
+        addView(rowDivider(activity))
+        addView(header(activity, tr("تایپ و پیشنهاد", "Typing and suggestions")))
+        val gesture = prefs.getBoolean(AskR.string.settings_key_gesture_typing, AskR.bool.settings_default_gesture_typing)
+        addView(toggle(activity, tr("تایپ کشیدنی", "Swipe typing"), tr("نوشتن با کشیدن انگشت روی حرف‌ها", "Write by sliding over the letters"), gesture.get()) { gesture.set(it) })
+        val suggestions = prefs.getBoolean(AskR.string.settings_key_show_suggestions, AskR.bool.settings_default_show_suggestions)
+        addView(toggle(activity, tr("پیشنهاد کلمه", "Word suggestions"), tr("سه پیشنهاد بالای کیبرد هنگام تایپ", "Three suggestions above the keys"), suggestions.get()) { suggestions.set(it) })
+        val autoPick = prefs.getString(NextWordR.string.settings_key_auto_pick_suggestion_aggressiveness, NextWordR.string.settings_default_auto_pick_suggestion_aggressiveness)
+        addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمهٔ غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
+            autoPick.set(MirzaAutoCorrect.valueFor(it))
+        })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            setOnClickListener { activity.startActivity(Intent(activity, MirzaUserWordsActivity::class.java)) }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(tr("فرهنگ واژهٔ شخصی", "Personal dictionary"), MirzaTokens.Type.body1))
+                addView(activity.text(tr("واژه‌هایی که کیبرد باید بشناسد", "Words the keyboard should know"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
     }
+
+    private fun header(activity: Activity, title: String) = activity.text(title, MirzaTokens.Type.subtitle2).apply {
+        setPadding(0, activity.dp(12), 0, activity.dp(4))
+    }
+
+    private fun toggle(activity: Activity, title: String, caption: String?, checked: Boolean, onChange: (Boolean) -> Unit) =
+        ToggleRow(activity, title, caption).apply {
+            isChecked = checked
+            this.onChange = onChange
+        }
+}
+
+/** Auto-correct on = the engine picks the best suggestion with medium confidence; off = never. */
+object MirzaAutoCorrect {
+    const val OFF = "none"
+    const val ON = "medium_aggressiveness"
+
+    fun isOn(value: String) = value != OFF
+    fun valueFor(on: Boolean) = if (on) ON else OFF
 }

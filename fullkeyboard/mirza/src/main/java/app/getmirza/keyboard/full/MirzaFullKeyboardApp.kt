@@ -22,6 +22,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         applyInitialKeyboardDefaults()
         syncSystemTheme()
         KeyboardSettingsExtras.build = MirzaKeysSettings::view
+        MirzaNumberRow.load(this)
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this)
             AppIdentity.displayName = AppName("کیبرد کامل میرزا", "Mirza Full Keyboard")

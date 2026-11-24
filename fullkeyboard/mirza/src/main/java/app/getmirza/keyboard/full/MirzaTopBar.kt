@@ -134,9 +134,9 @@ class MirzaTopBar(
         )
 
         // Pinned 5th button: Microphone, always in the corner to switch back to voice mode.
-        // Voice first (owner, 22 Nov): the microphone is the only coloured button, Mirza's blue. Its icon is the
-        // design system's microphone (dictation sol_mic, as on the voice screen), at the size of the bar's other icons.
-        micButton = makeIconButton(DictR.drawable.sol_mic, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
+        // Voice first (owner, 22 Nov): the microphone is the only coloured button, Mirza's blue. Its icon is a thin
+        // outline microphone (owner, 24 Nov: "like Telegram's"), at the size of the bar's other icons.
+        micButton = makeIconButton(KbR.drawable.mirza_mic_line, tr("حالت صوتی", "Voice mode"), tint = palette.accent) {
             closeOverflow()
             onToolbarAction(ToolbarAction.MIC)
         }
@@ -238,7 +238,7 @@ class MirzaTopBar(
         ToolbarAction.CLIPBOARD -> DictR.drawable.sol_copy
         ToolbarAction.SETTINGS -> DictR.drawable.sol_settings
         ToolbarAction.MORE -> DictR.drawable.sol_more
-        ToolbarAction.MIC -> DictR.drawable.sol_mic
+        ToolbarAction.MIC -> KbR.drawable.mirza_mic_line
     }
 
     private fun descriptionFor(action: ToolbarAction): String = when (action) {

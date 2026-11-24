@@ -38,6 +38,12 @@
             </intent-filter>
         </activity>
 
+        <!-- «فرهنگ واژهٔ شخصی», opened from the keys section of Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaUserWordsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
         <service
             android:name="app.getmirza.qalam.FlowKeyboardService"

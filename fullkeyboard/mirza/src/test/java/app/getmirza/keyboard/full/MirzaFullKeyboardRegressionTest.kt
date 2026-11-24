@@ -260,4 +260,43 @@ class MirzaFullKeyboardRegressionTest {
         assertFalse("other add-ons do not count as a language", MirzaLanguages.canTurnOff(fa, listOf(fa, "some-other-addon")))
         assertTrue("a language that is off can always be changed", MirzaLanguages.canTurnOff(en, listOf(fa)))
     }
+
+    /** Owner, 24 Nov: the keys settings. Auto-correct maps to the engine's values; the number row's two top rows. */
+    @Test
+    fun `keys settings map to the keyboard engine's values`() {
+        assertEquals("none", MirzaAutoCorrect.valueFor(false))
+        assertTrue(MirzaAutoCorrect.isOn(MirzaAutoCorrect.valueFor(true)))
+        assertFalse(MirzaAutoCorrect.isOn("none"))
+        assertEquals(MirzaNumberRow.TOP_ROW_NUMBERS, MirzaNumberRow.topRowFor(true))
+        assertEquals(MirzaNumberRow.TOP_ROW_NONE, MirzaNumberRow.topRowFor(false))
+        assertEquals(listOf(85, 100, 115), MirzaKeyboardHeight.PERCENTS)
+        assertEquals(1, MirzaKeyboardHeight.indexOf(100))
+        assertEquals(2, MirzaKeyboardHeight.indexOf(130))
+        assertEquals(0, MirzaKeyboardHeight.indexOf(40))
+    }
+
+    /** Owner, 24 Nov: the Persian number row follows «ردیف عدد»; it is marked for the engine, which hides it when off. */
+    @Test
+    fun `persian number row is marked so the setting can hide it`() {
+        val xml = listOf(
+            File("../addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+            File("addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("persian_qwerty.xml not found")
+        val firstRow = Regex("<Row[^>]*>").find(xml)!!.value
+        assertTrue(firstRow, firstRow.contains("@integer/mirza_row_mode_number_row"))
+        val engine = File("../ime/app/src/main/java/com/anysoftkeyboard/keyboards/Keyboard.java").readText()
+        assertTrue(engine.contains("if (mode == MIRZA_ROW_MODE_NUMBER_ROW) return sMirzaNumberRowShown;"))
+        val value = File("../addons/languages/persian/pack/src/main/res/values/mirza_rows.xml").readText()
+        assertTrue(value.contains(">101<"))
+    }
+
+    /** Owner, 24 Nov: personal words are single words. */
+    @Test
+    fun `personal dictionary accepts single words only`() {
+        assertTrue(UserWords.isValid("میرزا"))
+        assertFalse(UserWords.isValid(""))
+        assertFalse(UserWords.isValid("دو کلمه"))
+        assertFalse(UserWords.isValid("x".repeat(49)))
+        assertEquals(listOf("a", "b"), UserWords.sorted(listOf("b", "a", "b")))
+    }
 }

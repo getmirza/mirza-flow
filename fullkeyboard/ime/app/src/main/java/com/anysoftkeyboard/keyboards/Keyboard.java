@@ -66,6 +66,14 @@ public abstract class Keyboard {
   })
   public @interface KeyboardRowModeId {}
 
+  /**
+   * Mirza: rows marked android:keyboardMode="@integer/mirza_row_mode_number_row" (the Persian layout's own number
+   * row) show only while the «ردیف عدد» setting is on. The full keyboard app sets this from its settings.
+   */
+  public static final int MIRZA_ROW_MODE_NUMBER_ROW = 101;
+
+  public static volatile boolean sMirzaNumberRowShown = true;
+
   @StringRes
   public static int getPrefKeyForEnabledRowMode(@KeyboardRowModeId int rowMode) {
     switch (rowMode) {
@@ -298,6 +306,8 @@ public abstract class Keyboard {
     }
 
     public boolean isRowValidForMode(@KeyboardRowModeId int keyboardRowId) {
+      // Mirza: a layout's own number row (Persian) follows the «ردیف عدد» setting.
+      if (mode == MIRZA_ROW_MODE_NUMBER_ROW) return sMirzaNumberRowShown;
       return (mode == KEYBOARD_ROW_MODE_NONE || mode == keyboardRowId);
     }
   }
