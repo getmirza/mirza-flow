@@ -8,6 +8,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Google Play Protect blocks a side-loaded keyboard that also asks for accessibility, drawing over apps or
+         contacts (owner, 24 Nov: install refused). Same removals as keyboard/src/noFloating for the published keyboard. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+
     <application
         android:name="app.getmirza.keyboard.full.MirzaFullKeyboardApp"
         android:allowBackup="false"
@@ -32,6 +37,9 @@
                 <data android:scheme="${applicationId}" />
             </intent-filter>
         </activity>
+
+        <service android:name="app.getmirza.qalam.FlowAccessibilityService" tools:node="remove" />
+        <service android:name="app.getmirza.qalam.FlowBubbleService" tools:node="remove" />
 
         <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
         <service

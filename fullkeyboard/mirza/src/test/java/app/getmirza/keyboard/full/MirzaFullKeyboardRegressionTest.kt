@@ -230,4 +230,19 @@ class MirzaFullKeyboardRegressionTest {
             assertFalse("$name must not be short", xml.contains("key_short_height"))
         }
     }
+
+    /** Owner, 24 Nov: Google Play Protect refused to install the test build. A side-loaded keyboard must not also ask
+     *  for accessibility, drawing over apps or contacts; the full-keyboard manifest removes them. */
+    @Test
+    fun `app manifest drops permissions that make play protect block the install`() {
+        val xml = File("src/full/AndroidManifest.xml").readText()
+        for (name in listOf(
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.READ_CONTACTS",
+            "app.getmirza.qalam.FlowAccessibilityService",
+            "app.getmirza.qalam.FlowBubbleService",
+        )) {
+            assertTrue("$name must be removed", Regex("\"" + Regex.escape(name) + "\"\\s+tools:node=\"remove\"").containsMatchIn(xml))
+        }
+    }
 }
