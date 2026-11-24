@@ -629,11 +629,31 @@ class DictationControllerTest {
         talk(2)
         speak(ServerMessage.Final("سلام"))
         controller.release()
-        ports.runDelayed()
+        ports.runDelayed() // the usual wait ends: words are there, so wait on up to the cap
+        assertEquals(null, ports.asyncAudio)
+        ports.runDelayed() // the cap ends with no end from the server
 
         assertEquals(2 * 32_000, ports.asyncAudio!!.size)
         ports.asyncDone!!(Result.success("سلام دنیا"))
         assertEquals("سلام دنیا" to null, ports.cleanupArgs)
+    }
+
+    @Test
+    fun `an end just after the usual wait uses the live text and does not send the audio a second time`() {
+        // Owner, 24 Nov 2026: «چرا دوبار داری صدا را می فرستی بک اند». 0.3.31, 26 s dictation, recognition 8 s
+        // behind: the server's end came about 0.1 s after the app's wait, so the same audio went again as a file.
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(26)
+        speak(ServerMessage.Final("بخش اول "))
+        controller.release()
+        ports.runDelayed() // the usual wait ends without the server's end
+
+        assertEquals(null, ports.asyncAudio)
+        speak(ServerMessage.Final("بخش آخر"), ServerMessage.Finished("tr1"))
+        assertEquals("بخش اول بخش آخر" to "tr1", ports.cleanupArgs)
+        ports.runDelayed() // the longer wait ends after the dictation: nothing is sent
+        assertEquals(null, ports.asyncAudio)
     }
 
     @Test
@@ -645,6 +665,7 @@ class DictationControllerTest {
         speak(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
         controller.release()
         ports.runDelayed() // no end from the server
+        ports.runDelayed() // nor within the longer wait
         ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
 
         assertEquals(listOf("سلام دنیا"), ports.committed)

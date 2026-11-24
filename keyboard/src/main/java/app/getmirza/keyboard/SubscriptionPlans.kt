@@ -16,6 +16,32 @@ data class SubscriptionPlan(val sku: String, val hours: Int, val priceToman: Int
     }
 }
 
+/**
+ * A pay-as-you-go coin pack (owner, 22 Nov: «پرداخت به اندازهٔ مصرف»). The SKU ids are the store products' ids and the
+ * shop's (coins_100, coins_300, coins_1200). [bonus] coins are a gift inside [coins]; the price is never in the app:
+ * a store shows its own price, and the site shows the shop's live price at checkout.
+ */
+data class CoinPack(val sku: String, val coins: Int, val bonus: Int = 0) {
+    /** «۱۲۰۰ سکه (۲۰۰ سکه هدیه)، ۲۴۰٬۰۰۰ تومان». [storePrice] only when the store said it. */
+    fun label(storePrice: String? = null): String {
+        val count = if (bonus > 0) tr("$coins سکه ($bonus سکه هدیه)", "$coins coins ($bonus bonus)") else tr("$coins سکه", "$coins coins")
+        val text = if (storePrice != null) tr("$count، $storePrice", "$count, $storePrice") else count
+        return Dates.persianDigits(text)
+    }
+}
+
+object CoinPacks {
+    val all = listOf(
+        CoinPack("coins_100", coins = 100),
+        CoinPack("coins_300", coins = 300),
+        CoinPack("coins_1200", coins = 1200, bonus = 200),
+    )
+
+    fun bySku(sku: String): CoinPack? = all.firstOrNull { it.sku == sku }
+
+    fun label(pack: CoinPack, storePrice: String?): String = pack.label(storePrice)
+}
+
 object SubscriptionPlans {
     val all = listOf(
         SubscriptionPlan("dictation_1h_monthly", hours = 1, priceToman = 99_000),

@@ -77,6 +77,8 @@ class BubbleGesture(private val slop: Float) {
 /** What the bubble view must provide so [BubbleTouchDriver] can drive it. */
 interface BubbleHost {
     fun isIdle(): Boolean
+    /** Nothing has been heard yet in the dictation in progress (no text at all). */
+    fun heardNothing(): Boolean = false
     fun startDictation()
     fun stopDictation()
     fun toggle()
@@ -149,9 +151,15 @@ class BubbleTouchDriver(
 
     private fun tap(upAt: Long) {
         val started = startedByTapAt
-        if (started != null) host.secondTap(downAt - started, upAt - downAt, downAt - started <= doubleTapMs && upAt - downAt < holdMs)
-        // A long second press is a deliberate stop, never the menu: the menu drops the speech (review, 21 Nov).
-        if (started != null && downAt - started <= doubleTapMs && upAt - downAt < holdMs) {
+        val gap = started?.let { downAt - it }
+        // A real double tap, or (owner, 23 Nov: his double taps on 0.3.30 came 835 and 1018 ms apart and were read as
+        // stop) a second quick tap within [SLOW_DOUBLE_TAP_MS] while nothing has been heard yet: stopping there would
+        // only give «صدایی شنیده نشد», so the menu loses nothing. A long second press is a deliberate stop, never the
+        // menu: the menu drops the speech (review, 21 Nov).
+        val menu = gap != null && upAt - downAt < holdMs &&
+            (gap <= doubleTapMs || (gap <= SLOW_DOUBLE_TAP_MS && host.heardNothing()))
+        if (gap != null) host.secondTap(gap, upAt - downAt, menu)
+        if (menu) {
             startedByTapAt = null
             host.cancelDictation()
             host.openMenu()
@@ -168,6 +176,9 @@ class BubbleTouchDriver(
          * to say anything, so a start-then-stop that fast loses nothing.
          */
         const val DOUBLE_TAP_MS = 500L
+
+        /** A slower second tap still opens the menu while nothing has been heard (owner's phone, 23 Nov). */
+        const val SLOW_DOUBLE_TAP_MS = 1_500L
     }
 }
 

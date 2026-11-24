@@ -437,13 +437,27 @@ class DictationController(
         // After the wait: the text that came is used; if none came but speech was recorded, the link is too slow,
         // so the whole recording is sent at once instead of giving up.
         val wait = finishWaitMs(session?.finishGraceMs ?: 1500, recordedBytes)
+        awaitEnd(wait, waited = 0L)
+    }
+
+    /**
+     * Gives up on the server's end after [wait]. While words have come over the network, the wait goes on up to
+     * [FINISH_WAIT_CAP_MS]: sending the whole recording again doubles the work, and on 24 Nov 2026 the end came
+     * 0.1 s after the usual wait (owner: «چرا دوبار داری صدا را می فرستی بک اند»).
+     */
+    private fun awaitEnd(wait: Long, waited: Long) {
         val gen = generation
         ports.postDelayed(wait) {
             if (gen == generation && state is DictationState.Finishing && !finishedViaAsync) {
-                report("dictation_finish_timeout", "no end from the server within ${wait} ms; recorded ${recordedBytes / BYTES_PER_SECOND} s, text ${transcript.liveText.length} chars")
+                val total = waited + wait
+                val onPhone = session?.onDevice == true
+                if (hasText() && !onPhone && total < FINISH_WAIT_CAP_MS) {
+                    awaitEnd(FINISH_WAIT_CAP_MS - total, total)
+                    return@postDelayed
+                }
+                report("dictation_finish_timeout", "no end from the server within ${total} ms; recorded ${recordedBytes / BYTES_PER_SECOND} s, text ${transcript.liveText.length} chars")
                 // The server never said it had all the audio, so the text so far may stop mid-sentence. Over the
                 // network the whole recording is sent instead; only on-phone recognition keeps what it has.
-                val onPhone = session?.onDevice == true
                 if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone)) sendWholeAudio("no end within the wait")
                 else onFinished(null)
             }
@@ -459,6 +473,9 @@ class DictationController(
 
     // Final words plus the not-yet-final ones: what the user saw on screen when stopping.
     private fun hasText() = transcript.liveText.isNotBlank()
+
+    /** The dictation in progress has no text yet (the bubble reads a slow second tap as a double tap then). */
+    fun heardNothing(): Boolean = !hasText()
 
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
