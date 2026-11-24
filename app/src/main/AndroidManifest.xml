@@ -16,8 +16,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Floating dictation bubble over other apps. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- «اسکن سند»: asked only when the scanner opens; photos stay on the phone until the user saves. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- «ضبط‌های قبلی»: asked only from the card in the library, to show recordings from before a reinstall. -->
@@ -110,34 +108,6 @@
             tools:node="merge" />
 
         <service
-            android:name=".FlowKeyboardService"
-            android:exported="true"
-            android:label="@string/ime_name"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
-        </service>
-
-        <!-- Primary mode: user keeps their own keyboard; this service finds the
-             focused field and inserts dictated text. -->
-        <service
-            android:name=".FlowAccessibilityService"
-            android:exported="true"
-            android:label="@string/accessibility_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
-
-        <service
             android:name=".MeetingRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection" />
@@ -206,14 +176,26 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode" />
 
+        <!-- Lets a recording run next to an online meeting or a call (RecordStarter). The bubble that also used it
+             left Qalam with the keyboard (owner, 24 Nov); they are only in the keyboard app. -->
+        <service
+            android:name=".FlowAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <service
             android:name=".RecorderService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <service
-            android:name=".FlowBubbleService"
-            android:exported="false" />
         <!-- Share a recording's audio with other apps (read-only, per-share grant). -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -19,6 +19,14 @@ class OnboardingFlowTest {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
     }
 
+    @Test fun `qalam without the keyboard shows welcome and download only`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD), OnboardingFlow.shown(tryScreen = false, keyboardStep = false))
+    }
+
+    @Test fun `without the keyboard step the run ends where the keyboard would come`() {
+        assertEquals(READY, OnboardingFlow.afterKeyboard(on = false, inUse = false, mic = false, tryScreen = false, keyboardStep = false))
+    }
+
     @Test fun `the keyboard app ends with the try screen`() {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
     }

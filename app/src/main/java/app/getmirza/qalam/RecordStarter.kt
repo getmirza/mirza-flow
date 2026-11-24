@@ -65,7 +65,7 @@ class RecordStarter(private val activity: Activity) {
     fun start(kind: RecordKind, from: String) {
         if (Recorder.isActive) return openRecordingPage(start = false)
         if (!supported) {
-            MirzaDialog.show(activity, tr("ضبط در این گوشی", "Recording on this phone"), tr("ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد. دیکته با حباب و کیبرد در این گوشی کار می‌کند.", "Recording meetings needs Android 10 or later. Dictation with the bubble and keyboard works on this phone."), listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
+            MirzaDialog.show(activity, tr("ضبط در این گوشی", "Recording on this phone"), tr("ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد.", "Recording meetings needs Android 10 or later."), listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
             return
         }
         this.from = from
@@ -87,7 +87,7 @@ class RecordStarter(private val activity: Activity) {
         MirzaDialog.show(
             activity, tr("یک کار برای ضبط کنار جلسه", "One step to record next to a meeting"),
             tr("وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n", "While an online meeting or a call is on, Android gives the microphone only to the meeting app and other apps record silence, unless their “Accessibility” is turned on.\n\n") +
-                tr("در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.", "On the next page, turn on “Mirza Qalam” and come back. The same access also makes the dictation bubble work. Nothing on the screen is saved or sent with it."),
+                tr("در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.", "On the next page, turn on “Mirza Qalam” and come back. Nothing on the screen is saved or sent with it."),
             listOf(
                 DialogButton(tr("بدون آن ضبط کن", "Record without it")) { startChecked(kind) },
                 DialogButton(tr("روشن کردن", "Turn on"), DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },

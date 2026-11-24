@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">میرزا قلم</string>
+    <!-- Qalam has no bubble since 24 Nov (owner): its accessibility service only lets a recording run next to a meeting. -->
+    <string name="accessibility_label">ضبط کنار جلسه در میرزا قلم</string>
+    <string name="accessibility_summary">ضبط صدا وقتی جلسهٔ آنلاین یا تماس در جریان است</string>
+    <string name="accessibility_description">میرزا قلم با این دسترسی فقط یک کار می‌کند: وقتی خودتان ضبط جلسهٔ آنلاین یا تماس را شروع می‌کنید، اندروید اجازه می‌دهد کنار برنامهٔ جلسه از میکروفون ضبط کند. محتوای صفحه ذخیره یا فرستاده نمی‌شود؛ فقط صدایی که خودتان ضبط می‌کنید برای تبدیل به متن به میرزا فرستاده می‌شود.</string>
 </resources>

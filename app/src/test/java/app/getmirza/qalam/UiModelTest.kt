@@ -9,14 +9,8 @@ class UiModelTest {
 
     @Test
     fun `the pages have the owner names (the library is the first page, no Home), each with its own icon`() {
-        assertEquals(listOf("کتابخانه", "کیبرد و حباب", "تنظیمات"), Page.entries.map { it.label })
+        assertEquals(listOf("کتابخانه", "تنظیمات"), Page.entries.map { it.label })
         assertEquals(Page.entries.size, Page.entries.map { it.icon }.toSet().size)
-    }
-
-    @Test
-    fun `the keyboard page is opened from settings, so the menu marks settings`() {
-        assertEquals(Page.ACCOUNT, menuPageOf(Page.KEYBOARD))
-        assertEquals(Page.FILES, menuPageOf(Page.FILES))
     }
 
     @Test

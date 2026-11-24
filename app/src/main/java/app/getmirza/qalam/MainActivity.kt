@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -21,9 +20,10 @@ import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
 /**
- * The app's main screen: three pages (the library is the first), the keyboard page opened from settings, and the bottom menu with the record button.
+ * The app's main screen: two pages (the library is the first, then settings) and the bottom menu with the record button.
+ * The keyboard and the bubble left Qalam (owner, 24 Nov); who had them sees a notice ([KeyboardMove]).
  *
- * This class only wires things together. Each page draws itself (FilesScreen with the bars of LibraryTop, KeyboardScreen,
+ * This class only wires things together. Each page draws itself (FilesScreen with the bars of LibraryTop,
  * AccountScreen); recordings are started by RecordStarter and live in RecorderService; files come from
  * FileRepository. What is left here: which page is showing, handing each page its data, and what Android
  * sends to the app (sign-in coming back, a shared file, a permission answer).
@@ -40,8 +40,6 @@ class MainActivity : Activity() {
     private lateinit var navBar: NavBar
     private lateinit var top: LibraryTop
     private lateinit var filesPage: FilesScreen
-    private lateinit var keyboardPage: KeyboardScreen
-    private lateinit var recentDictations: RecentDictationsCard
     private lateinit var accountPage: AccountScreen
     private var signInView: View? = null
     /** The first-run steps while they are on screen. */
@@ -50,7 +48,6 @@ class MainActivity : Activity() {
     private var page = Page.FILES
 
     private var recordings = emptyList<FileEntry>()
-    private var dictations = emptyList<FileEntry>()
     private var sources = emptyList<FileEntry>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,11 +81,8 @@ class MainActivity : Activity() {
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
             bars = top.view, credit = top.creditHost)
-        recentDictations = RecentDictationsCard(this, openFile = { openFile(it) })
-        keyboardPage = KeyboardScreen(this, prefs, api, keyboardActions, below = recentDictations.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
-        pages[Page.KEYBOARD] = keyboardPage.view
         pages[Page.ACCOUNT] = accountPage.view
         navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { openAsk("menu") })
 
@@ -102,19 +96,13 @@ class MainActivity : Activity() {
             addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted) {
-            // The first run: welcome, sign in, turn the Mirza keyboard on, try it (plan step 4).
+            // The first run: welcome and sign in, or the offline download. No keyboard step: it left Qalam (owner, 24 Nov).
             val firstRun = OnboardingScreen(
                 this, prefs, api,
                 onSignedIn = { afterSignIn(null) },
                 askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC) },
-                onDone = { setUpBubble ->
-                    finishSignInPage()
-                    if (setUpBubble) {
-                        // The keyboard page shows what is still missing (the two Android permissions) for the bubble.
-                        prefs.bubbleEnabled = true
-                        show(Page.KEYBOARD)
-                    }
-                },
+                onDone = { finishSignInPage() },
+                keyboardStep = false,
             )
             onboarding = firstRun
             signInView = firstRun.view
@@ -138,7 +126,6 @@ class MainActivity : Activity() {
     // ---- Pages ---------------------------------------------------------------------------------------
 
     private fun show(target: Page) {
-        if (page == Page.KEYBOARD && target != Page.KEYBOARD) keyboardPage.onLeave()
         page = target
         pages.forEach { (p, v) -> v.visibility = if (p == target) View.VISIBLE else View.GONE }
         navBar.select(target)
@@ -147,7 +134,6 @@ class MainActivity : Activity() {
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
             Page.FILES -> loadFiles()
-            Page.KEYBOARD -> { keyboardPage.refresh(); loadFiles() }
             Page.ACCOUNT -> accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
         }
     }
@@ -162,8 +148,6 @@ class MainActivity : Activity() {
             val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
             val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
             main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
-            val said = runCatching { files.dictations() }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { dictations = said; showFiles() } }
         }
         // Texts the app lost (a reinstall) come back from the account by themselves; the lists redraw when they do.
         TextRecovery.runInBackground(this) { outcome ->
@@ -200,11 +184,9 @@ class MainActivity : Activity() {
 
     private fun showFiles() {
         val jalali = prefs.usesJalali()
-        // Keyboard dictations are not library files (owner, 7 Nov): they have their own list on the keyboard page.
         val all = FileEntries.newestFirst(recordings + sources)
         top.showSummary(LibrarySummary.line(all, api.auth.isSignedIn, prefs.librarySync))
         filesPage.show(all, jalali)
-        recentDictations.show(FileEntries.newestFirst(dictations), jalali)
     }
 
     /** «بپرس» (the menu) or «از کتابخانه بپرس» (the card above the list): a conversation with the whole library. */
@@ -475,40 +457,30 @@ class MainActivity : Activity() {
         }
         override fun signIn() = this@MainActivity.signIn()
         override fun openBilling() = accountPage.openBilling()
-        override fun openKeyboardPage() = show(Page.KEYBOARD)
+        override fun openKeyboardApp() = KeyboardMove.open(this@MainActivity)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
         override fun cancelUpdate() = updater.cancelDownload()
-        override fun closeSetupCard() {
-            prefs.setupCardClosed = true
-            refreshSetupCard()
+        override fun closeMovedNotice() {
+            KeyboardMove.close(this@MainActivity)
+            refreshMovedNotice()
         }
-    }
-
-    private val keyboardActions = object : KeyboardScreen.Actions {
-        override fun askMicrophone() = requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC)
     }
 
     private val accountActions = object : AccountScreen.Actions {
         override fun signedIn() = afterSignIn(null)
         override fun signedOut() {
-            dictations = emptyList()
             showFiles()
             top.showAccount(false, null)
         }
         override fun redraw() = recreate()
         override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
-        override fun openKeyboard() = show(Page.KEYBOARD)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
         override fun cancelUpdate() = updater.cancelDownload()
     }
 
-    private fun refreshSetupCard() {
-        val bubbleOn = prefs.bubbleEnabled && Settings.canDrawOverlays(this) && FlowAccessibilityService.instance != null
-        val keyboardOn = getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == packageName }
-        top.showSetup(prefs.setupCardClosed, bubbleOn, keyboardOn)
-    }
+    private fun refreshMovedNotice() = top.showMovedNotice(KeyboardMove.showNotice(this, prefs))
 
     // ---- The recording in progress (every page shows it through the menu; the library page also with a bar) ----------
 
@@ -651,7 +623,6 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         starter.onPermissionResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_DICTATION_MIC) keyboardPage.refresh()
         if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
         if (requestCode == REQ_DICTATION_MIC) MicPermission.afterResult(this)
         if (requestCode == REQ_OLDER_RECORDINGS) {
@@ -681,7 +652,6 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
         if (hasFocus) onboarding?.refresh()
     }
 
@@ -689,10 +659,8 @@ class MainActivity : Activity() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         showRecorder()
-        refreshSetupCard()
+        refreshMovedNotice()
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
-        if (page == Page.KEYBOARD) keyboardPage.refresh()
-        // Back from Android's list of keyboards: the first run ticks what is done.
         onboarding?.refresh()
         accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
         loadFiles()
@@ -739,14 +707,13 @@ class MainActivity : Activity() {
         if (page != Page.FILES && signInView == null) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
-    /** Back from «کیبرد و حباب» goes to «تنظیمات», where it was opened; from any other page, to the library. */
-    private fun backTarget() = if (page == Page.KEYBOARD) Page.ACCOUNT else Page.FILES
+    /** Back from any page but the library goes to the library. */
+    private fun backTarget() = Page.FILES
 
     override fun onDestroy() {
         RecorderHub.removeListener(recorderListener)
         LibraryTranscriber.get(this).removeListener(textsListener)
         Sources.get(this).removeListener(textsListener)
-        keyboardPage.destroy()
         accountPage.destroy()
         starter.destroy()
         main.removeCallbacksAndMessages(null)
