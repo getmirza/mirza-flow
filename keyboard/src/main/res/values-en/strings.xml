@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English (plan step 10ب). The Persian originals are in res/values. -->
 <resources>
-    <string name="keyboard_app_name">Mirza Voice Keyboard</string>
-    <string name="ime_name">Mirza Voice Keyboard</string>
+    <string name="keyboard_app_name">Mirza Persian Voice Keyboard</string>
+    <string name="ime_name">Mirza Persian Voice Keyboard</string>
     <string name="accessibility_label">Mirza dictation bubble</string>
     <string name="accessibility_summary">A floating microphone button next to every text box</string>
-    <string name="accessibility_description">Mirza Voice Keyboard uses this access to see which text box is active, to show the floating microphone next to it and write your dictated text into that box. Nothing on the screen is saved or sent; only the sound you record with the button is sent to Mirza to become text.</string>
+    <string name="accessibility_description">Mirza Persian Voice Keyboard uses this access to see which text box is active, to show the floating microphone next to it and write your dictated text into that box. Nothing on the screen is saved or sent; only the sound you record with the button is sent to Mirza to become text.</string>
     <string name="onboarding_welcome_detail">Speak in any app and get tidy text back;\neven without internet.</string>
-    <string name="keyboard_display_name">Mirza Voice Keyboard</string>
+    <string name="keyboard_display_name">Mirza Persian Voice Keyboard</string>
     <string name="onboarding_finish">Done</string>
     <string name="onboarding_keyboard_later">Whenever you like, turn on the keyboard from this app\'s page.</string>
 </resources>

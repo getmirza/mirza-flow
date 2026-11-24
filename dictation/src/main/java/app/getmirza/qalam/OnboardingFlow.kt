@@ -17,7 +17,9 @@ object OnboardingFlow {
      * mode, sign-in, floating button, try-out and ready screens are no longer shown; their names stay so a saved step
      * still restores (see [restore]). The floating button is offered on the home page; trying is done there too.
      */
-    val shown = listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD)
+    fun shown(tryScreen: Boolean): List<OnboardingStep> =
+        listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD) +
+            if (tryScreen) listOf(OnboardingStep.TRY) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -29,9 +31,15 @@ object OnboardingFlow {
 
     fun afterDownload(ready: Boolean): OnboardingStep = if (ready) OnboardingStep.KEYBOARD else OnboardingStep.DOWNLOAD
 
-    /** The keyboard step is done only when all three are: on in Android's list, in use, microphone allowed. */
-    fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean): OnboardingStep =
-        if (on && inUse && mic) OnboardingStep.READY else OnboardingStep.KEYBOARD
+    /**
+     * The keyboard step is done only when all three are: on in Android's list, in use, microphone allowed. Then the
+     * keyboard app shows its last screen ([tryScreen]: «کیبرد را امتحان کنید»); Qalam goes on at once.
+     */
+    fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean, tryScreen: Boolean): OnboardingStep = when {
+        !(on && inUse && mic) -> OnboardingStep.KEYBOARD
+        tryScreen -> OnboardingStep.TRY
+        else -> OnboardingStep.READY
+    }
 
 
     /** The step the «برگشت» button goes to, or null when the step has none. */

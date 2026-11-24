@@ -104,5 +104,5 @@ jobs:
             send "${{ steps.apk.outputs.qalam }}" "میرزا قلم" "${{ steps.apk.outputs.qalam_version }}"
           fi
           if [ "${{ steps.changed.outputs.keyboard }}" = true ]; then
-            send "${{ steps.apk.outputs.keyboard }}" "کیبرد صوتی میرزا" "${{ steps.apk.outputs.keyboard_version }}"
+            send "${{ steps.apk.outputs.keyboard }}" "کیبرد صوتی فارسی میرزا" "${{ steps.apk.outputs.keyboard_version }}"
           fi

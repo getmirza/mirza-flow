@@ -454,6 +454,7 @@ class FlowBubbleService : Service() {
             return true
         }
 
+        override fun heardNothing() = controller.heardNothing()
         override fun isIdle() = !controller.cancelPending && (controller.state is DictationState.Idle || controller.state is DictationState.Failed)
         override fun startDictation() = this@FlowBubbleService.startDictation()
         override fun stopDictation() = controller.release()

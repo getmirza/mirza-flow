@@ -17,6 +17,6 @@ fun myketPurchaseDecision(httpCode: Int? = null, failure: Throwable? = null): My
     }
 }
 
-/** Unknown owned products are never sent to Mirza or consumed. */
+/** Unknown owned products (neither a dictation pack nor a coin pack) are never sent to Mirza or consumed. */
 fun myketRestorableSkus(skus: Iterable<String>): List<String> =
-    skus.filter { SubscriptionPlans.bySku(it) != null }
+    skus.filter { SubscriptionPlans.bySku(it) != null || CoinPacks.bySku(it) != null }

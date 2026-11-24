@@ -460,6 +460,9 @@ class DictationController(
     // Final words plus the not-yet-final ones: what the user saw on screen when stopping.
     private fun hasText() = transcript.liveText.isNotBlank()
 
+    /** The dictation in progress has no text yet (the bubble reads a slow second tap as a double tap then). */
+    fun heardNothing(): Boolean = !hasText()
+
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
         AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")

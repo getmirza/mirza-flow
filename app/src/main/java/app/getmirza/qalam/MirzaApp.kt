@@ -24,7 +24,9 @@ class MirzaApp : Application() {
             updateChannel = BuildConfig.UPDATE_CHANNEL,
             betaUpdateUrl = "https://getmirza.ir/app/beta/latest.json",
             hasPublicRelease = true,
+            telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
+        SignIn.signedInTasks = { SignedInTasks.run(it) }
         LegacyRecordings.moveInBackground(this)
         app.getmirza.library.LibraryHost.install(AppLibraryHost(this))
         startAutomaticText(prefs)

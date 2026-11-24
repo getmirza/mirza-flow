@@ -28,9 +28,16 @@ dependencies {
     api("androidx.core:core:1.13.1")
     api("androidx.work:work-runtime:2.10.1")
     api("io.sentry:sentry-android-core:8.61.1")
-    // Sign-in opens the Mirza sign-in page in a browser tab.
+    // Sign-in opens the Mirza sign-in page in a browser tab (the fallback), and Telegram's app opens from it.
     api("androidx.browser:browser:1.8.0")
+    // Sign-in inside the app: Google's account chooser (Credential Manager) and the SMS code (SMS Retriever).
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.3.1")
     testImplementation("junit:junit:4.13.2")
+    // A fake sign-in server for the native sign-in tests (same version as OkHttp).
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")
 }

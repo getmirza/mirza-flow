@@ -31,4 +31,13 @@ object AppIdentity {
     var hasPublicRelease: Boolean = true
     /** Built for a store (Cafe Bazaar, Myket): the store updates and sells; the app points to no outside purchase. */
     var storeBuild: Boolean = false
+    /** The App Link host Telegram's sign-in returns to (see [TelegramSignIn]); empty until the apps are registered with Telegram. */
+    var telegramLoginHost: String = ""
+
+    /**
+     * True: while the user speaks, the live text is written into the field itself (underlined, as Android shows text
+     * being typed) and replaced by the cleaned text at the end (the keyboard app, owner 22 Nov, from Hamidi's
+     * feedback). False: live text shows only in the keyboard's own status line.
+     */
+    var liveTextInField: Boolean = false
 }

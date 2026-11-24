@@ -49,11 +49,18 @@ object AppStart {
         val storeBuild: Boolean = false,
         /** The app's name at the sign-in server (see [AppIdentity.clientId]). */
         val clientId: String = "mirza-flow",
+        /** The App Link host of Telegram's sign-in (see [AppIdentity.telegramLoginHost]); empty = not set up yet. */
+        val telegramLoginHost: String = "",
+        /** False in a Persian-only app (see [AppLanguage.englishEnabled]). */
+        val english: Boolean = true,
+        /** See [AppIdentity.liveTextInField]. */
+        val liveTextInField: Boolean = false,
     )
 
     /** Call first thing in [Application.onCreate]. Returns the settings, for what the app starts next. */
     fun begin(app: Application, config: Config): Prefs {
         // The app's language first: every text after this point is in it ([AppLanguage]).
+        AppLanguage.englishEnabled = config.english
         AppLanguage.init(app)
         AppLanguage.applyTo(app)
         AppIdentity.appId = config.appId
@@ -66,6 +73,8 @@ object AppStart {
         AppIdentity.betaUpdateUrl = config.betaUpdateUrl
         AppIdentity.hasPublicRelease = config.hasPublicRelease
         AppIdentity.storeBuild = config.storeBuild
+        AppIdentity.telegramLoginHost = config.telegramLoginHost
+        AppIdentity.liveTextInField = config.liveTextInField
         val prefs = Prefs(app)
         AppLog.init(app, prefs.debugLog)
         UiStyle.loadFonts(app)

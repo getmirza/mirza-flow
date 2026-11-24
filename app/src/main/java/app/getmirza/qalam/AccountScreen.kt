@@ -9,7 +9,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.styleOutlined
@@ -28,7 +27,8 @@ class AccountScreen(
     private val actions: Actions,
 ) {
     interface Actions {
-        fun signIn(provider: String?)
+        /** The sign-in card's panel finished: the account is signed in now. */
+        fun signedIn()
         fun signedOut()
         /** The look or the calendar changed: the screens are drawn again. */
         fun redraw()
@@ -47,6 +47,8 @@ class AccountScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-account-page") }
     private val profile = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val advanced = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    /** The three ways to sign in, shown while signed out (the same view as the first screen's). */
+    private var signInPanel: SignInPanel? = null
     /** Shared with the keyboard app. */
     private val offline = OfflineCard(activity, prefs)
     /** The profile photo and «افزودن عکس», shared with the keyboard app; MainActivity forwards the picker's answer. */
@@ -107,6 +109,8 @@ class AccountScreen(
 
     fun destroy() {
         offline.destroy()
+        signInPanel?.destroy()
+        signInPanel = null
         io.shutdownNow()
     }
 
@@ -118,14 +122,13 @@ class AccountScreen(
             profile.addView(context.text(tr("وارد حساب میرزا نشده‌اید", "You are not signed in to Mirza"), MirzaTokens.Type.h6))
             profile.addView(context.text(tr("ضبط روی گوشی بدون ورود هم کار می‌کند. برای متن، خلاصه و دیکته وارد شوید؛ همان حساب ربات و سایت میرزا.", "Recording on the phone works without signing in. Sign in for text, summaries and dictation; it's the same account as Mirza's bot and website."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(12) })
-            profile.addView(context.primaryButton(tr("ورود به حساب میرزا", "Sign in to Mirza")) { actions.signIn(null) })
-            profile.addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(brandButton(tr("گوگل", "Google"), R.drawable.ic_google) { actions.signIn("google") }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-                addView(brandButton(tr("تلگرام", "Telegram"), R.drawable.ic_telegram) { actions.signIn("telegram") }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
+            // Kept while the page is only drawn again, so a phone number typed in it stays.
+            val panel = signInPanel ?: SignInPanel(activity, prefs, api, onSignedIn = { actions.signedIn() }).also { signInPanel = it }
+            profile.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
             return
         }
+        signInPanel?.destroy()
+        signInPanel = null
         val name = prefs.userDisplayName
         profile.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -154,18 +157,6 @@ class AccountScreen(
                 actions.signedOut()
             }),
         )
-    }
-
-    private fun brandButton(label: String, logo: Int, onClick: () -> Unit) = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        minimumHeight = activity.dp(MirzaTokens.Size.BUTTON_LARGE)
-        background = UiStyle.outlinedBg(activity)
-        isClickable = true
-        contentDescription = tr("ورود با $label", "Sign in with $label")
-        setOnClickListener { onClick() }
-        addView(ImageView(activity).apply { setImageResource(logo) }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(8) })
-        addView(activity.text(label, MirzaTokens.Type.button))
     }
 
     /** "۱۲ ساعت اعتبار" from the wallet; null when it cannot be read. */

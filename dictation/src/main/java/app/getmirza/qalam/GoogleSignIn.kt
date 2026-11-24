@@ -1,0 +1,67 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+
+/**
+ * Google sign-in inside the app: Google's account chooser opens as a sheet of the app (Credential Manager), and the app
+ * gets an ID token for the sign-in server. Needs Google Play services; without them the Google button is not shown.
+ */
+object GoogleSignIn {
+    /** The web client id of Mirza's Google project: the ID tokens are made for it, and the sign-in server checks them. */
+    const val SERVER_CLIENT_ID = "434085740191-6db6fskt9l915sd3t6ebb60n8fcrvarn.apps.googleusercontent.com"
+
+    fun available(context: Context): Boolean =
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+
+    /**
+     * Shows the chooser. [onToken] gets the ID token. [onFailure] gets the message to show, or null when the person
+     * closed the chooser (nothing to say).
+     */
+    fun signIn(activity: Activity, onToken: (String) -> Unit, onFailure: (String?) -> Unit) {
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(SERVER_CLIENT_ID).build())
+            .build()
+        CredentialManager.create(activity).getCredentialAsync(
+            activity,
+            request,
+            null,
+            ContextCompat.getMainExecutor(activity),
+            object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                override fun onResult(result: GetCredentialResponse) {
+                    val credential = result.credential
+                    val token = if (credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                        runCatching { GoogleIdTokenCredential.createFrom(credential.data).idToken }.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (token.isNullOrEmpty()) onFailure(failed()) else onToken(token)
+                }
+
+                override fun onError(e: GetCredentialException) {
+                    when (e) {
+                        is GetCredentialCancellationException -> onFailure(null)
+                        is NoCredentialException -> onFailure(
+                            tr("روی این گوشی حساب گوگل پیدا نشد. یک حساب گوگل به گوشی اضافه کنید.", "No Google account was found on this phone. Add one to the phone."),
+                        )
+                        else -> onFailure(failed())
+                    }
+                }
+            },
+        )
+    }
+
+    private fun failed() = tr("ورود با گوگل انجام نشد؛ دوباره امتحان کنید.", "Sign-in with Google failed; try again.")
+}

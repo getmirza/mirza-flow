@@ -12,6 +12,8 @@ data class DictationSubscription(
     val expiresAt: String?,
     val activeSessions: Int,
     val maxSessions: Int?,
+    /** True while the active subscription is the free week of the first sign-in. The shop sends it (until then, false). */
+    val trial: Boolean = false,
 ) {
     companion object {
         fun parse(raw: String): DictationSubscription {
@@ -22,6 +24,7 @@ data class DictationSubscription(
                 expiresAt = json.optString("expires_at").takeUnless { json.isNull("expires_at") || it.isEmpty() },
                 activeSessions = json.optInt("active_sessions"),
                 maxSessions = if (json.isNull("max_sessions") || !json.has("max_sessions")) null else json.optInt("max_sessions"),
+                trial = json.optBoolean("trial"),
             )
         }
     }

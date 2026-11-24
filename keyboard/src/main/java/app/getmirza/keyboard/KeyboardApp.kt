@@ -12,6 +12,8 @@ class KeyboardApp : Application() {
     }
 
     private fun start() {
+        // Emulator tests: adb push a 16 kHz mono PCM16 file to Android/data/<package>/files/test-mic.pcm.
+        if (BuildConfig.DEBUG) app.getmirza.qalam.MicRecorder.testInput = getExternalFilesDir(null)?.resolve("test-mic.pcm")
         AppStart.begin(this, AppStart.Config(
             appId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,
@@ -29,7 +31,10 @@ class KeyboardApp : Application() {
             hasPublicRelease = false,
             storeBuild = !BuildConfig.IN_APP_UPDATE,
             clientId = "mirza-keyboard",
+            telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
+            english = BuildConfig.ENGLISH,
+            liveTextInField = true,
         ))
-        app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی میرزا", "Mirza Voice Keyboard")
+        app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
     }
 }

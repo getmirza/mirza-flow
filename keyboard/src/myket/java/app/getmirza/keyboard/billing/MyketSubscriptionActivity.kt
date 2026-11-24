@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import app.getmirza.keyboard.BuildConfig
+import app.getmirza.keyboard.CoinPacks
 import app.getmirza.keyboard.MyketPurchaseDecision
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionPlans
@@ -41,6 +42,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private var ownsConnection = false
     private var connected = false
     private var busy = false
+    private var prices: Map<String, String> = emptyMap()
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
     private val message by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textPrimary) }
@@ -88,10 +90,15 @@ class MyketSubscriptionActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** Dictation packs, then coin packs; prices are Myket's own, as Myket shows them. */
     private fun drawPlans() {
         plans.removeAllViews()
         for (plan in SubscriptionPlans.all) {
-            plans.addView(primaryButton(plan.label()) { buy(plan) },
+            plans.addView(primaryButton(plan.label(prices[plan.sku])) { buy(plan.sku) },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+        for (pack in CoinPacks.all) {
+            plans.addView(primaryButton(pack.label(prices[pack.sku])) { buy(pack.sku) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
@@ -130,7 +137,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
         }
     }
 
-    private fun buy(plan: SubscriptionPlan) {
+    private fun buy(sku: String) {
         if (!connected) {
             connect()
             say(tr("هنوز به مایکت وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Myket yet. Try again in a moment."))
@@ -138,20 +145,20 @@ class MyketSubscriptionActivity : ComponentActivity() {
         }
         if (busy) return
         busy = true
-        api.logTelemetry("myket_purchase_start", mapOf("sku" to plan.sku))
+        api.logTelemetry("myket_purchase_start", mapOf("sku" to sku))
         val billing = helper ?: run {
             busy = false
             return
         }
         runCatching {
-            billing.launchPurchaseFlow(this, plan.sku, { result, purchase ->
+            billing.launchPurchaseFlow(this, sku, { result, purchase ->
                 if (isClosing()) return@launchPurchaseFlow
                 if (result.isFailure || purchase == null) {
                     busy = false
                     if (result.response == IabHelper.BILLING_RESPONSE_RESULT_USER_CANCELED) {
-                        api.logTelemetry("myket_purchase_canceled", mapOf("sku" to plan.sku))
+                        api.logTelemetry("myket_purchase_canceled", mapOf("sku" to sku))
                     } else {
-                        api.logTelemetry("myket_purchase_failed", mapOf("sku" to plan.sku, "response" to result.response))
+                        api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "response" to result.response))
                         say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
                     }
                     return@launchPurchaseFlow
@@ -161,10 +168,12 @@ class MyketSubscriptionActivity : ComponentActivity() {
             }, DEVELOPER_PAYLOAD)
         }.onFailure {
             busy = false
-            api.logTelemetry("myket_purchase_failed", mapOf("sku" to plan.sku, "error" to it.javaClass.simpleName))
+            api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "error" to it.javaClass.simpleName))
             say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
         }
     }
+
+    private val sellableSkus: List<String> get() = SubscriptionPlans.all.map { it.sku } + CoinPacks.all.map { it.sku }
 
     private fun restore(silent: Boolean) {
         if (!connected) {
@@ -179,7 +188,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
             return
         }
         runCatching {
-            billing.queryInventoryAsync(false, SubscriptionPlans.all.map { it.sku }) { result, inventory ->
+            billing.queryInventoryAsync(true, sellableSkus) { result, inventory ->
                 if (isClosing()) return@queryInventoryAsync
                 if (result.isFailure || inventory == null) {
                     busy = false
@@ -187,6 +196,8 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     if (!silent) say(tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."))
                     return@queryInventoryAsync
                 }
+                prices = sellableSkus.mapNotNull { sku -> inventory.getSkuDetails(sku)?.price?.let { sku to it } }.toMap()
+                drawPlans()
                 val purchases = inventory.allPurchases
                 val ours = myketRestorableSkus(purchases.map { it.sku }).toSet()
                 val owned = purchases.filter { it.sku in ours }
@@ -223,7 +234,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
             busy = false
             when {
                 failureMessage != null -> say(failureMessage)
-                granted > 0 && !silent -> say(tr("ساعت‌های بسته به حساب شما اضافه شد.", "The pack's hours were added to your account."))
+                granted > 0 && !silent -> say(tr("بسته به حساب شما اضافه شد.", "The pack was added to your account."))
             }
             refreshStatus()
             return
@@ -265,13 +276,13 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     mapOf("sku" to purchase.sku, "response" to result.response),
                 )
                 val consumeMessage = if (result.isFailure) {
-                    tr("ساعت‌ها به حساب اضافه شد؛ تکمیل خرید در مایکت کمی بعد دوباره انجام می‌شود.", "The hours were added; Myket purchase cleanup will retry later.")
+                    tr("بسته به حساب اضافه شد؛ تکمیل خرید در مایکت کمی بعد دوباره انجام می‌شود.", "The pack was added; Myket purchase cleanup will retry later.")
                 } else null
                 processNext(purchases, silent, granted + 1, failureMessage ?: consumeMessage)
             }
         }.onFailure {
             api.logTelemetry("myket_purchase_consume_failed", mapOf("sku" to purchase.sku, "error" to it.javaClass.simpleName))
-            val consumeMessage = tr("ساعت‌ها به حساب اضافه شد؛ تکمیل خرید در مایکت کمی بعد دوباره انجام می‌شود.", "The hours were added; Myket purchase cleanup will retry later.")
+            val consumeMessage = tr("بسته به حساب اضافه شد؛ تکمیل خرید در مایکت کمی بعد دوباره انجام می‌شود.", "The pack was added; Myket purchase cleanup will retry later.")
             processNext(purchases, silent, granted + 1, failureMessage ?: consumeMessage)
         }
     }

@@ -19,6 +19,7 @@ class BubbleMicroInteractionsTest {
     private val secondTaps = mutableListOf<Triple<Long, Long, Boolean>>()
 
     private val host = object : BubbleHost {
+        override fun heardNothing() = controller.heardNothing()
         override fun isIdle() = !controller.cancelPending &&
             (controller.state is DictationState.Idle || controller.state is DictationState.Failed)
         override fun startDictation() = controller.press()
@@ -143,13 +144,35 @@ class BubbleMicroInteractionsTest {
     }
 
     @Test
-    fun `two taps a second apart are start and stop, not the list`() {
+    fun `the owner's double taps on 0_3_30 (835 and 1018 ms apart, nothing said yet) open the list`() {
+        for (gap in listOf(835L, 1_018L)) {
+            menus = 0
+            tap(0)
+            ports.listener!!.onOpen()
+            tap(80 + gap)
+            assertEquals("gap $gap ms", 1, menus)
+            assertEquals(DictationState.Idle, controller.state)
+            assertTrue(ports.committed.isEmpty())
+        }
+    }
+
+    @Test
+    fun `two taps a second apart after speech was heard are start and stop, not the list`() {
         tap(0)
         ports.listener!!.onOpen()
+        ports.listener!!.onMessage(ServerMessage.Partial("سلام"))
         tap(1_100)
         assertEquals(0, menus)
         assertTrue(controller.state is DictationState.Finishing)
         assertEquals(false, secondTaps.single().third)
+    }
+
+    @Test
+    fun `a second tap long after the start is a stop, even with nothing heard`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        tap(3_000)
+        assertEquals(0, menus)
     }
 
     private companion object {

@@ -10,7 +10,9 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -110,7 +112,15 @@ class FlowKeyboardService : InputMethodService() {
                     if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
                         RecentDictations.add(this@FlowKeyboardService, text)
                     }
-                    currentInputConnection?.commitText(text, 1)
+                    val ic = currentInputConnection
+                    if (liveInField && ic != null) {
+                        // Replaces the live text already in the field with the final (cleaned) text.
+                        ic.setComposingText(text, 1)
+                        ic.finishComposingText()
+                        liveInField = false
+                    } else {
+                        ic?.commitText(text, 1)
+                    }
                     FirstDictation.count(prefs, "keyboard")
                 }
 
@@ -146,6 +156,10 @@ class FlowKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // A new field: Android has already settled any live text left in the old one.
+        if (!restarting) liveInField = false
+        // The look was changed in settings (or the phone's mode): rebuild with the new colours.
+        if (ready && keyboardRoot != null && theme != resolveTheme()) setInputView(onCreateInputView())
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -192,9 +206,18 @@ class FlowKeyboardService : InputMethodService() {
         setInputView(onCreateInputView())
     }
 
-    private fun resolveTheme() = if (
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    ) KeyboardTheme.DARK else KeyboardTheme.LIGHT
+    /** The panel's colour, with a thin line on top in the border colour: it sets the keyboard apart from the app behind it. */
+    private fun panelBackground(): Drawable {
+        val r = dp(24).toFloat()
+        val radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadii = radii }
+        return LayerDrawable(arrayOf(shape(theme.border), shape(theme.background))).apply { setLayerInset(1, 0, dp(KeyboardTheme.BORDER_DP), 0, 0) }
+    }
+
+    private fun resolveTheme() = keyboardTheme(
+        prefs.keyboardLook,
+        phoneDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
+    )
 
     override fun onCreateInputView(): View {
         theme = resolveTheme()
@@ -204,17 +227,17 @@ class FlowKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = appLayoutDirection
-            background = GradientDrawable().apply {
-                setColor(theme.background)
-                val r = dp(24).toFloat()
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
+            background = panelBackground()
             setPadding(dp(20), dp(16), dp(20), dp(BOTTOM_PAD_DP))
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            // Some phones (owner's, 22 Nov) draw their keyboard bar (switch keyboard / hide) over the bottom of the
+            // keyboard and report it only as a tappable or gesture area: pad by the largest of them, so the microphone
+            // is never cut.
             val nav = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
             v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
             insets
@@ -269,6 +292,9 @@ class FlowKeyboardService : InputMethodService() {
         // 2. Hero row, the whole keyboard: settings | microphone | delete. Forced LTR so settings is physically left
         // and delete right; three equal-weight cells keep the microphone at the exact horizontal center.
         val hero = LinearLayout(this).apply {
+            // The microphone's shadow may reach past the row; never cut it.
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
@@ -584,6 +610,7 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     private fun cell(child: View, gravity: Int) = FrameLayout(this).apply {
+        clipChildren = false
         addView(child, FrameLayout.LayoutParams(child.layoutParams).apply { this.gravity = gravity })
     }
 
@@ -690,7 +717,29 @@ class FlowKeyboardService : InputMethodService() {
         controller.press()
     }
 
+    /** True while live text of the current dictation sits in the field as composing text. */
+    private var liveInField = false
+
+    /** Live text in the field itself ([AppIdentity.liveTextInField]); removed again when the dictation ends without text. */
+    private fun showLiveInField(state: DictationState) {
+        if (!AppIdentity.liveTextInField) return
+        val ic = currentInputConnection ?: return
+        val live = when (state) {
+            is DictationState.Recording -> state.live
+            is DictationState.Finishing -> state.live
+            DictationState.Idle, is DictationState.Failed -> {
+                if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
+                return
+            }
+            else -> return
+        }
+        if (live.isEmpty()) return
+        ic.setComposingText(live, 1)
+        liveInField = true
+    }
+
     private fun render(state: DictationState) {
+        showLiveInField(state)
         val (label, recording) = when (state) {
             DictationState.Idle -> "" to false
             DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
@@ -752,24 +801,6 @@ class FlowKeyboardService : InputMethodService() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private enum class KeyboardTheme(
-        val background: Int,
-        val key: Int,
-        val keyBorder: Int,
-        val keyText: Int,
-        val statusText: Int,
-        val error: Int,
-    ) {
-        LIGHT(
-            MirzaTokens.grey100, MirzaTokens.white, MirzaTokens.grey300, MirzaTokens.grey800,
-            MirzaTokens.grey600, MirzaTokens.error.dark,
-        ),
-        DARK(
-            MirzaTokens.grey900, MirzaTokens.grey800, MirzaTokens.grey700, MirzaTokens.white,
-            MirzaTokens.grey50, MirzaTokens.error.light,
-        ),
-    }
 
     companion object {
         private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
