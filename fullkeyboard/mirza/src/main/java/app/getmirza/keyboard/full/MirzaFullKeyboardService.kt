@@ -29,10 +29,10 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
  * Hosts Mirza's [VoicePanel] as the default view and AnySoftKeyboard's full keyboard view
  * (Persian Samsung-like layout, English, Arabic, swipe typing, 3 suggestions, 5-button toolbar)
  * inside one root container so switching between voice and keys is instant and keeps both
- * engines' state intact. Every new text field opens in voice mode ([KeyboardModeController]).
+ * engines' state intact. It opens in the mode last left: voice the first time ([KeyboardModeController]).
  */
 class MirzaFullKeyboardService : SoftKeyboard() {
-    private val modeController = KeyboardModeController()
+    private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
     private lateinit var voicePanel: VoicePanel
 
     private var voiceView: View? = null

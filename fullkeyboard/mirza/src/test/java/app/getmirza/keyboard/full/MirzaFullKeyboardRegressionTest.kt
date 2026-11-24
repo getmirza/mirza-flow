@@ -9,35 +9,42 @@ import org.junit.Test
 
 /**
  * Regression tests for the owner's fixed requirements on Mirza Full Keyboard 1.0 (2026-11-22):
- * 1. Voice is always the default mode; every new field opens in voice mode (never remembers keys).
+ * 1. The first open is voice; after that the keyboard reopens in the last mode left (owner, 24 Nov).
  * 2. Top bar shows at most 3 suggestions while typing.
  * 3. Top toolbar has strictly 5 default buttons (Emoji, Clipboard, Settings, More, Mic).
  * 4. Persian layout follows the Samsung-like 10-key layout with Persian digits and all 32 Persian letters.
  */
 class MirzaFullKeyboardRegressionTest {
 
+    /**
+     * Owner, 24 Nov (replaces 22 Nov "every field opens in voice"): the keyboard opens in the mode it was last left in.
+     * The first open ever is voice; after switching to keys, the next field and the next open stay in keys, also after
+     * the keyboard process restarts (the mode is saved).
+     */
     @Test
-    fun `voice is default and every new text field resets back to voice`() {
-        val controller = KeyboardModeController()
-        assertEquals(KeyboardMode.VOICE, controller.mode)
+    fun `keyboard reopens in the last mode the person left it in`() {
+        val store = object : KeyboardModeController.Store {
+            var saved: KeyboardMode? = null
+            override fun load() = saved
+            override fun save(mode: KeyboardMode) { saved = mode }
+        }
+        val controller = KeyboardModeController(store)
+        assertEquals("first open is voice", KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
 
-        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
         assertEquals(KeyboardMode.KEYS, controller.showKeys())
-
-        // Mid-field restart keeps keys so typing is not interrupted.
-        assertEquals(KeyboardMode.KEYS, controller.onStartInputView(restarting = true))
-
-        // Focusing a different text field always returns to voice.
-        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
-
-        // Switching to keys, hiding the keyboard, then reopening the same field resets to voice.
-        assertEquals(KeyboardMode.KEYS, controller.showKeys())
+        assertEquals("same field restart keeps keys", KeyboardMode.KEYS, controller.onStartInputView(restarting = true))
+        assertEquals("another field keeps keys", KeyboardMode.KEYS, controller.onStartInputView(restarting = false))
         controller.onFinishInputView()
-        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = true))
+        assertEquals("reopening keeps keys", KeyboardMode.KEYS, controller.onStartInputView(restarting = false))
 
-        // Mic button always returns to voice.
-        assertEquals(KeyboardMode.KEYS, controller.showKeys())
+        // A new keyboard process reads the saved mode.
+        assertEquals(KeyboardMode.KEYS, KeyboardModeController(store).onStartInputView(restarting = false))
+
+        // The mic returns to voice, and voice is then remembered the same way.
         assertEquals(KeyboardMode.VOICE, controller.showVoice())
+        controller.onFinishInputView()
+        assertEquals(KeyboardMode.VOICE, controller.onStartInputView(restarting = false))
+        assertEquals(KeyboardMode.VOICE, KeyboardModeController(store).onStartInputView(restarting = false))
     }
 
     @Test

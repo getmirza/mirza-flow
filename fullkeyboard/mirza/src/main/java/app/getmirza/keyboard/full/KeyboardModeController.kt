@@ -1,5 +1,8 @@
 package app.getmirza.keyboard.full
 
+import android.content.Context
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
+
 /** Which surface the unified Mirza keyboard is currently showing. */
 enum class KeyboardMode {
     VOICE,
@@ -7,39 +10,47 @@ enum class KeyboardMode {
 }
 
 /**
- * Mode state machine for the unified Mirza full keyboard (owner decisions, 2026-11-22):
- * - Voice is always the default mode.
- * - Every new text field (and every fresh keyboard open after hiding) opens in voice mode.
- *   The last mode is never remembered across fields or sessions.
- * - While a field stays open in keys mode, Android's internal `restarting = true` callback
- *   keeps the user in keys mode so typing is not interrupted mid-sentence.
+ * Mode of the unified Mirza full keyboard (owner, 24 Nov, replacing 22 Nov "every field opens in voice"):
+ * - The first open ever is voice.
+ * - After that the keyboard opens in the mode the person last left it in: in the next field, after hiding, and after
+ *   the keyboard process restarts. [Store] keeps the mode.
  */
-class KeyboardModeController {
-    var mode: KeyboardMode = KeyboardMode.VOICE
+class KeyboardModeController(private val store: Store) {
+    /** Where the last mode is kept. */
+    interface Store {
+        fun load(): KeyboardMode?
+        fun save(mode: KeyboardMode)
+    }
+
+    var mode: KeyboardMode = store.load() ?: KeyboardMode.VOICE
         private set
 
-    private var activeSession = false
+    fun onStartInputView(@Suppress("UNUSED_PARAMETER") restarting: Boolean): KeyboardMode = mode
 
-    fun onStartInputView(restarting: Boolean): KeyboardMode {
-        if (!restarting || !activeSession) {
-            mode = KeyboardMode.VOICE
+    fun onFinishInputView() = Unit
+
+    fun showKeys(): KeyboardMode = set(KeyboardMode.KEYS)
+
+    fun showVoice(): KeyboardMode = set(KeyboardMode.VOICE)
+
+    private fun set(newMode: KeyboardMode): KeyboardMode {
+        mode = newMode
+        store.save(newMode)
+        return mode
+    }
+
+    /** Keeps the mode in the keyboard's own settings file. */
+    class PrefsStore(context: Context) : Store {
+        private val prefs = DirectBootAwareSharedPreferences.create(context)
+
+        override fun load() = prefs.getString(KEY, null)?.let { saved -> KeyboardMode.entries.firstOrNull { it.name == saved } }
+
+        override fun save(mode: KeyboardMode) {
+            prefs.edit().putString(KEY, mode.name).apply()
         }
-        activeSession = true
-        return mode
-    }
 
-    fun onFinishInputView() {
-        activeSession = false
-        mode = KeyboardMode.VOICE
-    }
-
-    fun showKeys(): KeyboardMode {
-        mode = KeyboardMode.KEYS
-        return mode
-    }
-
-    fun showVoice(): KeyboardMode {
-        mode = KeyboardMode.VOICE
-        return mode
+        private companion object {
+            const val KEY = "mirza_keyboard_mode"
+        }
     }
 }
