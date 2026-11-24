@@ -88,20 +88,49 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         }
         if (BuildConfig.STORE in SELLING_STORES) {
             body.addView(
-                activity.primaryButton(tr("خرید یا بازیابی اشتراک", "Buy or restore a subscription")) {
-                    val screen = if (BuildConfig.STORE == "myket") MYKET_SCREEN else BAZAAR_SCREEN
-                    runCatching { activity.startActivity(Intent().setClassName(activity, screen)) }
-                },
+                activity.primaryButton(tr("خرید یا بازیابی اشتراک", "Buy or restore a subscription")) { openStoreScreen() },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
             )
         } else if (BuildConfig.STORE.isEmpty()) {
             for (plan in SubscriptionPlans.all) {
                 body.addView(
-                    activity.secondaryButton(tr("خرید ${plan.label()}", "Buy ${plan.label()}")) { buyOnSite(plan) },
+                    activity.secondaryButton(tr("خرید ${plan.label()}", "Buy ${plan.label()}")) { buyOnSite(plan.sku) },
                     LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
                 )
             }
         }
+        addCoinPacks()
+    }
+
+    /**
+     * «پرداخت به اندازهٔ مصرف»: coin packs, bought where the build sells: the site's payment page, or the Myket screen
+     * (which lists the packs with Myket's own prices). The Bazaar build shows none: its coin purchase is not built yet
+     * (Bazaar's consumable check is not confirmed).
+     */
+    private fun addCoinPacks() {
+        when (BuildConfig.STORE) {
+            "" -> {
+                body.addView(
+                    activity.text(tr("پرداخت به اندازهٔ مصرف:", "Pay as you go:"), MirzaTokens.Type.body2, MirzaTokens.textPrimary),
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
+                )
+                for (pack in CoinPacks.all) {
+                    body.addView(
+                        activity.secondaryButton(pack.label()) { buyOnSite(pack.sku) },
+                        LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) },
+                    )
+                }
+            }
+            "myket" -> body.addView(
+                activity.secondaryButton(tr("خرید سکه", "Buy coins")) { openStoreScreen() },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
+            )
+        }
+    }
+
+    private fun openStoreScreen() {
+        val screen = if (BuildConfig.STORE == "myket") MYKET_SCREEN else BAZAAR_SCREEN
+        runCatching { activity.startActivity(Intent().setClassName(activity, screen)) }
     }
 
     private var opening = false
@@ -116,13 +145,13 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         }
     }
 
-    /** Site build: gets the package's payment link from the shop and opens it in the browser. */
-    private fun buyOnSite(plan: SubscriptionPlan) {
+    /** Site build: gets the package's payment link from the shop and opens it in the browser. [sku]: a plan or a coin pack. */
+    private fun buyOnSite(sku: String) {
         if (opening) return
         opening = true
         Snack.show(activity, tr("در حال باز کردن صفحهٔ پرداخت…", "Opening the payment page…"))
         io.execute {
-            val link = runCatching { api.keyboardPurchaseLink(plan.sku) }
+            val link = runCatching { api.keyboardPurchaseLink(sku) }
             activity.runOnUiThread {
                 opening = false
                 if (activity.isFinishing) return@runOnUiThread
