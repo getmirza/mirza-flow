@@ -23,12 +23,13 @@ object MirzaSuggestionsPolicy {
 
 /**
  * Top toolbar items for the keys screen (owner decision, 2026-11-22: 5 default buttons;
- * secondary actions live inside «بیشتر»).
+ * secondary actions live inside «بیشتر»). Owner, 24 Nov: "clipboard / AI / emoji / voice ...": the AI button («میرزا»)
+ * takes the settings button's place and settings moves into «بیشتر» (spec decision 11).
  */
 enum class ToolbarAction {
     EMOJI,
     CLIPBOARD,
-    SETTINGS,
+    AI,
     MORE,
     MIC,
 }
@@ -39,7 +40,7 @@ enum class OverflowAction {
     REDO,
     INCOGNITO,
     TEXT_SELECT,
-    KEYBOARD_SETTINGS,
+    SETTINGS,
 }
 
 object MirzaToolbarSpec {
@@ -47,7 +48,7 @@ object MirzaToolbarSpec {
     val DEFAULT_ACTIONS: List<ToolbarAction> = listOf(
         ToolbarAction.EMOJI,
         ToolbarAction.CLIPBOARD,
-        ToolbarAction.SETTINGS,
+        ToolbarAction.AI,
         ToolbarAction.MORE,
         ToolbarAction.MIC,
     )
@@ -59,6 +60,11 @@ object MirzaToolbarSpec {
         OverflowAction.REDO,
         OverflowAction.INCOGNITO,
         OverflowAction.TEXT_SELECT,
-        OverflowAction.KEYBOARD_SETTINGS,
+        OverflowAction.SETTINGS,
     )
+}
+
+/** The top bar shows word suggestions only when there are some and the cursor is past the field's start. */
+object MirzaTopBarPolicy {
+    fun showSuggestions(suggestionCount: Int, cursorAtStart: Boolean): Boolean = suggestionCount > 0 && !cursorAtStart
 }

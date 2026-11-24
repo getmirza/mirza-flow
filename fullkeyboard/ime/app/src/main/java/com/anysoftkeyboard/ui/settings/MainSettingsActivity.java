@@ -57,9 +57,25 @@ public class MainSettingsActivity extends AppCompatActivity {
 
   private CharSequence mTitle;
 
+  /**
+   * Mirza (owner, 24 Nov: "the keyboard's own inner menus must go; I reached them from the emoji settings"): when
+   * set, every way into this screen (the emoji page, the language list, the options menu) opens Mirza's settings
+   * instead. Permission requests still pass through.
+   */
+  @Nullable public static volatile Intent sMirzaSettings;
+
   @Override
   protected void onCreate(Bundle icicle) {
     super.onCreate(icicle);
+    final Intent mirza = sMirzaSettings;
+    final String action = getIntent() == null ? null : getIntent().getAction();
+    if (mirza != null
+        && !ACTION_REQUEST_PERMISSION_ACTIVITY.equals(action)
+        && !ACTION_REVOKE_PERMISSION_ACTIVITY.equals(action)) {
+      startActivity(new Intent(mirza).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      finish();
+      return;
+    }
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
     getSupportFragmentManager()

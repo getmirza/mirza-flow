@@ -78,7 +78,7 @@ class MirzaFullKeyboardRegressionTest {
             listOf(
                 ToolbarAction.EMOJI,
                 ToolbarAction.CLIPBOARD,
-                ToolbarAction.SETTINGS,
+                ToolbarAction.AI,
                 ToolbarAction.MORE,
                 ToolbarAction.MIC,
             ),
@@ -89,6 +89,44 @@ class MirzaFullKeyboardRegressionTest {
         assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.REDO))
         assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.INCOGNITO))
         assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.TEXT_SELECT))
+        // Owner, 24 Nov: the AI button took the settings button's place; settings lives in «بیشتر».
+        assertTrue(MirzaToolbarSpec.OVERFLOW_ACTIONS.contains(OverflowAction.SETTINGS))
+    }
+
+    /** Owner, 24 Nov: with no suggestions the bar shows its buttons; an emptied field never keeps old suggestions. */
+    @Test
+    fun `top bar shows its buttons in an empty field`() {
+        assertTrue(MirzaTopBarPolicy.showSuggestions(3, cursorAtStart = false))
+        assertFalse(MirzaTopBarPolicy.showSuggestions(0, cursorAtStart = false))
+        assertFalse(MirzaTopBarPolicy.showSuggestions(3, cursorAtStart = true))
+    }
+
+    /**
+     * Owner, 24 Nov: "the keyboard's own inner menus must go; I reached them from the emoji settings". The emoji page
+     * is Mirza's own (no settings button), and every way into the engine's settings screen opens Mirza's settings.
+     */
+    @Test
+    fun `engine settings are never shown`() {
+        val main = File("../ime/app/src/main/java/com/anysoftkeyboard/ui/settings/MainSettingsActivity.java").readText()
+        assertTrue(main.contains("sMirzaSettings"))
+        assertTrue(File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText().contains("MainSettingsActivity.sMirzaSettings ="))
+        val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
+        assertFalse(service.contains("MainSettingsActivity"))
+        assertFalse("emoji opens Mirza's page", service.contains("QUICK_TEXT_POPUP"))
+        assertTrue(File("../ime/app/src/main/res/layout/quick_text_general_actions.xml").readText()
+            .contains("quick_keys_popup_quick_keys_settings\"\n        android:visibility=\"gone\""))
+    }
+
+    /** Owner, 24 Nov: "the emoji need work". Recent emoji first and capped; the shipped list has every group, no skin tones. */
+    @Test
+    fun `emoji page lists groups and remembers recent ones`() {
+        assertEquals(listOf("😀", "👍"), MirzaEmoji.remember(listOf("👍", "😀"), "😀"))
+        assertEquals(MirzaEmoji.MAX_RECENT, (1..60).fold(emptyList<String>()) { r, i -> MirzaEmoji.remember(r, "e$i") }.size)
+        val groups = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
+        for ((key, _, _) in MirzaEmoji.TABS.drop(1)) assertTrue(key, groups[key].orEmpty().size > 50)
+        assertEquals("😀", groups["smileys"]!!.first())
+        val tones = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
+        assertTrue(groups.values.flatten().none { e -> tones.any { e.contains(it) } })
     }
 
     @Test

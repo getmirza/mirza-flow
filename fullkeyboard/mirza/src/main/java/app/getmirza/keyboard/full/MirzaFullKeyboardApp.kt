@@ -23,6 +23,9 @@ class MirzaFullKeyboardApp : AnyApplication() {
         applyInitialKeyboardDefaults()
         syncSystemTheme()
         KeyboardSettingsExtras.sections = MirzaKeysSettings::sections
+        // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.
+        com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
+            android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
         MirzaHalfSpace.install(this)
         MirzaNextWords.install(this)

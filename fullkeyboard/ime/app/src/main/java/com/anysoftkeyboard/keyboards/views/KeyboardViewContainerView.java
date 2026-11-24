@@ -305,6 +305,11 @@ public class KeyboardViewContainerView extends ViewGroup implements ThemeableChi
     }
   }
 
+  /** Mirza: the room kept under the keys for the system's navigation bar (the emoji page keeps it too). */
+  public int getBottomPadding() {
+    return mBottomPadding;
+  }
+
   public void setBottomPadding(int bottomPadding) {
     mBottomPadding = bottomPadding;
     for (int childIndex = 0; childIndex < getChildCount(); childIndex++) {

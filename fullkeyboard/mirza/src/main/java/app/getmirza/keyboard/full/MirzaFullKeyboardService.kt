@@ -16,12 +16,16 @@ import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import app.getmirza.dictation.R as DictR
+import app.getmirza.qalam.ApiException
+import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.MirzaApi
+import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.VoicePanel
+import android.view.inputmethod.ExtractedTextRequest
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
-import com.anysoftkeyboard.ui.settings.MainSettingsActivity
 import com.menny.android.anysoftkeyboard.R as AskR
 import com.menny.android.anysoftkeyboard.SoftKeyboard
 
@@ -41,7 +45,14 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private var voiceView: View? = null
     private var askShell: FrameLayout? = null
     private var topBar: MirzaTopBar? = null
+    private var emojiPanel: MirzaEmojiPanel? = null
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
+    /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
+    private var cursorAtStart = true
+    private val api by lazy { MirzaApi(Prefs(this)) }
+    /** The last «مرتب کن»: the text before and after, for «برگردان». */
+    private var tidyBefore: String? = null
+    private var tidyAfter: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -91,8 +102,17 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             palette = resolvePalette(),
             onToolbarAction = ::handleToolbarAction,
             onOverflowAction = ::handleOverflowAction,
+            onAiAction = ::handleAiAction,
         )
         topBar = bar
+        val emoji = MirzaEmojiPanel(
+            context = this,
+            palette = resolvePalette(),
+            onEmoji = { onText(null, it) },
+            onDelete = { super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
+            onKeys = { emojiPanel?.hide() },
+        )
+        emojiPanel = emoji
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -129,6 +149,11 @@ class MirzaFullKeyboardService : SoftKeyboard() {
                     stripHeight,
                     Gravity.TOP,
                 ),
+            )
+            // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
+            addView(
+                emoji.view,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM),
             )
         }
         askShell = shell
@@ -168,8 +193,15 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting)
         voicePanel.onStartInputView(restarting)
+        emojiPanel?.hide()
+        cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
         topBar?.showToolbar()
         topBar?.setIncognito(suggest.isIncognitoMode)
+        if (!restarting) {
+            tidyBefore = null
+            tidyAfter = null
+            topBar?.setAiState(null, false)
+        }
         syncModeVisibility()
     }
 
@@ -249,8 +281,24 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         val trimmed = MirzaSuggestionsPolicy.trim(suggestions, highlightedSuggestionIndex)
         super.setSuggestions(trimmed.suggestions, trimmed.highlightedIndex)
         hideAskStripActions(inputViewContainer)
-        topBar?.setSuggestionsVisible(trimmed.suggestions.isNotEmpty())
+        topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(trimmed.suggestions.size, cursorAtStart))
         syncTopBarVisibility()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val atStart = newSelStart <= 0 && newSelEnd <= 0
+        // Owner, 24 Nov: with no suggestions the bar shows its buttons. Deleting everything left the last word's
+        // suggestions on the strip (emulator: «س سال سه» in an empty field).
+        if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
+        cursorAtStart = atStart
     }
 
     override fun getSettingsInputMethodId(): String =
@@ -266,6 +314,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun switchToVoice() {
         // Close emoji / utility overlay if open before switching back to voice.
+        emojiPanel?.hide()
         handleCloseRequest()
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showVoice()
@@ -288,10 +337,9 @@ class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun handleToolbarAction(action: ToolbarAction) {
         when (action) {
-            ToolbarAction.EMOJI -> dispatchFunctionKey(KeyCodes.QUICK_TEXT_POPUP)
+            ToolbarAction.EMOJI -> askContainerView?.let { emojiPanel?.show(it.height, it.bottomPadding) }
             ToolbarAction.CLIPBOARD -> dispatchFunctionKey(KeyCodes.CLIPBOARD_PASTE_POPUP)
-            ToolbarAction.SETTINGS -> openMirzaSettings()
-            ToolbarAction.MORE -> { /* handled inside MirzaTopBar */ }
+            ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
             ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
     }
@@ -315,11 +363,70 @@ class MirzaFullKeyboardService : SoftKeyboard() {
                 topBar?.setIncognito(next)
             }
             OverflowAction.TEXT_SELECT -> dispatchFunctionKey(KeyCodes.UTILITY_KEYBOARD)
-            OverflowAction.KEYBOARD_SETTINGS -> {
-                val intent = Intent(this, MainSettingsActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(intent)
+            OverflowAction.SETTINGS -> openMirzaSettings()
+        }
+    }
+
+    // ---- «میرزا» (AI) row: tidy the text with the dictation cleanup, and put it back -------------------------------
+
+    /** The selected text, else the whole field; null when the app does not share its text. */
+    private fun fieldText(): Pair<String, Boolean>? {
+        val ic = currentInputConnection ?: return null
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrBlank()) return selected to true
+        val all = ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString() ?: return null
+        return all to false
+    }
+
+    /** Puts [new] in place of [old], when [old] is still the selection or the whole field. False: the text changed. */
+    private fun replaceText(old: String, new: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        val (now, selection) = fieldText() ?: return false
+        if (now != old) return false
+        abortCorrectionAndResetPredictionState(false)
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        if (!selection) ic.setSelection(0, old.length)
+        ic.commitText(new, 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    private fun handleAiAction(action: MirzaTopBar.AiAction) {
+        val bar = topBar ?: return
+        when (action) {
+            MirzaTopBar.AiAction.RESTORE -> {
+                val before = tidyBefore
+                val after = tidyAfter
+                val ok = before != null && after != null && replaceText(after, before)
+                tidyBefore = null
+                tidyAfter = null
+                bar.setAiState(if (ok) "متن قبلی برگشت" else "متن عوض شده؛ برگرداندن ممکن نیست", false)
+            }
+            MirzaTopBar.AiAction.TIDY -> {
+                val (text, _) = fieldText() ?: return bar.setAiState("این برنامه متنش را نمی‌دهد", false)
+                if (text.isBlank()) return bar.setAiState("اول چیزی بنویسید", false)
+                if (!api.auth.isSignedIn) return bar.setAiState("برای این کار وارد حساب میرزا شوید", false)
+                bar.setAiState("در حال مرتب کردن…", false)
+                Monitoring.event("keyboard_ai", mapOf("action" to "tidy", "chars" to text.length))
+                Thread({
+                    val result = runCatching { api.cleanup(text, null).first }
+                    android.os.Handler(mainLooper).post {
+                        result.onSuccess { tidy ->
+                            when {
+                                tidy.trim() == text.trim() -> bar.setAiState("متن مرتب بود", false)
+                                replaceText(text, tidy) -> {
+                                    tidyBefore = text
+                                    tidyAfter = tidy
+                                    bar.setAiState("مرتب شد", true)
+                                }
+                                else -> bar.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                            }
+                        }.onFailure { e ->
+                            bar.setAiState((e as? ApiException)?.message ?: "اینترنت در دسترس نیست", false)
+                        }
+                    }
+                }, "mirza-ai").start()
             }
         }
     }

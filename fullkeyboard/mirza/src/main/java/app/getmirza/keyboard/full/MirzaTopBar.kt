@@ -41,8 +41,9 @@ data class TopBarPalette(
 
 /**
  * The top strip of Mirza's full keyboard (owner decision, 2026-11-22):
- * - Idle state: exactly 5 default buttons — Emoji, Clipboard, Settings, More (…), and Mic in the corner.
- * - Overflow state («بیشتر»): One-handed, Undo, Redo, Incognito, Text select, Keyboard settings, Close.
+ * - Idle state: exactly 5 default buttons — Emoji, Clipboard, Mirza AI, More (…), and Mic in the corner.
+ * - Overflow state («بیشتر»): One-handed, Undo, Redo, Incognito, Text select, Settings, Close.
+ * - AI state («میرزا», owner 24 Nov): tidy the text («مرتب کن»), put the text back («برگردان»), and a status line.
  * - Suggestions state (while typing): hides the left buttons so the underlying CandidateView shows up to
  *   3 evenly-spaced suggestions, while keeping the Mic button pinned in the corner to return to voice.
  */
@@ -51,7 +52,10 @@ class MirzaTopBar(
     private val palette: TopBarPalette,
     private val onToolbarAction: (ToolbarAction) -> Unit,
     private val onOverflowAction: (OverflowAction) -> Unit,
+    private val onAiAction: (AiAction) -> Unit = {},
 ) {
+    enum class AiAction { TIDY, RESTORE }
+
     val micSlotWidthPx: Int = context.dp(MIC_WIDTH_DP)
 
     private val primaryRow = LinearLayout(context).apply {
@@ -67,9 +71,19 @@ class MirzaTopBar(
         visibility = View.GONE
     }
 
+    private val aiRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        visibility = View.GONE
+    }
+    private val aiStatus: TextView
+    private val aiRestore: TextView
+
     private val micButton: ImageView
     private var showingSuggestions = false
     private var showingOverflow = false
+    private var showingAi = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
 
@@ -91,6 +105,9 @@ class MirzaTopBar(
                 makeIconButton(iconFor(action), descriptionFor(action)) {
                     if (action == ToolbarAction.MORE) {
                         toggleOverflow()
+                    } else if (action == ToolbarAction.AI) {
+                        showingAi = true
+                        sync()
                     } else {
                         onToolbarAction(action)
                     }
@@ -141,11 +158,42 @@ class MirzaTopBar(
             onToolbarAction(ToolbarAction.MIC)
         }
 
+        // AI row («میرزا»), right to left: tidy, put back, the status line, then close by the microphone's side.
+        aiRow.addView(
+            makeOverflowChip(tr("مرتب کن", "Tidy")) { onAiAction(AiAction.TIDY) }.apply { textSize = 13f },
+            LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT),
+        )
+        aiRestore = makeOverflowChip(tr("برگردان", "Undo")) { onAiAction(AiAction.RESTORE) }.apply {
+            textSize = 13f
+            visibility = View.GONE
+        }
+        aiRow.addView(aiRestore, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
+        aiStatus = TextView(context).apply {
+            textSize = 12f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setTextColor(palette.icon)
+            setPadding(context.dp(6), 0, context.dp(6), 0)
+        }
+        aiRow.addView(aiStatus, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        aiRow.addView(
+            makeIconButton(DictR.drawable.sol_close, tr("بستن", "Close")) { closeAi() },
+            LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
+        )
+
         primaryRow.setBackgroundColor(palette.background)
         overflowRow.setBackgroundColor(palette.background)
+        aiRow.setBackgroundColor(palette.background)
 
         view.addView(primaryRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         view.addView(overflowRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        view.addView(
+            aiRow,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                rightMargin = micSlotWidthPx // the row is right to left: "end" would be its left side
+            },
+        )
         view.addView(
             micButton,
             FrameLayout.LayoutParams(micSlotWidthPx, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL),
@@ -159,13 +207,28 @@ class MirzaTopBar(
 
     fun setSuggestionsVisible(visible: Boolean) {
         showingSuggestions = visible
-        if (visible) showingOverflow = false
+        if (visible) {
+            showingOverflow = false
+            showingAi = false
+        }
         sync()
     }
 
     fun showToolbar() {
         showingSuggestions = false
         showingOverflow = false
+        showingAi = false
+        sync()
+    }
+
+    /** The AI row's status line ([text] null clears it) and whether «برگردان» is offered. */
+    fun setAiState(text: String?, canRestore: Boolean) {
+        aiStatus.text = text.orEmpty()
+        aiRestore.visibility = if (canRestore) View.VISIBLE else View.GONE
+    }
+
+    private fun closeAi() {
+        showingAi = false
         sync()
     }
 
@@ -186,16 +249,14 @@ class MirzaTopBar(
     }
 
     private fun sync() {
-        if (showingSuggestions) {
-            primaryRow.visibility = View.GONE
-            overflowRow.visibility = View.GONE
-            view.setBackgroundColor(Color.TRANSPARENT)
-        } else if (showingOverflow) {
-            primaryRow.visibility = View.GONE
-            overflowRow.visibility = View.VISIBLE
-        } else {
-            primaryRow.visibility = View.VISIBLE
-            overflowRow.visibility = View.GONE
+        primaryRow.visibility = View.GONE
+        overflowRow.visibility = View.GONE
+        aiRow.visibility = View.GONE
+        when {
+            showingSuggestions -> view.setBackgroundColor(Color.TRANSPARENT)
+            showingOverflow -> overflowRow.visibility = View.VISIBLE
+            showingAi -> aiRow.visibility = View.VISIBLE
+            else -> primaryRow.visibility = View.VISIBLE
         }
     }
 
@@ -236,7 +297,7 @@ class MirzaTopBar(
         // Mirza's design system: the Solar set of the Mirza panel, solid style for actions (dictation IconView).
         ToolbarAction.EMOJI -> KbR.drawable.sol_emoji
         ToolbarAction.CLIPBOARD -> DictR.drawable.sol_copy
-        ToolbarAction.SETTINGS -> DictR.drawable.sol_settings
+        ToolbarAction.AI -> DictR.drawable.sol_sparkles
         ToolbarAction.MORE -> DictR.drawable.sol_more
         ToolbarAction.MIC -> KbR.drawable.mirza_mic_line
     }
@@ -244,7 +305,7 @@ class MirzaTopBar(
     private fun descriptionFor(action: ToolbarAction): String = when (action) {
         ToolbarAction.EMOJI -> tr("ایموجی", "Emoji")
         ToolbarAction.CLIPBOARD -> tr("کلیپ‌بورد", "Clipboard")
-        ToolbarAction.SETTINGS -> tr("تنظیمات", "Settings")
+        ToolbarAction.AI -> tr("هوش مصنوعی میرزا", "Mirza AI")
         ToolbarAction.MORE -> tr("بیشتر", "More")
         ToolbarAction.MIC -> tr("حالت صوتی", "Voice mode")
     }
@@ -255,7 +316,7 @@ class MirzaTopBar(
         OverflowAction.REDO -> tr("دوباره", "Redo")
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
         OverflowAction.TEXT_SELECT -> tr("انتخاب", "Select")
-        OverflowAction.KEYBOARD_SETTINGS -> tr("چیدمان", "Keys")
+        OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
     }
 
     companion object {
