@@ -27,7 +27,7 @@ include ':ime:permissions'
 
 include ':ime:app'
 
-// Mirza: the full keyboard test app (app.getmirza.keyboard.next) and the dictation module it shares with Mirza's
+// Mirza: the full keyboard test app (app.getmirza.keyboard.full) and the dictation module it shares with Mirza's
 // other apps. The app reuses the voice keyboard app's screens (../keyboard) and Mirza's voice panel (../dictation).
 include ':dictation'
 project(':dictation').projectDir = new File(rootDir, '../dictation')

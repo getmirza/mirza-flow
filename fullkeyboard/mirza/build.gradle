@@ -1,4 +1,4 @@
-// «کیبرد کامل میرزا» (test app, app.getmirza.keyboard.next): AnySoftKeyboard's keys with Mirza's voice panel.
+// «کیبرد کامل میرزا» (test app, app.getmirza.keyboard.full): AnySoftKeyboard's keys with Mirza's voice panel.
 // It installs beside the voice keyboard (app.getmirza.keyboard) and reuses that app's screens: sign-in, subscription,
 // offline models and settings come from ../../keyboard, unchanged.
 apply plugin: 'com.android.application'
@@ -10,11 +10,11 @@ android {
     compileSdk sdkCompileVersion
 
     defaultConfig {
-        applicationId 'app.getmirza.keyboard.next'
+        applicationId 'app.getmirza.keyboard.full'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 2
-        versionName '1.0.1-alpha2'
+        versionCode 3
+        versionName '1.0.2-alpha3'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${providers.gradleProperty('sentryDsn').getOrElse('')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${providers.gradleProperty('usageUrl').getOrElse('')}\""

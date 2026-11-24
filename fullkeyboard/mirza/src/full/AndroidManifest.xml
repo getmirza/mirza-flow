@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.next).
+  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
   Replaces the voice-only service and app class with the combined voice + AnySoftKeyboard service,
   and removes AnySoftKeyboard's standalone IME service and launcher icon so only one app icon and
   one keyboard entry appear on the phone.
@@ -24,7 +24,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:replace="android:name,android:allowBackup,android:fullBackupOnly,android:icon,android:label,android:roundIcon,android:theme">
 
-        <!-- Also accept OAuth / payment callbacks under app.getmirza.keyboard.next alongside app.getmirza.keyboard. -->
+        <!-- Also accept OAuth / payment callbacks under app.getmirza.keyboard.full alongside app.getmirza.keyboard. -->
         <activity
             android:name="app.getmirza.keyboard.KeyboardActivity"
             android:exported="true"

@@ -11,7 +11,7 @@ import com.anysoftkeyboard.saywhat.PublicNotice
 import com.menny.android.anysoftkeyboard.AnyApplication
 
 /**
- * Application class for «کیبرد کامل میرزا» (app.getmirza.keyboard.next).
+ * Application class for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
  * Extends [AnyApplication] so AnySoftKeyboard's keyboard, dictionary, theme and gesture factories work,
  * and boots Mirza's shared dictation, sign-in, subscription and offline-model stack via [startMirzaKeyboard].
  */

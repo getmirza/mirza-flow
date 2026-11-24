@@ -24,7 +24,7 @@ import com.menny.android.anysoftkeyboard.R as AskR
 import com.menny.android.anysoftkeyboard.SoftKeyboard
 
 /**
- * Unified IME service for «کیبرد کامل میرزا» (app.getmirza.keyboard.next).
+ * Unified IME service for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
  *
  * Hosts Mirza's [VoicePanel] as the default view and AnySoftKeyboard's full keyboard view
  * (Persian Samsung-like layout, English, Arabic, swipe typing, 3 suggestions, 5-button toolbar)
