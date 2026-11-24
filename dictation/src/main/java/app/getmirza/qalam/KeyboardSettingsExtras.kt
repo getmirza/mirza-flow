@@ -3,8 +3,11 @@ package app.getmirza.qalam
 import android.app.Activity
 import android.view.View
 
-/** One page of a two-level settings screen: a row on the first page ([title], [caption]) that opens [view]. */
-class SettingsSection(val title: String, val caption: String, val view: View)
+/**
+ * One page of a two-level settings screen: a row on the first page ([title], [caption]) that opens [view], or runs
+ * [open] instead (a page of its own, such as the dictation history).
+ */
+class SettingsSection(val title: String, val caption: String, val view: View?, val open: (() -> Unit)? = null)
 
 /**
  * Extra settings pages from the full keyboard app (app.getmirza.keyboard.full): languages, typing, keys, sound

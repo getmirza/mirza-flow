@@ -63,6 +63,13 @@ class KeyboardActivity : android.app.Activity() {
         window.navigationBarColor = MirzaTokens.background
         prefs = Prefs(this)
         api = MirzaApi(prefs)
+        // The full keyboard's app is its settings, like SwiftKey's (owner, 24 Nov: "the first page with a text box is
+        // the wrong page"). The welcome still comes first; a sign-in or payment return is still handled here.
+        if (settingsHome && prefs.onboardingCompleted && intent?.data == null) {
+            openSettings()
+            finish()
+            return
+        }
         root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
         // System bars and the on-screen keyboard: pad the screen so nothing hides under them.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -100,7 +107,10 @@ class KeyboardActivity : android.app.Activity() {
                 if (setUpBubble) prefs.bubbleEnabled = true
                 onboarding?.destroy()
                 onboarding = null
-                showHome()
+                if (settingsHome) {
+                    openSettings()
+                    finish()
+                } else showHome()
                 // Straight into the try field with the Mirza keyboard open (owner, 22 Nov): what to do next is the keyboard itself.
                 keyboardPage?.openKeyboardToTry()
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
@@ -128,6 +138,9 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun openSettings() = startActivity(Intent(this, AccountActivity::class.java))
+
+    /** The full keyboard (it adds settings pages): its home is the settings page. */
+    private val settingsHome get() = app.getmirza.qalam.KeyboardSettingsExtras.sections != null
 
     private fun refresh() {
         keyboardPage?.refresh()
@@ -182,6 +195,7 @@ class KeyboardActivity : android.app.Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return // the full keyboard went on to its settings page
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.

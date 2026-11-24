@@ -216,6 +216,15 @@ class VoicePanel(
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
 
+    /**
+     * The full keyboard's microphone key: switching to voice starts listening at once (owner, 24 Nov: "tapping the
+     * microphone is the record button; two buttons is wrong"). Does nothing while a dictation is already running.
+     */
+    fun startListening() {
+        if (!ready) return
+        if (controller.state == DictationState.Idle || controller.state is DictationState.Failed) startDictation()
+    }
+
     fun onFinishInputView() {
         if (!ready) return
         showPanel(null)
@@ -394,10 +403,12 @@ class VoicePanel(
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(area.measuredHeight, MeasureSpec.EXACTLY))
             }
         }.apply {
-            addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(panels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // In the full keyboard the panel fills the keys' frame (one fixed height, owner 24 Nov): the stage takes the
+        // room left and centres the microphone. The voice keyboard sizes to its content, as before.
+        root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         dictationArea = area
         panelHost = panels
 

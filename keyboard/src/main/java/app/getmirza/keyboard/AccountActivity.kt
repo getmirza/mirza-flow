@@ -90,10 +90,15 @@ class AccountActivity : android.app.Activity() {
         // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
         val sections = extras?.let {
             it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
+                SettingsSection(tr("سابقهٔ دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
+                    startActivity(Intent(this, WritingsActivity::class.java))
+                } +
                 SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support)
         }
         mainPage = scrollPage {
             addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
+            // The full keyboard's app opens here: while the keyboard is not on or not chosen, say so first.
+            if (sections != null) addView(setupRow)
             addView(card { addView(account) })
             addView(subscription.view)
             if (sections == null) {
@@ -125,6 +130,23 @@ class AccountActivity : android.app.Activity() {
         Monitoring.screen("keyboard_app_settings")
     }
 
+    /** «کیبرد میرزا روشن نیست»: one line, a tap fixes it; hidden once the keyboard is on and chosen. */
+    private val setupText by lazy { text("", MirzaTokens.Type.body2).apply { maxLines = 3 } }
+    private val setupRow by lazy {
+        card(padV = 12) {
+            isClickable = true
+            foreground = pressable(this@AccountActivity)
+            setOnClickListener { app.getmirza.qalam.MirzaKeyboard.setUp(this@AccountActivity) }
+            addView(setupText)
+        }
+    }
+
+    private fun refreshSetup() {
+        val missing = settings.missing()
+        setupRow.visibility = if (missing == null) View.GONE else View.VISIBLE
+        setupText.text = missing.orEmpty()
+    }
+
     /** A row of the first settings page: the page's name, what is on it, and an arrow. */
     private fun sectionRow(section: SettingsSection) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -132,7 +154,7 @@ class AccountActivity : android.app.Activity() {
         minimumHeight = dp(MirzaTokens.Size.LIST_ROW)
         isClickable = true
         background = pressable(this@AccountActivity)
-        setOnClickListener { openSection(section) }
+        setOnClickListener { section.open?.invoke() ?: openSection(section) }
         addView(LinearLayout(this@AccountActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(8))
@@ -144,10 +166,11 @@ class AccountActivity : android.app.Activity() {
 
     /** Opens one settings page in place of the list; Back returns to the list. */
     private fun openSection(section: SettingsSection) {
-        (section.view.parent as? ViewGroup)?.removeView(section.view)
+        val view = section.view ?: return
+        (view.parent as? ViewGroup)?.removeView(view)
         val page = scrollPage {
             addView(pageHeader(section.title, textButton(tr("بازگشت", "Back")) { closeSection() }))
-            addView(section.view)
+            addView(view)
         }
         root.removeAllViews()
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -209,12 +232,16 @@ class AccountActivity : android.app.Activity() {
         subscription.refresh()
         settings.refresh()
         offline.refresh()
+        if (KeyboardSettingsExtras.sections != null) refreshSetup()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // The «choose keyboard» window closes without leaving this screen; focus coming back is the sign.
-        if (hasFocus) settings.refresh()
+        if (hasFocus) {
+            settings.refresh()
+            if (KeyboardSettingsExtras.sections != null) refreshSetup()
+        }
     }
 
     @Deprecated("Android's photo picker answers here")

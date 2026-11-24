@@ -296,9 +296,39 @@ public class KeyboardSwitcher {
   @NonNull
   private AnyKeyboard getSymbolsKeyboard(int keyboardIndex) {
     ensureKeyboardsAreBuilt();
+    // Mirza (owner, 24 Nov): Persian letters get Samsung-like Persian symbols («، ؛ ؟», Persian digits, five rows).
+    final boolean persian = mirzaLettersArePersian();
+    if (persian != mMirzaPersianSymbols) {
+      mMirzaPersianSymbols = persian;
+      mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
+      mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
+    }
     AnyKeyboard keyboard = mSymbolsKeyboardsArray[keyboardIndex];
 
-    if (keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) {
+    final int mirzaLayout =
+        !persian
+            ? 0
+            : keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
+                ? R.xml.mirza_symbols_fa
+                : keyboardIndex == SYMBOLS_KEYBOARD_ALT_INDEX ? R.xml.mirza_symbols_fa_alt : 0;
+    if ((keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) && mirzaLayout != 0) {
+      keyboard =
+          createGenericKeyboard(
+              mDefaultAddOn,
+              mContext,
+              mirzaLayout,
+              mirzaLayout,
+              "فارسی", // the space bar shows the language, like the letters (Samsung)
+              keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
+                  ? "mirza_symbols_fa"
+                  : "mirza_symbols_fa_alt",
+              mKeyboardRowMode);
+      mSymbolsKeyboardsArray[keyboardIndex] = keyboard;
+      mLastSelectedSymbolsKeyboard = keyboardIndex;
+      keyboard.loadKeyboard(
+          (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens);
+      mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
+    } else if (keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) {
       switch (keyboardIndex) {
         case SYMBOLS_KEYBOARD_REGULAR_INDEX:
           if (mUse16KeysSymbolsKeyboards) {
@@ -406,6 +436,15 @@ public class KeyboardSwitcher {
       if (letters != null && letters.getHeight() > 0) keyboard.mirzaStretchToHeight(letters.getHeight());
     }
     return keyboard;
+  }
+
+  private boolean mMirzaPersianSymbols;
+
+  private boolean mirzaLettersArePersian() {
+    if (mLastSelectedKeyboardIndex >= mAlphabetKeyboards.length) return false;
+    final AnyKeyboard letters = mAlphabetKeyboards[mLastSelectedKeyboardIndex];
+    final String locale = letters == null ? null : letters.getDefaultDictionaryLocale();
+    return locale != null && locale.startsWith("fa");
   }
 
   protected GenericKeyboard createGenericKeyboard(
@@ -747,6 +786,13 @@ public class KeyboardSwitcher {
 
   private int scrollSymbolsKeyboardIndex(int scroll) {
     int nextKeyboardIndex = mLastSelectedSymbolsKeyboard;
+    if (mirzaLettersArePersian()) {
+      // Mirza: the Persian symbols have two pages, «۱/۲» and «۲/۲», like Samsung's; the key flips between them.
+      if (isAlphabetMode()) return scroll > 0 ? SYMBOLS_KEYBOARD_REGULAR_INDEX : SYMBOLS_KEYBOARD_ALT_INDEX;
+      return nextKeyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
+          ? SYMBOLS_KEYBOARD_ALT_INDEX
+          : SYMBOLS_KEYBOARD_REGULAR_INDEX;
+    }
     if (!mCycleOverAllSymbols) {
       nextKeyboardIndex = SYMBOLS_KEYBOARD_REGULAR_INDEX;
     } else if (!isAlphabetMode()) {

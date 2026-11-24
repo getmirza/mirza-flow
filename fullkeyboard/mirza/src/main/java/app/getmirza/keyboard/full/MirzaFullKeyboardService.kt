@@ -230,6 +230,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
                 switchToVoice()
+                voicePanel.startListening()
                 return
             }
             KeyCodes.SETTINGS -> {
@@ -291,7 +292,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             ToolbarAction.CLIPBOARD -> dispatchFunctionKey(KeyCodes.CLIPBOARD_PASTE_POPUP)
             ToolbarAction.SETTINGS -> openMirzaSettings()
             ToolbarAction.MORE -> { /* handled inside MirzaTopBar */ }
-            ToolbarAction.MIC -> switchToVoice()
+            ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
     }
 
