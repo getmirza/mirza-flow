@@ -306,4 +306,14 @@ class MirzaFullKeyboardRegressionTest {
         assertFalse(UserWords.isValid("x".repeat(49)))
         assertEquals(listOf("a", "b"), UserWords.sorted(listOf("b", "a", "b")))
     }
+
+    /** Owner, 24 Nov: other languages are shown as «به‌زودی» and each tap is counted; the event carries only the code. */
+    @Test
+    fun `coming soon languages send only the language code`() {
+        val codes = MirzaRequestedLanguages.ALL.map { it.first }
+        assertEquals(codes.distinct(), codes)
+        assertFalse("Persian, English and Arabic are real, not coming soon", codes.any { it in listOf("fa", "en", "ar") })
+        assertEquals("keyboard_language_request", MirzaRequestedLanguages.EVENT)
+        assertEquals(mapOf("language" to "ku"), MirzaRequestedLanguages.props("ku"))
+    }
 }

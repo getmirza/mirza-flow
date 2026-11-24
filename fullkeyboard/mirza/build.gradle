@@ -5,6 +5,14 @@ apply plugin: 'com.android.application'
 
 def kb = "${rootDir}/../keyboard"
 
+// Error and usage reporting settings (Sentry DSN, Rybbit address and site) live in the voice keyboard project's
+// gradle.properties (../gradle.properties); this separate build reads them too, so the full keyboard reports like
+// the voice keyboard. A -P value on the command line still wins.
+def flowProps = new Properties()
+def flowPropsFile = file("${rootDir}/../gradle.properties")
+if (flowPropsFile.isFile()) flowPropsFile.withInputStream { flowProps.load(it) }
+def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps.getProperty(key, '')) }
+
 android {
     namespace 'app.getmirza.keyboard'
     compileSdk sdkCompileVersion
@@ -13,12 +21,12 @@ android {
         applicationId 'app.getmirza.keyboard.full'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 6
-        versionName '1.0.5-alpha6'
+        versionCode 7
+        versionName '1.0.6-alpha7'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
-        buildConfigField 'String', 'SENTRY_DSN', "\"${providers.gradleProperty('sentryDsn').getOrElse('')}\""
-        buildConfigField 'String', 'USAGE_URL', "\"${providers.gradleProperty('usageUrl').getOrElse('')}\""
-        buildConfigField 'String', 'USAGE_SITE_ID', "\"${providers.gradleProperty('keyboardUsageSiteId').getOrElse('')}\""
+        buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
+        buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
+        buildConfigField 'String', 'USAGE_SITE_ID', "\"${flowProp('keyboardUsageSiteId')}\""
         buildConfigField 'String', 'UPDATE_CHANNEL', '"stable"'
         // A test app: no in-app update, which would offer the voice keyboard app instead.
         buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'

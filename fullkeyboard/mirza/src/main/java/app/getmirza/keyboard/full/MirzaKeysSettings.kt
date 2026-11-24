@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import app.getmirza.qalam.MirzaTokens
+import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.ToggleRow
 import app.getmirza.qalam.rowDivider
@@ -35,6 +36,29 @@ object MirzaLanguages {
 
     /** The last language that is on cannot be switched off: the keys would have nothing to show. */
     fun canTurnOff(id: String, enabled: Collection<String>) = id !in enabled || ALL.count { it.id in enabled } > 1
+}
+
+/**
+ * Languages shown as «به‌زودی» to measure demand before building them (owner, 24 Nov: Persian first; add the other
+ * choices but watch whether anyone taps them). A tap only sends [EVENT] with the language code; nothing is installed.
+ * Compare the taps with the settings page views (screen "keyboard_app_settings") in Rybbit.
+ */
+object MirzaRequestedLanguages {
+    const val EVENT = "keyboard_language_request"
+
+    val ALL = listOf(
+        "tr" to "ترکی استانبولی",
+        "az" to "ترکی آذربایجانی",
+        "ku" to "کردی",
+        "ur" to "اردو",
+        "ps" to "پشتو",
+        "fr" to "فرانسوی",
+        "de" to "آلمانی",
+        "ru" to "روسی",
+    )
+
+    /** The event's properties: only the language code. */
+    fun props(code: String): Map<String, Any?> = mapOf("language" to code)
 }
 
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
@@ -92,6 +116,23 @@ object MirzaKeysSettings {
                 }
             }
             addView(row)
+        }
+
+        addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
+        for ((code, name) in MirzaRequestedLanguages.ALL) {
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = activity.dp(48)
+                isClickable = true
+                background = pressable(activity)
+                setOnClickListener {
+                    Monitoring.event(MirzaRequestedLanguages.EVENT, MirzaRequestedLanguages.props(code))
+                    Toast.makeText(activity, tr("«$name» هنوز آماده نیست. درخواستت ثبت شد.", "Not ready yet. Your request was recorded."), Toast.LENGTH_SHORT).show()
+                }
+                addView(activity.text(name, MirzaTokens.Type.body1, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(activity.text(tr("به‌زودی", "Soon"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            })
         }
 
         addView(rowDivider(activity))
