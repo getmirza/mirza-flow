@@ -13,7 +13,9 @@ Removed: every other language pack, the themes and quick-text add-on packs, stor
 Mirza's changes are listed in git history under this folder (`git log -- fullkeyboard`).
 Owner decision for this base: 2026-11-22 (Trello card «کیبرد کامل میرزا ۱.۰»).
 
-Build (on uln, never on the workstation): `cd fullkeyboard && ./gradlew :ime:app:assembleDebug`.
+Build (on uln, never on the workstation; the app module is `:mirza`, `:ime:app` is only the engine library):
+`cd fullkeyboard && ./gradlew --max-workers=4 :mirza:testDebugUnitTest :mirza:assembleDebug`
+→ `mirza/build/outputs/apk/debug/mirza-debug.apk`. Emulator steps: `keyboard/EMULATOR_TESTING.md`.
 
 Arabic keys use Noto Sans Arabic (Medium, Bold) by the Noto Project, SIL Open Font License 1.1
 (`mirza/licenses/NotoSansArabic-OFL.txt`); Persian and English use Mirza's Estedad.

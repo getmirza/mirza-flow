@@ -92,6 +92,21 @@ public class RemoteInsertionImplTest {
     Mockito.verifyZeroInteractions(mCallback);
   }
 
+  // Mirza (F1): from Android 14 an intent with no package cannot open this app's own non-exported picker
+  // (ActivityNotFoundException, seen on the emulator), so the request must name this app.
+  @Test
+  public void testPickRequestNamesThisApp() {
+    mUnderTest.startMediaRequest(new String[] {"image/png"}, 123, mCallback);
+
+    final Intent mediaInsertionIntent =
+        Shadows.shadowOf((Application) ApplicationProvider.getApplicationContext())
+            .getNextStartedActivity();
+
+    Assert.assertEquals(
+        ApplicationProvider.getApplicationContext().getPackageName(),
+        mediaInsertionIntent.getPackage());
+  }
+
   @Test
   public void testCorrectBroadcast() {
     mFakeUriResponse = Uri.parse("content://ask/image.png");
