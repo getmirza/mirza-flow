@@ -85,6 +85,10 @@ class KeyboardSettingsCard(
                 prefs.keyboardLook = KeyboardLook.entries[i]
             })
         })
+        KeyboardSettingsExtras.build?.invoke(activity)?.let {
+            addView(rowDivider(context))
+            addView(it)
+        }
         moreSettings?.let {
             addView(rowDivider(context))
             addView(it)

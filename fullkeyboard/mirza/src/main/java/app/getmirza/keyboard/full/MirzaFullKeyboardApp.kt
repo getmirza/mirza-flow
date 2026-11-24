@@ -6,6 +6,7 @@ import app.getmirza.keyboard.startMirzaKeyboard
 import app.getmirza.qalam.AppIdentity
 import app.getmirza.qalam.AppName
 import app.getmirza.qalam.DirectBoot
+import app.getmirza.qalam.KeyboardSettingsExtras
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.anysoftkeyboard.saywhat.PublicNotice
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -20,6 +21,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         super.onCreate()
         applyInitialKeyboardDefaults()
         syncSystemTheme()
+        KeyboardSettingsExtras.build = MirzaKeysSettings::view
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this)
             AppIdentity.displayName = AppName("کیبرد کامل میرزا", "Mirza Full Keyboard")

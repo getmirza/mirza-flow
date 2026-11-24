@@ -248,4 +248,16 @@ class MirzaFullKeyboardRegressionTest {
         assertTrue("contacts permission removed",
             File("src/full/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
     }
+
+    /** Owner, 24 Nov: the keyboard's own settings choose which languages are on. The last one cannot be switched off. */
+    @Test
+    fun `keyboard languages are persian english arabic and the last one stays on`() {
+        assertEquals(listOf("فارسی", "انگلیسی", "عربی"), MirzaLanguages.ALL.map { it.name })
+        val fa = MirzaLanguages.ALL[0].id
+        val en = MirzaLanguages.ALL[1].id
+        assertTrue(MirzaLanguages.canTurnOff(fa, listOf(fa, en)))
+        assertFalse(MirzaLanguages.canTurnOff(fa, listOf(fa)))
+        assertFalse("other add-ons do not count as a language", MirzaLanguages.canTurnOff(fa, listOf(fa, "some-other-addon")))
+        assertTrue("a language that is off can always be changed", MirzaLanguages.canTurnOff(en, listOf(fa)))
+    }
 }
