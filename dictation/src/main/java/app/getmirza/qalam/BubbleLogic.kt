@@ -11,7 +11,7 @@ fun keepsScreenAwake(state: DictationState): Boolean = when (state) {
 /**
  * The keyboard holds the screen on from the first tap until the words are written. A screen that goes to sleep closes
  * the keyboard, and closing it cancels the dictation: on 24 Nov two of the owner's dictations were cut at exactly
- * 29.9 s of audio (his phone sleeps after 30 s without a touch), and the server saw the app leave without an "end".
+ * 29.9 s of audio (the owner's phone sleeps after 30 s without a touch), and the server saw the app leave without an "end".
  */
 fun keyboardKeepsScreenAwake(state: DictationState): Boolean =
     state !is DictationState.Idle && state !is DictationState.Failed

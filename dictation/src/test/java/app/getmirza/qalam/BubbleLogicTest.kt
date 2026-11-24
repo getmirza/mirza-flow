@@ -11,7 +11,7 @@ class BubbleLogicTest {
 
     /**
      * Owner, 24 Nov: two dictations in the full keyboard 1.0.8 were cut at exactly 29.9 s of audio and sent again as a
-     * file later. His phone sleeps after 30 s without a touch; the sleeping screen closed the keyboard, which cancels
+     * file later. The owner's phone sleeps after 30 s without a touch; the sleeping screen closed the keyboard, which cancels
      * the dictation. The keyboard holds the screen on from the tap until the words are written.
      */
     @Test
