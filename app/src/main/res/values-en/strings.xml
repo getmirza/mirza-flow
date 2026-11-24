@@ -6,4 +6,6 @@
     <string name="accessibility_label">Mirza Qalam recording next to a meeting</string>
     <string name="accessibility_summary">Records sound while an online meeting or a call is on</string>
     <string name="accessibility_description">Mirza Qalam uses this access for one thing only: when you start recording an online meeting or a call yourself, Android lets it record from the microphone next to the meeting app. Nothing on the screen is saved or sent; only the sound you record is sent to Mirza to become text.</string>
+    <!-- Qalam's own: the keyboard left it (owner, 24 Nov), so it no longer says "in any app". -->
+    <string name="onboarding_welcome_detail">Record meetings or bring an audio file; the text and summary come by themselves.\nDictate into your notes with the microphone too.</string>
 </resources>

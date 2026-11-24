@@ -60,6 +60,9 @@ class MainActivity : Activity() {
         api = MirzaApi(prefs)
         files = FileRepository(this, api)
         starter = RecordStarter(this)
+        // Before the first run can end below: who sees the keyboard's moved notice is fixed from the first run as it
+        // was when this version started.
+        KeyboardMove.showNotice(this, prefs)
 
         setContentView(buildScreen())
         page = savedInstanceState?.getString(KEY_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.FILES
@@ -104,9 +107,12 @@ class MainActivity : Activity() {
                 onDone = { finishSignInPage() },
                 keyboardStep = false,
             )
-            onboarding = firstRun
-            signInView = firstRun.view
-            root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
+            // A run restored past its last step (an older version stopped at the keyboard) ends inside the constructor.
+            if (!prefs.onboardingCompleted) {
+                onboarding = firstRun
+                signInView = firstRun.view
+                root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
+            }
         }
         // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the menu while typing.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Qalam's own (owner, 24 Nov: the bubble left Qalam). The service is only there so Android lets a recording run
+     next to an online meeting or a call: it reads no window content and asks for almost no events. The keyboard
+     apps keep the shared config in the dictation module. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAnnouncement"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="false"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/accessibility_description"
+    android:notificationTimeout="100"
+    android:settingsActivity="app.getmirza.qalam.SetupActivity"
+    android:summary="@string/accessibility_summary" />

@@ -32,5 +32,7 @@ class KeyboardMoveTest {
         assertFalse(manifest.contains("FlowBubbleService"))
         assertFalse(manifest.contains("SYSTEM_ALERT_WINDOW"))
         assertTrue(manifest.contains("android:name=\".FlowAccessibilityService\""))
+        // Without it Android 11+ hides the keyboard app and the notice always offers the download.
+        assertTrue(manifest.contains("<package android:name=\"${KeyboardMove.KEYBOARD_PACKAGE}\" />"))
     }
 }

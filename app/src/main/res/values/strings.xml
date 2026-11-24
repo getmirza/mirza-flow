@@ -5,4 +5,6 @@
     <string name="accessibility_label">ضبط کنار جلسه در میرزا قلم</string>
     <string name="accessibility_summary">ضبط صدا وقتی جلسهٔ آنلاین یا تماس در جریان است</string>
     <string name="accessibility_description">میرزا قلم با این دسترسی فقط یک کار می‌کند: وقتی خودتان ضبط جلسهٔ آنلاین یا تماس را شروع می‌کنید، اندروید اجازه می‌دهد کنار برنامهٔ جلسه از میکروفون ضبط کند. محتوای صفحه ذخیره یا فرستاده نمی‌شود؛ فقط صدایی که خودتان ضبط می‌کنید برای تبدیل به متن به میرزا فرستاده می‌شود.</string>
+    <!-- Qalam's own: the keyboard left it (owner, 24 Nov), so it no longer says "in any app". -->
+    <string name="onboarding_welcome_detail">جلسه‌ها را ضبط کنید یا فایل صوتی بیاورید؛ متن و خلاصه خودشان می‌آیند.\nبا میکروفون، در یادداشت‌هایتان هم بنویسید.</string>
 </resources>
