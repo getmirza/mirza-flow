@@ -81,6 +81,10 @@ android {
 
     buildFeatures { buildConfig true }
 
+    // Typing-quality bench (keyboard/TYPING_BENCH.md) runs the engine under Robolectric: it needs the merged
+    // resources and assets (Persian layout, dictionary, half-space and next-word tables).
+    testOptions { unitTests { includeAndroidResources = true } }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -118,6 +122,9 @@ dependencies {
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
     testImplementation 'junit:junit:4.13.2'
+    // Typing-quality bench only: Robolectric runner and Rx test schedulers, and the native dictionary's Java side.
+    testImplementation project(':ime:base-test')
+    testImplementation project(':ime:dictionaries:jnidictionaryv2')
 }
 
 androidComponents {
