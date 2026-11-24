@@ -214,7 +214,7 @@ public class KeyPreviewsManager implements KeyPreviewsController {
     KeyPreview popup = mActivePopupByKeyMap.remove(key);
     mFreeKeyPreviews.add(popup);
     try {
-      popup.dismiss();
+      popup.hide();
     } catch (IllegalArgumentException e) {
       Logger.w(TAG, e, "Failed to dismiss popup, probably the view is gone already.");
     }

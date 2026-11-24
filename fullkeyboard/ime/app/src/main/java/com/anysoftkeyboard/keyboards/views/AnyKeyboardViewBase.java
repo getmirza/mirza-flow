@@ -1827,6 +1827,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     }
 
     final int action = nativeMotionEvent.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
+        || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+      com.anysoftkeyboard.mirza.MirzaSpeed.touched(nativeMotionEvent.getEventTime());
+    }
     final int pointerCount = nativeMotionEvent.getPointerCount();
     if (pointerCount > 1) {
       mLastTimeHadTwoFingers =

@@ -1520,6 +1520,17 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   public void performUpdateSuggestions() {
+    final long mirzaStart = android.os.SystemClock.uptimeMillis();
+    try {
+      performUpdateSuggestionsTimed();
+    } finally {
+      com.anysoftkeyboard.mirza.MirzaSpeed.add(
+          com.anysoftkeyboard.mirza.MirzaSpeed.SUGGESTIONS,
+          android.os.SystemClock.uptimeMillis() - mirzaStart);
+    }
+  }
+
+  private void performUpdateSuggestionsTimed() {
     mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_UPDATE_SUGGESTIONS);
 
     final boolean radicalMode = isRadicalInputMode();

@@ -7,6 +7,7 @@ import app.getmirza.qalam.AppIdentity
 import app.getmirza.qalam.AppName
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.KeyboardSettingsExtras
+import app.getmirza.qalam.Monitoring
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.anysoftkeyboard.saywhat.PublicNotice
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -25,6 +26,10 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaNumberRow.load(this)
         MirzaHalfSpace.install(this)
         MirzaNextWords.install(this)
+        // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
+        com.anysoftkeyboard.mirza.MirzaSpeed.sink = com.anysoftkeyboard.mirza.MirzaSpeed.Sink { _, stats ->
+            Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))
+        }
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this)
             AppIdentity.displayName = AppName("کیبرد کامل میرزا", "Mirza Full Keyboard")
@@ -83,5 +88,20 @@ class MirzaFullKeyboardApp : AnyApplication() {
         const val ARABIC_KEYBOARD_ID = "141e77eb-bbe9-4e04-b1cc-8b6fd99a5f09"
         const val THEME_MIRZA_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000001"
         const val THEME_MIRZA_LIGHT = "f4b8c1d0-6a9e-4b3a-9d21-100000000002"
+    }
+}
+
+/** The usage event of the speed meter: p50/p95 per measurement, and the share of slow frames. */
+object MirzaSpeedReport {
+    fun props(stats: Array<LongArray>, frames: LongArray): Map<String, Any?> {
+        val out = linkedMapOf<String, Any?>()
+        com.anysoftkeyboard.mirza.MirzaSpeed.NAMES.forEachIndexed { i, name ->
+            if (stats[i][0] > 0) {
+                out["${name}_p50"] = stats[i][1]
+                out["${name}_p95"] = stats[i][2]
+            }
+        }
+        if (frames[0] > 0) out["slow_frames_pct"] = Math.round(frames[1] * 1000.0 / frames[0]) / 10.0
+        return out
     }
 }

@@ -706,6 +706,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       onFunctionKey(primaryCode, key, fromUI);
     }
     if (ic != null) ic.endBatchEdit();
+    if (primaryCode > 0) com.anysoftkeyboard.mirza.MirzaSpeed.charWritten();
   }
 
   /**

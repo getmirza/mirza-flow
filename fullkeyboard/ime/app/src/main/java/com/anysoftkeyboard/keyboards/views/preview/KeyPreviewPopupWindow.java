@@ -154,6 +154,7 @@ class KeyPreviewPopupWindow implements KeyPreview {
 
     if (mPopupWindow.isShowing()) {
       mPopupWindow.update(popupPreviewX, popupPreviewY, contentWidth, contentHeight);
+      mPreviewLayout.getRootView().setVisibility(View.VISIBLE);
     } else {
       mPopupWindow.setWidth(contentWidth);
       mPopupWindow.setHeight(contentHeight);
@@ -180,7 +181,13 @@ class KeyPreviewPopupWindow implements KeyPreview {
   }
 
   @Override
+  public void hide() {
+    if (mPopupWindow.isShowing()) mPreviewLayout.getRootView().setVisibility(View.INVISIBLE);
+  }
+
+  @Override
   public void dismiss() {
+    mPreviewLayout.getRootView().setVisibility(View.VISIBLE);
     mPopupWindow.dismiss();
   }
 }

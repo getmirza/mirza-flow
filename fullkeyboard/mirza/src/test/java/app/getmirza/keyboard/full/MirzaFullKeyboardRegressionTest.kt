@@ -395,4 +395,31 @@ class MirzaFullKeyboardRegressionTest {
             }
         }
     }
+
+    /** Spec س (owner, 24 Nov: "a bit slow"): the speed meter's median and worst 5%, and the usage event it sends. */
+    @Test
+    fun `speed meter reports median and worst five percent`() {
+        val values = LongArray(100) { (it + 1).toLong() } // 1..100 ms
+        val s = com.anysoftkeyboard.mirza.MirzaSpeed.stats(values, 100)
+        assertEquals(listOf(100L, 50L, 95L), s.toList())
+        assertEquals(listOf(0L, 0L, 0L), com.anysoftkeyboard.mirza.MirzaSpeed.stats(LongArray(4), 0).toList())
+        // Only the last 256 kept: a count past the buffer still reads the buffer.
+        assertEquals(300L, com.anysoftkeyboard.mirza.MirzaSpeed.stats(LongArray(256) { 7 }, 300)[0])
+        val stats = Array(5) { longArrayOf(0, 0, 0) }
+        stats[1] = longArrayOf(200, 21, 48)
+        val props = MirzaSpeedReport.props(stats, longArrayOf(1000, 12))
+        assertEquals(mapOf("char_written_p50" to 21L, "char_written_p95" to 48L, "slow_frames_pct" to 1.2), props)
+    }
+
+    /**
+     * Spec س (24 Nov trace): ASK opened or moved a window for every key preview, the biggest cost of a key press.
+     * The letter above a key is drawn in one overlay window that stays open.
+     */
+    @Test
+    fun `key preview uses the one-window overlay`() {
+        val effects = File("../ime/app/src/main/java/com/anysoftkeyboard/ime/AnySoftKeyboardPressEffects.java").readText()
+        assertTrue(effects.contains("new com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay(this)"))
+        val overlay = File("../ime/app/src/main/java/com/anysoftkeyboard/keyboards/views/preview/MirzaKeyPreviewOverlay.java").readText()
+        assertFalse("no window move per press", Regex("void show\\(.*?\\n  }", RegexOption.DOT_MATCHES_ALL).find(overlay)!!.value.contains("update("))
+    }
 }

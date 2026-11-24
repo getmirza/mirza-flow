@@ -265,6 +265,8 @@ public abstract class AnySoftKeyboardPressEffects extends AnySoftKeyboardClipboa
       final PositionCalculator positionCalculator;
       final int maxPopups;
       if ("above_key".equals(position)) {
+        // Mirza: one overlay window, drawn on each press, instead of a window per preview (spec س).
+        if (true) return new com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay(this);
         positionCalculator = new AboveKeyPositionCalculator();
         maxPopups = getResources().getInteger(R.integer.maximum_instances_of_preview_popups);
       } else {

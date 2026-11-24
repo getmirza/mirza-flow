@@ -1,0 +1,6 @@
+# Mirza full keyboard speed baseline (spec س۸). Emulator on uln (qalam-emu, software drawing), release build,
+# 225 taps by speed_check.sh. Only comparisons on the same emulator are valid; phones are much faster.
+# name p50_ms p95_ms  (measured 24 Nov 2026, 1.0.11 with the one-window key preview)
+key_reaction 97 291
+char_written 117 282
+suggestions 1 7

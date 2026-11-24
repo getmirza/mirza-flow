@@ -8,7 +8,9 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.os.SystemClock
 import android.view.Window
+import com.anysoftkeyboard.mirza.MirzaSpeed
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
@@ -34,6 +36,7 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 class MirzaFullKeyboardService : SoftKeyboard() {
     private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
     private lateinit var voicePanel: VoicePanel
+    private var frameMetricsOn = false
 
     private var voiceView: View? = null
     private var askShell: FrameLayout? = null
@@ -134,11 +137,13 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         voiceView = voice
 
         val root = FrameLayout(this).apply {
+            // One fixed frame (owner, 24 Nov): the voice panel fills the space of the keys, so switching never
+            // changes the keyboard's height. The keys stay laid out (invisible) under the voice panel.
             addView(
                 voice,
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
                     Gravity.BOTTOM,
                 ),
             )
@@ -152,10 +157,13 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             )
         }
         syncModeVisibility()
+        // Speed meter (spec س): the next drawn frame closes an open or a switch measurement.
+        root.viewTreeObserver.addOnDrawListener { MirzaSpeed.frameDrawn() }
         return root
     }
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
+        MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         super.onStartInputView(attribute, restarting)
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting)
@@ -179,6 +187,13 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        if (!frameMetricsOn) {
+            frameMetricsOn = true
+            // Slow frames of the keyboard window (spec س۶), counted off the main thread.
+            win.addOnFrameMetricsAvailableListener({ _, metrics, _ ->
+                MirzaSpeed.frame(metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1_000_000.0)
+            }, android.os.Handler(MirzaSpeedThread.looper))
+        }
         super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
         voicePanel.configureWindow(win)
     }
@@ -243,6 +258,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     // ---- Mode switching & toolbar actions -------------------------------------------------------
 
     private fun switchToKeys() {
+        MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showKeys()
         syncModeVisibility()
     }
@@ -250,6 +266,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private fun switchToVoice() {
         // Close emoji / utility overlay if open before switching back to voice.
         handleCloseRequest()
+        MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showVoice()
         syncModeVisibility()
     }
@@ -257,7 +274,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private fun syncModeVisibility() {
         val isVoice = modeController.mode == KeyboardMode.VOICE
         voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
-        askShell?.visibility = if (isVoice) View.GONE else View.VISIBLE
+        askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
         syncTopBarVisibility()
     }
 
@@ -334,4 +351,9 @@ class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun isAskStripAction(view: View): Boolean =
         view.getTag(AskR.id.keyboard_container_provider_tag_id) != null
+}
+
+/** One small background thread for the frame timings. */
+private object MirzaSpeedThread {
+    val looper: android.os.Looper by lazy { android.os.HandlerThread("mirza-speed").apply { start() }.looper }
 }
