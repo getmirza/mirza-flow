@@ -1,0 +1,111 @@
+"""Persian half-space (ZWNJ) clean-up for the keyboard word list (owner, 24 Nov: Persian keyboard weaknesses).
+
+Reads dictionary/prebuilt/PersianPrebuild.xml and
+1. drops junk entries whose half-space follows a letter that never joins the next one (corpus noise such as "د‌ر",
+   "ا‌ست"), keeping the plain word with the higher frequency;
+2. writes «می»/«نمی» verbs only in the standard half-space form (می‌روم, نمی‌دونم), also for joined-only colloquial
+   verbs (میخوام), and plurals «ها/های/هایی» after a joining letter in the half-space form when the corpus uses it;
+3. writes mirza/src/main/assets/persian_halfspace.tsv: joined spelling -> half-space spelling, so typing «میروم»
+   suggests «می‌روم» and space writes it.
+Run: python3 halfspace.py (from this folder). The script is idempotent.
+"""
+import html
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORDS = os.path.join(HERE, "..", "prebuilt", "PersianPrebuild.xml")
+MAP = os.path.join(HERE, "..", "..", "..", "..", "..", "..", "mirza", "src", "main", "assets", "persian_halfspace.tsv")
+
+ZWNJ = "‌"
+# Letters that never join the following letter: a half-space after them changes nothing and is noise.
+NON_JOINING = set("اآأإدذرزژوؤةءۀ")
+PLURALS = ("ها", "های", "هایی")
+# Words that start with «می»/«نمی» but are not verbs.
+NOT_VERBS = set("""میان میانه میانگین میز میزان میل میلیون میلیارد میرزا میدان میوه میهن میراث میلاد میهمان میش
+مینا میخ میگو میمون میکروب میکروفون میکرو میلی میلیمتر میناکاری میس میسر میعاد میقات میکائیل میهمانی میزبان
+میرحسین میرزایی میرزاده میثاق میثم میلانی میکده میگرن مینو میهنی میراثی میانی میانجی میانجیگری میادین
+""".split())
+
+
+def valid(word):
+    if word.startswith(ZWNJ) or word.endswith(ZWNJ) or ZWNJ * 2 in word:
+        return False
+    return all(word[i - 1] not in NON_JOINING for i, ch in enumerate(word) if ch == ZWNJ)
+
+
+def plain(word):
+    return word.replace(ZWNJ, "")
+
+
+def verb_halfspace(word, words):
+    """The half-space form of a joined «می»/«نمی» verb, or None when it is not one."""
+    for prefix in ("نمی", "می"):
+        if word.startswith(prefix) and ZWNJ not in word:
+            rest = word[len(prefix):]
+            if len(rest) < 2 or word in NOT_VERBS:
+                return None
+            # The corpus itself writes this word with the half-space.
+            if prefix + ZWNJ + rest in words:
+                return prefix + ZWNJ + rest
+            # A real verb also has a subjunctive «ب…» or negative «نمی…» form in the corpus.
+            if prefix == "می" and not ("ب" + rest in words or "نمی" + rest in words or "نمی" + ZWNJ + rest in words):
+                return None
+            return prefix + ZWNJ + rest
+    return None
+
+
+def main():
+    text = open(WORDS, encoding="utf-8").read()
+    entries = [(html.unescape(w), int(f)) for f, w in re.findall(r'<w f="(\d+)">([^<]+)</w>', text)]
+    freq = {}
+    for w, f in entries:
+        freq[w] = max(f, freq.get(w, 0))
+
+    # 1. Junk half-spaces fold into the plain word.
+    for w in [w for w in freq if ZWNJ in w and not valid(w)]:
+        f = freq.pop(w)
+        freq[plain(w)] = max(f, freq.get(plain(w), 0))
+
+    corrections = {}
+    # 2a. «می»/«نمی» verbs: always the half-space form.
+    for w in list(freq):
+        target = verb_halfspace(w, freq)
+        if target:
+            corrections[w] = target
+    # 2b. Plurals after a joining letter, when the corpus writes the half-space form often enough.
+    for w in list(freq):
+        if ZWNJ not in w:
+            for suffix in PLURALS:
+                stem = w[: -len(suffix)]
+                if w.endswith(suffix) and len(stem) >= 2 and stem[-1] not in NON_JOINING:
+                    target = stem + ZWNJ + suffix
+                    if target in freq and freq[target] >= freq[w] - 30:
+                        corrections[w] = target
+    for joined, target in corrections.items():
+        f = freq.pop(joined)
+        freq[target] = max(f, freq.get(target, 0))
+
+    out = ['<?xml version="1.0" encoding="utf-8"?>', "<wordlist>"]
+    for w, f in sorted(freq.items(), key=lambda kv: (-kv[1], kv[0])):
+        out.append(f'  <w f="{f}">{html.escape(w, quote=False)}</w>')
+    out.append("</wordlist>")
+    open(WORDS, "w", encoding="utf-8").write("\n".join(out) + "\n")
+
+    # Keep earlier corrections (the script may run again on its own output).
+    old = {}
+    if os.path.exists(MAP):
+        for line in open(MAP, encoding="utf-8"):
+            if "\t" in line:
+                a, b = line.rstrip("\n").split("\t")
+                old[a] = b
+    old.update(corrections)
+    os.makedirs(os.path.dirname(MAP), exist_ok=True)
+    with open(MAP, "w", encoding="utf-8") as fh:
+        for a in sorted(old):
+            fh.write(f"{a}\t{old[a]}\n")
+    print(f"words {len(entries)} -> {len(freq)}; corrections {len(old)}")
+
+
+if __name__ == "__main__":
+    main()

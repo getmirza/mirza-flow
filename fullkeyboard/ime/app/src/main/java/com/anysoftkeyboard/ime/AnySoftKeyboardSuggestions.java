@@ -1501,6 +1501,20 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return (isPredictionOn() || isRadicalInputMode()) && !mWord.isEmpty();
   }
 
+  /**
+   * Mirza: changes the suggestions for the typed word before they are shown, and returns the index the space bar
+   * writes (-1 for none). The full keyboard app sets it; null leaves the engine's list as it is.
+   */
+  public interface SuggestionRewriter {
+    int rewrite(
+        CharSequence typedWord,
+        List<CharSequence> suggestions,
+        int highlightedIndex,
+        boolean autoCorrect);
+  }
+
+  public static volatile SuggestionRewriter sMirzaSuggestionRewriter;
+
   protected boolean isAutoCorrect() {
     return mAutoCorrectOn && mInputFieldSupportsAutoPick && mPredictionOn;
   }
@@ -1555,11 +1569,20 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       return;
     }
 
-    final List<CharSequence> suggestionsList = mSuggest.getSuggestions(mWord);
+    List<CharSequence> suggestionsList = mSuggest.getSuggestions(mWord);
     int highlightedSuggestionIndex = isAutoCorrect() ? mSuggest.getLastValidSuggestionIndex() : -1;
 
     // Don't auto-correct words with multiple capital letter
     if (highlightedSuggestionIndex == 1 && mWord.isMostlyCaps()) highlightedSuggestionIndex = -1;
+
+    // Mirza: language-specific fixes of the list (Persian half-space: «میروم» -> «می‌روم»).
+    final SuggestionRewriter rewriter = sMirzaSuggestionRewriter;
+    if (rewriter != null) {
+      suggestionsList = new ArrayList<>(suggestionsList);
+      highlightedSuggestionIndex =
+          rewriter.rewrite(
+              mWord.getTypedWord(), suggestionsList, highlightedSuggestionIndex, isAutoCorrect());
+    }
 
     setSuggestions(suggestionsList, highlightedSuggestionIndex);
     if (highlightedSuggestionIndex >= 0) {

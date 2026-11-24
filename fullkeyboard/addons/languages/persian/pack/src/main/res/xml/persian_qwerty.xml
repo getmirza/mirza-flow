@@ -41,7 +41,7 @@
     <Row android:keyWidth="10%p">
         <Key android:codes="1588" android:keyLabel="ش" android:keyEdgeFlags="left"/>
         <Key android:codes="1587" android:keyLabel="س" android:popupCharacters="&#1642;"/>
-        <Key android:codes="1740" android:keyLabel="ی" android:popupCharacters="&#1574;&#1610;&#1609;" ask:hintLabel="ئ" ask:shiftedCodes="1574" ask:shiftedKeyLabel="ئ"/>
+        <Key android:codes="1740" android:keyLabel="ی" android:popupCharacters="&#1574;" ask:hintLabel="ئ" ask:shiftedCodes="1574" ask:shiftedKeyLabel="ئ"/>
         <Key android:codes="1576" android:keyLabel="ب"/>
         <Key android:codes="1604" android:keyLabel="ل"/>
         <Key android:codes="1575" android:keyLabel="ا" android:popupCharacters="&#1570;&#1571;&#1573;&#1569;" ask:hintLabel="آ" ask:shiftedCodes="1570" ask:shiftedKeyLabel="آ"/>
@@ -59,7 +59,7 @@
         <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="&#65020;"/>
         <Key android:codes="1583" android:keyLabel="د" android:popupCharacters="&#1584;" ask:hintLabel="ذ" ask:shiftedCodes="1584" ask:shiftedKeyLabel="ذ"/>
         <Key android:codes="1608" android:keyLabel="و" android:popupCharacters="&#1572;" ask:shiftedCodes="1572" ask:shiftedKeyLabel="ؤ"/>
-        <Key android:codes="1705" android:keyLabel="ک" android:popupCharacters="&#1603;&#1569;&#1614;&#1616;&#1615;&#1617;&#1618;" ask:shiftedCodes="1569" ask:shiftedKeyLabel="ء"/>
+        <Key android:codes="1705" android:keyLabel="ک" android:popupCharacters="&#1569;&#1614;&#1616;&#1615;&#1617;&#1618;" ask:shiftedCodes="1569" ask:shiftedKeyLabel="ء"/>
         <Key android:codes="1711" android:keyLabel="گ" android:popupCharacters="&#1614;&#1616;&#1615;&#1611;&#1613;&#1612;&#1617;&#1618;&#1648;" ask:shiftedCodes="1617" ask:shiftedKeyLabel="ّ"/>
         <Key android:codes="-5" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>

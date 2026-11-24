@@ -316,4 +316,51 @@ class MirzaFullKeyboardRegressionTest {
         assertEquals("keyboard_language_request", MirzaRequestedLanguages.EVENT)
         assertEquals(mapOf("language" to "ku"), MirzaRequestedLanguages.props("ku"))
     }
+
+    /** Persian weaknesses (24 Nov): «میروم» offers «می‌روم» next to the typed word, and space writes it. */
+    @Test
+    fun `half-space spelling is offered and picked on space`() {
+        val list = mutableListOf<CharSequence>("میروم", "میروند", "مقاوم")
+        val pick = MirzaHalfSpace.rewrite("می\u200cروم", "میروم", list, highlighted = -1, autoCorrect = true)
+        assertEquals(listOf("میروم", "می\u200cروم", "میروند", "مقاوم"), list.map { it.toString() })
+        assertEquals(1, pick)
+        val off = mutableListOf<CharSequence>("میروم", "می\u200cروم")
+        assertEquals("auto-correct off: offered, not picked", -1, MirzaHalfSpace.rewrite("می\u200cروم", "میروم", off, 0, autoCorrect = false))
+        assertEquals("no duplicate", listOf("میروم", "می\u200cروم"), off.map { it.toString() })
+        val other = mutableListOf<CharSequence>("سلام")
+        assertEquals(0, MirzaHalfSpace.rewrite(null, "سلام", other, 0, autoCorrect = true))
+        assertEquals(listOf("سلام"), other.map { it.toString() })
+    }
+
+    /** The shipped pairs and word list: every half-space follows a joining letter; no junk like «د‌ر» is left. */
+    @Test
+    fun `persian word list and half-space pairs are clean`() {
+        val zwnj = '\u200c'
+        val nonJoining = "اآأإدذرزژوؤةءۀ"
+        fun valid(w: String) = w.indices.filter { w[it] == zwnj }.all { it > 0 && it < w.length - 1 && w[it - 1] !in nonJoining }
+        val pairs = MirzaHalfSpace.parse(File("src/main/assets/persian_halfspace.tsv").readText())
+        assertTrue(pairs.size > 1000)
+        for ((joined, target) in pairs) {
+            assertEquals(joined, target.replace(zwnj.toString(), ""))
+            assertTrue(target, valid(target))
+        }
+        assertEquals("می\u200cخوام", pairs["میخوام"])
+        assertEquals("کتاب\u200cها", pairs["کتابها"])
+        for (notVerb in listOf("میز", "میان", "میلیون", "میرزا", "تنها", "کشورها")) assertFalse(notVerb, notVerb in pairs)
+        val words = Regex("<w f=\"\\d+\">([^<]+)</w>").findAll(
+            File("../addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml").readText(),
+        ).map { it.groupValues[1] }.toList()
+        assertTrue(words.none { it.contains(zwnj) && !valid(it) })
+        assertFalse("joined verb removed", "میروم" in words)
+        assertTrue("در" in words && "می\u200cروم" in words)
+    }
+
+    /** Persian weaknesses (24 Nov): Arabic «ي ى ك» look like Persian «ی ک» but break search; the Persian keys never type them. */
+    @Test
+    fun `persian layout never types arabic yeh or kaf`() {
+        val xml = File("../addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml").readText()
+        for (code in listOf(1610, 1609, 1603)) {
+            assertFalse("code $code", Regex("&#$code;|\"$code\"|${code.toChar()}").containsMatchIn(xml))
+        }
+    }
 }
