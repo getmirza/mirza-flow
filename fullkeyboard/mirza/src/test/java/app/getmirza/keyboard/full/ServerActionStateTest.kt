@@ -161,6 +161,14 @@ class ServerActionStateTest {
         }
     }
 
+    /** Emulator, 24 Nov: «از حساب بیرون آمده‌اید؛ دوباره وارد شوید» (40 letters) was cut off beside «ورود». */
+    @Test
+    fun `a message beside a button fits the row`() {
+        for (outcome in listOf(Outcome.SIGNED_OUT, Outcome.SESSION_ENDED, Outcome.RUNNING)) {
+            assertTrue(ServerActionState.messageOf(outcome), ServerActionState.messageOf(outcome).length <= 34)
+        }
+    }
+
     @Test
     fun `usage event carries the action, the outcome and counts only`() {
         val props = ServerActionState.eventProps("tidy", Outcome.TIMEOUT, chars = 42, ms = 15_000)

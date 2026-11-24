@@ -84,7 +84,7 @@ class ServerActionState {
             Outcome.CANCELLED -> "لغو شد"
             Outcome.SERVER_ERROR -> "کار انجام نشد؛ کمی بعد دوباره بزنید"
             Outcome.NO_CREDIT -> "اعتبار حسابتان تمام شده"
-            Outcome.SESSION_ENDED -> "از حساب بیرون آمده‌اید؛ دوباره وارد شوید"
+            Outcome.SESSION_ENDED -> "از حساب بیرون آمده‌اید" // «ورود» stands next to it
         }
 
         fun outcomeOf(error: Throwable): Outcome = when {
