@@ -758,7 +758,7 @@ class VoicePanel(
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            render(DictationState.Failed(tr("ابتدا اپ «میرزا قلم» را باز کنید و وارد حساب میرزا شوید", "First open the Mirza app and sign in to Mirza")))
+            render(DictationState.Failed(tr("برای دیکته، با دکمهٔ تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
