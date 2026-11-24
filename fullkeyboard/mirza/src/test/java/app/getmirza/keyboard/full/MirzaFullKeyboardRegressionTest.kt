@@ -231,18 +231,21 @@ class MirzaFullKeyboardRegressionTest {
         }
     }
 
-    /** Owner, 24 Nov: Google Play Protect refused to install the test build. A side-loaded keyboard must not also ask
-     *  for accessibility, drawing over apps or contacts; the full-keyboard manifest removes them. */
+    /** Owner, 24 Nov: Google Play Protect refused to install the test build. The floating button stays in the code but
+     *  is switched off by default (its accessibility service and overlay permission leave the release), and the
+     *  keyboard does not ask for contacts. */
     @Test
-    fun `app manifest drops permissions that make play protect block the install`() {
-        val xml = File("src/full/AndroidManifest.xml").readText()
-        for (name in listOf(
-            "android.permission.SYSTEM_ALERT_WINDOW",
-            "android.permission.READ_CONTACTS",
-            "app.getmirza.qalam.FlowAccessibilityService",
-            "app.getmirza.qalam.FlowBubbleService",
-        )) {
-            assertTrue("$name must be removed", Regex("\"" + Regex.escape(name) + "\"\\s+tools:node=\"remove\"").containsMatchIn(xml))
+    fun `release switches the floating button off by default and drops contacts`() {
+        val gradle = File("build.gradle").readText()
+        assertTrue("floatingButton flag defaults to off",
+            gradle.contains("gradleProperty('floatingButton').getOrElse('false')"))
+        assertTrue("release adds the voice keyboard's noFloating manifest",
+            gradle.contains("addStaticManifestFile(\"\${kb}/src/noFloating/AndroidManifest.xml\")"))
+        val noFloating = File("../../keyboard/src/noFloating/AndroidManifest.xml").readText()
+        for (name in listOf("SYSTEM_ALERT_WINDOW", "FlowAccessibilityService", "FlowBubbleService")) {
+            assertTrue("noFloating removes $name", Regex(Regex.escape(name) + "\"\\s+tools:node=\"remove\"").containsMatchIn(noFloating))
         }
+        assertTrue("contacts permission removed",
+            File("src/full/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
     }
 }

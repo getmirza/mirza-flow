@@ -47,6 +47,9 @@ android {
         }
     }
 
+    // The floating dictation button is off by default, like the voice keyboard (../keyboard/build.gradle.kts):
+    // without -PfloatingButton=true the release drops its accessibility service and overlay permission
+    // (owner, 24 Nov: Play Protect refused the install). The code stays; FloatingButton.isAvailable() hides it.
     // Signed with Mirza's release key (same file as the voice keyboard app), outside the repository.
     def signingProps = new Properties()
     def signingPath = System.getenv('MIRZA_SIGNING_PROPERTIES') ?: "${System.getProperty('user.home')}/.mirza/signing/qalam.properties"
@@ -107,4 +110,12 @@ dependencies {
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
     testImplementation 'junit:junit:4.13.2'
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
+            variant.sources.manifests.addStaticManifestFile("${kb}/src/noFloating/AndroidManifest.xml")
+        }
+    }
 }
