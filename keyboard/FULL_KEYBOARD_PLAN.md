@@ -17,7 +17,7 @@ Board: https://trello.com/b/mYHYO0Pg — one card per WP; comments start with «
 9. Use the emulator only through `qalam-emu`: run `qalam-emu status` first, use at most 60 minutes, stop it when done.
 10. Bump `versionCode` and `versionName` in `fullkeyboard/mirza/build.gradle` and add a `keyboard/CHANGELOG.md` line.
 11. Never publish, deploy or send a build to users. Only the owner's «منتشر کن» / «مستقر کن» allows that.
-12. Never log, store or send the user's text. Usage events carry counts and timings only.
+12. Never log, store or send the user's text, except through the one channel defined in spec ا۶ (WP C2b) with its exclusions. Usage events carry counts and timings only.
 13. Benchmarks (Gboard, Samsung, SwiftKey) are for behaviour only: no code, icons or designs.
 14. Finish with a report: what changed, test names and results, emulator evidence (screenshot or log line), what is not verified, what needs the owner's phone.
 
@@ -178,6 +178,12 @@ Format: **Goal** (spec IDs) · **Do** · **Test** (must fail first) · **Done wh
 **C3. Accessibility and size (ا۵, م۸).** Depends on: C1.
 - Do: screen-reader names for every key and button; keyboard height, key font size and high-contrast options; contrast tests.
 - Size: 1.
+
+**C2b. Words for analysis and evaluation (ا۶).** Depends on: C2, B1 (`FieldContext`), and owner decision 14 (scope and default).
+- Do: (1) One class `WordReporter` is the only code that may send words. (2) It refuses password, one-time-code, card and IBAN fields, private mode and clipboard content; these exclusions are unit-tested. (3) First-run disclosure screen and a settings switch; "delete my data" request. (4) Batched background upload, off the touch path; drop when offline beyond a small cap. (5) Server side: separate store without name or phone, retention limit, access log. (6) Privacy policy text in plain Persian for the owner's review.
+- Test: every excluded field type sends nothing; switch off sends nothing; upload never blocks typing.
+- Human gate: the owner approves the policy text and the disclosure screen before any build that sends words reaches a user.
+- Size: 2 app + server work.
 
 ### Lane U — updates
 
