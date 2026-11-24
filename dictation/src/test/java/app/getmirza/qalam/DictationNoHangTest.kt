@@ -176,6 +176,7 @@ class DictationNoHangTest {
         ports.listener!!.onMessage(ServerMessage.Final("نصف "))
         controller.release()
         ports.runDelayed() // no end from the server
+        ports.runDelayed() // nor within the longer wait for a link that already gave words
 
         assertNotNull(ports.asyncAudio)
         ports.asyncDone!!(Result.success("نصف جمله و بقیه‌اش"))
