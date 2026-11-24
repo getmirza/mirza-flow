@@ -179,7 +179,7 @@ Format: **Goal** (spec IDs) · **Do** · **Test** (must fail first) · **Done wh
 - Do: screen-reader names for every key and button; keyboard height, key font size and high-contrast options; contrast tests.
 - Size: 1.
 
-**C2b. Words for analysis and evaluation (ا۶).** Depends on: C2, B1 (`FieldContext`), and owner decision 14 (scope and default).
+**C2b. Words for analysis and evaluation (ا۶).** Depends on: C2, B1 (`FieldContext`), and owner decision 14 (closed 24 Nov: correction events only — typed word, keyboard suggestion, user choice — never full text; only after «موافقم» on first run).
 - Do: (1) One class `WordReporter` is the only code that may send words. (2) It refuses password, one-time-code, card and IBAN fields, private mode and clipboard content; these exclusions are unit-tested. (3) First-run disclosure screen and a settings switch; "delete my data" request. (4) Batched background upload, off the touch path; drop when offline beyond a small cap. (5) Server side: separate store without name or phone, retention limit, access log. (6) Privacy policy text in plain Persian for the owner's review.
 - Test: every excluded field type sends nothing; switch off sends nothing; upload never blocks typing.
 - Human gate: the owner approves the policy text and the disclosure screen before any build that sends words reaches a user.
@@ -187,8 +187,8 @@ Format: **Goal** (spec IDs) · **Do** · **Test** (must fail first) · **Done wh
 
 ### Lane U — updates
 
-**U1. App updates from inside the app (ر۳–ر۶).** Depends on: F1.
-- Do: (1) Give the full keyboard its own update addresses and switch `IN_APP_UPDATE` on for direct installs. (2) Download in the background, verify size and SHA-256, resume partial downloads. (3) Install without a prompt where Android allows it (Android 12+, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, session flagged "user action not required"); fall back to the one-tap prompt. (4) Install only when the keyboard is not showing. (5) Forced update only for security or server incompatibility; typing never locks. (6) Usage events for found, downloaded, installed, failed.
+**U1. App updates from inside the app (ر۳–ر۷).** Depends on: F1.
+- Do: (1) Give the full keyboard its own update addresses and switch `IN_APP_UPDATE` on for direct installs. (2) Download in the background, verify size and SHA-256, resume partial downloads. (3) Install without a prompt where Android allows it (Android 12+, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, session flagged "user action not required"); fall back to the one-tap prompt. (4) Install only when the keyboard is not showing. (5) Forced update only for security or server incompatibility; typing never locks. (6) Usage events for found, downloaded, installed, failed. (7) Top bar (ر۷): when a newer version exists, show an «به‌روزرسانی» chip in the top bar while the user is not typing; one tap installs (store builds: open the store page); after a silent install show «میرزا به‌روز شد» once with a "what is new" link; the user can dismiss it until the next version.
 - Test: `UpdateCheck` tests for the new app id; emulator: version N updates itself to N+1 from a test address.
 - Not verified: silent install on Samsung and Xiaomi phones and with Play Protect.
 - Size: 2.
