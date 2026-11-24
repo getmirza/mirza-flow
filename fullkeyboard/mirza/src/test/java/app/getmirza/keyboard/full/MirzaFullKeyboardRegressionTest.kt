@@ -363,4 +363,32 @@ class MirzaFullKeyboardRegressionTest {
             assertFalse("code $code", Regex("&#$code;|\"$code\"|${code.toChar()}").containsMatchIn(xml))
         }
     }
+
+    /** Persian weaknesses (24 Nov, owner: start next-word suggestions): after a word the strip offers what usually follows. */
+    @Test
+    fun `next words come from the table, at most what the strip asks for`() {
+        val table = MirzaNextWords.Table(MirzaNextWords.parse("سلام\tخوبی علیکم دوست\nمی\u200cروم\tخانه\n"))
+        assertEquals(listOf("خوبی", "علیکم"), table.getNextWords("سلام", 2, 0).toList())
+        assertEquals(listOf("خانه"), table.getNextWords("می\u200cروم", 5, 0).toList())
+        assertTrue(table.getNextWords("ناشناخته", 5, 0).none())
+    }
+
+    /** The shipped table: common Persian words have next words; every word is a clean list word, never a joined spelling. */
+    @Test
+    fun `persian next-word table is clean`() {
+        val table = MirzaNextWords.parse(File("src/main/assets/persian_nextwords.tsv").readText())
+        val words = Regex("<w f=\"\\d+\">([^<]+)</w>").findAll(
+            File("../addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml").readText(),
+        ).map { it.groupValues[1] }.toSet()
+        val joined = MirzaHalfSpace.parse(File("src/main/assets/persian_halfspace.tsv").readText()).keys
+        assertTrue(table.size > 5000)
+        for (common in listOf("سلام", "به", "از", "می\u200cخواهم", "خیلی")) assertTrue(common, table[common].orEmpty().isNotEmpty())
+        for ((word, next) in table) {
+            assertTrue(word, word in words)
+            assertTrue(word, next.size in 1..5)
+            for (n in next) {
+                assertTrue("$word -> $n", n in words && n.length >= 2 && n !in joined)
+            }
+        }
+    }
 }

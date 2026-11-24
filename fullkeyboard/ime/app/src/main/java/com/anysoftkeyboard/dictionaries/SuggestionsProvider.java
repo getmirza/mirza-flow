@@ -91,6 +91,9 @@ public class SuggestionsProvider {
   @NonNull private final List<RadicalDictionary> mRadicalDictionary = new ArrayList<>();
   @NonNull private final List<EditableDictionary> mUserDictionary = new ArrayList<>();
   @NonNull private final List<NextWordSuggestions> mUserNextWordDictionary = new ArrayList<>();
+
+  /** Mirza: common next words from a text collection, offered after the user's own habits. */
+  public static volatile NextWordSuggestions sMirzaPrebuiltNextWords;
   private boolean mQuickFixesEnabled;
   // if true secondary languages will not have autotext on. For primary language is intended the
   // current keyboard layout language
@@ -675,6 +678,17 @@ public class SuggestionsProvider {
       suggestionsHolder.add(nextWordSuggestion);
       maxSuggestions--;
       if (maxSuggestions == 0) return;
+    }
+
+    final NextWordSuggestions prebuilt = sMirzaPrebuiltNextWords;
+    if (prebuilt != null) {
+      for (String nextWordSuggestion :
+          prebuilt.getNextWords(currentWord, mMaxNextWordSuggestionsCount, 0)) {
+        if (suggestionsHolder.contains(nextWordSuggestion)) continue;
+        suggestionsHolder.add(nextWordSuggestion);
+        maxSuggestions--;
+        if (maxSuggestions == 0) return;
+      }
     }
 
     if (mAlsoSuggestNextPunctuations) {
