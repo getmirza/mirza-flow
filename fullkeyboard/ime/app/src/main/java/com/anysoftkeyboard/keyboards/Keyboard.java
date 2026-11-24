@@ -775,6 +775,34 @@ public abstract class Keyboard {
     return mShiftKey;
   }
 
+  // Mirza (owner, 24 Nov): every keyboard (symbols, numbers) takes the letters' height, so the keyboard never
+  // changes height when the person switches to symbols. The key positions as loaded are kept, so stretching again
+  // to another height never adds up rounding.
+  private int[] mMirzaLoadedY;
+  private int[] mMirzaLoadedHeight;
+  private int mMirzaLoadedTotalHeight;
+
+  public void mirzaStretchToHeight(int targetHeight) {
+    if (mMirzaLoadedY == null || mMirzaLoadedY.length != mKeys.size()) {
+      mMirzaLoadedY = new int[mKeys.size()];
+      mMirzaLoadedHeight = new int[mKeys.size()];
+      for (int i = 0; i < mKeys.size(); i++) {
+        mMirzaLoadedY[i] = mKeys.get(i).y;
+        mMirzaLoadedHeight[i] = mKeys.get(i).height;
+      }
+      mMirzaLoadedTotalHeight = getHeight(); // with the rows AnyKeyboard adds above and below
+    }
+    if (targetHeight <= 0 || mMirzaLoadedTotalHeight <= 0) return;
+    final float factor = targetHeight / (float) mMirzaLoadedTotalHeight;
+    for (int i = 0; i < mKeys.size(); i++) {
+      final Key key = mKeys.get(i);
+      key.y = Math.round(mMirzaLoadedY[i] * factor);
+      key.height = Math.round((mMirzaLoadedY[i] + mMirzaLoadedHeight[i]) * factor) - key.y;
+    }
+    mTotalHeight += targetHeight - getHeight();
+    mGridNeighbors = null;
+  }
+
   protected final void computeNearestNeighbors() {
     // Round-up so we don't have any pixels outside the grid
     mCellWidth = (getMinWidth() + GRID_WIDTH - 1) / GRID_WIDTH;

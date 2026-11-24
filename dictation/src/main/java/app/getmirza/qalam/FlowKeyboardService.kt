@@ -821,7 +821,7 @@ class VoicePanel(
                 shape = GradientDrawable.OVAL
                 setColor(when { processing -> PROCESSING_GREY; recording -> RECORDING_RED; else -> MIRZA_CYAN })
             }
-            setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.sol_mic })
+            setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.mirza_mic_filled })
             contentDescription = when { processing -> CANCEL_LABEL; recording -> RECORDING_LABEL; else -> IDLE_LABEL }
         }
     }

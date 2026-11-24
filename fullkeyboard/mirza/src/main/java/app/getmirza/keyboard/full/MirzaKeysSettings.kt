@@ -11,7 +11,8 @@ import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.ToggleRow
-import app.getmirza.qalam.rowDivider
+import app.getmirza.qalam.SettingsSection
+import app.getmirza.qalam.card
 import app.getmirza.qalam.segmented
 import app.getmirza.qalam.pressable
 import app.getmirza.qalam.IconView
@@ -92,16 +93,24 @@ object MirzaKeyboardHeight {
     fun indexOf(percent: Int) = PERCENTS.indices.minBy { kotlin.math.abs(PERCENTS[it] - percent) }
 }
 
-/** The keys rows at the end of Mirza's keyboard settings card (owner, 24 Nov). */
+/**
+ * The full keyboard's settings pages (owner, 24 Nov: two levels like Samsung's and SwiftKey's): languages, typing,
+ * layout and keys, sound and vibration. The settings screen lists them before «دیکته» and «پشتیبانی».
+ */
 object MirzaKeysSettings {
     /** Key-press vibration when switched on, in milliseconds (light, like Gboard). */
     const val VIBRATION_MS = 20
 
-    fun view(activity: Activity): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
+    fun sections(activity: Activity): List<SettingsSection> = listOf(
+        SettingsSection(tr("زبان‌ها", "Languages"), tr("فارسی، انگلیسی، عربی", "Persian, English, Arabic"), languages(activity)),
+        SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
+        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، نمایش حرف", "Number row, height, key preview"), keys(activity)),
+        SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
+    )
+
+    private fun languages(activity: Activity): View = activity.card {
         val factory = AnyApplication.getKeyboardFactory(activity)
         factory.allAddOns // load the add-on list before reading which ones are on
-        val prefs = AnyApplication.prefs(activity)
 
         addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
         for (language in MirzaLanguages.ALL) {
@@ -135,14 +144,12 @@ object MirzaKeysSettings {
             })
         }
 
-        addView(rowDivider(activity))
-        addView(header(activity, tr("کلیدها", "Keys")))
+    }
+
+    private fun keys(activity: Activity): View = activity.card {
+        val prefs = AnyApplication.prefs(activity)
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
-        val vibration = prefs.getInteger(AskR.string.settings_key_vibrate_on_key_press_duration_int, AskR.integer.settings_default_vibrate_on_key_press_duration_int)
-        addView(toggle(activity, tr("لرزش هنگام زدن کلید", "Vibrate on key press"), null, vibration.get() > 0) { vibration.set(if (it) VIBRATION_MS else 0) })
-        val sound = prefs.getBoolean(AskR.string.settings_key_sound_on, AskR.bool.settings_default_sound_on)
-        addView(toggle(activity, tr("صدای کلید", "Key sound"), null, sound.get()) { sound.set(it) })
         addView(toggle(activity, tr("ردیف عدد", "Number row"), tr("ردیف عددها بالای حرف‌ها", "Digits above the letters"), MirzaNumberRow.isOn(activity)) { MirzaNumberRow.set(activity, it) })
         val height = prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait)
         addView(LinearLayout(activity).apply {
@@ -155,8 +162,18 @@ object MirzaKeysSettings {
             })
         })
 
-        addView(rowDivider(activity))
-        addView(header(activity, tr("تایپ و پیشنهاد", "Typing and suggestions")))
+    }
+
+    private fun sound(activity: Activity): View = activity.card {
+        val prefs = AnyApplication.prefs(activity)
+        val vibration = prefs.getInteger(AskR.string.settings_key_vibrate_on_key_press_duration_int, AskR.integer.settings_default_vibrate_on_key_press_duration_int)
+        addView(toggle(activity, tr("لرزش هنگام زدن کلید", "Vibrate on key press"), null, vibration.get() > 0) { vibration.set(if (it) VIBRATION_MS else 0) })
+        val sound = prefs.getBoolean(AskR.string.settings_key_sound_on, AskR.bool.settings_default_sound_on)
+        addView(toggle(activity, tr("صدای کلید", "Key sound"), null, sound.get()) { sound.set(it) })
+    }
+
+    private fun typing(activity: Activity): View = activity.card {
+        val prefs = AnyApplication.prefs(activity)
         val gesture = prefs.getBoolean(AskR.string.settings_key_gesture_typing, AskR.bool.settings_default_gesture_typing)
         addView(toggle(activity, tr("تایپ کشیدنی", "Swipe typing"), tr("نوشتن با کشیدن انگشت روی حرف‌ها", "Write by sliding over the letters"), gesture.get()) { gesture.set(it) })
         val suggestions = prefs.getBoolean(AskR.string.settings_key_show_suggestions, AskR.bool.settings_default_show_suggestions)

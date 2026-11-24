@@ -3,10 +3,14 @@ package app.getmirza.qalam
 import android.app.Activity
 import android.view.View
 
+/** One page of a two-level settings screen: a row on the first page ([title], [caption]) that opens [view]. */
+class SettingsSection(val title: String, val caption: String, val view: View)
+
 /**
- * Extra rows for the end of [KeyboardSettingsCard]. The full keyboard app (app.getmirza.keyboard.full) sets this to
- * add its keys settings: languages and key preview (owner, 24 Nov). The voice keyboard leaves it null and is unchanged.
+ * Extra settings pages from the full keyboard app (app.getmirza.keyboard.full): languages, typing, keys, sound
+ * (owner, 24 Nov). When set, the settings screen has two levels like Samsung's and SwiftKey's: a list of pages first,
+ * each page on its own (owner, 24 Nov). The voice keyboard leaves it null and keeps its one-page settings.
  */
 object KeyboardSettingsExtras {
-    var build: ((Activity) -> View)? = null
+    var sections: ((Activity) -> List<SettingsSection>)? = null
 }

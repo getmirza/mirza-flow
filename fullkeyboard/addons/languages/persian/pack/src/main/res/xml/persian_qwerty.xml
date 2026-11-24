@@ -64,15 +64,17 @@
         <Key android:codes="-5" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
 
-    <!-- Bottom row: symbols, language, comma, wide space with language name, period, enter. The half-space (ZWNJ) is on
-         a long press of the space bar (owner, 22 Nov: a separate key there was the wrong key). -->
+    <!-- Bottom row: symbols, language, comma, wide space with language name, half-space, period, enter. The half-space
+         (ZWNJ) key sits right of the space bar with Samsung's mark (owner, 24 Nov, with Samsung's keyboard as the model;
+         22 Nov the old «›‹» label read as a wrong key). A long press of the space bar also types it. -->
     <Row android:rowEdgeFlags="bottom" android:keyWidth="10%p" android:keyHeight="@integer/key_normal_height">
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_symbols" ask:longPressCode="@integer/key_code_mode_alphabet_popup" android:keyWidth="13%p" android:keyEdgeFlags="left"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_symbols" ask:longPressCode="@integer/key_code_mode_alphabet_popup" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="1548" android:keyLabel="،" android:popupCharacters="&#1563;,;&#1567;!" android:keyWidth="9%p"/>
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="44%p" android:popupKeyboard="@xml/popup_qwerty_space"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="37%p" android:popupKeyboard="@xml/popup_qwerty_space"/>
+        <Key ask:isFunctional="true" android:codes="8204" android:keyLabel="&#9666;|&#9656;" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="46" android:keyLabel="." android:popupCharacters="&#1567;!:-&#8212;_&#183;&#8230;&#171;&#187;" android:keyWidth="9%p"/>
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_enter" android:keyWidth="16%p" android:keyEdgeFlags="right"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_enter" android:keyWidth="15%p" android:keyEdgeFlags="right"/>
     </Row>
 
 </Keyboard>

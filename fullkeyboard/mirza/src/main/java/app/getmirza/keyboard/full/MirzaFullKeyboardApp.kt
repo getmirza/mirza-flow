@@ -21,7 +21,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         super.onCreate()
         applyInitialKeyboardDefaults()
         syncSystemTheme()
-        KeyboardSettingsExtras.build = MirzaKeysSettings::view
+        KeyboardSettingsExtras.sections = MirzaKeysSettings::sections
         MirzaNumberRow.load(this)
         MirzaHalfSpace.install(this)
         MirzaNextWords.install(this)

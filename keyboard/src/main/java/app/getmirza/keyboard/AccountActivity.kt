@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.graphics.Insets
@@ -12,7 +13,12 @@ import androidx.core.view.WindowInsetsCompat
 import app.getmirza.qalam.AppUpdater
 import app.getmirza.qalam.DiagnosticLogRows
 import app.getmirza.qalam.Appearance
+import app.getmirza.qalam.Icon
+import app.getmirza.qalam.IconView
 import app.getmirza.qalam.KeyboardSettingsCard
+import app.getmirza.qalam.KeyboardSettingsExtras
+import app.getmirza.qalam.SettingsSection
+import app.getmirza.qalam.pressable
 import app.getmirza.qalam.OfflineCard
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
@@ -54,6 +60,11 @@ class AccountActivity : android.app.Activity() {
     private var updater: AppUpdater? = null
     /** The three sign-in choices, while signed out. */
     private var signInPanel: SignInPanel? = null
+    private lateinit var root: FrameLayout
+    private lateinit var mainPage: View
+    private val backToList by lazy { android.window.OnBackInvokedCallback { closeSection() } }
+    /** The settings page open in place of the list, if any. */
+    private var openSection: android.widget.ScrollView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -68,21 +79,39 @@ class AccountActivity : android.app.Activity() {
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
         if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
-        val page = scrollPage {
+        val support = card {
+            addView(cardTitle(tr("پشتیبانی", "Support")))
+            addView(SupportForm(this@AccountActivity, api, io).view)
+            addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
+            DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
+        }
+        val extras = KeyboardSettingsExtras.sections?.invoke(this)
+        // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
+        // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
+        val sections = extras?.let {
+            it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
+                SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support)
+        }
+        mainPage = scrollPage {
             addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card { addView(account) })
             addView(subscription.view)
-            addView(settings.view)
-            addView(card {
-                addView(cardTitle(tr("پشتیبانی", "Support")))
-                addView(SupportForm(this@AccountActivity, api, io).view)
-                addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
-                DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
-            })
+            if (sections == null) {
+                addView(settings.view)
+                addView(support)
+            } else {
+                addView(card(padV = 4) {
+                    sections.forEachIndexed { i, section ->
+                        if (i > 0) addView(rowDivider(this@AccountActivity))
+                        addView(sectionRow(section))
+                    }
+                })
+            }
             addView(privacyButton())
             addView(versionBlock(BuildConfig.VERSION_NAME, updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
         }
-        val root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
+        val page = mainPage
+        root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -94,6 +123,54 @@ class AccountActivity : android.app.Activity() {
         setContentView(root)
         drawAccount()
         Monitoring.screen("keyboard_app_settings")
+    }
+
+    /** A row of the first settings page: the page's name, what is on it, and an arrow. */
+    private fun sectionRow(section: SettingsSection) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(MirzaTokens.Size.LIST_ROW)
+        isClickable = true
+        background = pressable(this@AccountActivity)
+        setOnClickListener { openSection(section) }
+        addView(LinearLayout(this@AccountActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            addView(text(section.title, MirzaTokens.Type.body1))
+            addView(text(section.caption, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)))
+    }
+
+    /** Opens one settings page in place of the list; Back returns to the list. */
+    private fun openSection(section: SettingsSection) {
+        (section.view.parent as? ViewGroup)?.removeView(section.view)
+        val page = scrollPage {
+            addView(pageHeader(section.title, textButton(tr("بازگشت", "Back")) { closeSection() }))
+            addView(section.view)
+        }
+        root.removeAllViews()
+        root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
+        openSection = page
+        // The app uses Android's predictive back, which skips onBackPressed: Back returns to the list here.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backToList)
+        }
+        Monitoring.event("settings_section", mapOf("section" to section.title))
+    }
+
+    private fun closeSection() {
+        val page = openSection ?: return
+        (page.getChildAt(0) as? ViewGroup)?.removeAllViews() // free the section's view for the next opening
+        root.removeAllViews()
+        root.addView(mainPage, FrameLayout.LayoutParams(MATCH, MATCH))
+        openSection = null
+        if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToList)
+    }
+
+    @Deprecated("Back closes an open settings page first")
+    override fun onBackPressed() {
+        if (openSection != null) closeSection() else super.onBackPressed()
     }
 
     /** The stores ask for the privacy text inside the app, easy to reach (Cafe Bazaar: «حریم خصوصی کاربران»). */

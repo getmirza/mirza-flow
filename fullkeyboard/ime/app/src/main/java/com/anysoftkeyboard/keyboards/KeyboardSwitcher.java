@@ -400,6 +400,11 @@ public class KeyboardSwitcher {
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     }
 
+    // Mirza: symbols take the height of the letters last shown (owner, 24 Nov: the height never changes).
+    if (mLastSelectedKeyboardIndex < mAlphabetKeyboards.length) {
+      final AnyKeyboard letters = mAlphabetKeyboards[mLastSelectedKeyboardIndex];
+      if (letters != null && letters.getHeight() > 0) keyboard.mirzaStretchToHeight(letters.getHeight());
+    }
     return keyboard;
   }
 

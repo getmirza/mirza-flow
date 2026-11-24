@@ -148,21 +148,25 @@ class MirzaFullKeyboardRegressionTest {
         // All 32 Persian letters must be reachable via keyLabel or popupCharacters.
         val allReachable = StringBuilder()
         val allKeys = doc.getElementsByTagName("Key")
-        var hasZwnj = false
+        val codes = mutableListOf<String>()
+        val labels = mutableListOf<String>()
         for (i in 0 until allKeys.length) {
             val el = allKeys.item(i) as org.w3c.dom.Element
             allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel"))
             allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "popupCharacters"))
-            if (el.getAttributeNS("http://schemas.android.com/apk/res/android", "codes") == "8204") {
-                hasZwnj = true
-            }
+            codes += el.getAttributeNS("http://schemas.android.com/apk/res/android", "codes")
+            labels += el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel")
         }
         val persianAlphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
         for (ch in persianAlphabet) {
             assertTrue("Missing Persian letter '$ch' from layout", allReachable.contains(ch))
         }
-        // Owner, 22 Nov: a half-space key on the bottom row was the wrong key; it lives on the space bar's long press.
-        assertFalse("no separate half-space key on the layout", hasZwnj)
+        // Owner, 24 Nov (Samsung's keyboard as the model; replaces 22 Nov "no separate key"): the half-space key sits
+        // right of the space bar with Samsung's mark «◂|▸», never the «›‹» label the owner read as a wrong key.
+        val zwnj = codes.indexOf("8204")
+        assertTrue("half-space key on the layout", zwnj > 0)
+        assertEquals("right after the space bar", "@integer/key_code_space", codes[zwnj - 1])
+        assertEquals("\u25C2|\u25B8", labels[zwnj])
         val spacePopup = File(xmlFile.parentFile, "popup_qwerty_space.xml").readText()
         assertTrue("half-space (8204) on the space bar's long press", spacePopup.contains("android:codes=\"8204\""))
     }
