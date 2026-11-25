@@ -717,4 +717,21 @@ class MirzaBackspaceTest {
         swipe("کیر", mustWrite = false)
         assertTrue("wrote «${field.value}»", !field.value.contains("کیر"))
     }
+
+    /** X3: the one rule for private mode, on its own. */
+    @Test
+    fun `X3 private mode is the switch OR the field's requirement`() {
+        val rule = com.anysoftkeyboard.ime.AnySoftKeyboardIncognito::class.java
+        val effective = rule.getMethod("effectiveIncognito", Boolean::class.java, Boolean::class.java)
+        val required = rule.getMethod("fieldRequiresIncognito", EditorInfo::class.java)
+        assertEquals(false, effective.invoke(null, false, false))
+        assertEquals(true, effective.invoke(null, true, false))
+        assertEquals(true, effective.invoke(null, false, true))
+        assertEquals(true, effective.invoke(null, true, true))
+        assertEquals(true, required.invoke(null, textField().apply { imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }))
+        assertEquals(true, required.invoke(null, textField().apply { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD }))
+        assertEquals(true, required.invoke(null, EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_NUMBER or EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD }))
+        assertEquals(false, required.invoke(null, textField()))
+        assertEquals(false, required.invoke(null, null))
+    }
 }
