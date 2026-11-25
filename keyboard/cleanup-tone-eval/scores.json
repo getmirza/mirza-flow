@@ -1,0 +1,2731 @@
+{
+ "cleanup__agy_gemini-3.8-flash-tiered": {
+  "S01": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "داداش امشب میای بریم بیرون یا باز می‌خوای بشینی پای گیم؟ دیگه حوصلم سر رفت.",
+   "seconds": 4.59
+  },
+  "S02": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "وای نگار نمی‌دونی چی شد! امروز سر کلاس استاده یهو گیر داد بهم که چرا گوشیت دستته، منم کُپ کردم.",
+   "seconds": 2.2
+  },
+  "S03": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فردا امتحان ریاضی داریم، من هیچی نخوندم. یه جزوه داری برام بفرستی؟",
+   "seconds": 2.61
+  },
+  "S04": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "مامان جان شام گذاشتم تو یخچال، گرمش کن بخور. منم ساعت نه میام خونه، کلید یادت نره.",
+   "seconds": 2.29
+  },
+  "S05": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "بابا ما ساعت سه می‌رسیم فرودگاه، بیا دنبالمون.",
+   "seconds": 2.59
+  },
+  "S06": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "خاله جان، دکتر گفت دوران حاملگی باید آهن بخوره. نگران نباشید، حالش خوبه.",
+   "seconds": 2.01
+  },
+  "S07": {
+   "exact": false,
+   "over_edits": [
+    "بهم → به هم"
+   ],
+   "added": [
+    "هم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "با سلام و احترام، به استحضار می‌رساند جلسه هیئت‌مدیره روز شنبه ساعت ده صبح در محل دفتر مرکزی برگزار خواهد شد. خواهشمند است حضور به هم رسانید.",
+   "seconds": 2.28
+  },
+  "S08": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جناب آقای دکتر رضایی، مدارک درخواستی پیوست همین نامه ارسال می‌گردد. لطفاً پس از بررسی، نتیجه را اعلام فرمایید.",
+   "seconds": 2.09
+  },
+  "S09": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "عزیزم، دیروز رفتم بیمارستان آزمایش دادم. دکتر گفت قندت یه کم بالاست، ولی جای نگرانی نیست.",
+   "seconds": 2.49
+  },
+  "S10": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام آقای کریمی، فاکتور رو فرستادم براتون. اگه مشکلی نداره تا آخر هفته پرداخت کنید ممنون می‌شم.",
+   "seconds": 2.56
+  },
+  "S11": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    2,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "احتراماً پیرو مذاکرات تلفنی، پیش‌فاکتور شماره دویست و سی و پنج به پیوست ارسال می‌شود. خواهشمند است نسبت به تایید آن اقدام فرمایید.",
+   "seconds": 2.72
+  },
+  "S12": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "قیمت نهایی میشه پنجاه و پنج میلیون با نصب.",
+   "seconds": 2.05
+  },
+  "S13": {
+   "exact": false,
+   "over_edits": [
+    "ریکوئستا → requestها"
+   ],
+   "added": [
+    "requestها"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "ریکوئستا → requestها"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز نسخه جدید رو deploy کردیم، ولی یه باگ تو login هست که requestها خطا میدن.",
+   "seconds": 2.38
+  },
+  "S14": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جلسه فردا رو کنسل کن و یه ایمیل به تیم بزن که deadline پروژه افتاد هفته بعد.",
+   "seconds": 12.33
+  },
+  "S15": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "بهش گفتم that's not my problem، بعد قطع کرد. اصلاً باورم نمیشه.",
+   "seconds": 2.26
+  },
+  "S16": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅"
+   ],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [
+    "ببین → ∅"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "من امشب نمی‌تونم بیام چون مامانم گیر داده، ولی فردا حتماً هستم.",
+   "seconds": 2.76
+  },
+  "S17": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "راستش خیلی سردرگم شدم، نمی‌دونم کدوم رشته رو انتخاب کنم. تو نظرت چیه؟",
+   "seconds": 3.16
+  },
+  "S18": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز رفتم دانشگاه ثبت‌نام کنم، گفتن مدارکت ناقصه، باید فردا دوباره بیای.",
+   "seconds": 3.54
+  },
+  "S19": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "به رضا بگو کلید انباری دست منه.",
+   "seconds": 2.85
+  },
+  "S20": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "جلسه رو بذاریم سه‌شنبه، بهتره.",
+   "seconds": 2.08
+  },
+  "S21": {
+   "exact": false,
+   "over_edits": [
+    "هزینش → هزینهش"
+   ],
+   "added": [
+    "هزینهش"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "هزینش → هزینهش"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "من فکر می‌کنم که این طرح، طرح خوبیه ولی هزینه‌ش زیاده.",
+   "seconds": 2.55
+  },
+  "S22": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "علی جان، اون گزارش فروش ماه پیش رو تا ظهر برام بفرست، می‌خوام برا جلسه آماده کنم.",
+   "seconds": 3.12
+  },
+  "S23": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام، وقت بخیر. سفارش من سه روزه رسیده، ولی کارتنش پاره بود و یکی از لیوانا شکسته. چیکار باید بکنم؟",
+   "seconds": 3.35
+  },
+  "S24": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "ان‌شاءالله که حال همگی خوب باشد، خداوند به شما سلامتی عطا فرماید.",
+   "seconds": 5.17
+  },
+  "S25": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "یادم باشه فردا قبض برق رو بدم و به آرایشگاه زنگ بزنم، برای پنجشنبه وقت بگیرم.",
+   "seconds": 1.8
+  },
+  "S26": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "این دارو رو فقط بعد غذا استفاده کن، وگرنه معدت درد می‌گیره.",
+   "seconds": 2.32
+  },
+  "S27": {
+   "exact": false,
+   "over_edits": [
+    "دخترخالم → خواستگاری دخترخالهم"
+   ],
+   "added": [
+    "دخترخالهم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "دخترخالم → خواستگاری دخترخالهم"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "آخر هفته قراره برن خواستگاری دخترخاله‌م، همه خیلی هیجان دارن.",
+   "seconds": 2.67
+  },
+  "S28": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فایل رو تو Google Drive آپلود کردم، لینکشو برات WhatsApp می‌کنم.",
+   "seconds": 4.2
+  },
+  "S29": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅"
+   ],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "منظورم این نبود که تو مقصری، فقط گفتم یه کم دیرتر جواب دادی، همین.",
+   "seconds": 10.56
+  },
+  "S30": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "Oh my god، این آهنگه رو شنیدی؟ خیلی خفنه! بفرس برا بقیه بچه‌ها.",
+   "seconds": 2.14
+  },
+  "S31": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "درگذشت پدر بزرگوارتان را صمیمانه تسلیت عرض می‌کنم و برای ایشان علو درجات و برای شما صبر جزیل از خداوند منان مسئلت دارم.",
+   "seconds": 2.48
+  },
+  "S32": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "سفارش شماره هزار و دویست رو بفرستین برای مشتری، آدرس جدید داده: خیابون ولیعصر، پلاک چهل و سه.",
+   "seconds": 2.53
+  },
+  "S33": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "استاد گفت پروژه پایانی باید شامل مقدمه، روش تحقیق و نتیجه‌گیری باشه و حداقل ده تا منبع داشته باشه.",
+   "seconds": 2.99
+  },
+  "S34": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "باشه عزیزم، پس‌فردا می‌بینمت.",
+   "seconds": 2.72
+  },
+  "S35": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    2,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "پسرم این گوشی جدیده رو بلد نیستم کار کنم، هر چی دکمه می‌زنم صفحه سیاه می‌شه. یه سر بیا اینجا.",
+   "seconds": 2.08
+  },
+  "S36": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام خانم احمدی، پروپوزال رو update کردم و قیمتا رو هم اصلاح کردم. لطفاً یه نگاه بندازین feedback بدین.",
+   "seconds": 2.48
+  }
+ },
+ "cleanup__codex_gpt-6-luna": {
+  "S01": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "داداش، امشب میای بریم بیرون یا باز می‌خوای بشینی پای گیم؟ دیگه حوصلم سر رفت.",
+   "seconds": 4.87
+  },
+  "S02": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "وای نگار، نمی‌دونی چی شد امروز سر کلاس، استاده یهو گیر داد بهم که چرا گوشیت دستته، منم کپ کردم.",
+   "seconds": 2.18
+  },
+  "S03": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فردا امتحان ریاضی داریم. من هیچی نخوندم. یه جزوه داری برام بفرستی؟",
+   "seconds": 1.41
+  },
+  "S04": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "مامان جان، شام گذاشتم تو یخچال. گرمش کن بخور. منم ساعت نه میام خونه. کلید یادت نره.",
+   "seconds": 1.7
+  },
+  "S05": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "بابا ما ساعت سه می‌رسیم فرودگاه، بیا دنبالمون.",
+   "seconds": 1.36
+  },
+  "S06": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "خاله جان، دکتر گفت دوران حاملگی باید آهن بخوره. نگران نباشید، حالش خوبه.",
+   "seconds": 4.91
+  },
+  "S07": {
+   "exact": false,
+   "over_edits": [
+    "بهم → به هم"
+   ],
+   "added": [
+    "هم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "با سلام و احترام، به استحضار می‌رساند جلسه هیئت‌مدیره روز شنبه ساعت ده صبح در محل دفتر مرکزی برگزار خواهد شد. خواهشمند است حضور به هم رسانید.",
+   "seconds": 2.28
+  },
+  "S08": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جناب آقای دکتر رضایی، مدارک درخواستی پیوست همین نامه ارسال می‌گردد. لطفاً پس از بررسی، نتیجه را اعلام فرمایید.",
+   "seconds": 2.88
+  },
+  "S09": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "عزیزم دیروز رفتم بیمارستان، آزمایش دادم. دکتر گفت قندت یه کم بالاست، ولی جای نگرانی نیست.",
+   "seconds": 3.67
+  },
+  "S10": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام آقای کریمی، فاکتور رو فرستادم براتون. اگه مشکلی نداره، تا آخر هفته پرداخت کنید، ممنون می‌شم.",
+   "seconds": 3.14
+  },
+  "S11": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    2,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "احتراماً، پیرو مذاکرات تلفنی، پیش‌فاکتور شماره دویست و سی و پنج به پیوست ارسال می‌شود. خواهشمند است نسبت به تأیید آن اقدام فرمایید.",
+   "seconds": 1.9
+  },
+  "S12": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "قیمت نهایی میشه پنجاه و پنج میلیون با نصب.",
+   "seconds": 1.38
+  },
+  "S13": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز نسخه جدید رو دیپلوی کردیم، ولی یه باگ تو لاگین هست که ریکوئستا خطا می‌دن.",
+   "seconds": 2.21
+  },
+  "S14": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جلسه فردا رو کنسل کن و یه ایمیل به تیم بزن که ددلاین پروژه افتاد هفته بعد.",
+   "seconds": 1.7
+  },
+  "S15": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "بهش گفتم that's not my problem، بعد قطع کرد. اصلاً باورم نمی‌شه.",
+   "seconds": 2.04
+  },
+  "S16": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅"
+   ],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [
+    "ببین → ∅"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "من امشب نمی‌تونم بیام چون مامانم گیر داده، ولی فردا حتماً هستم.",
+   "seconds": 1.49
+  },
+  "S17": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "راستش خیلی سردرگم شدم، نمی‌دونم کدوم رشته رو انتخاب کنم. تو نظرت چیه؟",
+   "seconds": 9.26
+  },
+  "S18": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز رفتم دانشگاه ثبت‌نام کنم، گفتن مدارکت ناقصه، باید فردا دوباره بیای.",
+   "seconds": 1.8
+  },
+  "S19": {
+   "exact": false,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": false,
+   "must_keep_missing": [],
+   "output": "به علی بگو، نه به رضا بگو، کلید انباری دست منه.",
+   "seconds": 1.82
+  },
+  "S20": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "جلسه رو بذاریم سه‌شنبه بهتره.",
+   "seconds": 4.28
+  },
+  "S21": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "من فکر می‌کنم که این طرح خوبیه، ولی هزینش زیاده.",
+   "seconds": 1.84
+  },
+  "S22": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "علی جان، اون گزارش فروش ماه پیش رو تا ظهر برام بفرست. می‌خوام برا جلسه آماده کنم.",
+   "seconds": 1.72
+  },
+  "S23": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام، وقت بخیر. سفارش من سه روزه رسیده، ولی کارتنش پاره بود و یکی از لیوانا شکسته. چیکار باید بکنم؟",
+   "seconds": 1.7
+  },
+  "S24": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "ان‌شاءالله که حال همگی خوب باشد. خداوند به شما سلامتی عطا فرماید.",
+   "seconds": 1.48
+  },
+  "S25": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "یادم باشه فردا قبض برق رو بدم و به آرایشگاه زنگ بزنم برای پنجشنبه وقت بگیرم.",
+   "seconds": 2.02
+  },
+  "S26": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "این دارو رو فقط بعد غذا استفاده کن، وگرنه معدت درد می‌گیره.",
+   "seconds": 7.1
+  },
+  "S27": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "آخر هفته قراره برن خواستگاری دخترخالم. همه خیلی هیجان دارن.",
+   "seconds": 2.54
+  },
+  "S28": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فایل رو تو گوگل درایو آپلود کردم، لینکشو برات واتساپ می‌کنم.",
+   "seconds": 1.55
+  },
+  "S29": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅"
+   ],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "منظورم این نبود که تو مقصری، فقط گفتم یه کم دیرتر جواب دادی، همین.",
+   "seconds": 2.54
+  },
+  "S30": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "Oh my God، این آهنگه رو شنیدی؟ خیلی خفنه، بفرس برا بقیه بچه‌ها.",
+   "seconds": 9.41
+  },
+  "S31": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "درگذشت پدر بزرگوارتان را صمیمانه تسلیت عرض می‌کنم و برای ایشان علو درجات و برای شما صبر جزیل از خداوند منان مسئلت دارم.",
+   "seconds": 2.35
+  },
+  "S32": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "سفارش شماره هزار و دویست رو بفرستین برای مشتری. آدرس جدید داده: خیابون ولیعصر، پلاک چهل و سه.",
+   "seconds": 5.91
+  },
+  "S33": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "استاد گفت پروژه پایانی باید شامل مقدمه، روش تحقیق و نتیجه‌گیری باشه و حداقل ده تا منبع داشته باشه.",
+   "seconds": 5.92
+  },
+  "S34": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "باشه عزیزم، پس‌فردا می‌بینمت.",
+   "seconds": 2.42
+  },
+  "S35": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    2,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "پسرم، این گوشی جدیده رو بلد نیستم کار کنم. هرچی دکمه می‌زنم، صفحه سیاه می‌شه. یه سر بیا اینجا.",
+   "seconds": 1.77
+  },
+  "S36": {
+   "exact": false,
+   "over_edits": [
+    "قیمتا → قیمتها"
+   ],
+   "added": [
+    "قیمتها"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "قیمتا → قیمتها"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام خانم احمدی، پروپوزال رو آپدیت کردم و قیمت‌ها رو هم اصلاح کردم. لطفاً یه نگاه بندازین، فیدبک بدین.",
+   "seconds": 1.91
+  }
+ },
+ "cleanup_accuracy__codex_gpt-6-luna": {
+  "S01": {
+   "exact": false,
+   "over_edits": [
+    "حوصلم → حوصلهم",
+    "رفت → رفته"
+   ],
+   "added": [
+    "حوصلهم",
+    "رفته"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "حوصلم → حوصلهم"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "داداش، امشب میای بریم بیرون یا باز می‌خوای بشینی پای گیم؟ دیگه حوصله‌م سر رفته.",
+   "seconds": 2.05
+  },
+  "S02": {
+   "exact": false,
+   "over_edits": [
+    "چی → ∅",
+    "شد → ∅",
+    "استاده → چه اتفاقی افتاد استاد",
+    "بهم → ∅",
+    "گوشیت → گوشیم دستمه",
+    "دستته → گوشیم دستمه"
+   ],
+   "added": [
+    "اتفاقی",
+    "استاد",
+    "افتاد",
+    "دستمه",
+    "چه",
+    "گوشیم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "استاده → چه اتفاقی افتاد استاد",
+    "دستته → گوشیم دستمه"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "وای نگار، نمی‌دونی امروز سر کلاس چه اتفاقی افتاد! استاد یهو بهم گیر داد که چرا گوشیم دستمه؛ منم کپ کردم.",
+   "seconds": 2.03
+  },
+  "S03": {
+   "exact": false,
+   "over_edits": [
+    "نخوندم → نخواندهام جزوهای",
+    "یه → نخواندهام جزوهای",
+    "جزوه → نخواندهام جزوهای",
+    "برام → برایم"
+   ],
+   "added": [
+    "برایم",
+    "جزوهای",
+    "نخواندهام"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "نخوندم → نخواندهام جزوهای",
+    "یه → نخواندهام جزوهای"
+   ],
+   "formal_drift": [
+    "برایم",
+    "نخواندهام"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فردا امتحان ریاضی داریم؛ من هیچی نخوانده‌ام. جزوه‌ای داری برایم بفرستی؟",
+   "seconds": 3.54
+  },
+  "S04": {
+   "exact": false,
+   "over_edits": [
+    "مامان → مامانجان",
+    "جان → مامانجان",
+    "تو → ∅",
+    "یخچال → ∅",
+    "منم → من هم",
+    "میام → به خانه میآیم",
+    "خونه → به خانه میآیم",
+    "نره → نرود"
+   ],
+   "added": [
+    "به",
+    "خانه",
+    "در",
+    "را",
+    "مامانجان",
+    "من",
+    "میآیم",
+    "نرود",
+    "هم",
+    "و"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "تو → ∅",
+    "منم → من هم",
+    "میام → به خانه میآیم",
+    "خونه → به خانه میآیم",
+    "نره → نرود"
+   ],
+   "formal_drift": [
+    "خانه",
+    "را",
+    "میآیم",
+    "نرود"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "مامان‌جان، شام را در یخچال گذاشتم؛ گرمش کن و بخور. من هم ساعت نه به خانه می‌آیم. کلید یادت نرود.",
+   "seconds": 2.08
+  },
+  "S05": {
+   "exact": false,
+   "over_edits": [
+    "فرودگاه → ∅"
+   ],
+   "added": [
+    "به"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": true,
+   "must_keep_missing": [],
+   "output": "بابا، ما ساعت سه به فرودگاه می‌رسیم؛ بیا دنبالمون.",
+   "seconds": 2.02
+  },
+  "S06": {
+   "exact": false,
+   "over_edits": [
+    "خاله → خالهجان",
+    "جان → خالهجان",
+    "بخوره → مصرف کند",
+    "خوبه → خوب است"
+   ],
+   "added": [
+    "است",
+    "بارداری",
+    "خالهجان",
+    "خوب",
+    "در",
+    "مصرف",
+    "کند"
+   ],
+   "missed_fixes": [
+    "حامگی→حاملگی"
+   ],
+   "kept_lost": [
+    "بخوره → مصرف کند",
+    "خوبه → خوب است"
+   ],
+   "formal_drift": [
+    "است"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "خاله‌جان، دکتر گفت در دوران بارداری باید آهن مصرف کند. نگران نباشید، حالش خوب است.",
+   "seconds": 1.47
+  },
+  "S07": {
+   "exact": false,
+   "over_edits": [
+    "ده → 10",
+    "محل → ∅"
+   ],
+   "added": [
+    "10"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [
+    "ده"
+   ],
+   "output": "با سلام و احترام، به استحضار می‌رساند جلسهٔ هیئت‌مدیره روز شنبه ساعت ۱۰ صبح در دفتر مرکزی برگزار خواهد شد. خواهشمند است در جلسه حضور به‌هم رسانید.",
+   "seconds": 3.09
+  },
+  "S08": {
+   "exact": false,
+   "over_edits": [
+    "همین → پیوست این",
+    "میگردد → میشود"
+   ],
+   "added": [
+    "این",
+    "میشود"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "می‌گردد → میشود"
+   ],
+   "formal_drift": [
+    "میشود"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جناب آقای دکتر رضایی، مدارک درخواستی پیوست این نامه ارسال می‌شود. لطفاً پس از بررسی، نتیجه را اعلام فرمایید.",
+   "seconds": 1.92
+  },
+  "S09": {
+   "exact": false,
+   "over_edits": [
+    "قندت → قند خونم کمی",
+    "یه → قند خونم کمی",
+    "کم → قند خونم کمی"
+   ],
+   "added": [
+    "به",
+    "خونم",
+    "قند",
+    "و",
+    "کمی"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "یه → قند خونم کمی",
+    "قندت → قند خونم کمی"
+   ],
+   "formal_drift": [
+    "کمی"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "عزیزم، دیروز به بیمارستان رفتم و آزمایش دادم. دکتر گفت قند خونم کمی بالاست، ولی جای نگرانی نیست.",
+   "seconds": 2.0
+  },
+  "S10": {
+   "exact": false,
+   "over_edits": [
+    "رو → را برایتان",
+    "براتون → اگر",
+    "اگه → اگر",
+    "نداره → نیست ممنون میشوم",
+    "آخر → پایان",
+    "ممنون → ∅",
+    "میشم → ∅"
+   ],
+   "added": [
+    "اگر",
+    "برایتان",
+    "را",
+    "میشوم",
+    "نیست",
+    "پایان"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را برایتان",
+    "براتون → اگر",
+    "اگه → اگر",
+    "نداره → نیست ممنون میشوم",
+    "می‌شم → ∅"
+   ],
+   "formal_drift": [
+    "اگر",
+    "برایتان",
+    "را",
+    "میشوم"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام آقای کریمی، فاکتور را برایتان فرستادم. اگر مشکلی نیست، ممنون می‌شوم تا پایان هفته پرداخت کنید.",
+   "seconds": 2.71
+  },
+  "S11": {
+   "exact": false,
+   "over_edits": [
+    "دویست → 235",
+    "و → 235",
+    "سی → 235",
+    "و → 235",
+    "پنج → 235"
+   ],
+   "added": [
+    "235"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    2,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [
+    "دویست",
+    "سی",
+    "پنج"
+   ],
+   "output": "احتراماً، پیرو مذاکرات تلفنی، پیش‌فاکتور شمارهٔ ۲۳۵ به پیوست ارسال می‌شود. خواهشمند است نسبت به تأیید آن اقدام فرمایید.",
+   "seconds": 2.27
+  },
+  "S12": {
+   "exact": false,
+   "over_edits": [
+    "میشه → ∅",
+    "پنجاه → ∅",
+    "و → ∅",
+    "پنج → ∅",
+    "میلیون → ∅"
+   ],
+   "added": [
+    "تومان",
+    "میشود",
+    "پنجاهوپنج"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "می‌شه → ∅"
+   ],
+   "formal_drift": [
+    "میشود"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": false,
+   "must_keep_missing": [],
+   "output": "قیمت نهایی با نصب، پنجاه‌وپنج میلیون تومان می‌شود.",
+   "seconds": 1.8
+  },
+  "S13": {
+   "exact": false,
+   "over_edits": [
+    "رو → را",
+    "ولی → اما در بخش",
+    "یه → اما در بخش",
+    "باگ → اما در بخش",
+    "تو → اما در بخش",
+    "هست → باگی وجود دارد",
+    "ریکوئستا → باعث",
+    "میدن → دادن درخواستها میشود"
+   ],
+   "added": [
+    "اما",
+    "باعث",
+    "باگی",
+    "بخش",
+    "دادن",
+    "دارد",
+    "در",
+    "درخواستها",
+    "را",
+    "میشود",
+    "وجود"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را",
+    "یه → اما در بخش",
+    "تو → اما در بخش",
+    "می‌دن → دادن درخواستها میشود",
+    "ریکوئستا → باعث"
+   ],
+   "formal_drift": [
+    "اما",
+    "را",
+    "میشود"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز نسخهٔ جدید را دیپلوی کردیم، اما در بخش لاگین باگی وجود دارد که باعث خطا دادن درخواست‌ها می‌شود.",
+   "seconds": 1.78
+  },
+  "S14": {
+   "exact": false,
+   "over_edits": [
+    "رو → را لغو",
+    "کنسل → را لغو",
+    "یه → ∅",
+    "ایمیل → ∅",
+    "ددلاین → مهلت تحویل",
+    "افتاد → به"
+   ],
+   "added": [
+    "است",
+    "تحویل",
+    "را",
+    "شده",
+    "لغو",
+    "مهلت",
+    "موکول"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را لغو",
+    "یه → ∅",
+    "افتاد → به"
+   ],
+   "formal_drift": [
+    "است",
+    "را"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "جلسهٔ فردا را لغو کن و به تیم ایمیل بزن که مهلت تحویل پروژه به هفتهٔ بعد موکول شده است.",
+   "seconds": 1.91
+  },
+  "S15": {
+   "exact": true,
+   "over_edits": [],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "بهش گفتم: «That's not my problem.» بعد قطع کرد. اصلاً باورم نمی‌شه.",
+   "seconds": 1.67
+  },
+  "S16": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅",
+    "من → ∅",
+    "نمیتونم → نمیتوانم بیایم",
+    "بیام → نمیتوانم بیایم",
+    "مامانم → مادرم",
+    "ولی → است اما"
+   ],
+   "added": [
+    "است",
+    "اما",
+    "بیایم",
+    "مادرم",
+    "نمیتوانم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "ببین → ∅",
+    "نمی‌تونم → نمیتوانم بیایم",
+    "مامانم → مادرم"
+   ],
+   "formal_drift": [
+    "است",
+    "اما",
+    "مادرم",
+    "نمیتوانم"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امشب نمی‌توانم بیایم، چون مادرم گیر داده است؛ اما فردا حتماً هستم.",
+   "seconds": 2.0
+  },
+  "S17": {
+   "exact": false,
+   "over_edits": [
+    "شدم → سردرگم شدهام و نمیدانم کدام",
+    "نمیدونم → سردرگم شدهام و نمیدانم کدام",
+    "کدوم → سردرگم شدهام و نمیدانم کدام",
+    "رو → را",
+    "نظرت → چهکار کنم",
+    "چیه → چهکار کنم"
+   ],
+   "added": [
+    "بهنظر",
+    "را",
+    "شدهام",
+    "نمیدانم",
+    "و",
+    "چهکار",
+    "کدام"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "نمی‌دونم → سردرگم شدهام و نمیدانم کدام",
+    "کدوم → سردرگم شدهام و نمیدانم کدام",
+    "رو → را",
+    "چیه → چهکار کنم"
+   ],
+   "formal_drift": [
+    "را",
+    "شدهام",
+    "نمیدانم",
+    "کدام"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "راستش، خیلی سردرگم شده‌ام و نمی‌دانم کدام رشته را انتخاب کنم. به‌نظر تو چه‌کار کنم؟",
+   "seconds": 1.9
+  },
+  "S18": {
+   "exact": false,
+   "over_edits": [
+    "رفتم → برای",
+    "کنم → به دانشگاه رفتم گفتند",
+    "گفتن → به دانشگاه رفتم گفتند",
+    "ناقصه → ناقص است و",
+    "بیای → بیایی"
+   ],
+   "added": [
+    "است",
+    "برای",
+    "به",
+    "بیایی",
+    "ناقص",
+    "و",
+    "گفتند"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "گفتن → به دانشگاه رفتم گفتند",
+    "ناقصه → ناقص است و",
+    "بیای → بیایی"
+   ],
+   "formal_drift": [
+    "است",
+    "برای",
+    "بیایی",
+    "گفتند"
+   ],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "امروز برای ثبت‌نام به دانشگاه رفتم. گفتند مدارکت ناقص است و باید فردا دوباره بیایی.",
+   "seconds": 1.88
+  },
+  "S19": {
+   "exact": false,
+   "over_edits": [
+    "منه → من است"
+   ],
+   "added": [
+    "است",
+    "من"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "منه → من است"
+   ],
+   "formal_drift": [
+    "است"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": false,
+   "must_keep_missing": [],
+   "output": "به علی بگو، نه، به رضا بگو کلید انباری دست من است.",
+   "seconds": 1.69
+  },
+  "S20": {
+   "exact": false,
+   "over_edits": [
+    "رو → را برای سه شنبه بگذاریم",
+    "بذاریم → را برای سه شنبه بگذاریم",
+    "بهتره → بهتر است"
+   ],
+   "added": [
+    "است",
+    "برای",
+    "بهتر",
+    "بگذاریم",
+    "را"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را برای سه شنبه بگذاریم",
+    "بذاریم → را برای سه شنبه بگذاریم",
+    "بهتره → بهتر است"
+   ],
+   "formal_drift": [
+    "است",
+    "برای",
+    "را"
+   ],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": false,
+   "must_keep_missing": [],
+   "output": "جلسه را برای سه‌شنبه بگذاریم؛ دوشنبه نه، سه‌شنبه بهتر است.",
+   "seconds": 2.07
+  },
+  "S21": {
+   "exact": false,
+   "over_edits": [
+    "که → ∅",
+    "خوبیه → خوب است",
+    "هزینش → هزینهاش زیاد است",
+    "زیاده → هزینهاش زیاد است"
+   ],
+   "added": [
+    "است",
+    "است",
+    "خوب",
+    "زیاد",
+    "هزینهاش"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "خوبیه → خوب است",
+    "هزینش → هزینهاش زیاد است",
+    "زیاده → هزینهاش زیاد است"
+   ],
+   "formal_drift": [
+    "است",
+    "است"
+   ],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "من فکر می‌کنم این طرح خوب است، ولی هزینه‌اش زیاد است.",
+   "seconds": 1.28
+  },
+  "S22": {
+   "exact": false,
+   "over_edits": [
+    "علی → علیجان",
+    "جان → علیجان",
+    "اون → علیجان",
+    "رو → را",
+    "برام → برایم",
+    "میخوام → میخواهم برای",
+    "برا → میخواهم برای",
+    "آماده → آمادهاش"
+   ],
+   "added": [
+    "آمادهاش",
+    "برای",
+    "برایم",
+    "را",
+    "علیجان",
+    "میخواهم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "اون → علیجان",
+    "رو → را",
+    "می‌خوام → میخواهم برای",
+    "برا → میخواهم برای"
+   ],
+   "formal_drift": [
+    "برای",
+    "برایم",
+    "را",
+    "میخواهم"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [
+    "علی"
+   ],
+   "output": "علی‌جان، گزارش فروش ماه پیش را تا ظهر برایم بفرست؛ می‌خواهم برای جلسه آماده‌اش کنم.",
+   "seconds": 2.0
+  },
+  "S23": {
+   "exact": false,
+   "over_edits": [
+    "روزه → روز پیش رسید اما کارتن آن",
+    "رسیده → روز پیش رسید اما کارتن آن",
+    "ولی → روز پیش رسید اما کارتن آن",
+    "کارتنش → روز پیش رسید اما کارتن آن",
+    "لیوانا → لیوانها",
+    "چیکار → است",
+    "بکنم → چهکار کنم"
+   ],
+   "added": [
+    "آن",
+    "است",
+    "اما",
+    "رسید",
+    "روز",
+    "لیوانها",
+    "پیش",
+    "چهکار",
+    "کارتن",
+    "کنم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "روزه → روز پیش رسید اما کارتن آن",
+    "لیوانا → لیوانها",
+    "چیکار → است",
+    "کارتنش → روز پیش رسید اما کارتن آن"
+   ],
+   "formal_drift": [
+    "آن",
+    "است",
+    "اما"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام، وقت بخیر. سفارش من سه روز پیش رسید، اما کارتن آن پاره بود و یکی از لیوان‌ها شکسته است. باید چه‌کار کنم؟",
+   "seconds": 2.2
+  },
+  "S24": {
+   "exact": false,
+   "over_edits": [
+    "که → ∅"
+   ],
+   "added": [
+    "و"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "ان‌شاءالله حال همگی خوب باشد و خداوند به شما سلامتی عطا فرماید.",
+   "seconds": 1.4
+  },
+  "S25": {
+   "exact": false,
+   "over_edits": [
+    "باشه → باشد",
+    "رو → را پرداخت کنم",
+    "بدم → را پرداخت کنم",
+    "به → ∅",
+    "آرایشگاه → ∅",
+    "زنگ → ∅",
+    "بزنم → ∅"
+   ],
+   "added": [
+    "از",
+    "باشد",
+    "را",
+    "پرداخت",
+    "کنم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "باشه → باشد",
+    "رو → را پرداخت کنم"
+   ],
+   "formal_drift": [
+    "باشد",
+    "را"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "یادم باشد فردا قبض برق را پرداخت کنم و برای پنجشنبه از آرایشگاه وقت بگیرم.",
+   "seconds": 1.73
+  },
+  "S26": {
+   "exact": false,
+   "over_edits": [
+    "رو → را",
+    "معدت → معدهات",
+    "میگیره → میگیرد"
+   ],
+   "added": [
+    "از",
+    "را",
+    "معدهات",
+    "میگیرد"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را",
+    "معدت → معدهات",
+    "می‌گیره → میگیرد"
+   ],
+   "formal_drift": [
+    "را",
+    "میگیرد"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "این دارو را فقط بعد از غذا استفاده کن؛ وگرنه معده‌ات درد می‌گیرد.",
+   "seconds": 1.93
+  },
+  "S27": {
+   "exact": false,
+   "over_edits": [
+    "قراره → قرار است به خواستگاری دخترخالهام بروند",
+    "برن → قرار است به خواستگاری دخترخالهام بروند",
+    "دخترخالم → قرار است به خواستگاری دخترخالهام بروند",
+    "هیجان → هیجانزدهاند",
+    "دارن → هیجانزدهاند"
+   ],
+   "added": [
+    "است",
+    "بروند",
+    "به",
+    "دخترخالهام",
+    "قرار",
+    "هیجانزدهاند"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "قراره → قرار است به خواستگاری دخترخالهام بروند",
+    "برن → قرار است به خواستگاری دخترخالهام بروند",
+    "دخترخالم → قرار است به خواستگاری دخترخالهام بروند",
+    "دارن → هیجانزدهاند"
+   ],
+   "formal_drift": [
+    "است",
+    "بروند"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "آخر هفته قرار است به خواستگاری دخترخاله‌ام بروند. همه خیلی هیجان‌زده‌اند.",
+   "seconds": 2.65
+  },
+  "S28": {
+   "exact": false,
+   "over_edits": [
+    "رو → را در گوگلدرایو",
+    "تو → را در گوگلدرایو",
+    "گوگل → را در گوگلدرایو",
+    "درایو → را در گوگلدرایو",
+    "لینکشو → و لینکش را برایت در",
+    "برات → و لینکش را برایت در",
+    "میکنم → میفرستم"
+   ],
+   "added": [
+    "برایت",
+    "در",
+    "در",
+    "را",
+    "را",
+    "لینکش",
+    "میفرستم",
+    "و",
+    "گوگلدرایو"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → را در گوگلدرایو",
+    "لینکشو → و لینکش را برایت در",
+    "برات → و لینکش را برایت در",
+    "می‌کنم → میفرستم"
+   ],
+   "formal_drift": [
+    "برایت",
+    "را",
+    "را"
+   ],
+   "zwnj": [
+    0,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "فایل را در گوگل‌درایو آپلود کردم و لینکش را برایت در واتساپ می‌فرستم.",
+   "seconds": 1.93
+  },
+  "S29": {
+   "exact": false,
+   "over_edits": [
+    "ببین → ∅",
+    "یه → کمی",
+    "کم → کمی"
+   ],
+   "added": [
+    "کمی"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "یه → کمی"
+   ],
+   "formal_drift": [
+    "کمی"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "منظورم این نبود که تو مقصری؛ فقط گفتم کمی دیرتر جواب دادی، همین.",
+   "seconds": 1.9
+  },
+  "S30": {
+   "exact": false,
+   "over_edits": [
+    "مای → مایگاد",
+    "گاد → مایگاد",
+    "بفرس → برای",
+    "برا → برای"
+   ],
+   "added": [
+    "برای",
+    "بفرست",
+    "مایگاد",
+    "هم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "بفرس → برای",
+    "برا → برای"
+   ],
+   "formal_drift": [
+    "برای"
+   ],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "اوه مای‌گاد، این آهنگه رو شنیدی؟ خیلی خفنه! برای بقیه بچه‌ها هم بفرست.",
+   "seconds": 1.92
+  },
+  "S31": {
+   "exact": false,
+   "over_edits": [
+    "جزیل → جمیل"
+   ],
+   "added": [
+    "جمیل"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "درگذشت پدر بزرگوار‌تان را صمیمانه تسلیت عرض می‌کنم و برای ایشان علو درجات و برای شما صبر جمیل از خداوند منّان مسئلت دارم.",
+   "seconds": 2.2
+  },
+  "S32": {
+   "exact": false,
+   "over_edits": [
+    "هزار → 1200 را",
+    "و → 1200 را",
+    "دویست → 1200 را",
+    "رو → 1200 را",
+    "بفرستین → 1200 را",
+    "خیابون → است خیابان",
+    "چهل → 42 واحد 43",
+    "و → 42 واحد 43",
+    "سه → 42 واحد 43"
+   ],
+   "added": [
+    "1200",
+    "42",
+    "43",
+    "است",
+    "بفرستید",
+    "خیابان",
+    "را",
+    "واحد"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "رو → 1200 را",
+    "بفرستین → 1200 را",
+    "خیابون → است خیابان"
+   ],
+   "formal_drift": [
+    "است",
+    "بفرستید",
+    "خیابان",
+    "را"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": false,
+   "must_keep_missing": [
+    "هزار",
+    "دویست"
+   ],
+   "output": "سفارش شمارهٔ ۱۲۰۰ را برای مشتری بفرستید. مشتری آدرس جدید داده است: خیابان ولیعصر، پلاک ۴۲، واحد ۴۳.",
+   "seconds": 1.8
+  },
+  "S33": {
+   "exact": false,
+   "over_edits": [
+    "باشه → باشد",
+    "حداقل → دستکم",
+    "تا → ∅",
+    "باشه → باشد"
+   ],
+   "added": [
+    "باشد",
+    "باشد",
+    "دستکم"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "باشه → باشد",
+    "تا → ∅"
+   ],
+   "formal_drift": [
+    "باشد",
+    "باشد"
+   ],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "استاد گفت پروژهٔ پایانی باید شامل مقدمه، روش تحقیق و نتیجه‌گیری باشد و دست‌کم ده منبع داشته باشد.",
+   "seconds": 1.72
+  },
+  "S34": {
+   "exact": false,
+   "over_edits": [
+    "باشه → ∅",
+    "عزیزم → ∅"
+   ],
+   "added": [],
+   "missed_fixes": [],
+   "kept_lost": [
+    "باشه → ∅"
+   ],
+   "formal_drift": [],
+   "zwnj": [
+    1,
+    1
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "پس‌فردا می‌بینمت، عزیزم.",
+   "seconds": 1.45
+  },
+  "S35": {
+   "exact": false,
+   "over_edits": [
+    "جدیده → جدید",
+    "رو → جدید",
+    "بلد → جدید",
+    "نیستم → جدید",
+    "هرچی → هر دکمهای را",
+    "دکمه → هر دکمهای را",
+    "میشه → میشود یک",
+    "یه → میشود یک"
+   ],
+   "added": [
+    "با",
+    "جدید",
+    "دکمهای",
+    "را",
+    "میشود",
+    "هر",
+    "یک"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "جدیده → جدید",
+    "رو → جدید",
+    "می‌شه → میشود یک",
+    "یه → میشود یک"
+   ],
+   "formal_drift": [
+    "را",
+    "میشود",
+    "یک"
+   ],
+   "zwnj": [
+    1,
+    2
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "پسرم، بلد نیستم با این گوشی جدید کار کنم. هر دکمه‌ای را می‌زنم، صفحه سیاه می‌شود. یک سر بیا اینجا.",
+   "seconds": 1.91
+  },
+  "S36": {
+   "exact": false,
+   "over_edits": [
+    "رو → را بهروزرسانی",
+    "آپدیت → را بهروزرسانی",
+    "قیمتا → قیمتها را",
+    "رو → قیمتها را",
+    "یه → نگاهی بیندازید و بازخورد بدهید",
+    "نگاه → نگاهی بیندازید و بازخورد بدهید",
+    "بندازین → نگاهی بیندازید و بازخورد بدهید",
+    "فیدبک → نگاهی بیندازید و بازخورد بدهید",
+    "بدین → نگاهی بیندازید و بازخورد بدهید"
+   ],
+   "added": [
+    "بازخورد",
+    "بدهید",
+    "بهروزرسانی",
+    "بیندازید",
+    "را",
+    "را",
+    "قیمتها",
+    "نگاهی"
+   ],
+   "missed_fixes": [],
+   "kept_lost": [
+    "قیمتا → قیمتها را",
+    "بندازین → نگاهی بیندازید و بازخورد بدهید",
+    "بدین → نگاهی بیندازید و بازخورد بدهید",
+    "رو → را بهروزرسانی",
+    "یه → نگاهی بیندازید و بازخورد بدهید"
+   ],
+   "formal_drift": [
+    "بدهید",
+    "بیندازید",
+    "را",
+    "را"
+   ],
+   "zwnj": [
+    0,
+    0
+   ],
+   "ends_with_mark": true,
+   "question_ok": true,
+   "latin_punct": 0,
+   "selfcorr": null,
+   "must_keep_missing": [],
+   "output": "سلام خانم احمدی، پروپوزال را به‌روزرسانی کردم و قیمت‌ها را هم اصلاح کردم. لطفاً نگاهی بیندازید و بازخورد بدهید.",
+   "seconds": 1.98
+  }
+ }
+}
