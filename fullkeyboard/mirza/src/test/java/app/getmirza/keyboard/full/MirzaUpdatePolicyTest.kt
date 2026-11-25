@@ -163,7 +163,8 @@ class MirzaUpdatePolicyTest {
     fun `without a tap only a silent install is committed, and only while the keyboard is hidden`() {
         assertTrue(MirzaUpdatePolicy.commitNow(Route.SILENT, keyboardShowing = false, userTapped = false))
         assertFalse(MirzaUpdatePolicy.commitNow(Route.SILENT, keyboardShowing = true, userTapped = false))
-        assertTrue(MirzaUpdatePolicy.commitNow(Route.SILENT, keyboardShowing = true, userTapped = true))
+        // Spec ر۳: a silent install happens «وقتی کیبرد روی صفحه نیست»; the person's tap is no exception (review R5).
+        assertFalse(MirzaUpdatePolicy.commitNow(Route.SILENT, keyboardShowing = true, userTapped = true))
         assertFalse(MirzaUpdatePolicy.commitNow(Route.PROMPT, keyboardShowing = false, userTapped = false))
         assertTrue(MirzaUpdatePolicy.commitNow(Route.PROMPT, keyboardShowing = false, userTapped = true))
         for (r in listOf(Route.ASK_PERMISSION, Route.STORE_PAGE, Route.NONE)) assertFalse(MirzaUpdatePolicy.commitNow(r, false, true))
