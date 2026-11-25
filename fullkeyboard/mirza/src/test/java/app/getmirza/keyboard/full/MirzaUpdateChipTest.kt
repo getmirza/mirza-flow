@@ -1,0 +1,172 @@
+package app.getmirza.keyboard.full
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.tr
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.keyboards.Keyboard
+import java.util.concurrent.Executor
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Spec ر۷ in the real keyboard: the «به‌روزرسانی» chip in the real top bar of the real service, opened on a fake
+ * field. A local copy of the site serves the newer version; the real updater finds and downloads it first.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaUpdateChipTest {
+    private val kb = KeyboardHarness()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var server: UpdateTestServer
+    private val commits = mutableListOf<Int>()
+    private var now = 1_800_000_000_000L
+
+    @Before
+    fun setUp() {
+        Keyboard.sMirzaNumberRowShown = true
+        server = UpdateTestServer()
+        MirzaUpdater.clearForTests(context)
+    }
+
+    @After
+    fun tearDown() {
+        kb.stop()
+        server.close()
+        MirzaUpdates.instance = null
+        Monitoring.errors = null
+    }
+
+    private fun updater(running: Int = 17, store: String = "") = MirzaUpdater(
+        context = context,
+        config = MirzaUpdateConfig.build(debug = true, channel = "stable", store = store, inAppUpdate = store.isEmpty(), testUrl = server.listUrl),
+        running = running,
+        runningName = "1.0.$running-alpha$running",
+        http = OkHttpClient(),
+        io = Executor { it.run() },
+        main = { _, block -> block() },
+        scheduleDownload = {},
+        device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
+        installer = MirzaUpdater.Installer { _, code -> commits += code; true },
+        clock = { now },
+    ).also { it.onStart() }
+
+    /** The site has version 18; the keyboard (17) found and downloaded it before this keyboard open. */
+    private fun readyUpdate(forced: Boolean = false, store: String = ""): MirzaUpdater {
+        server.publish(18, forced = forced)
+        val u = updater(store = store)
+        u.check(manual = false) { _, _ -> }
+        u.downloadNow()
+        MirzaUpdates.instance = u
+        return u
+    }
+
+    private fun openKeys() {
+        kb.start()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+    }
+
+    private fun names() = kb.buttons(kb.topBar.view).map(kb::name)
+
+    @Test
+    fun `the update chip shows in the real top bar when the keyboard opens and goes when typing starts`() {
+        readyUpdate()
+        openKeys()
+        assertTrue(names().toString(), "به‌روزرسانی" in names())
+        assertTrue("it can be closed", "بستن" in names())
+        kb.type("س")
+        assertFalse(names().toString(), "به‌روزرسانی" in names())
+        assertTrue(kb.field.value.endsWith("س"))
+        kb.closeAndOpen()
+        assertTrue("back at the next open", "به‌روزرسانی" in names())
+    }
+
+    @Test
+    fun `a fresh copy's chip comes before the update chip, which comes back after the paste`() {
+        readyUpdate()
+        openKeys()
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "متن تازه"))
+        kb.idle()
+        kb.closeAndOpen()
+        assertFalse(names().toString(), "به‌روزرسانی" in names())
+        val paste = kb.buttons(kb.topBar.view).first { kb.name(it).startsWith("چسباندن") }
+        paste.performClick()
+        kb.idle()
+        assertTrue(kb.field.value.endsWith("متن تازه"))
+        assertTrue(names().toString(), "به‌روزرسانی" in names())
+    }
+
+    @Test
+    fun `a dismissed update stays away on the next open, a forced one has no close button and the keys still type`() {
+        readyUpdate()
+        openKeys()
+        kb.tap(kb.topBar.view, "بستن")
+        assertFalse("به‌روزرسانی" in names())
+        kb.closeAndOpen()
+        assertFalse("not again for a day", "به‌روزرسانی" in names())
+        now += 24 * 60 * 60 * 1000L
+        kb.closeAndOpen()
+        assertTrue("back after a day", "به‌روزرسانی" in names())
+
+        server.publish(19, forced = true)
+        MirzaUpdates.instance!!.check(manual = true) { _, _ -> }
+        kb.closeAndOpen()
+        assertTrue(names().toString(), "به‌روزرسانی" in names())
+        assertFalse("a forced update cannot be closed", "بستن" in names())
+        kb.type("سلام")
+        assertTrue("typing is never blocked", kb.field.value.endsWith("سلام"))
+    }
+
+    @Test
+    fun `after a silent install the real top bar says «میرزا به‌روز شد» once and opens what is new`() {
+        val before = readyUpdate()
+        before.onKeyboardShown(false) // the keyboard was hidden: the silent install was committed
+        assertEquals(listOf(18), commits)
+        MirzaUpdates.instance = updater(running = 18) // the new version's first start
+        openKeys()
+        assertTrue(kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) })
+        kb.tap(kb.topBar.view, "تازه‌ها")
+        val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+        assertEquals(MirzaUpdateActivity::class.java.name, started.component?.className)
+        assertEquals(MirzaUpdateActivity.MODE_NOTES, started.getStringExtra(MirzaUpdateActivity.EXTRA_MODE))
+        kb.closeAndOpen()
+        assertFalse("once only", kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) })
+    }
+
+    @Test
+    fun `a tap on the chip goes to the install, or to the store page in a store build`() {
+        readyUpdate()
+        openKeys()
+        kb.tap(kb.topBar.view, "به‌روزرسانی")
+        val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+        assertEquals(MirzaUpdateActivity::class.java.name, started.component?.className)
+        assertEquals(MirzaUpdateActivity.MODE_INSTALL, started.getStringExtra(MirzaUpdateActivity.EXTRA_MODE))
+        kb.stop()
+
+        MirzaUpdater.clearForTests(context)
+        readyUpdate(store = "bazaar")
+        openKeys()
+        kb.tap(kb.topBar.view, "به‌روزرسانی")
+        val store = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+        assertEquals(Uri.parse("bazaar://details?id=${context.packageName}"), store.data)
+        assertTrue(commits.isEmpty())
+    }
+}
