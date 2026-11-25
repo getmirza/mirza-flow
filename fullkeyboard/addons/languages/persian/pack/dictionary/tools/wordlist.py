@@ -14,8 +14,9 @@ Writes dictionary/prebuilt/PersianPrebuild.xml (the engine builds persian_words_
 4. offensive.txt next to this script: words that stay typeable but never get a high score, so the keyboard does not
    offer them on its own (the next-word table and the typo fixer skip them too).
 
-Not filtered: misspellings common in forum text («دانلد»). A filter for words one letter from a much more common
+Not filtered here: misspellings common in forum text («دانلد»). A filter for words one letter from a much more common
 word was tried and dropped: even at 50 times it removed hundreds of real spoken forms («نذارم», «میمونن», «پاهاش»).
+Instead misspellings.py (run next by build.sh) removes the hand-reviewed list misspellings.txt (wave 2a).
 
 Clean-up: Arabic «ي ى ك» -> «ی ک», vowel marks, tatweel and joiners removed, punctuation stripped from the ends;
 a word must be Persian letters (with half-spaces) only. Then run halfspace.py (half-space spellings) and
