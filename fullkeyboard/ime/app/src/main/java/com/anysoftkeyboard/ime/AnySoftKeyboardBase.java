@@ -149,8 +149,17 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
     }
   }
 
+  /**
+   * Mirza hook (wave 2b review R3): the connection the keyboard writes through. The framework accessor {@link
+   * #getCurrentInputConnection()} stays the app's own connection (Android's content-permission check compares it);
+   * a Mirza service may return a connection that notes its own edits here.
+   */
+  protected InputConnection getEditConnection() {
+    return getCurrentInputConnection();
+  }
+
   public void sendDownUpKeyEvents(int keyEventCode, int metaState) {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) return;
     long eventTime = SystemClock.uptimeMillis();
     ic.sendKeyEvent(
@@ -508,7 +517,7 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
 
   @Nullable
   protected ExtractedText getExtractedText() {
-    final InputConnection connection = getCurrentInputConnection();
+    final InputConnection connection = getEditConnection();
     if (connection == null) {
       return null;
     }

@@ -13,9 +13,11 @@ package app.getmirza.keyboard.full
  *   either side. Anything else (no reply, other text, a moved word) finds nothing.
  * - Any edit the keyboard makes at or before a written word's end drops that change ([editAt]); only the restore the
  *   keyboard itself makes moves the later changes ([restored]).
- * - Any change of the field the keyboard did not make drops them all ([onSelection], wave 2b review O-1): the app's own
- *   edit or undo can leave an identical word at a recorded place, and content alone cannot tell it apart. Only a pure
- *   cursor move (the field's length known before and after, and the same) keeps them; when unsure, they go.
+ * - Every report of the field is checked against the text the keyboard last verified ([onReport], wave 2b reviews O-1
+ *   and R1): after the keyboard's own edit, the text before the edit's place must be unchanged (later changes go);
+ *   after anything else (the app's edit, its undo, a cursor move) the whole verified text must still be there,
+ *   unchanged, from the field's start. An app's change can leave an identical word at a recorded place; only text
+ *   compared from the start tells it apart. No answer, or any doubt: they all go. No time window decides.
  */
 class MirzaOwnWords(private val max: Int = MAX) {
     data class Change(val typed: String, val written: String, val start: Int) {
@@ -30,8 +32,10 @@ class MirzaOwnWords(private val max: Int = MAX) {
 
     private val changes = ArrayList<Change>()
     private var session = -1
-    /** The field's length as last known (cursor end plus the text after it); -1: unknown. */
-    private var knownTotal = -1
+    /** The field's text from its start as the keyboard last verified it (memory only); null: none. */
+    private var verified: String? = null
+    /** The lowest field offset the keyboard's own edits since the last report may have changed; null: none. */
+    private var pending: Int? = null
 
     val isEmpty: Boolean get() = changes.isEmpty()
 
@@ -48,23 +52,44 @@ class MirzaOwnWords(private val max: Int = MAX) {
         while (changes.size > max) changes.removeAt(0)
     }
 
-    /** The field's length was just read ([total]; null: unknown), right after the keyboard's own edit. */
-    fun measured(total: Int?) { knownTotal = total ?: -1 }
+    /** The field's whole text was just read ([text]; null: no answer) after the keyboard's own edits: it is verified. */
+    fun measured(text: CharSequence?) {
+        verified = text?.toString()
+        pending = null
+        if (verified == null) clear()
+    }
+
+    /** The keyboard is about to change the field from offset [at] on (its own edit; Int.MAX_VALUE: no text changes). */
+    fun ownEdit(at: Int) {
+        pending = minOf(pending ?: Int.MAX_VALUE, at.coerceAtLeast(0))
+    }
 
     /**
-     * The field reported a new selection starting at [selStart]; [total] is its length now (null: unknown). [own]: the
-     * keyboard itself had just edited the field. Not the keyboard's: unless the length is known and unchanged (a cursor
-     * move), every change goes. The keyboard's own edit: when the length changed, the changes after the new cursor go.
+     * The field reported a change; [text] is one read of its whole text now (null: no answer or too long). See the
+     * class comment: the keyboard's own edits keep what lies before their place, anything else must leave the
+     * verified text as it was.
      */
-    fun onSelection(selStart: Int, total: Int?, own: Boolean) {
-        if (changes.isEmpty()) { knownTotal = total ?: -1; return }
-        if (!own) {
-            if (knownTotal < 0 || total == null || total != knownTotal) clear() else knownTotal = total
-            return
+    fun onReport(text: CharSequence?) {
+        val own = pending
+        pending = null
+        if (changes.isEmpty()) { verified = null; return }
+        val v = verified
+        if (text == null || v == null) return clear()
+        if (own != null) {
+            val upTo = minOf(own, v.length)
+            if (!sameStart(text, v, upTo)) return clear()
+            changes.removeAll { it.end > upTo }
+        } else if (!sameStart(text, v, v.length)) {
+            return clear()
         }
-        if (total == null) { knownTotal = -1; return }
-        if (knownTotal >= 0 && total != knownTotal) changes.removeAll { it.end > selStart }
-        knownTotal = total
+        verified = text.toString()
+        if (changes.isEmpty()) verified = null
+    }
+
+    private fun sameStart(a: CharSequence, b: CharSequence, n: Int): Boolean {
+        if (a.length < n || b.length < n) return false
+        for (i in 0 until n) if (a[i] != b[i]) return false
+        return true
     }
 
     /** The change whose written word the cursor is on in [field], the newest first; null when none matches exactly. */
@@ -79,13 +104,21 @@ class MirzaOwnWords(private val max: Int = MAX) {
         if (cursor < 0) changes.clear() else changes.removeAll { it.end >= cursor }
     }
 
-    /** The keyboard put [change]'s typed word in place of its written word: the later changes move with the text. */
-    fun restored(change: Change) {
+    /**
+     * The keyboard put [change]'s typed word in place of its written word: the later changes move with the text. When
+     * nothing else of the keyboard was waiting for a report ([exact]), the resulting text is known exactly.
+     */
+    fun restored(change: Change, exact: Boolean = false) {
         if (!changes.remove(change)) return
+        val v = verified
+        if (exact && v != null && change.end <= v.length && v.regionMatches(change.start, change.written, 0, change.written.length)) {
+            verified = v.substring(0, change.start) + change.typed + v.substring(change.end)
+            pending = Int.MAX_VALUE
+        } else {
+            pending = minOf(pending ?: Int.MAX_VALUE, change.start)
+        }
         val delta = change.typed.length - change.written.length
         if (delta == 0) return
-        // The keyboard's own restore: the field's length changes by exactly this, so its echo keeps the others.
-        if (knownTotal >= 0) knownTotal += delta
         for (i in changes.indices) {
             val c = changes[i]
             if (c.start >= change.end) changes[i] = c.copy(start = c.start + delta)
@@ -97,10 +130,14 @@ class MirzaOwnWords(private val max: Int = MAX) {
         changes.removeAll { it.start == start }
     }
 
+    /** Own edits are waiting for the field's report. */
+    val hasPending: Boolean get() = pending != null
+
     fun clear() {
         changes.clear()
         session = -1
-        knownTotal = -1
+        verified = null
+        pending = null
     }
 
     private fun standsAlone(field: Field, change: Change): Boolean {

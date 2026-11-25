@@ -77,6 +77,47 @@ class MirzaOwnWordSafetyTest {
         assertEquals("the ", field.value)
     }
 
+    /** Review R1: the app's change comes at once after a key (a rich editor normalizing, its undo): no time window. */
+    @Test
+    fun `R1 an app change right after a keystroke is not taken for the keyboard's own`() {
+        write("teh", "the")
+        assertEquals("the the ", field.value)
+        field.appReplace("the ", cursor = 4) // no time passes
+        kb.idle()
+        assertNothingOffered("teh", 1)
+        assertEquals("the ", field.value)
+    }
+
+    @Test
+    fun `R1 the app rearranging words with the same length drops the record`() {
+        write("teh", "dog", "the")
+        assertEquals("the dog the ", field.value)
+        later()
+        field.appReplace("the the dog ")
+        kb.idle()
+        assertNothingOffered("teh", 1)
+    }
+
+    @Test
+    fun `R1 a word typed later and a cursor move keep the record`() {
+        write("teh", "dog")
+        kb.type("ca")
+        kb.backspace()
+        kb.type("at")
+        kb.space()
+        later()
+        cursorAt(1)
+        assertTrue("strip ${strip()}", "teh" in strip())
+        kb.pick("teh")
+        assertEquals("teh dog cat ", field.value)
+    }
+
+    /** Review R3: Android's content-permission check compares the app's connection with the keyboard's. */
+    @Test
+    fun `R3 the framework accessor gives the app's own connection`() {
+        assertTrue(kb.service.currentInputConnection === field)
+    }
+
     @Test
     fun `O-1 the app deleting text before the corrected word in persian drops the record`() {
         write("تهارن", "تهران")

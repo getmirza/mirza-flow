@@ -326,7 +326,7 @@ public abstract class AnySoftKeyboardClipboard extends AnySoftKeyboardSwipeListe
     if (mClipboard.isOsClipboardEmpty()) {
       showToastMessage(R.string.clipboard_is_empty_toast, true);
     } else {
-      final InputConnection ic = getCurrentInputConnection();
+      final InputConnection ic = getEditConnection();
       if (ic == null || !ic.performContextMenuAction(android.R.id.paste)) {
         // let the OS perform the paste (it may be a complex clip, better not handle it)
         sendDownUpKeyEvents(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON);
@@ -335,7 +335,7 @@ public abstract class AnySoftKeyboardClipboard extends AnySoftKeyboardSwipeListe
   }
 
   private void performCopy(boolean alsoCut) {
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     final int actionId = alsoCut ? android.R.id.cut : android.R.id.copy;
     if (ic == null || !ic.performContextMenuAction(actionId)) {
       if (alsoCut) {

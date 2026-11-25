@@ -508,7 +508,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       return; // not relevant if no prediction is needed.
     }
 
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic == null) {
       return; // well, I can't do anything without this connection
     }
@@ -673,7 +673,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         || !mSuggest.hasRadicalDictionaries()) {
       return false;
     }
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic != null) ic.beginBatchEdit();
     final WordComposer typedWord = prepareWordComposerForNextWord();
     final CharSequence rawTyped = typedWord.getTypedWord();
@@ -711,7 +711,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
     mLastCharacterWasShifted = (getInputView() != null) && getInputView().isShifted();
 
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     final boolean radicalMode = isRadicalInputMode();
     // Detect candidate-selector key (Boshiamy-only feature). Must run BEFORE adding
     // the character to mWord because the selector index is based on the matches of
@@ -841,7 +841,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     final boolean radicalMode = isRadicalInputMode();
 
     // Handle separator
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic != null) {
       ic.beginBatchEdit();
     }
@@ -1088,7 +1088,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @Override
   public void onText(Keyboard.Key key, CharSequence text) {
     Logger.d(TAG, "onText: '%s'", text);
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) {
       return;
     }
@@ -1128,7 +1128,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @Override
   public void onTyping(Keyboard.Key key, CharSequence text) {
     Logger.d(TAG, "onTyping: '%s'", text);
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) {
       return;
     }
@@ -1218,7 +1218,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mJustAutoAddedWord = false;
     mKeyboardHandler.removeAllSuggestionMessages();
 
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     markExpectingSelectionUpdate();
     if (ic != null) ic.finishComposingText();
 
@@ -1369,7 +1369,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     // replaces the originally-committed character. If the user moves the cursor
     // (touches elsewhere) before picking, validation in pickSuggestionManually
     // will detect the mismatch and skip the in-place replacement.
-    InputConnection anchorIc = getCurrentInputConnection();
+    InputConnection anchorIc = getEditConnection();
     if (anchorIc != null) {
       // character may contain surrogate pairs or, in theory, multiple code points; use the
       // full UTF-16 length so we replace the entire previously-committed character.
@@ -1611,7 +1611,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   public void pickSuggestionManually(
       int index, CharSequence suggestion, boolean withAutoSpaceEnabled) {
     mWordRevertLength = 0; // no reverts
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic != null) {
       ic.beginBatchEdit();
     }
@@ -1667,7 +1667,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         // ONLY IF the cursor is still where homophones were originally surfaced.
         // If the user moved the cursor in between, fall back to a normal commit
         // (no replacement) to avoid clobbering arbitrary text.
-        InputConnection hpIc = getCurrentInputConnection();
+        InputConnection hpIc = getEditConnection();
         final int currentCursor = getCursorPosition();
         final boolean anchorValid =
             mHomophoneAnchorCursorPos >= mHomophoneAnchorPrevCharLen
@@ -1759,7 +1759,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @CallSuper
   protected void commitWordToInput(
       @NonNull CharSequence wordToCommit, @NonNull CharSequence typedWord) {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic != null) {
       final boolean delayedUpdates = isSelectionUpdateDelayed();
       markExpectingSelectionUpdate();
@@ -1778,7 +1778,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   private boolean isCursorTouchingWord() {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) {
       return false;
     }
@@ -1879,7 +1879,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     } else {
       final int length = mWordRevertLength;
       // note: typedWord may be empty
-      final InputConnection ic = getCurrentInputConnection();
+      final InputConnection ic = getEditConnection();
       // Mirza (wave 2a, B1): the cursor comes from one checked read of the field; when there is none, or the app
       // refuses the range, this is an ordinary backspace and nothing else is changed.
       final int globalCursorPosition = getRevertCursorPosition();
