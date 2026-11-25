@@ -53,6 +53,8 @@ class MirzaTopBar(
     private val onToolbarAction: (ToolbarAction) -> Unit,
     private val onOverflowAction: (OverflowAction) -> Unit,
     private val onAiAction: (AiAction) -> Unit = {},
+    /** «بیشتر» is opening: the service may offer the digit conversion of the selection ([setDigitAction]). */
+    private val onOverflowOpen: () -> Unit = {},
 ) {
     /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
     enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
@@ -92,6 +94,8 @@ class MirzaTopBar(
     private var showingClip = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
+    /** «عدد لاتین» / «عدد فارسی» in «بیشتر», only while the selected text has digits (spec ع۴). */
+    private lateinit var digitView: TextView
 
     val view: FrameLayout = FrameLayout(context).apply {
         layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -150,6 +154,14 @@ class MirzaTopBar(
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
             )
         }
+        digitView = makeOverflowChip("") {
+            closeOverflow()
+            onOverflowAction(OverflowAction.CONVERT_DIGITS)
+        }.apply {
+            setTextColor(palette.accent)
+            visibility = View.GONE
+        }
+        overflowContent.addView(digitView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f))
         overflowRow.addView(
             overflowContent,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
@@ -277,7 +289,18 @@ class MirzaTopBar(
 
     private fun toggleOverflow() {
         showingOverflow = !showingOverflow
+        if (showingOverflow) {
+            setDigitAction(null)
+            onOverflowOpen()
+        }
         sync()
+    }
+
+    /** Shows the digit conversion in «بیشتر» with [label], or hides it (null). */
+    fun setDigitAction(label: String?) {
+        digitView.text = label.orEmpty()
+        digitView.contentDescription = label
+        digitView.visibility = if (label == null) View.GONE else View.VISIBLE
     }
 
     private fun closeOverflow() {
@@ -357,6 +380,7 @@ class MirzaTopBar(
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
         OverflowAction.TEXT_SELECT -> tr("انتخاب", "Select")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
+        OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }
 
     companion object {

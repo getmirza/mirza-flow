@@ -109,5 +109,27 @@ class MirzaUserJourneyTest {
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("م")
         assertEquals("9 symbol and letter", "من می‌روم سلام تهارن متن کپ ok؟م", field.value)
+
+        // 10. Digits follow the field (B1, B2): Persian after Persian letters; a Persian number pasted into a phone
+        // field is offered in Latin first; back in the text field the Persian letters and digits return.
+        assertEquals("10 persian row", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
+        kb.press('۲'.code)
+        assertEquals("10 persian digit", "من می‌روم سلام تهارن متن کپ ok؟م۲", field.value)
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "۰۹۱۲۳۴۵۶۷۸۹"))
+        kb.idle()
+        kb.open(android.view.inputmethod.EditorInfo().apply { packageName = "com.example.notes"; inputType = android.view.inputmethod.EditorInfo.TYPE_CLASS_PHONE })
+        val bar = kb.topBar.view
+        bar.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(46, View.MeasureSpec.EXACTLY))
+        bar.layout(0, 0, 411, 46)
+        val choices = kb.buttons(bar).filter { kb.name(it).startsWith("چسباندن") }.sortedByDescending { it.left }
+        assertEquals("10 latin first", listOf("چسباندن 0912…", "چسباندن ۰۹۱۲…"), choices.map(kb::name))
+        choices.first().performClick()
+        kb.idle()
+        assertEquals("10 pasted in latin", "من می‌روم سلام تهارن متن کپ ok؟م۲09123456789", field.value)
+        kb.reopen()
+        assertTrue(kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("fa"))
+        assertEquals("10 the latin number goes on", "1234567890", kb.numberRow())
+        kb.space()
+        assertEquals("10 after the number, persian text gets persian digits again", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
     }
 }

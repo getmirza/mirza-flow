@@ -1,6 +1,7 @@
 package app.getmirza.keyboard.full
 
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 /** Spec ک۲: the clipboard sorts each item into a kind; Persian and Latin digits, Iranian phone, card and IBAN shapes. */
@@ -9,6 +10,12 @@ class MirzaClipClassifierTest {
     // A valid Iranian card number (Luhn) and IBAN (mod 97), made up for the test.
     private val card = "6037991123456786"
     private val iban = "IR820540102680020817909002"
+
+    /** The digit shapes depend on an open field (B2); a keyboard service from another test class may have left its hook. */
+    @Before
+    fun noField() {
+        MirzaClipVariants.digitHook = null
+    }
 
     @Test
     fun `each text gets its kind`() {
