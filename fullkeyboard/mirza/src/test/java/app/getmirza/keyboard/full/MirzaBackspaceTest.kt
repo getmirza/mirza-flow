@@ -60,6 +60,7 @@ class MirzaBackspaceTest {
         fun keys(): AnyKeyboard = currentKeyboard!!
         fun privateMode(on: Boolean) = setIncognito(on, true)
         fun isPrivateNow() = suggest.isIncognitoMode
+        fun knows(word: String) = suggest.isValidWord(word)
     }
 
     /** Typed word -> the word the keyboard writes on space (auto-correct). */
@@ -124,7 +125,7 @@ class MirzaBackspaceTest {
     }
 
     /** A swipe through the keys of [word] (the engine's own test path: start, points every third of a key, done). */
-    private fun swipe(word: String) {
+    private fun swipe(word: String, mustWrite: Boolean = true) {
         val keyboard = service.keys()
         fun key(c: Char): Keyboard.Key = keyboard.keys.first { it.primaryCode == c.code }
         var from = key(word[0])
@@ -145,16 +146,17 @@ class MirzaBackspaceTest {
             from = to
         }
         idle(16)
-        assertTrue("swipe accepted", service.onGestureTypingInputDone())
+        val accepted = service.onGestureTypingInputDone()
+        if (mustWrite) assertTrue("swipe accepted", accepted)
         service.onRelease(from.primaryCode)
         idle()
     }
 
     /** Gives the engine's swipe decoder for the current keys the test word list, and waits until it is ready. */
-    private fun swipeReady() {
+    private fun swipeReady(list: List<String> = ShadowTestWordList.WORDS) {
         val field = com.anysoftkeyboard.ime.AnySoftKeyboardWithGestureTyping::class.java.getDeclaredField("mCurrentGestureDetector")
         val detector = field.apply { isAccessible = true }.get(service) as com.anysoftkeyboard.gesturetyping.GestureTypingDetector
-        val words = ShadowTestWordList.WORDS.map { it.toCharArray() }.toTypedArray()
+        val words = list.map { it.toCharArray() }.toTypedArray()
         detector.setWords(listOf(words), listOf(IntArray(words.size) { 150 }))
         TestRxSchedulers.drainAllTasks()
         idle()
@@ -671,5 +673,48 @@ class MirzaBackspaceTest {
         Thread.sleep(200)
         assertTrue("nothing kept while off", store.items.isEmpty() && !file.exists())
         MirzaClipStore.setHistoryOn(context, true)
+    }
+
+    // ---- D2: learning needs a sign the word was meant; offensive words are never swiped in ----
+
+    private fun learned(word: String): Boolean {
+        TestRxSchedulers.drainAllTasks()
+        idle()
+        return service.knows(word)
+    }
+
+    @Test
+    fun `D2 an unknown word typed as it is twice is not learned, four times it is`() {
+        repeat(2) { type("میرزاگرام"); space() }
+        assertTrue("learned after two typings", !learned("میرزاگرام"))
+        repeat(2) { type("میرزاگرام"); space() }
+        assertTrue("not learned after four typings", learned("میرزاگرام"))
+    }
+
+    @Test
+    fun `D2 picking your own word from the bar learns it at once`() {
+        type("میرزاگرام")
+        service.pickSuggestionManually(0, "میرزاگرام")
+        idle()
+        assertTrue(learned("میرزاگرام"))
+    }
+
+    @Test
+    fun `D2 nothing is learned in private mode`() {
+        service.privateMode(true)
+        type("میرزاگرام")
+        service.pickSuggestionManually(0, "میرزاگرام")
+        idle()
+        assertTrue(!learned("میرزاگرام"))
+    }
+
+    @Test
+    fun `D2 an offensive word is never written by a swipe`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        MirzaTypoFix.install(context)
+        waitFor("dictionary") { MirzaTypoFix.fixer != null }
+        swipeReady(listOf("کیر", "کیف", "سلام"))
+        swipe("کیر", mustWrite = false)
+        assertTrue("wrote «${field.value}»", !field.value.contains("کیر"))
     }
 }

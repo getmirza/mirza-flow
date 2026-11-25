@@ -475,6 +475,7 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     final GestureTypingDetector currentGestureDetector = mCurrentGestureDetector;
     if (ic != null && currentGestureDetector != null) {
       ArrayList<String> gestureTypingPossibilities = currentGestureDetector.getCandidates();
+      filterGestureCandidates(gestureTypingPossibilities);
 
       if (!gestureTypingPossibilities.isEmpty()) {
         final boolean isShifted = mGestureShifted;
@@ -594,6 +595,12 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     super.abortCorrectionAndResetPredictionState(disabledUntilNextInputStart);
     mJustPerformedGesture = false;
   }
+
+  /**
+   * Mirza (wave 2a, D2): removes swipe candidates the keyboard must never write on its own (offensive words), before
+   * the first one is composed.
+   */
+  protected void filterGestureCandidates(List<String> candidates) {}
 
   private void confirmLastGesture(boolean withAutoSpace) {
     if (mJustPerformedGesture) {

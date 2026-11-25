@@ -460,7 +460,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
+        val typed = currentComposedWord.typedWord.toString()
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
+        if (!handlingKey && typed.isNotEmpty() && suggestion.toString() == typed) learn(typed)
         val ic = currentInputConnection
         if (handlingKey || ic == null) return lastWord.clear()
         lastWord.picked(suggestion.toString(), inputSession, snapshot(suggestion.length + 2))
@@ -495,7 +498,24 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         lastWord.clear()
         // Not in private mode (also on in password fields): nothing is learned there.
-        if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) restoredStore.restored(typed)
+        if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) {
+            restoredStore.restored(typed)
+            // D2: restored twice, so the person insists on it: never corrected again, and learned.
+            if (!restoredWords.mayCorrect(typed)) learn(typed)
+        }
+    }
+
+    /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
+    private fun learn(word: String) {
+        if (privateNow() || suggest.isValidWord(word)) return
+        addWordToDictionary(word)
+    }
+
+    /** D2: an offensive word (score 1 in the Persian list) is never written by a swipe; it stays typeable. */
+    override fun filterGestureCandidates(candidates: MutableList<String>) {
+        val fixer = MirzaTypoFix.fixer ?: return
+        if (!MirzaTypoFix.persianActive) return
+        candidates.removeAll { fixer.isOffensive(it) }
     }
 
     override fun getRevertCursorPosition(): Int = revertEnd

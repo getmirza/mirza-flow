@@ -13,21 +13,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Work package D1: a new word typed twice is learned (the engine's default needed five typings). */
+/**
+ * Wave 2a review, D2: typing alone teaches a new word only after four typings as it is (the engine piece; the service
+ * tests in MirzaBackspaceTest `D2 ...` drive the real keyboard, also the positive signs that learn at once).
+ */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = TypingQualityBenchTest.BenchApp::class)
 class MirzaLearningTest {
     @Test
-    fun aNewWordTypedTwiceJoinsThePersonalDictionary() {
+    fun aNewWordTypedFourTimesJoinsThePersonalDictionary() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("4", context.getString(com.menny.android.anysoftkeyboard.R.string.settings_default_auto_dictionary_add_threshold))
+        assertEquals("8", context.getString(com.menny.android.anysoftkeyboard.R.string.settings_default_auto_dictionary_add_threshold))
         context.deleteDatabase("auto_dict_2.db")
         val auto = AutoDictionary(context, "fa")
         auto.loadDictionary()
         TestRxSchedulers.drainAllTasks()
         val typed = Suggest.AdditionType.Typed.frequencyDelta
-        assertFalse("learned after one typing", auto.addWord("میرزاگرام", typed))
-        assertTrue("not learned after two typings", auto.addWord("میرزاگرام", typed))
+        repeat(3) { assertFalse("learned after ${it + 1} typings", auto.addWord("میرزاگرام", typed)) }
+        assertTrue("not learned after four typings", auto.addWord("میرزاگرام", typed))
         auto.close()
     }
 }
