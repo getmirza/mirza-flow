@@ -1,0 +1,341 @@
+package app.getmirza.keyboard.full
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import app.getmirza.dictation.R as DictR
+import app.getmirza.qalam.dp
+import app.getmirza.qalam.tr
+
+/**
+ * Mirza's clipboard page (spec ک۱, ک۲, ک۴): it sits in the keys' frame like the emoji page, so the keyboard keeps its
+ * height. Newest first; long texts cut to three lines; each item with its kind's icon, pin and delete, and its other
+ * shapes (smart paste) under it; a filter row by kind; a bottom row with «اب» (back to the keys) and «پاک کردن همه»
+ * (asks first; pinned items stay). A tap on an item pastes it.
+ */
+@SuppressLint("ViewConstructor")
+class MirzaClipboardPanel(
+    private val context: Context,
+    private val palette: TopBarPalette,
+    private val clipboard: MirzaClipboard,
+    private val onPaste: (String) -> Unit,
+    private val onKeys: () -> Unit,
+) {
+    /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
+    var shownItems: List<ClipItem> = emptyList()
+        private set
+    private var filter: ClipKind? = null
+    private var confirming = false
+    private val refresh = { if (isShowing) render() }
+
+    private val filterRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(context.dp(8), 0, context.dp(8), 0)
+    }
+    private val list = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(8))
+    }
+    private val scroll = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(list)
+    }
+    private val empty = TextView(context).apply {
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(palette.icon)
+        alpha = 0.7f
+        setPadding(context.dp(24), 0, context.dp(24), 0)
+        visibility = View.GONE
+    }
+    private val bottom = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
+
+    val view: LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        setBackgroundColor(palette.background)
+        isClickable = true // touches never fall through to the keys underneath
+        visibility = View.GONE
+    }
+
+    init {
+        view.addView(
+            HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                addView(filterRow)
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)),
+        )
+        view.addView(
+            android.widget.FrameLayout(context).apply {
+                addView(scroll)
+                addView(empty, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        view.addView(
+            View(context).apply { setBackgroundColor(palette.border) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1)),
+        )
+        view.addView(bottom, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(46)))
+    }
+
+    val isShowing: Boolean get() = view.visibility == View.VISIBLE
+
+    fun show(height: Int, bottomInset: Int) {
+        view.layoutParams = view.layoutParams?.apply { this.height = height }
+        view.setPadding(0, 0, 0, bottomInset)
+        view.visibility = View.VISIBLE
+        filter = null
+        confirming = false
+        clipboard.store.addListener(refresh)
+        render()
+        scroll.scrollTo(0, 0)
+        clipboard.report("open")
+    }
+
+    fun hide() {
+        if (!isShowing) return
+        view.visibility = View.GONE
+        clipboard.store.removeListener(refresh)
+    }
+
+    private fun items(): List<ClipItem> {
+        val saved = clipboard.store.visible()
+        val current = clipboard.shownSystemClip()?.takeIf { c -> saved.none { it.text == c.text.trim() } }
+        // The system clip is always on the page, also before the history has it (private mode, history off).
+        val head = current?.let { ClipItem(SYSTEM_ID, it.text.trim(), MirzaClipClassifier.classify(it.text), it.copiedAt, formatted = it.formatted) }
+        return listOfNotNull(head) + saved
+    }
+
+    private fun render() {
+        val all = items()
+        if (filter != null && all.none { it.kind == filter }) filter = null
+        shownItems = MirzaClipHistory.filter(all, filter)
+        renderFilters(all)
+        list.removeAllViews()
+        for (item in shownItems) list.addView(row(item))
+        empty.text = when {
+            all.isNotEmpty() -> ""
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
+        }
+        empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+        renderBottom(all.any { !it.pinned && it.id != SYSTEM_ID })
+    }
+
+    private fun renderFilters(all: List<ClipItem>) {
+        filterRow.removeAllViews()
+        val kinds = MirzaClipHistory.kindsPresent(all)
+        if (kinds.size < 2) return
+        filterRow.addView(filterChip(tr("همه", "All"), null, filter == null) { filter = null; render() })
+        for (kind in kinds) filterRow.addView(filterChip(MirzaClipboard.nameOf(kind), kind, filter == kind) { filter = kind; render() })
+    }
+
+    private fun filterChip(label: String, kind: ClipKind?, selected: Boolean, onClick: () -> Unit) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(context.dp(10), 0, context.dp(10), 0)
+        background = rounded(if (selected) palette.accent else palette.border, filled = selected)
+        isClickable = true
+        contentDescription = label
+        setOnClickListener { onClick() }
+        val color = if (selected) palette.background else palette.icon
+        if (kind != null) addView(icon(MirzaClipboard.iconFor(kind), color, 14), LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply { marginEnd = context.dp(4) })
+        addView(TextView(context).apply { text = label; textSize = 12f; setTextColor(color) })
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(30)).apply { marginEnd = context.dp(6) }
+    }
+
+    private fun row(item: ClipItem): View {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(palette.border, filled = false)
+            setPadding(context.dp(10), context.dp(8), context.dp(6), context.dp(8))
+            isClickable = true
+            tag = item.id
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                paste(item.text, "page")
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = context.dp(6)
+            }
+        }
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        top.addView(
+            icon(MirzaClipboard.iconFor(item.kind), palette.accent, 18).apply { contentDescription = MirzaClipboard.nameOf(item.kind) },
+            LinearLayout.LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(8) },
+        )
+        top.addView(
+            TextView(context).apply {
+                text = item.text
+                textSize = 14f
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(palette.icon)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        if (item.id != SYSTEM_ID || (MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow())) {
+            top.addView(
+                button(DictR.drawable.sol_mark, if (item.pinned) palette.accent else palette.icon, if (item.pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin")) {
+                    togglePin(item)
+                }.apply { alpha = if (item.pinned) 1f else 0.55f; tag = "pin" },
+                LinearLayout.LayoutParams(context.dp(36), context.dp(36)),
+            )
+        }
+        if (item.id != SYSTEM_ID) {
+            top.addView(
+                button(DictR.drawable.sol_close, palette.icon, tr("پاک کردن", "Delete")) {
+                    clipboard.forgetSystemClip(listOf(item.text))
+                    clipboard.store.delete(item.id)
+                    clipboard.report("delete")
+                }.apply { alpha = 0.55f; tag = "delete" },
+                LinearLayout.LayoutParams(context.dp(36), context.dp(36)),
+            )
+        }
+        card.addView(top)
+        val variants = MirzaClipVariants.of(item.text, item.kind, item.formatted)
+        if (variants.isNotEmpty()) {
+            val shapes = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(context.dp(28), context.dp(6), 0, 0)
+            }
+            for (v in variants) shapes.addView(
+                TextView(context).apply {
+                    text = v.label
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(palette.accent)
+                    setPadding(context.dp(10), 0, context.dp(10), 0)
+                    background = rounded(palette.border, filled = false)
+                    contentDescription = tr("چسباندن ", "Paste ") + v.label
+                    tag = "variant"
+                    setOnClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        paste(v.text, "variant")
+                    }
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(28)).apply { marginEnd = context.dp(6) },
+            )
+            card.addView(shapes)
+        }
+        return card
+    }
+
+    private fun togglePin(item: ClipItem) {
+        if (item.id == SYSTEM_ID) {
+            // The system clip is not in the history yet: keep it, pinned.
+            clipboard.store.add(item.text, item.copiedAt, item.formatted)
+            clipboard.store.pinText(item.text)
+        } else {
+            clipboard.store.pin(item.id, !item.pinned)
+        }
+        clipboard.report(if (item.pinned) "unpin" else "pin")
+    }
+
+    private fun renderBottom(canClear: Boolean) {
+        bottom.removeAllViews()
+        bottom.addView(
+            TextView(context).apply {
+                text = "اب"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(palette.icon)
+                contentDescription = tr("صفحه‌کلید", "Keyboard")
+                setOnClickListener { onKeys() }
+            },
+            LinearLayout.LayoutParams(context.dp(48), LinearLayout.LayoutParams.MATCH_PARENT),
+        )
+        if (confirming) {
+            bottom.addView(textButton(tr("همه جز سنجاق‌شده‌ها پاک شود؟", "Delete all but pinned?"), palette.icon, null), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            bottom.addView(textButton(tr("نه", "No"), palette.icon) { confirming = false; render() }, LinearLayout.LayoutParams(context.dp(52), LinearLayout.LayoutParams.MATCH_PARENT))
+            bottom.addView(textButton(tr("پاک کن", "Delete"), palette.accent) {
+                confirming = false
+                clipboard.forgetSystemClip(clipboard.store.visible().filter { !it.pinned }.map { it.text })
+                clipboard.store.deleteUnpinned()
+                clipboard.report("clear")
+                render()
+            }, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
+            return
+        }
+        bottom.addView(View(context), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        if (canClear) {
+            bottom.addView(
+                textButton(tr("پاک کردن همه", "Delete all"), palette.icon) { confirming = true; render() },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT),
+            )
+        }
+    }
+
+    private fun paste(text: String, source: String) {
+        onPaste(text)
+        clipboard.report("paste", source)
+    }
+
+    private fun textButton(label: String, color: Int, onClick: (() -> Unit)?) = TextView(context).apply {
+        text = label
+        textSize = 13f
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setTextColor(color)
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        if (onClick != null) {
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun button(res: Int, tint: Int, description: String, onClick: () -> Unit) = icon(res, tint, 20).apply {
+        scaleType = ImageView.ScaleType.CENTER
+        contentDescription = description
+        isClickable = true
+        setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onClick()
+        }
+    }
+
+    private fun icon(res: Int, tint: Int, sizeDp: Int) = ImageView(context).apply {
+        setImageResource(res)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        maxWidth = context.dp(sizeDp)
+        maxHeight = context.dp(sizeDp)
+        adjustViewBounds = true
+    }
+
+    private fun rounded(color: Int, filled: Boolean) = GradientDrawable().apply {
+        cornerRadius = context.dp(12).toFloat()
+        if (filled) setColor(color) else setStroke(context.dp(1), color)
+    }
+
+    companion object {
+        /** The id of the system clip shown before the history has it. */
+        const val SYSTEM_ID = -1L
+    }
+}

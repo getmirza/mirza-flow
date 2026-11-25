@@ -182,6 +182,10 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمهٔ غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
         })
+        // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
+        addView(toggle(activity, tr("سابقهٔ کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {
+            MirzaClipStore.setHistoryOn(activity, it)
+        })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
