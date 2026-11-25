@@ -248,11 +248,29 @@ class MirzaOwnWordSafetyTest {
         kb.tap(kb.topBar.view, tr("بیشتر", "More"))
         kb.tap(kb.topBar.view, tr("عدد لاتین", "Latin digits"))
         assertEquals("تهران 12 ", field.value)
+        // The engine takes the first cursor report after the conversion for its own and shows no strip; the next tap does.
         cursorAt(2)
-        if ("تهارن" in strip()) {
-            kb.pick("تهارن")
-            assertEquals("only that word", "تهارن 12 ", field.value)
-        }
+        cursorAt(field.value.length)
+        cursorAt(2)
+        assertTrue("an edit after the word keeps it: ${strip()}", "تهارن" in strip())
+        kb.pick("تهارن")
+        assertEquals("only that word", "تهارن 12 ", field.value)
+    }
+
+    @Test
+    fun `R11 a digit conversion before the corrected word drops it`() {
+        kb.type("۱۲")
+        kb.space()
+        write("تهارن", "را")
+        assertEquals("۱۲ تهران را ", field.value)
+        later()
+        field.setSelection(0, 2)
+        kb.idle()
+        kb.tap(kb.topBar.view, tr("بیشتر", "More"))
+        kb.tap(kb.topBar.view, tr("عدد لاتین", "Latin digits"))
+        assertEquals("12 تهران را ", field.value)
+        assertNothingOffered("تهارن", 5)
+        assertEquals("12 تهران را ", field.value)
     }
 
     // ---- R4: the writes that went around beforeKeyboardEdit ----

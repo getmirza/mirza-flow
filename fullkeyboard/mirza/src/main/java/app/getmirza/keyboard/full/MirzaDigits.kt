@@ -48,9 +48,15 @@ object Digits {
     fun toLatin(text: CharSequence): String = to(text, DigitShape.LATIN)
     fun toPersian(text: CharSequence): String = to(text, DigitShape.PERSIAN)
 
-    /** [text] with every digit, and the marks of every single decimal or thousands pattern, in [shape]. */
-    fun to(text: CharSequence, shape: DigitShape): String {
-        val marks = numberMarks(text)
+    /**
+     * [text] with every digit, and the marks of every single decimal or thousands pattern, in [shape]. [before] and
+     * [after] are the characters bordering [text] in the field (a selection cut out of «1.2.3»): a number is judged
+     * whole, and its marks change only when the whole number is inside [text]; a part of a version, an address or a
+     * cut number keeps its marks (review R8). Only [text] is returned.
+     */
+    fun to(text: CharSequence, shape: DigitShape, before: CharSequence = "", after: CharSequence = ""): String {
+        val whole = "$before$text$after"
+        val marks = numberMarks(whole, before.length, before.length + text.length)
         return buildString(text.length) {
             for (i in text.indices) {
                 val c = text[i]
@@ -58,7 +64,7 @@ object Digits {
                 append(
                     when {
                         v >= 0 -> digit(v, shape)
-                        !marks[i] -> c
+                        !marks[before.length + i] -> c
                         isDecimalMark(c) -> if (shape == DigitShape.LATIN) '.' else PERSIAN_DECIMAL
                         else -> if (shape == DigitShape.LATIN) ',' else PERSIAN_THOUSANDS
                     },
@@ -74,7 +80,7 @@ object Digits {
      * The marks of [text] that belong to a number's single pattern: thousands marks with groups of three (the first
      * group one to three digits), at most one decimal mark, last. Any other mix leaves every mark of that number.
      */
-    private fun numberMarks(text: CharSequence): BooleanArray {
+    private fun numberMarks(text: CharSequence, from: Int = 0, to: Int = text.length): BooleanArray {
         val out = BooleanArray(text.length)
         var i = 0
         while (i < text.length) {
@@ -94,7 +100,8 @@ object Digits {
                 }
             }
             groups += len
-            if (seps.isNotEmpty() && singlePattern(text, groups, seps)) seps.forEach { out[it] = true }
+            // Only a number wholly inside [from, to) has its marks changed.
+            if (seps.isNotEmpty() && i >= from && j <= to && singlePattern(text, groups, seps)) seps.forEach { out[it] = true }
             i = j
         }
         return out

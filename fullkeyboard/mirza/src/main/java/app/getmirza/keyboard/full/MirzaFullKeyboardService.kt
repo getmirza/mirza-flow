@@ -938,12 +938,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (now != offered) return
         // The second tap on the converted selection gives back exactly what was there (D-3: mixed shapes, marks).
         val back = digitUndo?.takeIf { it.first == now }?.second
-        val converted = back ?: Digits.toggleTarget(now.text)?.let { Digits.to(now.text, it) } ?: return
+        // The characters bordering the selection: a part of «1.2.3» is judged as the whole number (R8).
+        val before = runCatching { ic.getTextBeforeCursor(DIGIT_CONTEXT, 0) }.getOrNull() ?: ""
+        val after = runCatching { ic.getTextAfterCursor(DIGIT_CONTEXT, 0) }.getOrNull() ?: ""
+        val converted = back ?: Digits.toggleTarget(now.text)?.let { Digits.to(now.text, it, before, after) } ?: return
         if (converted == now.text || converted.length != now.text.length) return
         beforeKeyboardEdit(now.start..now.end) // the checked range (O-3)
         abortCorrectionAndResetPredictionState(false)
-        val written = MirzaRangeEdit.replace(ic, now, converted, rangeReplace = android.os.Build.VERSION.SDK_INT >= 34, read = ::selection)
-        digitUndo = if (written && back == null) SelectionSnapshot(converted, now.start, now.end) to now.text else null
+        val result = MirzaRangeEdit.replace(ic, now, converted, rangeReplace = android.os.Build.VERSION.SDK_INT >= 34, read = ::selection)
+        // The exact restore is armed only when the converted text is verified selected (R8).
+        digitUndo = if (result == MirzaRangeEdit.Result.WRITTEN_SELECTED && back == null) SelectionSnapshot(converted, now.start, now.end) to now.text else null
     }
 
     /** WorkManager switching its receiver in this app (the update download) is no add-on change: the keys stay (U1). */
@@ -1215,6 +1219,9 @@ private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
 private const val DIGIT_REFRESH_MS = 120L
 
+
+/** Characters read on each side of a selection to judge its numbers whole (R8). */
+private const val DIGIT_CONTEXT = 24
 
 /** What the digit key's read stands for while a number is being typed (D-4): one digit before the cursor. */
 private const val DIGIT_BEFORE = "0"

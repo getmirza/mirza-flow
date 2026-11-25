@@ -79,7 +79,7 @@ class MirzaDigitSafetyTest {
         kb.tap(kb.topBar.view, tr("بیشتر", "More"))
         field.onBeginBatch = { field.setSelection(10, 12) } // the app moves the selection to «۱۲» meanwhile
         kb.tap(kb.topBar.view, toLatin)
-        assertTrue(field.value, field.value == "کد ۴۸۲۹ و ۱۲ " || field.value == "کد 4829 و ۱۲ ")
+        assertEquals("the range moved: nothing is written", "کد ۴۸۲۹ و ۱۲ ", field.value)
         assertEquals(0, field.batchDepth)
     }
 
@@ -90,7 +90,8 @@ class MirzaDigitSafetyTest {
         kb.idle()
         val snap = SelectionSnapshot("۴۸۲۹", 3, 7)
         val read = { field.selection.let { (a, b) -> SelectionSnapshot(field.value.substring(a, b), a, b) } }
-        fun replace() = MirzaRangeEdit.replace(field, snap, "4829", rangeReplace = false, read = read)
+        fun result() = MirzaRangeEdit.replace(field, snap, "4829", rangeReplace = false, read = read)
+        fun replace() = result() != MirzaRangeEdit.Result.NOT_WRITTEN
 
         field.setSelection(3, 7)
         field.failSelection = true
@@ -113,7 +114,7 @@ class MirzaDigitSafetyTest {
         field.failCommit = false
 
         field.setSelection(3, 7)
-        assertTrue(replace())
+        assertEquals(MirzaRangeEdit.Result.WRITTEN_SELECTED, result())
         assertEquals("کد 4829 و ۱۲ ", field.value)
         assertEquals(3 to 7, field.selection)
         assertEquals(0, field.batchDepth)
@@ -174,6 +175,32 @@ class MirzaDigitSafetyTest {
         assertEquals("مبلغ ۱۲٬500 ", field.value)
         convert(toPersian)
         assertEquals("مبلغ ۱۲٬۵۰۰ ", field.value)
+    }
+
+    // ---- R8: written is not re-selected; the bordering characters count ----
+
+    @Test
+    fun `R8 an editor that refuses the re-selection - the second tap converts as usual, not as a restore`() {
+        field.appReplace("قیمت 12 و ٤۵ ")
+        select(0, 12)
+        kb.tap(kb.topBar.view, tr("بیشتر", "More"))
+        field.failSelection = true // the text is written, the selection afterwards is refused
+        kb.tap(kb.topBar.view, toLatin)
+        field.failSelection = false
+        assertEquals("قیمت 12 و 45 ", field.value)
+        select(0, 12)
+        convert(toPersian)
+        assertEquals("no restore was armed", "قیمت ۱۲ و ۴۵ ", field.value)
+    }
+
+    @Test
+    fun `R8 converting 1 2 cut out of a version keeps its dot`() {
+        field.appReplace("نسخهٔ 1.2.3 ")
+        select(6, 9)
+        convert(toPersian)
+        assertEquals("نسخهٔ ۱.۲.3 ", field.value)
+        assertEquals("۱.۲", Digits.to("1.2", DigitShape.PERSIAN, before = "", after = ".3"))
+        assertEquals("۱٫۲", Digits.to("1.2", DigitShape.PERSIAN, before = "x ", after = " y"))
     }
 
     // ---- D-2: declared kind first, whole-word hints, form-like fields ----
@@ -255,8 +282,16 @@ class MirzaDigitSafetyTest {
         assertFalse(names.toString(), tr("هوش مصنوعی میرزا", "Mirza AI") in names)
         assertTrue("the microphone stays: $names", names.any { it == tr("حالت صوتی", "Voice mode") })
         kb.tap(kb.topBar.view, tr("کلیپ‌بورد", "Clipboard"))
-        val page = kb.views(kb.service.window.window!!.decorView).mapNotNull { (it as? android.widget.TextView)?.text?.toString() }
+        val all = kb.views(kb.service.window.window!!.decorView)
+        val page = all.mapNotNull { (it as? android.widget.TextView)?.text?.toString() }
+        assertTrue("the page lists the item: $page", page.any { "6037991123456786" in it || "۶۰۳۷۹۹۱۱۲۳۴۵۶۷۸۶" in it })
         assertFalse("no smart-paste shapes: $page", page.any { it == "با فاصله" || it == "بی‌فاصله" })
+        // A deliberate tap on the item pastes it as copied.
+        var item: android.view.View? = all.first { (it as? android.widget.TextView)?.text?.toString()?.let { t -> "6037991123456786" in t || "۶۰۳۷۹۹۱۱۲۳۴۵۶۷۸۶" in t } == true }
+        while (item != null && !item.isClickable) item = item.parent as? android.view.View
+        item!!.performClick()
+        kb.idle()
+        assertEquals("6037991123456786", field.value)
         kb.open(kb.textField())
         val ai = kb.views(kb.topBar.view).first { kb.name(it) == tr("هوش مصنوعی میرزا", "Mirza AI") }
         assertEquals("back in an ordinary field", android.view.View.VISIBLE, ai.visibility)
