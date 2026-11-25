@@ -10,71 +10,103 @@ import org.junit.Test
 class MirzaLastWordTest {
     private val word = MirzaLastWord()
 
+    /** The field after an edit: [before] ends at the cursor, which is at the end of [before] in a field of that text. */
+    private fun at(before: String, selEnd: Int = before.length, selStart: Int = selEnd) = MirzaLastWord.Snapshot(before, selStart, selEnd)
+    private val s1 = 1
+
     @Test
     fun `a swipe at the field start deletes just the word`() {
-        word.swiped("سلام", null, "سلام")
-        assertEquals(4, word.backspace("سلام", false))
-        assertEquals("one whole-word delete only", 0, word.backspace("سلام", false))
+        word.swiped("سلام", null, s1, at("سلام"))
+        assertEquals(4, word.backspace(at("سلام"), s1))
+        assertEquals("one whole-word delete only", 0, word.backspace(at("سلام"), s1))
     }
 
     @Test
     fun `a swipe after a letter takes the space it added`() {
-        word.swiped("سلام", 'ن', "من سلام")
-        assertEquals(5, word.backspace("من سلام", false))
+        word.swiped("سلام", 'ن', s1, at("من سلام"))
+        assertEquals(5, word.backspace(at("من سلام"), s1))
     }
 
     @Test
     fun `a swipe after a space the person typed leaves that space`() {
-        word.swiped("سلام", ' ', "من سلام")
-        assertEquals(4, word.backspace("من سلام", false))
+        word.swiped("سلام", ' ', s1, at("من سلام"))
+        assertEquals(4, word.backspace(at("من سلام"), s1))
     }
 
     @Test
     fun `a pick takes its automatic space, and a pick over a swipe also the swipe's space`() {
-        word.picked("سلام", "من سلام ")
-        assertEquals("سلام ", word.written)
-        word.swiped("سلم", 'ن', "من سلم")
-        word.picked("سلام", "من سلام ")
-        assertEquals(" سلام ", word.written)
-        assertEquals(6, word.backspace("من سلام ", false))
+        word.picked("سلام", s1, at("من سلام "))
+        assertEquals("سلام ", word.text)
+        word.swiped("سلم", 'ن', s1, at("من سلم"))
+        word.picked("سلام", s1, at("من سلام "))
+        assertEquals(" سلام ", word.text)
+        assertEquals(6, word.backspace(at("من سلام "), s1))
     }
 
     @Test
     fun `a pick without a space takes just the word`() {
-        word.picked("hello", "say hello")
-        assertEquals(5, word.backspace("say hello", false))
+        word.picked("hello", s1, at("say hello"))
+        assertEquals(5, word.backspace(at("say hello"), s1))
     }
 
     @Test
-    fun `text that no longer ends with the word, or a selection, falls back to the normal backspace`() {
-        word.picked("سلام", "سلام ")
-        assertEquals(0, word.backspace("سلام ب", false))
-        word.picked("سلام", "سلام ")
-        assertEquals(0, word.backspace("سلام ", true))
-        word.picked("سلام", "something else")
+    fun `other text, a selection, another cursor, another session or no answer give the normal backspace`() {
+        word.picked("سلام", s1, at("سلام "))
+        assertEquals(0, word.backspace(at("سلام ب"), s1))
+        word.picked("سلام", s1, at("سلام "))
+        assertEquals(0, word.backspace(at("سلام ", selEnd = 5, selStart = 2), s1))
+        word.picked("سلام", s1, at("something else"))
+        assertEquals(Origin.NONE, word.origin)
+        // B2: the same text before the cursor, but at another place in the field.
+        word.picked("سلام", s1, at("سلام سلام "))
+        assertEquals(0, word.backspace(at("سلام ", selEnd = 5), s1))
+        word.picked("سلام", s1, at("سلام "))
+        assertEquals(0, word.backspace(at("سلام "), session = 2))
+        word.picked("سلام", s1, at("سلام "))
+        assertEquals(0, word.backspace(null, s1))
+        word.picked("سلام", s1, null)
         assertEquals(Origin.NONE, word.origin)
     }
 
     @Test
-    fun `moving the cursor away ends it, an expected report at the word keeps it`() {
-        word.picked("سلام", "سلام ")
-        word.onSelection(false) { "سلام " }
+    fun `a report of the cursor at the word keeps it, any other report is checked against the field`() {
+        word.picked("سلام", s1, at("سلام "))
+        word.onSelection(5, 5, s1) { error("not read for the keyboard's own report") }
         assertEquals(Origin.PICKED, word.origin)
-        word.onSelection(false) { "سل" }
+        // A late report of an earlier position, while the field is still as the keyboard left it: kept.
+        word.onSelection(2, 2, s1) { at("سلام ") }
+        assertEquals(Origin.PICKED, word.origin)
+        // The cursor really moved: gone.
+        word.onSelection(2, 2, s1) { at("سل", selEnd = 2) }
         assertEquals(Origin.NONE, word.origin)
-        word.picked("سلام", "سلام ")
-        word.onSelection(true) { "سلام " }
+        word.picked("سلام", s1, at("سلام "))
+        word.onSelection(0, 5, s1) { at("", selEnd = 5, selStart = 0) }
         assertEquals(Origin.NONE, word.origin)
+        word.picked("سلام", s1, at("سلام "))
+        word.onSelection(5, 5, s1) { null }
+        word.onSelection(3, 3, s1) { null }
+        assertEquals("no answer: gone", Origin.NONE, word.origin)
     }
 
     @Test
-    fun `a correction keeps the typed word and is left to the engine's revert`() {
+    fun `a correction is bound to the exact text space wrote, with its separator`() {
         word.corrected("میروم", "می‌روم")
         assertEquals(Origin.CORRECTED, word.origin)
         assertEquals("میروم", word.typed)
-        assertEquals(0, word.backspace("می‌روم ", false))
+        assertFalse("not bound yet", word.matches(at("می‌روم "), s1))
+        word.bindCorrection(7, s1, at("من می‌روم "))
+        assertEquals("می‌روم ", word.text)
+        assertTrue(word.matches(at("من می‌روم "), s1))
+        assertFalse(word.matches(at("من می‌روم ", selEnd = 20), s1))
+        assertEquals("a correction is left to the engine's revert", 0, word.backspace(at("من می‌روم "), s1))
         word.corrected("سلام", "سلام")
         assertEquals("a word space did not change is not a correction", Origin.NONE, word.origin)
+        word.corrected("سلم", "سلام")
+        word.bindCorrection(5, s1, at("چیز دیگر"))
+        assertEquals("other text at the cursor: dropped", Origin.NONE, word.origin)
+        word.corrected("سلم", "سلام")
+        word.bindCorrection(5, s1, null)
+        assertEquals(Origin.NONE, word.origin)
     }
 
     @Test
@@ -105,5 +137,39 @@ class MirzaLastWordTest {
         assertFalse("bad input is ignored", words.restored("a\tb"))
         val loaded = MirzaRestoredWords().apply { load("ok\t2\nbroken\n\tnull\nneg\t-1") }
         assertEquals("ok\t2", loaded.serialize())
+    }
+
+    /** B4: a saved count read after a restore in this run never lowers the count. */
+    @Test
+    fun `B4 counts only go up when the saved list is read late`() {
+        val words = MirzaRestoredWords()
+        words.restored("سلم")
+        words.load("سلم\t2")
+        assertFalse(words.mayCorrect("سلم"))
+    }
+
+    /** B4: a full list drops words that are not yet blocked before blocked ones. */
+    @Test
+    fun `B4 a full list keeps blocked words over words restored once`() {
+        val words = MirzaRestoredWords()
+        words.restored("بلاک")
+        words.restored("بلاک")
+        repeat(MirzaRestoredWords.MAX) { words.restored("w$it") }
+        assertFalse("a blocked word stays blocked", words.mayCorrect("بلاک"))
+        assertEquals(MirzaRestoredWords.MAX, words.serialize().lines().size)
+    }
+
+    /** B4: loading and every save run in order on one worker, so a later count is never overwritten by an earlier one. */
+    @Test
+    fun `B4 one worker writes the counts in order`() {
+        val tasks = mutableListOf<Runnable>()
+        val writes = mutableListOf<String>()
+        val store = MirzaRestoredWordsStore(io = { tasks += it }, read = { "" }, write = { writes += it })
+        store.load()
+        store.restored("سلم")
+        store.restored("سلم")
+        tasks.forEach { it.run() }
+        assertEquals("سلم\t2", writes.last())
+        assertFalse(store.words.mayCorrect("سلم"))
     }
 }

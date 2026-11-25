@@ -105,6 +105,7 @@ class MirzaClipboardPanel(
         filter = null
         confirming = false
         clipboard.store.addListener(refresh)
+        clipboard.onSystemClipChanged = refresh
         render()
         scroll.scrollTo(0, 0)
         clipboard.report("open")
@@ -113,14 +114,21 @@ class MirzaClipboardPanel(
     fun hide() {
         if (!isShowing) return
         view.visibility = View.GONE
+        detach()
+    }
+
+    /** The page is hidden or replaced (a rebuilt keyboard view): it stops listening to the shared store (C5). */
+    fun detach() {
         clipboard.store.removeListener(refresh)
+        if (clipboard.onSystemClipChanged === refresh) clipboard.onSystemClipChanged = {}
     }
 
     private fun items(): List<ClipItem> {
         val saved = clipboard.store.visible()
-        val current = clipboard.shownSystemClip()?.takeIf { c -> saved.none { it.text == c.text.trim() } }
-        // The system clip is always on the page, also before the history has it (private mode, history off).
-        val head = current?.let { ClipItem(SYSTEM_ID, it.text.trim(), MirzaClipClassifier.classify(it.text), it.copiedAt, formatted = it.formatted) }
+        val current = clipboard.shownSystemClip()?.takeIf { c -> saved.none { it.text.trim() == c.text.trim() } }
+        // The system clip is on the page also before the history has it (history off, copied while the keyboard was
+        // not running); never a clip excluded for privacy ([MirzaClipboard.shownSystemClip]).
+        val head = current?.let { ClipItem(SYSTEM_ID, it.text, MirzaClipClassifier.classify(it.text.trim()), it.copiedAt, formatted = it.formatted) }
         return listOfNotNull(head) + saved
     }
 
@@ -199,7 +207,7 @@ class MirzaClipboardPanel(
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
-        if (item.id != SYSTEM_ID || (MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow())) {
+        if (item.id != SYSTEM_ID || clipboard.canPinSystemClip()) {
             top.addView(
                 button(DictR.drawable.sol_mark, if (item.pinned) palette.accent else palette.icon, if (item.pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin")) {
                     togglePin(item)
@@ -249,9 +257,8 @@ class MirzaClipboardPanel(
 
     private fun togglePin(item: ClipItem) {
         if (item.id == SYSTEM_ID) {
-            // The system clip is not in the history yet: keep it, pinned.
-            clipboard.store.add(item.text, item.copiedAt, item.formatted)
-            clipboard.store.pinText(item.text)
+            // The system clip is not in the history yet: keep it, pinned, if it may be kept (checked again there).
+            if (!clipboard.pinSystemClip()) return render()
         } else {
             clipboard.store.pin(item.id, !item.pinned)
         }

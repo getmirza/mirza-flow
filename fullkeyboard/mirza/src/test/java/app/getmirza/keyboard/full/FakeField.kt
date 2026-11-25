@@ -28,6 +28,22 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private var batch = 0
     private var batchStart: IntArray? = null
 
+    /** The app has not sent its cursor reports yet ([releaseReports] sends them), as on a busy phone. */
+    var holdReports = false
+    private val held = mutableListOf<Runnable>()
+    /** The app answers no question about its text (some apps, a dead connection): every read gives null. */
+    var nullReplies = false
+    /** The app refuses deleteSurroundingText (returns false and changes nothing). */
+    var failDeletes = false
+
+    fun releaseReports() { holdReports = false; held.forEach { main.post(it) }; held.clear() }
+
+    /** The app itself puts [newText] in the field with the cursor at [cursor] (a chat app clearing after send, a sync). */
+    fun appReplace(newText: String, cursor: Int = newText.length) {
+        text.clear(); text.append(newText)
+        move(cursor)
+    }
+
     val value: String get() = text.toString()
     val cursor: Int get() = selEnd
 
@@ -47,7 +63,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         val (cs, ce) = composed().let { if (text.getSpanStart(composing) < 0) intArrayOf(-1, -1) else it }
         val ns = selStart
         val ne = selEnd
-        main.post { ime.onUpdateSelection(oldStart, oldEnd, ns, ne, cs, ce) }
+        val r = Runnable { ime.onUpdateSelection(oldStart, oldEnd, ns, ne, cs, ce) }
+        if (holdReports) held += r else main.post(r)
     }
 
     private fun move(newStart: Int, newEnd: Int = newStart) {
@@ -67,12 +84,20 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         move(at.coerceIn(0, text.length))
     }
 
-    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = value.substring(maxOf(0, selStart - n), selStart)
-    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = value.substring(selEnd, minOf(text.length, selEnd + n))
-    override fun getSelectedText(flags: Int): CharSequence = value.substring(selStart, selEnd)
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
+    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
+    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies) null else value.substring(selStart, selEnd)
+
+    /** One coherent answer, as an Android 12+ text field gives it. */
+    override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
+        if (nullReplies) return null
+        val from = maxOf(0, selStart - beforeLength)
+        val to = minOf(text.length, selEnd + afterLength)
+        return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
+    }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
 
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText = ExtractedText().apply {
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies) null else ExtractedText().apply {
         text = SpannableString(this@FakeField.text)
         startOffset = 0
         selectionStart = selStart
@@ -93,6 +118,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun finishComposingText(): Boolean { text.removeSpan(composing); move(selStart, selEnd); return true }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        if (failDeletes) return false
         val start = maxOf(0, selStart - beforeLength)
         text.delete(selEnd, minOf(text.length, selEnd + afterLength))
         text.delete(start, selStart)

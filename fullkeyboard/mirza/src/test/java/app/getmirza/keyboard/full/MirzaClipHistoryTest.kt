@@ -20,9 +20,9 @@ class MirzaClipHistoryTest {
         items = h.add(items, "الف", now = 3_000)
         assertEquals(listOf("الف", "ب"), texts(items))
         assertEquals(3_000, items[0].copiedAt)
-        // The same text with other spaces around it is the same item.
+        // The same text with other spaces around it is the same item; the newest copy is kept exactly (C5).
         items = h.add(items, "  ب \n", now = 4_000)
-        assertEquals(listOf("ب", "الف"), texts(items))
+        assertEquals(listOf("  ب \n", "الف"), texts(items))
         // Empty text is not kept.
         assertEquals(items, h.add(items, "  ", now = 5_000))
     }

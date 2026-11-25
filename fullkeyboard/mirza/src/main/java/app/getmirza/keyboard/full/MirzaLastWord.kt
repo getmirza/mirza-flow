@@ -9,97 +9,147 @@ package app.getmirza.keyboard.full
  * - Auto-corrected word: the first backspace brings back the user's own word (the engine's revert does the edit;
  *   [typed] tells which word was restored).
  * - A word typed letter by letter: nothing is tracked, so backspace deletes letters (owner's decision, 3 Azar).
- * - Any other key, a cursor move or another field ends it ([clear], [onSelection]).
+ * - Any other key, a cursor move, any text the keyboard did not type as this word, or another field ends it.
+ *
+ * Safety (wave 2a review, B1/B2): a record is bound to the editor session, the exact range the keyboard wrote
+ * ([end], the cursor right after it) and the exact text there ([text], with its space or separator). Before acting,
+ * the service reads the field once ([Snapshot]); the record acts only when the cursor is unselected exactly at [end]
+ * and the text before it is [text]. Anything else (no reply from the app, a selection, another cursor, other text)
+ * means an ordinary one-character backspace and the record is dropped.
  */
 class MirzaLastWord {
     enum class Origin { NONE, SWIPE, PICKED, CORRECTED }
 
+    /** One coherent read of the field: up to n characters before the cursor, and the selection in field offsets. */
+    data class Snapshot(val before: CharSequence, val selStart: Int, val selEnd: Int)
+
     var origin = Origin.NONE
         private set
 
-    /** SWIPE, PICKED: what the keyboard wrote for the word, with its automatic space, ending at the cursor. */
-    var written = ""
+    /** What the keyboard wrote, with its automatic space (SWIPE, PICKED) or separator (CORRECTED), ending at [end]. */
+    var text = ""
         private set
 
     /** CORRECTED: the word the user typed, which the keyboard replaced. */
     var typed = ""
         private set
 
+    /** CORRECTED: the word space wrote, before it is bound to the field ([bindCorrection]). */
+    private var correction = ""
+
+    /** The cursor offset right after [text]; -1 while not bound. */
+    var end = -1
+        private set
+
+    private var session = -1
+
     /**
      * A swipe wrote [word] at the cursor. [charBefore]: the character before the cursor just before the swipe (null at
-     * the field's start); [textBefore]: the text before the cursor right after it. The swipe adds a space before the
-     * word when the character before it is not a space.
+     * the field's start); [snap]: the field right after it. The swipe adds a space before the word when the character
+     * before it is not a space.
      */
-    fun swiped(word: String, charBefore: Char?, textBefore: CharSequence) {
+    fun swiped(word: String, charBefore: Char?, session: Int, snap: Snapshot?) {
         val spaced = " $word"
-        val spaceAdded = charBefore != null && !charBefore.isWhitespace() && textBefore.endsWith(spaced)
-        set(Origin.SWIPE, if (spaceAdded) spaced else word, textBefore)
+        val spaceAdded = charBefore != null && !charBefore.isWhitespace() && snap?.before?.endsWith(spaced) == true
+        set(Origin.SWIPE, if (spaceAdded) spaced else word, session, snap)
     }
 
     /**
      * The person picked [word] from the bar (a suggestion, a next word, or another swipe candidate) and the keyboard
-     * wrote it, maybe followed by a space; [textBefore]: the text before the cursor right after it. A pick that
-     * replaces a swiped word keeps the swipe's leading space with the word.
+     * wrote it, maybe followed by a space; [snap]: the field right after it. A pick that replaces a swiped word keeps
+     * the swipe's leading space with the word.
      */
-    fun picked(word: String, textBefore: CharSequence) {
-        val lead = if (origin == Origin.SWIPE && written.startsWith(" ")) " " else ""
-        val choice = listOf("$lead$word ", "$lead$word", "$word ", word).firstOrNull { textBefore.endsWith(it) }
-        set(Origin.PICKED, choice ?: "", textBefore)
+    fun picked(word: String, session: Int, snap: Snapshot?) {
+        val lead = if (origin == Origin.SWIPE && this.session == session && text.startsWith(" ")) " " else ""
+        val before = snap?.before ?: ""
+        val choice = listOf("$lead$word ", "$lead$word", "$word ", word).firstOrNull { before.endsWith(it) }
+        set(Origin.PICKED, choice ?: "", session, snap)
     }
 
-    /** Space or punctuation wrote [written] in place of the [typed] word. */
+    /** Space or punctuation is writing [written] in place of the [typed] word; [bindCorrection] follows. */
     fun corrected(typed: String, written: String) {
         clear()
         if (typed.isEmpty() || typed == written) return
         origin = Origin.CORRECTED
         this.typed = typed
-        this.written = written
+        correction = written
     }
 
     /**
-     * Backspace pressed with [textBefore] before the cursor and [hasSelection] when text is selected. Returns how many
-     * characters to delete at once (the whole word with its space), or 0 for the normal backspace. A whole-word delete
-     * happens once; a CORRECTED word is left to the engine's revert.
+     * The key that corrected finished: the engine can undo [length] characters before the cursor (the word and its
+     * separator). Binds the correction to what is really in the field now, or drops it.
      */
-    fun backspace(textBefore: CharSequence, hasSelection: Boolean): Int {
+    fun bindCorrection(length: Int, session: Int, snap: Snapshot?) {
+        if (origin != Origin.CORRECTED || end >= 0) return
+        val before = snap?.before
+        if (before == null || length != correction.length + 1 || before.length < length) return clear()
+        val written = before.subSequence(before.length - length, before.length).toString()
+        if (!written.startsWith(correction)) return clear()
+        val t = typed
+        set(Origin.CORRECTED, written, session, snap)
+        typed = t
+    }
+
+    /** True when [snap] shows the field exactly as the keyboard left it: no selection, cursor at [end], [text] before it. */
+    fun matches(snap: Snapshot?, session: Int): Boolean =
+        origin != Origin.NONE && end >= 0 && snap != null && session == this.session &&
+            snap.selStart == snap.selEnd && snap.selEnd == end && snap.before.endsWith(text)
+
+    /**
+     * Backspace pressed; [snap] is the field now. Returns how many characters to delete at once (the whole word with
+     * its space), or 0 for the normal backspace. A whole-word delete happens once; a CORRECTED word is left to the
+     * engine's revert ([matches]).
+     */
+    fun backspace(snap: Snapshot?, session: Int): Int {
         if (origin != Origin.SWIPE && origin != Origin.PICKED) return 0
-        val length = if (!hasSelection && written.isNotEmpty() && textBefore.endsWith(written)) written.length else 0
+        val length = if (matches(snap, session)) text.length else 0
         clear()
         return length
     }
 
-    /** The cursor or selection changed. A whole-word delete stays only while the word still ends at the cursor. */
-    fun onSelection(hasSelection: Boolean, textBefore: () -> CharSequence) {
-        if (origin != Origin.SWIPE && origin != Origin.PICKED) return
-        if (hasSelection || !textBefore().endsWith(written)) clear()
+    /**
+     * The app reported a cursor or selection. A report of the cursor at [end] is the keyboard's own edit. Any other
+     * report may be late (from an earlier edit), so the field is read again ([now]): the record stays only when the
+     * field is still exactly as the keyboard left it.
+     */
+    fun onSelection(selStart: Int, selEnd: Int, session: Int, now: () -> Snapshot?) {
+        if (origin == Origin.NONE || end < 0) return
+        if (selStart == selEnd && selEnd == end) return
+        if (!matches(now(), session)) clear()
     }
 
-    /** Characters of text before the cursor that [backspace] and [onSelection] need to see. */
-    val lookBehind: Int get() = written.length
+    /** Characters of text before the cursor that [matches] needs to see. */
+    val lookBehind: Int get() = text.length
 
     fun clear() {
         origin = Origin.NONE
-        written = ""
+        text = ""
         typed = ""
+        correction = ""
+        end = -1
+        session = -1
     }
 
-    private fun set(origin: Origin, written: String, textBefore: CharSequence) {
+    private fun set(origin: Origin, written: String, session: Int, snap: Snapshot?) {
         clear()
-        if (written.isEmpty() || !textBefore.endsWith(written)) return
+        if (snap == null || written.isEmpty() || snap.selStart != snap.selEnd || !snap.before.endsWith(written)) return
         this.origin = origin
-        this.written = written
+        this.text = written
+        this.end = snap.selEnd
+        this.session = session
     }
 }
 
 /**
  * Words the person brought back after an auto-correction (spec پ۴): a word restored twice is never auto-corrected
  * again. A small list on the phone only; it is never sent anywhere. The service does not record in password fields or
- * private mode. Holds at most [MAX] words; the oldest goes first.
+ * private mode. Holds at most [MAX] words: when full, a word not yet blocked goes first (oldest first), and a blocked
+ * word goes only when every word is blocked (wave 2a review, B4).
  */
 class MirzaRestoredWords {
     private val counts = LinkedHashMap<String, Int>()
 
-    /** Adds the saved list ([serialize]); words already restored in this run keep their count. */
+    /** Adds the saved list ([serialize]); a count only goes up (the higher of saved and this run's count wins). */
     @Synchronized
     fun load(text: String) {
         val saved = LinkedHashMap<String, Int>()
@@ -108,7 +158,7 @@ class MirzaRestoredWords {
             val count = parts.getOrNull(1)?.toIntOrNull() ?: continue
             if (parts[0].isNotEmpty() && count > 0) saved[parts[0]] = minOf(count, BLOCK_AT)
         }
-        saved.putAll(counts)
+        for ((word, count) in counts) saved[word] = maxOf(count, saved.remove(word) ?: 0)
         counts.clear()
         counts.putAll(saved)
         trim()
@@ -132,12 +182,51 @@ class MirzaRestoredWords {
     fun serialize(): String = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
 
     private fun trim() {
-        val it = counts.keys.iterator()
-        while (counts.size > MAX && it.hasNext()) { it.next(); it.remove() }
+        // The newest entry (the one just restored) never makes room for itself.
+        while (counts.size > MAX) {
+            val newest = counts.keys.last()
+            val victim = counts.entries.firstOrNull { it.value < BLOCK_AT && it.key != newest }?.key ?: counts.keys.first()
+            counts.remove(victim)
+        }
     }
 
     companion object {
         const val BLOCK_AT = 2
         const val MAX = 300
+    }
+}
+
+/**
+ * The restored-words list with its storage (B4): reading the saved list and every save run in order on one worker
+ * ([io]), so a later count is never overwritten by an earlier one and a restore made before the list was read is kept.
+ * [read] and [write] touch the phone's storage; the service gives them only after the first unlock (B3).
+ */
+class MirzaRestoredWordsStore(
+    private val io: java.util.concurrent.Executor,
+    private val read: () -> String,
+    private val write: (String) -> Unit,
+) {
+    val words = MirzaRestoredWords()
+    // Worker thread only: a save asked for before the saved list was read waits for it, so it cannot replace it.
+    private var loaded = false
+    private var dirty = false
+
+    /** Reads the saved list (once the storage may be opened), then saves what this run added before. */
+    fun load() = io.execute {
+        if (loaded) return@execute
+        runCatching { words.load(read()) }
+        loaded = true
+        if (dirty) save()
+    }
+
+    /** Counts a restore of [word] and saves the whole list after it. */
+    fun restored(word: String) {
+        if (!words.restored(word)) return
+        io.execute { if (loaded) save() else dirty = true }
+    }
+
+    private fun save() {
+        dirty = false
+        runCatching { write(words.serialize()) }
     }
 }

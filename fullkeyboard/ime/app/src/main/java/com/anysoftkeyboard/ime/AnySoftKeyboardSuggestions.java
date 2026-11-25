@@ -1865,16 +1865,32 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         mSwapPunctuationAndSpace && locale.toString().toLowerCase(Locale.ROOT).startsWith("fr");
   }
 
+  /**
+   * Mirza (wave 2a, B1): where the revert ends. The engine reads its last known cursor; the full keyboard gives the
+   * cursor of a read it has checked against what it wrote, or -1 (no revert).
+   */
+  protected int getRevertCursorPosition() {
+    return getCursorPosition();
+  }
+
   public void revertLastWord() {
     if (mWordRevertLength == 0) {
       sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     } else {
       final int length = mWordRevertLength;
-      mAutoCorrectOn = false;
       // note: typedWord may be empty
       final InputConnection ic = getCurrentInputConnection();
-      final int globalCursorPosition = getCursorPosition();
-      ic.setComposingRegion(globalCursorPosition - length, globalCursorPosition);
+      // Mirza (wave 2a, B1): the cursor comes from one checked read of the field; when there is none, or the app
+      // refuses the range, this is an ordinary backspace and nothing else is changed.
+      final int globalCursorPosition = getRevertCursorPosition();
+      if (ic == null
+          || globalCursorPosition < length
+          || !ic.setComposingRegion(globalCursorPosition - length, globalCursorPosition)) {
+        mWordRevertLength = 0;
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        return;
+      }
+      mAutoCorrectOn = false;
       WordComposer temp = mWord;
       mWord = mPreviousWord;
       mPreviousWord = temp;

@@ -7,7 +7,8 @@ package app.getmirza.keyboard.full
  * (ClipDescription.getTimestamp), not wall time. Plain Kotlin: MirzaClipChipTest.
  */
 class MirzaClipChip {
-    data class Clip(val text: String, val copiedAt: Long, val sensitive: Boolean)
+    /** [key]: the clip's generation (copy time and a hash), so a used chip is recognised again; "" when unknown. */
+    data class Clip(val text: String, val copiedAt: Long, val sensitive: Boolean, val key: String = "")
     data class Shown(val label: String, val kind: ClipKind, val masked: Boolean)
 
     var shown: Shown? = null
@@ -15,6 +16,11 @@ class MirzaClipChip {
     private var clip: Clip? = null
     /** The clip that was used or typed over: it does not come back when the keyboard reopens. */
     private var done: Clip? = null
+    /** The generation of a clip used or dismissed before this process started ([MirzaClipStore.chipDone]). */
+    var doneKey: String = ""
+
+    /** The clip offered now, for checks at tap time. */
+    val current: Clip? get() = clip?.takeIf { shown != null }
 
     fun onCopied(clip: Clip, now: Long, privateMode: Boolean): Shown? = offer(clip, now, privateMode)
 
@@ -27,18 +33,21 @@ class MirzaClipChip {
         val age = now - clip.copiedAt
         // A clip seen in private mode never shows, also after private mode ends.
         if (privateMode) done = clip
-        if (privateMode || clip == done || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
+        if (privateMode || clip == done || (clip.key.isNotEmpty() && clip.key == doneKey) || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
         this.clip = clip
         val kind = if (clip.sensitive) ClipKind.TEXT else MirzaClipClassifier.classify(clip.text)
         return Shown(label(clip.text, kind, clip.sensitive), kind, clip.sensitive).also { shown = it }
     }
 
-    /** What one tap pastes: the code alone for a message that holds a code, else the whole text. */
+    /**
+     * What one tap pastes: the code alone for a message that holds a code (the chip says so: it shows the code), else
+     * the whole text exactly as copied (C5).
+     */
     fun pasteText(): String? {
         val c = clip ?: return null
         if (shown == null) return null
         if (!c.sensitive && shown?.kind == ClipKind.CODE) MirzaClipClassifier.codeIn(c.text)?.let { return it }
-        return c.text.trim()
+        return c.text
     }
 
     fun onUsed() { done = clip; hide() }

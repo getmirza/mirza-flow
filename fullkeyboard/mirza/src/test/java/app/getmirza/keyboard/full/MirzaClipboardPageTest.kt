@@ -44,7 +44,13 @@ class MirzaClipboardPageTest {
     /** A store that works at once on the test thread, in a temp folder. */
     private fun store() = MirzaClipStore(File(dir, "history.txt"), { it.run() }, { it.run() })
 
-    private fun clipboard(store: MirzaClipStore = store()) = MirzaClipboard(context, isPrivate = { privateMode }, store = store)
+    /** A keyboard clipboard that hears copies (the service starts it), so what is copied now is saved. */
+    private val started = mutableListOf<MirzaClipboard>()
+    private fun clipboard(store: MirzaClipStore = store()) =
+        MirzaClipboard(context, isPrivate = { privateMode }, store = store).also { it.start(); started += it }
+
+    @org.junit.After
+    fun stopAll() = started.forEach { it.stop() }
 
     private fun page(clipboard: MirzaClipboard) =
         MirzaClipboardPanel(context, TopBarPalette.LIGHT, clipboard, onPaste = { pasted += it }, onKeys = {}).apply {
@@ -76,10 +82,7 @@ class MirzaClipboardPageTest {
         assertTrue(page.isShowing)
         assertEquals(listOf("سلام، این متن کپی شده"), page.shownItems.map { it.text })
         assertTrue(texts(page.view).contains("سلام، این متن کپی شده"))
-        // The top bar's button opens this page, not the engine's dialog.
-        val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
-        assertFalse(service.contains("CLIPBOARD_PASTE_POPUP"))
-        assertTrue(service.contains("ToolbarAction.CLIPBOARD -> askContainerView?.let { emojiPanel?.hide(); clipPanel?.show("))
+        // The real top-bar button is driven in MirzaBackspaceTest `C5 the real clipboard button ...`.
     }
 
     @Test
@@ -171,8 +174,9 @@ class MirzaClipboardPageTest {
         assertTrue(clipboard.store.items.isEmpty())
         assertTrue(clipboard.chip.shown!!.masked)
         // Copied while a password field was open: not saved either.
-        copy("another-secret")
         clipboard.onStartInput(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD })
+        copy("another-secret")
+        clipboard.onStartInput(textField)
         assertTrue(clipboard.store.items.isEmpty())
         // The page never lists a password.
         val page = page(clipboard)
@@ -181,18 +185,7 @@ class MirzaClipboardPageTest {
         assertTrue(page.shownItems.isEmpty())
     }
 
-    @Test
-    fun `history off saves nothing and clears what was kept`() {
-        val clipboard = clipboard()
-        copy("یک"); clipboard.onStartInput(textField)
-        assertEquals(1, clipboard.store.items.size)
-        // The settings switch uses the shared store; here the same rule on this store.
-        MirzaClipStore.setHistoryOn(context, false)
-        clipboard.store.clearAll()
-        copy("دو"); clipboard.onStartInput(textField)
-        assertTrue(clipboard.store.items.isEmpty())
-        assertFalse(File(dir, "history.txt").exists())
-    }
+    // «History off» is tested through the real settings switch: MirzaBackspaceTest `C5 the real settings switch ...`.
 
     @Test
     fun `a deleted item does not come back when the keyboard reopens`() {

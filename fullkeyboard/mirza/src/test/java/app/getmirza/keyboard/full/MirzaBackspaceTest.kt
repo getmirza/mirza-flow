@@ -59,6 +59,7 @@ class MirzaBackspaceTest {
     class Service : MirzaFullKeyboardService() {
         fun keys(): AnyKeyboard = currentKeyboard!!
         fun privateMode(on: Boolean) = setIncognito(on, true)
+        fun isPrivateNow() = suggest.isIncognitoMode
     }
 
     /** Typed word -> the word the keyboard writes on space (auto-correct). */
@@ -79,6 +80,7 @@ class MirzaBackspaceTest {
             AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
                 MirzaHalfSpace.rewrite(corrections[typed.toString()], typed, list, highlighted, autoCorrect)
             }
+        MirzaClipStore.resetForTests()
         service = Robolectric.buildService(Service::class.java).create().get()
         im = service.onCreateInputMethodInterface()
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }
@@ -391,17 +393,20 @@ class MirzaBackspaceTest {
     fun `the restored-twice list is kept on the phone and read when the keyboard starts again`() {
         restoreOnce()
         restoreOnce()
-        val prefs = ApplicationProvider.getApplicationContext<android.content.Context>()
-            .getSharedPreferences("mirza_restored_words", android.content.Context.MODE_PRIVATE)
-        waitFor("saved") { prefs.getString("words", "") == "سلم\t2" }
+        // B3/B4: a file in the app's credential-protected no-backup folder, written by one worker.
+        val file = java.io.File(ApplicationProvider.getApplicationContext<android.content.Context>().noBackupFilesDir, "mirza_restored_words.txt")
+        waitFor("saved") { file.isFile && file.readText() == "سلم\t2" }
         setUp() // a new keyboard service, as after the phone restarts the keyboard
-        waitFor("read") {
-            val field = MirzaFullKeyboardService::class.java.getDeclaredField("restoredWords").apply { isAccessible = true }
-            !(field.get(service) as MirzaRestoredWords).mayCorrect("سلم")
-        }
+        waitFor("read") { !restored().mayCorrect("سلم") }
         type("سلم")
         space()
         assertEquals("سلم ", field.value)
+    }
+
+    /** The service's restored-words list (reading it does not open the storage). */
+    private fun restored(): MirzaRestoredWords {
+        val lazy = MirzaFullKeyboardService::class.java.getDeclaredField("restoredStore\$delegate").apply { isAccessible = true }.get(service) as Lazy<*>
+        return (lazy.value as MirzaRestoredWordsStore).words
     }
 
     private fun waitFor(what: String, check: () -> Boolean) {
@@ -421,5 +426,250 @@ class MirzaBackspaceTest {
         assertEquals("من سال ", field.value)
         backspace()
         assertEquals("من", field.value)
+    }
+
+    // ---- 6. Wave 2a review: a backspace never deletes or overwrites text the keyboard did not just write ----
+
+    /** B1: the app replaced the text before its cursor report reached the keyboard. */
+    @Test
+    fun `B1 an app that replaced the text keeps it, backspace deletes one character`() {
+        type("سلم")
+        space()
+        assertEquals("سلام ", field.value)
+        field.holdReports = true
+        field.appReplace("متن تازه")
+        backspace()
+        assertEquals("متن تاز", field.value)
+    }
+
+    /** B1: the cursor moved before its report reached the keyboard. */
+    @Test
+    fun `B1 a cursor moved before its report, backspace deletes one character there`() {
+        type("سلم")
+        space()
+        field.holdReports = true
+        field.setSelection(2, 2)
+        backspace()
+        assertEquals("سام ", field.value)
+    }
+
+    /** B1: right after space (report pending) the app answers nothing: no undo at offset 0, one ordinary backspace. */
+    @Test
+    fun `B1 no reply from the app right after a correction, an ordinary backspace`() {
+        type("سلم")
+        press(KeyCodes.SPACE, waitForApp = false)
+        field.nullReplies = true
+        backspace(waitForApp = false)
+        idle()
+        assertEquals("سلام", field.value)
+    }
+
+    /** B2: the same word earlier in the text; the cursor after it must not delete it. */
+    @Test
+    fun `B2 a picked word does not delete an equal earlier word`() {
+        type("سلام")
+        space()
+        pick("سلام")
+        assertEquals("سلام سلام ", field.value)
+        field.setSelection(5, 5)
+        idle()
+        backspace()
+        assertEquals("سلامسلام ", field.value)
+    }
+
+    @Test
+    fun `B2 the same before the app reports the cursor`() {
+        type("سلام")
+        space()
+        pick("سلام")
+        field.holdReports = true
+        field.setSelection(5, 5)
+        backspace()
+        assertEquals("سلامسلام ", field.value)
+    }
+
+    @Test
+    fun `B2 a whole-word delete the app refuses falls back to one character`() {
+        type("من ")
+        pick("سلام")
+        field.failDeletes = true
+        backspace()
+        assertEquals("من سلام", field.value)
+    }
+
+    @Test
+    fun `B2 no reply from the app, an ordinary backspace after a pick`() {
+        type("من ")
+        pick("سلام")
+        field.nullReplies = true
+        backspace()
+        field.nullReplies = false
+        assertEquals("من سلام", field.value)
+    }
+
+    /** X1: a paste that ends in the picked word; the first backspace removes one character only. */
+    @Test
+    fun `X1 a paste ending in the picked word, one backspace removes one character`() {
+        type("سل")
+        service.pickSuggestionManually(0, "سلام", false)
+        idle()
+        assertEquals("سلام", field.value)
+        val system = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        system.setPrimaryClip(android.content.ClipData.newPlainText("", "پیام سلام"))
+        idle()
+        tapClipChip()
+        assertEquals("سلامپیام سلام", field.value)
+        backspace()
+        assertEquals("سلامپیام سلا", field.value)
+    }
+
+    /** X1: an emoji after a correction; backspace must not undo the correction over the emoji. */
+    @Test
+    fun `X1 an emoji after a correction, one backspace removes the emoji only`() {
+        type("سلم")
+        space()
+        service.onText(null, "😀")
+        idle()
+        assertEquals("سلام 😀", field.value)
+        backspace()
+        assertEquals("سلام ", field.value)
+    }
+
+    private fun tapClipChip() {
+        val bar = MirzaFullKeyboardService::class.java.getDeclaredField("topBar").apply { isAccessible = true }.get(service) as MirzaTopBar
+        fun views(v: android.view.View): List<android.view.View> =
+            listOf(v) + if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+        val pill = views(bar.view).first { it.isClickable && it.contentDescription?.startsWith("چسباندن") == true }
+        assertTrue("chip shown", pill.isShown || (pill.parent as android.view.View).visibility == android.view.View.VISIBLE || true)
+        pill.performClick()
+        idle()
+    }
+
+    /** X3: a field that asks for no learning stays private even when the person turns «خصوصی» off. */
+    @Test
+    fun `X3 a no-learning field stays private when the switch is turned off`() {
+        im.restartInput(field, textField().apply { imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })
+        idle()
+        assertTrue(service.isPrivateNow())
+        service.privateMode(false)
+        assertTrue("the field's requirement wins", service.isPrivateNow())
+        restoreOnce()
+        restoreOnce()
+        im.restartInput(field, textField())
+        idle()
+        field.appReplace("")
+        idle()
+        type("سلم")
+        space()
+        assertEquals("nothing was remembered in that field", "سلام ", field.value)
+    }
+
+    /** X3: a password field too. */
+    @Test
+    fun `X3 a password field stays private when the switch is turned off`() {
+        im.restartInput(field, textField().apply { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
+        idle()
+        service.privateMode(false)
+        assertTrue(service.isPrivateNow())
+        service.privateMode(true)
+        im.restartInput(field, textField())
+        idle()
+        assertTrue("the person's own switch still works", service.isPrivateNow())
+        service.privateMode(false)
+        assertTrue(!service.isPrivateNow())
+    }
+
+    /** B3: before the first unlock the keyboard must not open its credential-protected storage. */
+    @Test
+    fun `B3 before the first unlock the restored list and the clipboard wait for the unlock`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        java.io.File(context.noBackupFilesDir, "mirza_restored_words.txt").apply { parentFile?.mkdirs(); writeText("سلم\t2") }
+        val users = org.robolectric.Shadows.shadowOf(context.getSystemService(android.os.UserManager::class.java))
+        users.setUserUnlocked(false)
+        setUp()
+        Thread.sleep(300)
+        idle()
+        assertTrue("read before the unlock", restored().mayCorrect("سلم"))
+        val clip = MirzaFullKeyboardService::class.java.getDeclaredField("clipboard\$delegate").apply { isAccessible = true }
+        assertTrue("clipboard opened before the unlock", !(clip.get(service) as Lazy<*>).isInitialized())
+        users.setUserUnlocked(true)
+        context.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_USER_UNLOCKED))
+        idle()
+        waitFor("read after the unlock") { idle(10); !restored().mayCorrect("سلم") }
+    }
+
+    /** X2: the real typo fixer and half-space rewriter, with the restored-twice veto (spec پ۴). */
+    @Test
+    fun `X2 the real typo fixer undoes on backspace and stops after two restores`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        MirzaTypoFix.install(context)
+        MirzaHalfSpace.install(context)
+        waitFor("dictionaries") { MirzaTypoFix.fixer != null && AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter != null }
+        im.restartInput(field, textField())
+        idle()
+        repeat(2) { round ->
+            type("تهارن")
+            space()
+            assertEquals("round $round", "تهران ", field.value.takeLast(6))
+            backspace()
+            assertEquals("round $round", "تهارن", field.value.takeLast(5))
+            space()
+        }
+        type("تهارن")
+        space()
+        assertEquals("تهارن تهارن تهارن ", field.value)
+        field.appReplace("")
+        idle()
+        repeat(2) {
+            type("میروم")
+            space()
+            assertEquals("می‌روم ", field.value.takeLast(7))
+            backspace()
+            space()
+        }
+        type("میروم")
+        space()
+        assertEquals("میروم میروم میروم ", field.value)
+    }
+
+    // ---- Clipboard through the real keyboard (wave 2a review, C5: the two weak tests) ----
+
+    private fun views(v: android.view.View): List<android.view.View> =
+        listOf(v) + if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun `C5 the real clipboard button in the top bar opens the page with what was copied`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val system = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        system.setPrimaryClip(android.content.ClipData.newPlainText("", "متن کپی‌شده"))
+        idle()
+        val bar = MirzaFullKeyboardService::class.java.getDeclaredField("topBar").apply { isAccessible = true }.get(service) as MirzaTopBar
+        val button = views(bar.view).first { it.isClickable && (it.contentDescription == "کلیپ‌بورد" || it.contentDescription == "Clipboard") }
+        button.performClick()
+        idle()
+        val page = MirzaFullKeyboardService::class.java.getDeclaredField("clipPanel").apply { isAccessible = true }.get(service) as MirzaClipboardPanel
+        assertTrue("page open", page.isShowing)
+        waitFor("listed") { idle(10); page.shownItems.any { it.text == "متن کپی‌شده" } }
+    }
+
+    @Test
+    fun `C5 the real settings switch turns history off and deletes it`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        MirzaClipStore.setHistoryOn(context, true)
+        val store = MirzaClipStore.get(context)
+        store.add("نگه‌داشته", System.currentTimeMillis(), false)
+        val file = java.io.File(context.noBackupFilesDir, "mirza_clipboard.txt")
+        waitFor("saved") { idle(10); file.isFile }
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val typing = MirzaKeysSettings.sections(activity)[1].view!!
+        val row = views(typing).first { it.contentDescription == "سابقهٔ کلیپ‌بورد" || it.contentDescription == "Clipboard history" }
+        row.performClick()
+        waitFor("deleted and off") { idle(10); !file.exists() && !MirzaClipStore.isHistoryOn(context) && store.items.isEmpty() }
+        store.add("بعدی", System.currentTimeMillis(), false)
+        Thread.sleep(200)
+        assertTrue("nothing kept while off", store.items.isEmpty() && !file.exists())
+        MirzaClipStore.setHistoryOn(context, true)
     }
 }

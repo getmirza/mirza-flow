@@ -30,23 +30,33 @@ import app.getmirza.qalam.tr
  * current system clip, and the history is kept on the phone ([MirzaClipStore]).
  *
  * Android lets only the active keyboard read the clipboard: the history holds what was copied while this keyboard was
- * the phone's keyboard, plus the system clip each time the keyboard opens.
+ * the phone's keyboard.
  *
- * Privacy: nothing from the clipboard is sent, logged or put in a usage event (events carry counts only). Nothing is
- * saved from a password field, from a clip the copying app marked sensitive, in private mode, or with the history
- * switched off; in private mode no chip shows.
+ * Privacy (wave 2a review, C1/C2): each clip generation the keyboard sees gets a verdict, kept in memory only:
+ * - copied while private mode was on, or while a password field had the input session: excluded. An excluded clip is
+ *   never on the page, never pinned or saved, and its chip shows dots only (none in private mode).
+ * - marked sensitive by the copying app (a password manager): excluded the same way.
+ * - first seen when the keyboard opens (copied while the keyboard's process was not running, so its source is not
+ *   known): shown as the current clip and pinnable by hand, but not saved by itself.
+ * - heard while copied in an ordinary field or another app: saved (history on, not private).
+ * No usage event in private mode or in a password field; events carry counts only. Nothing is sent or logged.
  */
 class MirzaClipboard(
     private val context: Context,
     private val isPrivate: () -> Boolean,
     val store: MirzaClipStore = MirzaClipStore.get(context),
 ) {
-    /** The current system clip. [copiedAt] is wall-clock time; [sensitive]: a password, never shown or saved. */
+    /** The current system clip. [copiedAt] is wall-clock time; [key] its generation (copy time and a hash). */
     data class SystemClip(val text: String, val copiedAt: Long, val sensitive: Boolean, val formatted: Boolean, val key: String = "")
 
-    val chip = MirzaClipChip()
+    /** What the keyboard decided about one clip generation (memory only). */
+    enum class Verdict { SAVE, UNKNOWN_SOURCE, EXCLUDED, EXCLUDED_PRIVATE }
+
+    val chip = MirzaClipChip().apply { doneKey = MirzaClipStore.chipDone(context) }
     /** The top bar's chip changed (null: hide it). */
     var onChipChanged: (MirzaClipChip.Shown?) -> Unit = {}
+    /** The system clip changed or went away: the page shows the new state. */
+    var onSystemClipChanged: () -> Unit = {}
 
     private val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val main = Handler(Looper.getMainLooper())
@@ -55,7 +65,9 @@ class MirzaClipboard(
         if (chip.onTick(now) == null) onChipChanged(null) else main.postDelayed(expire, chip.remainingMs(now).coerceAtLeast(1_000))
     }
     private var inputShown = false
-    private var passwordField = false
+    /** The input session's field is a password field (from the session, not from whether the keys are shown). */
+    private var secureSession = false
+    private val verdicts = LinkedHashMap<String, Verdict>()
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { onSystemClipChanged() }
 
     fun start() { manager?.addPrimaryClipChangedListener(listener) }
@@ -64,24 +76,32 @@ class MirzaClipboard(
         main.removeCallbacks(expire)
     }
 
+    /** A field got the input session (shown or not): copies made now are judged by it. */
+    fun onInputSession(info: EditorInfo?) {
+        secureSession = isPassword(info)
+    }
+
     /** The keyboard opened in a field: take the system clip into the history and offer it as a chip when fresh. */
     fun onStartInput(info: EditorInfo?) {
+        onInputSession(info)
         inputShown = true
-        passwordField = isPassword(info)
+        store.pruneNow()
         val clip = readSystemClip()
-        clip?.let(::keep)
-        showChip(chip.onOpen(clip?.toChip(), System.currentTimeMillis(), isPrivate()))
+        if (clip == null) { chip.clear(); showChip(null); return }
+        val verdict = verdictFor(clip, heard = false)
+        keep(clip, verdict)
+        showChip(chip.onOpen(clip.toChip(verdict), System.currentTimeMillis(), isPrivate() || verdict == Verdict.EXCLUDED_PRIVATE))
     }
 
     fun onFinishInput() {
         inputShown = false
-        passwordField = false
         main.removeCallbacks(expire)
     }
 
     /** A key was pressed: suggestions come first, the chip goes. */
     fun onTyping() {
         if (chip.shown == null) return
+        chip.current?.let(::markChipDone)
         chip.onTyping()
         showChip(null)
     }
@@ -92,14 +112,26 @@ class MirzaClipboard(
         if (on) { chip.clear(); showChip(null) }
     }
 
-    /** The chip's text to paste, and the chip goes away. */
-    fun takeChip(): String? = chip.pasteText().also {
+    /**
+     * The chip's text to paste, and the chip goes away. Checked again at the tap (C3): the system clip must still be
+     * the one the chip shows, and still fresh; else nothing is pasted.
+     */
+    fun takeChip(): String? {
+        val offered = chip.current
+        val now = readSystemClip()
+        val text = if (offered != null && now != null && now.key == offered.key && chip.onTick(System.currentTimeMillis()) != null) chip.pasteText() else null
+        offered?.let(::markChipDone)
         chip.onUsed()
         showChip(null)
-        if (it != null) report("paste", "chip")
+        if (text != null) report("paste", "chip")
+        return text
     }
 
-    fun dismissChip() { chip.onUsed(); showChip(null) }
+    fun dismissChip() {
+        chip.current?.let(::markChipDone)
+        chip.onUsed()
+        showChip(null)
+    }
 
     /**
      * The person deleted [texts] from the page: when one of them is also in the system clipboard, it leaves there too,
@@ -107,35 +139,88 @@ class MirzaClipboard(
      */
     fun forgetSystemClip(texts: Collection<String>) {
         val current = readSystemClip()?.text?.trim() ?: return
-        if (current !in texts) return
+        if (texts.none { it.trim() == current }) return
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= 28) manager?.clearPrimaryClip()
             else manager?.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
         }
     }
 
-    /** The system clip, when it can be shown on the page (not a password). */
-    fun shownSystemClip(): SystemClip? = readSystemClip()?.takeIf { !it.sensitive }
+    /** The system clip, when it may be shown on the page: never an excluded or sensitive clip, nothing in private mode. */
+    fun shownSystemClip(): SystemClip? {
+        if (isPrivate()) return null
+        val clip = readSystemClip() ?: return null
+        val verdict = verdictFor(clip, heard = false)
+        return clip.takeIf { verdict == Verdict.SAVE || verdict == Verdict.UNKNOWN_SOURCE }
+    }
 
+    /** The page may offer a pin for the current system clip. */
+    fun canPinSystemClip(): Boolean = MirzaClipStore.isHistoryOn(context) && shownSystemClip() != null
+
+    /** Pins the current system clip (a tap on its pin): checked again here, so an excluded clip is never kept (C1). */
+    fun pinSystemClip(): Boolean {
+        if (!canPinSystemClip()) return false
+        val clip = readSystemClip() ?: return false
+        store.addPinned(clip.text, clip.copiedAt, clip.formatted)
+        MirzaClipStore.setLastSeen(context, clip.key)
+        return true
+    }
+
+    /** One usage event: counts only, and none in private mode or in a password field (C2). */
     fun report(action: String, source: String? = null) {
+        if (isPrivate() || secureSession) return
         val props = linkedMapOf<String, Any?>("action" to action, "items" to store.visible().size)
         if (source != null) props["source"] = source
         Monitoring.event(EVENT, props)
     }
 
     private fun onSystemClipChanged() {
-        val clip = readSystemClip() ?: return
-        keep(clip)
-        if (inputShown) showChip(chip.onCopied(clip.toChip(), System.currentTimeMillis(), isPrivate()))
+        val clip = readSystemClip()
+        if (clip == null) {
+            // Cleared, or a clip without text (a file, an image): the chip and its paste go (C3).
+            chip.clear()
+            showChip(null)
+            onSystemClipChanged.invoke()
+            return
+        }
+        val verdict = verdictFor(clip, heard = true)
+        keep(clip, verdict)
+        if (inputShown) showChip(chip.onCopied(clip.toChip(verdict), System.currentTimeMillis(), isPrivate() || verdict == Verdict.EXCLUDED_PRIVATE))
+        onSystemClipChanged.invoke()
     }
 
-    /** Saves [clip] in the history unless it is private, a password, or the history is off (spec ک۸). */
-    private fun keep(clip: SystemClip) {
+    /**
+     * The verdict for [clip]'s generation, decided once, when the keyboard first sees it: [heard] by the listener at
+     * copy time (the copying field is known), else at a keyboard open (the source is not known).
+     */
+    private fun verdictFor(clip: SystemClip, heard: Boolean): Verdict {
+        verdicts[clip.key]?.let { return it }
+        val verdict = when {
+            isPrivate() -> Verdict.EXCLUDED_PRIVATE
+            clip.sensitive || secureSession -> Verdict.EXCLUDED
+            heard -> Verdict.SAVE
+            clip.key == MirzaClipStore.lastSeen(context) -> Verdict.SAVE
+            else -> Verdict.UNKNOWN_SOURCE
+        }
+        verdicts[clip.key] = verdict
+        while (verdicts.size > MAX_VERDICTS) verdicts.remove(verdicts.keys.first())
+        return verdict
+    }
+
+    /** Saves [clip] in the history when its verdict allows it, the history is on and private mode is off (spec ک۸). */
+    private fun keep(clip: SystemClip, verdict: Verdict) {
+        if (verdict != Verdict.SAVE || isPrivate() || !MirzaClipStore.isHistoryOn(context)) return
         if (clip.key == MirzaClipStore.lastSeen(context)) return
-        // Marked as seen also when skipped: a clip copied in private mode is not saved later, when private mode ends.
         MirzaClipStore.setLastSeen(context, clip.key)
-        if (clip.sensitive || isPrivate() || !MirzaClipStore.isHistoryOn(context)) return
         store.add(clip.text, clip.copiedAt, clip.formatted)
+    }
+
+    /** A used or dismissed chip stays gone after a restart; only for a clip that may be kept on disk (C2, C3). */
+    private fun markChipDone(c: MirzaClipChip.Clip) {
+        val verdict = verdicts[c.key]
+        if (c.key.isEmpty() || verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) return
+        chip.doneKey = c.key
+        MirzaClipStore.setChipDone(context, c.key)
     }
 
     private fun showChip(shown: MirzaClipChip.Shown?) {
@@ -144,26 +229,29 @@ class MirzaClipboard(
         onChipChanged(shown)
     }
 
-    private fun SystemClip.toChip() = MirzaClipChip.Clip(text, copiedAt, sensitive)
+    private fun SystemClip.toChip(verdict: Verdict) = MirzaClipChip.Clip(text, copiedAt, sensitive || verdict == Verdict.EXCLUDED, key)
 
+    /** The system clip's text: every text item, joined by line breaks (C5). Null when it holds no text. */
     private fun readSystemClip(): SystemClip? {
         val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return null
-        if (clip.itemCount == 0) return null
-        val item = clip.getItemAt(0)
-        val text = item.text ?: return null // an image or a file: work package B4
+        val texts = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
+        if (texts.isEmpty()) return null // an image or a file: work package B4
+        val text = texts.joinToString("\n")
         if (text.isBlank()) return null
         val description = clip.description
-        val sensitive = description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true || (inputShown && passwordField)
-        val formatted = item.htmlText != null || (text is Spanned && text.getSpans(0, text.length, Any::class.java).isNotEmpty())
+        val sensitive = description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
+        val formatted = (0 until clip.itemCount).any { clip.getItemAt(it).htmlText != null } ||
+            texts.any { it is Spanned && it.getSpans(0, it.length, Any::class.java).isNotEmpty() }
         val stamp = description?.timestamp ?: 0
-        val key = "$stamp:${text.toString().hashCode()}"
-        return SystemClip(text.toString(), wallTime(stamp, System.currentTimeMillis(), SystemClock.elapsedRealtime()), sensitive, formatted, key)
+        val key = "$stamp:${text.hashCode()}"
+        return SystemClip(text, wallTime(stamp, System.currentTimeMillis(), SystemClock.elapsedRealtime()), sensitive, formatted, key)
     }
 
     companion object {
         const val EVENT = "keyboard_clipboard"
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        private const val MAX_VERDICTS = 32
 
         /** The copy time as wall-clock time: Android gives wall time; a small value is read as time since boot. */
         fun wallTime(stamp: Long, now: Long, sinceBoot: Long): Long = when {

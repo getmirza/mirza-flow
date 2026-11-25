@@ -29,43 +29,52 @@ object MirzaClipHistory {
     const val MAX_ITEM_CHARS = 5_000
     const val MAX_TOTAL_CHARS = 60_000
 
+    /**
+     * Adds [raw] as the newest item. The text is kept exactly as copied (spaces, line breaks: C5); the same text with
+     * other spaces around it is the same item.
+     */
     fun add(items: List<ClipItem>, raw: String, now: Long, formatted: Boolean = false): List<ClipItem> {
-        val text = raw.trim()
-        if (text.isEmpty() || text.length > MAX_ITEM_CHARS) return items
-        val old = items.firstOrNull { it.text == text }
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || raw.length > MAX_ITEM_CHARS) return items
+        val old = items.firstOrNull { it.text.trim() == trimmed }
         val item = ClipItem(
             id = old?.id ?: ((items.maxOfOrNull { it.id } ?: 0) + 1),
-            text = text,
-            kind = MirzaClipClassifier.classify(text),
+            text = raw,
+            kind = MirzaClipClassifier.classify(trimmed),
             copiedAt = now,
             pinned = old?.pinned ?: false,
             formatted = formatted || (old?.formatted ?: false),
         )
-        return prune(listOf(item) + items.filter { it.text != text }, now)
+        return prune(listOf(item) + items.filter { it.text.trim() != trimmed }, now)
     }
 
-    /** Drops expired unpinned items, then the oldest unpinned items over the count and size caps. */
+    /**
+     * Drops expired unpinned items, then the oldest unpinned items over the count and size caps. Pinned items are
+     * counted first (C4): the unpinned ones only get what is left of [MAX_TOTAL_CHARS].
+     */
     fun prune(items: List<ClipItem>, now: Long): List<ClipItem> {
         val alive = items.filter { it.pinned || it.uri != null || now - it.copiedAt < EXPIRY_MS }
-        val kept = mutableListOf<ClipItem>()
+        var chars = alive.filter { it.pinned }.sumOf { it.text.length }
         var unpinned = 0
-        var chars = 0
-        for (item in alive) {
-            if (!item.pinned) {
-                if (unpinned >= MAX_ITEMS || chars + item.text.length > MAX_TOTAL_CHARS) continue
-                unpinned++
-            }
+        return alive.filter { item ->
+            if (item.pinned) return@filter true
+            if (unpinned >= MAX_ITEMS || chars + item.text.length > MAX_TOTAL_CHARS) return@filter false
+            unpinned++
             chars += item.text.length
-            kept += item
+            true
         }
-        return kept
     }
 
-    fun canPin(items: List<ClipItem>) = items.count { it.pinned } < MAX_PINNED
+    /** A pin is allowed while fewer than [MAX_PINNED] are pinned and the pinned texts stay within [MAX_TOTAL_CHARS]. */
+    fun canPin(items: List<ClipItem>, id: Long? = null): Boolean {
+        val pinned = items.filter { it.pinned }
+        val extra = items.firstOrNull { it.id == id && !it.pinned }?.text?.length ?: 0
+        return pinned.size < MAX_PINNED && pinned.sumOf { it.text.length } + extra <= MAX_TOTAL_CHARS
+    }
 
-    /** Pins or unpins [id]; a pin past [MAX_PINNED] is refused and the list is returned unchanged. */
+    /** Pins or unpins [id]; a pin past the caps is refused and the list is returned unchanged. */
     fun pin(items: List<ClipItem>, id: Long, on: Boolean): List<ClipItem> {
-        if (on && !canPin(items)) return items
+        if (on && !canPin(items, id)) return items
         return items.map { if (it.id == id) it.copy(pinned = on) else it }
     }
 
