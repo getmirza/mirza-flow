@@ -106,7 +106,10 @@ object PersianTypingBench {
         /** Taps to type [ch] by hand: 1, or 2 with shift or a long-press popup. */
         fun taps(ch: Char): Int = if (keyFor(ch)?.second == false) 1 else 2
 
-        /** A tap at the centre of [ch]'s key, added to [word] with the codes the touch step reports. */
+        /**
+         * A tap at the centre of [ch]'s key, added to [word] as the touch step reports it: the letter of the key the
+         * detector finds there (which is [ch] only while touch-to-key works), with its nearby letters.
+         */
         fun tap(word: WordComposer, ch: Char) {
             val found = keyFor(ch)
             if (found == null) {
@@ -114,8 +117,13 @@ object PersianTypingBench {
                 return
             }
             val (key, shifted) = found
+            tapAt(word, Keyboard.Key.getCenterX(key), Keyboard.Key.getCenterY(key), shifted)
+        }
+
+        /** A tap at (x, y): adds what the touch step sends (nothing when it hits no key). */
+        fun tapAt(word: WordComposer, x: Int, y: Int, shifted: Boolean = false) {
             keyboard.setShifted(shifted)
-            word.add(ch.code, keys.nearbyCodes(Keyboard.Key.getCenterX(key), Keyboard.Key.getCenterY(key), ch.code))
+            keys.tap(x, y, shifted)?.let { word.add(it.code, it.nearby) }
             keyboard.setShifted(false)
         }
 

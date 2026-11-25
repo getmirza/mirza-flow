@@ -45,6 +45,11 @@ class TypingQualityBenchTest {
         assertTrue(halfSpaceStrip.toString(), "می\u200Cروم" in halfSpaceStrip && halfSpaceSpace == "می\u200Cروم")
         engine.suggest.resetNextWordSentence()
         assertTrue("no next word after «سلام»", engine.nextWords("سلام").isNotEmpty())
+        // The replay sends the key the touch step finds, not the key it meant: a tap on «ل»'s centre writes «ل».
+        val lam = engine.keyFor('ل')!!.first
+        val probe = com.anysoftkeyboard.dictionaries.WordComposer()
+        engine.tapAt(probe, com.anysoftkeyboard.keyboards.Keyboard.Key.getCenterX(lam), com.anysoftkeyboard.keyboards.Keyboard.Key.getCenterY(lam))
+        assertTrue("touch-to-key: ${probe.typedWord}", probe.typedWord.toString() == "ل")
         val text = javaClass.classLoader!!.getResourceAsStream("typing_bench/testset.tsv")!!.readBytes()
         val sentences = PersianTypingBench.testSet(String(text, Charsets.UTF_8))
         val byRegister = linkedMapOf("all" to TypingScore(), "conversational" to TypingScore(), "formal" to TypingScore())

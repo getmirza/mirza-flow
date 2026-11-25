@@ -9,8 +9,12 @@ The bench measures only; it never fails because a number got worse. Compare agai
 
 ## Baseline (24 Nov 2026, `feature/full-keyboard` at 596ea90, full keyboard 1.0.13-alpha14)
 
+Rerun on 25 Nov 2026 (wave 1, after the review fixes below): every number is the same. Only the test set's checksum
+changed, from `189630a29f97` to `ebee2c3b9910`, because each row now carries its licence and author (same 300
+sentences, same order).
+
 ```
-Mirza typing bench (F3). Test set: 300 sentences {conversational=150, formal=150}, sha256 189630a29f97
+Mirza typing bench (F3). Test set: 300 sentences {conversational=150, formal=150}, sha256 ebee2c3b9910
 
 Suggestions: correct word among the 3 shown        all   conversational   formal
   words                                              2579     1079     1500
@@ -58,9 +62,18 @@ gives 8.4 of 10.
 
 Test set: `fullkeyboard/mirza/src/test/resources/typing_bench/testset.tsv`, built by
 `fullkeyboard/scripts/typing_bench/build_testset.py`.
-- Conversational: 150 Tatoeba Persian sentences (https://tatoeba.org, CC BY 2.0 FR; ids kept per row).
-- Formal: 150 sentences from the test part of UD_Persian-PerDT (Universal Dependencies, CC BY-SA 4.0; sent_id kept).
-  The test-set file is therefore CC BY-SA 4.0. It is test data only and is not in the app.
+- Conversational: 150 Tatoeba Persian sentences (https://tatoeba.org). Each row keeps its Tatoeba sentence number and
+  its author's Tatoeba username (from the official export `pes_sentences_detailed.tsv.bz2`), and its own licence:
+  CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/), or CC0 1.0 if Tatoeba's `sentences_CC0` export
+  lists it (none of the 150 does, export of 25 Nov 2026).
+- Formal: 150 sentences from the test part of UD_Persian-PerDT (Universal Dependencies,
+  https://github.com/UniversalDependencies/UD_Persian-PerDT), CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/); sent_id kept. Contributors: Mohammad Sadegh Rasooli, Pegah
+  Safari, Amirsaeid Moloodi, Alireza Nourian. Citation: Rasooli, Kouhestani and Moloodi, "Development of a Persian
+  syntactic dependency treebank", NAACL-HLT 2013; Rasooli, Safari, Moloodi and Nourian, "The Persian Dependency
+  Treebank Made Universal", 2020.
+- The file has no single licence: each row carries its own (columns `licence` and `author`). It is test data only
+  and is not in the app. `build_testset.py --attribute` refreshes those columns from the Tatoeba exports.
 - No Mirza user text or speech.
 - Kept: only Persian letters of the layout, half-space and . ، ؟ ! ؛ : « », 3–16 words; Arabic ي ك changed to ی ک,
   vowel marks and tatweel removed (as `nextwords.py`). Spelling otherwise as written (for example «می رفتم» with a
@@ -75,7 +88,10 @@ Test set: `fullkeyboard/mirza/src/test/resources/typing_bench/testset.tsv`, buil
 Typing replay (`mirza/src/test/java/app/getmirza/keyboard/full/bench/`), under Robolectric with the full keyboard's
 merged resources:
 - Real code: the Persian layout (`57fe6e29…`) loaded at 411 dp width; the engine's touch-to-key step
-  (`ProximityKeyDetector`, set up as `AnyKeyboardView` does) gives the nearby letters of each tap at the key centre;
+  (`ProximityKeyDetector`, set up as `AnyKeyboardView` does) decides which key each tap at the key centre hits, and
+  the replay sends that key's letter and its nearby letters, as `PointerTracker` does (until 25 Nov the replay sent
+  the intended letter whatever key was found, so a touch-mapping fault would not have moved the numbers; checked:
+  moving every tap 0.6 key width to the left now types «پبدکپ» for «میروم» and the bench stops);
   the dictionary add-on the keyboard picks for that layout, with the shipped `persian_words_1.dict` and the engine's
   native C++ lookup (`ime/dictionaries/jnidictionaryv2`, compiled for the build machine with g++ on first run);
   `SuggestImpl` and `SuggestionsProvider` with Mirza's defaults (auto-pick medium, next words medium, contacts off,

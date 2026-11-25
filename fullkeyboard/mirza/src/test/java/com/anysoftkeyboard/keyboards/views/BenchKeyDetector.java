@@ -12,9 +12,11 @@ import java.util.Arrays;
  */
 public final class BenchKeyDetector {
   private final ProximityKeyDetector mDetector = new ProximityKeyDetector();
+  private final Keyboard.Key[] mKeys;
 
   public BenchKeyDetector(AnyKeyboard keyboard) {
     final Keyboard.Key[] keys = mDetector.setKeyboard(keyboard, keyboard.getShiftKey());
+    mKeys = keys;
     mDetector.setCorrection(0, 0);
     mDetector.setProximityCorrectionEnabled(true);
     int dimensionSum = 0;
@@ -22,14 +24,31 @@ public final class BenchKeyDetector {
     mDetector.setProximityThreshold((int) (dimensionSum * 1.4f / keys.length));
   }
 
-  /** The codes the keyboard sends with a tap at (x, y), as {@code PointerTracker} builds them. */
-  public int[] nearbyCodes(int x, int y, int code) {
+  /** What one tap sends: the code of the key the detector found, and the nearby codes. */
+  public static final class Tap {
+    public final int code;
+    public final int[] nearby;
+
+    Tap(int code, int[] nearby) {
+      this.code = code;
+      this.nearby = nearby;
+    }
+  }
+
+  /**
+   * What a tap at (x, y) sends, as {@code PointerTracker.detectAndSendKey} builds it: the key the detector returns
+   * (not the key the bench meant to hit, so a touch-mapping change moves the numbers), its code in the shift state
+   * [shifted], and the nearby codes with that code swapped to the front. Null: the tap hit no key.
+   */
+  public Tap tap(int x, int y, boolean shifted) {
     final int[] codes = mDetector.newCodeArray();
-    mDetector.getKeyIndexAndNearbyCodes(x, y, codes);
+    final int index = mDetector.getKeyIndexAndNearbyCodes(x, y, codes);
+    if (index < 0 || index >= mKeys.length) return null;
+    final int code = mKeys[index].getCodeAtIndex(0, shifted);
     if (codes.length >= 2 && codes[0] != code && codes[1] == code) {
       codes[1] = codes[0];
       codes[0] = code;
     }
-    return Arrays.copyOf(codes, codes.length);
+    return new Tap(code, Arrays.copyOf(codes, codes.length));
   }
 }
