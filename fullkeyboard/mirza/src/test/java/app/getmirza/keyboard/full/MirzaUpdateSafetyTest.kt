@@ -6,6 +6,7 @@ import android.content.pm.PackageInstaller
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Answer
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Phase
+import app.getmirza.keyboard.full.MirzaUpdatePolicy.Route
 import app.getmirza.qalam.Monitoring
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import java.io.File
@@ -41,8 +42,9 @@ class MirzaUpdateSafetyTest {
     private val own get() = context.packageName
 
     /** Stands in for Android's installer: records the version it was asked to install. */
-    private val fakeInstaller = MirzaUpdater.Installer { _, expected, stillWanted ->
-        if (stillWanted()) { commits += expected.versionCode; commits.size } else null
+    private val scheduled = mutableListOf<Pair<Boolean, Boolean>>()
+    private val fakeInstaller = MirzaUpdater.Installer { _, expected, stillWanted, register ->
+        if (stillWanted()) { commits += expected.versionCode; register(commits.size); commits.size } else null
     }
 
     @Before
@@ -66,7 +68,7 @@ class MirzaUpdateSafetyTest {
     private fun config(testUrl: String? = server.listUrl, debug: Boolean = true) =
         MirzaUpdateConfig.build(debug = debug, channel = "stable", store = "", inAppUpdate = true, testUrl = testUrl)
 
-    private fun device() = MirzaUpdatePolicy.Device(36, 36, true, true, null, own, false)
+    private fun device(sdk: Int = 36, can: Boolean = true) = MirzaUpdatePolicy.Device(sdk, 36, can, true, null, own, false)
 
     private fun updater(
         config: MirzaUpdateConfig = config(),
@@ -77,6 +79,7 @@ class MirzaUpdateSafetyTest {
         feedTimeoutMs: Long = 30_000,
         private: () -> Boolean = { false },
         archiveOk: (File, MirzaUpdateInstaller.Expected) -> Boolean = { _, _ -> true },
+        device: MirzaUpdatePolicy.Device = device(),
     ) = MirzaUpdater(
         context = context,
         config = config,
@@ -85,8 +88,8 @@ class MirzaUpdateSafetyTest {
         http = OkHttpClient(),
         io = io,
         main = main,
-        scheduleDownload = {},
-        device = { device() },
+        scheduleDownload = { any, replace -> scheduled += any to replace },
+        device = { device },
         installer = installer,
         clock = { now },
         feedTimeoutMs = feedTimeoutMs,
@@ -147,7 +150,7 @@ class MirzaUpdateSafetyTest {
             MirzaUpdateInstaller.Expected(own, code, running = 17, sha256 = digest, size = size)
         fun archive(pkg: String = own, code: Long = 18) = { _: File -> MirzaUpdateInstaller.Archive(pkg, code) }
         fun commit(e: MirzaUpdateInstaller.Expected, a: (File) -> MirzaUpdateInstaller.Archive?, wanted: () -> Boolean = { true }) =
-            MirzaUpdateInstaller.commit(context, file, e, wanted, a)
+            MirzaUpdateInstaller.commit(context, file, e, wanted, {}, a)
 
         assertNull("another app's package", commit(expected(), archive(pkg = "com.example.other")))
         assertNull("the APK says another version than the list", commit(expected(), archive(code = 19)))
@@ -307,7 +310,7 @@ class MirzaUpdateSafetyTest {
         server.publish(18)
         lateinit var u: MirzaUpdater
         var committed = false
-        u = updater(installer = MirzaUpdater.Installer { _, _, stillWanted ->
+        u = updater(installer = MirzaUpdater.Installer { _, _, stillWanted, _ ->
             u.onKeyboardShown(true) // the person opens the keyboard while the copy runs
             if (stillWanted()) { committed = true; 1 } else null
         })
@@ -321,7 +324,7 @@ class MirzaUpdateSafetyTest {
     fun `U-3 an old session's answer changes nothing for the new one`() {
         server.publish(18)
         var nextId = 41
-        val u = updater(installer = MirzaUpdater.Installer { _, e, wanted -> if (wanted()) { commits += e.versionCode; ++nextId } else null })
+        val u = updater(installer = MirzaUpdater.Installer { _, e, wanted, register -> if (wanted()) { commits += e.versionCode; register(++nextId); nextId } else null })
         check(u)
         u.downloadNow()
         u.onKeyboardShown(false) // silent try: session 42
@@ -400,12 +403,165 @@ class MirzaUpdateSafetyTest {
     // ---- U-6: no file or synchronous preference work on the main thread -------------------------------------------
 
     @Test
-    fun `U-6 a found version is taken in on the update thread, not on the main thread`() {
+    fun `U-6 R11 a found version is taken in on the update thread, not on the main thread`() {
         server.publish(18)
+        val ioQueue = ArrayDeque<Runnable>()
         val mainQueue = mutableListOf<() -> Unit>()
-        val u = updater(main = { _, block -> mainQueue += block })
+        val u = updater(io = Executor { ioQueue += it }, main = { _, block -> mainQueue += block })
         u.check(manual = false)
-        assertEquals("kept before the main thread ran anything", 18, u.offer?.versionCode)
+        assertNull("nothing is taken in on the calling thread", u.offer)
+        while (ioQueue.isNotEmpty()) ioQueue.removeFirst().run()
+        assertEquals("kept by the update thread before the main thread ran anything", 18, u.offer?.versionCode)
         mainQueue.toList().forEach { it() }
+    }
+
+    // ---- R5: a tap is no exception to «while the keyboard is not on screen» -------------------------------------
+
+    @Test
+    fun `R5 a tap on the silent route waits while the keyboard is on screen and installs at the next close`() {
+        server.publish(18)
+        val u = updater()
+        check(u)
+        u.downloadNow()
+        u.onKeyboardShown(true)
+        assertFalse(u.installNow(userTapped = true))
+        assertTrue(commits.isEmpty())
+        u.onKeyboardShown(false)
+        assertEquals(listOf(18), commits)
+    }
+
+    @Test
+    fun `R5 reopening the keyboard while the tapped copy runs stops the commit, the next close installs`() {
+        server.publish(18)
+        lateinit var u: MirzaUpdater
+        var calls = 0
+        u = updater(installer = MirzaUpdater.Installer { _, e, stillWanted, register ->
+            if (++calls == 1) u.onKeyboardShown(true) // the person presses Back and the keyboard comes back meanwhile
+            if (stillWanted()) { commits += e.versionCode; register(calls); calls } else null
+        })
+        check(u)
+        u.downloadNow()
+        assertFalse("the tap's copy found the keyboard back", u.installNow(userTapped = true))
+        assertTrue(commits.isEmpty())
+        u.onKeyboardShown(false)
+        assertEquals("the tap is kept for the next close", listOf(18), commits)
+    }
+
+    @Test
+    fun `R5 on the prompt route a tap goes ahead, Android shows its own screen`() {
+        server.publish(18)
+        val u = updater(device = device(sdk = 30))
+        check(u)
+        u.downloadNow()
+        u.onKeyboardShown(true)
+        assertEquals(Route.PROMPT, u.route())
+        assertTrue(u.installNow(userTapped = true))
+        assertEquals(listOf(18), commits)
+    }
+
+    // ---- R6: a stale download never touches the current offer ---------------------------------------------------
+
+    @Test
+    fun `R6 a refresh during the download replaces the queued work and the old build's refusal leaves the new one alone`() {
+        server.publish(18)
+        val a = server.sha
+        val bBytes = ByteArray(200_000) { (it * 7 % 253).toByte() }
+        val b = server.sha256(bBytes)
+        val u = updater(archiveOk = { _, e -> e.sha256 != a }) // build A is not this app's newer version
+        check(u)
+        assertEquals("a new offer replaces what was queued", true, scheduled.last().second)
+        val bPart = File(context.cacheDir, "full-update/qalam-18-$b.apk.part")
+        server.onApkRequest = {
+            server.apk = bBytes
+            server.publish(18, sha256 = b, size = bBytes.size.toLong())
+            check(u)
+            bPart.parentFile!!.mkdirs(); bPart.writeBytes(ByteArray(10)) // B's own download has begun
+        }
+        scheduled.clear()
+        assertEquals(MirzaUpdater.Download.NOTHING, u.downloadNow())
+        assertEquals("B was queued, replacing A's work", listOf(false to true), scheduled)
+        assertEquals(b, u.offer?.sha256)
+        assertTrue("A's refusal kept B's files", bPart.isFile)
+        assertNotEquals(Phase.FAILED, u.phase)
+        // A comes back in a later list: still refused, also after B is refused too.
+        server.apk = ByteArray(200_000) { (it * 31 % 251).toByte() }
+        server.publish(18, sha256 = "d".repeat(64))
+        check(u)
+        u.downloadNow() // wrong digest: this build is refused as well
+        server.publish(18, sha256 = a)
+        check(u)
+        assertNull("A stays refused", u.offer)
+    }
+
+    @Test
+    fun `R6 the progress and the give-up of a stale download do not touch the current offer`() {
+        server.publish(18)
+        val bBytes = ByteArray(200_000) { (it * 7 % 253).toByte() }
+        val u = updater()
+        check(u)
+        server.onApkRequest = {
+            server.apk = bBytes
+            server.publish(18, sha256 = server.sha256(bBytes))
+            check(u)
+        }
+        assertEquals(MirzaUpdater.Download.NOTHING, u.downloadNow())
+        assertEquals("B's state is its own", Phase.IDLE, u.phase)
+        assertNull(u.percent)
+        u.downloadGaveUp() // A's worker gives up later
+        assertEquals(Phase.IDLE, u.phase)
+        assertTrue(events.toString(), events.none { "reason=network" in it })
+    }
+
+    // ---- R7: installer answers, early ones too -------------------------------------------------------------------
+
+    @Test
+    fun `R7 an installer answer that comes before the commit returns is not lost`() {
+        server.publish(18)
+        lateinit var u: MirzaUpdater
+        u = updater(installer = MirzaUpdater.Installer { _, e, wanted, register ->
+            if (!wanted()) return@Installer null
+            register(7)
+            u.onInstallResult(PackageInstaller.STATUS_PENDING_USER_ACTION, null, Intent("android.content.pm.action.CONFIRM_INSTALL"), sessionId = 7)
+            commits += e.versionCode
+            7
+        })
+        check(u)
+        u.downloadNow()
+        u.onKeyboardShown(false)
+        assertEquals(listOf(18), commits)
+        assertEquals("the phone asked for a tap: from now on the prompt route", Route.PROMPT, u.route())
+    }
+
+    @Test
+    fun `R7 a final answer ends the session, a later answer of it changes nothing`() {
+        server.publish(18)
+        val u = updater()
+        check(u)
+        u.downloadNow()
+        u.onKeyboardShown(false)
+        assertEquals(listOf(18), commits)
+        u.onInstallResult(PackageInstaller.STATUS_FAILURE, null, null, sessionId = 1)
+        u.onInstallResult(PackageInstaller.STATUS_PENDING_USER_ACTION, null, Intent("android.content.pm.action.CONFIRM_INSTALL"), sessionId = 1)
+        assertNull(shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity)
+        assertEquals(Route.SILENT, u.route())
+    }
+
+    // ---- R9: private mode for the settings check and the permission page ------------------------------------------
+
+    @Test
+    fun `R9 the manual check and the permission page send no usage event in private mode`() {
+        server.publish(18)
+        MirzaUpdates.instance = updater(device = device(can = false), private = { MirzaUpdates.keyboardPrivate })
+        MirzaUpdates.keyboardPrivate = true
+        try {
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            MirzaUpdates.manualCheck(activity) {}
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            org.robolectric.Robolectric.buildActivity(MirzaUpdateActivity::class.java, MirzaUpdateActivity.intent(context, MirzaUpdateActivity.MODE_INSTALL)).setup()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(events.toString(), events.none { it.startsWith("full_update_") })
+        } finally {
+            MirzaUpdates.keyboardPrivate = false
+        }
     }
 }

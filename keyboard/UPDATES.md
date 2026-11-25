@@ -45,6 +45,15 @@ Wave 2b review (U-1, U-2), what else protects the install:
   wrong, or that came through a redirect, or longer than listed, is refused for good (`refused_key`): the chip does
   not offer it and the same list does not bring it back; another build (another digest) is news again. A file that
   came short can be tried again.
+- Second review (R5–R7, R9): a session that can install without Android's own screen is committed only while the
+  keyboard is not on screen, also after the person's tap; a tap that finds the keyboard back (Back pressed during the
+  copy) is kept and applied at the next close. On the prompt route Android shows its own screen, so the tap goes
+  ahead. A new offer's download replaces the old one's queued or running work; every state change and file deletion
+  belongs to one build (version + SHA-256); up to 8 refused builds are remembered. The installer's session id is
+  known before its commit, terminal answers end it, and answers are handled one at a time. Start-up cleanup, the
+  readiness check when the keyboard closes and the installer's answers run on the update thread. The settings check
+  and the permission page send no usage event in private mode. «میرزا به‌روز شد» counts as seen only from a frame
+  drawn with it on screen.
 - Notes and version names are cut (2000 and 40 characters) and lose control and formatting characters.
 - Answers from Android's installer count only for the session they belong to.
 

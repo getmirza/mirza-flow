@@ -61,13 +61,18 @@ class KeyboardHarness {
      * suggestions on the word at the cursor only while its keys are shown.
      */
     fun putOnScreen() {
+        attachWindow()
+        assertTrue("keys shown", service.keysShown())
+    }
+
+    /** The keyboard's window is on the screen (it draws frames), whatever it shows. */
+    fun attachWindow() {
         val decor = service.window.window!!.decorView
         if (decor.parent == null) {
             val wm = service.applicationContext.getSystemService(android.view.WindowManager::class.java)
             wm.addView(decor, android.view.WindowManager.LayoutParams())
         }
         settle()
-        assertTrue("keys shown", service.keysShown())
     }
 
     fun stop() {

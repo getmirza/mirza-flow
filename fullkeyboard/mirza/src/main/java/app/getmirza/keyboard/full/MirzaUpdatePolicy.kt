@@ -227,9 +227,12 @@ object MirzaUpdatePolicy {
         else -> Route.PROMPT
     }
 
-    /** Without the person's tap only a silent install goes ahead, and only while the keyboard is not on screen. */
+    /**
+     * A silent install only while the keyboard is not on screen (spec ر۳), also after the person's tap (review R5);
+     * on the prompt route Android shows its own install screen, so the tap goes ahead.
+     */
     fun commitNow(route: Route, keyboardShowing: Boolean, userTapped: Boolean): Boolean = when (route) {
-        Route.SILENT -> userTapped || !keyboardShowing
+        Route.SILENT -> !keyboardShowing
         Route.PROMPT -> userTapped
         else -> false
     }

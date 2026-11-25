@@ -68,9 +68,9 @@ class MirzaTopBarOrderTest {
             context = context,
             config = MirzaUpdateConfig.build(debug = true, channel = "stable", store = "", inAppUpdate = true, testUrl = server.listUrl),
             running = 17, runningName = "1.0.17-alpha17", http = OkHttpClient(), io = Executor { it.run() },
-            main = { _, block -> block() }, scheduleDownload = {},
+            main = { _, block -> block() }, scheduleDownload = { _, _ -> },
             device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
-            installer = MirzaUpdater.Installer { _, _, _ -> null },
+            installer = MirzaUpdater.Installer { _, _, _, _ -> null },
         ).also { it.onStart() }
         u.check(manual = false) { _, _ -> }
         u.downloadNow()

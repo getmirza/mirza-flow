@@ -9,7 +9,6 @@ import android.provider.Settings
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Route
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
-import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Snack
 import app.getmirza.qalam.tr
 
@@ -45,6 +44,8 @@ class MirzaUpdateActivity : Activity() {
                     if (isFinishing || isDestroyed) return@installAsync
                     // Android's «نصب» screen (when the phone wants it) opens over this one; then this one goes.
                     if (ok) window.decorView.postDelayed({ finish() }, 5_000)
+                    // The keyboard came back before the copy ended: it installs once the keyboard closes (R5).
+                    else if (updater.tapWaiting) say(tr("پس از بستن کیبرد نصب می‌شود.", "It installs once the keyboard closes."))
                     else say(tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
                 }
             } else {
@@ -59,7 +60,7 @@ class MirzaUpdateActivity : Activity() {
 
     /** Android asks once whether this app may install apps; the person decides on Android's own page. */
     private fun askPermission() {
-        Monitoring.event("full_update_permission_asked")
+        MirzaUpdates.event("full_update_permission_asked")
         val dialog = MirzaDialog.show(
             this,
             tr("یک اجازه لازم است", "One permission needed"),

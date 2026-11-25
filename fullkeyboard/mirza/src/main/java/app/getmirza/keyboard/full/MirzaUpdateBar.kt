@@ -36,9 +36,12 @@ class MirzaUpdateBar(
 
     fun attach(bar: MirzaTopBar, palette: TopBarPalette) {
         this.bar = bar
-        chipView = MirzaUpdateChipView(context, palette, onTap = ::tap, onClose = ::close).also { bar.setUpdateRow(it.view) }
-        // The notice counts as seen only when its row really is on screen: a clipboard chip in front hides it (U-5).
-        bar.onRowsShown = ::markNoticeIfShown
+        chipView = MirzaUpdateChipView(context, palette, onTap = ::tap, onClose = ::close).also {
+            bar.setUpdateRow(it.view)
+            // The notice counts as seen only from a frame about to be drawn with it on screen (U-5, R9): a clipboard
+            // chip in front hides it, and a switch from voice to keys can show it without any row change.
+            it.view.viewTreeObserver.addOnPreDrawListener { markNoticeIfShown(); true }
+        }
         refresh()
     }
 
@@ -77,13 +80,14 @@ class MirzaUpdateBar(
         chip?.let { chipView?.bind(it) }
         shownKind = chip?.kind
         bar?.showUpdate(chip != null)
-        markNoticeIfShown()
     }
 
     private var shownKind: ChipKind? = null
 
     private fun markNoticeIfShown() {
-        if (shownKind == ChipKind.UPDATED && chipView?.view?.let(::onScreen) == true) noticeSeen = true
+        val v = chipView?.view ?: return
+        // isShown: attached and every parent up to the window visible (a hidden keyboard window hides its decor).
+        if (shownKind == ChipKind.UPDATED && v.isShown && onScreen(v)) noticeSeen = true
     }
 
     private fun tap(kind: ChipKind) {

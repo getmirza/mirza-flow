@@ -63,9 +63,9 @@ class MirzaUpdateChipTest {
         http = OkHttpClient(),
         io = Executor { it.run() },
         main = { _, block -> block() },
-        scheduleDownload = {},
+        scheduleDownload = { _, _ -> },
         device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
-        installer = MirzaUpdater.Installer { _, expected, _ -> commits += expected.versionCode; commits.size },
+        installer = MirzaUpdater.Installer { _, expected, _, _ -> commits += expected.versionCode; commits.size },
         clock = { now },
     ).also { it.onStart() }
 
@@ -83,6 +83,8 @@ class MirzaUpdateChipTest {
     private fun openKeys() {
         kb.start()
         if (kb.voiceView.visibility == android.view.View.VISIBLE) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        // The keyboard's window is on screen and draws frames: the notice counts as seen only from a drawn frame (R9).
+        kb.putOnScreen()
     }
 
     private fun names() = kb.buttons(kb.topBar.view).map(kb::name)
@@ -197,6 +199,7 @@ class MirzaUpdateChipTest {
         readyUpdate().onKeyboardShown(false)
         MirzaUpdates.instance = updater(running = 18)
         kb.start() // the first open is voice: no top bar on screen, the notice is not seen
+        kb.attachWindow()
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "متن تازه"))
         kb.idle()
         kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
@@ -221,5 +224,18 @@ class MirzaUpdateChipTest {
         assertFalse(names().toString(), "به‌روزرسانی" in names())
         kb.open(kb.textField())
         assertTrue("back in an ordinary field", "به‌روزرسانی" in names())
+    }
+
+    @Test
+    fun `R9 a notice shown by switching from voice to keys counts as seen`() {
+        readyUpdate().onKeyboardShown(false)
+        MirzaUpdates.instance = updater(running = 18)
+        kb.start() // voice first
+        kb.attachWindow()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.idle()
+        assertTrue("shown in the keys' bar", notice())
+        kb.closeAndOpen()
+        assertFalse("seen once is enough", notice())
     }
 }

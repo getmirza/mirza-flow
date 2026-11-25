@@ -60,8 +60,8 @@ class MirzaUpdater(
     private val io: Executor,
     /** Runs on the main thread after [delayMs]. */
     private val main: (delayMs: Long, block: () -> Unit) -> Unit,
-    /** Starts the background download ([MirzaUpdateWorker]); any network, or Wi-Fi only. */
-    private val scheduleDownload: (anyNetwork: Boolean) -> Unit,
+    /** Starts the background download ([MirzaUpdateWorker]); any network or Wi-Fi only; [replace]: a new offer's work replaces queued or running work. */
+    private val scheduleDownload: (anyNetwork: Boolean, replace: Boolean) -> Unit,
     private val device: () -> MirzaUpdatePolicy.Device,
     private val installer: Installer,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -76,9 +76,12 @@ class MirzaUpdater(
 ) {
     /**
      * Hands the downloaded file to Android's installer ([MirzaUpdateInstaller.commit]): only when it is [expected]'s
-     * APK, byte for byte, and only while [stillWanted] holds right before the commit. The session id, or null.
+     * APK, byte for byte, and only while [stillWanted] holds right before the commit; [register] gets the session id
+     * before the commit, so an early answer of Android's installer is matched (review R7). The session id, or null.
      */
-    fun interface Installer { fun commit(file: File, expected: MirzaUpdateInstaller.Expected, stillWanted: () -> Boolean): Int? }
+    fun interface Installer {
+        fun commit(file: File, expected: MirzaUpdateInstaller.Expected, stillWanted: () -> Boolean, register: (Int) -> Unit): Int?
+    }
 
     enum class Download { DONE, RETRY, BAD, NOTHING }
 
@@ -87,6 +90,10 @@ class MirzaUpdater(
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     /** Offer, readiness and files change together under this lock (U-1). */
     private val lock = Any()
+    /** Session creation and the installer's answers, one at a time (R7). */
+    private val installLock = Any()
+    /** The offer the running download is for: its give-up concerns only that offer (R6). */
+    @Volatile private var attemptKey: String? = null
     /** No redirect is followed (U-2): the site serves its lists and APKs itself; a 3xx answer is no answer. */
     private val feedHttp = http.newBuilder().followRedirects(false).followSslRedirects(false)
         .callTimeout(feedTimeoutMs, TimeUnit.MILLISECONDS).build()
@@ -116,7 +123,7 @@ class MirzaUpdater(
                 prefs.getString(O_SHA, "").orEmpty(), prefs.getInt(O_MIN_SDK, 0), prefs.getBoolean(O_FORCED, false),
                 prefs.getString(O_NOTES, "").orEmpty(), prefs.getString(O_CHANNEL, MirzaUpdateFeed.STABLE).orEmpty(),
             )
-            return feed.takeIf { MirzaUpdatePolicy.usable(it, running, sdk, config.debugOrigin) && key(it) != prefs.getString(K_REFUSED, null) }
+            return feed.takeIf { MirzaUpdatePolicy.usable(it, running, sdk, config.debugOrigin) && key(it) !in refused() }
         }
 
     val phase: Phase get() = runCatching { Phase.valueOf(prefs.getString(K_PHASE, Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
@@ -124,8 +131,10 @@ class MirzaUpdater(
     /** The notes of the version installed silently, for «تازه‌ها». */
     val noticeNotes: String get() = prefs.getString(K_NOTICE_NOTES, "").orEmpty()
 
-    /** First thing after the process starts: did the last install go through? */
-    fun onStart() {
+    /** First thing after the process starts: did the last install go through? On the update thread (R9). */
+    fun onStart() = io.execute { startUp() }
+
+    private fun startUp() {
         val installing = prefs.getInt(K_INSTALLING, 0)
         if (installing > 0) {
             val at = prefs.getLong(K_INSTALLING_AT, 0)
@@ -159,8 +168,8 @@ class MirzaUpdater(
                 feed
             }
             // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
-            val refused = prefs.getString(K_REFUSED, null)
-            val found = MirzaUpdatePolicy.pick(feeds.map { f -> f?.takeIf { key(it) != refused } }, running, device().sdk, config.debugOrigin)
+            val refused = refused()
+            val found = MirzaUpdatePolicy.pick(feeds.map { f -> f?.takeIf { key(it) !in refused } }, running, device().sdk, config.debugOrigin)
             // Files and preferences are written here, on the update thread, never on the keyboard's (U-6).
             when {
                 found != null -> adopt(found)
@@ -218,7 +227,8 @@ class MirzaUpdater(
             fresh
         }
         if (fresh) report(MirzaUpdatePolicy.event(MirzaUpdatePolicy.FOUND, feed))
-        if (config.selfUpdate && readyFile() == null) startDownload(userAsked = false)
+        // A new offer's work replaces whatever was queued or running for the old one (R6).
+        if (config.selfUpdate && readyFile() == null) startDownload(userAsked = false, replace = fresh)
         changed()
     }
 
@@ -226,11 +236,11 @@ class MirzaUpdater(
     private fun key(f: MirzaUpdateFeed) = "${f.versionCode}:${f.sha256}"
 
     /** Queues the download: by itself on Wi-Fi only; the person's tap or a forced update on any network. */
-    fun startDownload(userAsked: Boolean) {
+    fun startDownload(userAsked: Boolean, replace: Boolean = false) {
         val o = offer ?: return
         if (!config.selfUpdate || readyFile() != null) return
         if (userAsked) prefs.edit().putBoolean(K_USER_ASKED, true).apply()
-        scheduleDownload(MirzaUpdatePolicy.anyNetwork(userAsked || prefs.getBoolean(K_USER_ASKED, false), o.forced))
+        scheduleDownload(MirzaUpdatePolicy.anyNetwork(userAsked || prefs.getBoolean(K_USER_ASKED, false), o.forced), replace)
     }
 
     /** The download itself, from [MirzaUpdateWorker] (a background thread). */
@@ -238,18 +248,20 @@ class MirzaUpdater(
         val o = offer ?: return Download.NOTHING
         if (!config.selfUpdate) return Download.NOTHING
         if (readyFile() != null) return Download.DONE
-        setPhase(Phase.DOWNLOADING, percent ?: 0)
+        attemptKey = key(o)
+        setPhaseFor(o, Phase.DOWNLOADING, percent ?: 0)
         val started = clock()
         val resumed = File(dir(), "${fileName(o)}.part").length() > 0
         return try {
             var last = -1
             // The file's name holds the digest, so a file is only ever the bytes of that digest (U-1).
-            val file = UpdateFetcher(apkHttp, dir(), isStopped) { p -> if (p != null && p != last && isCurrent(o)) { last = p; setPhase(Phase.DOWNLOADING, p) } }
+            val file = UpdateFetcher(apkHttp, dir(), isStopped) { p -> if (p != null && p != last) { last = p; setPhaseFor(o, Phase.DOWNLOADING, p) } }
                 .fetch(fetchName(o), o.url, o.sha256, o.sizeBytes)
             // Android reads the APK before it is ever offered for install: this app, exactly the listed version (U-1).
             if (!archiveOk(file, MirzaUpdateInstaller.Expected(app.packageName, o.versionCode, running, o.sha256, o.sizeBytes))) {
+                val wasCurrent = isCurrent(o)
                 refuse(o, "archive")
-                return Download.BAD
+                return if (wasCurrent) Download.BAD else Download.NOTHING
             }
             // Ready only for the offer it was checked against: a list refresh meanwhile made another offer (U-1).
             val ready = synchronized(lock) {
@@ -264,37 +276,53 @@ class MirzaUpdater(
             if (showing == false) commitWhenHidden()
             Download.DONE
         } catch (e: UpdateFetcher.BadFile) {
-            if (!isCurrent(o)) return Download.NOTHING
+            val wasCurrent = isCurrent(o)
             val message = e.message.orEmpty()
             // Not what the list promised (another digest, a redirect, more bytes than listed): never offered again.
             // A file that came short may be a cut connection: it can be tried again.
             if ("sha256" in message || "redirect" in message || " > " in message) {
                 refuse(o, message)
-            } else {
-                setPhase(Phase.FAILED, null)
+            } else if (setPhaseFor(o, Phase.FAILED, null)) {
                 report(MirzaUpdatePolicy.failed(o, "download", message))
             }
-            Download.BAD
+            if (wasCurrent) Download.BAD else Download.NOTHING
         } catch (e: IOException) {
             Download.RETRY
         }
     }
 
-    /** The worker stopped trying (the connection kept breaking). */
+    /** The worker stopped trying (the connection kept breaking): only for the offer that worker was downloading (R6). */
     fun downloadGaveUp() {
-        setPhase(Phase.FAILED, null)
-        report(MirzaUpdatePolicy.failed(offer, "download", "network"))
+        val o = offer ?: return
+        if (attemptKey != key(o)) return
+        if (setPhaseFor(o, Phase.FAILED, null)) report(MirzaUpdatePolicy.failed(o, "download", "network"))
     }
 
-    /** [o]'s build is refused for good: its files go, the chip no longer offers it (U-1, U-2). */
+    /** The builds refused for good, newest last (a few: R6). */
+    private fun refused(): List<String> = prefs.getString(K_REFUSED_LIST, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty() +
+        listOfNotNull(prefs.getString(K_REFUSED, null))
+
+    /**
+     * [o]'s build is refused for good (U-1, U-2): only its own files go; the state changes only when it is the offer
+     * now, so another build's download and readiness are left alone (R6).
+     */
     private fun refuse(o: MirzaUpdateFeed, reason: String) {
         synchronized(lock) {
-            prefs.edit().putString(K_REFUSED, key(o)).remove(K_READY).putString(K_PHASE, Phase.FAILED.name).remove(K_PERCENT).commit()
-            dir().listFiles()?.forEach { it.delete() }
+            val list = (refused().filter { it != key(o) } + key(o)).takeLast(MAX_REFUSED)
+            val edit = prefs.edit().putString(K_REFUSED_LIST, list.joinToString("\n")).remove(K_REFUSED)
+            if (isCurrentRaw(o)) edit.remove(K_READY).putString(K_PHASE, Phase.FAILED.name).remove(K_PERCENT)
+            edit.commit()
+            filesOf(o).forEach { it.delete() }
         }
         report(MirzaUpdatePolicy.failed(o, "download", reason))
         changed()
     }
+
+    /** [o]'s files: the checked file and its part. */
+    private fun filesOf(o: MirzaUpdateFeed): List<File> = dir().listFiles()?.filter { it.name.startsWith(fileName(o)) }.orEmpty()
+
+    /** [o] is the stored offer (before the refusal of it is written). */
+    private fun isCurrentRaw(o: MirzaUpdateFeed) = prefs.getInt(O_CODE, 0) == o.versionCode && prefs.getString(O_SHA, "") == o.sha256
 
     private fun isCurrent(o: MirzaUpdateFeed) = offer?.let { key(it) == key(o) } == true
 
@@ -313,12 +341,21 @@ class MirzaUpdater(
         if (!showing) commitWhenHidden()
     }
 
-    private fun commitWhenHidden() {
-        if (readyFile() == null) return
-        // A field change closes and opens the keyboard at once: wait, then only if it stayed hidden. The APK is copied
-        // into the session on [io], never on the keyboard's thread.
-        main(HIDDEN_GRACE_MS) { if (!keyboardShowing) io.execute { if (!keyboardShowing) installNow(userTapped = false) } }
+    /** The readiness check and the copy run on [io], never on the keyboard's thread (R9). */
+    private fun commitWhenHidden() = io.execute {
+        if (readyFile() == null) return@execute
+        // A field change closes and opens the keyboard at once: wait, then only if it stayed hidden. A tap that found
+        // the keyboard back on screen is kept and applied here (R5).
+        main(HIDDEN_GRACE_MS) {
+            if (!keyboardShowing) io.execute {
+                val o = offer
+                if (!keyboardShowing) installNow(userTapped = o != null && prefs.getString(K_TAP_WAITING, null) == key(o))
+            }
+        }
     }
+
+    /** The person tapped «به‌روزرسانی» and the install waits for the keyboard to close (R5). */
+    val tapWaiting: Boolean get() = offer?.let { prefs.getString(K_TAP_WAITING, null) == key(it) } == true
 
     /** [installNow] after the person's tap, on [io]; [onDone] on the main thread. */
     fun installAsync(onDone: (Boolean) -> Unit) {
@@ -336,7 +373,11 @@ class MirzaUpdater(
         val o = offer ?: return false
         val file = readyFile() ?: return false
         val route = route()
-        if (!MirzaUpdatePolicy.commitNow(route, keyboardShowing, userTapped)) return false
+        if (!MirzaUpdatePolicy.commitNow(route, keyboardShowing, userTapped)) {
+            // Silent route, keyboard on screen: the tap is kept for the next close (R5).
+            if (userTapped && route == Route.SILENT) prefs.edit().putString(K_TAP_WAITING, key(o)).commit()
+            return false
+        }
         if (!userTapped && prefs.getInt(K_AUTO_TRIES, 0) >= MAX_AUTO_TRIES) return false
         // A silent install is on its way: closing the keyboard again must not replace its session.
         val since = clock() - prefs.getLong(K_INSTALLING_AT, 0)
@@ -344,26 +385,47 @@ class MirzaUpdater(
         val routeName = if (route == Route.SILENT) ROUTE_SILENT else ROUTE_PROMPT
         if (!userTapped) prefs.edit().putInt(K_AUTO_TRIES, prefs.getInt(K_AUTO_TRIES, 0) + 1).commit()
         // No session is current while the new one is made: the answer of the one it replaces is ignored (U-3).
-        prefs.edit().putInt(K_INSTALLING, o.versionCode).putInt(K_INSTALLING_FROM, running).putLong(K_INSTALLING_AT, clock())
-            .putString(K_INSTALLING_ROUTE, routeName).putString(K_INSTALLING_NOTES, o.notes).putInt(K_SESSION, -1).commit()
+        synchronized(installLock) {
+            prefs.edit().putInt(K_INSTALLING, o.versionCode).putInt(K_INSTALLING_FROM, running).putLong(K_INSTALLING_AT, clock())
+                .putString(K_INSTALLING_ROUTE, routeName).putString(K_INSTALLING_NOTES, o.notes).remove(K_SESSION).remove(K_SESSION_TAPPED).commit()
+        }
         val expected = MirzaUpdateInstaller.Expected(app.packageName, o.versionCode, running, o.sha256, o.sizeBytes)
-        // Checked again right before Android gets the session (U-3): the same offer, and for a silent try the keyboard
-        // still away (the copy takes a moment; the person may have opened it meanwhile).
-        val stillWanted = { isCurrent(o) && (userTapped || !keyboardShowing) }
-        val session = installer.commit(file, expected, stillWanted)
+        // Checked again right before Android gets the session (U-3, R5): the same offer, and for a session that may
+        // install without Android's screen, the keyboard still away (the person may have come back meanwhile).
+        val stillWanted = { isCurrent(o) && MirzaUpdatePolicy.commitNow(route, keyboardShowing, userTapped) }
+        // The session is known before its commit, so an answer that comes at once is matched (R7).
+        var registered = false
+        val register = { id: Int ->
+            synchronized(installLock) { prefs.edit().putInt(K_SESSION, id).putBoolean(K_SESSION_TAPPED, userTapped).commit() }
+            registered = true
+        }
+        val session = installer.commit(file, expected, stillWanted, register)
+        // An installer that did not say its session before the commit: known from here on.
+        if (session != null && !registered) register(session)
         if (session == null) {
-            clearInstalling(prefs.edit()).commit()
-            report(MirzaUpdatePolicy.failed(o, "install", "session"))
+            synchronized(installLock) { clearInstalling(prefs.edit()).remove(K_SESSION).remove(K_SESSION_TAPPED).commit() }
+            if (userTapped && route == Route.SILENT && keyboardShowing && isCurrent(o)) {
+                prefs.edit().putString(K_TAP_WAITING, key(o)).commit() // the keyboard came back during the copy (R5)
+            } else if (!archiveOk(file, expected)) {
+                refuse(o, "archive") // the file is not what was checked: refused for good, not tried again (R6)
+            } else {
+                report(MirzaUpdatePolicy.failed(o, "install", "session"))
+            }
             return false
         }
-        // Android's answers are matched to this session; an older session's answer changes nothing (U-3).
-        prefs.edit().putInt(K_SESSION, session).putBoolean(K_SESSION_TAPPED, userTapped).commit()
+        prefs.edit().remove(K_TAP_WAITING).commit()
         report(MirzaUpdatePolicy.event(MirzaUpdatePolicy.INSTALL_STARTED, o, mapOf("route" to routeName, "tapped" to userTapped)))
         return true
     }
 
-    /** Android's installer answered for [sessionId] ([MirzaUpdateReceiver]); answers of an earlier session are ignored. */
-    fun onInstallResult(status: Int, message: String?, confirm: Intent?, sessionId: Int = prefs.getInt(K_SESSION, -1)) {
+    /**
+     * Android's installer answered for [sessionId] ([MirzaUpdateReceiver]); answers of an earlier session are ignored.
+     * Handled one at a time with session creation (R7); preferences are written off the main thread (R9).
+     */
+    fun onInstallResult(status: Int, message: String?, confirm: Intent?, sessionId: Int = prefs.getInt(K_SESSION, -1)) =
+        io.execute { synchronized(installLock) { handleInstallResult(status, message, confirm, sessionId) } }
+
+    private fun handleInstallResult(status: Int, message: String?, confirm: Intent?, sessionId: Int) {
         if (sessionId < 0 || sessionId != prefs.getInt(K_SESSION, -1)) return
         val o = offer
         when (status) {
@@ -377,9 +439,10 @@ class MirzaUpdater(
                     report(MirzaUpdatePolicy.failed(o, "install", "needs_tap"))
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> Unit // the new version's first start reports it ([onStart])
+            // The new version's first start reports it ([onStart]); the session is over.
+            PackageInstaller.STATUS_SUCCESS -> prefs.edit().remove(K_SESSION).remove(K_SESSION_TAPPED).commit()
             else -> {
-                clearInstalling(prefs.edit()).commit()
+                clearInstalling(prefs.edit()).remove(K_SESSION).remove(K_SESSION_TAPPED).commit()
                 val reason = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "cancelled" else "status_$status"
                 report(MirzaUpdatePolicy.failed(o, "install", reason))
                 if (message != null) Report.problem("full_update_install", "status $status: ${message.take(120)}")
@@ -414,9 +477,14 @@ class MirzaUpdater(
         changed()
     }
 
-    private fun setPhase(phase: Phase, percent: Int?) {
-        prefs.edit().putString(K_PHASE, phase.name).apply { if (percent != null) putInt(K_PERCENT, percent) else remove(K_PERCENT) }.commit()
+    /** [o]'s phase, written only while [o] is the offer (R6). True when written. */
+    private fun setPhaseFor(o: MirzaUpdateFeed, phase: Phase, percent: Int?): Boolean {
+        synchronized(lock) {
+            if (!isCurrent(o)) return false
+            prefs.edit().putString(K_PHASE, phase.name).apply { if (percent != null) putInt(K_PERCENT, percent) else remove(K_PERCENT) }.commit()
+        }
         changed()
+        return true
     }
 
     private fun clearOffer() = synchronized(lock) {
@@ -468,6 +536,11 @@ class MirzaUpdater(
         private const val K_SESSION = "session_id"
         /** The offer ([key]) refused for good after its download. */
         private const val K_REFUSED = "refused_key"
+        /** The builds refused for good (R6), newest last, at most [MAX_REFUSED]. */
+        private const val K_REFUSED_LIST = "refused_keys"
+        private const val MAX_REFUSED = 8
+        /** The offer the person tapped while the keyboard was on screen: installed at the next close (R5). */
+        private const val K_TAP_WAITING = "tap_waiting"
         private const val K_SESSION_TAPPED = "session_tapped"
         private const val K_PERCENT = "percent"
         private const val K_LAST_TRY = "last_try"
@@ -535,6 +608,7 @@ object MirzaUpdateInstaller {
         file: File,
         expected: Expected,
         stillWanted: () -> Boolean,
+        register: (Int) -> Unit = {},
         archive: (File) -> Archive? = { readArchive(context, it) },
     ): Int? {
         val app = context.applicationContext
@@ -542,13 +616,16 @@ object MirzaUpdateInstaller {
             Report.problem("full_update_session", "archive")
             return null
         }
-        val installer = app.packageManager.packageInstaller
-        // An earlier session of ours that waited for a tap is replaced by this one; its answer is ignored (U-3).
-        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        var installer: PackageInstaller? = null
         var id = -1
         return runCatching {
-            id = installer.createSession(params(app.packageName, expected.size))
-            installer.openSession(id).use { session ->
+            // Inside the error handling (R7): the installer lookup and the session list can throw too.
+            val pi = app.packageManager.packageInstaller.also { installer = it }
+            // An earlier session of ours that waited for a tap is replaced by this one; its answer is ignored (U-3).
+            pi.mySessions.forEach { runCatching { pi.abandonSession(it.sessionId) } }
+            id = pi.createSession(params(app.packageName, expected.size))
+            register(id)
+            pi.openSession(id).use { session ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 var written = 0L
                 file.inputStream().use { input ->
@@ -575,7 +652,7 @@ object MirzaUpdateInstaller {
             }
             id
         }.getOrElse { e ->
-            if (id >= 0) runCatching { installer.abandonSession(id) }
+            if (id >= 0) runCatching { installer?.abandonSession(id) }
             Report.problem("full_update_session", e.message ?: e::class.java.simpleName)
             null
         }
@@ -621,6 +698,11 @@ object MirzaUpdates {
     const val TEST_URL_FILE = "update_test_url"
     private const val SILENT_PERMISSION = "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"
 
+    /** A usage event of the update's screens: none while private mode is on (spec ا۱, review R9). */
+    fun event(name: String, props: Map<String, Any?> = emptyMap()) {
+        if (!keyboardPrivate) Monitoring.event(name, props)
+    }
+
     /** After the first unlock ([MirzaFullKeyboardApp]). */
     fun start(app: Application) {
         val testUrl = if (BuildConfig.DEBUG) runCatching { File(app.filesDir, TEST_URL_FILE).takeIf { it.isFile }?.readText() }.getOrNull() else null
@@ -637,9 +719,9 @@ object MirzaUpdates {
             http = http,
             io = io,
             main = { delay, block -> handler.postDelayed(block, delay) },
-            scheduleDownload = { any -> enqueue(app, any) },
+            scheduleDownload = { any, replace -> enqueue(app, any, replace) },
             device = { device(app) },
-            installer = { file, expected, stillWanted -> MirzaUpdateInstaller.commit(app, file, expected, stillWanted) },
+            installer = { file, expected, stillWanted, register -> MirzaUpdateInstaller.commit(app, file, expected, stillWanted, register) },
             isPrivate = { keyboardPrivate },
             archiveOk = { file, expected -> MirzaUpdateInstaller.archiveOk(MirzaUpdateInstaller.readArchive(app, file), expected) },
         ).also { it.onStart() }
@@ -665,13 +747,14 @@ object MirzaUpdates {
         )
     }
 
-    private fun enqueue(context: Context, anyNetwork: Boolean) {
+    private fun enqueue(context: Context, anyNetwork: Boolean, replace: Boolean) {
         val request = OneTimeWorkRequestBuilder<MirzaUpdateWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (anyNetwork) NetworkType.CONNECTED else NetworkType.UNMETERED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
         // The person's tap replaces a download that waited for Wi-Fi; a background look keeps a running one.
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, if (anyNetwork) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request)
+        // A new offer replaces the old offer's work (R6); otherwise a background look keeps a running one.
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, if (anyNetwork || replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request)
     }
 
     fun manualCheck(activity: Activity, done: () -> Unit) {
@@ -682,7 +765,7 @@ object MirzaUpdates {
         }
         updater.check(manual = true) { answer, offer ->
             done()
-            Monitoring.event("full_update_check_manual", mapOf("answer" to answer.name.lowercase()))
+            event("full_update_check_manual", mapOf("answer" to answer.name.lowercase()))
             if (activity.isFinishing || activity.isDestroyed) return@check
             if (answer == Answer.FOUND && offer != null) offerDialog(activity, updater, offer)
             else Snack.show(activity, MirzaUpdateText.answer(answer, updater.runningName), long = answer == Answer.NOT_REACHED)
