@@ -37,7 +37,7 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
  * inside one root container so switching between voice and keys is instant and keeps both
  * engines' state intact. It opens in the mode last left: voice the first time ([KeyboardModeController]).
  */
-class MirzaFullKeyboardService : SoftKeyboard() {
+open class MirzaFullKeyboardService : SoftKeyboard() {
     private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
     private lateinit var voicePanel: VoicePanel
     private var frameMetricsOn = false
@@ -74,6 +74,13 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     /** Counts editor sessions: a server answer is applied only in the session that asked for it. */
     private var editorSession = 0
 
+    /** How the last word was written, for the first backspace after it (spec پ۴, پ۴ب). */
+    private val lastWord = MirzaLastWord()
+    /** Words the person restored twice are not auto-corrected again (spec پ۴); read from the phone off the main thread. */
+    private val restoredWords = MirzaRestoredWords()
+    /** True while a key is handled: what the key itself writes (a swipe word confirmed by the next letter) is not a pick. */
+    private var handlingKey = false
+
     override fun onCreate() {
         super.onCreate()
         voicePanel = VoicePanel(
@@ -82,7 +89,11 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
         )
         voicePanel.onCreate()
+        val prefs = restoredWordsPrefs()
+        Thread({ restoredWords.load(prefs.getString(RESTORED_WORDS_KEY, "") ?: "") }, "mirza-restored-words").start()
     }
+
+    private fun restoredWordsPrefs() = applicationContext.getSharedPreferences(RESTORED_WORDS_PREFS, MODE_PRIVATE)
 
     override fun onDestroy() {
         endEditorSession()
@@ -218,6 +229,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onStartInputView(restarting)
         emojiPanel?.hide()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
+        lastWord.clear()
         topBar?.showToolbar()
         topBar?.setIncognito(suggest.isIncognitoMode)
         if (!restarting) {
@@ -233,6 +245,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onFinishInputView(finishingInput: Boolean) {
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
+        lastWord.clear()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -296,10 +309,78 @@ class MirzaFullKeyboardService : SoftKeyboard() {
                 openMirzaSettings()
                 return
             }
+            KeyCodes.DELETE -> if (deleteWholeWord()) {
+                syncTopBarVisibility()
+                return
+            }
         }
-        super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
+        if (primaryCode != KeyCodes.DELETE) lastWord.clear()
+        handlingKey = true
+        try {
+            super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        } finally {
+            handlingKey = false
+        }
+        // After the first backspace (an auto-correction undone, or a normal delete) the next ones delete letters.
+        if (primaryCode == KeyCodes.DELETE) lastWord.clear()
         syncTopBarVisibility()
     }
+
+    // ---- Backspace after a word written in one action (spec پ۴, پ۴ب) -------------------------------------------------
+
+    /** The first backspace after a swipe word or a picked word deletes the word and its automatic space at once. */
+    private fun deleteWholeWord(): Boolean {
+        if (lastWord.origin != MirzaLastWord.Origin.SWIPE && lastWord.origin != MirzaLastWord.Origin.PICKED) return false
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(lastWord.lookBehind, 0) ?: ""
+        val length = lastWord.backspace(before, !ic.getSelectedText(0).isNullOrEmpty())
+        if (length == 0) return false
+        ic.beginBatchEdit()
+        // Ends the word in progress (a swiped word is still being composed) and the engine's pending swipe.
+        abortCorrectionAndResetPredictionState(false)
+        ic.deleteSurroundingText(length, 0)
+        ic.endBatchEdit()
+        return true
+    }
+
+    override fun onGestureTypingInputDone(): Boolean {
+        val ic = currentInputConnection
+        val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
+        val written = super.onGestureTypingInputDone()
+        if (written && ic != null) {
+            val word = currentComposedWord.typedWord.toString()
+            lastWord.swiped(word, charBefore, ic.getTextBeforeCursor(word.length + 1, 0) ?: "")
+        }
+        return written
+    }
+
+    override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
+        super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        val ic = currentInputConnection
+        if (handlingKey || ic == null) return lastWord.clear()
+        lastWord.picked(suggestion.toString(), ic.getTextBeforeCursor(suggestion.length + 2, 0) ?: "")
+    }
+
+    override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
+        super.commitWordToInput(wordToCommit, typedWord)
+        // Space or punctuation wrote another word than the one typed: an auto-correction.
+        if (handlingKey) lastWord.corrected(typedWord.toString(), wordToCommit.toString())
+    }
+
+    override fun revertLastWord() {
+        val restoring = lastWord.origin == MirzaLastWord.Origin.CORRECTED && shouldRevertOnDelete()
+        val typed = lastWord.typed
+        super.revertLastWord()
+        // Not in private mode (also on in password fields): nothing is learned there.
+        if (restoring && currentComposedWord.typedWord.toString() == typed && !suggest.isIncognitoMode && restoredWords.restored(typed)) {
+            val text = restoredWords.serialize()
+            val prefs = restoredWordsPrefs()
+            Thread({ prefs.edit().putString(RESTORED_WORDS_KEY, text).commit() }, "mirza-restored-words").start()
+        }
+    }
+
+    override fun isAutoCorrect(): Boolean = super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord)
 
     override fun setSuggestions(
         suggestions: List<CharSequence>,
@@ -321,6 +402,8 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
+        lastWord.onSelection(newSelStart != newSelEnd) { currentInputConnection?.getTextBeforeCursor(lastWord.lookBehind, 0) ?: "" }
         val atStart = newSelStart <= 0 && newSelEnd <= 0
         // Owner, 24 Nov: with no suggestions the bar shows its buttons. Deleting everything left the last word's
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
@@ -544,6 +627,9 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private fun isAskStripAction(view: View): Boolean =
         view.getTag(AskR.id.keyboard_container_provider_tag_id) != null
 }
+
+private const val RESTORED_WORDS_PREFS = "mirza_restored_words"
+private const val RESTORED_WORDS_KEY = "words"
 
 /** One small background thread for the frame timings. */
 private object MirzaSpeedThread {
