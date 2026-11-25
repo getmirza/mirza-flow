@@ -112,6 +112,18 @@ with Play Protect.
 4. Open a text field with Mirza's keys: the first check runs; the download needs Wi-Fi unless you tap the chip.
 5. Remove the address after the test: `adb shell run-as app.getmirza.keyboard.full rm files/update_test_url`.
 
+Seen on 25 Nov 2026 (`qalam-emu`, Android 15, debug builds 18 → 19 → 20, installed first with `adb install`, so no
+installer of record):
+
+- 18 → 19: the check and the Wi-Fi download ran at keyboard open; the chip «نسخهٔ تازهٔ میرزا آماده است» /
+  «به‌روزرسانی» showed. One tap → the app's explanation → Android's «نصب برنامه‌های ناشناس» page, switch on, back →
+  installed with no «نصب» screen; installer of record became the app itself. Next open: «میرزا به‌روز شد» with
+  «تازه‌ها» (notes dialog), once.
+- 19 → 20 (permission already on): found and downloaded at keyboard open (chip «در حال دریافت نسخهٔ تازه ۲۴٪»; typing
+  went on during the download), keyboard closed at 15:48:02, installed at 15:48:11 with no screen at all: the silent
+  path. Next open «میرزا به‌روز شد»; a key pressed at once hid it, and it did not come back.
+- Settings «بررسی به‌روزرسانی» with the test server stopped: «بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.»
+
 Debug builds allow plain HTTP only to `10.0.2.2`, `127.0.0.1` and `localhost` (`src/debugUpdates`, added to the debug
 variant only); release builds have no such setting.
 
