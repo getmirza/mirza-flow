@@ -122,6 +122,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val digitRefresh = Runnable { refreshDigitRow() }
     /** The selected text the «بیشتر» row offered to convert (ع۴); the tap converts only this exact selection. */
     private var digitOffer: SelectionSnapshot? = null
+    /**
+     * The last conversion: the converted selection and the text it replaced (D-3). While the selection is exactly that,
+     * the next tap writes the original back exactly; any other edit or selection forgets it.
+     */
+    private var digitUndo: Pair<SelectionSnapshot, String>? = null
     /** The shape of the chip's first choice (ع۳); null: the chip pastes the text as copied only. */
     private var chipDigitShape: DigitShape? = null
 
@@ -205,6 +210,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onOverflowOpen = ::offerDigitConversion,
         )
         topBar = bar
+        bar.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
         val emoji = MirzaEmojiPanel(
             context = this,
             palette = resolvePalette(),
@@ -315,6 +321,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         digitOffer = null
+        digitUndo = null
         MirzaClipVariants.digitHook = pasteDigits
         super.onStartInputView(attribute, restarting)
         keepTopBarRoom()
@@ -329,6 +336,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clearOwnWords()
         topBar?.showToolbar()
         topBar?.setIncognito(privateNow())
+        // A password field: no «میرزا» row, nothing of it goes to a server (D-5).
+        topBar?.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
         clip?.onStartInput(attribute)
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
@@ -363,6 +372,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
         digitOffer = null
+        digitUndo = null
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         updateBar.onClose()
         modeController.onFinishInputView()
@@ -419,6 +429,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         updateBar.onTyping()
+        digitUndo = null
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
@@ -441,7 +452,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clip?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
-        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) { currentInputConnection?.getTextBeforeCursor(2, 0) }
+        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) {
+            // One editor read per digit (D-4): its time is logged in debug builds to measure it on a phone.
+            val t = SystemClock.elapsedRealtimeNanos()
+            currentInputConnection?.getTextBeforeCursor(2, 0).also {
+                if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
+            }
+        }
         handlingKey = true
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
@@ -516,6 +533,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * [restoring] instead moves the later records by exactly its length change.
      */
     private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null) {
+        digitUndo = null
         lastWord.clear()
         mWordRevertLength = 0
         ownWordOffer = null
@@ -758,6 +776,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             ownWords.onSelection(newSelStart, fieldLength(newSelEnd), own)
             if (ownWords.isEmpty) ownWordOffer = null
         }
+        digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
@@ -830,6 +849,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** «بیشتر» opens: offer «عدد لاتین» or «عدد فارسی» when the selection has digits (ع۴; never in a password field). */
     private fun offerDigitConversion() {
         val snap = if (fieldDigits.field.allowsConversion) selection() else null
+        if (digitUndo != null && digitUndo?.first != snap) digitUndo = null
         val target = snap?.let { Digits.toggleTarget(it.text) }
         digitOffer = snap?.takeIf { target != null }
         topBar?.setDigitAction(
@@ -852,17 +872,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = currentInputConnection ?: return
         val now = selection() ?: return
         if (now != offered) return
-        val target = Digits.toggleTarget(now.text) ?: return
-        val converted = Digits.to(now.text, target)
+        // The second tap on the converted selection gives back exactly what was there (D-3: mixed shapes, marks).
+        val back = digitUndo?.takeIf { it.first == now }?.second
+        val converted = back ?: Digits.toggleTarget(now.text)?.let { Digits.to(now.text, it) } ?: return
         if (converted == now.text || converted.length != now.text.length) return
         beforeKeyboardEdit(now.start..now.end) // the checked range (O-3)
         abortCorrectionAndResetPredictionState(false)
-        ic.beginBatchEdit()
-        ic.finishComposingText()
-        ic.setSelection(now.start, now.end)
-        ic.commitText(converted, 1)
-        ic.setSelection(now.start, now.start + converted.length)
-        ic.endBatchEdit()
+        val written = MirzaRangeEdit.replace(ic, now, converted, rangeReplace = android.os.Build.VERSION.SDK_INT >= 34, read = ::selection)
+        digitUndo = if (written && back == null) SelectionSnapshot(converted, now.start, now.end) to now.text else null
     }
 
     /** WorkManager switching its receiver in this app (the update download) is no add-on change: the keys stay (U1). */
@@ -1134,8 +1151,6 @@ private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
 private const val DIGIT_REFRESH_MS = 120L
 
-/** A selection read in one call: its text and its range in the field. */
-private data class SelectionSnapshot(val text: String, val start: Int, val end: Int)
 
 /** A selection report this soon after the keyboard's own edit is that edit's echo (O-1). */
 private const val OWN_EDIT_ECHO_MS = 500L

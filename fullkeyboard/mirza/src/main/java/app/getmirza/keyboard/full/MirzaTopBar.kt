@@ -94,6 +94,7 @@ class MirzaTopBar(
     private var showingClip = false
     /** The update chip's row ([MirzaUpdateBar], U1): after typing and the clipboard chip, before the buttons. */
     private var updateRow: View? = null
+    private var aiButton: View? = null
     private var showingUpdate = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
@@ -128,6 +129,7 @@ class MirzaTopBar(
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
             )
+            if (action == ToolbarAction.AI) aiButton = primaryContainer.getChildAt(primaryContainer.childCount - 1)
         }
         primaryRow.addView(
             primaryContainer,
@@ -295,6 +297,12 @@ class MirzaTopBar(
     private fun closeAi() {
         showingAi = false
         sync()
+    }
+
+    /** The «میرزا» button is there (false in a password field: kept in place, not shown, not tappable; D-5). */
+    fun setAiAvailable(available: Boolean) {
+        aiButton?.visibility = if (available) View.VISIBLE else View.INVISIBLE
+        if (!available && showingAi) closeAi()
     }
 
     fun setIncognito(active: Boolean) {

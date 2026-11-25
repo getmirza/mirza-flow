@@ -226,7 +226,8 @@ class MirzaClipboardPanel(
             )
         }
         card.addView(top)
-        val variants = MirzaClipVariants.of(item.text, item.kind, item.formatted)
+        // A password field: the item pastes as it is, without other shapes (D-5).
+        val variants = if (clipboard.inPasswordField) emptyList() else MirzaClipVariants.of(item.text, item.kind, item.formatted)
         if (variants.isNotEmpty()) {
             val shapes = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL

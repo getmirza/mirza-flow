@@ -71,6 +71,8 @@ class MirzaClipboard(
     private var inputShown = false
     /** The input session's field is a password field (from the session, not from whether the keys are shown). */
     private var secureSession = false
+    /** The input session is a password field: no smart-paste shapes there (D-5). */
+    val inPasswordField: Boolean get() = secureSession
     private val verdicts = LinkedHashMap<String, Verdict>()
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { onSystemClipChanged() }
 

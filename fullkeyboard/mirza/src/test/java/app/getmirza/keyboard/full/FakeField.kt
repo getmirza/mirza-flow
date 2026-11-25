@@ -37,6 +37,19 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
     var failReplace = false
+    /** The app refuses InputConnection.replaceText (returns false and changes nothing). */
+    var failReplaceText = false
+    /** The app refuses setSelection (returns false and changes nothing). */
+    var failSelection = false
+    /** The app puts a requested selection this many characters later (an editor that moves the range). */
+    var selectionShift = 0
+    /** The app refuses commitText (returns false and changes nothing). */
+    var failCommit = false
+    /** Runs when the keyboard opens a batch edit (an app that changes the selection meanwhile). */
+    var onBeginBatch: (() -> Unit)? = null
+
+    val selection: Pair<Int, Int> get() = selStart to selEnd
+    val batchDepth: Int get() = batch
 
     fun releaseReports() { holdReports = false; held.forEach { main.post(it) }; held.clear() }
 
@@ -107,7 +120,20 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     }
 
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, true, newCursorPosition); return true }
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, false, newCursorPosition); return true }
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        if (failCommit) return false
+        put(text, false, newCursorPosition); return true
+    }
+
+    /** As a text view does it: exactly [start]–[end] is replaced, wherever the selection is. */
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean {
+        if (failReplaceText || start < 0 || end > this.text.length || start > end) return false
+        this.text.removeSpan(composing)
+        this.text.replace(start, end, text)
+        val at = if (newCursorPosition > 0) start + text.length + newCursorPosition - 1 else start + newCursorPosition
+        move(at.coerceIn(0, this.text.length))
+        return true
+    }
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = true
 
     override fun setComposingRegion(start: Int, end: Int): Boolean {
@@ -129,9 +155,13 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    override fun setSelection(start: Int, end: Int): Boolean { move(start, end); return true }
+    override fun setSelection(start: Int, end: Int): Boolean {
+        if (failSelection) return false
+        move((start + selectionShift).coerceIn(0, text.length), (end + selectionShift).coerceIn(0, text.length)); return true
+    }
 
     override fun beginBatchEdit(): Boolean {
+        onBeginBatch?.let { onBeginBatch = null; it() }
         if (batch++ == 0) batchStart = intArrayOf(selStart, selEnd)
         return true
     }

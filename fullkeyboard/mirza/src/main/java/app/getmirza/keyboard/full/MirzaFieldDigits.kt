@@ -147,9 +147,10 @@ object MirzaDigitMemoryStore {
             instance?.let { return it }
             val file = AtomicFile(File(context.applicationContext.noBackupFilesDir, FILE))
             val memory = MirzaDigitMemory()
+            // One thread in order (D-4): the read first, then each write encodes the list as it is then, after the read.
             memory.onChanged = {
-                val text = memory.encode()
                 io.execute {
+                    val text = memory.encode()
                     val out = file.startWrite()
                     try { out.write(text.toByteArray()); file.finishWrite(out) } catch (e: java.io.IOException) { file.failWrite(out) }
                 }

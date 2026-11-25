@@ -5,9 +5,11 @@ enum class DigitShape { PERSIAN, LATIN }
 
 /**
  * Converts digits between Persian (۰–۹), Arabic-Indic (٠–٩) and Latin (0–9), with the decimal mark «٫» ↔ "." and the
- * thousands mark «٬» ↔ "," (spec ع۳–ع۵). Everything else is left exactly as it is; a "." or "," is a number's mark only
- * between two digits. One character always becomes one character, so a converted text has the same length and a
- * selection keeps its range. Plain Kotlin: MirzaDigitsTest.
+ * thousands mark «٬» ↔ "," (spec ع۳–ع۵). Everything else is left exactly as it is. A mark changes only between two
+ * digits of one number that reads as a single decimal or thousands pattern («12,500», "3.75", "1,234,567.5"); a
+ * version, an address or a list ("1.2.3", "192.168.1.1", "1,2") keeps its marks (wave 2b review D-3). One character
+ * always becomes one character, so a converted text has the same length and a selection keeps its range.
+ * Plain Kotlin: MirzaDigitsTest.
  */
 object Digits {
     private const val PERSIAN_ZERO = '۰'
@@ -46,25 +48,67 @@ object Digits {
     fun toLatin(text: CharSequence): String = to(text, DigitShape.LATIN)
     fun toPersian(text: CharSequence): String = to(text, DigitShape.PERSIAN)
 
-    /** [text] with every digit (and every mark between digits) in [shape]. */
-    fun to(text: CharSequence, shape: DigitShape): String = buildString(text.length) {
-        for (i in text.indices) {
-            val c = text[i]
-            val v = valueOf(c)
-            append(
-                when {
-                    v >= 0 -> digit(v, shape)
-                    shape == DigitShape.LATIN && c == PERSIAN_DECIMAL -> '.'
-                    shape == DigitShape.LATIN && c == PERSIAN_THOUSANDS -> ','
-                    shape == DigitShape.PERSIAN && c == '.' && betweenDigits(text, i) -> PERSIAN_DECIMAL
-                    shape == DigitShape.PERSIAN && c == ',' && betweenDigits(text, i) -> PERSIAN_THOUSANDS
-                    else -> c
-                },
-            )
+    /** [text] with every digit, and the marks of every single decimal or thousands pattern, in [shape]. */
+    fun to(text: CharSequence, shape: DigitShape): String {
+        val marks = numberMarks(text)
+        return buildString(text.length) {
+            for (i in text.indices) {
+                val c = text[i]
+                val v = valueOf(c)
+                append(
+                    when {
+                        v >= 0 -> digit(v, shape)
+                        !marks[i] -> c
+                        isDecimalMark(c) -> if (shape == DigitShape.LATIN) '.' else PERSIAN_DECIMAL
+                        else -> if (shape == DigitShape.LATIN) ',' else PERSIAN_THOUSANDS
+                    },
+                )
+            }
         }
     }
 
-    private fun betweenDigits(text: CharSequence, i: Int) = i > 0 && i < text.length - 1 && isDigit(text[i - 1]) && isDigit(text[i + 1])
+    private fun isDecimalMark(c: Char) = c == '.' || c == PERSIAN_DECIMAL
+    private fun isThousandsMark(c: Char) = c == ',' || c == PERSIAN_THOUSANDS
+
+    /**
+     * The marks of [text] that belong to a number's single pattern: thousands marks with groups of three (the first
+     * group one to three digits), at most one decimal mark, last. Any other mix leaves every mark of that number.
+     */
+    private fun numberMarks(text: CharSequence): BooleanArray {
+        val out = BooleanArray(text.length)
+        var i = 0
+        while (i < text.length) {
+            if (!isDigit(text[i])) { i++; continue }
+            val groups = ArrayList<Int>()
+            val seps = ArrayList<Int>()
+            var len = 0
+            var j = i
+            while (j < text.length) {
+                val c = text[j]
+                when {
+                    isDigit(c) -> { len++; j++ }
+                    (isDecimalMark(c) || isThousandsMark(c)) && len > 0 && j + 1 < text.length && isDigit(text[j + 1]) -> {
+                        groups += len; seps += j; len = 0; j++
+                    }
+                    else -> break
+                }
+            }
+            groups += len
+            if (seps.isNotEmpty() && singlePattern(text, groups, seps)) seps.forEach { out[it] = true }
+            i = j
+        }
+        return out
+    }
+
+    private fun singlePattern(text: CharSequence, groups: List<Int>, seps: List<Int>): Boolean {
+        val decimals = seps.count { isDecimalMark(text[it]) }
+        if (decimals > 1) return false
+        if (decimals == 1 && !isDecimalMark(text[seps.last()])) return false
+        val thousands = seps.size - decimals
+        if (thousands == 0) return true
+        if (groups[0] !in 1..3) return false
+        return (1..thousands).all { groups[it] == 3 }
+    }
 
     /** True when [text] has a digit that is not in [shape] (an Arabic-Indic digit is not Persian here: ع۵). */
     fun needsConversion(text: CharSequence, shape: DigitShape): Boolean = text.any { c ->

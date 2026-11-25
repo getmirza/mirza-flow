@@ -15,6 +15,11 @@ data class FieldContext(
     val packageName: String = "",
     val forceAscii: Boolean = false,
     val localeShape: DigitShape? = null,
+    /**
+     * A single-line plain text field that moves on to a next field or ends a form (IME action next, done, go or
+     * previous): before any letter is typed it gets Latin digits, which a form accepts (wave 2b review D-2).
+     */
+    val formLike: Boolean = false,
 ) {
     /** The shape the field itself requires whatever the text says (ع۱); null: the text and the person decide. */
     val requiredShape: DigitShape?
@@ -38,14 +43,15 @@ data class FieldContext(
      * 4. the person's choice in this app ([remembered]);
      * 5. the script of the last letter before the cursor: Latin letters → Latin digits, Persian or Arabic → Persian;
      * 6. the field's hint locale;
-     * 7. the layout's own digits ([layoutShape]; null on a layout without its own choice).
+     * 7. a form-like field ([formLike]): Latin;
+     * 8. the layout's own digits ([layoutShape]; null on a layout without its own choice).
      */
     fun wantedShape(before: CharSequence, remembered: DigitShape?, layoutShape: DigitShape?): DigitShape? {
         if (kind == FieldKind.PASSWORD) return layoutShape
         requiredShape?.let { return it }
         numberRunShape(before)?.let { return it }
         if (learnsDigitShape) remembered?.let { return it }
-        return letterScript(before) ?: localeShape ?: layoutShape
+        return letterScript(before) ?: localeShape ?: (if (formLike && layoutShape != null) DigitShape.LATIN else layoutShape)
     }
 
     companion object {
@@ -64,14 +70,26 @@ data class FieldContext(
         const val TYPE_TEXT_VARIATION_WEB_PASSWORD = 0xe0
         const val TYPE_NUMBER_VARIATION_PASSWORD = 0x10
         const val IME_FLAG_FORCE_ASCII = 0x80000000.toInt()
+        const val TYPE_TEXT_FLAG_MULTI_LINE = 0x20000
+        const val TYPE_TEXT_FLAG_IME_MULTI_LINE = 0x40000
+        const val IME_MASK_ACTION = 0xff
+        private val formActions = setOf(2 /* go */, 5 /* next */, 6 /* done */, 7 /* previous */)
 
         /** Hints longer than this are sentences, not a field's name. */
         private const val MAX_HINT = 40
-        private val codeHint = Regex("کد تایید|کد تأیید|کد یکبار|کد یک‌بار|رمز یکبار|رمز یک‌بار|رمز پویا|رمز دوم|\\botp\\b|verification|one[- ]time|\\bcode\\b|\\bpin\\b")
-        private val codeWord = Regex("کد|رمز")
-        private val cardHint = Regex("شماره کارت|کارت|card")
-        private val phoneHint = Regex("موبایل|تلفن|شماره همراه|شماره تماس|\\bphone\\b|\\bmobile\\b")
-        private val amountHint = Regex("مبلغ|تومان|ریال|\\bamount\\b")
+
+        /** A whole word or phrase of [words] (Persian or English): no letter joined on either side (D-2). */
+        private fun words(vararg words: String) = Regex("(?<![\\p{L}\\p{Mn}\u200c])(?:" + words.joinToString("|") + ")(?![\\p{L}\\p{Mn}\u200c])")
+
+        // Plain text fields: only names of a one-time code, card, phone or amount field (D-2: no bare «code», «card»).
+        private val codeHint = words("کد تایید", "کد تأیید", "کد یکبار", "کد یک‌بار", "کد پیامکی", "کد پیامک", "رمز یکبار", "رمز یک‌بار", "رمز پویا", "رمز دوم",
+            "otp", "verification code", "one[- ]time (?:code|password|pin)", "sms code", "login code")
+        private val cardHint = words("شماره کارت", "card number")
+        private val phoneHint = words("شماره موبایل", "شماره تلفن", "شماره همراه", "شماره تماس", "تلفن همراه", "موبایل", "تلفن", "phone", "phone number", "mobile", "mobile number")
+        private val amountHint = words("مبلغ", "amount")
+        // A field the app declares numeric: the short words are names too.
+        private val codeWord = words("کد", "رمز", "code", "pin", "otp")
+        private val cardWord = words("کارت", "card")
         private val persianLocales = setOf("fa", "ar", "ur", "ps", "ckb", "ku")
 
         fun of(
@@ -87,7 +105,7 @@ data class FieldContext(
                 TYPE_CLASS_NUMBER -> when {
                     variation == TYPE_NUMBER_VARIATION_PASSWORD -> FieldKind.PASSWORD
                     codeHint.containsMatchIn(hintText) || codeWord.containsMatchIn(hintText) -> FieldKind.ONE_TIME_CODE
-                    cardHint.containsMatchIn(hintText) -> FieldKind.CARD
+                    cardHint.containsMatchIn(hintText) || cardWord.containsMatchIn(hintText) -> FieldKind.CARD
                     phoneHint.containsMatchIn(hintText) -> FieldKind.PHONE
                     else -> FieldKind.NUMBER
                 }
@@ -113,7 +131,9 @@ data class FieldContext(
                 locale in persianLocales -> DigitShape.PERSIAN
                 else -> DigitShape.LATIN
             }
-            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape)
+            val formLike = (inputType and TYPE_MASK_CLASS) == TYPE_CLASS_TEXT && variation == 0 &&
+                (inputType and (TYPE_TEXT_FLAG_MULTI_LINE or TYPE_TEXT_FLAG_IME_MULTI_LINE)) == 0 && (imeOptions and IME_MASK_ACTION) in formActions
+            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape, formLike)
         }
 
         /** The marks that may sit inside a number: «۱۲٬۰۰۰», "3.5", "12:30", "1402/09/04", "021-8877". */
