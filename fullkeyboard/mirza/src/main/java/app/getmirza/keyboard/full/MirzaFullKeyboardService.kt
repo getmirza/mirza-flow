@@ -57,7 +57,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
     private var clipPanel: MirzaClipboardPanel? = null
     /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
-    private val updateBar by lazy { MirzaUpdateBar(this) }
+    private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
     /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
     private var cursorAtStart = true
@@ -229,6 +229,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 shown?.let { clipChip.bind(it, chipChoice(it, clipboard)) }
                 topBar?.showClip(shown != null)
             }
+            // A rebuilt bar starts with the chip already offered, before the update row can claim the place (U-5).
+            clipboard.chip.shown?.let { shown -> clipChip.bind(shown, chipChoice(shown, clipboard)); bar.showClip(true) }
             MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = { clipPanel?.hide() })
         }
         clipPanel = clips
@@ -328,7 +330,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.showToolbar()
         topBar?.setIncognito(privateNow())
         clip?.onStartInput(attribute)
-        updateBar.onOpen()
+        MirzaUpdates.keyboardPrivate = privateNow()
+        updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
@@ -995,6 +998,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
+        MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
         if (on) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
             reportAi(it.outcome, 0, 0)

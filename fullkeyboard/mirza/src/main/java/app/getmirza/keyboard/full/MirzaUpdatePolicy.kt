@@ -69,15 +69,39 @@ object MirzaUpdatePolicy {
     private const val HOUR = 60 * 60 * 1000L
     /** Background checks: at most one per this time, so at most six a day. */
     const val CHECK_EVERY_MS = 4 * HOUR
-    /** «بستن» keeps the chip of that version away for a day. */
-    const val DISMISS_MS = 24 * HOUR
 
-    private val trustedApk = Regex("^https://getmirza\\.ir/[^\\s?#]*\\.apk$")
+    /** The largest APK the keyboard downloads (today's build is about 60 MB); a bigger list entry is ignored. */
+    const val MAX_APK_BYTES = 150L * 1024 * 1024
+    /** The largest latest.json read (a list is under 2 KB); a bigger answer counts as no answer. */
+    const val MAX_FEED_BYTES = 64 * 1024
+    /** The longest notes and version name kept from a list (shown in «تازه‌ها» and the settings dialog). */
+    const val NOTES_MAX = 2_000
+    const val NAME_MAX = 40
+    /** The only folders an APK of the full keyboard comes from (keyboard/UPDATES.md). */
+    val RELEASE_FOLDERS = listOf("/app/keyboard-full/", "/app/beta/keyboard-full/")
+
     private val sha = Regex("^[0-9a-f]{64}$")
+    private val apkName = Regex("^[A-Za-z0-9._-]+\\.apk$")
 
-    /** Only Mirza's site hands out the app; a debug build's test address only from its own origin. */
-    fun trusted(url: String, debugOrigin: String?): Boolean =
-        trustedApk.matches(url) || (debugOrigin != null && url.startsWith("$debugOrigin/") && url.endsWith(".apk") && !url.contains('?'))
+    /**
+     * Only Mirza's site hands out the app (U-2): https, host exactly getmirza.ir, no port, user, query or fragment,
+     * a path already in normal form inside a release folder ([RELEASE_FOLDERS]) naming one .apk file. A debug build's
+     * test address: the same rules on its own origin, any folder.
+     */
+    fun trusted(url: String, debugOrigin: String?): Boolean {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        val path = uri.rawPath ?: return false
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null || uri.isOpaque) return false
+        if ('%' in path || "//" in path || path.split('/').any { it == "." || it == ".." }) return false
+        if (!apkName.matches(path.substringAfterLast('/'))) return false
+        if (debugOrigin != null && url.startsWith("$debugOrigin/")) return true
+        return uri.scheme == "https" && uri.rawAuthority == "getmirza.ir" && uri.host == "getmirza.ir" && uri.port == -1 &&
+            RELEASE_FOLDERS.any { path.startsWith(it) && '/' !in path.removePrefix(it) }
+    }
+
+    /** A list entry the keyboard may act on now: [pick]'s rules, also for an offer kept from an earlier run (U-2). */
+    fun usable(f: MirzaUpdateFeed, running: Int, sdk: Int, debugOrigin: String?): Boolean =
+        f.versionCode > running && trusted(f.url, debugOrigin) && sha.matches(f.sha256) && f.sizeBytes in 1..MAX_APK_BYTES && f.minSdk <= sdk
 
     /**
      * The version to offer: newer than [running], from a trusted address, with its size and SHA-256 (nothing is
@@ -85,8 +109,28 @@ object MirzaUpdatePolicy {
      */
     fun pick(feeds: List<MirzaUpdateFeed?>, running: Int, sdk: Int, debugOrigin: String?): MirzaUpdateFeed? =
         feeds.filterNotNull()
-            .filter { it.versionCode > running && trusted(it.url, debugOrigin) && sha.matches(it.sha256) && it.sizeBytes > 0 && it.minSdk <= sdk }
+            .filter { usable(it, running, sdk, debugOrigin) }
             .maxWithOrNull(compareBy<MirzaUpdateFeed>({ it.versionCode }, { if (it.channel == MirzaUpdateFeed.STABLE) 1 else 0 }))
+
+    /**
+     * A text from the server, as the keyboard shows it (U-5): no control or formatting characters (bidi overrides,
+     * escapes) except line breaks and the half-space, at most [max] characters.
+     */
+    fun clean(text: String, max: Int, lines: Boolean): String {
+        val out = StringBuilder()
+        for (c in text) {
+            val keep = when {
+                c == '\n' -> lines
+                c == '\u200C' -> true
+                Character.isISOControl(c) -> false
+                Character.getType(c) == Character.FORMAT.toInt() -> false
+                else -> true
+            }
+            if (keep) out.append(c)
+            if (out.length >= max) break
+        }
+        return out.toString().trim()
+    }
 
     /** A background check: after the first unlock, at most every [CHECK_EVERY_MS]; a clock set back allows one. */
     fun checkDue(now: Long, lastTry: Long, unlocked: Boolean): Boolean =
@@ -95,7 +139,9 @@ object MirzaUpdatePolicy {
     /** A download by itself waits for Wi-Fi (an unmetered network); the person's tap or a forced update uses any. */
     fun anyNetwork(userAsked: Boolean, forced: Boolean): Boolean = userAsked || forced
 
-    fun dismissedUntil(now: Long): Long = now + DISMISS_MS
+    /** «بستن» keeps that version's chip away until the next version (spec ر۷); a forced one cannot be closed. */
+    @Suppress("UNUSED_PARAMETER")
+    fun dismissedUntil(now: Long): Long = Long.MAX_VALUE
 
     enum class Phase { IDLE, DOWNLOADING, READY, FAILED }
 
@@ -112,6 +158,7 @@ object MirzaUpdatePolicy {
         /** The version installed silently whose notice has not been shown yet. */
         val noticeCode: Int?,
         val dismissedCode: Int,
+        /** Kept for the stored value; a closed version stays away until the next version whatever it says (ر۷). */
         val dismissedUntil: Long,
         val now: Long,
         /** A key was pressed since the keyboard opened: word suggestions own the bar (spec ر۷). */
@@ -119,14 +166,14 @@ object MirzaUpdatePolicy {
     )
 
     /**
-     * What the top bar's update chip shows when the keyboard opens. Typing hides it; a closed chip stays away for a
-     * day for that version, unless it is forced. The bar itself puts a fresh clipboard chip first (MirzaTopBar).
+     * What the top bar's update chip shows when the keyboard opens. Typing hides it; a closed chip stays away until
+     * the next version (spec ر۷), unless it is forced. The bar itself puts a fresh clipboard chip first (MirzaTopBar).
      */
     fun chip(i: ChipInput): Chip? = when {
         i.typing -> null
         i.noticeCode != null -> Chip(ChipKind.UPDATED, dismissible = true)
         i.offerCode == null -> null
-        !i.forced && i.dismissedCode == i.offerCode && i.now < i.dismissedUntil -> null
+        !i.forced && i.dismissedCode == i.offerCode -> null
         i.phase == Phase.DOWNLOADING -> Chip(ChipKind.DOWNLOADING, !i.forced, i.percent)
         else -> Chip(ChipKind.UPDATE, !i.forced)
     }
@@ -242,13 +289,17 @@ object MirzaUpdatePolicy {
 }
 
 /**
- * A component of this app was switched on or off (ACTION_PACKAGE_CHANGED naming classes, not the app): what
- * WorkManager does around the update download. The engine read it as an add-on change and hid the keys
- * (AnySoftKeyboard.onCriticalPackageChanged); Mirza switches no add-on component, so the keys stay.
+ * WorkManager switched one of its own components in this app on or off (ACTION_PACKAGE_CHANGED naming only
+ * `androidx.work.` classes): what it does around the update download. The engine read it as an add-on change and hid
+ * the keys (AnySoftKeyboard.onCriticalPackageChanged), so this one change is skipped. Any other component of this
+ * app (a language pack, a theme), or the app itself, still reloads the add-ons (U-4).
  */
 object MirzaOwnPackageChange {
+    private const val WORK_MANAGER = "androidx.work."
+
     fun componentsOnly(action: String?, packageName: String?, own: String, changed: Array<String>?): Boolean =
-        action == "android.intent.action.PACKAGE_CHANGED" && packageName == own && !changed.isNullOrEmpty() && own !in changed
+        action == "android.intent.action.PACKAGE_CHANGED" && packageName == own && !changed.isNullOrEmpty() &&
+            changed.all { it.startsWith(WORK_MANAGER) }
 }
 
 /** The update's short Persian texts (persian-writing skill: short and plain). */

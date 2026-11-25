@@ -19,7 +19,11 @@ import app.getmirza.qalam.dp
  * gone at the first key; «میرزا به‌روز شد» once after a silent install. It tells the updater when the keyboard is on
  * screen, so a silent install only happens while it is not. The service calls [onOpen], [onClose] and [onTyping].
  */
-class MirzaUpdateBar(private val context: Context) {
+class MirzaUpdateBar(
+    private val context: Context,
+    /** The keyboard window's root view: a row counts as on screen only inside it (not a bar still being built). */
+    private val windowRoot: () -> View? = { null },
+) {
     private var chipView: MirzaUpdateChipView? = null
     private var bar: MirzaTopBar? = null
     private var typing = false
@@ -27,15 +31,20 @@ class MirzaUpdateBar(private val context: Context) {
     private var noticeSeen = false
     private var listening: MirzaUpdater? = null
     private val listener: () -> Unit = { refresh() }
+    /** A password field: no update chip there (D-5). */
+    private var secureField = false
 
     fun attach(bar: MirzaTopBar, palette: TopBarPalette) {
         this.bar = bar
         chipView = MirzaUpdateChipView(context, palette, onTap = ::tap, onClose = ::close).also { bar.setUpdateRow(it.view) }
+        // The notice counts as seen only when its row really is on screen: a clipboard chip in front hides it (U-5).
+        bar.onRowsShown = ::markNoticeIfShown
         refresh()
     }
 
-    fun onOpen() {
+    fun onOpen(passwordField: Boolean = false) {
         typing = false
+        secureField = passwordField
         val updater = MirzaUpdates.instance
         if (updater != null) {
             if (listening !== updater) {
@@ -64,10 +73,17 @@ class MirzaUpdateBar(private val context: Context) {
     }
 
     private fun refresh() {
-        val chip = MirzaUpdates.instance?.chip(typing)
+        val chip = if (secureField) null else MirzaUpdates.instance?.chip(typing)
         chip?.let { chipView?.bind(it) }
+        shownKind = chip?.kind
         bar?.showUpdate(chip != null)
-        if (chip?.kind == ChipKind.UPDATED && chipView?.view?.let(::onScreen) == true) noticeSeen = true
+        markNoticeIfShown()
+    }
+
+    private var shownKind: ChipKind? = null
+
+    private fun markNoticeIfShown() {
+        if (shownKind == ChipKind.UPDATED && chipView?.view?.let(::onScreen) == true) noticeSeen = true
     }
 
     private fun tap(kind: ChipKind) {
@@ -98,12 +114,12 @@ class MirzaUpdateBar(private val context: Context) {
 
     /** [v] and its parents are visible (the voice screen hides the keys and their bar). */
     private fun onScreen(v: View): Boolean {
-        var at: View? = v
-        while (at != null) {
+        var at: View = v
+        while (true) {
             if (at.visibility != View.VISIBLE) return false
-            at = at.parent as? View
+            at = at.parent as? View ?: break
         }
-        return true
+        return at === windowRoot()
     }
 }
 

@@ -43,7 +43,7 @@ class MirzaUpdatesTest {
     private val scheduled = mutableListOf<Boolean>()
     private val commits = mutableListOf<Int>()
     private var now = 1_800_000_000_000L
-    private val fakeInstaller = MirzaUpdater.Installer { _, code -> commits += code; true }
+    private val fakeInstaller = MirzaUpdater.Installer { _, expected, _ -> commits += expected.versionCode; commits.size }
 
     @Before
     fun setUp() {
@@ -155,7 +155,10 @@ class MirzaUpdatesTest {
 
         // The real commit, only once the keyboard is hidden.
         server.publish(18)
-        val u = updater(installer = MirzaUpdater.Installer { file, code -> MirzaUpdateInstaller.commit(context, file, code) })
+        // The test file is no real APK: Android's reading of it stands in as "this app, the listed version".
+        val u = updater(installer = MirzaUpdater.Installer { file, expected, wanted ->
+            MirzaUpdateInstaller.commit(context, file, expected, wanted) { MirzaUpdateInstaller.Archive(expected.packageName, expected.versionCode.toLong()) }
+        })
         check(u)
         u.downloadNow()
         u.onKeyboardShown(true)

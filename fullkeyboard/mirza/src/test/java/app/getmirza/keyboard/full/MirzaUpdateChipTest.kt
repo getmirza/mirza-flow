@@ -65,7 +65,7 @@ class MirzaUpdateChipTest {
         main = { _, block -> block() },
         scheduleDownload = {},
         device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
-        installer = MirzaUpdater.Installer { _, code -> commits += code; true },
+        installer = MirzaUpdater.Installer { _, expected, _ -> commits += expected.versionCode; commits.size },
         clock = { now },
     ).also { it.onStart() }
 
@@ -186,5 +186,40 @@ class MirzaUpdateChipTest {
         val store = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
         assertEquals(Uri.parse("bazaar://details?id=${context.packageName}"), store.data)
         assertTrue(commits.isEmpty())
+    }
+
+    // ---- Wave 2b review (U-5, D-5) ----
+
+    private fun notice() = kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) }
+
+    @Test
+    fun `U-5 a notice hidden behind a fresh clipboard chip is not counted as seen, and is once it shows`() {
+        readyUpdate().onKeyboardShown(false)
+        MirzaUpdates.instance = updater(running = 18)
+        kb.start() // the first open is voice: no top bar on screen, the notice is not seen
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "متن تازه"))
+        kb.idle()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        assertFalse("the clipboard chip comes first", notice())
+        assertEquals("not seen yet", MirzaUpdatePolicy.ChipKind.UPDATED, MirzaUpdates.instance!!.chip(false)?.kind)
+        kb.closeAndOpen()
+        assertEquals("not seen after the close", MirzaUpdatePolicy.ChipKind.UPDATED, MirzaUpdates.instance!!.chip(false)?.kind)
+        assertFalse("the clipboard chip still comes first", notice())
+        kb.buttons(kb.topBar.view).first { kb.name(it).startsWith("چسباندن") }.performClick()
+        kb.idle()
+        assertTrue("the clipboard chip went: the notice shows now: ${names()} field=${kb.field.value}", notice())
+        kb.closeAndOpen()
+        assertFalse("seen once is enough", notice())
+    }
+
+    @Test
+    fun `U-5 D-5 a password field shows no update chip`() {
+        readyUpdate()
+        openKeys()
+        assertTrue("به‌روزرسانی" in names())
+        kb.open(kb.textField().apply { inputType = android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT or android.view.inputmethod.EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
+        assertFalse(names().toString(), "به‌روزرسانی" in names())
+        kb.open(kb.textField())
+        assertTrue("back in an ordinary field", "به‌روزرسانی" in names())
     }
 }

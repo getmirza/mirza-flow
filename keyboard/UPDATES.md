@@ -20,10 +20,29 @@ The full keyboard reads only its own lists, beside the voice keyboard's (`app/be
 | Store build (`-Pstore=bazaar` or `-Pstore=myket`, U3) | the site list; the chip opens the store page; it never downloads or installs | — |
 | Debug build with a test address (emulator test, section 5) | only that address | only from that address's own origin |
 
-Only `https://getmirza.ir/….apk` addresses are trusted (no query string). A release build ignores the test address
+Only `https://getmirza.ir/app/keyboard-full/<file>.apk` and `https://getmirza.ir/app/beta/keyboard-full/<file>.apk`
+are trusted: https, exactly that host, no port, user, query or fragment, a path in normal form (no `..`, `//` or
+`%`-escapes). A kept offer is checked against these rules again on every use (wave 2b review, U-2). A release build ignores the test address
 and refuses any other host (`MirzaUpdatePolicyTest.only getmirza ir apk addresses are trusted, a test address only in a debug build`).
 On disk, the site's folder is `mirza-web/downloads/` (served at `/app/` by the `downloads` container), so the full
 keyboard's files go to `mirza-web/downloads/keyboard-full/` and `mirza-web/downloads/beta/keyboard-full/`.
+
+Wave 2b review (U-1, U-2), what else protects the install:
+
+- No redirect is followed, for the list or the APK (`followRedirects(false)`): a 3xx answer is no list, and for the
+  APK a refused download (`reason=redirect`).
+- Caps: a list answer above 64 KB is not read; an APK above 150 MB is never offered; the download stops as soon as it
+  passes the listed `size_bytes`. One list request may take 30 s in all, one APK request 15 min (a cut one resumes).
+- The downloaded file is named by version and SHA-256 (`qalam-<code>-<sha256>.apk`), and it is "ready" only for the
+  offer it was checked against: a list refresh during the download makes another offer, and the old bytes are never
+  that offer's file.
+- Before Android gets anything, Android's own reading of the APK (`getPackageArchiveInfo`) must name this app and
+  exactly the listed `version_code`, above the running one (Android itself would accept an equal code). The bytes
+  are hashed while they are written into the install session; a size or SHA-256 that is not the list's abandons the
+  session. Right before the commit the offer must still be the same, and for a silent try the keyboard still away.
+  Android's signature check stays the last word.
+- Notes and version names are cut (2000 and 40 characters) and lose control and formatting characters.
+- Answers from Android's installer count only for the session they belong to.
 
 ## 2. The JSON contract (`latest.json`)
 
@@ -72,7 +91,7 @@ keyboard's files go to `mirza-web/downloads/keyboard-full/` and `mirza-web/downl
 4. **Top bar (ر۷).** When the keyboard opens and no key has been pressed: «نسخهٔ تازهٔ میرزا آماده است» with
    «به‌روزرسانی» (or the download's progress). Order in the bar: word suggestions while typing, then the clipboard's
    chip (a fresh copy is about what the person is doing now, and it lasts 2 minutes), then the update chip, then the
-   buttons. «بستن» keeps that version's chip away for a day. After a silent install: «میرزا به‌روز شد» with «تازه‌ها»,
+   buttons. «بستن» keeps that version's chip away until the next version (spec ر۷); a forced one has no «بستن». After a silent install: «میرزا به‌روز شد» with «تازه‌ها»,
    once. The chip lives in the keys' top bar; the voice screen has no top bar, so a person who stays in voice mode sees
    it only in the settings page.
 5. **Events** (usage reporting, no text): `full_update_found`, `full_update_downloaded`, `full_update_install_started`

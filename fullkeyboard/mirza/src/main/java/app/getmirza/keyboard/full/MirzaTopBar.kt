@@ -324,7 +324,15 @@ class MirzaTopBar(
         sync()
     }
 
+    /** Runs after the rows changed (the update bar learns whether its row is really on screen). */
+    var onRowsShown: () -> Unit = {}
+
     private fun sync() {
+        syncRows()
+        onRowsShown()
+    }
+
+    private fun syncRows() {
         primaryRow.visibility = View.GONE
         overflowRow.visibility = View.GONE
         aiRow.visibility = View.GONE
