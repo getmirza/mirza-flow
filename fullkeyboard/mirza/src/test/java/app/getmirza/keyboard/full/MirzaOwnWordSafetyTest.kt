@@ -255,6 +255,36 @@ class MirzaOwnWordSafetyTest {
         }
     }
 
+    // ---- R4: the writes that went around beforeKeyboardEdit ----
+
+    @Test
+    fun `R4 the engine's paste key ends the typed state and the records`() {
+        write("تهارن", "را")
+        kb.press(com.anysoftkeyboard.api.KeyCodes.CLIPBOARD_PASTE)
+        kb.idle()
+        assertNothingOffered("تهارن", 2)
+    }
+
+    @Test
+    fun `R4 text from onText before the corrected word drops the record`() {
+        twoWordsCursorAtStartUnreported()
+        kb.service.onText(null, "تهران ")
+        field.releaseReports()
+        kb.idle()
+        assertEquals("تهران تهران تهران ", field.value)
+        assertNothingOffered("تهارن", 2)
+    }
+
+    @Test
+    fun `R4 a dictation result that comes after going back to the keys drops the records`() {
+        write("تهارن", "را")
+        val panel = MirzaFullKeyboardService::class.java.getDeclaredField("voicePanel").apply { isAccessible = true }.get(kb.service)
+        panel.javaClass.getDeclaredMethod("commit", String::class.java).apply { isAccessible = true }.invoke(panel, "سلام ")
+        kb.idle()
+        assertEquals("تهران را سلام ", field.value)
+        assertNothingOffered("تهارن", 2)
+    }
+
     @Test
     fun `X-1 voice mode drops the records`() {
         write("تهارن", "را")

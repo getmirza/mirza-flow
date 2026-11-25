@@ -140,6 +140,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
         )
         voicePanel.onCreate()
+        // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
+        voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
@@ -552,7 +554,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             OwnEditConnection.Kind.INSERT -> ownWords.ownEdit(minOf(at, pendingRegion))
             OwnEditConnection.Kind.DELETE -> { ownWords.ownEdit(at - count); pendingDeleted += count }
             OwnEditConnection.Kind.AT -> ownWords.ownEdit(count)
-            OwnEditConnection.Kind.ANYWHERE -> ownWords.ownEdit(0)
+            // The app pastes, cuts, undoes or sends: what it writes was not typed here (R4).
+            OwnEditConnection.Kind.ANYWHERE -> { ownWords.ownEdit(0); endTypedState() }
         }
     }
 
@@ -569,6 +572,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    /** What only holds while the person types: the whole-word backspace, the undo of a correction, the digit run. */
+    private fun endTypedState() {
+        digitUndo = null
+        digitRunOpen = false
+        lastWord.clear()
+        mWordRevertLength = 0
+    }
+
     /** One checked read of the selection now, as a range; null when the app does not say. */
     private fun selectionNow(): IntRange? = snapshot(0)?.let { it.selStart..it.selEnd }
 
@@ -579,10 +590,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * [restoring] instead moves the later records by exactly its length change.
      */
     private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null, exact: Boolean = false) {
-        digitUndo = null
-        digitRunOpen = false
-        lastWord.clear()
-        mWordRevertLength = 0
+        endTypedState()
         ownWordOffer = null
         when {
             restoring != null -> ownWords.restored(restoring, exact)
@@ -686,9 +694,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     private fun foreignInsert() = beforeKeyboardEdit(selectionNow())
 
-    /** Text from a key's popup or the emoji page goes in at the cursor. */
+    /** Text from a key's popup, quick text or the emoji page goes in at the cursor (R4: one checked read of where). */
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
-        ownWordsEditAtCursor()
+        beforeKeyboardEdit(selectionNow())
         super.onText(key, text)
     }
 
@@ -1257,7 +1265,8 @@ private class OwnEditConnection(
         when (event?.keyCode) {
             android.view.KeyEvent.KEYCODE_DEL -> if (event.action == android.view.KeyEvent.ACTION_DOWN) note(Kind.DELETE, 2) else note(Kind.SELECT, 0)
             in NAVIGATION_KEYS -> note(Kind.SELECT, 0)
-            else -> note(Kind.INSERT, 0)
+            // Ctrl+V, Ctrl+X, Ctrl+Z: the app pastes, cuts or undoes anywhere.
+            else -> note(if (event?.isCtrlPressed == true) Kind.ANYWHERE else Kind.INSERT, 0)
         }
         return super.sendKeyEvent(event)
     }
@@ -1266,7 +1275,10 @@ private class OwnEditConnection(
     override fun setSelection(start: Int, end: Int): Boolean { note(Kind.SELECT, 0); return super.setSelection(start, end) }
     override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean { note(Kind.AT, minOf(start, end)); return super.replaceText(start, end, text, newCursorPosition, textAttribute) }
     // The app decides what these do (paste, cut, undo, send): anything may change.
-    override fun performContextMenuAction(id: Int): Boolean { note(Kind.ANYWHERE, 0); return super.performContextMenuAction(id) }
+    override fun performContextMenuAction(id: Int): Boolean {
+        note(if (id == android.R.id.copy || id == android.R.id.selectAll) Kind.SELECT else Kind.ANYWHERE, 0)
+        return super.performContextMenuAction(id)
+    }
     override fun performEditorAction(editorAction: Int): Boolean { note(Kind.ANYWHERE, 0); return super.performEditorAction(editorAction) }
     override fun performHandwritingGesture(gesture: android.view.inputmethod.HandwritingGesture, executor: java.util.concurrent.Executor?, consumer: java.util.function.IntConsumer?) { note(Kind.ANYWHERE, 0); super.performHandwritingGesture(gesture, executor, consumer) }
     override fun commitContent(inputContentInfo: android.view.inputmethod.InputContentInfo, flags: Int, opts: android.os.Bundle?): Boolean { note(Kind.INSERT, 0); return super.commitContent(inputContentInfo, flags, opts) }
