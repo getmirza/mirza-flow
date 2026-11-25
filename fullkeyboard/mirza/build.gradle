@@ -21,8 +21,8 @@ android {
         applicationId 'app.getmirza.keyboard.full'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 14
-        versionName '1.0.13-alpha14'
+        versionCode 15
+        versionName '1.0.14-alpha15'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -81,6 +81,10 @@ android {
 
     buildFeatures { buildConfig true }
 
+    // Robolectric tests read this app's merged manifest, resources and assets (MirzaMediaFileProviderTest; the
+    // typing-quality bench in keyboard/TYPING_BENCH.md needs the Persian layout, dictionary and word tables).
+    testOptions { unitTests { includeAndroidResources = true } }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -118,6 +122,10 @@ dependencies {
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
     testImplementation 'junit:junit:4.13.2'
+    // Robolectric runner and Rx test schedulers; the image-insert proxy; the native dictionary's Java side (typing bench).
+    testImplementation project(':ime:base-test')
+    testImplementation project(':ime:fileprovider')
+    testImplementation project(':ime:dictionaries:jnidictionaryv2')
 }
 
 androidComponents {

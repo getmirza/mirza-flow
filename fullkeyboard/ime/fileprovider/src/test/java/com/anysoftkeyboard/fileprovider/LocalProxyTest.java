@@ -111,6 +111,28 @@ public class LocalProxyTest {
     Assert.assertEquals("testing 123", copiedData.get(0));
   }
 
+  /** Mirza (wave 1 review): the copy runs in the background; the main thread only gets the result. */
+  @Test
+  @Config(shadows = ShadowFileProvider.class)
+  public void testCopiesOnTheBackgroundAndDeliversOnTheMainThread() {
+    final File media = new File(ApplicationProvider.getApplicationContext().getFilesDir(), "media");
+    final java.util.concurrent.atomic.AtomicReference<Uri> delivered =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    final var disposable =
+        LocalProxy.proxy(ApplicationProvider.getApplicationContext(), mUri)
+            .subscribe(delivered::set);
+
+    TestRxSchedulers.backgroundFlushAllJobs();
+    final File[] copied = media.listFiles();
+    Assert.assertTrue(
+        "copied by the background jobs alone", copied != null && copied.length == 1);
+    Assert.assertNull("not delivered before the main thread runs", delivered.get());
+
+    TestRxSchedulers.foregroundFlushAllJobs();
+    Assert.assertNotNull(delivered.get());
+    disposable.dispose();
+  }
+
   @Implements(FileProvider.class)
   public static class ShadowFileProvider {
     @Nullable

@@ -54,7 +54,8 @@ class MirzaTopBar(
     private val onOverflowAction: (OverflowAction) -> Unit,
     private val onAiAction: (AiAction) -> Unit = {},
 ) {
-    enum class AiAction { TIDY, RESTORE }
+    /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
+    enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
 
     val micSlotWidthPx: Int = context.dp(MIC_WIDTH_DP)
 
@@ -79,6 +80,8 @@ class MirzaTopBar(
     }
     private val aiStatus: TextView
     private val aiRestore: TextView
+    private val aiServerButton: TextView
+    private var aiServerAction = ServerActionState.Button.NONE
 
     private val micButton: ImageView
     private var showingSuggestions = false
@@ -108,6 +111,7 @@ class MirzaTopBar(
                     } else if (action == ToolbarAction.AI) {
                         showingAi = true
                         sync()
+                        onAiAction(AiAction.OPEN)
                     } else {
                         onToolbarAction(action)
                     }
@@ -163,6 +167,19 @@ class MirzaTopBar(
             makeOverflowChip(tr("مرتب کن", "Tidy")) { onAiAction(AiAction.TIDY) }.apply { textSize = 13f },
             LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT),
         )
+        // «ورود» or «لغو» (spec ب۶), in Mirza's blue so it reads as the one thing to do.
+        aiServerButton = makeOverflowChip("") {
+            when (aiServerAction) {
+                ServerActionState.Button.SIGN_IN -> onAiAction(AiAction.SIGN_IN)
+                ServerActionState.Button.CANCEL -> onAiAction(AiAction.CANCEL)
+                ServerActionState.Button.NONE -> Unit
+            }
+        }.apply {
+            textSize = 13f
+            setTextColor(palette.accent)
+            visibility = View.GONE
+        }
+        aiRow.addView(aiServerButton, LinearLayout.LayoutParams(context.dp(56), LinearLayout.LayoutParams.MATCH_PARENT))
         aiRestore = makeOverflowChip(tr("برگردان", "Undo")) { onAiAction(AiAction.RESTORE) }.apply {
             textSize = 13f
             visibility = View.GONE
@@ -170,7 +187,9 @@ class MirzaTopBar(
         aiRow.addView(aiRestore, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
         aiStatus = TextView(context).apply {
             textSize = 12f
-            maxLines = 1
+            // Two lines on a narrow phone (360 dp and less): a message beside «ورود» was cut off (MirzaAiRowWidthTest).
+            maxLines = 2
+            setLineSpacing(0f, 0.9f)
             ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setTextColor(palette.icon)
@@ -221,10 +240,13 @@ class MirzaTopBar(
         sync()
     }
 
-    /** The AI row's status line ([text] null clears it) and whether «برگردان» is offered. */
-    fun setAiState(text: String?, canRestore: Boolean) {
+    /** The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. */
+    fun setAiState(text: String?, canRestore: Boolean, button: ServerActionState.Button = ServerActionState.Button.NONE) {
         aiStatus.text = text.orEmpty()
         aiRestore.visibility = if (canRestore) View.VISIBLE else View.GONE
+        aiServerAction = button
+        aiServerButton.text = button.label
+        aiServerButton.visibility = if (button == ServerActionState.Button.NONE) View.GONE else View.VISIBLE
     }
 
     private fun closeAi() {

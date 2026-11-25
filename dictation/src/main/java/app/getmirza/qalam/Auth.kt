@@ -199,18 +199,21 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         }
     }
 
-    /** Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). */
-    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000): String =
+    /**
+     * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] gets the
+     * renewal's call before it is sent, so a caller with a time limit can bound or cancel it (the full keyboard).
+     */
+    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String =
         TokenRefresher(
             read = { prefs.accessToken to prefs.refreshToken },
             valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
-            exchange = ::exchange,
+            exchange = { exchange(it, onCall) },
             save = ::save,
             signOut = ::endedByServer,
         ).accessToken()
 
     /** One renewal at the sign-in server. Network trouble throws (never a sign-out); a refused token is [TokenRefresher.Exchange.Rejected]. */
-    private fun exchange(refreshToken: String): TokenRefresher.Exchange {
+    private fun exchange(refreshToken: String, onCall: (okhttp3.Call) -> Unit): TokenRefresher.Exchange {
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("client_id", prefs.sessionClientId.ifEmpty { LEGACY_CLIENT_ID })
@@ -223,7 +226,9 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             .post(form)
             .build()
 
-        http.newCall(req).execute().use { res ->
+        val call = http.newCall(req)
+        onCall(call)
+        call.execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (res.code == 400 || res.code == 401 || res.code == 403) return TokenRefresher.Exchange.Rejected
             if (!res.isSuccessful) throw ApiException(res.code, "")

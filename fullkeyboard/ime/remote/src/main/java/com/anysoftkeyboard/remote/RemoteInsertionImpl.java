@@ -40,7 +40,8 @@ public class RemoteInsertionImpl implements RemoteInsertion {
         mContext,
         mMediaInsertionAvailableReceiver,
         MediaInsertionAvailableReceiver.createIntentFilter(),
-        ContextCompat.RECEIVER_EXPORTED);
+        // Mirza (wave 1 review): only this app's picker replies; another app must not inject a file.
+        ContextCompat.RECEIVER_NOT_EXPORTED);
   }
 
   @Override
@@ -52,6 +53,8 @@ public class RemoteInsertionImpl implements RemoteInsertion {
     mCurrentCallback = callback;
 
     final Intent pickingIntent = getMediaInsertRequestIntent(mimeTypes, requestId);
+    // Mirza (F1): Android 14+ does not deliver an intent with no package to a non-exported activity.
+    pickingIntent.setPackage(mContext.getPackageName());
 
     mContext.startActivity(pickingIntent);
   }

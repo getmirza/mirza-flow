@@ -72,11 +72,17 @@ public class RemoteInsertionActivity extends FragmentActivity {
     intent.putExtra(
         MediaInsertion.BROADCAST_INTENT_MEDIA_INSERTION_MEDIA_MIMES_KEY, mRequestMimeTypes);
 
-    if (requestCode == mExternalAppRequestId && resultCode == FragmentActivity.RESULT_OK) {
+    // Mirza (wave 1 review): a picker that answers OK without a file is a cancel, not a crash.
+    if (requestCode == mExternalAppRequestId
+        && resultCode == FragmentActivity.RESULT_OK
+        && data != null
+        && data.getData() != null) {
       intent.putExtra(
           MediaInsertion.BROADCAST_INTENT_MEDIA_INSERTION_MEDIA_URI_KEY, data.getData());
     }
 
+    // Mirza (wave 1 review): the reply (with the picked file) goes to this app only.
+    intent.setPackage(getPackageName());
     sendBroadcast(intent);
     finish();
   }

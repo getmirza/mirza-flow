@@ -19,10 +19,11 @@ import java.util.Locale;
 
 public class LocalProxy {
   public static Single<Uri> proxy(@NonNull Context context, @NonNull Uri data) {
-    return Single.just(data)
+    // Mirza (wave 1 review): the copy runs on the background scheduler (it was after observeOn, so
+    // on the main thread); only the result comes back to the main thread.
+    return Single.fromCallable(() -> proxyContentUriToLocalFileUri(context, data))
         .subscribeOn(RxSchedulers.background())
-        .observeOn(RxSchedulers.mainThread())
-        .map(remoteUri -> proxyContentUriToLocalFileUri(context, remoteUri));
+        .observeOn(RxSchedulers.mainThread());
   }
 
   private static Uri proxyContentUriToLocalFileUri(Context context, Uri remoteUri)

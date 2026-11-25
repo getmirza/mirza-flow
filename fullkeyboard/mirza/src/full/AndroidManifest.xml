@@ -69,17 +69,28 @@
                 android:name="android.view.im"
                 android:resource="@xml/mirza_full_method" />
         </service>
-        <!-- Keep Mirza's diagnostic log FileProvider over :ime:remote's FileProvider declaration. -->
+        <!-- The engine's media FileProvider (image insert, LocalProxy) keeps the app id as its authority; the
+             voice keyboard's manifest names this class for its logs, so put the engine's values back here. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.logs"
+            android:authorities="${applicationId}"
             android:exported="false"
             android:grantUriPermissions="true"
             tools:replace="android:authorities">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/log_paths"
+                android:resource="@xml/fileprovider_file_paths"
                 tools:replace="android:resource" />
+        </provider>
+        <!-- Mirza's diagnostic log share, under ${applicationId}.logs (AccountActivity, DiagnosticLogRows). -->
+        <provider
+            android:name="app.getmirza.keyboard.full.MirzaLogsFileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_paths" />
         </provider>
     </application>
 </manifest>

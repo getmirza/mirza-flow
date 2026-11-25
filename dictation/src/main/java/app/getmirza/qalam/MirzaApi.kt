@@ -18,6 +18,21 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(val code: Int, message: String) : IOException(message)
 
+/**
+ * One time limit for several calls in a row ([timeoutMs] 0: none). Each call gets the time left; with none left it
+ * throws the same "timeout" a call's own limit throws.
+ */
+class Deadline(private val timeoutMs: Long, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private val end = nowMs() + timeoutMs
+
+    fun bound(call: okhttp3.Call) {
+        if (timeoutMs <= 0) return
+        val left = end - nowMs()
+        if (left <= 0) throw java.io.InterruptedIOException("timeout")
+        call.timeout().timeout(left, TimeUnit.MILLISECONDS)
+    }
+}
+
 /** Thin client for the ai-toolkit dictation endpoints, authenticated with the user's USSO session. */
 class MirzaApi(private val prefs: Prefs) {
     private val http = OkHttpClient.Builder()
@@ -45,21 +60,38 @@ class MirzaApi(private val prefs: Prefs) {
     private val json = "application/json".toMediaType()
 
     /** Blocking (may refresh the token). */
-    private fun request(path: String) = Request.Builder()
+    private fun request(path: String, accessToken: String = auth.accessToken()) = Request.Builder()
         .url(prefs.apiBase.trimEnd('/') + path)
-        .header("Authorization", "Bearer ${auth.accessToken()}")
+        .header("Authorization", "Bearer $accessToken")
 
-    /** Blocking. Returns (cleaned text, promptic uid). */
-    fun cleanup(text: String, transcribeTaskUid: String?, mode: String = "speed"): Pair<String, String> {
+    /**
+     * Blocking. Returns (cleaned text, promptic uid). [timeoutMs] > 0 bounds the whole request, a sign-in renewal
+     * before it included: each call gets only the time left. [onCall] gets every call (renewal, cleanup) before it is
+     * sent, so the keyboard can cancel it (spec ب۶). The defaults keep the voice keyboard's behaviour.
+     */
+    fun cleanup(
+        text: String,
+        transcribeTaskUid: String?,
+        mode: String = "speed",
+        timeoutMs: Long = 0,
+        onCall: (okhttp3.Call) -> Unit = {},
+    ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
         }
-        val req = request("/dictation/cleanup")
+        val deadline = Deadline(timeoutMs)
+        fun bounded(call: okhttp3.Call) {
+            deadline.bound(call)
+            onCall(call)
+        }
+        val req = request("/dictation/cleanup", auth.accessToken(onCall = ::bounded))
             .post(body.toString().toRequestBody(json))
             .build()
-        http.newCall(req).execute().use { res ->
+        val call = http.newCall(req)
+        bounded(call)
+        call.execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)

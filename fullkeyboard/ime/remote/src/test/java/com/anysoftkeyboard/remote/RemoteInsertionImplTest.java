@@ -58,6 +58,23 @@ public class RemoteInsertionImplTest {
             .count());
   }
 
+  /** Mirza (wave 1 review): another app must not be able to send a "picked file" reply. */
+  @Test
+  public void testReceiverIsNotExported() {
+    ShadowApplication.Wrapper wrapper =
+        mShadowApplication.getRegisteredReceivers().stream()
+            .filter(
+                w -> w.broadcastReceiver instanceof RemoteInsertionImpl.MediaInsertionAvailableReceiver)
+            .findFirst()
+            .get();
+    Assert.assertEquals(0, wrapper.flags & Context.RECEIVER_EXPORTED);
+    // API 33+: the flag; older: androidx guards the receiver with this app's signature permission.
+    Assert.assertTrue(
+        (wrapper.flags & Context.RECEIVER_NOT_EXPORTED) != 0
+            || (wrapper.broadcastPermission != null
+                && wrapper.broadcastPermission.endsWith("DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")));
+  }
+
   @Test
   public void testStartsPickActivityWithRequest() {
     mUnderTest.startMediaRequest(new String[] {"media/png"}, 123, mCallback);
@@ -90,6 +107,21 @@ public class RemoteInsertionImplTest {
             MediaInsertion.INTENT_MEDIA_INSERTION_REQUEST_MEDIA_REQUEST_ID_KEY, 0));
 
     Mockito.verifyZeroInteractions(mCallback);
+  }
+
+  // Mirza (F1): from Android 14 an intent with no package cannot open this app's own non-exported picker
+  // (ActivityNotFoundException, seen on the emulator), so the request must name this app.
+  @Test
+  public void testPickRequestNamesThisApp() {
+    mUnderTest.startMediaRequest(new String[] {"image/png"}, 123, mCallback);
+
+    final Intent mediaInsertionIntent =
+        Shadows.shadowOf((Application) ApplicationProvider.getApplicationContext())
+            .getNextStartedActivity();
+
+    Assert.assertEquals(
+        ApplicationProvider.getApplicationContext().getPackageName(),
+        mediaInsertionIntent.getPackage());
   }
 
   @Test
