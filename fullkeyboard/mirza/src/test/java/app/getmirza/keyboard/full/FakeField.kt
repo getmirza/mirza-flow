@@ -99,7 +99,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         move(at.coerceIn(0, text.length))
     }
 
-    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
+    /** How often the keyboard asked for exactly [n] characters before the cursor, per n. */
+    val beforeReads = HashMap<Int, Int>()
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+        beforeReads[n] = (beforeReads[n] ?: 0) + 1
+        return if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
+    }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
     override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies) null else value.substring(selStart, selEnd)
 

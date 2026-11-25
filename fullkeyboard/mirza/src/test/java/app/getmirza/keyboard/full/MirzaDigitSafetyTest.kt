@@ -233,6 +233,17 @@ class MirzaDigitSafetyTest {
         assertEquals("", cleared.encode())
     }
 
+    @Test
+    fun `D-4 a number typed in a row reads the field once, at its first digit`() {
+        kb.type("سلام ")
+        field.beforeReads.clear()
+        kb.type("۱۲۳۴")
+        assertEquals("سلام ۱۲۳۴", field.value)
+        assertEquals("one read for the run: ${field.beforeReads}", 1, field.beforeReads[2] ?: 0)
+        kb.type(" ۵")
+        assertEquals("a new number reads again", 2, field.beforeReads[2] ?: 0)
+    }
+
     // ---- D-5: a password field ----
 
     @Test

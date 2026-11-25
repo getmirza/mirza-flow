@@ -127,6 +127,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * the next tap writes the original back exactly; any other edit or selection forgets it.
      */
     private var digitUndo: Pair<SelectionSnapshot, String>? = null
+    /** The last key typed a digit and nothing else moved the cursor since (D-4): the number goes on. */
+    private var digitRunOpen = false
     /** The shape of the chip's first choice (ع۳); null: the chip pastes the text as copied only. */
     private var chipDigitShape: DigitShape? = null
 
@@ -320,6 +322,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
+        digitRunOpen = false
         digitOffer = null
         digitUndo = null
         MirzaClipVariants.digitHook = pasteDigits
@@ -453,7 +456,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
         val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) {
-            // One editor read per digit (D-4): its time is logged in debug builds to measure it on a phone.
+            // D-4: the field is read once per number, at its first digit (emulator: median 1.7 ms, p95 8.6 ms per
+            // read); the next digits of the same run are known to follow a digit. Timed in debug builds.
+            if (digitRunOpen) return@onKey DIGIT_BEFORE
             val t = SystemClock.elapsedRealtimeNanos()
             currentInputConnection?.getTextBeforeCursor(2, 0).also {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
@@ -465,6 +470,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         } finally {
             handlingKey = false
         }
+        digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
             Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
@@ -534,6 +540,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null) {
         digitUndo = null
+        digitRunOpen = false
         lastWord.clear()
         mWordRevertLength = 0
         ownWordOffer = null
@@ -771,8 +778,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     ) {
         // Before the engine restarts suggestions at the cursor (O-1): a field change the keyboard did not make drops
         // the own-word records first, so no offer is made from a stale place.
+        val ownEcho = SystemClock.uptimeMillis() - lastOwnEditAt < OWN_EDIT_ECHO_MS
+        // The run goes on only through the echo of the digit itself: the cursor one character on, nothing selected.
+        if (!ownEcho || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
         if (!ownWords.isEmpty) {
-            val own = SystemClock.uptimeMillis() - lastOwnEditAt < OWN_EDIT_ECHO_MS
+            val own = ownEcho
             ownWords.onSelection(newSelStart, fieldLength(newSelEnd), own)
             if (ownWords.isEmpty) ownWordOffer = null
         }
@@ -1151,6 +1161,9 @@ private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
 private const val DIGIT_REFRESH_MS = 120L
 
+
+/** What the digit key's read stands for while a number is being typed (D-4): one digit before the cursor. */
+private const val DIGIT_BEFORE = "0"
 
 /** A selection report this soon after the keyboard's own edit is that edit's echo (O-1). */
 private const val OWN_EDIT_ECHO_MS = 500L
