@@ -7,7 +7,67 @@ Rerun (from `fullkeyboard/`, on uln): `scripts/typing_bench.sh` — prints the r
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench measures only; it never fails because a number got worse. Compare against the baseline by hand.
 
-## Baseline (25 Nov 2026, work package D1, full keyboard 1.0.15-alpha16)
+## Baseline (25 Nov 2026, wave 2a review fixes, full keyboard 1.0.15-alpha16)
+
+```
+Mirza typing bench (F3). Test set: 300 sentences {conversational=150, formal=150}, sha256 ebee2c3b9910
+
+Suggestions: correct word among the 3 shown        all   conversational   formal
+  words                                              2579     1079     1500
+  before typing (word after a word)                 15.8%    13.1%    17.7%
+  after 1 letter                                    29.7%    28.9%    30.2%
+  after 2 letters                                   31.4%    33.8%    29.6%
+  after 3 letters                                   43.9%    47.5%    41.5%
+  after 4 letters                                   51.7%    56.8%    48.5%
+Keystrokes saved                                    26.6%    26.1%    27.0%
+Words in the dictionary                             94.5%    96.0%    93.4%
+Space after the full word writes it                 97.6%    98.2%    97.1%
+Space changes a correctly typed word                 0.3%     0.6%     0.1%
+
+Typos: one error per test word of 3+ letters (seeded)  count  corrected  in the 3  left  wrong word
+  neighbour key                                       1254      67.2%     82.5% 26.2%        6.6%
+  missing letter                                      1287      24.8%     45.8% 62.8%       12.4%
+  doubled letter                                      1287      82.7%     87.7% 13.9%        3.4%
+  swapped letters                                     1287      61.8%     70.3% 31.2%        6.9%
+  Arabic ي/ك                                           662      90.8%     90.8%  5.7%        3.5%
+  joined half-space                                    171      67.3%     67.3% 31.0%        1.8%
+  all                                                 5948      62.8%     73.5% 30.4%        6.8%
+
+Swipe: 200 frequent words (2+ letters, fixed list)              top 1    top 3
+  exact path through key centres                                    89.0%    95.0%
+  turning points moved by 0.25 key width (3 seeds)                  74.5%    85.7%
+```
+
+### Before and after the wave 2a review (same test set, same typos, same swipe words)
+
+"Before" is the D1 baseline below (pull request #66). What changed: space writes a typo fix only when it is
+confident (a certain fix; a doubled letter; else a word scoring 40+ that leads every other word one error away by 10+
+points); dropping a letter that is not a repeat is offered in the bar only; and 47 corpus misspellings («دانلد»)
+left the word list (`dictionary/tools/misspellings.txt`).
+
+| Number | D1 (#66) | Wave 2a |
+|---|---|---|
+| Space changes a correctly typed word | 0.5% | 0.3% |
+| Typo: space writes another wrong word (all kinds) | 12.7% | 6.8% |
+| … neighbour key / missing / doubled / swapped | 13.9 / 19.9 / 4.4 / 17.8% | 6.6 / 12.4 / 3.4 / 6.9% |
+| … Arabic «ي/ك» / joined half-space | 5.1 / 5.3% | 3.5 / 1.8% |
+| Typos corrected by space (all kinds) | 61.7% | 62.8% |
+| … neighbour key / missing / doubled / swapped | 66.0 / 23.6 / 82.4 / 59.2% | 67.2 / 24.8 / 82.7 / 61.8% |
+| … Arabic «ي/ك» / joined half-space | 90.8 / 67.3% | same |
+| Typo: right word among the 3 | 71.2% | 73.5% |
+| Typo: left as typed | 25.6% | 30.4% |
+| Space after the full word writes it | 97.4% | 97.6% |
+| Correct word in the 3 after 3 / 4 letters | 43.2 / 51.1% | 43.9 / 51.7% |
+| Keystrokes saved | 26.5% | 26.6% |
+| Next word, after 1 / 2 letters, words in the dictionary, swipe | | same |
+
+Only "left as typed" rose (25.6% to 30.4%): that is the safety change asked for, typos the keyboard is not sure
+about now stay as typed with the fix in the bar, instead of being turned into another wrong word (6.8% instead of
+12.7%). Every other number is the same or better. The correctly typed words space still changes (7 distinct words; 0.3% of 2,579) are in
+`build/typing-bench/changed-correct-words.tsv`: mostly test-set spellings («ماشیینها», «بیماریی») and half-space
+forms («میده» → «می‌ده»).
+
+## Earlier baseline (25 Nov 2026, work package D1, pull request #66)
 
 ```
 Mirza typing bench (F3). Test set: 300 sentences {conversational=150, formal=150}, sha256 ebee2c3b9910
