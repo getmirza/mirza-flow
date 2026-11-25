@@ -194,6 +194,29 @@ class MirzaUpdatePolicyTest {
         assertTrue(MirzaUpdateText.answer(Answer.LATEST, "1.0.17-alpha18").contains("تازه‌ترین"))
     }
 
+    /** Emulator, 25 Nov: «۱.۰.۱۹-alpha۲۰» showed as «alpha۲۰-۱.۰.۱۹» inside the Persian sentence. */
+    @Test
+    fun `version names keep their order inside persian text`() {
+        val latest = MirzaUpdateText.answer(Answer.LATEST, "1.0.19-alpha20")
+        assertTrue(latest, latest.contains("\u2066۱.۰.۱۹-alpha۲۰\u2069"))
+        assertEquals("\u2066۱.۰.۱۹-alpha۲۰\u2069", MirzaUpdateText.version("1.0.19-alpha20"))
+    }
+
+    /**
+     * Emulator, 25 Nov: WorkManager switches its own receiver on and off around the update download; the engine took
+     * that change of this app for a new add-on and hid the keys while the person typed.
+     */
+    @Test
+    fun `a component switched inside this app is not an add-on change, the whole app is`() {
+        val own = "app.getmirza.keyboard.full"
+        val changed = "android.intent.action.PACKAGE_CHANGED"
+        assertTrue(MirzaOwnPackageChange.componentsOnly(changed, own, own, arrayOf("androidx.work.impl.background.systemalarm.RescheduleReceiver")))
+        assertFalse(MirzaOwnPackageChange.componentsOnly(changed, own, own, arrayOf(own)))
+        assertFalse(MirzaOwnPackageChange.componentsOnly(changed, own, own, null))
+        assertFalse(MirzaOwnPackageChange.componentsOnly(changed, "com.other.addon", own, arrayOf("com.other.addon.Keyboard")))
+        assertFalse(MirzaOwnPackageChange.componentsOnly("android.intent.action.PACKAGE_REPLACED", own, own, arrayOf("x")))
+    }
+
     @Test
     fun `update events carry codes and counts, never the notes`() {
         val f = feed(18).copy(notes = "• متن یادداشت نسخه")

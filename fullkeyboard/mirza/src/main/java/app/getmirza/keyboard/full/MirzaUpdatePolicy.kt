@@ -241,11 +241,24 @@ object MirzaUpdatePolicy {
     }
 }
 
+/**
+ * A component of this app was switched on or off (ACTION_PACKAGE_CHANGED naming classes, not the app): what
+ * WorkManager does around the update download. The engine read it as an add-on change and hid the keys
+ * (AnySoftKeyboard.onCriticalPackageChanged); Mirza switches no add-on component, so the keys stay.
+ */
+object MirzaOwnPackageChange {
+    fun componentsOnly(action: String?, packageName: String?, own: String, changed: Array<String>?): Boolean =
+        action == "android.intent.action.PACKAGE_CHANGED" && packageName == own && !changed.isNullOrEmpty() && own !in changed
+}
+
 /** The update's short Persian texts (persian-writing skill: short and plain). */
 object MirzaUpdateText {
+    /** A version name kept left to right inside Persian text («۱.۰.۱۹-alpha۲۰», not «alpha۲۰-۱.۰.۱۹»). */
+    fun version(name: String) = "\u2066${Dates.persianDigits(name)}\u2069"
+
     fun answer(answer: MirzaUpdatePolicy.Answer, running: String): String = when (answer) {
         MirzaUpdatePolicy.Answer.NOT_REACHED -> tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again.")
-        MirzaUpdatePolicy.Answer.LATEST -> tr("نسخهٔ شما (${Dates.persianDigits(running)}) تازه‌ترین است.", "Your version ($running) is the latest.")
+        MirzaUpdatePolicy.Answer.LATEST -> tr("نسخهٔ شما (${version(running)}) تازه‌ترین است.", "Your version ($running) is the latest.")
         MirzaUpdatePolicy.Answer.FOUND -> tr("نسخهٔ تازه آماده است.", "A new version is ready.")
     }
 

@@ -23,7 +23,8 @@ class MirzaUpdateBar(private val context: Context) {
     private var chipView: MirzaUpdateChipView? = null
     private var bar: MirzaTopBar? = null
     private var typing = false
-    private var shown: ChipKind? = null
+    /** «میرزا به‌روز شد» was on screen in this opening: typing hides it, but it counts as said. */
+    private var noticeSeen = false
     private var listening: MirzaUpdater? = null
     private val listener: () -> Unit = { refresh() }
 
@@ -51,7 +52,8 @@ class MirzaUpdateBar(private val context: Context) {
     fun onClose() {
         val updater = MirzaUpdates.instance ?: return
         // «میرزا به‌روز شد» is said once: when it was on screen in this opening, it does not come back.
-        if (shown == ChipKind.UPDATED && chipView?.view?.let(::onScreen) == true) updater.noticeDone()
+        if (noticeSeen) updater.noticeDone()
+        noticeSeen = false
         updater.onKeyboardShown(false)
     }
 
@@ -64,8 +66,8 @@ class MirzaUpdateBar(private val context: Context) {
     private fun refresh() {
         val chip = MirzaUpdates.instance?.chip(typing)
         chip?.let { chipView?.bind(it) }
-        shown = chip?.kind
         bar?.showUpdate(chip != null)
+        if (chip?.kind == ChipKind.UPDATED && chipView?.view?.let(::onScreen) == true) noticeSeen = true
     }
 
     private fun tap(kind: ChipKind) {

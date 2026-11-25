@@ -26,7 +26,6 @@ import app.getmirza.keyboard.full.MirzaUpdatePolicy.Answer
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Phase
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Route
 import app.getmirza.qalam.AppIdentity
-import app.getmirza.qalam.Dates
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.Monitoring
@@ -535,7 +534,7 @@ object MirzaUpdates {
 
     private fun offerDialog(activity: Activity, updater: MirzaUpdater, offer: MirzaUpdateFeed) {
         val name = AppIdentity.displayName
-        val message = tr("نسخهٔ ${Dates.persianDigits(offer.versionName)} آماده است.", "Version ${offer.versionName} is ready.") +
+        val message = tr("نسخهٔ ${MirzaUpdateText.version(offer.versionName)} آماده است.", "Version ${offer.versionName} is ready.") +
             (if (offer.notes.isNotEmpty()) "\n\n${offer.notes}" else "") +
             (if (offer.forced) tr("\n\nاین نسخه برای ادامهٔ کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
         val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) {

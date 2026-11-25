@@ -152,6 +152,22 @@ class MirzaUpdateChipTest {
         assertFalse("once only", kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) })
     }
 
+    /** Emulator, 25 Nov: a key pressed at once hid the notice before the keyboard closed, and it came back at the next open. */
+    @Test
+    fun `the notice seen once does not come back, also when typing started at once`() {
+        readyUpdate().onKeyboardShown(false)
+        MirzaUpdates.instance = updater(running = 18)
+        openKeys()
+        fun notice() = kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) }
+        assertTrue(notice())
+        kb.type("س")
+        assertFalse(notice())
+        kb.closeAndOpen()
+        kb.press(com.anysoftkeyboard.api.KeyCodes.DELETE)
+        kb.closeAndOpen()
+        assertFalse("seen once is enough", notice())
+    }
+
     @Test
     fun `a tap on the chip goes to the install, or to the store page in a store build`() {
         readyUpdate()

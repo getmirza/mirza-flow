@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Route
-import app.getmirza.qalam.Dates
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.Monitoring
@@ -83,7 +82,7 @@ class MirzaUpdateActivity : Activity() {
     private fun showNotes() {
         val version = intent.getStringExtra(EXTRA_VERSION).orEmpty()
         val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty().ifEmpty { tr("یادداشتی برای این نسخه نیست.", "There are no notes for this version.") }
-        val dialog = MirzaDialog.show(this, tr("تازه‌های نسخهٔ ${Dates.persianDigits(version)}", "What's new in $version"), notes, listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
+        val dialog = MirzaDialog.show(this, tr("تازه‌های نسخهٔ ${MirzaUpdateText.version(version)}", "What's new in $version"), notes, listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
         dialog.setOnDismissListener { finish() }
     }
 

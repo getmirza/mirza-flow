@@ -557,6 +557,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         cursorAtStart = atStart
     }
 
+    /** WorkManager switching its receiver in this app (the update download) is no add-on change: the keys stay (U1). */
+    override fun onCriticalPackageChanged(eventIntent: Intent) {
+        val changed = eventIntent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
+        if (MirzaOwnPackageChange.componentsOnly(eventIntent.action, eventIntent.data?.schemeSpecificPart, packageName, changed)) return
+        super.onCriticalPackageChanged(eventIntent)
+    }
+
     override fun getSettingsInputMethodId(): String =
         ComponentName(application, MirzaFullKeyboardService::class.java).flattenToShortString()
 
