@@ -159,7 +159,7 @@ class MirzaUpdatesTest {
         check(u)
         u.downloadNow()
         u.onKeyboardShown(true)
-        val installer = shadowOf(context.packageManager.packageInstaller)
+        val installer = context.packageManager.packageInstaller
         assertTrue("never while the keyboard shows", installer.allSessions.isEmpty())
         u.onKeyboardShown(false)
         assertEquals(1, installer.allSessions.size)

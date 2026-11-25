@@ -13,6 +13,12 @@ def flowPropsFile = file("${rootDir}/../gradle.properties")
 if (flowPropsFile.isFile()) flowPropsFile.withInputStream { flowProps.load(it) }
 def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps.getProperty(key, '')) }
 
+// Store builds (-Pstore=bazaar or -Pstore=myket, like the voice keyboard's bazaar and myket builds): the store updates
+// the app, so it never installs itself and its update chip opens the store page (MirzaUpdates, keyboard/UPDATES.md).
+// The store builds' own manifests and scripts are work package U3.
+def store = providers.gradleProperty('store').getOrElse('')
+if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
+
 android {
     namespace 'app.getmirza.keyboard'
     compileSdk sdkCompileVersion
@@ -21,16 +27,16 @@ android {
         applicationId 'app.getmirza.keyboard.full'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 17
-        versionName '1.0.16-alpha17'
+        versionCode 18
+        versionName '1.0.17-alpha18'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
         buildConfigField 'String', 'USAGE_SITE_ID', "\"${flowProp('keyboardUsageSiteId')}\""
-        buildConfigField 'String', 'UPDATE_CHANNEL', '"stable"'
-        // A test app: no in-app update, which would offer the voice keyboard app instead.
-        buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
-        buildConfigField 'String', 'STORE', '""'
+        // Its own update lists (getmirza.ir/app/keyboard-full/, test builds also app/beta/keyboard-full/): MirzaUpdates.
+        buildConfigField 'String', 'UPDATE_CHANNEL', "\"${providers.gradleProperty('updateChannel').getOrElse('stable')}\""
+        buildConfigField 'boolean', 'IN_APP_UPDATE', store ? 'false' : 'true'
+        buildConfigField 'String', 'STORE', "\"${store}\""
         def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
@@ -47,7 +53,8 @@ android {
         // The keyboard service, app class and full-keyboard strings/defaults override the voice keyboard's.
         debug {
             manifest.srcFile 'src/full/AndroidManifest.xml'
-            res.srcDirs = ['src/full/res']
+            // src/debugUpdates: plain HTTP to the emulator's host for the update test; its manifest is added below.
+            res.srcDirs = ['src/full/res', 'src/debugUpdates/res']
         }
         release {
             manifest.srcFile 'src/full/AndroidManifest.xml'
@@ -129,6 +136,9 @@ dependencies {
 }
 
 androidComponents {
+    onVariants(selector().withBuildType('debug')) { variant ->
+        variant.sources.manifests.addStaticManifestFile('src/debugUpdates/AndroidManifest.xml')
+    }
     onVariants(selector().withBuildType('release')) { variant ->
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
             variant.sources.manifests.addStaticManifestFile("${kb}/src/noFloating/AndroidManifest.xml")

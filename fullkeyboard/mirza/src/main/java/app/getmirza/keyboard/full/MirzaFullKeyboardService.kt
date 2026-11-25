@@ -55,6 +55,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var clipboardReady = false
     private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
     private var clipPanel: MirzaClipboardPanel? = null
+    /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
+    private val updateBar by lazy { MirzaUpdateBar(this) }
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
     /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
     private var cursorAtStart = true
@@ -192,6 +194,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = { clipPanel?.hide() })
         }
         clipPanel = clips
+        updateBar.attach(bar, resolvePalette())
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -281,6 +284,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.showToolbar()
         topBar?.setIncognito(privateNow())
         clip?.onStartInput(attribute)
+        updateBar.onOpen()
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
@@ -307,6 +311,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         clip?.onFinishInput()
         clipPanel?.hide()
+        updateBar.onClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -360,6 +365,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         nearByKeyCodes: IntArray?,
         fromUI: Boolean,
     ) {
+        updateBar.onTyping()
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
                 switchToVoice()

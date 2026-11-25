@@ -79,9 +79,10 @@ class MirzaUpdateChipTest {
         return u
     }
 
+    /** The first open is voice; a later start opens in the last mode (keys). */
     private fun openKeys() {
         kb.start()
-        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        if (kb.voiceView.visibility == android.view.View.VISIBLE) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
     }
 
     private fun names() = kb.buttons(kb.topBar.view).map(kb::name)
