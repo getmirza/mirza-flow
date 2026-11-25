@@ -25,6 +25,8 @@ class KeyboardHarness {
         fun keys(): AnyKeyboard = currentKeyboard!!
         fun privateMode(on: Boolean) = setIncognito(on, true)
         fun isPrivateNow() = suggest.isIncognitoMode
+        fun knows(word: String) = suggest.isValidWord(word)
+        fun keysShown() = inputView?.isShown == true
         fun strip(): List<String> = inputViewContainer?.candidateView?.suggestions.orEmpty().map { it.toString() }
     }
 
@@ -50,6 +52,21 @@ class KeyboardHarness {
         // As in MirzaBackspaceTest: the last step (a window on a screen) needs a token a test cannot get.
         runCatching { service.showWindow(true) }
         TestRxSchedulers.drainAllTasks()
+    }
+
+    /**
+     * Puts the keyboard's window on a screen, so its views are shown. A test cannot get the window token the system
+     * gives a real keyboard, so the window's views are added to the window manager directly. The engine restarts
+     * suggestions on the word at the cursor only while its keys are shown.
+     */
+    fun putOnScreen() {
+        val decor = service.window.window!!.decorView
+        if (decor.parent == null) {
+            val wm = service.applicationContext.getSystemService(android.view.WindowManager::class.java)
+            wm.addView(decor, android.view.WindowManager.LayoutParams())
+        }
+        settle()
+        assertTrue("keys shown", service.keysShown())
     }
 
     fun stop() {

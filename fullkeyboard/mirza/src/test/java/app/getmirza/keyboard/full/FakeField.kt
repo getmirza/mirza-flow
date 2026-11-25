@@ -35,6 +35,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var nullReplies = false
     /** The app refuses deleteSurroundingText (returns false and changes nothing). */
     var failDeletes = false
+    /** The app refuses setComposingRegion (returns false and changes nothing). */
+    var failReplace = false
 
     fun releaseReports() { holdReports = false; held.forEach { main.post(it) }; held.clear() }
 
@@ -109,6 +111,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = true
 
     override fun setComposingRegion(start: Int, end: Int): Boolean {
+        if (failReplace) return false
         text.removeSpan(composing)
         text.setSpan(composing, start.coerceIn(0, text.length), end.coerceIn(0, text.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         move(selStart, selEnd)
