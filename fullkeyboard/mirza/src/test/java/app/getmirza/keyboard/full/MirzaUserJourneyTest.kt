@@ -109,5 +109,20 @@ class MirzaUserJourneyTest {
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("م")
         assertEquals("9 symbol and letter", "من می‌روم سلام تهارن متن کپ ok؟م", field.value)
+
+        // 10. Another half-space word; the cursor on it offers the typed word, and a tap restores only that word.
+        // (The voice mode of step 7 dropped the words changed before it: voice text may go in anywhere.)
+        kb.space()
+        kb.type("میروم")
+        kb.space()
+        kb.type("خانه")
+        assertEquals("10 half-space", "من می‌روم سلام تهارن متن کپ ok؟م می‌روم خانه", field.value)
+        kb.putOnScreen() // the engine restarts suggestions at the cursor only while its keys are shown
+        val inWord = field.value.lastIndexOf("می‌روم") + 2
+        field.setSelection(inWord, inWord)
+        kb.idle(500)
+        assertEquals("10 offered second", "میروم", kb.service.strip().getOrNull(1))
+        kb.pick("میروم")
+        assertEquals("10 restored", "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه", field.value)
     }
 }
