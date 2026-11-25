@@ -117,6 +117,46 @@ class MirzaClipboardPrivacyTest {
         assertTrue(clipboard.store.items.isEmpty())
     }
 
+    /** A copy with Android's copy time on it, as a real phone gives (Robolectric leaves it 0). */
+    private fun copyAt(text: String, stamp: Long) {
+        val clip = ClipData.newPlainText("", text)
+        android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(clip.description, stamp)
+        system.setPrimaryClip(clip)
+    }
+
+    @Test
+    fun `C1 a clip copied in a password field stays excluded after the keyboard's process restarts`() {
+        val before = clipboard()
+        before.onStartInput(passwordField)
+        copyAt("secret-xyz", 1_800_000_000_123L)
+        assertTrue("the copy has a time", system.primaryClipDescription!!.timestamp > 0)
+        before.onFinishInput()
+        before.stop()
+        // Android ended the process: a new clipboard object knows nothing in memory.
+        val after = clipboard()
+        after.onStartInput(textField)
+        assertNull(after.shownSystemClip())
+        assertTrue(after.chip.shown?.masked != false)
+        assertFalse(after.pinSystemClip())
+        assertTrue(after.store.items.isEmpty())
+        // Only the copy time is on disk, nothing from the text.
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertTrue(saved, saved.contains(system.primaryClipDescription!!.timestamp.toString()))
+        assertFalse(saved.contains("secret-xyz".hashCode().toString()))
+        assertFalse(saved.contains("secret"))
+    }
+
+    @Test
+    fun `C2 a chip typed over for a clip of unknown source leaves no hash of its text on disk`() {
+        copyAt("کپی پیش از باز شدن", System.currentTimeMillis())
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        assertNotNull(clipboard.chip.shown)
+        clipboard.onTyping()
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertFalse(saved.contains("کپی پیش از باز شدن".hashCode().toString()))
+    }
+
     // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----
 
     @Test

@@ -38,6 +38,10 @@ import app.getmirza.qalam.tr
  * - marked sensitive by the copying app (a password manager): excluded the same way.
  * - first seen when the keyboard opens (copied while the keyboard's process was not running, so its source is not
  *   known): shown as the current clip and pinnable by hand, but not saved by itself.
+ * - Android ends the keyboard's process often, and the verdicts go with it. So the COPY TIME of an excluded clip (a
+ *   number from Android, nothing from its text) is kept on the phone ([MirzaClipStore.excludedStamps]): after a
+ *   restart the same clip is still excluded (second review, 25 Nov). Nothing derived from a clip's text is written
+ *   for a clip that was not saved.
  * - heard while copied in an ordinary field or another app: saved (history on, not private).
  * No usage event in private mode or in a password field; events carry counts only. Nothing is sent or logged.
  */
@@ -47,7 +51,7 @@ class MirzaClipboard(
     val store: MirzaClipStore = MirzaClipStore.get(context),
 ) {
     /** The current system clip. [copiedAt] is wall-clock time; [key] its generation (copy time and a hash). */
-    data class SystemClip(val text: String, val copiedAt: Long, val sensitive: Boolean, val formatted: Boolean, val key: String = "")
+    data class SystemClip(val text: String, val copiedAt: Long, val sensitive: Boolean, val formatted: Boolean, val key: String = "", val stamp: Long = 0)
 
     /** What the keyboard decided about one clip generation (memory only). */
     enum class Verdict { SAVE, UNKNOWN_SOURCE, EXCLUDED, EXCLUDED_PRIVATE }
@@ -159,8 +163,11 @@ class MirzaClipboard(
 
     /** Pins the current system clip (a tap on its pin): checked again here, so an excluded clip is never kept (C1). */
     fun pinSystemClip(): Boolean {
-        if (!canPinSystemClip()) return false
+        if (isPrivate() || !MirzaClipStore.isHistoryOn(context)) return false
+        // One read: the clip that is checked is the clip that is saved, also when another app copies in between.
         val clip = readSystemClip() ?: return false
+        val verdict = verdictFor(clip, heard = false)
+        if (verdict != Verdict.SAVE && verdict != Verdict.UNKNOWN_SOURCE) return false
         store.addPinned(clip.text, clip.copiedAt, clip.formatted)
         MirzaClipStore.setLastSeen(context, clip.key)
         return true
@@ -196,6 +203,8 @@ class MirzaClipboard(
     private fun verdictFor(clip: SystemClip, heard: Boolean): Verdict {
         verdicts[clip.key]?.let { return it }
         val verdict = when {
+            // Excluded before the keyboard's process restarted: still excluded, whatever the field is now.
+            clip.stamp > 0 && clip.stamp in MirzaClipStore.excludedStamps(context) -> Verdict.EXCLUDED
             isPrivate() -> Verdict.EXCLUDED_PRIVATE
             clip.sensitive || secureSession -> Verdict.EXCLUDED
             heard -> Verdict.SAVE
@@ -203,6 +212,7 @@ class MirzaClipboard(
             else -> Verdict.UNKNOWN_SOURCE
         }
         verdicts[clip.key] = verdict
+        if ((verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) && clip.stamp > 0) MirzaClipStore.addExcludedStamp(context, clip.stamp)
         while (verdicts.size > MAX_VERDICTS) verdicts.remove(verdicts.keys.first())
         return verdict
     }
@@ -220,7 +230,8 @@ class MirzaClipboard(
         val verdict = verdicts[c.key]
         if (c.key.isEmpty() || verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) return
         chip.doneKey = c.key
-        MirzaClipStore.setChipDone(context, c.key)
+        // On disk only for a clip that was saved: the key holds a hash of the text (second review, 25 Nov).
+        if (verdict == Verdict.SAVE) MirzaClipStore.setChipDone(context, c.key)
     }
 
     private fun showChip(shown: MirzaClipChip.Shown?) {
@@ -244,7 +255,7 @@ class MirzaClipboard(
             texts.any { it is Spanned && it.getSpans(0, it.length, Any::class.java).isNotEmpty() }
         val stamp = description?.timestamp ?: 0
         val key = "$stamp:${text.hashCode()}"
-        return SystemClip(text, wallTime(stamp, System.currentTimeMillis(), SystemClock.elapsedRealtime()), sensitive, formatted, key)
+        return SystemClip(text, wallTime(stamp, System.currentTimeMillis(), SystemClock.elapsedRealtime()), sensitive, formatted, key, stamp)
     }
 
     companion object {

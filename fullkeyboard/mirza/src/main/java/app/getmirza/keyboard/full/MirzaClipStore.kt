@@ -155,6 +155,19 @@ class MirzaClipStore(
         fun setLastSeen(context: Context, key: String) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("seen", key).apply()
 
+        /**
+         * Copy times (Android's clock numbers, nothing from the text) of the last few clips the keyboard excluded
+         * (password field, private mode, marked sensitive): the keyboard's process restarts often, and such a clip
+         * must stay excluded afterwards.
+         */
+        fun excludedStamps(context: Context): Set<Long> =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("excluded", "").orEmpty()
+                .split(',').mapNotNull { it.toLongOrNull() }.toSet()
+        fun addExcludedStamp(context: Context, stamp: Long) {
+            val kept = (excludedStamps(context) - stamp).toList().takeLast(7) + stamp
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("excluded", kept.joinToString(",")).apply()
+        }
+
         /** The clip whose chip was used, dismissed or typed over, so it does not come back after a restart (C3). */
         fun chipDone(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("chip_done", "").orEmpty()
         fun setChipDone(context: Context, key: String) =
