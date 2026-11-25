@@ -240,8 +240,17 @@ class MirzaUpdater(
 
     private fun commitWhenHidden() {
         if (phase != Phase.READY) return
-        // A field change closes and opens the keyboard at once: wait, then only if it stayed hidden.
-        main(HIDDEN_GRACE_MS) { if (!keyboardShowing) installNow(userTapped = false) }
+        // A field change closes and opens the keyboard at once: wait, then only if it stayed hidden. The APK is copied
+        // into the session on [io], never on the keyboard's thread.
+        main(HIDDEN_GRACE_MS) { if (!keyboardShowing) io.execute { if (!keyboardShowing) installNow(userTapped = false) } }
+    }
+
+    /** [installNow] after the person's tap, on [io]; [onDone] on the main thread. */
+    fun installAsync(onDone: (Boolean) -> Unit) {
+        io.execute {
+            val ok = installNow(userTapped = true)
+            main(0) { onDone(ok) }
+        }
     }
 
     /**

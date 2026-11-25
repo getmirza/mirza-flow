@@ -42,11 +42,11 @@ class MirzaUpdateActivity : Activity() {
             Route.NONE -> finish()
             Route.ASK_PERMISSION -> askPermission()
             Route.SILENT, Route.PROMPT -> if (updater.readyFile() != null) {
-                if (updater.installNow(userTapped = true)) {
+                updater.installAsync { ok ->
+                    if (isFinishing || isDestroyed) return@installAsync
                     // Android's «نصب» screen (when the phone wants it) opens over this one; then this one goes.
-                    window.decorView.postDelayed({ finish() }, 5_000)
-                } else {
-                    say(tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
+                    if (ok) window.decorView.postDelayed({ finish() }, 5_000)
+                    else say(tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
                 }
             } else {
                 updater.startDownload(userAsked = true)
