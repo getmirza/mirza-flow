@@ -1,0 +1,52 @@
+# Misspellings the corpora carry, removed from the word list (wave 2a review, D1; owner 25 Nov: "valid words rewritten").
+# Hand-reviewed for Mirza from the words that equal a far more frequent word with one «و» left out (score gap >= 40,
+# misspellings.py --candidates); only forms that are not words, variants or names of their own. Removing them lets the
+# typo fixer correct them («دانلد» -> «دانلود») and stops them protecting themselves.
+# One word per line. Applied by misspellings.py after wordlist.py (build.sh).
+دانلد
+پرژه
+افزد
+کرنا
+کرنای
+الین
+می‌شند
+تمان
+ویرس
+نیرهای
+مربط
+بیرن
+علاه
+رستا
+مقامت
+دمین
+صندق
+نامبر
+رزانه
+سمین
+اولیت
+الویت
+مسکنی
+دربین
+نورزی
+تدام
+دارهای
+شهرند
+اورانیم
+اکراین
+اکراینی
+کوید
+محمله
+یونتوس
+کلینتن
+مسؤل
+مسول
+مسؤلان
+مسولان
+مسؤلین
+مسولیت
+مسؤلیت
+کروموزم
+میکروسکپی
+سروتنین
+پارادکس
+رزلوشن

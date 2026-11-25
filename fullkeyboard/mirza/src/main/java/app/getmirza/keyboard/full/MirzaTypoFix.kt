@@ -160,7 +160,23 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
     /** A key of the layout: its main and shifted letters and its centre and size in pixels. */
     data class KeyInfo(val main: Char, val shifted: Char?, val x: Int, val y: Int, val width: Int, val height: Int)
 
-    data class Fix(val word: String, val score: Int)
+    /** The kind of error a fix undoes. */
+    enum class Edit { CERTAIN, NEAR_KEY, DOUBLED, EXTRA, MISSING, SWAP }
+
+    /**
+     * [score]: the word's score (10–255, [CERTAIN] for a certain fix); [edit]: the kind of error; [lead]: how many
+     * points the fix is ahead of the next-best different word one error away ([CERTAIN] when there is none).
+     */
+    data class Fix(
+        val word: String,
+        val score: Int,
+        val edit: Edit = Edit.CERTAIN,
+        val lead: Int = CERTAIN,
+        /** The next-best word one error away (diagnosis, bench). */
+        val runnerUp: String? = null,
+        /** A word reached by dropping a letter that is not a repeat ([Edit.EXTRA]), better than [word]: bar only. */
+        val alt: String? = null,
+    )
 
     private var near: Map<Char, CharArray> = emptyMap()
     private val buf = CharArray(MAX_LEN + 2)
@@ -212,41 +228,62 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         lexicon.find(w, n).let { if (it >= 0 && lexicon.score(it) > OFFENSIVE_SCORE && lexicon.spelling(it) != typed) return Fix(lexicon.spelling(it), CERTAIN) }
         var bestIndex = -1
         var bestScore = Int.MIN_VALUE
+        var bestEdit = Edit.NEAR_KEY
+        var secondIndex = -1
+        var secondScore = Int.MIN_VALUE
+        // Dropping a letter that is not a repeat is kept apart: it is never written by space ([confident]), so it
+        // neither becomes the fix nor makes the fix look less sure (wave 2a, D1).
+        var extraIndex = -1
+        var extraScore = Int.MIN_VALUE
         // Score = the word's score (a log scale, about 60 per tenfold frequency) minus a prior for the kind of
         // error: a near key or two swapped letters is the most common typing error, a dropped or added letter less so.
-        fun consider(len: Int, penalty: Int) {
+        fun consider(len: Int, penalty: Int, edit: Edit) {
             val i = lexicon.find(buf, len)
-            if (i >= 0) {
-                val s = lexicon.score(i)
-                if (s > OFFENSIVE_SCORE && s - penalty > bestScore) { bestScore = s - penalty; bestIndex = i }
+            if (i < 0) return
+            val s = lexicon.score(i)
+            if (s <= OFFENSIVE_SCORE) return
+            val v = s - penalty
+            if (edit == Edit.EXTRA) {
+                if (v > extraScore) { extraScore = v; extraIndex = i }
+                return
             }
+            if (i == bestIndex) { if (v > bestScore) { bestScore = v; bestEdit = edit }; return }
+            if (v > bestScore) {
+                if (bestIndex >= 0 && bestScore > secondScore) { secondScore = bestScore; secondIndex = bestIndex }
+                bestScore = v; bestIndex = i; bestEdit = edit
+            } else if (i != secondIndex && v > secondScore) { secondScore = v; secondIndex = i }
         }
         // A near key in place of a letter (first letter included: it is the one most often hit off-centre).
         for (p in 0 until n) {
             val alts = near[w[p]] ?: continue
             w.copyInto(buf)
-            for (c in alts) { buf[p] = c; consider(n, 0) }
+            for (c in alts) { buf[p] = c; consider(n, 0, Edit.NEAR_KEY) }
         }
         // An extra letter (doubled or brushed): drop one letter, never the first.
         for (p in 1 until n) {
             w.copyInto(buf, 0, 0, p)
             w.copyInto(buf, p, p + 1, n)
-            consider(n - 1, if (w[p] == w[p - 1]) 0 else EXTRA_LETTER_PENALTY)
+            if (w[p] == w[p - 1]) consider(n - 1, 0, Edit.DOUBLED) else consider(n - 1, EXTRA_LETTER_PENALTY, Edit.EXTRA)
         }
         // A missing letter: add one anywhere after the first.
         for (p in 1..n) {
             w.copyInto(buf, 0, 0, p)
             w.copyInto(buf, p + 1, p, n)
-            for (c in LETTERS) { buf[p] = c; consider(n + 1, MISSING_LETTER_PENALTY) }
+            for (c in LETTERS) { buf[p] = c; consider(n + 1, MISSING_LETTER_PENALTY, Edit.MISSING) }
         }
         // Two swapped neighbours.
         for (p in 0 until n - 1) {
             if (w[p] == w[p + 1]) continue
             w.copyInto(buf)
             buf[p] = w[p + 1]; buf[p + 1] = w[p]
-            consider(n, 0)
+            consider(n, 0, Edit.SWAP)
         }
-        return if (bestIndex >= 0) Fix(lexicon.spelling(bestIndex), lexicon.score(bestIndex)) else null
+        if (bestIndex < 0) {
+            return if (extraIndex >= 0) Fix(lexicon.spelling(extraIndex), lexicon.score(extraIndex), Edit.EXTRA, CERTAIN) else null
+        }
+        val lead = if (secondIndex < 0) CERTAIN else bestScore - secondScore
+        val alt = if (extraIndex >= 0 && extraIndex != bestIndex && extraScore > bestScore) lexicon.spelling(extraIndex) else null
+        return Fix(lexicon.spelling(bestIndex), lexicon.score(bestIndex), bestEdit, lead, secondIndex.takeIf { it >= 0 }?.let(lexicon::spelling), alt)
     }
 
     /**
@@ -309,12 +346,28 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         val at = if (typedFirst) 1 else 0
         // The completion is added only when the engine cannot find it (a half-space word) or it must go first.
         val order = if (unfinished) listOf(more!!.word, fix!!.word)
-        else listOfNotNull(fix?.word, more?.word?.takeIf { PersianLexicon.ZWNJ in it })
+        else listOfNotNull(fix?.word, fix?.alt, more?.word?.takeIf { PersianLexicon.ZWNJ in it })
         list.removeAll { w -> order.any { it == w.toString() } }
         order.asReversed().forEach { list.add(minOf(at, list.size), it) }
         if (fix == null) return if (KEEP_ENGINE_PICK) indexOf(picked) else -1
         val longEnough = t.replace(PersianLexicon.ZWNJ.toString(), "").length >= MIN_LEN_TO_WRITE
-        return if (autoCorrect && longEnough && fix.score >= MIN_SCORE_TO_WRITE && !looksInflected(t) && !unfinished) list.indexOfFirst { it.toString() == fix.word } else -1
+        return if (autoCorrect && longEnough && confident(fix) && !looksInflected(t) && !unfinished) list.indexOfFirst { it.toString() == fix.word } else -1
+    }
+
+    /**
+     * Space writes a fix only when it is likely (wave 2a review, D1: «گذاردیم» → «گذاریم», «بمالیم» → «بالیم»):
+     * a certain fix, or a common enough word ([MIN_SCORE_TO_WRITE]) clearly ahead of every other word one error
+     * away ([MIN_LEAD_TO_WRITE]). Dropping a letter that is not a repeat makes a real but unlisted word into another
+     * word too often, so that fix is only offered in the bar. Otherwise the fix stays in the bar and space writes
+     * what was typed.
+     */
+    fun confident(fix: Fix): Boolean {
+        if (fix.edit == Edit.CERTAIN) return true
+        if (fix.edit == Edit.EXTRA) return false
+        // A letter typed twice is the clearest sign of a typo: its fix needs no minimum score or lead (bench: 82.7%
+        // corrected with it, 79.6% without, wrong words 3.4% against 3.0%).
+        if (fix.edit == Edit.DOUBLED) return true
+        return fix.score >= MIN_SCORE_TO_WRITE && fix.lead >= MIN_LEAD_TO_WRITE
     }
 
     companion object {
@@ -341,8 +394,11 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         /** Space writes a fix only for typed words of at least this many letters. */
         @JvmField var MIN_LEN_TO_WRITE = 3
 
-        /** ... and only a word with at least this score (10–255). */
-        @JvmField var MIN_SCORE_TO_WRITE = 0
+        /** ... and only a word with at least this score (10–255) ... */
+        @JvmField var MIN_SCORE_TO_WRITE = 40
+
+        /** ... at least this many points ahead of the next word one error away. */
+        @JvmField var MIN_LEAD_TO_WRITE = 10
 
         /** Without a fix of our own, keep the engine's pick (true) or write the typed word (false). */
         @JvmField var KEEP_ENGINE_PICK = false

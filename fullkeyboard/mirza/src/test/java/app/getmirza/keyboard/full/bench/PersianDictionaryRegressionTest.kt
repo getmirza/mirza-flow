@@ -67,10 +67,15 @@ class PersianDictionaryRegressionTest {
             "مرسس" to "مرسی", // near key س for ی
             "خونهمون" to "خونه‌مون", // missing half-space
             "میشه" to "می‌شه", // missing half-space
+            "دانلد" to "دانلود", // wave 2a, D1: a corpus misspelling no longer protects itself
         )
 
         /** Correct words space must leave alone (spec principle 3). */
-        val KEEP = listOf("دستت", "تعمیرش", "عادتت", "زینبم", "hello", "OK")
+        val KEEP = listOf(
+            "دستت", "تعمیرش", "عادتت", "زینبم", "hello", "OK",
+            // wave 2a review, D1: valid forms the list lacks, which space used to rewrite (bench replay, 25 Nov)
+            "گذاردیم", "بمالیم", "مغازله", "کورسو",
+        )
 
         private var engine: PersianTypingBench.Engine? = null
 

@@ -14,8 +14,10 @@ git show 1e031e1:./$assets/persian_halfspace.tsv > $assets/persian_halfspace.tsv
 python3 -I wordlist.py --keep "$before" --size 80000 \
   "$corpora/pes_community_2017.tar.gz=0.5" "$corpora/pes_wikipedia_2021_1M.tar.gz=0.25" \
   "$corpora/fas_newscrawl_2019_1M.tar.gz=0.2" "$corpora/fas_news_2019_100K.tar.gz=0.05"
+python3 -I misspellings.py
 python3 -I halfspace.py
 python3 -I typofreq.py
 python3 -I nextwords.py "$corpora/pes_community_2017.tar.gz" "$corpora/pes_wikipedia_2021_1M.tar.gz"
+python3 -I misspellings.py # again: the new next-word table
 rm -f "$before"
 # The typing bench's test sentences must not be in these corpora: ../../../../../../scripts/typing_bench/build_testset.py --check
