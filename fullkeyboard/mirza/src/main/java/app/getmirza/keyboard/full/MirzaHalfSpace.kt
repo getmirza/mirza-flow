@@ -21,7 +21,10 @@ object MirzaHalfSpace {
             corrections = runCatching { app.assets.open(ASSET).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyMap())
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter =
                 AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
-                    rewrite(corrections[typed.toString()], typed, list, highlighted, autoCorrect)
+                    val target = corrections[typed.toString()]
+                    // No half-space pair: Persian typo fixing (MirzaTypoFix, work package D1).
+                    if (target == null) MirzaTypoFix.rewrite(typed, list, highlighted, autoCorrect)
+                    else rewrite(target, typed, list, highlighted, autoCorrect)
                 }
         }, "mirza-halfspace").start()
     }

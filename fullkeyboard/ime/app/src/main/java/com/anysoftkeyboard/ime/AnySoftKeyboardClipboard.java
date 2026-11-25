@@ -188,9 +188,19 @@ public abstract class AnySoftKeyboardClipboard extends AnySoftKeyboardSwipeListe
                 syncClipboard -> {
                   mLastSyncedClipboardEntryTime = Long.MIN_VALUE;
                   mClipboard.setClipboardUpdatedListener(
-                      syncClipboard ? mClipboardUpdatedListener : null);
+                      syncClipboard && isEngineClipboardHistoryAllowed()
+                          ? mClipboardUpdatedListener
+                          : null);
                 },
                 GenericOnError.onError("settings_key_os_clipboard_sync")));
+  }
+
+  /**
+   * Mirza (wave 2a, C1): false when the app has its own clipboard with privacy rules; the engine then keeps no copy of
+   * the clipboard in memory and does not listen to it.
+   */
+  protected boolean isEngineClipboardHistoryAllowed() {
+    return true;
   }
 
   private void onClipboardEntryChanged(@Nullable CharSequence clipboardEntry) {

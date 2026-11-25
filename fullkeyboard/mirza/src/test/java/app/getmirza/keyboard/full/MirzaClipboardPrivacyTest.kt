@@ -1,0 +1,325 @@
+package app.getmirza.keyboard.full
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.Monitoring
+import java.io.File
+import java.nio.file.Files
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Wave 2a review of Mirza's clipboard (spec ک۸, ا۱): an excluded clip is never shown, pinned or saved; no usage
+ * event in private mode; no stale chip; caps, expiry and «off» hold on disk; paste writes the text unchanged.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
+class MirzaClipboardPrivacyTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val system = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    private lateinit var dir: File
+    private var privateMode = false
+    private val pasted = mutableListOf<String>()
+    private val events = mutableListOf<String>()
+    private val errors = mutableListOf<String>()
+    private val clipboards = mutableListOf<MirzaClipboard>()
+
+    @Before
+    fun setUp() {
+        dir = Files.createTempDirectory("clip").toFile()
+        MirzaClipStore.setHistoryOn(context, true)
+        context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).edit().clear().commit()
+        system.clearPrimaryClip()
+        Monitoring.errors = object : Monitoring.ErrorSink {
+            override fun setUser(id: String?) {}
+            override fun setTag(key: String, value: String) {}
+            override fun breadcrumb(category: String, message: String) { if (category == "action") events += message }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        clipboards.forEach { it.stop() }
+        Monitoring.errors = null
+    }
+
+    private val file get() = File(dir, "history.txt")
+    private fun store(clock: () -> Long = System::currentTimeMillis) =
+        MirzaClipStore(file, { it.run() }, { it.run() }, clock, historyOn = { MirzaClipStore.isHistoryOn(context) }, onError = { errors += it })
+
+    private fun clipboard(store: MirzaClipStore = store()) =
+        MirzaClipboard(context, isPrivate = { privateMode }, store = store).also { it.start(); clipboards += it }
+
+    private fun page(clipboard: MirzaClipboard) =
+        MirzaClipboardPanel(context, TopBarPalette.LIGHT, clipboard, onPaste = { pasted += it }, onKeys = {}).apply {
+            view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
+        }
+
+    private fun copy(text: String) = system.setPrimaryClip(ClipData.newPlainText("", text))
+
+    private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+    private fun tagged(v: View, tag: Any) = views(v).filter { it.tag == tag }
+
+    private val textField = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+    private val passwordField = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+
+    // ---- C1: an excluded clip is never shown in plain text, pinned or saved ----
+
+    @Test
+    fun `C1 a clip copied while a password field is open is not shown or pinnable in a normal field`() {
+        val clipboard = clipboard()
+        clipboard.onStartInput(passwordField)
+        copy("secret-xyz")
+        clipboard.onFinishInput()
+        clipboard.onStartInput(textField)
+        assertNull(clipboard.shownSystemClip())
+        assertTrue(clipboard.chip.shown?.masked != false)
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertTrue(page.shownItems.isEmpty())
+        assertFalse(clipboard.pinSystemClip())
+        assertTrue(clipboard.store.items.isEmpty())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `C1 a clip copied in private mode is not shown or saved after private mode ends`() {
+        privateMode = true
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        copy("در حالت خصوصی")
+        privateMode = false
+        clipboard.onFinishInput()
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertTrue(page.shownItems.isEmpty())
+        assertTrue(tagged(page.view, "pin").isEmpty())
+        assertFalse(clipboard.pinSystemClip())
+        assertTrue(clipboard.store.items.isEmpty())
+    }
+
+    /** A copy with Android's copy time on it, as a real phone gives (Robolectric leaves it 0). */
+    private fun copyAt(text: String, stamp: Long) {
+        val clip = ClipData.newPlainText("", text)
+        android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(clip.description, stamp)
+        system.setPrimaryClip(clip)
+    }
+
+    @Test
+    fun `C1 a clip copied in a password field stays excluded after the keyboard's process restarts`() {
+        val before = clipboard()
+        before.onStartInput(passwordField)
+        copyAt("secret-xyz", 1_800_000_000_123L)
+        assertTrue("the copy has a time", system.primaryClipDescription!!.timestamp > 0)
+        before.onFinishInput()
+        before.stop()
+        // Android ended the process: a new clipboard object knows nothing in memory.
+        val after = clipboard()
+        after.onStartInput(textField)
+        assertNull(after.shownSystemClip())
+        assertTrue(after.chip.shown?.masked != false)
+        assertFalse(after.pinSystemClip())
+        assertTrue(after.store.items.isEmpty())
+        // Only the copy time is on disk, nothing from the text.
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertTrue(saved, saved.contains(system.primaryClipDescription!!.timestamp.toString()))
+        assertFalse(saved.contains("secret-xyz".hashCode().toString()))
+        assertFalse(saved.contains("secret"))
+    }
+
+    @Test
+    fun `C2 a chip typed over for a clip of unknown source leaves no hash of its text on disk`() {
+        copyAt("کپی پیش از باز شدن", System.currentTimeMillis())
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        assertNotNull(clipboard.chip.shown)
+        clipboard.onTyping()
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertFalse(saved.contains("کپی پیش از باز شدن".hashCode().toString()))
+    }
+
+    // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----
+
+    @Test
+    fun `C2 no clipboard usage event in private mode or in a password field`() {
+        val clipboard = clipboard()
+        copy("یک متن")
+        clipboard.onStartInput(textField)
+        privateMode = true
+        val page = page(clipboard)
+        page.show(800, 0)
+        clipboard.report("paste", "page")
+        privateMode = false
+        clipboard.onStartInput(passwordField)
+        clipboard.report("paste", "chip")
+        assertTrue(events.none { it.startsWith(MirzaClipboard.EVENT) })
+        clipboard.onStartInput(textField)
+        clipboard.report("open")
+        assertEquals(1, events.count { it.startsWith(MirzaClipboard.EVENT) })
+    }
+
+    @Test
+    fun `C2 an excluded clip leaves nothing on disk`() {
+        privateMode = true
+        val clipboard = clipboard()
+        copy("خصوصی")
+        clipboard.onStartInput(textField)
+        privateMode = false
+        clipboard.onStartInput(passwordField)
+        copy("رمز")
+        val prefs = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE)
+        assertFalse(prefs.contains("seen"))
+        assertFalse(prefs.contains("chip_done"))
+        assertFalse(file.exists())
+    }
+
+    // ---- C3: the chip never pastes a stale clip ----
+
+    @Test
+    fun `C3 a cleared clipboard removes the chip and its paste`() {
+        val clipboard = clipboard()
+        copy("الان")
+        clipboard.onStartInput(textField)
+        assertNotNull(clipboard.chip.shown)
+        system.clearPrimaryClip()
+        assertNull(clipboard.chip.shown)
+        assertNull(clipboard.takeChip())
+    }
+
+    @Test
+    fun `C3 a clip of a file only removes the chip`() {
+        val clipboard = clipboard()
+        copy("متن")
+        clipboard.onStartInput(textField)
+        system.setPrimaryClip(ClipData.newRawUri("", Uri.parse("content://example/1")))
+        assertNull(clipboard.chip.shown)
+        assertNull(clipboard.takeChip())
+    }
+
+    @Test
+    fun `C3 a chip tapped after the clip changed unseen pastes nothing`() {
+        val clipboard = clipboard()
+        copy("قبلی")
+        clipboard.onStartInput(textField)
+        clipboard.stop() // the change below is not heard
+        copy("بعدی")
+        assertNull(clipboard.takeChip())
+    }
+
+    @Test
+    fun `C3 a dismissed chip stays dismissed after the keyboard restarts`() {
+        val store = store()
+        val first = clipboard(store)
+        copy("بستمش")
+        first.onStartInput(textField)
+        assertNotNull(first.chip.shown)
+        first.dismissChip()
+        first.stop()
+        val second = clipboard(store)
+        second.onStartInput(textField)
+        assertNull(second.chip.shown)
+    }
+
+    // ---- C4: caps, expiry and «off» on disk ----
+
+    @Test
+    fun `C4 pins count first in the size cap and a pin past it is refused`() {
+        var items = emptyList<ClipItem>()
+        val big = "x".repeat(MirzaClipHistory.MAX_ITEM_CHARS)
+        repeat(13) { i ->
+            items = MirzaClipHistory.add(items, "$i$big".take(MirzaClipHistory.MAX_ITEM_CHARS), now = 1_000L + i)
+            items = MirzaClipHistory.pin(items, items.first().id, true)
+        }
+        assertEquals(12, items.count { it.pinned })
+        items = MirzaClipHistory.add(items, "تازه", now = 2_000)
+        assertTrue(items.sumOf { it.text.length } <= MirzaClipHistory.MAX_TOTAL_CHARS)
+    }
+
+    @Test
+    fun `C4 an item that expires leaves the disk without another copy`() {
+        var now = 1_000L
+        val store = store { now }
+        store.add("کوتاه‌عمر", now, false)
+        assertTrue(file.readText().isNotEmpty())
+        now += MirzaClipHistory.EXPIRY_MS + 1
+        store.pruneNow()
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `C4 history off is enforced when the keyboard starts`() {
+        store().add("مانده", System.currentTimeMillis(), false)
+        assertTrue(file.exists())
+        context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).edit().putBoolean("history_on", false).commit()
+        val again = store()
+        assertTrue(again.items.isEmpty())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `C4 a save that fails keeps the good file and reports no content`() {
+        val store = store()
+        store.add("خوب", System.currentTimeMillis(), false)
+        val good = file.readText()
+        File(dir, "history.txt.tmp").mkdirs() // the new file cannot be written
+        store.add("بد", System.currentTimeMillis(), false)
+        assertEquals(good, file.readText())
+        assertEquals(1, errors.size)
+        assertFalse(errors.single().contains("بد"))
+    }
+
+    // ---- C5: paste writes the copied text unchanged; the page does not leak ----
+
+    @Test
+    fun `C5 an ordinary paste keeps spaces and line breaks`() {
+        val clipboard = clipboard()
+        val code = "  def f():\n      return 1\n"
+        copy(code)
+        clipboard.onStartInput(textField)
+        assertEquals(code, clipboard.takeChip())
+        val page = page(clipboard)
+        page.show(800, 0)
+        tagged(page.view, page.shownItems.single().id).single().performClick()
+        assertEquals(listOf(code), pasted)
+    }
+
+    @Test
+    fun `C5 a clip with several text items pastes them all`() {
+        val clipboard = clipboard()
+        val clip = ClipData(ClipDescription("", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)), ClipData.Item("اول"))
+        clip.addItem(ClipData.Item("دوم"))
+        system.setPrimaryClip(clip)
+        clipboard.onStartInput(textField)
+        assertEquals("اول\nدوم", clipboard.takeChip())
+    }
+
+    @Test
+    fun `C5 a page that is rebuilt leaves the store`() {
+        val clipboard = clipboard()
+        val before = clipboard.store.listenerCount
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertEquals(before + 1, clipboard.store.listenerCount)
+        page.detach()
+        assertEquals(before, clipboard.store.listenerCount)
+    }
+}

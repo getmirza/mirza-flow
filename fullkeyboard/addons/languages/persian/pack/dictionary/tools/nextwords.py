@@ -8,7 +8,8 @@ Text: Leipzig Corpora Collection (CC BY 4.0, https://wortschatz.uni-leipzig.de),
 informal) and Wikipedia collections. Both words of a pair must be in the keyboard word list (PersianPrebuild.xml,
 already cleaned by halfspace.py), so junk never reaches the strip; the half-space map turns «میروم» into «می‌روم»
 and a split «می روم» / «کتاب ها» is joined with a half-space when the joined word is in the list.
-Run: uv run python nextwords.py <corpus.tar.gz> [<corpus.tar.gz> ...] (from this folder).
+Words with the lowest score (offensive.txt, see wordlist.py) are never offered as a next word.
+Run: uv run python nextwords.py [--out <file>] <corpus.tar.gz> [<corpus.tar.gz> ...] (from this folder).
 """
 import html
 import os
@@ -28,6 +29,7 @@ TOP = 5  # next words kept per word (the strip shows at most 5 next words at med
 MIN_COUNT = 4  # a pair must be seen this many times
 # One-letter words («و», «ه») are one key press anyway: no point offering them.
 MIN_NEXT_LEN = 2
+JOIN_ENDINGS = {"ها", "های", "هایی", "تر", "ترین"}
 # Letters only (Persian, Arabic, half-space); everything else splits words, sentence punctuation ends the run.
 TOKEN = re.compile("[؀-ۿ‌]+|[.!?؟؛:\n«»()\"]")
 ENDS = set(".!?؟؛:\n«»()\"")
@@ -65,16 +67,18 @@ def words_of(sentence, vocab, halfspace):
             tokens.append(None)
             continue
         t = halfspace.get(t.strip(ZWNJ), t.strip(ZWNJ))
-        # «می روم», «کتاب ها»: join with a half-space when the joined word is a known word.
-        if tokens and tokens[-1] is not None and (tokens[-1] + ZWNJ + t) in vocab:
+        # «می روم», «کتاب ها»: join with a half-space when the joined word is a known word. Only after «می»/«نمی»
+        # and before a plural or comparative ending: «این است» stays two words.
+        if tokens and tokens[-1] is not None and (tokens[-1] in ("می", "نمی") or t in JOIN_ENDINGS) and (tokens[-1] + ZWNJ + t) in vocab:
             tokens[-1] = tokens[-1] + ZWNJ + t
             continue
         tokens.append(t)
     return [t if t in vocab else None for t in tokens]
 
 
-def main(paths):
+def main(paths, out_path=OUT):
     vocab = load_words()
+    never = {w for w, f in vocab.items() if f <= 1}
     halfspace = load_halfspace()
     ids = {w: i for i, w in enumerate(vocab)}
     names = list(vocab)
@@ -85,7 +89,7 @@ def main(paths):
         for sentence in sentences(path):
             ws = words_of(sentence, vocab, halfspace)
             for a, b in zip(ws, ws[1:]):
-                if a is not None and b is not None and len(b) >= MIN_NEXT_LEN:
+                if a is not None and b is not None and len(b) >= MIN_NEXT_LEN and b not in never:
                     pairs[ids[a] * n + ids[b]] += 1
             seen += 1
             if seen % 2_000_000 == 0:
@@ -100,10 +104,14 @@ def main(paths):
     for a in sorted(following, key=lambda i: names[i]):
         best = sorted(following[a], reverse=True)[:TOP]
         lines.append(names[a] + "\t" + " ".join(names[b] for _, b in best))
-    with open(OUT, "w", encoding="utf-8") as out:
+    with open(out_path, "w", encoding="utf-8") as out:
         out.write("\n".join(lines) + "\n")
-    print(f"{seen:,} sentences -> {len(lines):,} words with next words -> {OUT}", file=sys.stderr)
+    print(f"{seen:,} sentences -> {len(lines):,} words with next words -> {out_path}", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    args = sys.argv[1:]
+    if args[:1] == ["--out"]:
+        main(args[2:], args[1])
+    else:
+        main(args)

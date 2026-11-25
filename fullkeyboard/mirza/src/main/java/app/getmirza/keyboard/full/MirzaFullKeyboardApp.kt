@@ -28,6 +28,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
         MirzaHalfSpace.install(this)
+        MirzaTypoFix.install(this)
         MirzaNextWords.install(this)
         // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
         com.anysoftkeyboard.mirza.MirzaSpeed.sink = com.anysoftkeyboard.mirza.MirzaSpeed.Sink { _, stats ->

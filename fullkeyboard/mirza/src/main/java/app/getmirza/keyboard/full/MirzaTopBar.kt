@@ -87,6 +87,9 @@ class MirzaTopBar(
     private var showingSuggestions = false
     private var showingOverflow = false
     private var showingAi = false
+    /** The clipboard's «ready» chip row ([MirzaClipChipView]), shown in place of the buttons while it is offered. */
+    private var clipRow: View? = null
+    private var showingClip = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
 
@@ -233,6 +236,19 @@ class MirzaTopBar(
         sync()
     }
 
+    /** Places the clipboard chip's row beside the microphone; [showClip] shows or hides it. */
+    fun setClipRow(row: View) {
+        clipRow?.let { view.removeView(it) }
+        clipRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showClip(show: Boolean) {
+        showingClip = show
+        sync()
+    }
+
     fun showToolbar() {
         showingSuggestions = false
         showingOverflow = false
@@ -274,10 +290,12 @@ class MirzaTopBar(
         primaryRow.visibility = View.GONE
         overflowRow.visibility = View.GONE
         aiRow.visibility = View.GONE
+        clipRow?.visibility = View.GONE
         when {
             showingSuggestions -> view.setBackgroundColor(Color.TRANSPARENT)
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
+            showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
     }

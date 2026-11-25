@@ -55,7 +55,7 @@ Commands (from `fullkeyboard/`):
 - No Mirza button sends the engine's image key (`KeyCodes.IMAGE_MEDIA_POPUP`): it lived in the engine's quick-text frame, which Mirza's emoji page replaced. The path works (F1 emulator test with a temporary button), but people cannot reach it yet.
 - `MirzaFullKeyboardService.hideAskStripActions` hides every engine strip action, including the clipboard hint.
 - Fixed in F1: `MIRZA_FORK.md` build command; the engine's `VERSION_NAME`/`VERSION_CODE` now come from `mirza/build.gradle`.
-- A picked suggestion sets `mWordRevertLength = 0`, so it cannot be undone today.
+- Fixed in A1/A2: a picked suggestion sets `mWordRevertLength = 0`, so the engine cannot undo it; Mirza's service now deletes a picked or swiped word as a whole on the first backspace (`MZ/MirzaLastWord.kt`).
 - The numeric and phone keyboards are Latin-only.
 - Usage events have no user-facing off switch.
 - `startMirzaKeyboard` hardcodes the voice keyboard's test-update address; switching updates on unchanged would offer the wrong app.

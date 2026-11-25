@@ -18,6 +18,11 @@ Never use real Mirza users' text here. Run (stdlib only, from this folder):
       <leipzig.tar.gz> [<leipzig.tar.gz> ...]
   uv run python build_testset.py --attribute <pes_sentences_detailed.tsv.bz2> <sentences_CC0.tar.bz2>
 The second form only rewrites the licence and author columns and the header of the existing set (same sentences).
+  uv run python build_testset.py --check <leipzig.tar.gz> [<leipzig.tar.gz> ...]
+The third form is the split check for a new corpus added to the keyboard's data: it prints every sentence of the
+existing set that the corpus also has. None means a full rebuild with that corpus would keep the same 300 sentences
+(the set is the first 150 per register in a fixed order, so dropping other candidates changes nothing); any hit
+means the set must be rebuilt with the corpus added.
 """
 import bz2
 import hashlib
@@ -179,8 +184,21 @@ def main(tatoeba_path, cc0_path, perdt_path, corpora):
     write([(register, source_id, text) for register, source_id, text, _ in rows], tatoeba_authors(tatoeba_path), tatoeba_cc0(cc0_path))
 
 
+def check(corpora):
+    rows = [line.rstrip("\n").split("\t") for line in open(OUT, encoding="utf-8") if line.strip() and not line.startswith("#")]
+    keys = {key(row[3]): row[0] for row in rows}
+    total = 0
+    for corpus in corpora:
+        hits = sorted({keys[k] for k in (key(clean(s)) for s in leipzig_sentences(corpus)) if k in keys})
+        total += len(hits)
+        print(f"{os.path.basename(corpus)}: {len(hits)} of {len(rows)} test sentences also appear there {hits}")
+    sys.exit(1 if total else 0)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--attribute":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--check":
+        check(sys.argv[2:])
+    elif len(sys.argv) == 4 and sys.argv[1] == "--attribute":
         attribute(sys.argv[2], sys.argv[3])
     elif len(sys.argv) >= 5:
         main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])

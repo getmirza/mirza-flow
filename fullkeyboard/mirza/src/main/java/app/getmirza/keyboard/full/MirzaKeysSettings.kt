@@ -106,6 +106,7 @@ object MirzaKeysSettings {
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
         SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، نمایش حرف", "Number row, height, key preview"), keys(activity)),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
+        MirzaLicences.section(activity),
     )
 
     private fun languages(activity: Activity): View = activity.card {
@@ -181,6 +182,10 @@ object MirzaKeysSettings {
         val autoPick = prefs.getString(NextWordR.string.settings_key_auto_pick_suggestion_aggressiveness, NextWordR.string.settings_default_auto_pick_suggestion_aggressiveness)
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمهٔ غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
+        })
+        // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
+        addView(toggle(activity, tr("سابقهٔ کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {
+            MirzaClipStore.setHistoryOn(activity, it)
         })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL

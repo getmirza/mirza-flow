@@ -256,7 +256,8 @@ class VoicePanel(
     }
 
     private fun resolveTheme() = keyboardTheme(
-        prefs.keyboardLook,
+        // Before the first unlock the settings are not read yet ([DirectBoot]): the phone's look until then.
+        if (::prefs.isInitialized) prefs.keyboardLook else KeyboardLook.PHONE,
         phoneDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
     )
 

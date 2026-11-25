@@ -944,6 +944,14 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
         (isPredictionOn() || isRadicalInputMode())
             && currentComposedWord.cursorPosition() > 0
             && !currentComposedWord.isEmpty();
+    // Mirza (spec پ4): undoing an auto-correction must not depend on the app having reported the cursor yet. A
+    // backspace pressed right after space used to delete only the space here, and the next one reverted a wrong range.
+    // revertLastWord reads the cursor from the field itself while an update is pending.
+    if (ic != null && shouldRevertOnDelete()) {
+      markExpectingSelectionUpdate();
+      revertLastWord();
+      return;
+    }
     if (isSelectionUpdateDelayed() || ic == null) {
       markExpectingSelectionUpdate();
       Log.d(TAG, "handleDeleteLastCharacter will just sendDownUpKeyEvents.");
@@ -954,9 +962,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
     markExpectingSelectionUpdate();
 
-    if (shouldRevertOnDelete()) {
-      revertLastWord();
-    } else if (wordManipulation) {
+    if (wordManipulation) {
       // NOTE: we can not use ic.deleteSurroundingText here because
       // it does not work well with composing text.
       final int charsToDelete = currentComposedWord.deleteCodePointAtCurrentPosition();

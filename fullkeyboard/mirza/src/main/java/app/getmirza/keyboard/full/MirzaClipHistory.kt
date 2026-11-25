@@ -1,0 +1,122 @@
+package app.getmirza.keyboard.full
+
+import java.util.Base64
+
+/**
+ * One clipboard item. [copiedAt] is wall-clock time (ms), so expiry survives a reboot. [formatted]: the copy had
+ * styling (bold, links), so «متن ساده» is offered. [uri] is for an image item (B4); text items leave it null.
+ */
+data class ClipItem(
+    val id: Long,
+    val text: String,
+    val kind: ClipKind,
+    val copiedAt: Long,
+    val pinned: Boolean = false,
+    val formatted: Boolean = false,
+    val uri: String? = null,
+)
+
+/**
+ * The clipboard history's rules (spec ک۱), as pure functions on an immutable list, newest first.
+ * Defaults (chosen for B3): unpinned items expire after 1 hour (like Gboard); at most 30 unpinned and 30 pinned
+ * items; one item at most 5,000 characters (longer copies are not kept, they still paste from the system clipboard);
+ * at most 60,000 characters in all.
+ */
+object MirzaClipHistory {
+    const val EXPIRY_MS = 60 * 60 * 1000L
+    const val MAX_ITEMS = 30
+    const val MAX_PINNED = 30
+    const val MAX_ITEM_CHARS = 5_000
+    const val MAX_TOTAL_CHARS = 60_000
+
+    /**
+     * Adds [raw] as the newest item. The text is kept exactly as copied (spaces, line breaks: C5); the same text with
+     * other spaces around it is the same item.
+     */
+    fun add(items: List<ClipItem>, raw: String, now: Long, formatted: Boolean = false): List<ClipItem> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || raw.length > MAX_ITEM_CHARS) return items
+        val old = items.firstOrNull { it.text.trim() == trimmed }
+        val item = ClipItem(
+            id = old?.id ?: ((items.maxOfOrNull { it.id } ?: 0) + 1),
+            text = raw,
+            kind = MirzaClipClassifier.classify(trimmed),
+            copiedAt = now,
+            pinned = old?.pinned ?: false,
+            formatted = formatted || (old?.formatted ?: false),
+        )
+        return prune(listOf(item) + items.filter { it.text.trim() != trimmed }, now)
+    }
+
+    /**
+     * Drops expired unpinned items, then the oldest unpinned items over the count and size caps. Pinned items are
+     * counted first (C4): the unpinned ones only get what is left of [MAX_TOTAL_CHARS].
+     */
+    fun prune(items: List<ClipItem>, now: Long): List<ClipItem> {
+        val alive = items.filter { it.pinned || it.uri != null || now - it.copiedAt < EXPIRY_MS }
+        var chars = alive.filter { it.pinned }.sumOf { it.text.length }
+        var unpinned = 0
+        return alive.filter { item ->
+            if (item.pinned) return@filter true
+            if (unpinned >= MAX_ITEMS || chars + item.text.length > MAX_TOTAL_CHARS) return@filter false
+            unpinned++
+            chars += item.text.length
+            true
+        }
+    }
+
+    /** A pin is allowed while fewer than [MAX_PINNED] are pinned and the pinned texts stay within [MAX_TOTAL_CHARS]. */
+    fun canPin(items: List<ClipItem>, id: Long? = null): Boolean {
+        val pinned = items.filter { it.pinned }
+        val extra = items.firstOrNull { it.id == id && !it.pinned }?.text?.length ?: 0
+        return pinned.size < MAX_PINNED && pinned.sumOf { it.text.length } + extra <= MAX_TOTAL_CHARS
+    }
+
+    /** Pins or unpins [id]; a pin past the caps is refused and the list is returned unchanged. */
+    fun pin(items: List<ClipItem>, id: Long, on: Boolean): List<ClipItem> {
+        if (on && !canPin(items, id)) return items
+        return items.map { if (it.id == id) it.copy(pinned = on) else it }
+    }
+
+    fun delete(items: List<ClipItem>, id: Long) = items.filter { it.id != id }
+
+    /** «پاک کردن همه»: pinned items stay. */
+    fun deleteUnpinned(items: List<ClipItem>) = items.filter { it.pinned }
+
+    fun filter(items: List<ClipItem>, kind: ClipKind?) = if (kind == null) items else items.filter { it.kind == kind }
+
+    /** The kinds in [items], in [ClipKind] order: the page shows a filter only for these. */
+    fun kindsPresent(items: List<ClipItem>): List<ClipKind> = ClipKind.entries.filter { k -> items.any { it.kind == k } }
+}
+
+/**
+ * The history file's format: one line per item, tab-separated: id, copiedAt, pinned, kind, formatted, base64(text),
+ * base64(uri). A line that does not read (a broken file, a kind from a newer version) is skipped.
+ */
+object MirzaClipCodec {
+    private val enc = Base64.getEncoder()
+    private val dec = Base64.getDecoder()
+
+    fun encode(items: List<ClipItem>): String = items.joinToString("\n") {
+        listOf(
+            it.id, it.copiedAt, if (it.pinned) 1 else 0, it.kind.name, if (it.formatted) 1 else 0,
+            enc.encodeToString(it.text.toByteArray()), it.uri?.let { u -> enc.encodeToString(u.toByteArray()) }.orEmpty(),
+        ).joinToString("\t")
+    }
+
+    fun decode(data: String): List<ClipItem> = data.lineSequence().mapNotNull { line ->
+        runCatching {
+            val f = line.split('\t')
+            if (f.size < 7) return@runCatching null
+            ClipItem(
+                id = f[0].toLong(),
+                copiedAt = f[1].toLong(),
+                pinned = f[2] == "1",
+                kind = ClipKind.valueOf(f[3]),
+                formatted = f[4] == "1",
+                text = String(dec.decode(f[5])),
+                uri = f[6].takeIf { it.isNotEmpty() }?.let { String(dec.decode(it)) },
+            )
+        }.getOrNull()
+    }.toList()
+}

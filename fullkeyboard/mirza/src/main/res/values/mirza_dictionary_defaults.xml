@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirza overrides of the engine's dictionary defaults (work package D1). -->
+<resources>
+    <!-- Learning from typing alone (wave 2a review, D2): a new word the user types four times as it is (2 points each)
+         joins the personal dictionary; twice was too few, typos were learned. A positive sign learns at once, in the
+         keyboard service: the user picks their own typed word from the bar, or restores it twice after a correction,
+         or adds it in settings. -->
+    <string name="settings_default_auto_dictionary_add_threshold" translatable="false">8</string>
+</resources>
