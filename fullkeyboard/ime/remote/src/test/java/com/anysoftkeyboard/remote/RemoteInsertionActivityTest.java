@@ -2,6 +2,7 @@ package com.anysoftkeyboard.remote;
 
 import android.app.Application;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import androidx.test.core.app.ApplicationProvider;
@@ -86,5 +87,47 @@ public class RemoteInsertionActivityTest {
     Assert.assertArrayEquals(
         new String[] {"image/png"},
         out.getStringArray(MediaInsertion.INTENT_MEDIA_INSERTION_REQUEST_MEDIA_MIMES_KEY));
+  }
+
+  private ActivityController<RemoteInsertionActivity> pickerAnswers(Intent data, int resultCode) {
+    ActivityController<RemoteInsertionActivity> controller =
+        Robolectric.buildActivity(
+            RemoteInsertionActivity.class,
+            RemoteInsertionImpl.getMediaInsertRequestIntent(new String[] {"image/png"}, 123));
+    controller.setup();
+    final int requestCode =
+        Shadows.shadowOf(controller.get()).getNextStartedActivityForResult().requestCode;
+    controller.get().onActivityResult(requestCode, resultCode, data);
+    return controller;
+  }
+
+  /** Mirza (wave 1 review): the reply with the picked file is sent to this app only. */
+  @Test
+  public void testReplyGoesToThisAppOnly() {
+    final Uri picked = Uri.parse("content://media/external/images/1");
+    pickerAnswers(new Intent().setData(picked), android.app.Activity.RESULT_OK);
+
+    final Intent reply = mShadowApplication.getBroadcastIntents().get(0);
+    Assert.assertEquals(
+        ApplicationProvider.getApplicationContext().getPackageName(), reply.getPackage());
+    Assert.assertEquals(
+        picked,
+        reply.getParcelableExtra(MediaInsertion.BROADCAST_INTENT_MEDIA_INSERTION_MEDIA_URI_KEY));
+    Assert.assertEquals(
+        123, reply.getIntExtra(MediaInsertion.BROADCAST_INTENT_MEDIA_INSERTION_REQUEST_ID_KEY, 0));
+  }
+
+  /** Mirza (wave 1 review): "OK" with no file (some pickers do this) is a cancel, not a crash. */
+  @Test
+  public void testOkWithoutDataIsACancel() {
+    for (Intent data : new Intent[] {null, new Intent()}) {
+      mShadowApplication.clearBroadcastIntents();
+      pickerAnswers(data, android.app.Activity.RESULT_OK);
+      final Intent reply = mShadowApplication.getBroadcastIntents().get(0);
+      Assert.assertFalse(
+          reply.hasExtra(MediaInsertion.BROADCAST_INTENT_MEDIA_INSERTION_MEDIA_URI_KEY));
+      Assert.assertEquals(
+          ApplicationProvider.getApplicationContext().getPackageName(), reply.getPackage());
+    }
   }
 }

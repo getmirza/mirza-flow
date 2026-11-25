@@ -40,7 +40,8 @@ public class RemoteInsertionImpl implements RemoteInsertion {
         mContext,
         mMediaInsertionAvailableReceiver,
         MediaInsertionAvailableReceiver.createIntentFilter(),
-        ContextCompat.RECEIVER_EXPORTED);
+        // Mirza (wave 1 review): only this app's picker replies; another app must not inject a file.
+        ContextCompat.RECEIVER_NOT_EXPORTED);
   }
 
   @Override

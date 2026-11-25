@@ -58,6 +58,23 @@ public class RemoteInsertionImplTest {
             .count());
   }
 
+  /** Mirza (wave 1 review): another app must not be able to send a "picked file" reply. */
+  @Test
+  public void testReceiverIsNotExported() {
+    ShadowApplication.Wrapper wrapper =
+        mShadowApplication.getRegisteredReceivers().stream()
+            .filter(
+                w -> w.broadcastReceiver instanceof RemoteInsertionImpl.MediaInsertionAvailableReceiver)
+            .findFirst()
+            .get();
+    Assert.assertEquals(0, wrapper.flags & Context.RECEIVER_EXPORTED);
+    // API 33+: the flag; older: androidx guards the receiver with this app's signature permission.
+    Assert.assertTrue(
+        (wrapper.flags & Context.RECEIVER_NOT_EXPORTED) != 0
+            || (wrapper.broadcastPermission != null
+                && wrapper.broadcastPermission.endsWith("DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")));
+  }
+
   @Test
   public void testStartsPickActivityWithRequest() {
     mUnderTest.startMediaRequest(new String[] {"media/png"}, 123, mCallback);
