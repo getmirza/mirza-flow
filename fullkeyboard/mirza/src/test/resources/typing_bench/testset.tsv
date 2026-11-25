@@ -1,0 +1,304 @@
+# Persian typing-bench test set. Built by fullkeyboard/scripts/typing_bench/build_testset.py.
+# conversational: Tatoeba (tatoeba.org), CC BY 2.0 FR, ids are Tatoeba sentence numbers.
+# formal: UD_Persian-PerDT test part (Universal Dependencies), CC BY-SA 4.0, ids are sent_id.
+# Characters normalised (Arabic yeh/kaf, vowel marks, tatweel). This file is CC BY-SA 4.0.
+1	conversational	tatoeba:705932	من اغلب با او به ماهی گیری می رفتم.
+2	conversational	tatoeba:10724254	کماندار گوزن را کشت.
+3	conversational	tatoeba:9915954	او یک نویسنده و شاعر است.
+4	conversational	tatoeba:10860643	می‌خواستم یک شکسپیر شوم و یک شاو شدم.
+5	conversational	tatoeba:12164031	او پنجره را باز کرد؛با این که به او گفته بودم چنین کاری نکند
+6	conversational	tatoeba:12729596	سکوت گاهی اوقات نشانه رضایت است.
+7	conversational	tatoeba:10744172	ترک سیگار بچه بازی است. من تا به حال صدها بار انجامش داده‌ام.
+8	conversational	tatoeba:10743866	دوست داشتن یک آدم یعنی رضایت به پیر شدن با او.
+9	conversational	tatoeba:6853117	هیچ چیز در دنیا قطعی نیست.
+10	conversational	tatoeba:12186331	این برای اولین بار است که من یک قالی می‌بافم.
+11	conversational	tatoeba:12643419	ما در مورد آن محصول به مقداری اطلاعات نیاز داریم.
+12	conversational	tatoeba:7488211	او از میان جنگل یک میان‌بر زد.
+13	conversational	tatoeba:11114296	او یک پسر است و او یک دختر است.
+14	conversational	tatoeba:621525	آیا تحمل دردهای دیگران انسان را اذیت می کند؟
+15	conversational	tatoeba:6923502	کلمات زیادی را حذف کن.
+16	conversational	tatoeba:13143481	برف چه رنگیست؟
+17	conversational	tatoeba:640630	اگر او بتواند بیاید، من هم پیش تان خواهم آمد.
+18	conversational	tatoeba:776102	ما همه بخاطر از دست دادن صلح در جهان خیلی متاسفیم.
+19	conversational	tatoeba:9860447	وی هرگز نشان نداد.
+20	conversational	tatoeba:790221	از شادمانی انگار مست بود.
+21	conversational	tatoeba:1438119	چه شغلهائی تاکنون داشته اید؟
+22	conversational	tatoeba:717700	دائی امن یک ساعت مچی زیبا به من هدیه دادند.
+23	conversational	tatoeba:7680781	معلم باید با شاگردانش صبور باشد.
+24	conversational	tatoeba:12969205	یک عشق باطل برای گذشته یک دستبرد به آینده است.
+25	conversational	tatoeba:2165551	به سختی تونستم متقاعدش کنم که این سفر رو نره
+26	conversational	tatoeba:510628	از آن موقع به بعد ما او را ندیدیم.
+27	conversational	tatoeba:3678791	می‌دانم که هیچ نمی‌دانم.
+28	conversational	tatoeba:8484895	چه گونه کاری انجام می‌دهی؟
+29	conversational	tatoeba:12200885	عشق جرم نیست.
+30	conversational	tatoeba:7581625	هیچ ادویه‌ای یک آرد بد را خوب نمی‌کند.
+31	conversational	tatoeba:794772	پدر من آن سند فرانسوی را به ژاپنی ترجمه کردند.
+32	conversational	tatoeba:780729	پس از اعتراف فراموشی می‌آید.
+33	conversational	tatoeba:12850807	از این می توان برای روان کنندگی ماشیینها و قطعات الکتریکی استفاده کرد.
+34	conversational	tatoeba:12748683	تام و مری همیشه در استرالیا زندگی کرده اند.
+35	conversational	tatoeba:727742	کارخانه در محله مسکونی مناسب نیست.
+36	conversational	tatoeba:8563355	ما تابستان گذشته با پدر ومادر و برادرم به مازندران رفتیم.
+37	conversational	tatoeba:7846178	این یک سیاهچاله است.
+38	conversational	tatoeba:7248545	او در جریان یک نبرد زخمی شد.
+39	conversational	tatoeba:12153020	آدم ناشکیبا شاخه‌ها را برای چیدن میوه قبل از رسیدن آن می‌شکند.
+40	conversational	tatoeba:795524	آن، گربه‌ی خیلی نوازش‌کردنی‌ای است.
+41	conversational	tatoeba:9860384	او کمبود شعور دارد.
+42	conversational	tatoeba:1793839	برای اجتناب از انتقاد، کاری نکن، حرفی نزن، چیزی نباش.
+43	conversational	tatoeba:1204481	خود را زیر میز مخفی کردم.
+44	conversational	tatoeba:730907	آنطور زل زدن به من را بس کنید!
+45	conversational	tatoeba:786221	او پیشنهاد مرا رد کرد.
+46	conversational	tatoeba:667757	من به خواهرم اجازه دادم تا از کامپیوتر نو ام استفاده کند.
+47	conversational	tatoeba:666416	شتاب نمائید، در غیر این صورت، سر وقت به سینما نخواهیم رسید!
+48	conversational	tatoeba:12782934	زمان غذا مقدس است.
+49	conversational	tatoeba:795635	به‌خاطر آن سوءتفاهم متاسفم.
+50	conversational	tatoeba:8002808	مری تلاش کرد با خواندن یک لالایی تام را تسکین دهد.
+51	conversational	tatoeba:654627	او عادت دارد که مسیر طولانی را پیاده بپیماید.
+52	conversational	tatoeba:724542	به اصول اش وفادار ماند.
+53	conversational	tatoeba:6922467	کسی که در تابستان کار نکند، در زمستان باید از گرسنگی رنج ببرد.
+54	conversational	tatoeba:828536	هرچه بیشتر آن را توضیح می‌دهید، من بیشتر آنرا نمی‌فهمم.
+55	conversational	tatoeba:8352634	او پیشنهاد کرد یک سور بدهد.
+56	conversational	tatoeba:3853875	اولین بار است که با یک آلمانی به آلمانی صحبت می‌کنم.
+57	conversational	tatoeba:12731255	نظم نمی‌تواند از یک بی کفایت یک نابغه بسازد.
+58	conversational	tatoeba:8666344	اتاق به هم ریخته بود.
+59	conversational	tatoeba:10724196	پشتکار بر استعداد مستولی می‌شود.
+60	conversational	tatoeba:8167523	آیا سوزن و نخ داری؟
+61	conversational	tatoeba:740026	هر چه بالاتر بروید درجه‌ی حرارت پائین‌تر می‌آید.
+62	conversational	tatoeba:794799	پدر و مادرم یک دوچرخه به من هدیه دادند.
+63	conversational	tatoeba:9859982	در اوقات فراغتم کتاب می‌خوانم.
+64	conversational	tatoeba:7701435	گریه متضاد خنده نیست.
+65	conversational	tatoeba:3839877	فارسی سخت نیست.
+66	conversational	tatoeba:10589260	یه بار دیگه همه چیو چک کن.
+67	conversational	tatoeba:12155186	بزرگترین روح‌ها به همان خوبی بزرگترین فضائل، قادر به بزرگترین معصیت‌ها هستند.
+68	conversational	tatoeba:8173898	گوشت خام خوک نخور.
+69	conversational	tatoeba:9867490	او به اندازه‌ای کافی خسبید.
+70	conversational	tatoeba:6842933	خودروهای برقی تقریبا هیچ صدایی تولید نمی‌کنند.
+71	conversational	tatoeba:9462407	تام و ماری شخصیت های بسیار متفاوتی دارند.
+72	conversational	tatoeba:10779380	بزرگی یعنی جهت دادن.
+73	conversational	tatoeba:2141884	هیچوقت فراموش نکن!که دیگران روی تو حساب می کنند اما روی آنها حساب نکن!
+74	conversational	tatoeba:852541	مردم ژاپن، بطور کلی مودب هستند.
+75	conversational	tatoeba:757316	لطفا آن بسته را باز کنید.
+76	conversational	tatoeba:791908	نخست‌وزیر امروز چیزی را اعلام خواهد کرد.
+77	conversational	tatoeba:1785457	طاعاتتان قبول حق.
+78	conversational	tatoeba:725118	جان در آمریکا متولد شده است.
+79	conversational	tatoeba:8264456	به یک خرچنگ نمی‌توانیم راست راه رفتن را یاد دهیم.
+80	conversational	tatoeba:732129	متشکر از شکیبائی شما.
+81	conversational	tatoeba:8121168	نقشه کشیدن آسانتر از پیاده کردن آن است.
+82	conversational	tatoeba:653815	لطفا چراغ را خاموش کن.
+83	conversational	tatoeba:10843182	بگذارید تلاش کنیم با یکدیگر با احترام برخورد کنیم.
+84	conversational	tatoeba:10325537	هیچ نیازی به جایگزینی نیست.
+85	conversational	tatoeba:10744775	صد باز گوش کن، هزار بار فکر کن، یک بار صحبت کن.
+86	conversational	tatoeba:714176	امروز شانزدهمین سالگرد تولد من است.
+87	conversational	tatoeba:739769	تنها فرق من و یک دیوانه آن است که من دیوانه نیستم.
+88	conversational	tatoeba:717805	دائی من سه تا بچه دارد.
+89	conversational	tatoeba:677417	شما باید تصمیم بگیرید.
+90	conversational	tatoeba:13129322	اینکه کاملا برای رنجهایمان بیگناه باشیم نادر است.
+91	conversational	tatoeba:12699625	حداقل شرط بندی چقدر است؟
+92	conversational	tatoeba:11114154	تو یک زن هستی.
+93	conversational	tatoeba:8486720	ماهیگیر از قلاب و تور استفاده می‌کند.
+94	conversational	tatoeba:774051	لطفا صادقانه رفتار کنید.
+95	conversational	tatoeba:10119317	وقتی مسته، کنترل خودشو از دست میده.
+96	conversational	tatoeba:10725962	تعصب مخلوطی فوق العاده انفجاری از تنگ نظری و خیالبافی خارج از عرف است.
+97	conversational	tatoeba:7830283	این سکه‌ها ارزش ناچیزی دارند.
+98	conversational	tatoeba:5865746	غذائی را که با گوشت گاو باشد نمی خورم.
+99	conversational	tatoeba:7653692	من همیشه شانس داشتم.
+100	conversational	tatoeba:667525	از هر طرف دولت در حال انتقاد شدن است.
+101	conversational	tatoeba:9003985	خانم‌ها و آقایان بسیار گرامی، نزد من بمانید.
+102	conversational	tatoeba:3840011	در کلام نمی گنجد.
+103	conversational	tatoeba:10184160	من آن را به کمک یک عکس توضیح خواهم داد.
+104	conversational	tatoeba:7323003	پزرگترین اتفاقات نه پر صداترین، بلکه ساکت‌ترین ساعت‌های ماست.
+105	conversational	tatoeba:2736694	صبح روز بعد، آدم برفی کاملا آب شده بود.
+106	conversational	tatoeba:8309123	قیچی، سنگ، کاغذ.
+107	conversational	tatoeba:10018434	من به قدرتمندی سامسون هستم.
+108	conversational	tatoeba:7562812	یک معلم خوب آزادی‌های بسیاری به دانش‌آموزانش می‌دهد.
+109	conversational	tatoeba:1785995	من دوست دارم در جلوی اتوبوس بشینم.
+110	conversational	tatoeba:7743731	ریاضیات زبان مادری علوم طبیعی است.
+111	conversational	tatoeba:1527086	می توانی وقتی من در سفر هستم از سگم مراقبت کنی؟
+112	conversational	tatoeba:10661567	این پارچه بسیار نرم است.
+113	conversational	tatoeba:8494052	یک ساعت و نیم نود دقیقه است.
+114	conversational	tatoeba:9473279	مقابل دانشگاه تعدادی کتابفروشی یافت می‌شوند.
+115	conversational	tatoeba:11560983	بلمها بادبان ندارند.
+116	conversational	tatoeba:6948947	تدریس یاد گرفتن است.
+117	conversational	tatoeba:726192	بیا پسرم، بنشین. بنشین و بمان.
+118	conversational	tatoeba:733360	آن کفایت می‌کند.
+119	conversational	tatoeba:629176	به خاطر رفتارها و وضع برخوردهای خوب او، همه احترام عمیقی برای او قائل اند.
+120	conversational	tatoeba:640685	عصر حاضر را تساهل بیشتر، و تعصب کمتر متمایز می نماید.
+121	conversational	tatoeba:1851924	تنها راز زندگی این است که چرا خلبانان کامی کازه، کلاه ایمنی می پوشیدند.
+122	conversational	tatoeba:3719687	خشکسالی همه جا را خواهد گرفت.
+123	conversational	tatoeba:7079666	مزاحمت را ببخشید.
+124	conversational	tatoeba:798694	او بر روی قله‌ی آن کوه ایستاده بود.
+125	conversational	tatoeba:13117121	تنوع همیشه شیرین است.
+126	conversational	tatoeba:736411	مایک همیشه آرام می‌ماند.
+127	conversational	tatoeba:8365651	او از چه بیماریی رنج می‌برد؟
+128	conversational	tatoeba:6948605	کسی که بی‌گناه زندگی کند، مطمئن زندگی می‌کند.
+129	conversational	tatoeba:8140116	آفتاب بامدادان بر می‌خیزد.
+130	conversational	tatoeba:8125450	من قول شرف می‌دهم.
+131	conversational	tatoeba:12567046	این پاسپورت به مدت پنج سال معتبر است.
+132	conversational	tatoeba:773817	تام چیزی قرمز را در آنجا دید.
+133	conversational	tatoeba:1454443	آزادی من جایی تمام می شود که آزادی دیگری شروع می شود.
+134	conversational	tatoeba:608514	هنوز ایمیل شما را دریافت نکردم. آیا احتمالا آدرس مرا اشتباه تایپ کردید؟
+135	conversational	tatoeba:685131	آیا کاغذ دارید؟
+136	conversational	tatoeba:12058422	در امتحانات نادانها سؤالاتی طرح می‌کنند، که دانایان نمی‌توانند پاسخ دهند.
+137	conversational	tatoeba:10780416	من گلودرد و تب دارم.
+138	conversational	tatoeba:737910	آنها همه آمدند.
+139	conversational	tatoeba:9866617	دستم را برهان!
+140	conversational	tatoeba:7995647	عادتت را تغییر بده!
+141	conversational	tatoeba:1438188	تبدیل این قصه برای بچه‌ها کار مشکلی است.
+142	conversational	tatoeba:6932424	هر فصلی زیبایی‌های مخصوص خود را دارد.
+143	conversational	tatoeba:740132	آن کتاب برای ما بسیار سودمند خواهد بود.
+144	conversational	tatoeba:7583984	دزدان تحت پوشش تاریکی آمدند.
+145	conversational	tatoeba:10103235	من برای او احساس دلسوزی کردم.
+146	conversational	tatoeba:1041025	اگر خراب نشد، تعمیرش نکن.
+147	conversational	tatoeba:12782835	چشمان آنها، او را دنبال کرد.
+148	conversational	tatoeba:8175905	سنگپشت از راه بیشتر از خرگوش لذت می‌برد.
+149	conversational	tatoeba:10329625	او می‌خواست به بیماران دلداری دهد.
+150	conversational	tatoeba:747952	از نصیحت تان خیلی تشکر می کنم.
+151	formal	ud-perdt:test-s328	به حضرت امام تکلیف می‌کنند که یا باید سکوت کنید و یا عراق را ترک کنید.
+152	formal	ud-perdt:test-s1011	هیچ زنی نباید خودسوزی کند.
+153	formal	ud-perdt:test-s109	این طوری فقط درجا خواهیم زد و پس خواهیم رفت.
+154	formal	ud-perdt:test-s1190	آمریکا در عراق نسل‌کشی کرده است؟
+155	formal	ud-perdt:test-s1248	به قدری خوش‌محضر و شیرین‌زبانند که هیچ کس از صحبتشان سیر نمی‌شود.
+156	formal	ud-perdt:test-s363	گمان می‌رود که امشب دوباره توفان خواهد شد.
+157	formal	ud-perdt:test-s131	ما بسته‌بندی تمام گوشی‌های خود را بهینه‌سازی کردیم تا آنها را بیشتر هوشمند محیطی کنیم.
+158	formal	ud-perdt:test-s913	وابسته‌های «پیشین اسم» را نام ببرید و برای هر یک دو نمونه مثال بیاورید.
+159	formal	ud-perdt:test-s394	چرا علی علیه‌السلام در قبول خلافت درنگ کرد؟
+160	formal	ud-perdt:test-s867	تو غضب خدا را با خشنودی مخلوق معامله کردی.
+161	formal	ud-perdt:test-s805	آمریکا به آسانی می‌تواند سیمای شر مطلق را نوسازی بکند.
+162	formal	ud-perdt:test-s1401	قدرت سیستم ایمنی به دلایل مختلف نقصان پیدا کرد.
+163	formal	ud-perdt:test-s1038	نمی‌دانم چگونه خودم را به مطالعه کردن عادت بدهم.
+164	formal	ud-perdt:test-s172	ممکن است حاجتش را دیر بدهد، ولی بهتر از آن را به او مرحمت می‌کند.
+165	formal	ud-perdt:test-s1345	ما که حسابی لپ‌هایش رو بادکش کردیم.
+166	formal	ud-perdt:test-s1394	ما به میزانی که عادل شویم کمال پیدا می‌کنیم.
+167	formal	ud-perdt:test-s1420	تو را سپاس می‌گوییم که هنجار اشا را بنیان نهادی.
+168	formal	ud-perdt:test-s1083	انترناسیونال پنجم می‌تواند در سطح جهانی خیلی یارگیری بکند.
+169	formal	ud-perdt:test-s705	ساکنان یکی از جزایر اقیانوس آرام شب‌ها ماهیگیری می‌کنند.
+170	formal	ud-perdt:test-s1143	غلامحسین خان می‌گفت تا قبل از ناهار حتما به قابلمه من ناخنک خواهد زد.
+171	formal	ud-perdt:test-s515	گالیا خواب دیده است که روزی شنا می‌کند و در آب غرق می‌شود.
+172	formal	ud-perdt:test-s665	تصعید کن روح من را تا ابرها جان بگیرند.
+173	formal	ud-perdt:test-s106	خاوری در کانادا بازجویی شد.
+174	formal	ud-perdt:test-s901	مردم جان‌فشانی می‌کردند و ساواک خشونت می‌کرد.
+175	formal	ud-perdt:test-s748	هراس از فضای مجازی آن قدر حکومت‌های استبدادی را فراگرفته بود تمام سایت‌ها را فیلترگذاری می‌کرد.
+176	formal	ud-perdt:test-s439	این نرم‌افزار به دو گونه اقدام به فشرده‌سازی فایل‌های فلش می‌کند.
+177	formal	ud-perdt:test-s1430	هر بند یک باب برای ما باز می‌کند که چگونه باید فقاهت کرد.
+178	formal	ud-perdt:test-s1051	ملخ بر مزارع گندم در ولایت سمنگان هجوم برده است.
+179	formal	ud-perdt:test-s126	این ما آدم‌ها هستیم که بی‌عدالتی می‌کنیم.
+180	formal	ud-perdt:test-s842	عشاق زیرش خواهند نشست و مغازله خواهند کرد.
+181	formal	ud-perdt:test-s673	از زمین طوری دیده می‌شود که انگار آسمان تکه و پاره شده است.
+182	formal	ud-perdt:test-s300	آخوند خراسانی عقل را در لباس اصول به حوزه‌ها راه داد.
+183	formal	ud-perdt:test-s667	با سه تا مطلب بروزم، لطفا تشریف‌فرمایی کنید.
+184	formal	ud-perdt:test-s232	کلاله که از رقص نور سرش گیج رفته بود پیشنهاد داد که بنشینند.
+185	formal	ud-perdt:test-s69	طبیعت اوگاندا در سال‌های اخیر بار دیگر جان گرفته است.
+186	formal	ud-perdt:test-s895	در کارگاه بدنه‌سازی ورقه‌های فرم‌گرفته را به هم جوش می‌دهند.
+187	formal	ud-perdt:test-s713	شما در کشورتان برابر قوانین و مقررات موجودتان باید موافقت‌نامه‌ها را مبادله بکنید.
+188	formal	ud-perdt:test-s1413	در حالی که پدال را نگه داشته‌اید، موتور را استارت بزنید.
+189	formal	ud-perdt:test-s373	آجرها را یکی یکی برمی‌داشت، گل‌اندود می‌کرد و اولین ردیف را تیغه کرد.
+190	formal	ud-perdt:test-s1204	سلام امید جان؛ وقت کردی پیش ما هم بیا.
+191	formal	ud-perdt:test-s1137	اقدامات لازم اتخاذ بدارید.
+192	formal	ud-perdt:test-s190	بانک‌ها سودهای میلیاردی به جیب می‌زنند.
+193	formal	ud-perdt:test-s1392	پر و بالشان به سرعت فرسایش پیدا می‌کند.
+194	formal	ud-perdt:test-s909	برای همین نیازی نیست که کاستارد را تا لبه‌های رولت بمالیم.
+195	formal	ud-perdt:test-s1358	سیاهی شب را به روز بدل خواهم کرد.
+196	formal	ud-perdt:test-s45	شما نامه را در راه خود به محل کارتان، پست خواهید کرد.
+197	formal	ud-perdt:test-s1043	از بیمارستان‌ها گروکشی نکنید!
+198	formal	ud-perdt:test-s1177	در بخش صنایع دستی می‌توان با هزینه‌های کم اشتغال‌زایی کرد.
+199	formal	ud-perdt:test-s981	حامد روی پله‌های جلو آپارتمانشان نشسته بود و با دلخوری کفش‌هایش را واکس می‌زد.
+200	formal	ud-perdt:test-s877	از بالای تپه با تیوب و نایلون سر می‌خوردیم.
+201	formal	ud-perdt:test-s377	برو در بحرین بذرپاشی کن.
+202	formal	ud-perdt:test-s823	روی درخت‌هایش نشانه گذاشت.
+203	formal	ud-perdt:test-s94	نمی‌دانی چقدر پاهایم تاول زده‌اند.
+204	formal	ud-perdt:test-s136	زنان پاچه‌ها را به پایین زدند.
+205	formal	ud-perdt:test-s763	نیروی انسانی و ماشین‌آلات سنگین معمولا در این گونه شرکت‌ها کاریابی خواهند کرد.
+206	formal	ud-perdt:test-s208	سریع‌ترین دوربین دنیا حرکت نور را ضبط می‌کند.
+207	formal	ud-perdt:test-s1211	دیدم از دور چراغی کورسو می‌زند.
+208	formal	ud-perdt:test-s87	کاخ‌نشینان با شکل و شمایل تازه بر کوخ‌نشینان تاخت بردند.
+209	formal	ud-perdt:test-s365	سامسونگ به ایران توهین کرد.
+210	formal	ud-perdt:test-s1352	معلم را بخش کردم.
+211	formal	ud-perdt:test-s1207	ننگ را از مملکت پاک کنید و به روی هم چنگ نکشید.
+212	formal	ud-perdt:test-s1209	مبادا بر کشته‌ای از پویندگان راه خدا حسرت بکشید و در افسوسش دل بسوزانید.
+213	formal	ud-perdt:test-s933	قیمت‌های نفت از بازار بورس جهانی دنباله‌روی کرد.
+214	formal	ud-perdt:test-s721	تصمیم بگیرید که در تعامل با تمام افراد، اخلاق را لحاظ بدارید.
+215	formal	ud-perdt:test-s539	دنیا ممکن است به او ریشخند بزند اما او اهمیتی نمی‌دهد.
+216	formal	ud-perdt:test-s1361	خداوند عمرشان را پربرکت بکند.
+217	formal	ud-perdt:test-s848	پرندگانی نظیر کفچه‌نوک، می‌اکرت و کاکایی صورتی در جزایر طشک لانه‌گذاری می‌کنند.
+218	formal	ud-perdt:test-s309	به همان میزان که تشیع در قرن نهم رواج می‌گرفت سلسله‌های صوفیان شیعی‌مذهب نیز بیشتر می‌شدند.
+219	formal	ud-perdt:test-s22	یادها و نقش‌هایشان در دستانت پینه خواهند زد.
+220	formal	ud-perdt:test-s359	چنانچه طرحی علمی، منطقی و دارای مستندات کارشناسی باشد بانک مرکزی تنگ‌نظری نخواهد کرد.
+221	formal	ud-perdt:test-s77	در امور داخلی ایران دخالت نکنید.
+222	formal	ud-perdt:test-s294	چرا مردم ما به جای همکاری بیشتر با هم رقابت دارند؟
+223	formal	ud-perdt:test-s627	مستکبرین، دانشمندان اسلامی را ترور می‌کنند.
+224	formal	ud-perdt:test-s280	حزب مخالف الجزایر به رغم ممنوعیت، روز شنبه تظاهرات خواهد کرد.
+225	formal	ud-perdt:test-s1064	تا می‌توانید وقت‌کشی کنید.
+226	formal	ud-perdt:test-s642	مثل همیشه پای تلفن جر و بحث خواهیم کرد.
+227	formal	ud-perdt:test-s451	انگلیسی‌ها برای فرار از افغانستان چه چیزی را گرو خواهند گذاشت؟
+228	formal	ud-perdt:test-s162	اگر شأن خود را نادیده گرفتیم، دیگر حق نداریم از بی‌شأنی گله کنیم.
+229	formal	ud-perdt:test-s921	ما بت‌پرستان را مذمت می‌کنیم.
+230	formal	ud-perdt:test-s881	کارها را طوری انجام می‌دهم که دیگران می‌توانند آن را سوء تعبیر کنند.
+231	formal	ud-perdt:test-s612	ولایت را باید شناخت و بدان ریسمان محکم چنگ زد.
+232	formal	ud-perdt:test-s426	ترسی جانکاه در دلش آشیان کرده بود.
+233	formal	ud-perdt:test-s152	شاید از ظلم زمان ناله کرده باشید و شاید ستم دوران به فغانتان آورده باشد.
+234	formal	ud-perdt:test-s1409	خودمان بنا گذاردیم که همین ورقه را ممهور نماییم.
+235	formal	ud-perdt:test-s1197	قبلا صیادی کرده بودم، ولی در شهر جدید این کار به درد نمی‌خورد.
+236	formal	ud-perdt:test-s643	نمی‌دانم شما در کدام سمت و سو جریان گرفته‌اید.
+237	formal	ud-perdt:test-s132	دور را نگاه کن و پا بزن.
+238	formal	ud-perdt:test-s114	در این خطبه هم خودم و شما را از گناهان پرهیز می‌دارم.
+239	formal	ud-perdt:test-s413	محیط را با جاروبرقی به مدت یک هفته هر روز جارو می‌کشیم.
+240	formal	ud-perdt:test-s483	انقلاب یمن، همدستان رژیم صالح را کنار می‌زند.
+241	formal	ud-perdt:test-s1097	می‌خواهم در گریزگاه آسمان مأوا بگیرم.
+242	formal	ud-perdt:test-s83	چون ممکن است طرف مقابل برای به نمایش گذاشتن پاچه‌اش، شلوار خود را تا زده باشد.
+243	formal	ud-perdt:test-s6	سبزیجات را قبلا باید شست، پوست کرد و تمیز و آماده، فریز نمود.
+244	formal	ud-perdt:test-s655	نیک می‌دانیم که شماها شب و روز غذاهای خوشمزه را تناول می‌کنید.
+245	formal	ud-perdt:test-s1019	کتیبه‌های یزد دارد از چشم می‌افتد.
+246	formal	ud-perdt:test-s1356	من پس از ایشان بدعت گذاشتم.
+247	formal	ud-perdt:test-s1178	مصدر کلمه‌ای است که از آن، افعال و صفات اشتقاق کنند.
+248	formal	ud-perdt:test-s1249	تنها گذر زمان است که شعر خوب و بد را الک خواهد کرد!
+249	formal	ud-perdt:test-s567	دور چشم آنان به علت از دست دادن رطوبت گود می‌افتد.
+250	formal	ud-perdt:test-s726	نتیجه و میزان تأثیر اقدامات آنان در این زمینه مشق خواهد شد.
+251	formal	ud-perdt:test-s1071	حسن جان! حسین جان! زینبم! عزیزم ام‌کلثوم بیایید با مادر وداع کنید.
+252	formal	ud-perdt:test-s747	در آخر وقتی موهایم را باز کرد خوب فر نخورده بود.
+253	formal	ud-perdt:test-s962	انسان‌هایی که از کمالات والا برخوردار هستند، به هنگام نیایش، خدا را شهود خواهند کرد.
+254	formal	ud-perdt:test-s931	سربازان با معترضان خوش و بش می‌کنند.
+255	formal	ud-perdt:test-s276	آنها نیروی کاریشان را به جای برانگیختن، تسکین خواهند داد.
+256	formal	ud-perdt:test-s61	اگر هم حرفی برای گفتن نداری، لااقل بی‌نزاکتی نکن.
+257	formal	ud-perdt:test-s978	فارسی عمومی پیام نور را چطور می‌شود نمره آورد؟
+258	formal	ud-perdt:test-s586	روزگاری ست، آشوبی در دلم رقص و هلهله می‌کند.
+259	formal	ud-perdt:test-s375	با این نرم‌افزار می‌توان به سرعت برنامه‌نویسی کرد.
+260	formal	ud-perdt:test-s141	روح اسلام را تجلی داد.
+261	formal	ud-perdt:test-s470	ماشین را ان‌شاءالله شنبه قول‌نامه کنید.
+262	formal	ud-perdt:test-s530	همه باید سعی کنیم با یک رأی خود سرنوشت کشور را رقم بزنیم.
+263	formal	ud-perdt:test-s289	طالبان مدارس دینی خود را در افغانستان بازگشایی می‌کنند.
+264	formal	ud-perdt:test-s1412	دو پلیس حجم زیادی از گاز فلفل را به سمت صورت وی اسپری کرده‌اند.
+265	formal	ud-perdt:test-s845	ما در زندگی عادی هر چیزی را مفهوم‌سازی می‌کنیم.
+266	formal	ud-perdt:test-s569	استادان و شاگردان در یک صنف نشسته و به سخنان دعوت‌گران گوش می‌نهند.
+267	formal	ud-perdt:test-s1319	بنابراین ریسک کردیم و کار را به این شیوه بازآفرینی کردیم.
+268	formal	ud-perdt:test-s1300	از میان نسیم‌های شبانگاهی بر تو آه خواهم کشید.
+269	formal	ud-perdt:test-s128	گفت یا به دلخواه بیعت کنید یا با نادلخواه بیعت می‌کنید و آنها بیعت کردند.
+270	formal	ud-perdt:test-s435	مهندسی و طراحی فضای روان‌شناختی خانواده خیلی حائز اهمیت است؛ در خانواده سعی کنید فضاسازی کنید.
+271	formal	ud-perdt:test-s466	احتمالا قیمت سوخت و حمل و نقل تأثیر بیشتری بر قیمت خواهد گذاشت.
+272	formal	ud-perdt:test-s927	این حیوان در کمتر از یک هفته تخم می‌گذارد و بچه می‌کند.
+273	formal	ud-perdt:test-s125	او به شما بی‌رحمی می‌کرد.
+274	formal	ud-perdt:test-s827	ناظر بین‌المللی بر انتخابات الجزایر نظارت خواهد کرد.
+275	formal	ud-perdt:test-s1343	وقتی معلم تو کلاس نبود من وسط کلاس بالانس زده بودم.
+276	formal	ud-perdt:test-s166	ملوان‌ها هنگام بازگشت به هندوستان، اغلب بر حسب اتفاق از کشتی جا می‌ماندند.
+277	formal	ud-perdt:test-s1410	ابتدا در بازار کار، بنایی کردم.
+278	formal	ud-perdt:test-s273	صنعت بیمه روند سازندگی و پیشرفت کشور را تسهیل کرده است.
+279	formal	ud-perdt:test-s831	متخصصان پزشکی قانونی به زودی پسر جوان را معاینه خواهند کرد.
+280	formal	ud-perdt:test-s631	من باز هم تظاهر خواهم کرد.
+281	formal	ud-perdt:test-s1153	همین که از سرما یخ نبندید و تشنگی و گرسنگی به درونتان چنگ نزند، کافی است.
+282	formal	ud-perdt:test-s860	میزان سود سهام ثبت‌شده در دفاتر را با اعلامیه‌ها و مدارک ارسالی شرکت سرمایه‌پذیر مطابقت می‌دهیم.
+283	formal	ud-perdt:test-s225	رافق تقی، نویسنده و پزشک آذربایجانی را چند روز پیش با چاقو در باکو سلاخی کردند.
+284	formal	ud-perdt:test-s212	در حین خواندن کتاب با جایگاه روان درمانگر همذات‌پنداری می‌کردم.
+285	formal	ud-perdt:test-s43	دیدن یک ماسک در خواب، علامت آن است که شخصی نسبت به شما بی‌وفایی خواهد کرد.
+286	formal	ud-perdt:test-s146	رییس جمهور از صادرکنندگان نمونه تجلیل می‌کند.
+287	formal	ud-perdt:test-s917	ما صد سال پیش برخی از امور را از غرب مدل‌برداری کردیم.
+288	formal	ud-perdt:test-s999	من هم پیوسته شما را مساعدت خواهم کرد.
+289	formal	ud-perdt:test-s724	مواد را با هم ترکیب می‌کنیم و حسابی مشت و مال می‌دهیم.
+290	formal	ud-perdt:test-s1453	جنایات شهرک‌نشینان صهیونیستی در اینترنت به طور گسترده بازتاب پیدا کرد.
+291	formal	ud-perdt:test-s780	جهان علیه اسرائیل موضع می‌گیرد.
+292	formal	ud-perdt:test-s1096	حدود نیم ساعت، علی مارش زد و من و امیر چرت و پرت گفتیم.
+293	formal	ud-perdt:test-s571	صدای الطائر توسط یکی از هنرپیشگان آمریکایی به نام فیلیپ شهباز گویندگی شد.
+294	formal	ud-perdt:test-s1124	وقتی نور به جسم می‌تابد، مقداری از آن را بازتاب می‌کند.
+295	formal	ud-perdt:test-s133	به اسم ما بی‌نظمی نکنید.
+296	formal	ud-perdt:test-s617	«انتخابات» می‌کوشد «من» را شکل بخشد و «من» تقلا دارم «انتخابات» را شکل بخشم.
+297	formal	ud-perdt:test-s1389	شما توی سایت استقلال عضویت پیدا کردی.
+298	formal	ud-perdt:test-s1149	به هر یک از فرزندانتان به زبان خودش عشق بورزید.
+299	formal	ud-perdt:test-s1380	پودر موز با استفاده از شیوه‌های مختلف آب‌زدایی شد.
+300	formal	ud-perdt:test-s421	عراق چاه‌های نفت را بمب‌گذاری کرده است.

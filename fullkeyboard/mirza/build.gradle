@@ -81,8 +81,9 @@ android {
 
     buildFeatures { buildConfig true }
 
-    // Robolectric tests read this app's merged manifest and resources (MirzaMediaFileProviderTest).
-    testOptions { unitTests { includeAndroidResources true } }
+    // Robolectric tests read this app's merged manifest, resources and assets (MirzaMediaFileProviderTest; the
+    // typing-quality bench in keyboard/TYPING_BENCH.md needs the Persian layout, dictionary and word tables).
+    testOptions { unitTests { includeAndroidResources = true } }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
@@ -121,8 +122,10 @@ dependencies {
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
     testImplementation 'junit:junit:4.13.2'
+    // Robolectric runner and Rx test schedulers; the image-insert proxy; the native dictionary's Java side (typing bench).
     testImplementation project(':ime:base-test')
     testImplementation project(':ime:fileprovider')
+    testImplementation project(':ime:dictionaries:jnidictionaryv2')
 }
 
 androidComponents {
