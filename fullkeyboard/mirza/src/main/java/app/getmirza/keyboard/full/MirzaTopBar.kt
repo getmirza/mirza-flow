@@ -187,7 +187,9 @@ class MirzaTopBar(
         aiRow.addView(aiRestore, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
         aiStatus = TextView(context).apply {
             textSize = 12f
-            maxLines = 1
+            // Two lines on a narrow phone (360 dp and less): a message beside «ورود» was cut off (MirzaAiRowWidthTest).
+            maxLines = 2
+            setLineSpacing(0f, 0.9f)
             ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setTextColor(palette.icon)

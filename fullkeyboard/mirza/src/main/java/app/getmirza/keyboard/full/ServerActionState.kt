@@ -130,7 +130,7 @@ class ServerActionState {
 
         fun messageOf(outcome: Outcome): String = when (outcome) {
             Outcome.PRIVATE_MODE -> "در حالت خصوصی این کار خاموش است"
-            Outcome.SIGNED_OUT -> "برای این کار وارد حساب میرزا شوید"
+            Outcome.SIGNED_OUT -> "برای این کار وارد حساب شوید"
             Outcome.OFFLINE -> "این کار اینترنت می‌خواهد"
             Outcome.RUNNING -> "در حال کار…"
             Outcome.SUCCESS -> ""
