@@ -51,10 +51,10 @@ Commands (from `fullkeyboard/`):
 
 ## 3. Known traps (found by code reading on 24 Nov; verify before relying on them)
 
-- The FileProvider authority is overridden to `${applicationId}.logs` in `fullkeyboard/mirza/src/full/AndroidManifest.xml`, but `ime/fileprovider` `LocalProxy` uses the package name. Image insert probably fails at runtime.
+- Fixed in F1: the FileProvider authority clash (media under the app id, logs under `MirzaLogsFileProvider` `.logs`), and the engine's image picker crash on Android 14+ (`RemoteInsertionImpl` now names the app's package).
+- No Mirza button sends the engine's image key (`KeyCodes.IMAGE_MEDIA_POPUP`): it lived in the engine's quick-text frame, which Mirza's emoji page replaced. The path works (F1 emulator test with a temporary button), but people cannot reach it yet.
 - `MirzaFullKeyboardService.hideAskStripActions` hides every engine strip action, including the clipboard hint.
-- `MIRZA_FORK.md` gives a stale build command; the app module is `:mirza`.
-- `ime/app/build.gradle` hardcodes `VERSION_NAME "1.0.0-alpha1"`; engine classes read it.
+- Fixed in F1: `MIRZA_FORK.md` build command; the engine's `VERSION_NAME`/`VERSION_CODE` now come from `mirza/build.gradle`.
 - A picked suggestion sets `mWordRevertLength = 0`, so it cannot be undone today.
 - The numeric and phone keyboards are Latin-only.
 - Usage events have no user-facing off switch.
