@@ -4,12 +4,26 @@ Spec: `keyboard/FULL_KEYBOARD_SPEC.md` (draft 0.9). Every work package (WP) name
 Reader: an implementing agent (Opus). One agent session does one WP. Write in the order given by "Depends on".
 Board: https://trello.com/b/mYHYO0Pg — one card per WP; comments start with «پاسخ Claude:».
 
+## 0. Status (25 Nov 2026)
+
+Merged into `feature/full-keyboard` (test build 1.0.16-alpha17, owner's phone test pending):
+- Wave 1: F1 (base repairs), F3 (typing bench), C1 (look audit), V1 (cleanup tone evaluation), V3 (server action states).
+- Wave 2a (the owner's three complaints): A1+A2 (reversible auto-correct, whole-word backspace), B3 (clipboard), D1 (dictionary and typo fixer; new WP).
+- CI job `fullkeyboard` runs the full keyboard's unit tests on every pull request (183 tests on 25 Nov).
+
+Next, in this order: G1 (feature guard, below), A3, B1+B2, U1, then F2 on the owner's phone numbers, C2, A4–A7, B4, B5, U2, U3, V2, V4–V6, I1–I4, M2, M3.
+Open before any release: a complete second review of D1 (typo fixer, learning, licences), which the second reviewer did not finish; the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
+
 ## 1. Rules for every WP
+
+Owner, 25 Nov: "write a test first for everything, so that later tasks do not break earlier features." Rules 4, 4a and 4b are the answer and are not optional.
 
 1. Read `AGENTS.md`, `docs/working-agreement.md`, the spec rows named in the WP, and section 3 of this file.
 2. Work on `uln` only. Never build or test on the workstation.
 3. Work in your own git worktree on a branch `feature/full-keyboard-<wp>` cut from `feature/full-keyboard`. Merge back with a reviewed pull request. Never commit on `feature/native-sign-in`.
-4. Write the failing test first. Then write the smallest change that makes it pass. Every owner-flagged issue keeps a regression test in `MirzaFullKeyboardRegressionTest.kt` or a new test file next to it.
+4. Write the failing test first, see it fail, then write the smallest change that makes it pass. Every owner-flagged issue keeps a regression test in `MirzaFullKeyboardRegressionTest.kt` or a new test file next to it.
+4a. Feature guard. `keyboard/SPEC_TESTS.md` maps every spec row to the tests that prove it. Before you write code for a spec row, add its acceptance tests and its line in that file. A test must drive the real behaviour (the real service with key presses on a fake field, the real view laid out, the real store on disk) and must not mirror the implementation. A WP is not done while a row it delivers has no test in that file.
+4b. Never weaken, skip or delete an existing test to make a change pass. If an old test is wrong because the owner changed a decision, change it in its own commit and name the decision (date and words) in the commit message. Before you start and before you finish, run the whole suite (`:mirza:testDebugUnitTest`, `:ime:remote`, `:ime:fileprovider`, root `:dictation` and `:keyboard`); every test that passed before must pass after.
 5. Keep changes inside the files the WP names. If you must touch another WP's hot file (section 4), say so in the card first.
 6. Prefer Mirza code in `fullkeyboard/mirza/` over edits inside AnySoftKeyboard (`fullkeyboard/ime/`). When an engine edit is needed, add a small static hook (pattern: `sMirzaSuggestionRewriter`) and keep the logic in `mirza/`.
 7. Put pure logic in plain Kotlin classes with no Android imports, so JVM unit tests cover it.
@@ -66,6 +80,7 @@ Lanes run in parallel. Inside a lane, WPs run in order because they edit the sam
 
 | Lane | Hot files | WPs |
 |---|---|---|
+| G — guard | tests, `keyboard/SPEC_TESTS.md` | G1 |
 | F — foundation | build files, manifest | F1, F2, F3 |
 | A — typing core | `AnySoftKeyboardSuggestions.java`, `AnySoftKeyboard.java`, `ProximityKeyDetector.java` | A1 → A7 |
 | B — fields, digits, clipboard | `KeyboardSwitcher.java`, clipboard classes, `MirzaTopBar.kt` | B1 → B5 |
@@ -80,6 +95,13 @@ Lanes run in parallel. Inside a lane, WPs run in order because they edit the sam
 ## 5. Work packages
 
 Format: **Goal** (spec IDs) · **Do** · **Test** (must fail first) · **Done when** · **Size** (agent sessions).
+
+### Lane G — guard
+
+**G1. Feature guard (owner, 25 Nov).** Depends on: nothing. Tests and documents only.
+- Do: (1) Write `keyboard/SPEC_TESTS.md`: one line per spec row (پ, ع, ک, س, ص, ب, ظ, ر, ه, ا, م) with its status (built / partly / not built) and the exact test names that guard it today. (2) For every row that is built or partly built and has no real-behaviour test, add one (the owner's fixed requirements in `FULL_KEYBOARD_1.0.md` first: Samsung-like Persian layout, 3 suggestions, 5 top-bar buttons, last mode remembered, voice panel, half-space, no Arabic «ي ك», symbols pages, emoji page, AI row, settings). (3) Add `fullkeyboard/scripts/spec_tests_check.sh`: fails when a test named in `SPEC_TESTS.md` does not exist or a built row has no test; run it in the CI job. (4) Add a short user-journey test that types a sentence, swipes a word, corrects, restores, pastes from the clipboard and switches to voice and back on one service instance, to catch features that break each other.
+- Done when: the check script passes in CI; every built row has at least one test; the suite is green.
+- Size: 2.
 
 ### Lane F — foundation (first)
 
