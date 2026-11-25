@@ -139,8 +139,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
+    /** Every key the keyboard sent as a key event (on release), in order; the cursor keys are the app's to apply. */
+    val sentKeys = mutableListOf<Int>()
+
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_UP) return true
+        sentKeys += event.keyCode
         when (event.keyCode) {
             KeyEvent.KEYCODE_DEL -> if (selStart != selEnd) {
                 text.delete(selStart, selEnd); move(selStart)

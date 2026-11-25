@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -447,5 +448,171 @@ class MirzaFeatureGuardTest {
         kb.press(KeyCodes.MODE_ALPHABET)
         assertTrue("some events were sent: $events", events.isNotEmpty())
         for (e in events) for (w in words) assertFalse("«$w» in event «$e»", e.contains(w))
+    }
+
+    // ---- G1 spot check: rows whose mapped tests read source files or constants, now driven for real ----
+
+    /**
+     * پ۳ (spec: completion before the word ends; weakness ۶: the engine cannot complete across a half-space): with the
+     * shipped word list, the real strip offers «می‌خوام» for «میخو»; a pick writes it. «کتابه» is itself a listed
+     * word, so the spec's own example is left to A4 (see SPEC_TESTS.md).
+     */
+    @Test
+    fun `unfinished letters bring the half-space word into the strip and a pick writes it`() {
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        MirzaTypoFix.install(context)
+        MirzaHalfSpace.install(context)
+        kb.waitFor("dictionaries") { MirzaTypoFix.fixer != null && AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter != null }
+        kb.reopen()
+        val want = "می‌خوام"
+        kb.type("میخو")
+        assertTrue("strip after «میخو»: ${kb.service.strip()}", want in kb.service.strip())
+        kb.pick(want)
+        assertEquals("$want ", kb.field.value)
+    }
+
+    private fun slide(from: Int, left: Boolean) {
+        kb.service.onFirstDownKey(from)
+        if (left) kb.service.onSwipeLeft(false) else kb.service.onSwipeRight(false)
+        kb.idle()
+    }
+
+    /** پ۸ (the engine's backspace gesture): a slide on backspace deletes the last word and leaves the rest. */
+    @Test
+    fun `a slide on backspace deletes the last word`() {
+        kb.type("سلام")
+        kb.space()
+        kb.type("من")
+        slide(KeyCodes.DELETE, left = true)
+        assertEquals("the word «من» is gone", "سلام ", kb.field.value)
+    }
+
+    /**
+     * پ۸ (Mirza's own defaults, mirza/src/full/res/values/strings.xml: «Gboard-style cursor control when swiping
+     * left/right on the spacebar»): a slide on the space bar sends the cursor keys, and the keys stay on the letters.
+     */
+    @Ignore("BROKEN: a slide on the space bar switches to the symbols page; Mirza's cursor defaults are never read by the engine")
+    @Test
+    fun `a slide on the space bar sends the cursor keys`() {
+        kb.type("سلام")
+        slide(KeyCodes.SPACE, left = true)
+        slide(KeyCodes.SPACE, left = false)
+        assertEquals(listOf(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT), kb.field.sentKeys)
+        assertEquals("سلام", kb.field.value)
+        assertTrue("still the Persian letters: ${locale()}", locale().startsWith("fa") && 'ص'.code in allCodes())
+    }
+
+    /** ظ۵: the real top bar shows the icons of Mirza's design system (Solar), and the microphone is the thin outline one. */
+    @Test
+    fun `the real top bar draws mirza's design-system icons`() {
+        val expected = mapOf(
+            tr("ایموجی", "Emoji") to app.getmirza.keyboard.R.drawable.sol_emoji,
+            tr("کلیپ‌بورد", "Clipboard") to app.getmirza.dictation.R.drawable.sol_copy,
+            tr("هوش مصنوعی میرزا", "Mirza AI") to app.getmirza.dictation.R.drawable.sol_sparkles,
+            tr("بیشتر", "More") to app.getmirza.dictation.R.drawable.sol_more,
+            tr("حالت صوتی", "Voice mode") to app.getmirza.keyboard.R.drawable.mirza_mic_line,
+        )
+        val shown = kb.buttons(kb.topBar.view).associate { kb.name(it) to shadowOf((it as ImageView).drawable).createdFromResId }
+        assertEquals(expected, shown)
+    }
+
+    /** ظ۹ (owner, 22 Nov): the real Arabic keys are drawn in Noto Sans Arabic; Persian and English go back to Mirza's Estedad. */
+    @Test
+    fun `the arabic keys are drawn in their own typeface and persian keys in mirza's`() {
+        val view = kb.service.inputView as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
+        fun typeface() = com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase::class.java
+            .getDeclaredField("mCustomRegularTypeface").apply { isAccessible = true }.get(view)
+        val persian = androidx.core.content.res.ResourcesCompat.getFont(context, app.getmirza.dictation.R.font.estedad_medium)
+        val arabic = androidx.core.content.res.ResourcesCompat.getFont(context, app.getmirza.keyboard.R.font.noto_sans_arabic_medium)
+        assertTrue("two typefaces load", persian != null && arabic != null && persian !== arabic)
+        assertTrue("Persian keys: Estedad", typeface() === persian)
+        kb.press(KeyCodes.MODE_ALPHABET) // English
+        assertTrue("English keys: Estedad", typeface() === persian)
+        kb.press(KeyCodes.MODE_ALPHABET) // Arabic
+        assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
+        assertTrue("Arabic keys: Noto Sans Arabic", typeface() === arabic)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("Persian again: Estedad", typeface() === persian)
+    }
+
+    /** ظ۱۰: the app as Android reads it (merged manifest and resources): its id, and «Mirza Persian Keyboard» for the app and its keyboard. */
+    @Test
+    fun `the app and its keyboard are app getmirza keyboard full named mirza persian keyboard`() {
+        assertEquals("app.getmirza.keyboard.full", context.packageName)
+        val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, MirzaFullKeyboardService::class.java), 0)
+        val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
+        for ((language, name) in listOf("fa" to "کیبرد فارسی میرزا", "en" to "Mirza Persian Keyboard")) {
+            val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
+            val res = context.createConfigurationContext(config).resources
+            assertEquals("$language app name", name, res.getString(context.applicationInfo.labelRes))
+            assertEquals("$language keyboard name", name, res.getString(imeLabel))
+        }
+    }
+
+    /** م۸ (height setting): «بلند» on the real settings page makes the keys taller at the next open, «کوتاه» shorter. */
+    @Test
+    fun `the keyboard height setting makes the keys taller and shorter`() {
+        val normal = rows()[1][0].height
+        fun choose(choice: String): Int {
+            val page = settings()[2].view!!
+            kb.views(page).filterIsInstance<TextView>().first { it.text.toString() == choice }.performClick()
+            kb.settle()
+            kb.closeAndOpen()
+            return rows()[1][0].height
+        }
+        val tall = choose(tr("بلند", "Tall"))
+        assertTrue("tall $tall > normal $normal", tall > normal)
+        val short = choose(tr("کوتاه", "Short"))
+        assertTrue("short $short < normal $normal", short < normal)
+        assertEquals("normal again", normal, choose(tr("معمولی", "Normal")))
+    }
+
+    /**
+     * ص۳, ص۴ (owner, 24 Nov: «مرتب کن» and «برگردان»): signed in and online, «مرتب کن» sends the field's text and writes
+     * the server's tidy text; «برگردان» puts the typed text back. A local server stands in for Mirza's.
+     */
+    @Test
+    fun `«مرتب کن» writes the server's tidy text and «برگردان» puts the typed text back`() {
+        val tidy = "سلام، خوبی؟"
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/dictation/cleanup") { ex ->
+            asked += org.json.JSONObject(ex.requestBody.readBytes().toString(Charsets.UTF_8)).getString("text")
+            val answer = org.json.JSONObject().put("text", tidy).put("uid", "t1").toString().toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, answer.size.toLong())
+            ex.responseBody.use { it.write(answer) }
+        }
+        server.start()
+        try {
+            val prefs = app.getmirza.qalam.Prefs(context)
+            prefs.apiBase = "http://127.0.0.1:${server.address.port}"
+            fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+            prefs.accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+
+            kb.type("سلام")
+            kb.space()
+            kb.type("خوبی")
+            kb.space() // a finished word: the bar shows its buttons again, not suggestions
+            val typed = kb.field.value
+            val bar = kb.topBar.view
+            val status = { kb.views(bar).filterIsInstance<TextView>().map { it.text.toString() } }
+            kb.tap(bar, tr("هوش مصنوعی میرزا", "Mirza AI"))
+            kb.tap(bar, tr("مرتب کن", "Tidy"))
+            kb.waitFor("the tidy text in the field") { shadowOf(android.os.Looper.getMainLooper()).idle(); kb.field.value == tidy }
+            assertEquals("the field's text went to the server", listOf(typed), asked.toList())
+            assertTrue("status: ${status()}", "مرتب شد" in status())
+            kb.tap(bar, tr("برگردان", "Undo"))
+            assertEquals("«برگردان» puts the typed text back", typed, kb.field.value)
+            assertTrue("status: ${status()}", "متن قبلی برگشت" in status())
+            assertTrue("no text in the events: $events", events.none { it.contains("سلام") || it.contains("خوبی") })
+        } finally {
+            server.stop(0)
+        }
     }
 }
