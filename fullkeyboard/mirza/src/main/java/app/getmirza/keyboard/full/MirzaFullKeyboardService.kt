@@ -46,6 +46,9 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private var askShell: FrameLayout? = null
     private var topBar: MirzaTopBar? = null
     private var emojiPanel: MirzaEmojiPanel? = null
+    /** Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. */
+    private val clipboard by lazy { MirzaClipboard(this, isPrivate = { suggest.isIncognitoMode }) }
+    private var clipPanel: MirzaClipboardPanel? = null
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
     /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
     private var cursorAtStart = true
@@ -82,10 +85,12 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
         )
         voicePanel.onCreate()
+        clipboard.start()
     }
 
     override fun onDestroy() {
         endEditorSession()
+        clipboard.stop()
         voicePanel.onDestroy()
         super.onDestroy()
     }
@@ -134,6 +139,14 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             onKeys = { emojiPanel?.hide() },
         )
         emojiPanel = emoji
+        val clipChip = MirzaClipChipView(this, resolvePalette(), onPaste = { clipboard.takeChip()?.let(::pasteClip) }, onClose = { clipboard.dismissChip() })
+        bar.setClipRow(clipChip.view)
+        clipboard.onChipChanged = { shown ->
+            shown?.let(clipChip::bind)
+            topBar?.showClip(shown != null)
+        }
+        val clips = MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = { clipPanel?.hide() })
+        clipPanel = clips
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -176,6 +189,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
                 emoji.view,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM),
             )
+            addView(clips.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
         }
         askShell = shell
 
@@ -215,9 +229,11 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         modeController.onStartInputView(restarting)
         voicePanel.onStartInputView(restarting)
         emojiPanel?.hide()
+        clipPanel?.hide()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
         topBar?.showToolbar()
         topBar?.setIncognito(suggest.isIncognitoMode)
+        clipboard.onStartInput(attribute)
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
@@ -231,6 +247,8 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onFinishInputView(finishingInput: Boolean) {
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
+        clipboard.onFinishInput()
+        clipPanel?.hide()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -295,6 +313,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
                 return
             }
         }
+        clipboard.onTyping()
         super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
         syncTopBarVisibility()
     }
@@ -340,6 +359,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     private fun switchToVoice() {
         // Close emoji / utility overlay if open before switching back to voice.
         emojiPanel?.hide()
+        clipPanel?.hide()
         handleCloseRequest()
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showVoice()
@@ -362,8 +382,9 @@ class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun handleToolbarAction(action: ToolbarAction) {
         when (action) {
-            ToolbarAction.EMOJI -> askContainerView?.let { emojiPanel?.show(it.height, it.bottomPadding) }
-            ToolbarAction.CLIPBOARD -> dispatchFunctionKey(KeyCodes.CLIPBOARD_PASTE_POPUP)
+            ToolbarAction.EMOJI -> askContainerView?.let { clipPanel?.hide(); emojiPanel?.show(it.height, it.bottomPadding) }
+            // Mirza's page, not the engine's dialog: that one showed nothing after a restart (owner, 25 Nov).
+            ToolbarAction.CLIPBOARD -> askContainerView?.let { emojiPanel?.hide(); clipPanel?.show(it.height, it.bottomPadding) }
             ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
             ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
@@ -498,6 +519,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     /** Private mode on, by the user or by the field (password, no-learning): a running request stops (spec ا۱). */
     override fun setIncognito(enable: Boolean, byUser: Boolean) {
         super.setIncognito(enable, byUser)
+        clipboard.onPrivateMode(enable)
         if (enable) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
             reportAi(it.outcome, 0, 0)
             showServerRow(it)
@@ -511,6 +533,16 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     /** One usage event per outcome: counts and timings only, never the text. */
     private fun reportAi(outcome: ServerActionState.Outcome, chars: Int, ms: Long) {
         Monitoring.event("keyboard_ai", ServerActionState.eventProps("tidy", outcome, chars, ms))
+    }
+
+    /** Writes a clipboard item into the field, as typed text: no styling, no word correction over it. */
+    private fun pasteClip(text: String) {
+        val ic = currentInputConnection ?: return
+        abortCorrectionAndResetPredictionState(false)
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
     }
 
     private fun dispatchFunctionKey(code: Int) {
