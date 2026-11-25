@@ -122,10 +122,11 @@ class MirzaUpdateChipTest {
         kb.tap(kb.topBar.view, "بستن")
         assertFalse("به‌روزرسانی" in names())
         kb.closeAndOpen()
-        assertFalse("not again for a day", "به‌روزرسانی" in names())
+        assertFalse("not again", "به‌روزرسانی" in names())
         now += 24 * 60 * 60 * 1000L
         kb.closeAndOpen()
-        assertTrue("back after a day", "به‌روزرسانی" in names())
+        // Spec ر۷ (owner, 3 Azar 1405): «کاربر بتواند ببندد و تا نسخهٔ بعد دوباره نیاید».
+        assertFalse("still away after a day: until the next version", "به‌روزرسانی" in names())
 
         server.publish(19, forced = true)
         MirzaUpdates.instance!!.check(manual = true) { _, _ -> }

@@ -101,7 +101,7 @@ class MirzaUpdatePolicyTest {
     ) = ChipInput(offer, forced, phase, null, notice, dismissedCode, dismissedUntil, now, typing)
 
     @Test
-    fun `the chip shows at open, goes when typing starts, and a dismissed version stays away for a day`() {
+    fun `the chip shows at open, goes when typing starts, and a dismissed version stays away until the next version`() {
         assertEquals(ChipKind.UPDATE, MirzaUpdatePolicy.chip(input())?.kind)
         assertEquals(ChipKind.UPDATE, MirzaUpdatePolicy.chip(input(phase = Phase.IDLE))?.kind)
         assertEquals(ChipKind.UPDATE, MirzaUpdatePolicy.chip(input(phase = Phase.FAILED))?.kind)
@@ -112,9 +112,10 @@ class MirzaUpdatePolicyTest {
 
         val now = 10 * hour
         val until = MirzaUpdatePolicy.dismissedUntil(now)
-        assertEquals(now + 24 * hour, until)
         assertNull(MirzaUpdatePolicy.chip(input(dismissedCode = 18, dismissedUntil = until, now = now + 23 * hour)))
-        assertNotNull("back after a day", MirzaUpdatePolicy.chip(input(dismissedCode = 18, dismissedUntil = until, now = now + 24 * hour)))
+        // Spec ر۷ (owner, 3 Azar 1405): «کاربر بتواند ببندد و تا نسخهٔ بعد دوباره نیاید».
+        assertNull("still away after a day", MirzaUpdatePolicy.chip(input(dismissedCode = 18, dismissedUntil = until, now = now + 24 * hour)))
+        assertNull("still away a month later", MirzaUpdatePolicy.chip(input(dismissedCode = 18, dismissedUntil = until, now = now + 720 * hour)))
         assertNotNull("a newer version is news again", MirzaUpdatePolicy.chip(input(offer = 19, dismissedCode = 18, dismissedUntil = until, now = now + hour)))
     }
 
