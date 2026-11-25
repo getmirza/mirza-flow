@@ -585,6 +585,16 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
   }
 
+  /**
+   * Mirza (spec پ4ب): resetting the word in progress also ends a pending swipe word, so the next key does not write
+   * it again (the full keyboard deletes a swiped word as a whole this way).
+   */
+  @Override
+  protected void abortCorrectionAndResetPredictionState(boolean disabledUntilNextInputStart) {
+    super.abortCorrectionAndResetPredictionState(disabledUntilNextInputStart);
+    mJustPerformedGesture = false;
+  }
+
   private void confirmLastGesture(boolean withAutoSpace) {
     if (mJustPerformedGesture) {
       pickSuggestionManually(0, getCurrentComposedWord().getTypedWord(), withAutoSpace);
