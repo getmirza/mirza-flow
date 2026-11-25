@@ -400,7 +400,9 @@ class VoicePanel(
         val stage = object : FrameLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(area.measuredHeight, MeasureSpec.EXACTLY))
+                val exact = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+                val height = stageHeight(exact, MeasureSpec.getSize(heightSpec), area.measuredHeight)
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
         }.apply {
             addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
@@ -866,6 +868,13 @@ class VoicePanel(
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /**
+         * The voice stage's height: its content's, or the larger exact height a parent gives it. The full keyboard's
+         * fixed frame gives the keys' height, so the microphone sits in the middle (owner, 24 Nov; spec ظ۳). The voice
+         * keyboard sizes to its content and never gives more, so it keeps its height.
+         */
+        fun stageHeight(exact: Boolean, offered: Int, content: Int): Int = if (exact) maxOf(offered, content) else content
+
         private val MIRZA_CYAN = MirzaTokens.primary.main // idle dictate button (name kept; colour is the web primary)
         private val RECORDING_RED = MirzaTokens.error.main
         private val PROCESSING_GREY = MirzaTokens.grey500

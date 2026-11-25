@@ -34,7 +34,7 @@
         <Key android:codes="33" android:keyLabel="!"/>
         <Key android:codes="64" android:keyLabel="\@"/>
         <Key android:codes="35" android:keyLabel="\#"/>
-        <Key android:codes="65020" android:keyLabel="﷼"/>
+        <Key android:codes="65020" android:keyLabel="ریال"/>
         <Key android:codes="37" android:keyLabel="%" android:popupCharacters="&#1642;"/>
         <Key android:codes="94" android:keyLabel="^"/>
         <Key android:codes="38" android:keyLabel="&amp;"/>
