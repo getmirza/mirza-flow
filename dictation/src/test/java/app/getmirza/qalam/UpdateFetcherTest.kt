@@ -81,4 +81,23 @@ class UpdateFetcherTest {
         fetcher().fetch("9.9.9", url, sha, apk.size.toLong())
         assertEquals(before, ranges.size)
     }
+
+    // Wave 2b review (U-1, U-2): the fetcher never hands back a file it did not check, and stops at the declared size.
+
+    @Test fun `a kept file with the right digest but not the declared size is not used`() {
+        fetcher().fetch("9.9.9", url, sha, apk.size.toLong())
+        try { fetcher().fetch("9.9.9", url, sha, apk.size + 5L); fail("the declared size must hold for a kept file too") } catch (e: IOException) { /* expected */ }
+    }
+
+    @Test fun `a checked file that cannot take its final name is an error, never handed back`() {
+        File(dir, "qalam-9.9.9.apk").apply { mkdirs(); File(this, "x").writeText("x") } // a folder holds the name
+        try { fetcher().fetch("9.9.9", url, sha, apk.size.toLong()); fail("the rename failed") } catch (e: IOException) { /* expected */ }
+    }
+
+    @Test fun `an answer longer than the declared size stops at it and is refused`() {
+        val percents = ArrayList<Int?>()
+        try { fetcher(percents).fetch("9.9.9", url, sha, 1_000); fail("too long") } catch (e: UpdateFetcher.BadFile) { assertTrue(e.message!!, "size" in e.message!!) }
+        assertTrue("stopped before reading the whole answer: $percents", percents.isEmpty())
+        assertFalse(File(dir, "qalam-9.9.9.apk.part").exists())
+    }
 }

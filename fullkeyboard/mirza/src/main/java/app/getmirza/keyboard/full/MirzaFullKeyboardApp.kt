@@ -35,8 +35,9 @@ class MirzaFullKeyboardApp : AnyApplication() {
             Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))
         }
         DirectBoot.whenUnlocked(this) {
-            startMirzaKeyboard(this)
+            startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
             AppIdentity.displayName = AppName("کیبرد فارسی میرزا", "Mirza Persian Keyboard")
+            MirzaUpdates.start(this)
         }
     }
 

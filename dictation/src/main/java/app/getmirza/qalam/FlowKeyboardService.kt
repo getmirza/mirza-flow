@@ -85,7 +85,12 @@ class VoicePanel(
     private val onShowKeys: (() -> Unit)? = null,
     private val rebuild: () -> Unit = { ims.setInputView(ims.onCreateInputView()) },
 ) : ContextWrapper(ims) {
-    private val currentInputConnection get() = ims.currentInputConnection
+    /**
+     * Runs before the panel writes into the field (live text, a result, its delete keys). The full keyboard uses it to
+     * end its own records of what the person typed (review R4); the voice keyboard leaves it empty.
+     */
+    var beforeWrite: () -> Unit = {}
+    private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
     // Parallel: an upload given up at its deadline must not hold up the next dictation.

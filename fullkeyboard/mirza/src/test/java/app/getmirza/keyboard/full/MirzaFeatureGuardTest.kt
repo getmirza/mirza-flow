@@ -96,6 +96,8 @@ class MirzaFeatureGuardTest {
         val rows = rows()
         assertEquals("number row, three letter rows, bottom row", 5, rows.size)
         assertEquals("۱۲۳۴۵۶۷۸۹۰".map { it.code }, codes(rows[0]))
+        // B1 (spec ع۱): in an ordinary Persian text field the row also shows and types the Persian digits.
+        assertEquals("۱۲۳۴۵۶۷۸۹۰", rows[0].joinToString("") { it.label.toString() })
         // Left to right on screen; read right to left: چ ج ح خ ه ع ف ق ث ص / پ م ن ت ا ل ب ی س ش / گ ک و د ر ز ط.
         assertEquals("صثقفعهخحجچ".map { it.code }, codes(rows[1]))
         assertEquals("شسیبلاتنمپ".map { it.code }, codes(rows[2]))

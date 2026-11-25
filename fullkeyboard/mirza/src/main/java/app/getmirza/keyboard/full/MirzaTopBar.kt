@@ -53,6 +53,8 @@ class MirzaTopBar(
     private val onToolbarAction: (ToolbarAction) -> Unit,
     private val onOverflowAction: (OverflowAction) -> Unit,
     private val onAiAction: (AiAction) -> Unit = {},
+    /** «بیشتر» is opening: the service may offer the digit conversion of the selection ([setDigitAction]). */
+    private val onOverflowOpen: () -> Unit = {},
 ) {
     /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
     enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
@@ -90,8 +92,14 @@ class MirzaTopBar(
     /** The clipboard's «ready» chip row ([MirzaClipChipView]), shown in place of the buttons while it is offered. */
     private var clipRow: View? = null
     private var showingClip = false
+    /** The update chip's row ([MirzaUpdateBar], U1): after typing and the clipboard chip, before the buttons. */
+    private var updateRow: View? = null
+    private var aiButton: View? = null
+    private var showingUpdate = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
+    /** «عدد لاتین» / «عدد فارسی» in «بیشتر», only while the selected text has digits (spec ع۴). */
+    private lateinit var digitView: TextView
 
     val view: FrameLayout = FrameLayout(context).apply {
         layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -121,6 +129,7 @@ class MirzaTopBar(
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
             )
+            if (action == ToolbarAction.AI) aiButton = primaryContainer.getChildAt(primaryContainer.childCount - 1)
         }
         primaryRow.addView(
             primaryContainer,
@@ -150,6 +159,14 @@ class MirzaTopBar(
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
             )
         }
+        digitView = makeOverflowChip("") {
+            closeOverflow()
+            onOverflowAction(OverflowAction.CONVERT_DIGITS)
+        }.apply {
+            setTextColor(palette.accent)
+            visibility = View.GONE
+        }
+        overflowContent.addView(digitView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f))
         overflowRow.addView(
             overflowContent,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
@@ -249,6 +266,18 @@ class MirzaTopBar(
         sync()
     }
 
+    fun setUpdateRow(row: View) {
+        updateRow?.let { view.removeView(it) }
+        updateRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showUpdate(show: Boolean) {
+        showingUpdate = show
+        sync()
+    }
+
     fun showToolbar() {
         showingSuggestions = false
         showingOverflow = false
@@ -270,6 +299,12 @@ class MirzaTopBar(
         sync()
     }
 
+    /** The «میرزا» button is there (false in a password field: kept in place, not shown, not tappable; D-5). */
+    fun setAiAvailable(available: Boolean) {
+        aiButton?.visibility = if (available) View.VISIBLE else View.INVISIBLE
+        if (!available && showingAi) closeAi()
+    }
+
     fun setIncognito(active: Boolean) {
         incognitoActive = active
         incognitoView?.setTextColor(if (active) palette.accent else palette.icon)
@@ -277,7 +312,18 @@ class MirzaTopBar(
 
     private fun toggleOverflow() {
         showingOverflow = !showingOverflow
+        if (showingOverflow) {
+            setDigitAction(null)
+            onOverflowOpen()
+        }
         sync()
+    }
+
+    /** Shows the digit conversion in «بیشتر» with [label], or hides it (null). */
+    fun setDigitAction(label: String?) {
+        digitView.text = label.orEmpty()
+        digitView.contentDescription = label
+        digitView.visibility = if (label == null) View.GONE else View.VISIBLE
     }
 
     private fun closeOverflow() {
@@ -291,11 +337,13 @@ class MirzaTopBar(
         overflowRow.visibility = View.GONE
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
+        updateRow?.visibility = View.GONE
         when {
             showingSuggestions -> view.setBackgroundColor(Color.TRANSPARENT)
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
+            showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
     }
@@ -357,6 +405,7 @@ class MirzaTopBar(
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
         OverflowAction.TEXT_SELECT -> tr("انتخاب", "Select")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
+        OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }
 
     companion object {

@@ -391,7 +391,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   @Override
   public void onMultiTapStarted() {
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic != null) {
       ic.beginBatchEdit();
     }
@@ -401,7 +401,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   @Override
   public void onMultiTapEnded() {
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic != null) {
       ic.endBatchEdit();
     }
@@ -411,7 +411,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   private void onFunctionKey(final int primaryCode, final Keyboard.Key key, final boolean fromUI) {
     if (BuildConfig.DEBUG) Logger.d(TAG, "onFunctionKey %d", primaryCode);
 
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
 
     switch (primaryCode) {
       case KeyCodes.DELETE:
@@ -616,7 +616,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       final int[] nearByKeyCodes) {
     if (BuildConfig.DEBUG) Logger.d(TAG, "onNonFunctionKey %d", primaryCode);
 
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
 
     switch (primaryCode) {
       case KeyCodes.ENTER:
@@ -697,7 +697,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   @Override
   public void onKey(
       int primaryCode, Keyboard.Key key, int multiTapIndex, int[] nearByKeyCodes, boolean fromUI) {
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     if (ic != null) ic.beginBatchEdit();
     super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
     if (primaryCode > 0) {
@@ -734,7 +734,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void sendTab() {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) {
       return;
     }
@@ -753,7 +753,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void sendEscape() {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) {
       return;
     }
@@ -938,7 +938,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void handleDeleteLastCharacter(boolean forMultiTap) {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     final WordComposer currentComposedWord = getCurrentComposedWord();
     final boolean wordManipulation =
         (isPredictionOn() || isRadicalInputMode())
@@ -1068,7 +1068,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void toggleCaseOfSelectedCharacters() {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) return;
     // we have not received notification that something is selected.
     // no need to make a costly getExtractedText call.
@@ -1126,7 +1126,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void wrapSelectionWithCharacters(int prefix, int postfix) {
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic == null) return;
     final ExtractedText et = getExtractedText();
     if (et == null) return;
@@ -1198,7 +1198,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   @Override
   public void onPress(int primaryCode) {
     super.onPress(primaryCode);
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
 
     if (primaryCode == KeyCodes.SHIFT) {
       mShiftKeyState.onPress();
@@ -1221,7 +1221,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   @Override
   public void onRelease(int primaryCode) {
     super.onRelease(primaryCode);
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (primaryCode == KeyCodes.SHIFT) {
       // Re-evaluate auto-capitalization if Shift was held as a momentary modifier (e.g.,
       // Shift+Delete, Shift+Enter)
@@ -1412,7 +1412,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     } else {
       shouldDeleteUsingCompletion = false;
     }
-    InputConnection ic = getCurrentInputConnection();
+    InputConnection ic = getEditConnection();
     if (ic != null) {
       if (isPredictionOn() && shouldDeleteUsingCompletion) {
         ic.setComposingText(currentComposedWord.getTypedWord() /* mComposing */, 1);
@@ -1439,7 +1439,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   }
 
   private void updateShiftStateNow() {
-    final InputConnection ic = getCurrentInputConnection();
+    final InputConnection ic = getEditConnection();
     EditorInfo ei = getCurrentInputEditorInfo();
     final int caps;
     if (mKeyboardAutoCap

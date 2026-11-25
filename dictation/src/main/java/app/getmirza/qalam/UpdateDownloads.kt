@@ -228,7 +228,8 @@ class UpdateFetcher(
 
     fun fetch(version: String, url: String, sha: String?, size: Long): File {
         val ready = File(dir, "qalam-$version.apk")
-        if (ready.isFile && sha != null && sha256(ready) == sha) return ready
+        // A kept file is used again only when it is still the declared size and digest.
+        if (ready.isFile && sha != null && (size <= 0 || ready.length() == size) && sha256(ready) == sha) return ready
         val part = File(dir, "qalam-$version.apk.part")
         val have = if (part.isFile) part.length() else 0L
         val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
@@ -240,6 +241,8 @@ class UpdateFetcher(
             }
             val body = res.body ?: throw IOException("empty response")
             val startAt = if (resumed) have else 0L
+            // An answer longer than the declared size is refused before it is read (wave 2b review, U-2).
+            if (size > 0 && body.contentLength() > 0 && startAt + body.contentLength() > size) { part.delete(); throw BadFile("size ${startAt + body.contentLength()} > $size") }
             val total = (body.contentLength().takeIf { it > 0 }?.plus(startAt)) ?: size
             var done = startAt
             var last = -1
@@ -250,8 +253,9 @@ class UpdateFetcher(
                         if (isStopped()) throw IOException("stopped")
                         val n = input.read(buf)
                         if (n < 0) break
-                        out.write(buf, 0, n)
                         done += n
+                        if (size > 0 && done > size) { part.delete(); throw BadFile("size $done > $size") }
+                        out.write(buf, 0, n)
                         val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else null
                         if (percent != last) { last = percent ?: -1; onPercent(percent) }
                     }
@@ -260,7 +264,8 @@ class UpdateFetcher(
         }
         if (size > 0 && part.length() != size) { part.delete(); throw BadFile("size ${part.length()} != $size") }
         if (sha != null && sha256(part) != sha) { part.delete(); throw BadFile("sha256 mismatch") }
-        part.renameTo(ready)
+        // A file that did not take its name is not the checked file (wave 2b review, U-1).
+        if (!part.renameTo(ready)) throw IOException("rename failed")
         return ready
     }
 
