@@ -1,8 +1,10 @@
 """Builds the fixed Persian test set of the typing-quality bench (plan WP F3, spec پ۵ and پ۶).
 
-Writes mirza/src/test/resources/typing_bench/testset.tsv: id, register, source, sentence. Two registers:
-- conversational: Tatoeba Persian sentences (https://tatoeba.org, CC BY 2.0 FR), file pes_sentences.tsv.bz2 from
-  https://downloads.tatoeba.org/exports/per_language/pes/;
+Writes mirza/src/test/resources/typing_bench/testset.tsv: id, register, source, sentence, licence, author. Each row
+keeps its own source's licence; the file as a whole has no single licence. Two registers:
+- conversational: Tatoeba Persian sentences (https://tatoeba.org), file pes_sentences_detailed.tsv.bz2 from
+  https://downloads.tatoeba.org/exports/per_language/pes/ (it names each sentence's author). Licence per sentence:
+  CC BY 2.0 FR, or CC0 1.0 when its id is in https://downloads.tatoeba.org/exports/sentences_CC0.tar.bz2;
 - formal: the test part of the Persian Dependency Treebank in Universal Dependencies (UD_Persian-PerDT, CC BY-SA 4.0),
   file fa_perdt-ud-test.conllu from https://github.com/UniversalDependencies/UD_Persian-PerDT.
 
@@ -12,7 +14,10 @@ fas_newscrawl_2011_100K for PersianPrebuild.xml, pes_community_2017 and pes_wiki
 persian_nextwords.tsv). The script prints how many it dropped per corpus.
 
 Never use real Mirza users' text here. Run (stdlib only, from this folder):
-  uv run python build_testset.py <tatoeba.tsv.bz2> <perdt-test.conllu> <leipzig.tar.gz> [<leipzig.tar.gz> ...]
+  uv run python build_testset.py <pes_sentences_detailed.tsv.bz2> <sentences_CC0.tar.bz2> <perdt-test.conllu> \
+      <leipzig.tar.gz> [<leipzig.tar.gz> ...]
+  uv run python build_testset.py --attribute <pes_sentences_detailed.tsv.bz2> <sentences_CC0.tar.bz2>
+The second form only rewrites the licence and author columns and the header of the existing set (same sentences).
 """
 import bz2
 import hashlib
@@ -56,11 +61,77 @@ def usable(text):
 
 
 def tatoeba(path):
+    """id, lang, text (pes_sentences.tsv) or id, lang, text, username, added, modified (pes_sentences_detailed.tsv)."""
     with bz2.open(path, "rt", encoding="utf-8") as f:
         for line in f:
             parts = line.rstrip("\n").split("\t")
-            if len(parts) == 3:
+            if len(parts) >= 3:
                 yield "tatoeba:" + parts[0], parts[2]
+
+
+def tatoeba_authors(path):
+    """Sentence id → the Tatoeba username that owns it ("" when the sentence has no owner)."""
+    authors = {}
+    with bz2.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 4:
+                authors[parts[0]] = "" if parts[3] in ("\\N", "") else parts[3]
+    return authors
+
+
+def tatoeba_cc0(path):
+    """Ids of the sentences Tatoeba publishes under CC0 (sentences_CC0.tar.bz2 or the .csv inside it)."""
+    if path.endswith(".csv"):
+        lines = open(path, encoding="utf-8")
+    else:
+        tar = tarfile.open(path, "r:bz2")
+        member = next(m for m in tar if m.name.endswith(".csv"))
+        lines = (raw.decode("utf-8") for raw in tar.extractfile(member))
+    return {line.split("\t", 1)[0] for line in lines}
+
+
+LICENCES = {"tatoeba": "CC BY 2.0 FR", "tatoeba-cc0": "CC0 1.0", "ud-perdt": "CC BY-SA 4.0"}
+HEADER = """# Persian typing-bench test set. Built by fullkeyboard/scripts/typing_bench/build_testset.py.
+# Columns: id, register, source, sentence, licence, author. Each row keeps its own source's licence; the file as a
+# whole is not under one licence. Characters normalised (Arabic yeh/kaf, vowel marks, tatweel, spacing): see the script.
+# conversational: Tatoeba, https://tatoeba.org; source column tatoeba:<sentence number>, the sentence is at
+#   https://tatoeba.org/sentences/show/<number>; author is its Tatoeba username. Licence CC BY 2.0 FR
+#   (https://creativecommons.org/licenses/by/2.0/fr/) or CC0 1.0 for sentences in Tatoeba's CC0 export.
+#   Data: https://downloads.tatoeba.org/exports/per_language/pes/pes_sentences_detailed.tsv.bz2
+# formal: UD_Persian-PerDT test part (Universal Dependencies), https://github.com/UniversalDependencies/UD_Persian-PerDT;
+#   source column ud-perdt:<sent_id>. Licence CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+#   Contributors: Mohammad Sadegh Rasooli, Pegah Safari, Amirsaeid Moloodi, Alireza Nourian.
+#   Cite: Mohammad Sadegh Rasooli, Manouchehr Kouhestani, and Amirsaeid Moloodi. "Development of a Persian syntactic
+#   dependency treebank." Proceedings of NAACL-HLT 2013. And: Mohammad Sadegh Rasooli, Pegah Safari, Amirsaeid
+#   Moloodi, and Alireza Nourian. "The Persian Dependency Treebank Made Universal." 2020.
+"""
+
+
+def credit(source_id, authors, cc0):
+    """(licence, author) of one row."""
+    corpus, sid = source_id.split(":", 1)
+    if corpus == "tatoeba":
+        if sid not in authors:
+            sys.exit(f"tatoeba sentence {sid} is not in the detailed export: use a newer export")
+        return LICENCES["tatoeba-cc0" if sid in cc0 else "tatoeba"], authors[sid]
+    return LICENCES[corpus], "UD_Persian-PerDT contributors"
+
+
+def write(rows, authors, cc0):
+    """rows: (register, source_id, text)."""
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w", encoding="utf-8") as out:
+        out.write(HEADER)
+        for i, (register, source_id, text) in enumerate(rows, 1):
+            licence, author = credit(source_id, authors, cc0)
+            out.write(f"{i}\t{register}\t{source_id}\t{text}\t{licence}\t{author}\n")
+    print(f"wrote {len(rows)} sentences to {os.path.normpath(OUT)}", file=sys.stderr)
+
+
+def attribute(detailed_path, cc0_path):
+    rows = [line.rstrip("\n").split("\t")[1:4] for line in open(OUT, encoding="utf-8") if line.strip() and not line.startswith("#")]
+    write([tuple(r) for r in rows], tatoeba_authors(detailed_path), tatoeba_cc0(cc0_path))
 
 
 def perdt(path):
@@ -90,7 +161,7 @@ def candidates(register, rows):
             yield register, source_id, text, k
 
 
-def main(tatoeba_path, perdt_path, corpora):
+def main(tatoeba_path, cc0_path, perdt_path, corpora):
     pool = list(candidates("conversational", tatoeba(tatoeba_path))) + list(candidates("formal", perdt(perdt_path)))
     keys = {row[3] for row in pool}
     leaked = set()
@@ -105,18 +176,13 @@ def main(tatoeba_path, perdt_path, corpora):
         chosen = [r for r in pool if r[0] == register][:PER_REGISTER]
         print(f"{register}: {sum(1 for r in pool if r[0] == register)} usable, {len(chosen)} kept", file=sys.stderr)
         rows += chosen
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as out:
-        out.write("# Persian typing-bench test set. Built by fullkeyboard/scripts/typing_bench/build_testset.py.\n")
-        out.write("# conversational: Tatoeba (tatoeba.org), CC BY 2.0 FR, ids are Tatoeba sentence numbers.\n")
-        out.write("# formal: UD_Persian-PerDT test part (Universal Dependencies), CC BY-SA 4.0, ids are sent_id.\n")
-        out.write("# Characters normalised (Arabic yeh/kaf, vowel marks, tatweel). This file is CC BY-SA 4.0.\n")
-        for i, (register, source_id, text, _) in enumerate(rows, 1):
-            out.write(f"{i}\t{register}\t{source_id}\t{text}\n")
-    print(f"wrote {len(rows)} sentences to {os.path.normpath(OUT)}", file=sys.stderr)
+    write([(register, source_id, text) for register, source_id, text, _ in rows], tatoeba_authors(tatoeba_path), tatoeba_cc0(cc0_path))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4:
+    if len(sys.argv) == 4 and sys.argv[1] == "--attribute":
+        attribute(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 5:
+        main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])
+    else:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2], sys.argv[3:])
