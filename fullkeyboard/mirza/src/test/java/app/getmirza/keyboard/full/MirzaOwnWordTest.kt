@@ -128,12 +128,16 @@ class MirzaOwnWordTest {
         field.appReplace("تهرانی را دیدم ", cursor = 2) // a letter joined to the word
         kb.idle(500)
         assertFalse(kb.service.strip().contains("تهارن"))
-        field.appReplace("تهران", cursor = 3) // the word alone at its place: offered, but the app changes it before the tap
+        // Wave 2b review O-1: an edit the keyboard did not make drops the record, also one that leaves the same word at
+        // the same place (it may be another occurrence of the word): nothing is offered, nothing changes.
+        field.appReplace("تهران", cursor = 3)
         kb.idle(500)
-        assertTrue("strip ${kb.service.strip()}", offered("تهارن"))
+        assertFalse("strip ${kb.service.strip()}", kb.service.strip().contains("تهارن"))
         field.holdReports = true
         field.appReplace("تهرون", cursor = 2)
-        kb.pick("تهارن")
+        field.releaseReports()
+        kb.idle(500)
+        assertFalse("strip ${kb.service.strip()}", kb.service.strip().contains("تهارن"))
         assertEquals("تهرون", field.value)
     }
 
