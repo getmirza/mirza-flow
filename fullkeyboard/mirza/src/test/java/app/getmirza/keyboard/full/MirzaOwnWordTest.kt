@@ -141,6 +141,22 @@ class MirzaOwnWordTest {
         assertEquals("تهرون", field.value)
     }
 
+    /** Review R2: the stale-tap check of the test above, as its own scenario: offered, the app changes the text
+     * without telling the keyboard yet, then the tap: nothing is replaced. */
+    @Test
+    fun `an offer made stale by an unreported app change - the tap changes nothing`() {
+        write("تهارن", "را", "دیدم")
+        cursorAt(2)
+        assertTrue("strip ${kb.service.strip()}", offered("تهارن"))
+        field.holdReports = true
+        field.appReplace("تهرون را دیدم ", cursor = 2)
+        kb.pick("تهارن")
+        assertEquals("تهرون را دیدم ", field.value)
+        field.releaseReports()
+        kb.idle()
+        assertEquals("تهرون را دیدم ", field.value)
+    }
+
     @Test
     fun `deleting the corrected word drops its own word, so a word typed as it is never gets it`() {
         write("تهارن", "تهران")
