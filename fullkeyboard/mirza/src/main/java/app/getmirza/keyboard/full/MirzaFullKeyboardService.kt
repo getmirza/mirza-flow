@@ -53,10 +53,26 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     /** The last «مرتب کن»: the text before and after, for «برگردان». */
     private var tidyBefore: String? = null
     private var tidyAfter: String? = null
-    /** What the AI row shows for its server request (spec ب۶); [aiCall] is that request, to cancel it. */
-    private val serverAction = ServerActionState()
-    @Volatile private var aiCall: okhttp3.Call? = null
+    /** What the AI row shows for its server request (spec ب۶), and the request itself (timer, cancel). */
     private val aiHandler by lazy { android.os.Handler(mainLooper) }
+    private val serverActions by lazy {
+        ServerActionRunner(
+            ServerActionState(),
+            main = object : ServerActionRunner.MainThread {
+                override fun post(block: () -> Unit) { aiHandler.post(block) }
+                override fun postDelayed(delayMs: Long, block: () -> Unit): ServerActionState.Cancellable {
+                    val task = Runnable(block)
+                    aiHandler.postDelayed(task, delayMs)
+                    return ServerActionState.Cancellable { aiHandler.removeCallbacks(task) }
+                }
+            },
+            background = { work -> Thread(work, "mirza-ai").start() },
+            session = { editorSession },
+        )
+    }
+    private val serverAction get() = serverActions.state
+    /** Counts editor sessions: a server answer is applied only in the session that asked for it. */
+    private var editorSession = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -69,6 +85,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        endEditorSession()
         voicePanel.onDestroy()
         super.onDestroy()
     }
@@ -203,7 +220,7 @@ class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.setIncognito(suggest.isIncognitoMode)
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
-            serverAction.cancel()?.let { cancelAiCall(); reportAi(it.outcome, 0, 0) }
+            endEditorSession()
             tidyBefore = null
             tidyAfter = null
             topBar?.setAiState(null, false)
@@ -212,6 +229,8 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // The keyboard closed: an answer must not edit a field the user no longer sees.
+        endEditorSession()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -411,73 +430,82 @@ class MirzaFullKeyboardService : SoftKeyboard() {
             }
             MirzaTopBar.AiAction.OPEN -> {
                 // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن».
-                if (!serverAction.running && !api.auth.isSignedIn) {
-                    serverAction.start(signedIn = false, online = true)?.let(::showServerRow)
+                if (!serverAction.running && !suggest.isIncognitoMode && !api.auth.isSignedIn) {
+                    serverAction.start(privateMode = false, signedIn = false, online = true)?.let(::showServerRow)
                 }
             }
             MirzaTopBar.AiAction.SIGN_IN -> {
                 Monitoring.event("keyboard_ai_sign_in")
+                // The server refused the saved session (401): drop it here, so the account page offers a real
+                // sign-in instead of showing the user as signed in. Only this keyboard's «ورود» does this.
+                if (serverAction.signInNeedsFreshSession()) api.auth.signOut()
                 openMirzaSettings() // Mirza's account page shows the sign-in when signed out
             }
-            MirzaTopBar.AiAction.CANCEL -> serverAction.cancel()?.let {
-                cancelAiCall()
+            MirzaTopBar.AiAction.CANCEL -> serverActions.cancel()?.let {
                 reportAi(it.outcome, 0, 0)
                 showServerRow(it)
             }
             MirzaTopBar.AiAction.TIDY -> {
-                val (text, _) = fieldText() ?: return bar.setAiState("این برنامه متنش را نمی‌دهد", false)
-                if (text.isBlank()) return bar.setAiState("اول چیزی بنویسید", false)
-                val gate = serverAction.start(api.auth.isSignedIn, OfflineEngine.isOnline(this)) ?: return
+                // Private mode is checked here, before the field is read (spec ا۱).
+                val gate = serverAction.start(suggest.isIncognitoMode, api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return
                 if (gate.outcome != ServerActionState.Outcome.RUNNING) {
-                    reportAi(gate.outcome, text.length, 0)
+                    reportAi(gate.outcome, 0, 0)
                     return showServerRow(gate)
                 }
-                bar.setAiState("در حال مرتب کردن…", false, gate.button)
                 val id = serverAction.currentId
+                val (text, _) = fieldText() ?: run {
+                    serverAction.abandon(id)
+                    return bar.setAiState("این برنامه متنش را نمی‌دهد", false)
+                }
+                if (text.isBlank()) {
+                    serverAction.abandon(id)
+                    return bar.setAiState("اول چیزی بنویسید", false)
+                }
+                bar.setAiState("در حال مرتب کردن…", false, gate.button)
                 val started = SystemClock.uptimeMillis()
-                // The limit is kept here too, so a slow sign-in renewal before the call is bounded as well.
-                aiHandler.postDelayed({
-                    serverAction.timeout(id)?.let {
-                        cancelAiCall()
-                        reportAi(it.outcome, text.length, SystemClock.uptimeMillis() - started)
-                        showServerRow(it)
-                    }
-                }, ServerActionState.TIMEOUT_MS)
-                Thread({
-                    val result = runCatching {
-                        api.cleanup(text, null, timeoutMs = ServerActionState.TIMEOUT_MS, onCall = { call ->
-                            // Ended (cancel, limit) before the call was made: it is not sent.
-                            if (serverAction.currentId == id) aiCall = call else call.cancel()
-                        }).first
-                    }
-                    aiHandler.post {
-                        val done = serverAction.finish(id, result.exceptionOrNull()) ?: return@post // ended already
-                        aiCall = null
-                        reportAi(done.outcome, text.length, SystemClock.uptimeMillis() - started)
-                        if (!done.applyText) return@post showServerRow(done)
-                        val tidy = result.getOrThrow()
-                        when {
-                            tidy.trim() == text.trim() -> bar.setAiState("متن مرتب بود", false)
-                            replaceText(text, tidy) -> {
-                                tidyBefore = text
-                                tidyAfter = tidy
-                                bar.setAiState("مرتب شد", true)
-                            }
-                            else -> bar.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                serverActions.launch(
+                    id,
+                    work = { register ->
+                        // Every call (the sign-in renewal, then the cleanup) is registered, so cancel and the time
+                        // limit stop whichever is running; a call made after the end is cancelled at once.
+                        api.cleanup(text, null, timeoutMs = ServerActionState.TIMEOUT_MS, onCall = { call -> register { call.cancel() } }).first
+                    },
+                ) { row, tidy ->
+                    reportAi(row.outcome, text.length, SystemClock.uptimeMillis() - started)
+                    // The current top bar: the view may have been rebuilt (rotation, theme) while the request ran.
+                    val current = topBar
+                    when {
+                        tidy == null -> showServerRow(row)
+                        tidy.trim() == text.trim() -> current?.setAiState("متن مرتب بود", false)
+                        replaceText(text, tidy) -> {
+                            tidyBefore = text
+                            tidyAfter = tidy
+                            current?.setAiState("مرتب شد", true)
                         }
+                        else -> current?.setAiState("متن عوض شد؛ دوباره بزنید", false)
                     }
-                }, "mirza-ai").start()
+                }
             }
+        }
+    }
+
+    /** The field closed or changed, or the service ends: the running request ends and can no longer edit text. */
+    private fun endEditorSession() {
+        editorSession++
+        serverActions.cancel()?.let { reportAi(it.outcome, 0, 0) }
+    }
+
+    /** Private mode on, by the user or by the field (password, no-learning): a running request stops (spec ا۱). */
+    override fun setIncognito(enable: Boolean, byUser: Boolean) {
+        super.setIncognito(enable, byUser)
+        if (enable) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
+            reportAi(it.outcome, 0, 0)
+            showServerRow(it)
         }
     }
 
     private fun showServerRow(row: ServerActionState.Row) {
         topBar?.setAiState(row.message, false, row.button)
-    }
-
-    private fun cancelAiCall() {
-        aiCall?.cancel()
-        aiCall = null
     }
 
     /** One usage event per outcome: counts and timings only, never the text. */
