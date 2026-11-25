@@ -1,0 +1,180 @@
+package app.getmirza.keyboard.full
+
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethod
+import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions
+import com.anysoftkeyboard.keyboards.AnyKeyboard
+import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.rx.TestRxSchedulers
+import org.junit.Assert.assertTrue
+import org.robolectric.Robolectric
+
+/**
+ * The real full keyboard on a fake field, for the feature guard (spec rows in keyboard/SPEC_TESTS.md): the real
+ * [MirzaFullKeyboardService] and the engine under it, driven by key presses, swipes, suggestion picks and taps on its
+ * own views. The same way of driving as [MirzaBackspaceTest]; run it under that test's app and word list
+ * (`@Config(application = MirzaBackspaceTest.TestApp::class, shadows = [ShadowTestWordList::class])`).
+ */
+class KeyboardHarness {
+    /** The real service, with access to the keys and the strip that the engine keeps protected. */
+    class Service : MirzaFullKeyboardService() {
+        fun keys(): AnyKeyboard = currentKeyboard!!
+        fun privateMode(on: Boolean) = setIncognito(on, true)
+        fun isPrivateNow() = suggest.isIncognitoMode
+        fun strip(): List<String> = inputViewContainer?.candidateView?.suggestions.orEmpty().map { it.toString() }
+    }
+
+    lateinit var service: Service
+    lateinit var field: FakeField
+    lateinit var im: android.inputmethodservice.AbstractInputMethodService.AbstractInputMethodImpl
+
+    /** Starts a new keyboard service on a new field, as after the keyboard's process starts. */
+    fun start(corrections: Map<String, String>? = null) {
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = corrections?.let { table ->
+            AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
+                MirzaHalfSpace.rewrite(table[typed.toString()], typed, list, highlighted, autoCorrect)
+            }
+        }
+        MirzaClipStore.resetForTests()
+        service = Robolectric.buildService(Service::class.java).create().get()
+        im = service.onCreateInputMethodInterface()
+        im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }
+        im.showSoftInput(InputMethod.SHOW_EXPLICIT, null)
+        field = FakeField(service)
+        im.startInput(field, textField())
+        TestRxSchedulers.drainAllTasks()
+        // As in MirzaBackspaceTest: the last step (a window on a screen) needs a token a test cannot get.
+        runCatching { service.showWindow(true) }
+        TestRxSchedulers.drainAllTasks()
+    }
+
+    fun stop() {
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+    }
+
+    fun textField() = EditorInfo().apply {
+        packageName = "com.example.notes"
+        inputType = EditorInfo.TYPE_CLASS_TEXT
+    }
+
+    /** The field opens again (the person taps it after the keyboard closed). */
+    fun reopen() {
+        im.restartInput(field, textField())
+        idle()
+    }
+
+    /** The keyboard closes and opens again in the same field (the framework's calls; a test has no window). */
+    fun closeAndOpen() {
+        service.onFinishInputView(true)
+        service.onStartInputView(textField(), false)
+        settle()
+    }
+
+    fun idle(ms: Long = 200) = TestRxSchedulers.foregroundAdvanceBy(ms)
+
+    /** After a settings change: the engine's settings listeners and their background work run. */
+    fun settle() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        TestRxSchedulers.drainAllTasks()
+        idle()
+    }
+
+    fun press(code: Int, waitForApp: Boolean = true) {
+        val key = service.keys().keys.firstOrNull { it.primaryCode == code }
+        service.onPress(code)
+        service.onKey(code, key, 0, intArrayOf(code), true)
+        service.onRelease(code)
+        if (waitForApp) idle()
+    }
+
+    fun type(text: String) = text.forEach { press(it.code) }
+    fun space() = press(KeyCodes.SPACE)
+    fun backspace() = press(KeyCodes.DELETE)
+
+    fun pick(word: String) {
+        service.pickSuggestionManually(0, word)
+        idle()
+    }
+
+    /** A swipe through the keys of [word], as MirzaBackspaceTest does it. */
+    fun swipe(word: String) {
+        val keyboard = service.keys()
+        fun key(c: Char): Keyboard.Key = keyboard.keys.first { it.primaryCode == c.code }
+        var from = key(word[0])
+        service.onPress(from.primaryCode)
+        assertTrue("swipe start", service.onGestureTypingInputStart(Keyboard.Key.getCenterX(from), Keyboard.Key.getCenterY(from), from as AnyKeyboard.AnyKey, SystemClock.uptimeMillis()))
+        for (c in word.drop(1)) {
+            val to = key(c)
+            for (i in 1..6) {
+                idle(16)
+                val x = Keyboard.Key.getCenterX(from) + (Keyboard.Key.getCenterX(to) - Keyboard.Key.getCenterX(from)) * i / 6
+                val y = Keyboard.Key.getCenterY(from) + (Keyboard.Key.getCenterY(to) - Keyboard.Key.getCenterY(from)) * i / 6
+                service.onGestureTypingInput(x, y, SystemClock.uptimeMillis())
+            }
+            from = to
+        }
+        idle(16)
+        assertTrue("swipe accepted", service.onGestureTypingInputDone())
+        service.onRelease(from.primaryCode)
+        idle()
+    }
+
+    /** Gives the swipe decoder of the current keys the test word list. */
+    fun swipeReady(list: List<String> = ShadowTestWordList.WORDS) {
+        val f = com.anysoftkeyboard.ime.AnySoftKeyboardWithGestureTyping::class.java.getDeclaredField("mCurrentGestureDetector")
+        val detector = f.apply { isAccessible = true }.get(service) as com.anysoftkeyboard.gesturetyping.GestureTypingDetector
+        val words = list.map { it.toCharArray() }.toTypedArray()
+        detector.setWords(listOf(words), listOf(IntArray(words.size) { 150 }))
+        TestRxSchedulers.drainAllTasks()
+        idle()
+    }
+
+    fun waitFor(what: String, check: () -> Boolean) {
+        val until = System.currentTimeMillis() + 10_000
+        while (!check()) {
+            assertTrue("timed out: $what", System.currentTimeMillis() < until)
+            idle(10)
+            Thread.sleep(10)
+        }
+    }
+
+    // ---- The service's own views ----
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> own(name: String): T =
+        MirzaFullKeyboardService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(service) as T
+
+    val topBar: MirzaTopBar get() = own("topBar")
+    val voiceView: View get() = own("voiceView")
+    val keysView: View get() = own("askShell")
+    val emojiPanel: MirzaEmojiPanel get() = own("emojiPanel")
+
+    fun views(v: View): List<View> =
+        listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+
+    /** [v] and every parent up to [root] are visible (the views are not on a screen, so View.isShown cannot tell). */
+    fun shown(v: View, root: View): Boolean {
+        var at: View? = v
+        while (at != null) {
+            if (at.visibility != View.VISIBLE) return false
+            if (at === root) return true
+            at = at.parent as? View
+        }
+        return false
+    }
+
+    /** The visible, clickable views under [root] with a name for the screen reader or a label. */
+    fun buttons(root: View): List<View> = views(root).filter { it.isClickable && shown(it, root) && it !== root }
+
+    fun name(v: View): String = v.contentDescription?.toString() ?: (v as? android.widget.TextView)?.text?.toString().orEmpty()
+
+    fun tap(root: View, name: String) {
+        val target = buttons(root).firstOrNull { name(it) == name } ?: error("no visible button «$name» in ${buttons(root).map(::name)}")
+        target.performClick()
+        idle()
+    }
+}
