@@ -12,8 +12,11 @@ class KeyboardApp : Application() {
     }
 }
 
-/** Mirza's start for a keyboard app: this one, and the full keyboard test app (fullkeyboard/mirza). */
-fun startMirzaKeyboard(application: Application) = with(application) {
+/**
+ * Mirza's start for a keyboard app: this one, and the full keyboard (fullkeyboard/mirza), which passes its own
+ * [betaUpdateUrl] so nothing that reads [app.getmirza.qalam.AppIdentity] ever offers it the voice keyboard's builds.
+ */
+fun startMirzaKeyboard(application: Application, betaUpdateUrl: String = "https://getmirza.ir/app/beta/keyboard/latest.json") = with(application) {
     // Emulator tests: adb push a 16 kHz mono PCM16 file to Android/data/<package>/files/test-mic.pcm.
     if (BuildConfig.DEBUG) app.getmirza.qalam.MicRecorder.testInput = getExternalFilesDir(null)?.resolve("test-mic.pcm")
     AppStart.begin(this, AppStart.Config(
@@ -31,7 +34,7 @@ fun startMirzaKeyboard(application: Application) = with(application) {
         logAttachmentName = "keyboard-log.txt",
         updateChannel = BuildConfig.UPDATE_CHANNEL,
         // Test versions of this app are listed apart from the full app's.
-        betaUpdateUrl = "https://getmirza.ir/app/beta/keyboard/latest.json",
+        betaUpdateUrl = betaUpdateUrl,
         hasPublicRelease = false,
         storeBuild = !BuildConfig.IN_APP_UPDATE,
         clientId = "mirza-keyboard",

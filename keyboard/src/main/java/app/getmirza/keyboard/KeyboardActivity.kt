@@ -86,7 +86,7 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
-        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api, onOffer = { updateCard.showOffer(it) }, onState = { updateCard.showProgress(it) }).also { it.check(manual = false) }
+        if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api, onOffer = { updateCard.showOffer(it) }, onState = { updateCard.showProgress(it) }).also { it.check(manual = false) }
     }
 
     /** The newer-version card, the same as in Mirza Qalam; kept across rebuilds of the home page. */

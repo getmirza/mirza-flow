@@ -58,7 +58,7 @@ Commands (from `fullkeyboard/`):
 | Top bar | `MZ/MirzaTopBar.kt`, `MZ/MirzaFullKeyboardConfig.kt` (`DEFAULT_ACTIONS`: emoji, clipboard, AI, more, mic) |
 | Voice panel, server | `MZ/KeyboardModeController.kt`, `MZ/MirzaFullKeyboardService.kt`, `DQ/FlowKeyboardService.kt` (`VoicePanel`), `DQ/MirzaApi.kt` (`cleanup`), `DQ/Auth.kt` |
 | Speed meter | `ASK/mirza/MirzaSpeed.java`, event `keyboard_speed` in `MZ/MirzaFullKeyboardApp.kt` |
-| App update | `DQ/AppUpdater.kt`, `UpdateCheck.kt`, `UpdateDownloads.kt`, `AppIdentity.kt`; off for the full keyboard (`IN_APP_UPDATE=false`) |
+| App update | Full keyboard (U1): `MZ/MirzaUpdatePolicy.kt`, `MZ/MirzaUpdates.kt`, `MZ/MirzaUpdateBar.kt`, `MZ/MirzaUpdateActivity.kt`, `keyboard/UPDATES.md`; voice keyboard and Qalam: `DQ/AppUpdater.kt`, `UpdateCheck.kt`, `UpdateDownloads.kt`, `AppIdentity.kt` |
 | Emoji panel | `MZ/MirzaEmojiPanel.kt` |
 | Settings | `MZ/MirzaKeysSettings.kt`, `MZ/MirzaUserWordsActivity.kt` |
 | Usage events | `DQ/Monitoring.kt`, `DQ/AppStart.kt` `initUsageEvents` |
@@ -72,7 +72,7 @@ Commands (from `fullkeyboard/`):
 - Fixed in A1/A2: a picked suggestion sets `mWordRevertLength = 0`, so the engine cannot undo it; Mirza's service now deletes a picked or swiped word as a whole on the first backspace (`MZ/MirzaLastWord.kt`).
 - The numeric and phone keyboards are Latin-only.
 - Usage events have no user-facing off switch.
-- `startMirzaKeyboard` hardcodes the voice keyboard's test-update address; switching updates on unchanged would offer the wrong app.
+- Fixed in U1: `startMirzaKeyboard` takes the update address (the full keyboard passes its own), and the full keyboard's settings use its own check (`KeyboardUpdates.manualCheck`), never the voice keyboard's `AppUpdater`.
 
 ## 4. Lanes and hot files
 

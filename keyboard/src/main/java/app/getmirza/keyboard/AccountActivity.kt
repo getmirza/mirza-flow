@@ -78,7 +78,7 @@ class AccountActivity : android.app.Activity() {
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
-        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api)
+        if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
             addView(SupportForm(this@AccountActivity, api, io).view)
@@ -113,7 +113,8 @@ class AccountActivity : android.app.Activity() {
                 })
             }
             addView(privacyButton())
-            addView(versionBlock(BuildConfig.VERSION_NAME, updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
+            val ownCheck = KeyboardUpdates.manualCheck?.let { c -> { done: () -> Unit -> c(this@AccountActivity, done) } }
+            addView(versionBlock(BuildConfig.VERSION_NAME, ownCheck ?: updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
         }
         val page = mainPage
         root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }

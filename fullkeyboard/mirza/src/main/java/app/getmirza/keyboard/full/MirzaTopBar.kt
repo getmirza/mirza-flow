@@ -92,6 +92,9 @@ class MirzaTopBar(
     /** The clipboard's «ready» chip row ([MirzaClipChipView]), shown in place of the buttons while it is offered. */
     private var clipRow: View? = null
     private var showingClip = false
+    /** The update chip's row ([MirzaUpdateBar], U1): after typing and the clipboard chip, before the buttons. */
+    private var updateRow: View? = null
+    private var showingUpdate = false
     private var incognitoActive = false
     private var incognitoView: TextView? = null
     /** «عدد لاتین» / «عدد فارسی» in «بیشتر», only while the selected text has digits (spec ع۴). */
@@ -261,6 +264,18 @@ class MirzaTopBar(
         sync()
     }
 
+    fun setUpdateRow(row: View) {
+        updateRow?.let { view.removeView(it) }
+        updateRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showUpdate(show: Boolean) {
+        showingUpdate = show
+        sync()
+    }
+
     fun showToolbar() {
         showingSuggestions = false
         showingOverflow = false
@@ -314,11 +329,13 @@ class MirzaTopBar(
         overflowRow.visibility = View.GONE
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
+        updateRow?.visibility = View.GONE
         when {
             showingSuggestions -> view.setBackgroundColor(Color.TRANSPARENT)
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
+            showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
     }
