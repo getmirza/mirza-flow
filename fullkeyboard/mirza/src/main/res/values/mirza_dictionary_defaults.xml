@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirza overrides of the engine's dictionary defaults (work package D1). -->
+<resources>
+    <!-- A new word the user types twice as it is (2 points each) joins the personal dictionary and is offered from
+         then on; the engine's 9 needed five typings. A picked word earns 3 points. -->
+    <string name="settings_default_auto_dictionary_add_threshold" translatable="false">4</string>
+</resources>

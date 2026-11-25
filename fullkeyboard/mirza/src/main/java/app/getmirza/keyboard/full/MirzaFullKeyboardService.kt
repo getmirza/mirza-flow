@@ -108,6 +108,8 @@ class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onAlphabetKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
         super.onAlphabetKeyboardSet(keyboard)
         val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
+        MirzaTypoFix.persianActive = language == "fa"
+        if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
         if (language != currentLanguage) {
             currentLanguage = language
             applyFont(language)

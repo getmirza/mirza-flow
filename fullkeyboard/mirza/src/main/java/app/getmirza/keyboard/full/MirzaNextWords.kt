@@ -22,11 +22,18 @@ object MirzaNextWords {
         }, "mirza-nextwords").start()
     }
 
-    fun parse(text: String): Map<String, List<String>> =
-        text.lineSequence().mapNotNull { line ->
+    /** One string object per distinct word (D1: the table grew to 64,000 words; «در», «به» follow most of them). */
+    fun parse(text: String): Map<String, List<String>> {
+        val pool = HashMap<String, String>()
+        fun one(word: String) = pool.getOrPut(word) { word }
+        val out = HashMap<String, List<String>>()
+        for (line in text.lineSequence()) {
             val tab = line.indexOf('\t')
-            if (tab <= 0) null else line.substring(0, tab) to line.substring(tab + 1).split(' ').filter { it.isNotEmpty() }
-        }.toMap()
+            if (tab <= 0) continue
+            out[one(line.substring(0, tab))] = line.substring(tab + 1).split(' ').filter { it.isNotEmpty() }.map(::one)
+        }
+        return out
+    }
 
     class Table(private val next: Map<String, List<String>>) : NextWordSuggestions {
         override fun getNextWords(currentWord: String, maxResults: Int, minWordUsage: Int): Iterable<String> =

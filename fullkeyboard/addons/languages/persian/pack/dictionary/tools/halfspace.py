@@ -26,6 +26,12 @@ NOT_VERBS = set("""میان میانه میانگین میز میزان میل �
 مینا میخ میگو میمون میکروب میکروفون میکرو میلی میلیمتر میناکاری میس میسر میعاد میقات میکائیل میهمانی میزبان
 میرحسین میرزایی میرزاده میثاق میثم میلانی میکده میگرن مینو میهنی میراثی میانی میانجی میانجیگری میادین
 """.split())
+# Written joined by the Academy's orthography rules, an exception to the «ها» rule; «آن‌ها» is also seen but
+# «آنها» is not a mistake, so the keyboard does not change it.
+KEEP_JOINED = {"آنها", "اینها"}
+# Spoken forms of «آمدن»/«آوردن» are written joined (persian-writing: «سایت بالا نمیاد»), not «می‌اد».
+SPOKEN_JOINED = set("""میام میای میاد میایم میاین نمیام نمیای نمیاد نمیایم نمیاین میارم میاری میاره میاریم میارین میارن
+نمیارم نمیاری نمیاره""".split())
 
 
 def valid(word):
@@ -43,7 +49,7 @@ def verb_halfspace(word, words):
     for prefix in ("نمی", "می"):
         if word.startswith(prefix) and ZWNJ not in word:
             rest = word[len(prefix):]
-            if len(rest) < 2 or word in NOT_VERBS:
+            if len(rest) < 2 or word in NOT_VERBS or word in SPOKEN_JOINED:
                 return None
             # The corpus itself writes this word with the half-space.
             if prefix + ZWNJ + rest in words:
@@ -67,6 +73,12 @@ def main():
         f = freq.pop(w)
         freq[plain(w)] = max(f, freq.get(plain(w), 0))
 
+    # Spoken joined forms: fold a corpus «می‌اد» into «میاد».
+    for w in SPOKEN_JOINED:
+        split = w.replace("می", "می" + ZWNJ, 1)
+        if split in freq:
+            freq[w] = max(freq.pop(split), freq.get(w, 0))
+
     corrections = {}
     # 2a. «می»/«نمی» verbs: always the half-space form.
     for w in list(freq):
@@ -76,12 +88,19 @@ def main():
     # 2b. Plurals after a joining letter, when the corpus writes the half-space form often enough.
     for w in list(freq):
         if ZWNJ not in w:
-            for suffix in PLURALS:
+            for suffix in PLURALS if w not in KEEP_JOINED else ():
                 stem = w[: -len(suffix)]
                 if w.endswith(suffix) and len(stem) >= 2 and stem[-1] not in NON_JOINING:
                     target = stem + ZWNJ + suffix
                     if target in freq and freq[target] >= freq[w] - 30:
                         corrections[w] = target
+    # 2c. Any other word: when the half-space spelling is clearly more common than the same letters joined (30
+    # points, about 3 times), the joined form is a missing half-space («دیجیکالا» -> «دیجی‌کالا»). Accepted solid
+    # forms («بیشتر», «همکار») are the more common spelling, so they stay.
+    for w in [w for w in freq if ZWNJ in w]:
+        joined = plain(w)
+        if joined in freq and joined not in corrections and joined not in KEEP_JOINED and joined not in SPOKEN_JOINED and freq[w] >= freq[joined] + 30:
+            corrections[joined] = w
     for joined, target in corrections.items():
         f = freq.pop(joined)
         freq[target] = max(f, freq.get(target, 0))
@@ -99,6 +118,8 @@ def main():
             if "\t" in line:
                 a, b = line.rstrip("\n").split("\t")
                 old[a] = b
+    # ... but only those whose target is still a word and whose joined form is not a word of its own now.
+    old = {a: b for a, b in old.items() if b in freq and a not in freq and a not in SPOKEN_JOINED and a not in KEEP_JOINED}
     old.update(corrections)
     os.makedirs(os.path.dirname(MAP), exist_ok=True)
     with open(MAP, "w", encoding="utf-8") as fh:

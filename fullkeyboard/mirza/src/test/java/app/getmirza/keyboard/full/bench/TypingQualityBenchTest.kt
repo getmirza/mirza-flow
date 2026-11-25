@@ -53,14 +53,27 @@ class TypingQualityBenchTest {
         val text = javaClass.classLoader!!.getResourceAsStream("typing_bench/testset.tsv")!!.readBytes()
         val sentences = PersianTypingBench.testSet(String(text, Charsets.UTF_8))
         val byRegister = linkedMapOf("all" to TypingScore(), "conversational" to TypingScore(), "formal" to TypingScore())
+        val changed = mutableListOf<String>()
         for (sentence in sentences) {
-            val score = PersianTypingBench.typeSentence(engine, sentence)
+            val score = PersianTypingBench.typeSentence(engine, sentence, changed)
             byRegister.getValue("all") += score
             byRegister.getValue(sentence.register) += score
         }
 
+        val typoSet = PersianTypingBench.typoSet(engine, sentences)
+        val typoMisses = mutableListOf<String>()
+        val typos = PersianTypingBench.typos(engine, typoSet, typoMisses)
+        val unknown = sentences.flatMap { it.words.flatten() }.filter { !engine.suggest.isValidWord(it) }
+            .groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+
         val detector = PersianTypingBench.gestureDetector(engine)
-        val common = PersianTypingBench.commonWords(engine, 200)
+        // A fixed word list (the 200 most frequent words of the list before D1), so a new dictionary is measured on
+        // the same words; without the file, the 200 most frequent words of the current dictionary.
+        val fixedSwipe = javaClass.classLoader!!.getResourceAsStream("typing_bench/swipe_words.txt")?.readBytes()?.let { String(it, Charsets.UTF_8) }
+            ?.lineSequence()?.filter { it.isNotBlank() && !it.startsWith("#") }?.toList()
+        val common = fixedSwipe ?: PersianTypingBench.commonWords(engine, 200)
+        File(moduleDir, "build/typing-bench").mkdirs()
+        File(moduleDir, "build/typing-bench/swipe-words.txt").writeText(common.joinToString("\n"))
         val clean = PersianTypingBench.swipe(engine, detector, common, 0.0, 0)
         val jitter = (1..3L).map { PersianTypingBench.swipe(engine, detector, common, 0.25, it) }
 
@@ -82,7 +95,15 @@ class TypingQualityBenchTest {
             row("Space after the full word writes it") { pct(it.spaceWritesWord, it.words) }
             row("Space changes a correctly typed word") { pct(it.spaceChangesCorrectWord, it.typedIsWord) }
             appendLine()
-            appendLine("Swipe: ${common.size} most frequent dictionary words (2+ letters)        top 1    top 3")
+            appendLine("Typos: one error per test word of 3+ letters (seeded)  count  corrected  in the 3  left  wrong word")
+            for ((kind, t) in typos) {
+                appendLine(
+                    "  ${kind.padEnd(50)}" + t.count.toString().padStart(6) + pct(t.corrected, t.count).padStart(11) +
+                        pct(t.inStrip, t.count).padStart(10) + pct(t.leftAsTyped, t.count).padStart(6) + pct(t.wrongWord, t.count).padStart(12),
+                )
+            }
+            appendLine()
+            appendLine("Swipe: ${common.size} frequent words (2+ letters, fixed list)              top 1    top 3")
             appendLine("  exact path through key centres".padEnd(66) + pct(clean.top1, clean.words).padStart(7) + pct(clean.top3, clean.words).padStart(9))
             val j1 = jitter.sumOf { it.top1 }
             val j3 = jitter.sumOf { it.top3 }
@@ -93,6 +114,11 @@ class TypingQualityBenchTest {
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()
         File(moduleDir, "build/typing-bench/report.txt").writeText(report)
+        // Details for diagnosis (not part of the numbers): unknown test words with their count, and every typo that
+        // space did not fix (kind, word, typed, space wrote, strip).
+        File(moduleDir, "build/typing-bench/unknown-words.tsv").writeText(unknown.joinToString("\n") { "${it.value}\t${it.key}" })
+        File(moduleDir, "build/typing-bench/typo-misses.tsv").writeText(typoMisses.joinToString("\n"))
+        File(moduleDir, "build/typing-bench/changed-correct-words.tsv").writeText(changed.joinToString("\n"))
 
         val all = byRegister.getValue("all")
         assertTrue("no suggestion ever matched: the bench is broken", all.hit.sum() > 0)
