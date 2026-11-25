@@ -4,6 +4,8 @@ import android.content.Context
 import app.getmirza.keyboard.full.MirzaHalfSpace
 import app.getmirza.keyboard.full.MirzaNextWords
 import app.getmirza.keyboard.full.MirzaSuggestionsPolicy
+import app.getmirza.keyboard.full.MirzaTypoFix
+import app.getmirza.keyboard.full.MirzaTypoFixKeys
 import com.anysoftkeyboard.dictionaries.Dictionary
 import com.anysoftkeyboard.dictionaries.DictionaryAddOnAndBuilder
 import com.anysoftkeyboard.dictionaries.DictionaryBackgroundLoader
@@ -86,12 +88,18 @@ object PersianTypingBench {
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
             SuggestionsProvider.sMirzaPrebuiltNextWords = null
             MirzaHalfSpace.install(context)
+            MirzaTypoFix.install(context)
             MirzaNextWords.install(context)
             val deadline = System.currentTimeMillis() + 60_000
-            while ((AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter == null || SuggestionsProvider.sMirzaPrebuiltNextWords == null) &&
+            while ((AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter == null || SuggestionsProvider.sMirzaPrebuiltNextWords == null ||
+                    MirzaTypoFix.fixer == null) &&
                 System.currentTimeMillis() < deadline
             ) Thread.sleep(20)
             rewriter = checkNotNull(AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter) { "half-space table did not load" }
+            checkNotNull(MirzaTypoFix.fixer) { "typo-fix word table did not load" }
+            // As MirzaFullKeyboardService.onAlphabetKeyboardSet does for the Persian layout.
+            MirzaTypoFix.persianActive = true
+            MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
             check(SuggestionsProvider.sMirzaPrebuiltNextWords!!.getNextWords("سلام", 5, 0).any()) { "next-word table is empty" }
         }
 
@@ -235,7 +243,7 @@ object PersianTypingBench {
      * suggestions (one tap, the keyboard adds the space); otherwise types it fully, by hand with its half-space,
      * and a space. Next-word state follows the real text, as if every word ended up right.
      */
-    fun typeSentence(engine: Engine, sentence: Sentence): TypingScore {
+    fun typeSentence(engine: Engine, sentence: Sentence, changed: MutableList<String>? = null): TypingScore {
         val score = TypingScore()
         for (run in sentence.words) {
             engine.suggest.resetNextWordSentence()
@@ -271,7 +279,7 @@ object PersianTypingBench {
                         }
                         if (typed == target) {
                             score.typedIsWord++
-                            if (spaceWrites != target) score.spaceChangesCorrectWord++
+                            if (spaceWrites != target) { score.spaceChangesCorrectWord++; changed?.add("$target\t$spaceWrites") }
                         }
                     }
                 }
@@ -287,6 +295,85 @@ object PersianTypingBench {
         if (k > MAX_PREFIX) return
         score.shown[k]++
         if (hit) score.hit[k]++
+    }
+
+    // ---------------------------------------------------------------- typo replay
+
+    /** One realistic typing error of a test word: the letters actually typed, and how to type them. */
+    data class Typo(val kind: String, val target: String, val typed: String)
+
+    val TYPO_KINDS = listOf("neighbour key", "missing letter", "doubled letter", "swapped letters", "Arabic ي/ك", "joined half-space")
+
+    /** Keys left and right of [ch]'s key in the same row (the main layer). */
+    fun rowNeighbours(engine: Engine, ch: Char): List<Char> {
+        val key = engine.keyFor(ch)?.takeIf { !it.second }?.first ?: return emptyList()
+        return engine.keyboard.keys.filter { it.y == key.y && it !== key && it.getCodesCount() > 0 && Math.abs(it.x - key.x) <= key.width + 8 }
+            .map { it.getCodeAtIndex(0, false).toChar() }
+            .filter { Character.isLetter(it) }
+    }
+
+    /**
+     * A fixed typo set: every distinct test word of 3+ letters gets one error of each kind that applies, at a
+     * position chosen by a seeded random (seed from the word's place in the sorted list). It depends only on the
+     * test set and the layout, never on the dictionary, so it is the same before and after a dictionary change.
+     * Errors keep the first letter (people rarely miss it). A typo that equals the word is skipped.
+     */
+    fun typoSet(engine: Engine, sentences: List<Sentence>): List<Typo> {
+        val words = sentences.flatMap { s -> s.words.flatten() }.distinct().filter { it.replace(ZWNJ.toString(), "").length >= 3 }.sorted()
+        val out = mutableListOf<Typo>()
+        for ((index, target) in words.withIndex()) {
+            val joined = target.replace(ZWNJ.toString(), "")
+            val random = Random(7_919L * index + 17)
+            fun pos() = 1 + random.nextInt(joined.length - 1)
+            // neighbour key: tap the key next to the intended one
+            run {
+                val i = pos()
+                val near = rowNeighbours(engine, joined[i])
+                if (near.isNotEmpty()) {
+                    val typed = joined.substring(0, i) + near[random.nextInt(near.size)] + joined.substring(i + 1)
+                    out += Typo("neighbour key", target, typed)
+                }
+            }
+            run { val i = pos(); out += Typo("missing letter", target, joined.removeRange(i, i + 1)) }
+            run { val i = pos(); out += Typo("doubled letter", target, joined.substring(0, i + 1) + joined.substring(i)) }
+            run {
+                val pairs = (1 until joined.length - 1).filter { joined[it] != joined[it + 1] }
+                if (pairs.isNotEmpty()) {
+                    val i = pairs[random.nextInt(pairs.size)]
+                    out += Typo("swapped letters", target, joined.substring(0, i) + joined[i + 1] + joined[i] + joined.substring(i + 2))
+                }
+            }
+            if ('ی' in joined || 'ک' in joined) out += Typo("Arabic ي/ك", target, joined.replace('ی', 'ي').replace('ک', 'ك'))
+            if (ZWNJ in target) out += Typo("joined half-space", target, joined)
+        }
+        return out.filter { it.typed != it.target }
+    }
+
+    class TypoScore {
+        var count = 0
+        var corrected = 0 // space writes the intended word
+        var inStrip = 0 // the intended word is among the 3 suggestions
+        var leftAsTyped = 0 // space writes the typo
+        var wrongWord = 0 // space writes another word
+    }
+
+    /** Types each typo at key centres (the neighbour-key letter at its own key's centre) and reads strip and space. */
+    fun typos(engine: Engine, set: List<Typo>, misses: MutableList<String>? = null): Map<String, TypoScore> {
+        val scores = linkedMapOf<String, TypoScore>()
+        TYPO_KINDS.forEach { scores[it] = TypoScore() }
+        scores["all"] = TypoScore()
+        for (typo in set) {
+            engine.suggest.resetNextWordSentence()
+            val (strip, space) = engine.type(typo.typed)
+            for (s in listOf(scores.getValue(typo.kind), scores.getValue("all"))) {
+                s.count++
+                if (space == typo.target) s.corrected++
+                if (typo.target in strip) s.inStrip++
+                if (space == typo.typed) s.leftAsTyped++ else if (space != typo.target) s.wrongWord++
+            }
+            if (space != typo.target) misses?.add("${typo.kind}\t${typo.target}\t${typo.typed}\t$space\t${strip.joinToString(" ")}")
+        }
+        return scores
     }
 
     // ---------------------------------------------------------------- swipe replay

@@ -7,7 +7,71 @@ Rerun (from `fullkeyboard/`, on uln): `scripts/typing_bench.sh` — prints the r
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench measures only; it never fails because a number got worse. Compare against the baseline by hand.
 
-## Baseline (24 Nov 2026, `feature/full-keyboard` at 596ea90, full keyboard 1.0.13-alpha14)
+## Baseline (25 Nov 2026, work package D1, full keyboard 1.0.15-alpha16)
+
+```
+Mirza typing bench (F3). Test set: 300 sentences {conversational=150, formal=150}, sha256 ebee2c3b9910
+
+Suggestions: correct word among the 3 shown        all   conversational   formal
+  words                                              2579     1079     1500
+  before typing (word after a word)                 15.8%    13.1%    17.7%
+  after 1 letter                                    29.7%    28.9%    30.2%
+  after 2 letters                                   31.4%    33.8%    29.6%
+  after 3 letters                                   43.2%    46.8%    40.8%
+  after 4 letters                                   51.1%    56.8%    47.6%
+Keystrokes saved                                    26.5%    26.0%    26.8%
+Words in the dictionary                             94.5%    96.0%    93.4%
+Space after the full word writes it                 97.4%    98.1%    96.8%
+Space changes a correctly typed word                 0.5%     0.7%     0.4%
+
+Typos: one error per test word of 3+ letters (seeded)  count  corrected  in the 3  left  wrong word
+  neighbour key                                       1254      66.0%     82.3% 20.1%       13.9%
+  missing letter                                      1287      23.6%     42.7% 56.5%       19.9%
+  doubled letter                                      1287      82.4%     87.4% 13.3%        4.4%
+  swapped letters                                     1287      59.2%     63.1% 23.0%       17.8%
+  Arabic ي/ك                                           662      90.8%     90.8%  4.1%        5.1%
+  joined half-space                                    171      67.3%     67.3% 27.5%        5.3%
+  all                                                 5948      61.7%     71.2% 25.6%       12.7%
+
+Swipe: 200 frequent words (2+ letters, fixed list)              top 1    top 3
+  exact path through key centres                                    89.0%    95.0%
+  turning points moved by 0.25 key width (3 seeds)                  74.5%    85.7%
+```
+
+### Before and after D1 (all numbers, same test set, same typo set, same 200 swipe words)
+
+The bench is deterministic: a number that did not move is shown as "same"; every change below is a real change of
+behaviour on these sentences, not run-to-run noise. "Before" is `feature/full-keyboard` at 1e031e1 (1.0.14-alpha15)
+with the new typo measurement and the fixed swipe list added to the bench (its other numbers are the 24 Nov baseline).
+
+| Number | Before | After |
+|---|---|---|
+| Next word before typing | 14.9% | 15.8% |
+| Correct word in the 3, after 1 / 2 / 3 / 4 letters | 28.6 / 30.1 / 42.3 / 44.3% | 29.7 / 31.4 / 43.2 / 51.1% |
+| Keystrokes saved | 24.0% | 26.5% |
+| Words in the dictionary (conversational / formal) | 91.8% (94.0 / 90.2) | 94.5% (96.0 / 93.4) |
+| Space after the full word writes it | 94.5% | 97.4% |
+| Space changes a correctly typed word | 1.9% | 0.5% |
+| Typos corrected by space (all kinds) | 18.9% | 61.7% |
+| … neighbour key / missing / doubled / swapped | 66.7 / 6.6 / 0.6 / 9.6% | 66.0 / 23.6 / 82.4 / 59.2% |
+| … Arabic «ي/ك» / joined half-space | 0.0 / 43.3% | 90.8 / 67.3% |
+| Typo: right word among the 3 | 23.8% | 71.2% |
+| Typo: space writes another wrong word | 40.6% | 12.7% |
+| Swipe top 1 / top 3, exact path | 83.5 / 86.5% | 89.0 / 95.0% |
+| Swipe top 1 / top 3, jittered | 68.8 / 71.2% | 74.5 / 85.7% |
+
+Only "neighbour key corrected" went down (66.7% to 66.0%, 9 of 1,254 typos): those are the engine's own picks
+that D1 drops when no word is one error away, the price of writing far fewer wrong words (19.3% to 13.9% for this
+kind). What moved each number: the word list (coverage, «و», half-space spellings), the typo fixer (typos, space
+damage), the rebuilt next-word table (next word), the completion of half-space words (after 4 letters, keystrokes),
+and the swipe decoder fix (swipe). Detail per change: `keyboard/CHANGELOG.md` and the D1 pull request.
+
+Where the remaining typos fail (25 Nov, details in `mirza/build/typing-bench/typo-misses.tsv`): of 958 missing-letter
+misses, 598 typos are themselves real words («کشیده» → «کشید»), which only sentence context can fix; 106 target words
+are not in the dictionary. A near key that makes a more common word one letter shorter («راخ» → «را», not «راه»)
+still loses to frequency.
+
+## Earlier baseline (24 Nov 2026, `feature/full-keyboard` at 596ea90, full keyboard 1.0.13-alpha14)
 
 Rerun on 25 Nov 2026 (wave 1, after the review fixes below): every number is the same. Only the test set's checksum
 changed, from `189630a29f97` to `ebee2c3b9910`, because each row now carries its licence and author (same 300
@@ -55,8 +119,17 @@ gives 8.4 of 10.
 - **Space after the full word writes it**: after typing the whole word (without its half-space), space writes the
   right word. **Space changes a correctly typed word**: auto-correct damage — the user typed the exact word and space
   wrote another one (spec پ۴).
-- **Swipe top 1 / top 3**: the word written / the word among the 3 shown, for the 200 most frequent dictionary words
-  with 2 or more letters.
+- **Swipe top 1 / top 3**: the word written / the word among the 3 shown, for 200 frequent words with 2 or more
+  letters: since D1 a fixed list (`typing_bench/swipe_words.txt`, the 200 most frequent words of the list before D1),
+  so a new dictionary is measured on the same words. Before D1 the list came from the current dictionary.
+- **Typos** (since D1): every distinct test word of 3 or more letters gets one error of each kind that applies; space
+  then writes the intended word (**corrected**), the intended word is among the 3 (**in the 3**), space writes the
+  typo (**left**), or space writes another word (**wrong word**, the worst outcome). Kinds: the key left or right of
+  the intended key in the same row, tapped at its centre (**neighbour key**); one letter left out (**missing**); one
+  letter typed twice (**doubled**); two neighbouring letters swapped (**swapped**); «ی/ک» typed as Arabic «ي/ك», as
+  from another keyboard (**Arabic**); a half-space word typed without it (**joined half-space**). The first letter is
+  never changed. The position comes from a fixed seed per word; the set depends only on the test set and the layout,
+  so it is the same for any dictionary. Some typos are real words; they count as misses.
 
 ## Method
 
@@ -81,7 +154,8 @@ Test set: `fullkeyboard/mirza/src/test/resources/typing_bench/testset.tsv`, buil
 - Split from the keyboard's data: a candidate sentence is dropped when its letters (spaces and half-spaces ignored)
   are a sentence of any corpus the word list or next-word table came from: Leipzig `fas_news_2020_100K` and
   `fas_newscrawl_2011_100K` (word list, `MIRZA_FORK.md`), `pes_wikipedia_2021_1M` and `pes_community_2017` (next-word
-  table, `nextwords.py`). Dropped: 6, 4, 8 and 349 sentences. Word pairs of course still occur in those corpora; the
+  table, `nextwords.py`). Dropped: 6, 4, 8 and 349 sentences. D1 added `fas_newscrawl_2019_1M` and `fas_news_2019_100K` to the word
+  list; `build_testset.py --check` finds none of the 300 sentences in them (25 Nov 2026), so the set is unchanged. Word pairs of course still occur in those corpora; the
   check removes only whole repeated sentences.
 - The 150 per register are the first by SHA-1 of the sentence: no random state, same inputs give the same set.
 
@@ -108,6 +182,10 @@ dimensions) with the words of every loaded dictionary. A synthetic path goes thr
 letters (half-spaces skipped, a repeated key once), one point every 6 px. Jitter moves each turning point by a normal
 offset of 0.25 key width (seeds 1, 2, 3). The candidates are read from `getCandidates`, as the keyboard does.
 
+Typo replay (since D1): each typo is typed like a word (key centres, the touch step's nearby letters) with the
+next-word state reset, and the strip and space are read as above. `build/typing-bench/` also gets the details:
+`typo-misses.tsv`, `changed-correct-words.tsv` and `unknown-words.tsv` (diagnosis only, not part of the numbers).
+
 Determinism: every random choice uses a fixed seed. One test-only adjustment: the detector stores words in a
 `HashMap` keyed by key objects, whose order changes in every process, so candidates with equal scores swap places
 between runs (seen: 82.5% vs 84.0% top 1). The bench reorders that map by key position after loading; the keyboard
@@ -122,8 +200,9 @@ Not a keyboard change: test code, test data, two test dependencies and `includeA
   are straight lines with simple noise, not human strokes with speed and curvature. Spec پ۶ (9 of 10 on a real
   phone) still needs the owner's phone.
 - Timing: the swipe's minimum time and length checks in the keyboard service, and every speed budget (F2).
-- Users who correct typos, use backspace, or ignore the strip; learning from the user's own typing (the user
-  dictionary and next-word memory are empty here).
+- Real typing errors: the typo set is synthetic (one error per word, at key centres); real people make several
+  errors per word, tap between keys and type fast. Users who use backspace or ignore the strip; learning from the
+  user's own typing (the user dictionary and next-word memory are empty here; `MirzaLearningTest` covers learning).
 - Words the engine splits at the half-space key, punctuation, digits, English words, and sentence starts.
 - Screen size: one 411 dp portrait layout at mdpi.
 - Whether the 300 sentences represent what Mirza users write: Tatoeba is short, often translated everyday text;

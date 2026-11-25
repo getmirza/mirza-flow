@@ -552,9 +552,18 @@ public class GestureTypingDetector {
         // Calculate fail-fast threshold: use worst candidate score if we have enough candidates,
         // otherwise use the hard limit. This allows early termination of path calculation
         // for words that definitely won't make the candidate list.
+        // Mirza (D1): the worst candidate's weight already includes its frequency bonus and penalties,
+        // so convert it back to a path distance for this word; comparing it to the bare path distance
+        // skipped every later word, even an exact path, once the list held frequent words.
+        final double frequencyBonus = mFrequencyFactor * ((double) wordFrequencies[wordIndex]);
         final double failFastThreshold =
             (mCandidateWeights.size() >= mMaxSuggestions)
-                ? Math.min(MINIMUM_DISTANCE_FILTER, mCandidateWeights.get(mMaxSuggestions - 1))
+                ? Math.min(
+                    MINIMUM_DISTANCE_FILTER,
+                    mCandidateWeights.get(mMaxSuggestions - 1)
+                        + frequencyBonus
+                        - proximityPenalty
+                        - endProximityPenalty)
                 : MINIMUM_DISTANCE_FILTER;
 
         final double distanceFromCurve =
@@ -565,8 +574,7 @@ public class GestureTypingDetector {
         }
 
         // TODO: convert wordFrequencies to a double[] in the loading phase.
-        final double revisedDistanceFromCurve =
-            distanceFromCurve - (mFrequencyFactor * ((double) wordFrequencies[wordIndex]));
+        final double revisedDistanceFromCurve = distanceFromCurve - frequencyBonus;
 
         // Final weight combines path distance (with direction penalties) and proximity penalties.
         final double finalWeight =

@@ -1,0 +1,33 @@
+# Offensive Persian words (work package D1). They stay in the word list so they can be typed and are never
+# "corrected" into another word, but wordlist.py gives them the lowest score, nextwords.py never offers them after a
+# word, and the typo fixer never writes them. Only words whose everyday meaning is offensive are listed (not «کس»,
+# "person"). Written by hand for Mirza.
+کیر
+کیری
+کص
+کس‌کش
+کسکش
+کصکش
+کونی
+جنده
+جندگی
+مادرجنده
+حرومزاده
+حرامزاده
+لاشی
+گاییدم
+گاییدن
+بگام
+میگام
+گوزو
+کسخل
+کصخل
+کس‌خل
+کیرم
+کونم
+کون
+جاکش
+دیوث
+بیناموس
+بی‌ناموس
+پفیوز
