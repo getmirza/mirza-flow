@@ -52,7 +52,7 @@ class MirzaOwnWords(private val max: Int = MAX) {
         while (changes.size > max) changes.removeAt(0)
     }
 
-    /** The field's whole text was just read ([text]; null: no answer) after the keyboard's own edits: it is verified. */
+    /** The field was just read from its start ([text]; null: no answer) after the keyboard's own edits: it is verified. */
     fun measured(text: CharSequence?) {
         verified = text?.toString()
         pending = null
@@ -65,9 +65,9 @@ class MirzaOwnWords(private val max: Int = MAX) {
     }
 
     /**
-     * The field reported a change; [text] is one read of its whole text now (null: no answer or too long). See the
-     * class comment: the keyboard's own edits keep what lies before their place, anything else must leave the
-     * verified text as it was.
+     * The field reported a change; [text] is one read of it from its start (null: no answer or too long): up to the
+     * cursor after the keyboard's own edits ([hasPending]), else the whole field. See the class comment: the keyboard's
+     * own edits keep what lies before their place, anything else must leave the verified text as it was.
      */
     fun onReport(text: CharSequence?) {
         val own = pending
@@ -129,6 +129,9 @@ class MirzaOwnWords(private val max: Int = MAX) {
     fun dropAt(start: Int) {
         changes.removeAll { it.start == start }
     }
+
+    /** How much of the field, from its start, the keyboard verified last; 0: nothing. */
+    val verifiedLength: Int get() = verified?.length ?: 0
 
     /** Own edits are waiting for the field's report. */
     val hasPending: Boolean get() = pending != null

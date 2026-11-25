@@ -494,8 +494,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (lastWord.origin != MirzaLastWord.Origin.CORRECTED || lastWord.end < 0 || privateNow()) return
         val written = lastWord.text.dropLast(1) // the separator after the word
         ownWords.record(lastWord.typed, written, lastWord.end - lastWord.text.length, inputSession)
-        // The field as the keyboard knows it now: every later report is compared with it (R1).
-        ownWords.measured(ownWordsText())
+        // The field up to the cursor as the keyboard knows it now: every later report is compared with it (R1).
+        ownWords.measured(ownWordsTextBefore())
     }
 
     /** The keyboard is about to write at the cursor (last known, no read of the field on the key path). */
@@ -556,6 +556,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             OwnEditConnection.Kind.AT -> ownWords.ownEdit(count)
             // The app pastes, cuts, undoes or sends: what it writes was not typed here (R4).
             OwnEditConnection.Kind.ANYWHERE -> { ownWords.ownEdit(0); endTypedState() }
+        }
+    }
+
+    /**
+     * The text from the field's start to the cursor for the own-word check after the keyboard's own edit (R1): one
+     * read, cheaper than the whole field (emulator: the whole-field read cost a median of 5 ms). Asked for more than
+     * the limit, an answer shorter than that starts at the field's start; a longer field gives null.
+     */
+    private fun ownWordsTextBefore(): CharSequence? {
+        val ic = currentInputConnection ?: return null
+        val t = SystemClock.elapsedRealtimeNanos()
+        return runCatching { ic.getTextBeforeCursor(OWN_WORDS_TEXT_LIMIT + 1, 0)?.takeIf { it.length <= OWN_WORDS_TEXT_LIMIT } }.getOrNull().also {
+            if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaOwnWordRead", "before us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
         }
     }
 
@@ -835,7 +848,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         pendingRegion = Int.MAX_VALUE
         // One read of the field, only while there are own-word records (R1): no time window, the text decides.
         if (!ownWords.isEmpty) {
-            ownWords.onReport(ownWordsText())
+            // After the keyboard's own edit at or past the verified text the text up to the cursor is enough (the usual
+            // typing); anything else reads the whole field.
+            val prefixEnough = ownWords.hasPending && newSelStart == newSelEnd && newSelEnd >= ownWords.verifiedLength
+            ownWords.onReport(if (prefixEnough) ownWordsTextBefore() else ownWordsText())
             if (ownWords.isEmpty) ownWordOffer = null
         } else {
             ownWords.onReport(null)
