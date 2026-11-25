@@ -124,5 +124,29 @@ class MirzaUserJourneyTest {
         assertEquals("10 offered second", "میروم", kb.service.strip().getOrNull(1))
         kb.pick("میروم")
         assertEquals("10 restored", "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه", field.value)
+
+        // 11. Digits follow the field (B1, B2): Persian after Persian letters; a Persian number pasted into a phone
+        // field is offered in Latin first; back in the text field the Persian letters and digits return.
+        field.setSelection(field.value.length, field.value.length)
+        kb.idle()
+        assertEquals("11 persian row", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
+        kb.press('۲'.code)
+        assertEquals("11 persian digit", "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه۲", field.value)
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "۰۹۱۲۳۴۵۶۷۸۹"))
+        kb.idle()
+        kb.open(android.view.inputmethod.EditorInfo().apply { packageName = "com.example.notes"; inputType = android.view.inputmethod.EditorInfo.TYPE_CLASS_PHONE })
+        val bar = kb.topBar.view
+        bar.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(46, View.MeasureSpec.EXACTLY))
+        bar.layout(0, 0, 411, 46)
+        val choices = kb.buttons(bar).filter { kb.name(it).startsWith("چسباندن") }.sortedByDescending { it.left }
+        assertEquals("11 latin first", listOf("چسباندن 0912…", "چسباندن ۰۹۱۲…"), choices.map(kb::name))
+        choices.first().performClick()
+        kb.idle()
+        assertEquals("11 pasted in latin", "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه۲09123456789", field.value)
+        kb.reopen()
+        assertTrue(kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("fa"))
+        assertEquals("11 the latin number goes on", "1234567890", kb.numberRow())
+        kb.space()
+        assertEquals("11 after the number, persian text gets persian digits again", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
     }
 }

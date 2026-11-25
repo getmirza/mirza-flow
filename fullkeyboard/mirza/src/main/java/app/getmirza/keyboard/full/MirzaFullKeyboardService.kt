@@ -22,6 +22,7 @@ import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.OfflineEngine
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.VoicePanel
+import app.getmirza.qalam.tr
 import android.view.inputmethod.ExtractedTextRequest
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
@@ -113,6 +114,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val restoredWords get() = restoredStore.words
     /** True while a key is handled: what the key itself writes (a swipe word confirmed by the next letter) is not a pick. */
     private var handlingKey = false
+    /** Digits follow the field: the number row's shape, the per-app choice, paste shapes (spec پ۹, ع۱–ع۵; B1, B2). */
+    private val fieldDigits = MirzaFieldDigits { MirzaDigitMemoryStore.peek() }
+    private val digitHandler by lazy { android.os.Handler(mainLooper) }
+    private val digitRefresh = Runnable { refreshDigitRow() }
+    /** The selected text the «بیشتر» row offered to convert (ع۴); the tap converts only this exact selection. */
+    private var digitOffer: SelectionSnapshot? = null
+    /** The shape of the chip's first choice (ع۳); null: the chip pastes the text as copied only. */
+    private var chipDigitShape: DigitShape? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -125,6 +134,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
+            MirzaDigitMemoryStore.get(this)
             clipboardReady = true
             clipboard.start()
             // An input view made while locked has no clipboard row: make it again.
@@ -133,6 +143,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        digitHandler.removeCallbacks(digitRefresh)
+        if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
         clipPanel?.detach()
         clip?.stop()
@@ -164,6 +176,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             currentLanguage = language
             applyFont(language)
         }
+        refreshDigitRow(keyboard)
+        keepTopBarRoom()
+    }
+
+    /**
+     * The engine hides its suggestion strip where it predicts nothing (phone, number, password fields; suggestions
+     * off), and Mirza's top bar sits on the strip's room: the bar went with it, and with it the clipboard chip that
+     * pastes a copied number into a phone field (ع۳). The bar is the keyboard's own row, so its room stays.
+     */
+    private fun keepTopBarRoom() {
+        inputViewContainer?.setActionsStripVisibility(true)
+        syncTopBarVisibility()
     }
 
     override fun onCreateInputView(): View {
@@ -176,6 +200,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onToolbarAction = ::handleToolbarAction,
             onOverflowAction = ::handleOverflowAction,
             onAiAction = ::handleAiAction,
+            onOverflowOpen = ::offerDigitConversion,
         )
         topBar = bar
         val emoji = MirzaEmojiPanel(
@@ -189,10 +214,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clipPanel?.detach() // the old page leaves the store's listeners (C5)
         clipPanel = null
         val clips = clip?.let { clipboard ->
-            val clipChip = MirzaClipChipView(this, resolvePalette(), onPaste = { clipboard.takeChip()?.let(::pasteClip) }, onClose = { clipboard.dismissChip() })
+            val clipChip = MirzaClipChipView(
+                this,
+                resolvePalette(),
+                onPaste = { clipboard.takeChip()?.let(::pasteClip) },
+                onClose = { clipboard.dismissChip() },
+                // The field's digit shape (ع۳): the same clip, its digits converted at the tap.
+                onPasteConverted = { clipboard.takeChip()?.let { text -> pasteClip(chipDigitShape?.let { Digits.to(text, it) } ?: text) } },
+            )
             bar.setClipRow(clipChip.view)
             clipboard.onChipChanged = { shown ->
-                shown?.let(clipChip::bind)
+                shown?.let { clipChip.bind(it, chipChoice(it, clipboard)) }
                 topBar?.showClip(shown != null)
             }
             MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = { clipPanel?.hide() })
@@ -275,9 +307,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
+        // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
+        fieldDigits.start(attribute)
+        digitOffer = null
+        MirzaClipVariants.digitHook = pasteDigits
         super.onStartInputView(attribute, restarting)
+        keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
-        modeController.onStartInputView(restarting)
+        modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         voicePanel.onStartInputView(restarting)
         emojiPanel?.hide()
         clipPanel?.hide()
@@ -295,6 +332,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             tidyAfter = null
             topBar?.setAiState(null, false)
         }
+        refreshDigitRow()
         syncModeVisibility()
     }
 
@@ -315,6 +353,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clearOwnWords()
         clip?.onFinishInput()
         clipPanel?.hide()
+        digitHandler.removeCallbacks(digitRefresh)
+        fieldDigits.finish()
+        digitOffer = null
+        if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -388,11 +430,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
         clip?.onTyping()
+        // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
+        val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
+        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) { currentInputConnection?.getTextBeforeCursor(2, 0) }
         handlingKey = true
         try {
-            super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+            super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
             handlingKey = false
+        }
+        if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
+            Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
         // After the first backspace (an auto-correction undone, or a normal delete) the next ones delete letters.
         if (primaryCode == KeyCodes.DELETE) lastWord.clear()
@@ -652,6 +700,103 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
         if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
         cursorAtStart = atStart
+        // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
+        if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
+            digitHandler.removeCallbacks(digitRefresh)
+            digitHandler.postDelayed(digitRefresh, DIGIT_REFRESH_MS)
+        }
+    }
+
+    // ---- Digits follow the field (spec پ۹, ع۱–ع۵) -------------------------------------------------------------------
+
+    /** Labels the Persian number row for the field and the text before the cursor (one read of the field). */
+    private fun refreshDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard? = if (isInAlphabetKeyboardMode) currentKeyboard else null) {
+        if (MirzaFieldDigits.rowKeys(keyboard).isEmpty()) return
+        val before = runCatching { currentInputConnection?.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull() ?: ""
+        labelDigitRow(keyboard, fieldDigits.wanted(before, keyboard))
+    }
+
+    private fun labelDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard?, shape: DigitShape?) {
+        if (fieldDigits.label(keyboard, shape)) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
+    }
+
+    /** The paste target now: the field's digit shape at the cursor, none in a password field (ع۳, ع۵). */
+    private fun readPasteTarget(): DigitShape? {
+        val before = runCatching { currentInputConnection?.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull()
+        return fieldDigits.updatePasteTarget(before, currentAlphabetKeyboard)
+    }
+
+    /** The clip variants' digit hook (ع۳): the target is read when the page or the chip is shown. */
+    private val pasteDigits: (String, ClipKind) -> List<MirzaClipVariants.Variant> = { text, _ -> Digits.pasteChoices(text, fieldDigits.pasteTarget) }
+
+    /** The chip's first choice: the clip in the field's digit shape, when it differs (never for a password clip). */
+    private fun chipChoice(shown: MirzaClipChip.Shown, clipboard: MirzaClipboard): MirzaClipVariants.Variant? {
+        chipDigitShape = null
+        if (shown.masked) return null
+        val text = clipboard.chip.pasteText() ?: return null
+        val target = readPasteTarget() ?: return null
+        val choice = Digits.pasteChoices(text, target).firstOrNull() ?: return null
+        chipDigitShape = target
+        return choice
+    }
+
+    /** One coherent read of the selection and its range; null when nothing is selected or the app does not say. */
+    private fun selection(): SelectionSnapshot? {
+        val ic = currentInputConnection ?: return null
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                ic.getSurroundingText(0, 0, 0)?.takeIf { it.offset >= 0 }?.let { st ->
+                    val a = st.selectionStart
+                    val b = st.selectionEnd
+                    if (a < 0 || b <= a || b > st.text.length) return@runCatching null
+                    return@runCatching SelectionSnapshot(st.text.subSequence(a, b).toString(), st.offset + a, st.offset + b)
+                }
+            }
+            val e = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+            val text = e.text ?: return@runCatching null
+            val a = e.selectionStart
+            val b = e.selectionEnd
+            if (e.startOffset < 0 || a < 0 || b <= a || b > text.length) return@runCatching null
+            SelectionSnapshot(text.subSequence(a, b).toString(), e.startOffset + a, e.startOffset + b)
+        }.getOrNull()
+    }
+
+    /** «بیشتر» opens: offer «عدد لاتین» or «عدد فارسی» when the selection has digits (ع۴; never in a password field). */
+    private fun offerDigitConversion() {
+        val snap = if (fieldDigits.field.allowsConversion) selection() else null
+        val target = snap?.let { Digits.toggleTarget(it.text) }
+        digitOffer = snap?.takeIf { target != null }
+        topBar?.setDigitAction(
+            when (target) {
+                DigitShape.LATIN -> tr("عدد لاتین", "Latin digits")
+                DigitShape.PERSIAN -> tr("عدد فارسی", "Persian digits")
+                null -> null
+            },
+        )
+    }
+
+    /**
+     * Converts the digits of the selection the row offered (ع۴): only when the field's selection is still exactly that
+     * text at that range (one read); else nothing changes. The converted text stays selected, so a second tap undoes it.
+     */
+    private fun convertSelectedDigits() {
+        val offered = digitOffer ?: return
+        digitOffer = null
+        if (!fieldDigits.field.allowsConversion) return
+        val ic = currentInputConnection ?: return
+        val now = selection() ?: return
+        if (now != offered) return
+        val target = Digits.toggleTarget(now.text) ?: return
+        val converted = Digits.to(now.text, target)
+        if (converted == now.text || converted.length != now.text.length) return
+        foreignInsert()
+        abortCorrectionAndResetPredictionState(false)
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        ic.setSelection(now.start, now.end)
+        ic.commitText(converted, 1)
+        ic.setSelection(now.start, now.start + converted.length)
+        ic.endBatchEdit()
     }
 
     override fun getSettingsInputMethodId(): String =
@@ -697,7 +842,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         when (action) {
             ToolbarAction.EMOJI -> askContainerView?.let { clipPanel?.hide(); emojiPanel?.show(it.height, it.bottomPadding) }
             // Mirza's page, not the engine's dialog: that one showed nothing after a restart (owner, 25 Nov).
-            ToolbarAction.CLIPBOARD -> askContainerView?.let { emojiPanel?.hide(); clipPanel?.show(it.height, it.bottomPadding) }
+            ToolbarAction.CLIPBOARD -> askContainerView?.let { readPasteTarget(); emojiPanel?.hide(); clipPanel?.show(it.height, it.bottomPadding) }
             ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
             ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
@@ -723,6 +868,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             OverflowAction.TEXT_SELECT -> dispatchFunctionKey(KeyCodes.UTILITY_KEYBOARD)
             OverflowAction.SETTINGS -> openMirzaSettings()
+            OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()
         }
     }
 
@@ -906,6 +1052,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 }
 
 private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
+/** How far back the digit shape looks for the last letter or number (ع۱). */
+private const val DIGIT_LOOK_BEHIND = 48
+/** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
+private const val DIGIT_REFRESH_MS = 120L
+
+/** A selection read in one call: its text and its range in the field. */
+private data class SelectionSnapshot(val text: String, val start: Int, val end: Int)
 
 /** Characters read on each side of the cursor to check a changed word (spec پ۴الف). */
 private const val OWN_WORD_AROUND = 64

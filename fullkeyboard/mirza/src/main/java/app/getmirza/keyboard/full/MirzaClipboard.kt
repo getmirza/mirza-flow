@@ -309,13 +309,16 @@ class MirzaClipboard(
 
 /**
  * The «ready» chip's row in the top bar (spec ک۳): close on the left, then the copied item as a pill with its kind's
- * icon. A tap on the pill pastes. A password clip shows dots only.
+ * icon. A tap on the pill pastes. A password clip shows dots only. When the field wants the clip's digits in the other
+ * shape (spec ع۳), a second pill with the converted digits comes first (right to left) and the pill as copied
+ * follows it, both labelled with their own digits («0912…» «۰۹۱۲…»).
  */
 class MirzaClipChipView(
     private val context: Context,
     private val palette: TopBarPalette,
     private val onPaste: () -> Unit,
     private val onClose: () -> Unit,
+    private val onPasteConverted: () -> Unit = {},
 ) {
     private val icon = ImageView(context).apply {
         setColorFilter(palette.accent)
@@ -327,6 +330,30 @@ class MirzaClipChipView(
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(palette.icon)
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
+    }
+    private val convertedLabel = TextView(context).apply {
+        textSize = 14f
+        maxLines = 1
+        setTextColor(palette.accent)
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+    }
+    private val convertedPill = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        background = GradientDrawable().apply {
+            cornerRadius = context.dp(18).toFloat()
+            setStroke(context.dp(1), palette.accent)
+            setColor(palette.background)
+        }
+        isClickable = true
+        isFocusable = true
+        visibility = View.GONE
+        setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onPasteConverted()
+        }
+        addView(convertedLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
     private val pill = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -367,6 +394,8 @@ class MirzaClipChipView(
         addView(
             LinearLayout(context).apply {
                 gravity = Gravity.CENTER
+                layoutDirection = View.LAYOUT_DIRECTION_RTL // the field's shape first, read right to left
+                addView(convertedPill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(36)).apply { marginEnd = context.dp(8) })
                 addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(36)))
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -375,11 +404,23 @@ class MirzaClipChipView(
 
     val labelText: CharSequence get() = label.text
 
-    fun bind(shown: MirzaClipChip.Shown) {
-        label.text = shown.label
+    /** The pills' labels in reading order (the field's digit shape first), for tests too. */
+    val choiceLabels: List<CharSequence>
+        get() = listOfNotNull(convertedLabel.text.takeIf { convertedPill.visibility == View.VISIBLE }, label.text)
+
+    /** Shows [shown]; [converted] is the clip in the field's digit shape (ع۳), offered first, or null. */
+    fun bind(shown: MirzaClipChip.Shown, converted: MirzaClipVariants.Variant? = null) {
+        val choice = converted?.takeIf { !shown.masked }
+        label.text = if (choice != null) Digits.preview(shown.label) else shown.label
         icon.setImageResource(if (shown.masked) DictR.drawable.sol_lock else MirzaClipboard.iconFor(shown.kind))
-        pill.contentDescription = if (shown.masked) tr("چسباندن رمز", "Paste password") else tr("چسباندن", "Paste") + " " + shown.label
+        pill.contentDescription = if (shown.masked) tr("چسباندن رمز", "Paste password") else tr("چسباندن", "Paste") + " " + label.text
+        convertedPill.visibility = if (choice == null) View.GONE else View.VISIBLE
+        convertedLabel.text = choice?.label.orEmpty()
+        convertedPill.contentDescription = choice?.let { tr("چسباندن", "Paste") + " " + it.label }
     }
+
+    /** Performs the converted pill's tap (tests). */
+    fun tapConverted() = convertedPill.performClick()
 
     /** Performs the pill's tap (tests). */
     fun tapPill() = pill.performClick()

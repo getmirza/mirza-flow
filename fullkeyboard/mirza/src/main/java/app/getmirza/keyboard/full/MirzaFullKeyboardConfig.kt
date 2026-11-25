@@ -41,6 +41,8 @@ enum class OverflowAction {
     INCOGNITO,
     TEXT_SELECT,
     SETTINGS,
+    /** Shown only while the selected text has digits (spec ع۴): converts them Persian ↔ Latin. Not in [MirzaToolbarSpec.OVERFLOW_ACTIONS]. */
+    CONVERT_DIGITS,
 }
 
 object MirzaToolbarSpec {

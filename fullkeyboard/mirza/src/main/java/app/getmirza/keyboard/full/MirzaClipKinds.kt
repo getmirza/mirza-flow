@@ -102,8 +102,8 @@ object MirzaClipVariants {
     data class Variant(val label: String, val text: String)
 
     /**
-     * Hook for work package B2 (digit shape on paste): when set, it adds Persian/Latin digit shapes of [text].
-     * Nothing sets it yet.
+     * Digit shapes on paste (spec ع۳, ع۵; B2): the keyboard service sets it while a field is open. It gives the text in
+     * the field's digit shape and then the text as copied ([Digits.pasteChoices]), or nothing. These come first.
      */
     @Volatile var digitHook: ((text: String, kind: ClipKind) -> List<Variant>)? = null
 
@@ -123,8 +123,9 @@ object MirzaClipVariants {
             ClipKind.CODE -> MirzaClipClassifier.codeIn(text)?.let { listOf(Variant("فقط کد", it)) }.orEmpty()
             else -> if (formatted) listOf(Variant("متن ساده", plain(text))) else emptyList()
         }
-        val extra = digitHook?.invoke(text, kind).orEmpty()
-        return (out + extra).filter { it.text != text }.distinctBy { it.text }
+        // The field's digit shape first, then the text as copied, so the person always sees the original (ع۵).
+        val digits = digitHook?.invoke(text, kind).orEmpty()
+        return (digits + out.filter { it.text != text }).distinctBy { it.text }
     }
 
     /** The text without formatting: lines trimmed, runs of spaces as one. */

@@ -22,19 +22,33 @@ class KeyboardModeController(private val store: Store) {
         fun save(mode: KeyboardMode)
     }
 
-    var mode: KeyboardMode = store.load() ?: KeyboardMode.VOICE
+    /** The mode the person left the keyboard in (kept). */
+    var savedMode: KeyboardMode = store.load() ?: KeyboardMode.VOICE
         private set
 
-    fun onStartInputView(@Suppress("UNUSED_PARAMETER") restarting: Boolean): KeyboardMode = mode
+    /**
+     * A password field opens with the keys (spec پ۹): the microphone only when the person asks for it. The saved mode
+     * is not changed, so the next ordinary field opens as before.
+     */
+    private var keysForField = false
 
-    fun onFinishInputView() = Unit
+    /** The mode shown now. */
+    val mode: KeyboardMode get() = if (keysForField) KeyboardMode.KEYS else savedMode
+
+    fun onStartInputView(@Suppress("UNUSED_PARAMETER") restarting: Boolean, passwordField: Boolean = false): KeyboardMode {
+        keysForField = passwordField
+        return mode
+    }
+
+    fun onFinishInputView() { keysForField = false }
 
     fun showKeys(): KeyboardMode = set(KeyboardMode.KEYS)
 
     fun showVoice(): KeyboardMode = set(KeyboardMode.VOICE)
 
     private fun set(newMode: KeyboardMode): KeyboardMode {
-        mode = newMode
+        keysForField = false
+        savedMode = newMode
         store.save(newMode)
         return mode
     }

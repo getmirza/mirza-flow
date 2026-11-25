@@ -42,6 +42,7 @@ class KeyboardHarness {
             }
         }
         MirzaClipStore.resetForTests()
+        MirzaDigitMemoryStore.resetForTests()
         service = Robolectric.buildService(Service::class.java).create().get()
         im = service.onCreateInputMethodInterface()
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }
@@ -71,6 +72,40 @@ class KeyboardHarness {
 
     fun stop() {
         AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        MirzaClipVariants.digitHook = null
+    }
+
+    /** The same field opens again as another kind of field (a phone field, a password field, another app). */
+    fun open(info: EditorInfo) {
+        im.restartInput(field, info)
+        idle()
+    }
+
+    /**
+     * A long press on the key of [code] and a tap on [choice] in its popup, as the engine sends it: the popup's own key
+     * with the chosen character. Fails when the popup does not offer [choice].
+     */
+    fun longPress(code: Int, choice: Char) {
+        val key = service.keys().keys.first { it.primaryCode == code }
+        assertTrue("the long press of ${code.toChar()} offers $choice: ${key.popupCharacters}", key.popupCharacters?.contains(choice) == true)
+        val popupKey = AnyKeyboard.AnyKey(key.row, PopupDimens)
+        service.onPress(choice.code)
+        service.onKey(choice.code, popupKey, 0, intArrayOf(choice.code), true)
+        service.onRelease(choice.code)
+        idle()
+    }
+
+    /** The labels of the Persian number row, left to right. */
+    fun numberRow(): String = service.keys().keys.filter { it.primaryCode in 0x6F0..0x6F9 }.sortedBy { it.x }.joinToString("") { it.label.toString() }
+
+    private object PopupDimens : com.anysoftkeyboard.keyboards.KeyboardDimens {
+        override fun getKeyboardMaxWidth() = 1080
+        override fun getKeyHorizontalGap() = 0f
+        override fun getRowVerticalGap() = 0f
+        override fun getNormalKeyHeight() = 100
+        override fun getSmallKeyHeight() = 80
+        override fun getLargeKeyHeight() = 120
+        override fun getPaddingBottom() = 0f
     }
 
     fun textField() = EditorInfo().apply {
