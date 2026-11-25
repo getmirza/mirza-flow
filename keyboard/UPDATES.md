@@ -41,6 +41,10 @@ Wave 2b review (U-1, U-2), what else protects the install:
   are hashed while they are written into the install session; a size or SHA-256 that is not the list's abandons the
   session. Right before the commit the offer must still be the same, and for a silent try the keyboard still away.
   Android's signature check stays the last word.
+- Android's reading of the APK is also done right after the download. A build that fails it, or whose SHA-256 is
+  wrong, or that came through a redirect, or longer than listed, is refused for good (`refused_key`): the chip does
+  not offer it and the same list does not bring it back; another build (another digest) is news again. A file that
+  came short can be tried again.
 - Notes and version names are cut (2000 and 40 characters) and lose control and formatting characters.
 - Answers from Android's installer count only for the session they belong to.
 

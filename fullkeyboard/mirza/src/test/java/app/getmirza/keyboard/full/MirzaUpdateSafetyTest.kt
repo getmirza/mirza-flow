@@ -76,6 +76,7 @@ class MirzaUpdateSafetyTest {
         main: (Long, () -> Unit) -> Unit = { _, block -> block() },
         feedTimeoutMs: Long = 30_000,
         private: () -> Boolean = { false },
+        archiveOk: (File, MirzaUpdateInstaller.Expected) -> Boolean = { _, _ -> true },
     ) = MirzaUpdater(
         context = context,
         config = config,
@@ -90,6 +91,7 @@ class MirzaUpdateSafetyTest {
         clock = { now },
         feedTimeoutMs = feedTimeoutMs,
         isPrivate = private,
+        archiveOk = archiveOk,
     ).also { it.onStart() }
 
     private fun check(u: MirzaUpdater): Answer? {
@@ -159,6 +161,45 @@ class MirzaUpdateSafetyTest {
         val id = commit(expected(), archive())
         assertTrue(id != null)
         assertEquals(listOf(id), pi.mySessions.map { it.sessionId })
+    }
+
+    @Test
+    fun `U-1 an APK that is not this app's newer version is refused at download and never offered again`() {
+        server.publish(18)
+        var reads = 0
+        val u = updater(archiveOk = { _, e -> reads++; e.versionCode == 99 })
+        check(u)
+        assertEquals(MirzaUpdater.Download.BAD, u.downloadNow())
+        assertEquals(1, reads)
+        assertNull("the chip does not offer it", u.chip(typing = false))
+        assertNull(u.offer)
+        check(u)
+        assertNull("not taken in again from the same list", u.offer)
+        assertEquals(MirzaUpdater.Download.NOTHING, u.downloadNow())
+        u.onKeyboardShown(false)
+        assertTrue(commits.isEmpty())
+        assertTrue(events.toString(), events.any { it.startsWith("full_update_failed") && "reason=archive" in it })
+        server.apk = ByteArray(200_000) { (it * 7 % 253).toByte() }
+        server.publish(18)
+        check(u)
+        assertEquals("another build of the version is news again", 18, u.offer?.versionCode)
+    }
+
+    @Test
+    fun `U-1 U-2 a wrong digest or a redirect is not offered again either`() {
+        server.publish(18, sha256 = "c".repeat(64))
+        val u = updater()
+        check(u)
+        assertEquals(MirzaUpdater.Download.BAD, u.downloadNow())
+        assertNull(u.chip(typing = false))
+        check(u)
+        assertNull(u.offer)
+        server.publish(19, url = "${server.origin}/r.apk")
+        check(u)
+        assertEquals(MirzaUpdater.Download.BAD, u.downloadNow())
+        assertNull(u.chip(typing = false))
+        u.onKeyboardShown(false)
+        assertTrue(commits.isEmpty())
     }
 
     // ---- U-2: no redirect, bounded sizes and time, a stored offer checked again ----------------------------------

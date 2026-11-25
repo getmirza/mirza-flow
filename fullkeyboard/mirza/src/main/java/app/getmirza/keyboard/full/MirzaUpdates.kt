@@ -71,6 +71,8 @@ class MirzaUpdater(
     apkTimeoutMs: Long = APK_TIMEOUT_MS,
     /** Private mode is on in the keyboard (spec ا۱): no update usage event then (U-5). */
     private val isPrivate: () -> Boolean = { false },
+    /** Android's reading of a downloaded APK: this app, the listed version, above the running one (U-1). */
+    private val archiveOk: (File, MirzaUpdateInstaller.Expected) -> Boolean = { _, _ -> true },
 ) {
     /**
      * Hands the downloaded file to Android's installer ([MirzaUpdateInstaller.commit]): only when it is [expected]'s
@@ -114,7 +116,7 @@ class MirzaUpdater(
                 prefs.getString(O_SHA, "").orEmpty(), prefs.getInt(O_MIN_SDK, 0), prefs.getBoolean(O_FORCED, false),
                 prefs.getString(O_NOTES, "").orEmpty(), prefs.getString(O_CHANNEL, MirzaUpdateFeed.STABLE).orEmpty(),
             )
-            return feed.takeIf { MirzaUpdatePolicy.usable(it, running, sdk, config.debugOrigin) }
+            return feed.takeIf { MirzaUpdatePolicy.usable(it, running, sdk, config.debugOrigin) && key(it) != prefs.getString(K_REFUSED, null) }
         }
 
     val phase: Phase get() = runCatching { Phase.valueOf(prefs.getString(K_PHASE, Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
@@ -156,7 +158,9 @@ class MirzaUpdater(
                 if (answered) reached = true
                 feed
             }
-            val found = MirzaUpdatePolicy.pick(feeds, running, device().sdk, config.debugOrigin)
+            // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
+            val refused = prefs.getString(K_REFUSED, null)
+            val found = MirzaUpdatePolicy.pick(feeds.map { f -> f?.takeIf { key(it) != refused } }, running, device().sdk, config.debugOrigin)
             // Files and preferences are written here, on the update thread, never on the keyboard's (U-6).
             when {
                 found != null -> adopt(found)
@@ -240,8 +244,13 @@ class MirzaUpdater(
         return try {
             var last = -1
             // The file's name holds the digest, so a file is only ever the bytes of that digest (U-1).
-            UpdateFetcher(apkHttp, dir(), isStopped) { p -> if (p != null && p != last && isCurrent(o)) { last = p; setPhase(Phase.DOWNLOADING, p) } }
+            val file = UpdateFetcher(apkHttp, dir(), isStopped) { p -> if (p != null && p != last && isCurrent(o)) { last = p; setPhase(Phase.DOWNLOADING, p) } }
                 .fetch(fetchName(o), o.url, o.sha256, o.sizeBytes)
+            // Android reads the APK before it is ever offered for install: this app, exactly the listed version (U-1).
+            if (!archiveOk(file, MirzaUpdateInstaller.Expected(app.packageName, o.versionCode, running, o.sha256, o.sizeBytes))) {
+                refuse(o, "archive")
+                return Download.BAD
+            }
             // Ready only for the offer it was checked against: a list refresh meanwhile made another offer (U-1).
             val ready = synchronized(lock) {
                 if (!isCurrent(o)) return@synchronized false
@@ -256,8 +265,15 @@ class MirzaUpdater(
             Download.DONE
         } catch (e: UpdateFetcher.BadFile) {
             if (!isCurrent(o)) return Download.NOTHING
-            setPhase(Phase.FAILED, null)
-            report(MirzaUpdatePolicy.failed(o, "download", e.message.orEmpty()))
+            val message = e.message.orEmpty()
+            // Not what the list promised (another digest, a redirect, more bytes than listed): never offered again.
+            // A file that came short may be a cut connection: it can be tried again.
+            if ("sha256" in message || "redirect" in message || " > " in message) {
+                refuse(o, message)
+            } else {
+                setPhase(Phase.FAILED, null)
+                report(MirzaUpdatePolicy.failed(o, "download", message))
+            }
             Download.BAD
         } catch (e: IOException) {
             Download.RETRY
@@ -268,6 +284,16 @@ class MirzaUpdater(
     fun downloadGaveUp() {
         setPhase(Phase.FAILED, null)
         report(MirzaUpdatePolicy.failed(offer, "download", "network"))
+    }
+
+    /** [o]'s build is refused for good: its files go, the chip no longer offers it (U-1, U-2). */
+    private fun refuse(o: MirzaUpdateFeed, reason: String) {
+        synchronized(lock) {
+            prefs.edit().putString(K_REFUSED, key(o)).remove(K_READY).putString(K_PHASE, Phase.FAILED.name).remove(K_PERCENT).commit()
+            dir().listFiles()?.forEach { it.delete() }
+        }
+        report(MirzaUpdatePolicy.failed(o, "download", reason))
+        changed()
     }
 
     private fun isCurrent(o: MirzaUpdateFeed) = offer?.let { key(it) == key(o) } == true
@@ -440,6 +466,8 @@ class MirzaUpdater(
         /** The offer ([key]) whose file was checked; the file is ready only for that offer (U-1). */
         private const val K_READY = "ready_key"
         private const val K_SESSION = "session_id"
+        /** The offer ([key]) refused for good after its download. */
+        private const val K_REFUSED = "refused_key"
         private const val K_SESSION_TAPPED = "session_tapped"
         private const val K_PERCENT = "percent"
         private const val K_LAST_TRY = "last_try"
@@ -613,6 +641,7 @@ object MirzaUpdates {
             device = { device(app) },
             installer = { file, expected, stillWanted -> MirzaUpdateInstaller.commit(app, file, expected, stillWanted) },
             isPrivate = { keyboardPrivate },
+            archiveOk = { file, expected -> MirzaUpdateInstaller.archiveOk(MirzaUpdateInstaller.readArchive(app, file), expected) },
         ).also { it.onStart() }
         installSettingsHook()
     }
