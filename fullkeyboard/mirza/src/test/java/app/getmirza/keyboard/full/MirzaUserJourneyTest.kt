@@ -148,5 +148,29 @@ class MirzaUserJourneyTest {
         assertEquals("11 the latin number goes on", "1234567890", kb.numberRow())
         kb.space()
         assertEquals("11 after the number, persian text gets persian digits again", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
+
+        // 12. All three together (wave 2b review X-2): a correction, then a paste in the field's digit shape put in just
+        // before it, then the cursor on the corrected word: nothing wrong is offered and nothing changes.
+        kb.type("تهارن")
+        kb.space()
+        val before12 = "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه۲09123456789 تهران "
+        assertEquals("12 corrected", before12, field.value)
+        val wordAt = field.value.lastIndexOf("تهران")
+        field.setSelection(wordAt, wordAt)
+        kb.idle()
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "12 "))
+        kb.idle()
+        // The cursor touches a word, so the strip shows its suggestions over the chip; the chip's own button is used.
+        val digitChoice = kb.views(kb.topBar.view).first { it.isClickable && kb.name(it).startsWith("چسباندن") && "۱۲" in kb.name(it) }
+        digitChoice.performClick()
+        kb.idle()
+        val after12 = "من می‌روم سلام تهارن متن کپ ok؟م میروم خانه۲09123456789 ۱۲ تهران "
+        assertEquals("12 pasted in persian digits before the word", after12, field.value)
+        kb.putOnScreen()
+        val onWord = field.value.lastIndexOf("تهران") + 2
+        field.setSelection(onWord, onWord)
+        kb.idle(500)
+        assertTrue("12 nothing wrong offered: ${kb.service.strip()}", "تهارن" !in kb.service.strip())
+        assertEquals("12 nothing changed", after12, field.value)
     }
 }
