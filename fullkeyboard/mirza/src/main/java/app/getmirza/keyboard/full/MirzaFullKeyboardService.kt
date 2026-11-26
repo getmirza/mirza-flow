@@ -145,6 +145,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
+        // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.
+        voicePanel.voiceCommands = true
+        voicePanel.privateNow = ::privateNow
+        voicePanel.sensitiveField = { fieldDigits.field.sensitive }
+        voicePanel.typedWords = { typedWords(applicationContext) }
+        voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
@@ -378,6 +384,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
+        voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
+    }
+
+    override fun onFinishInput() {
+        voicePanel.onInputRestarted()
+        super.onFinishInput()
     }
 
     /** Mirza's clipboard has its own privacy rules; the engine keeps no clipboard copy in memory (C1). */
@@ -824,6 +836,20 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    /** Every word the personal dictionary gains is a voice hint for the next dictation (spec ص۸, review 1). */
+    override fun addWordToDictionary(word: String) {
+        super.addWordToDictionary(word)
+        if (!privateNow()) voicePanel.wordLearned(word)
+    }
+
+    override fun removeFromUserDictionary(wordToRemove: String) {
+        super.removeFromUserDictionary(wordToRemove)
+        voicePanel.wordForgotten(wordToRemove)
+    }
+
+    /** A plain-text one-time-code field is private too (review 1, finding 5): one rule for learning and hints. */
+    override fun fieldAsksPrivate(info: EditorInfo?): Boolean = fieldDigits.field.kind == FieldKind.ONE_TIME_CODE
+
     /** The saved texts the strip offers now (spec پ۱۲); a tap on one writes [MirzaSavedTexts.Offer.text]. */
     private var savedOffers: List<MirzaSavedTexts.Offer> = emptyList()
     /** The strip's place of the first of [savedOffers]. */
@@ -914,6 +940,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             ownWords.onReport(null)
         }
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
+        voicePanel.onSelectionReported(newSelStart, newSelEnd) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
@@ -1046,6 +1073,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Close emoji / utility overlay if open before switching back to voice.
         closePages()
         handleCloseRequest()
+        // A word still being typed is finished first, as before a paste: dictated text is written with commitText,
+        // which would replace the unfinished word (V5 review 4, B).
+        abortCorrectionAndResetPredictionState(false)
+        editConnection?.finishComposingText()
         beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
 
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
@@ -1266,6 +1297,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
+        if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
         // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
