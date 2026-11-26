@@ -28,6 +28,16 @@ class ReleaseSpeedGateTest(unittest.TestCase):
         self.assertTrue(all("key_reaction" in line for line in problems))
 
     def test_each_new_metric_can_block_a_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Fixed rows: this checks the gate's rule, whatever the measured numbers in speed_baseline.txt are.
+            baseline = Path(tmp) / "baseline.txt"
+            baseline.write_text(
+                "key_reaction 97 291\nchar_written 117 282\nsuggestions 1 7\nopen_cold 33 33 10 10\n"
+                "open_warm 16 33 10 10\nswitch 10 18 10 10\ntyping_slow 9103 300\nswiping_slow 9477 300\n"
+            )
+            self.each_new_metric_blocks(baseline)
+
+    def each_new_metric_blocks(self, baseline):
         independently_worse = {
             "open_cold": (999, 999),
             "open_warm": (999, 999),
@@ -39,7 +49,7 @@ class ReleaseSpeedGateTest(unittest.TestCase):
             with self.subTest(name=name):
                 metrics = collect_metrics(LEGACY, PHASES, GFX, GFX)
                 metrics[name] = value
-                self.assertTrue(any(name in line for line in compare(metrics, self.baseline)))
+                self.assertTrue(any(name in line for line in compare(metrics, baseline)))
 
     def test_missing_or_empty_measurements_are_errors(self):
         for legacy, phases, type_gfx, swipe_gfx in [
@@ -53,6 +63,21 @@ class ReleaseSpeedGateTest(unittest.TestCase):
             with self.subTest(legacy=legacy, phases=phases, type_gfx=type_gfx, swipe_gfx=swipe_gfx):
                 with self.assertRaises(ValueError):
                     collect_metrics(legacy, phases, type_gfx, swipe_gfx)
+
+    def test_a_newer_row_is_limited_by_its_own_measured_allowance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = Path(tmp) / "baseline.txt"
+            rows = self.baseline.read_text().splitlines()
+            rows = [row for row in rows if not row.startswith(("switch", "typing_slow"))]
+            baseline.write_text("\n".join(rows + ["switch 10 18 2 5", "typing_slow 9000 470"]) + "\n")
+            metrics = collect_metrics(LEGACY, PHASES, GFX, GFX)
+            metrics["switch"], metrics["typing_slow"] = (12, 23), (9470,)
+            self.assertEqual([], compare(metrics, baseline))
+            metrics["switch"], metrics["typing_slow"] = (13, 24), (9471,)
+            self.assertEqual(3, len(compare(metrics, baseline)))
+            baseline.write_text("\n".join(rows + ["switch 10 18", "typing_slow 9000 470"]) + "\n")
+            with self.assertRaises(ValueError):
+                compare(metrics, baseline)
 
     def test_baseline_cannot_silently_omit_a_metric(self):
         with tempfile.TemporaryDirectory() as tmp:

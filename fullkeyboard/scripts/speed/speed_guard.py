@@ -19,6 +19,7 @@ IME = PACKAGE + "/.MirzaFullKeyboardService"
 SERIAL = "emulator-5554"
 EDITOR = "com.google.android.apps.messaging:id/compose_message_text"
 FONT_AND_LAYOUT = "Persian keys, number row on, 1080×1920 portrait"
+FIELD = (720, 1775)  # the draft field while no keyboard is shown; below the keys when one is
 TO_KEYS = "صفحه‌کلید"
 TO_VOICE = "حالت صوتی"
 REPEATS = 40
@@ -69,29 +70,34 @@ def collect_metrics(legacy_log, phases, typing_frames, swipe_frames):
 
 
 def compare(metrics, baseline):
+    """The three old rows keep the old rule (30% or 10 ms). Each newer row carries its own allowance, the spread
+    seen between repeated runs of one build: `name p50 p95 +p50 +p95`, or `name basis_points +basis_points`."""
     limits = {}
     for line in baseline.read_text().splitlines():
         fields = line.split()
         if not fields or fields[0].startswith("#"):
             continue
         name, *numbers = fields
-        if name not in METRICS or name in limits or len(numbers) != (1 if name in FRAME_METRICS else 2):
+        stats = 1 if name in FRAME_METRICS else 2
+        own_allowance = name not in LEGACY_MIN_COUNTS
+        if name not in METRICS or name in limits or len(numbers) != (stats * 2 if own_allowance else stats):
             raise ValueError(f"invalid baseline row: {line}")
-        limits[name] = tuple(int(value) for value in numbers)
-        if not all(0 <= value <= 10000 for value in limits[name]) or limits[name] != tuple(sorted(limits[name])):
+        values = tuple(int(value) for value in numbers)
+        base = values[:stats]
+        if not all(0 <= value <= 10000 for value in values) or base != tuple(sorted(base)):
             raise ValueError(f"invalid baseline values: {line}")
+        allowed = values[stats:] if own_allowance else tuple(max(v * 13 // 10, v + 10) - v for v in base)
+        limits[name] = tuple(zip(base, allowed))
     if set(limits) != METRICS or set(metrics) != METRICS:
         raise ValueError("a required speed metric is missing from the run or baseline")
     problems = []
     for name, reference in limits.items():
-        frame = name in FRAME_METRICS
-        labels = ("basis points",) if frame else ("p50 ms", "p95 ms")
+        labels = ("basis points",) if name in FRAME_METRICS else ("p50 ms", "p95 ms")
         if len(metrics[name]) != len(reference):
             raise ValueError(f"invalid measurements for {name}")
-        for label, actual, base in zip(labels, metrics[name], reference):
-            limit = base + 300 if frame else max(base * 13 // 10, base + 10)
-            if actual > limit:
-                problems.append(f"WORSE: {name} {label}={actual} (baseline {base}, limit {limit})")
+        for label, actual, (base, allowed) in zip(labels, metrics[name], reference):
+            if actual > base + allowed:
+                problems.append(f"WORSE: {name} {label}={actual} (baseline {base}, limit {base + allowed})")
     return problems
 
 
@@ -142,6 +148,7 @@ def find_button(name):
 def keyboard_pid():
     """Waits until the keyboard's process is up and its window is shown; a fixed sleep is too short on a busy host."""
     deadline = time.monotonic() + 30
+    tries = 0
     while time.monotonic() < deadline:
         try:
             pid = adb("shell", "pidof", PACKAGE).strip()
@@ -149,6 +156,9 @@ def keyboard_pid():
                 return pid
         except subprocess.CalledProcessError:
             pass  # pidof found no process yet
+        tries += 1
+        if tries % 6 == 0:
+            tap(*FIELD)  # Messages was not ready for the first tap
         time.sleep(0.5)
     raise ValueError("the keyboard did not open in the benchmark draft within 30 s")
 
@@ -156,7 +166,7 @@ def keyboard_pid():
 def open_draft():
     adb("shell", "am", "start", "-W", "-a", "android.intent.action.SENDTO", "-d", "sms:7777")
     time.sleep(2)
-    tap(720, 1775)
+    tap(*FIELD)
     time.sleep(2)
 
 
@@ -219,7 +229,7 @@ def measure(output):
     adb("shell", "ime", "set", IME)
     open_draft()
     pid = keyboard_pid()
-    adb("shell", "for i in 1 2 3 4 5; do input keyevent 4; sleep .5; input tap 720 1775; sleep .7; done")
+    adb("shell", f"for i in 1 2 3 4 5; do input keyevent 4; sleep .5; input tap {FIELD[0]} {FIELD[1]}; sleep .7; done")
     adb("shell", f"for i in 1 2 3 4 5; do input tap {to_voice[0]} {to_voice[1]}; sleep .7; "
                  f"input tap {to_keys[0]} {to_keys[1]}; sleep .7; done")
     phases = capture(output, "lifecycle.log", adb("logcat", "-d", "--pid", pid, "-s", "MirzaSpeed:D"))

@@ -168,6 +168,9 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
    certificate with `apksigner verify --print-certs` against the build people have installed (Android refuses an
    update signed with another key). Continue only after the speed gate passes. Use the APK whose SHA-256 the gate
    printed. See [SPEED.md](SPEED.md) for the emulator fixture and failure evidence.
+   Known block (26 Nov): the gate fails while letters land out of place at 10 taps a second. It stays blocking
+   (review of PR #100); the fix is on branch `fix/full-keyboard-fast-typing-order`. Publish only after that fix is
+   merged and the gate passes.
 2. Folder: `mirza-web/downloads/keyboard-full/` (test builds: `mirza-web/downloads/beta/keyboard-full/`); create it once.
 3. Copy the APK there as `mirza-keyboard-full-<versionName>.apk` (write to a temporary name, then rename).
 4. Back up the current `latest.json` to `latest.json.bak`, then write the new one with `jq` from the APK:

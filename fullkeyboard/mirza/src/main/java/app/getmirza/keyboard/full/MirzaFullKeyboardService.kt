@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
@@ -1349,6 +1350,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val holder = voiceView as? FrameLayout ?: return
         if (holder.childCount > 0) return
         holder.addView(voicePanel.createView(), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // The window is already shown: ask for the insets again, or the panel's bottom padding misses the system bar.
+        ViewCompat.requestApplyInsets(holder)
     }
 
     private fun syncModeVisibility() {
