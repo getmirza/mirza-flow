@@ -36,8 +36,10 @@ import org.mockito.Mockito
 object PersianTypingBench {
     const val PERSIAN_KEYBOARD_ID = "57fe6e29-f514-4ae8-a268-88fe2c1d8332"
     const val ZWNJ = '‌'
-    private val SENTENCE_END = setOf('.', '؟', '!', '؛', ':')
+    private val SENTENCE_END = setOf('.', '؟', '!', '؛', ':', '?', ';')
     private val WORD = Regex("[\\p{IsArabic}‌]+")
+    /** English words for the English set (apostrophes kept: «i'm»). */
+    val WORD_EN = Regex("[A-Za-z']+")
 
     /** A phone-like keyboard in dp (Robolectric runs at mdpi, so 1 px = 1 dp): 411 dp wide, Mirza theme gaps. */
     val PHONE = object : KeyboardDimens {
@@ -52,7 +54,11 @@ object PersianTypingBench {
 
     // ---------------------------------------------------------------- engine
 
-    class Engine(val context: Context, nativeLib: File) {
+    /**
+     * One keyboard (Persian by default, or English: the full keyboard's English layout and dictionary). Create the
+     * Persian engine first: Mirza's tables are installed once, by it, and are global.
+     */
+    class Engine(val context: Context, nativeLib: File, keyboardId: String = PERSIAN_KEYBOARD_ID, val persian: Boolean = true) {
         val keyboard: AnyKeyboard
         val suggest: SuggestImpl
         val loadedDictionaries = mutableListOf<Dictionary>()
@@ -61,7 +67,7 @@ object PersianTypingBench {
 
         init {
             BenchDictionary.libraryPath = nativeLib.absolutePath
-            keyboard = AnyApplication.getKeyboardFactory(context).getAddOnById(PERSIAN_KEYBOARD_ID)
+            keyboard = AnyApplication.getKeyboardFactory(context).getAddOnById(keyboardId)
                 .createKeyboard(Keyboard.KEYBOARD_ROW_MODE_NORMAL)!!
             keyboard.loadKeyboard(PHONE)
             TestRxSchedulers.drainAllTasks()
@@ -71,7 +77,7 @@ object PersianTypingBench {
             val builders = AnyApplication.getExternalDictionaryFactory(context).getBuildersForKeyboard(keyboard).map { builder ->
                 Mockito.spy(builder).also { spy -> Mockito.doAnswer { BenchDictionary.of(builder) }.`when`(spy).createDictionary() }
             }
-            check(builders.isNotEmpty()) { "no dictionary for the Persian keyboard" }
+            check(builders.isNotEmpty()) { "no dictionary for keyboard $keyboardId" }
             suggest = SuggestImpl(SuggestionsProvider(context))
             // As AnySoftKeyboardSuggestions sets it with Mirza's defaults: suggestions on, auto-pick "medium"
             // (length difference 2, distance 3), word splitting off.
@@ -82,9 +88,23 @@ object PersianTypingBench {
                 override fun onDictionaryLoadingFailed(dictionary: Dictionary, exception: Throwable) = throw exception
             })
             TestRxSchedulers.drainAllTasks()
-            check(suggest.isValidWord("سلام")) { "the Persian dictionary did not load" }
+            check(suggest.isValidWord(if (persian) "سلام" else "the")) {
+                "the dictionary did not load: ${builders.size} builders, ${loadedDictionaries.size} loaded: " +
+                    builders.joinToString { it.packageContext?.packageName ?: "-" } +
+                    " valid: " + listOf("the", "hello", "and", "you").map { suggest.isValidWord(it) } +
+                    " " + loadedDictionaries.joinToString {
+                        var n = 0
+                        runCatching { it.getLoadedWords { w, _ -> n += w.size } }
+                        it.javaClass.simpleName + "=" + n
+                    }
+            }
+            if (persian) installMirzaTables(context)
+            rewriter = checkNotNull(AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter) { "half-space table did not load" }
+            activate()
+        }
 
-            // Mirza's own loaders, exactly as the app starts them (assets read off the main thread).
+        /** Mirza's own loaders, exactly as the app starts them (assets read off the main thread). */
+        private fun installMirzaTables(context: Context) {
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
             SuggestionsProvider.sMirzaPrebuiltNextWords = null
             MirzaHalfSpace.install(context)
@@ -95,12 +115,26 @@ object PersianTypingBench {
                     MirzaTypoFix.fixer == null) &&
                 System.currentTimeMillis() < deadline
             ) Thread.sleep(20)
-            rewriter = checkNotNull(AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter) { "half-space table did not load" }
             checkNotNull(MirzaTypoFix.fixer) { "typo-fix word table did not load" }
-            // As MirzaFullKeyboardService.onAlphabetKeyboardSet does for the Persian layout.
-            MirzaTypoFix.persianActive = true
-            MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
             check(SuggestionsProvider.sMirzaPrebuiltNextWords!!.getNextWords("سلام", 5, 0).any()) { "next-word table is empty" }
+        }
+
+        /**
+         * Makes the Persian-only steps follow this engine's language, as MirzaFullKeyboardService does when the
+         * layout changes (`MirzaTypoFix.persianActive = language == "fa"`). Call it before measuring.
+         */
+        fun activate() {
+            MirzaTypoFix.persianActive = persian
+            if (persian) MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
+        }
+
+        /** Best dictionary score of every loaded word (diagnosis only: what the strip ranks by). */
+        val frequencies: Map<String, Int> by lazy {
+            val out = HashMap<String, Int>()
+            for (d in loadedDictionaries) runCatching {
+                d.getLoadedWords { w, f -> for (i in w.indices) out.merge(String(w[i]), f[i]) { a, b -> maxOf(a, b) } }
+            }
+            out
         }
 
         /** The key that types [ch] and whether shift is needed; null when only a long-press popup has it. */
@@ -171,8 +205,11 @@ object PersianTypingBench {
 
             fun of(builder: DictionaryAddOnAndBuilder): BenchDictionary {
                 val ctx = builder.packageContext!!
-                val resId = ctx.resources.getIdentifier("persian_words_dict_array", "array", ctx.packageName)
-                check(resId != 0) { "persian_words_dict_array not found" }
+                // The builder's own word-list array (its dictionaryResourceId in the pack's XML). Read by reflection:
+                // the builder has no getter, and a resource name would pick the Persian array for every language.
+                val resId = DictionaryAddOnAndBuilder::class.java.getDeclaredField("mDictionaryResId")
+                    .apply { isAccessible = true }.getInt(builder)
+                check(resId != 0) { "no word-list array for ${builder.name}" }
                 return BenchDictionary(builder.name, ctx, resId)
             }
         }
@@ -200,13 +237,13 @@ object PersianTypingBench {
     data class Sentence(val id: Int, val register: String, val words: List<List<String>>)
 
     /** Rows of testset.tsv; each row split into runs of words between sentence ends. */
-    fun testSet(text: String): List<Sentence> = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.map { line ->
+    fun testSet(text: String, wordPattern: Regex = WORD): List<Sentence> = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.map { line ->
         val (id, register, _, sentence) = line.split('\t')
         val runs = mutableListOf<List<String>>()
         var run = mutableListOf<String>()
         var i = 0
         while (i < sentence.length) {
-            val m = WORD.find(sentence, i) ?: break
+            val m = wordPattern.find(sentence, i) ?: break
             if (sentence.substring(i, m.range.first).any { it in SENTENCE_END } && run.isNotEmpty()) { runs += run; run = mutableListOf() }
             run += m.value
             i = m.range.last + 1
@@ -243,7 +280,7 @@ object PersianTypingBench {
      * suggestions (one tap, the keyboard adds the space); otherwise types it fully, by hand with its half-space,
      * and a space. Next-word state follows the real text, as if every word ended up right.
      */
-    fun typeSentence(engine: Engine, sentence: Sentence, changed: MutableList<String>? = null): TypingScore {
+    fun typeSentence(engine: Engine, sentence: Sentence, changed: MutableList<String>? = null, misses: MutableList<String>? = null): TypingScore {
         val score = TypingScore()
         for (run in sentence.words) {
             engine.suggest.resetNextWordSentence()
@@ -270,6 +307,9 @@ object PersianTypingBench {
                     if (!finished || typed != target) {
                         val inStrip = target in strip
                         if (!finished) record(score, k, inStrip)
+                        // Diagnosis (not part of the numbers): what the strip showed when the word was not in it.
+                        if (!finished && !inStrip) misses?.add("$target\t$k\t${engine.frequencies[target] ?: 0}\t" +
+                            strip.joinToString(" ") { "$it(${engine.frequencies[it] ?: 0})" })
                         if (inStrip) withKeyboard = minOf(withKeyboard, tapsSoFar + 1)
                     }
                     if (finished) {
@@ -384,13 +424,14 @@ object PersianTypingBench {
         val misses = mutableListOf<String>() // "word→written" when top 1 was wrong
     }
 
-    fun gestureDetector(engine: Engine): GestureTypingDetector {
+    /** [frequencyFactor] overrides the app's gesture_typing_frequency_factor (the sweep in the report). */
+    fun gestureDetector(engine: Engine, frequencyFactor: Double? = null): GestureTypingDetector {
         val res = engine.context.resources
         fun dimen(name: String) = res.getIdentifier(name, "dimen", engine.context.packageName).also { check(it != 0) { name } }
         // As AnySoftKeyboardWithGestureTyping.setupGestureDetector builds it, with the words of every loaded
         // dictionary (WordListDictionaryListener).
         val detector = GestureTypingDetector(
-            res.getDimension(dimen("gesture_typing_frequency_factor")).toDouble(),
+            frequencyFactor ?: res.getDimension(dimen("gesture_typing_frequency_factor")).toDouble(),
             15,
             res.getDimensionPixelSize(dimen("gesture_typing_min_point_distance")),
             res.getDimensionPixelSize(dimen("gesture_typing_proximity_threshold")),
@@ -432,7 +473,8 @@ object PersianTypingBench {
      * [STEP] px. [jitter] moves each turning point by a normal offset of that many key widths (seeded).
      */
     fun path(engine: Engine, word: String, jitter: Double, random: Random): List<Pair<Int, Int>> {
-        val keyWidth = engine.keyboard.keys.first { it.getCodesCount() > 0 && it.getCodeAtIndex(0, false) == 'ب'.code }.width
+        val reference = if (engine.persian) 'ب' else 'a' // a letter key of this layout, for the key width
+        val keyWidth = engine.keyboard.keys.first { it.getCodesCount() > 0 && it.getCodeAtIndex(0, false) == reference.code }.width
         val anchors = mutableListOf<Pair<Double, Double>>()
         var lastKey: Keyboard.Key? = null
         for (ch in word) {
@@ -455,13 +497,15 @@ object PersianTypingBench {
 
     const val STEP = 6.0
 
-    fun swipe(engine: Engine, detector: GestureTypingDetector, words: List<String>, jitter: Double, seed: Long): SwipeScore {
+    fun swipe(engine: Engine, detector: GestureTypingDetector, words: List<String>, jitter: Double, seed: Long, details: MutableList<String>? = null): SwipeScore {
         val score = SwipeScore(words.size)
         for ((i, word) in words.withIndex()) {
             detector.clearGesture()
             for ((x, y) in path(engine, word, jitter, Random(seed * 1_000_003L + i))) detector.addPoint(x, y)
             val candidates = detector.candidates
             if (candidates.firstOrNull() == word) score.top1++ else score.misses += "$word→${candidates.firstOrNull() ?: "-"}"
+            // Diagnosis (not part of the numbers): the word, its score, and the first three candidates with their scores.
+            details?.add("$word\t${engine.frequencies[word] ?: 0}\t" + candidates.take(3).joinToString(" ") { "$it(${engine.frequencies[it.toString()] ?: 0})" })
             if (word in candidates.take(MirzaSuggestionsPolicy.MAX_VISIBLE_SUGGESTIONS)) score.top3++
         }
         return score

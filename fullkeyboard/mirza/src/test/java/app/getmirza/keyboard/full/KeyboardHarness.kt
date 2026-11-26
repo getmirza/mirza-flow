@@ -23,6 +23,8 @@ class KeyboardHarness {
     /** The real service, with access to the keys and the strip that the engine keeps protected. */
     class Service : MirzaFullKeyboardService() {
         fun keys(): AnyKeyboard = currentKeyboard!!
+        override fun shotSource(): ShotSource = KeyboardHarness.shotSource ?: super.shotSource()
+        override fun shotIo(): java.util.concurrent.Executor = KeyboardHarness.shotIo ?: super.shotIo()
         fun privateMode(on: Boolean) = setIncognito(on, true)
         fun isPrivateNow() = suggest.isIncognitoMode
         fun knows(word: String) = suggest.isValidWord(word)
@@ -41,6 +43,12 @@ class KeyboardHarness {
     }
 
     lateinit var service: Service
+
+    companion object {
+        /** Screenshot tests: a fake image library and its worker, given to the next started service. */
+        var shotSource: ShotSource? = null
+        var shotIo: java.util.concurrent.Executor? = null
+    }
     lateinit var field: FakeField
     lateinit var im: android.inputmethodservice.AbstractInputMethodService.AbstractInputMethodImpl
 
@@ -53,6 +61,8 @@ class KeyboardHarness {
         }
         MirzaClipStore.resetForTests()
         MirzaDigitMemoryStore.resetForTests()
+        // The restored-word list is one store per process (review 3): each test starts with its own, as before.
+        MirzaRestoredWordsStore.resetForTests()
         service = Robolectric.buildService(Service::class.java).create().get()
         im = service.onCreateInputMethodInterface()
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }

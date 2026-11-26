@@ -76,6 +76,219 @@ class DictationControllerTest {
         assertTrue(controller.state is DictationState.Failed)
     }
 
+    private fun withCommands() {
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, matchCommand = VoiceCommands::match)
+    }
+
+    @Test
+    fun `a voice command runs from the finished raw text, without the server cleanup`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد."))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue("a command writes no text", ports.committed.isEmpty())
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `a command from the whole-audio path runs too, before any cleanup`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("نقطه."))
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf(VoiceCommand.PERIOD), ports.commands)
+    }
+
+    // Review 1, finding 2 (26 Nov; decision 2): only a completed raw result can be a command.
+    @Test
+    fun `a partial result delivered on a server error is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد")) // the person was saying «خط بعدی را بخوان»
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("خط بعد"), ports.committed)
+    }
+
+    @Test
+    fun `cleanup output that reads as a command is text`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("نقطه نقطه"))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+        ports.cleanupDone!!(Result.success("نقطه"))
+        assertTrue(ports.commands.isEmpty())
+        assertEquals(listOf("نقطه"), ports.committed)
+    }
+
+    @Test
+    fun `the batch path after a failed link writes the partial text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        ports.runDelayed()
+        ports.runDelayed()
+        ports.asyncDone?.invoke(Result.failure(java.io.IOException("down")))
+        assertTrue(ports.commands.isEmpty())
+    }
+
+    // Review 2, finding 1 (26 Nov): a closed link or a timeout is not the recogniser's end; its text is text only.
+    @Test
+    fun `partial command prefix, release, then the link closes is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد")) // the start of «خط بعدی را بخوان»
+        controller.release()
+        ports.listener!!.onClosed()
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("خط بعد"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `partial command prefix, release, then no end before the wait runs out is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("نقطه"))
+        controller.release()
+        repeat(3) { ports.runDelayed() }
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه"), ports.committed)
+    }
+
+    // Review 3, finding 4 (26 Nov): the recogniser's end does not make a partial final. This test expected a command
+    // here until review 3; a partial followed by the end, with no final transcript, is text.
+    @Test
+    fun `a partial followed by the recogniser's end, with no final, is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `the same words as a final transcript, after the person's stop, are a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    // Review 3, finding 4 (26 Nov): a command needs a final transcript, nothing unresolved, and the person's own stop.
+    @Test
+    fun `a final with an unresolved tail at the recogniser's end is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Partial(" را"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد را", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure ends the recording as text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد")) // the microphone was taken while the person said «خط بعدی را بخوان»
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure before the whole-audio answer is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("نقطه."))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه."), ports.committed)
+    }
+
+    @Test
+    fun `the recogniser's end without the person's stop is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.
+    @Test
+    fun `a session refused while hints were sent is tried once again without hints`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(3_200), 3_200)
+        val first = ports.openCount
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("hints dropped once", 1, ports.hintsDropped)
+        assertEquals("a new link", first + 1, ports.openCount)
+        assertTrue("the recorded audio is sent again", ports.session.frames > 0)
+        assertTrue(controller.state is DictationState.Recording)
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("only once", 1, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
+    }
+
+    @Test
+    fun `a session refused after letting go, with hints, sends the whole audio without them`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(1, ports.hintsDropped)
+        assertTrue("whole audio sent", ports.asyncAudio != null)
+    }
+
+    @Test
+    fun `a session error with no hints fails as before`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(0, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
+    }
+
     @Test
     fun `cleanup disabled inserts raw text directly`() {
         cleanupOn = false
@@ -952,6 +1165,14 @@ internal class FakePorts : DictationPorts {
         committed.add(text)
         origins.add(origin)
     }
+
+    val commands = mutableListOf<VoiceCommand>()
+    override fun runCommand(command: VoiceCommand) { commands.add(command) }
+
+    var hintsOn = false
+    var hintsDropped = 0
+    override fun hintsSent() = hintsOn
+    override fun dropHints() { hintsOn = false; hintsDropped++ }
 
     override fun post(block: () -> Unit) = block()
 

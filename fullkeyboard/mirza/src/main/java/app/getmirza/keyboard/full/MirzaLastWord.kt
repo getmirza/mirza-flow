@@ -34,6 +34,13 @@ class MirzaLastWord {
     var typed = ""
         private set
 
+    /**
+     * CORRECTED: the keys typed [typed] (no paste, no word the cursor was put on), as the word reporter knew when the
+     * correction was made. A restore may be reported only with it (C2 review 1, finding 4).
+     */
+    var typedFromKeys = false
+        private set
+
     /** CORRECTED: the word space wrote, before it is bound to the field ([bindCorrection]). */
     private var correction = ""
 
@@ -67,11 +74,12 @@ class MirzaLastWord {
     }
 
     /** Space or punctuation is writing [written] in place of the [typed] word; [bindCorrection] follows. */
-    fun corrected(typed: String, written: String) {
+    fun corrected(typed: String, written: String, fromKeys: Boolean = false) {
         clear()
         if (typed.isEmpty() || typed == written) return
         origin = Origin.CORRECTED
         this.typed = typed
+        typedFromKeys = fromKeys
         correction = written
     }
 
@@ -86,8 +94,11 @@ class MirzaLastWord {
         val written = before.subSequence(before.length - length, before.length).toString()
         if (!written.startsWith(correction)) return clear()
         val t = typed
+        val keys = typedFromKeys
         set(Origin.CORRECTED, written, session, snap)
+        if (origin != Origin.CORRECTED) return
         typed = t
+        typedFromKeys = keys
     }
 
     /** True when [snap] shows the field exactly as the keyboard left it: no selection, cursor at [end], [text] before it. */
@@ -125,6 +136,7 @@ class MirzaLastWord {
         origin = Origin.NONE
         text = ""
         typed = ""
+        typedFromKeys = false
         correction = ""
         end = -1
         session = -1
@@ -148,6 +160,15 @@ class MirzaLastWord {
  */
 class MirzaRestoredWords {
     private val counts = LinkedHashMap<String, Int>()
+    /** Words forgotten in Settings: never read back from the saved list (review item 3). */
+    private val forgotten = HashSet<String>()
+
+    /** Forgets [word] (its count goes, and the saved list will not bring it back); true when it was in the list. */
+    @Synchronized
+    fun forget(word: String): Boolean {
+        forgotten += word
+        return counts.remove(word) != null
+    }
 
     /** Adds the saved list ([serialize]); a count only goes up (the higher of saved and this run's count wins). */
     @Synchronized
@@ -156,7 +177,7 @@ class MirzaRestoredWords {
         for (line in text.lineSequence()) {
             val parts = line.split('\t')
             val count = parts.getOrNull(1)?.toIntOrNull() ?: continue
-            if (parts[0].isNotEmpty() && count > 0) saved[parts[0]] = minOf(count, BLOCK_AT)
+            if (parts[0].isNotEmpty() && count > 0 && parts[0] !in forgotten) saved[parts[0]] = minOf(count, BLOCK_AT)
         }
         for ((word, count) in counts) saved[word] = maxOf(count, saved.remove(word) ?: 0)
         counts.clear()
@@ -228,5 +249,44 @@ class MirzaRestoredWordsStore(
     private fun save() {
         dirty = false
         runCatching { write(words.serialize()) }
+    }
+
+    /** Forgets [word] in the list and in the saved list (through the worker, like every save). */
+    fun forget(word: String) {
+        words.forget(word)
+        io.execute { if (loaded) save() else dirty = true }
+    }
+
+    /** Waits until the worker has done every read and save asked for so far (tests). */
+    fun flush() {
+        (io as? java.util.concurrent.ExecutorService)?.submit {}?.get()
+    }
+
+    companion object {
+        private const val FILE = "mirza_restored_words.txt"
+        private var shared: MirzaRestoredWordsStore? = null
+
+        /** The one store of the process: the keyboard service and the settings screen forget and restore in the same list. */
+        @Synchronized
+        fun shared(context: android.content.Context): MirzaRestoredWordsStore =
+            shared ?: create(context).also { shared = it }
+
+        /** A store on the phone's no-backup folder (the keyboard reads it once the phone is unlocked). */
+        fun create(context: android.content.Context): MirzaRestoredWordsStore {
+            val file = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, FILE))
+            return MirzaRestoredWordsStore(
+                io = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "mirza-restored-words").apply { priority = Thread.MIN_PRIORITY } },
+                read = { if (file.baseFile.exists()) String(file.readFully()) else "" },
+                write = { text ->
+                    val out = file.startWrite()
+                    try { out.write(text.toByteArray()); file.finishWrite(out) } catch (e: java.io.IOException) { file.failWrite(out); throw e }
+                },
+            )
+        }
+
+        @Synchronized
+        fun resetForTests() {
+            shared = null
+        }
     }
 }

@@ -23,14 +23,19 @@ class MirzaFullKeyboardApp : AnyApplication() {
         applyInitialKeyboardDefaults()
         syncSystemTheme()
         KeyboardSettingsExtras.sections = MirzaKeysSettings::sections
+        // Trust (spec ا۱, ا۳, ا۶): the usage switch and private mode gate every usage event; word reports ask once.
+        MirzaPrivacy.loadUsage(this)
+        MirzaPrivacy.installUsageGate()
+        MirzaWordReports.start(this)
+        KeyboardSettingsExtras.onShown = MirzaWordReports::askOnce
         // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
         MirzaSpaceLanguage.load(this)
-        MirzaHalfSpace.install(this)
-        MirzaTypoFix.install(this)
-        MirzaNextWords.install(this)
+        // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
+        // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).
+        MirzaPacks.init(this)
         // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
         com.anysoftkeyboard.mirza.MirzaSpeed.sink = com.anysoftkeyboard.mirza.MirzaSpeed.Sink { _, stats ->
             Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))
@@ -39,6 +44,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
             AppIdentity.displayName = AppName("کیبرد فارسی میرزا", "Mirza Persian Keyboard")
             MirzaUpdates.start(this)
+            MirzaPacks.start(this)
         }
     }
 
@@ -69,12 +75,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         sp.edit().putBoolean(PREF_DEFAULTS_APPLIED, true).apply()
     }
 
-    /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance. */
-    fun syncSystemTheme() {
-        val isDark = isDarkLook(this)
-        val themeId = if (isDark) THEME_MIRZA_DARK else THEME_MIRZA_LIGHT
-        getKeyboardThemeFactory(this).setAddOnEnabled(themeId, true)
-    }
+    /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance and the high-contrast setting. */
+    fun syncSystemTheme() = MirzaLook.apply(this)
 
     companion object {
         /** The voice panel's «ظاهر کیبرد» setting (phone / light / dark), so keys, bar and voice panel always match. */

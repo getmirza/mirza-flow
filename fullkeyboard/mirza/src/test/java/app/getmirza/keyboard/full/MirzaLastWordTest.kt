@@ -172,4 +172,30 @@ class MirzaLastWordTest {
         assertEquals("سلم\t2", writes.last())
         assertFalse(store.words.mayCorrect("سلم"))
     }
+
+    /** C2 review 1, finding 4: the correction carries where its typed word came from, through binding, to the restore. */
+    @Test
+    fun `C2r1-4 a correction keeps the provenance of its typed word until it is restored`() {
+        word.corrected("میروم", "می‌روم", fromKeys = true)
+        word.bindCorrection(7, s1, at("من می‌روم "))
+        assertTrue("from the keys, bound", word.typedFromKeys)
+        word.clear()
+        assertFalse(word.typedFromKeys)
+        word.corrected("میروم", "می‌روم")
+        word.bindCorrection(7, s1, at("من می‌روم "))
+        assertEquals(Origin.CORRECTED, word.origin)
+        assertFalse("not from the keys (a paste, a word the cursor took up): the restore may not be reported", word.typedFromKeys)
+        word.corrected("میروم", "می‌روم", fromKeys = true)
+        word.bindCorrection(7, s1, at("چیز دیگر"))
+        assertFalse("dropped with the record", word.typedFromKeys)
+
+        val text = "من می‌روم و تهران"
+        val own = MirzaOwnWords()
+        own.record("میروم", "می‌روم", text.indexOf("می‌روم"), s1, fromKeys = false)
+        own.record("تهارن", "تهران", text.indexOf("تهران"), s1, fromKeys = true)
+        own.measured(text)
+        fun on(w: String) = own.at(MirzaOwnWords.Field(text, 0, text.indexOf(w) + 2, text.indexOf(w) + 2, true), s1)
+        assertEquals(false, on("می‌روم")?.fromKeys)
+        assertEquals(true, on("تهران")?.fromKeys)
+    }
 }

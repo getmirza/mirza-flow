@@ -6,11 +6,13 @@ import app.getmirza.qalam.DictationPorts
 import app.getmirza.qalam.OfflineModelInfo
 import app.getmirza.qalam.OfflineModels
 import app.getmirza.qalam.TextOrigin
+import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +62,82 @@ class MirzaOfflineVoiceTidyTest {
     }
 
     private val service get() = kb.service as MirzaFullKeyboardService
+
+    /** The person goes from the voice screen to the keys, as with the «صفحه‌کلید» button. */
+    private fun toKeys() {
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.putOnScreen()
+        kb.idle(500)
+    }
+
+    private fun cursorAt(offset: Int) {
+        kb.field.setSelection(offset, offset)
+        kb.idle(500)
+    }
+
+    @Test
+    fun `the cursor on a word the rules changed offers the model's word and one tap restores only that word`() {
+        deliver("علي", fa)
+        assertEquals("علی", kb.field.value)
+        toKeys()
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+        kb.pick("علي")
+        assertEquals("علي", kb.field.value)
+        assertEquals("cursor after the restored word", 3, kb.field.cursor)
+    }
+
+    @Test
+    fun `of two changed words one tap restores only the word under the cursor`() {
+        deliver("علي كتاب", fa)
+        assertEquals("علی کتاب", kb.field.value)
+        toKeys()
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+        kb.pick("علي")
+        assertEquals("علي کتاب", kb.field.value)
+    }
+
+    @Test
+    fun `a changed word is restorable after text that was already in the field`() {
+        kb.field.appReplace("سلام ", cursor = 5)
+        kb.idle()
+        deliver("علي كتاب", fa)
+        assertEquals("سلام علی کتاب", kb.field.value)
+        toKeys()
+        cursorAt(11)
+        assertTrue("strip: ${kb.service.strip()}", "كتاب" in kb.service.strip())
+        kb.pick("كتاب")
+        assertEquals("سلام علی كتاب", kb.field.value)
+    }
+
+    @Test
+    fun `«برگردان» puts the model's whole text back, also after one word was restored`() {
+        deliver("علي كتاب", fa)
+        toKeys()
+        cursorAt(1)
+        kb.pick("علي")
+        assertEquals("علي کتاب", kb.field.value)
+        cursorAt(0) // off any word: the bar shows its buttons
+        val bar = kb.topBar.view
+        if (runCatching { kb.tap(bar, tr("برگردان", "Undo")) }.isFailure) {
+            kb.tap(bar, tr("هوش مصنوعی میرزا", "Mirza AI"))
+            kb.tap(bar, tr("برگردان", "Undo"))
+        }
+        kb.idle(500)
+        assertEquals("علي كتاب", kb.field.value)
+    }
+
+    @Test
+    fun `server text and text of another model leave no word to restore`() {
+        deliver("علي", TextOrigin.SERVER)
+        deliver(" علي", en)
+        assertEquals("علي علي", kb.field.value)
+        toKeys()
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", "علی" !in kb.service.strip())
+        assertEquals("علي علي", kb.field.value)
+    }
 
     @Test
     fun `text of the phone's persian model is tidied before it reaches the field, the original is kept`() {

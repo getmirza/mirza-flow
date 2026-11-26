@@ -131,8 +131,9 @@ object MirzaKeysSettings {
     fun sections(activity: Activity): List<SettingsSection> = listOf(
         SettingsSection(tr("زبان‌ها", "Languages"), tr("فارسی، انگلیسی، عربی", "Persian, English, Arabic"), languages(activity)),
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
-        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، نمایش حرف", "Number row, height, key preview"), keys(activity)),
+        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، اندازهٔ حروف، کنتراست", "Number row, height, letter size, contrast"), keys(activity)),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
+        MirzaPrivacyPage.section(activity),
         MirzaLicences.section(activity),
     )
 
@@ -209,6 +210,19 @@ object MirzaKeysSettings {
                 height.set(MirzaKeyboardHeight.PERCENTS[i])
             })
         })
+        // Spec م۸, ا۵: the size of the writing on the keys (the key height stays the height above), and high contrast.
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            addView(activity.text(tr("اندازهٔ حروف کلید", "Key letter size"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(segmented(activity, listOf(tr("ریز", "Small"), tr("متوسط", "Medium"), tr("درشت", "Large")), MirzaKeyFont.PERCENTS.indexOf(MirzaKeyFont.percent(activity)).coerceAtLeast(0)) { i ->
+                MirzaKeyFont.set(activity, MirzaKeyFont.PERCENTS[i])
+            })
+        })
+        addView(toggle(activity, tr("کنتراست بالا", "High contrast"), tr("کلیدهای سیاه و سفید با لبهٔ روشن، برای دیدن آسان‌تر", "Black and white keys with a clear edge, easier to see"), MirzaHighContrast.isOn(activity)) {
+            MirzaHighContrast.set(activity, it)
+        })
 
     }
 
@@ -245,6 +259,23 @@ object MirzaKeysSettings {
                 orientation = LinearLayout.VERTICAL
                 addView(activity.text(tr("فرهنگ واژهٔ شخصی", "Personal dictionary"), MirzaTokens.Type.body1))
                 addView(activity.text(tr("واژه‌هایی که کیبرد باید بشناسد", "Words the keyboard should know"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
+        })
+        // Spec پ۱۲: texts typed often (an address, an IBAN) behind a short word; kept on this phone only.
+        val saved = tr("متن‌های آماده", "Saved texts")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = saved
+            setOnClickListener { activity.startActivity(Intent(activity, MirzaSavedTextsActivity::class.java)) }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(saved, MirzaTokens.Type.body1))
+                addView(activity.text(tr("نشانی، شبا و… با یک واژهٔ کوتاه؛ «امروز» تاریخ امروز را می‌دهد", "Address, IBAN… behind a short word; «امروز» gives today's date"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
