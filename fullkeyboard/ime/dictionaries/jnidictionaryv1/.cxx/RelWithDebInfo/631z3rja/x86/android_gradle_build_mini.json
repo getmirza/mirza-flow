@@ -1,26 +1,26 @@
 {
   "buildFiles": [
-    "/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
+    "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
   ],
   "cleanCommandsComponents": [
     [
       "/opt/android-sdk/cmake/3.22.1/bin/ninja",
       "-C",
-      "/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86",
+      "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86",
       "clean"
     ]
   ],
   "buildTargetsCommandComponents": [
     "/opt/android-sdk/cmake/3.22.1/bin/ninja",
     "-C",
-    "/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86",
+    "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86",
     "{LIST_OF_TARGETS_TO_BUILD}"
   ],
   "libraries": {
     "anysoftkey_jni::@6890427a1f51a3e7e1df": {
       "artifactName": "anysoftkey_jni",
       "abi": "x86",
-      "output": "/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86/libanysoftkey_jni.so",
+      "output": "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86/libanysoftkey_jni.so",
       "runtimeFiles": []
     }
   }
