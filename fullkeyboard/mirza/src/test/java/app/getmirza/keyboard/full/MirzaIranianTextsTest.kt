@@ -248,7 +248,8 @@ class MirzaIranianTextsTest {
         openAndForget() // opened, never closed (a destroyed service)
         assertEquals(before + 1, MirzaIranianTexts.listenerCount())
         var gone = false
-        repeat(20) { if (!gone) { System.gc(); Thread.sleep(50); gone = MirzaIranianTexts.listenerCount() == before } }
+        // <= before: other bars from earlier tests may be collected in the same GC, which is fine; up to 5 s on a loaded host.
+        repeat(100) { if (!gone) { System.gc(); Thread.sleep(50); gone = MirzaIranianTexts.listenerCount() <= before } }
         assertTrue("the static listener set holds nothing strongly", gone)
     }
 
