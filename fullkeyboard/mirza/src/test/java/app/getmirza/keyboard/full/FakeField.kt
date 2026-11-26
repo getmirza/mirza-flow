@@ -196,6 +196,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
+    /** The editor actions the keyboard asked for (send, go, done), in order. */
+    val editorActions = mutableListOf<Int>()
+    override fun performEditorAction(editorAction: Int): Boolean { editorActions += editorAction; return super.performEditorAction(editorAction) }
+
     override fun clearMetaKeyStates(states: Int): Boolean = true
     override fun requestCursorUpdates(cursorUpdateMode: Int): Boolean = false
 }

@@ -77,6 +77,20 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `a voice command goes to the field as said, without the server cleanup`() {
+        controller = DictationController(ports, { true }, { states.add(it) }, isCommand = { VoiceCommands.match(it) != null })
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد."))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf("خط بعد."), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
     fun `cleanup disabled inserts raw text directly`() {
         cleanupOn = false
         controller.press()

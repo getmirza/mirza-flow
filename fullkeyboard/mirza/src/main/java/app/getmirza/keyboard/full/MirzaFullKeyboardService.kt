@@ -142,6 +142,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
+        // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.
+        voicePanel.voiceCommands = true
+        voicePanel.privateNow = ::privateNow
+        voicePanel.typedWords = { typedWords(applicationContext) }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()

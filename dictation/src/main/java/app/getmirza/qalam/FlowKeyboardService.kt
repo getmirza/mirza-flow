@@ -90,6 +90,25 @@ class VoicePanel(
      * end its own records of what the person typed (review R4); the voice keyboard leaves it empty.
      */
     var beforeWrite: () -> Unit = {}
+
+    /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
+    var voiceCommands = false
+
+    /**
+     * Words the person typed, most useful first, sent to the speech recogniser as hints (spec ص۸). Read on a worker
+     * thread; null (the voice keyboard) sends none.
+     */
+    var typedWords: (() -> List<String>)? = null
+
+    /** The full keyboard's private mode: no hints are sent while it is on (spec ا۱). */
+    var privateNow: () -> Boolean = { false }
+
+    @Volatile private var hints: List<String> = emptyList()
+    @Volatile private var hintsReadAt = 0L
+
+    private val commands by lazy {
+        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.state) })
+    }
     private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
@@ -142,7 +161,7 @@ class VoicePanel(
         controller = DictationController(
             ports = object : DictationPorts {
                 override fun openSession(listener: RealtimeListener, attemptId: String) =
-                    DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId)
+                    DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId, hintTerms())
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -162,22 +181,7 @@ class VoicePanel(
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
-                override fun commit(text: String) {
-                    val field = currentInputEditorInfo
-                    if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
-                        RecentDictations.add(this@VoicePanel, text)
-                    }
-                    val ic = currentInputConnection
-                    if (liveInField && ic != null) {
-                        // Replaces the live text already in the field with the final (cleaned) text.
-                        ic.setComposingText(text, 1)
-                        ic.finishComposingText()
-                        liveInField = false
-                    } else {
-                        ic?.commitText(text, 1)
-                    }
-                    FirstDictation.count(prefs, "keyboard")
-                }
+                override fun commit(text: String) = insertDictation(text)
 
                 override fun post(block: () -> Unit) {
                     main.post(block)
@@ -196,8 +200,78 @@ class VoicePanel(
             spoolStore = DictationRecovery.spoolStore(this),
             // Speech that did not become text now: sent again by itself once there is internet.
             onAudioKept = { DictationRecoveryWorker.enqueue(this) },
+            isCommand = { voiceCommands && VoiceCommands.match(it) != null },
         )
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
+    }
+
+    /**
+     * Writes one dictation's text into the field: the dictation insert path. A dictation that is a voice command
+     * (when [voiceCommands] is on) is run instead of written.
+     */
+    fun insertDictation(text: String) {
+        val command = if (voiceCommands) VoiceCommands.match(text) else null
+        if (command != null) {
+            val ic = currentInputConnection
+            if (liveInField && ic != null) { ic.setComposingText("", 1); ic.finishComposingText() }
+            liveInField = false
+            commands.run(command)
+            return
+        }
+        if (voiceCommands) commands.textWritten()
+        val field = currentInputEditorInfo
+        if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
+            RecentDictations.add(this, text)
+        }
+        val ic = currentInputConnection
+        if (liveInField && ic != null) {
+            // Replaces the live text already in the field with the final (cleaned) text.
+            ic.setComposingText(text, 1)
+            ic.finishComposingText()
+            liveInField = false
+        } else {
+            ic?.commitText(text, 1)
+        }
+        FirstDictation.count(prefs, "keyboard")
+    }
+
+    /** The typed-word hints for the next dictation; none in private mode or a password or other private field. */
+    private fun hintTerms(): List<String> {
+        val field = currentInputEditorInfo ?: return emptyList()
+        if (privateNow() || RecentDictations.isPrivateField(field.inputType, field.imeOptions)) return emptyList()
+        return hints
+    }
+
+    /**
+     * Reads the typed words and the size of the saved vocabulary again, at most every [HINTS_EVERY_MS], off the main
+     * thread. A failure keeps no hints, so the dictation is never refused for them ([VoiceHints]).
+     */
+    private fun refreshHints() {
+        val words = typedWords ?: return
+        val now = System.currentTimeMillis()
+        if (now - hintsReadAt < HINTS_EVERY_MS || !api.auth.isSignedIn) return
+        hintsReadAt = now
+        io.execute {
+            hints = runCatching { VoiceHints.pick(words(), api.vocabularySize()) }
+                .onFailure { AppLog.d("hints", "no typed-word hints: ${it.javaClass.simpleName}") }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    private fun commandField(): CommandField? {
+        val ic = currentInputConnection ?: return null
+        val info = currentInputEditorInfo
+        return object : CommandField {
+            override fun before(max: Int) = ic.getTextBeforeCursor(max, 0)?.toString()
+            override fun replaceBefore(count: Int, text: String): Boolean {
+                ic.beginBatchEdit()
+                val ok = (count == 0 || ic.deleteSurroundingText(count, 0)) && (text.isEmpty() || ic.commitText(text, 1))
+                ic.endBatchEdit()
+                return ok
+            }
+            override fun canSend() = info != null && (info.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEND
+            override fun send() = ic.performEditorAction(EditorInfo.IME_ACTION_SEND)
+        }
     }
 
     fun onDestroy() {
@@ -217,6 +291,7 @@ class VoicePanel(
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
         if (!ready) { setUp(); rebuild() }
+        refreshHints()
         showLanguage()
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
@@ -379,6 +454,7 @@ class VoicePanel(
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (controller.cancelPending) { controller.undoCancel(); return@setOnClickListener }
+                if (voiceCommands && commands.undoOpen) { commands.undo(); return@setOnClickListener }
                 when (controller.state) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
@@ -758,6 +834,8 @@ class VoicePanel(
                     when {
                         // Inside the three seconds after a cancel the button takes the cancel back (owner, 21 Nov).
                         controller.cancelPending -> { wasListening = true; controller.undoCancel() }
+                        // Inside the three seconds after a voice command the button takes it back (plan V5).
+                        voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
                         wasListening -> Unit
                         controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
                         else -> { wasListening = true; controller.cancelProcessing() } // finishing or cleaning: cancel
@@ -820,8 +898,10 @@ class VoicePanel(
             DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
             is DictationState.Failed -> state.message to false
         }
-        val undo = controller.cancelPending
-        statusView?.showTail(if (undo) UNDO_TEXT else label, STATUS_LINES)
+        val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
+        val undo = controller.cancelPending || commandUndo
+        val note = if (voiceCommands && state == DictationState.Idle) commands.note else null
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -830,7 +910,7 @@ class VoicePanel(
             micButton?.apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PROCESSING_GREY) }
                 setImageResource(R.drawable.sol_undo)
-                contentDescription = UNDO_LABEL
+                contentDescription = if (commandUndo) COMMAND_UNDO_LABEL else UNDO_LABEL
             }
             return
         }
@@ -904,6 +984,8 @@ class VoicePanel(
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
         private val UNDO_LABEL: String get() = tr("بازگرداندن دیکته", "Undo the cancel")
+        private val COMMAND_UNDO_LABEL: String get() = tr("برگرداندن فرمان", "Undo the command")
+        private const val HINTS_EVERY_MS = 10 * 60_000L
         private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(

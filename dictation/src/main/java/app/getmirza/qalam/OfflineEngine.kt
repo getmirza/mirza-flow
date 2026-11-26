@@ -130,6 +130,8 @@ object DictationEngines {
         sampleRate: Int,
         languageHints: List<String>,
         attemptId: String? = null,
+        /** Words for the recogniser to expect (spec ص۸); online only. */
+        terms: List<String> = emptyList(),
     ): RealtimeSession {
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,
@@ -146,6 +148,6 @@ object DictationEngines {
         val offline = OfflineEngine.get(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms)
     }
 }

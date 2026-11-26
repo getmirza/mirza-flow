@@ -72,6 +72,8 @@ class DictationController(
      * hidden): its audio stays on the phone, and the service asks for a later try ([DictationRecoveryWorker]).
      */
     private val onAudioKept: () -> Unit = {},
+    /** True for a dictation that is a voice command (spec ص۷): it goes to the field as said, with no server cleanup. */
+    private val isCommand: (String) -> Boolean = { false },
 ) {
     private var spool: FileSpool? = null
     /** Bytes of microphone audio in this dictation; under [MIN_SPEECH_BYTES] there is nothing worth sending. */
@@ -511,7 +513,7 @@ class DictationController(
                         val cleaned = cleanText(text.trim())
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
-                        } else if (cleanupEnabled()) {
+                        } else if (cleanupEnabled() && !isCommand(cleaned)) {
                             plainText = cleaned
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
@@ -606,7 +608,7 @@ class DictationController(
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
             return
         }
-        if (!cleanupEnabled()) {
+        if (!cleanupEnabled() || isCommand(raw)) {
             deliver(raw)
             set(DictationState.Idle)
             return
