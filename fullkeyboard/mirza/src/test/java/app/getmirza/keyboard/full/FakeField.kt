@@ -69,7 +69,11 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private val late = mutableListOf<() -> Unit>()
 
     /** Applies the edits held back by [applyAfterRead], after the read that returned [answer]. */
+    /** Each read of the field takes this long, as a busy app answers (F2 speed guard). */
+    var readDelayMs = 0L
+
     private fun <T> afterRead(answer: T): T {
+        if (readDelayMs > 0) Thread.sleep(readDelayMs)
         if (late.isNotEmpty()) {
             val ops = late.toList(); late.clear()
             val (s0, e0) = selStart to selEnd

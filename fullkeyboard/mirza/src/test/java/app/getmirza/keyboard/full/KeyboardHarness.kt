@@ -25,6 +25,16 @@ class KeyboardHarness {
         fun keys(): AnyKeyboard = currentKeyboard!!
         override fun shotSource(): ShotSource = KeyboardHarness.shotSource ?: super.shotSource()
         override fun shotIo(): java.util.concurrent.Executor = KeyboardHarness.shotIo ?: super.shotIo()
+        /** The read of the text before a word runs on the main looper after the key, as a worker's answer comes back later. */
+        override fun beforeWordReader(): java.util.concurrent.Executor = KeyboardHarness.beforeWordReader
+            ?: java.util.concurrent.Executor { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }
+        /** How long each suggestion update took, in ms (F2 speed guard). */
+        val suggestionMs = mutableListOf<Long>()
+        override fun performUpdateSuggestions() {
+            val t = System.nanoTime()
+            super.performUpdateSuggestions()
+            suggestionMs += (System.nanoTime() - t) / 1_000_000
+        }
         fun privateMode(on: Boolean) = setIncognito(on, true)
         /** The word being typed (the engine's composer). */
         fun typedNow(): String = currentComposedWord.typedWord.toString()
@@ -54,6 +64,8 @@ class KeyboardHarness {
         /** Screenshot tests: a fake image library and its worker, given to the next started service. */
         var shotSource: ShotSource? = null
         var shotIo: java.util.concurrent.Executor? = null
+        /** F2 tests: where the next started service reads the text before a word (null: the main looper, after the key). */
+        var beforeWordReader: java.util.concurrent.Executor? = null
     }
     lateinit var field: FakeField
     lateinit var im: android.inputmethodservice.AbstractInputMethodService.AbstractInputMethodImpl
