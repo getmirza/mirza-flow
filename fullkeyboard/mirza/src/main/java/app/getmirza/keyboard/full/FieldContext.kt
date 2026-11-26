@@ -84,7 +84,8 @@ data class FieldContext(
         // Plain text fields: only names of a one-time code, card, phone or amount field (D-2: no bare «code», «card»).
         private val codeHint = words("کد تایید", "کد تأیید", "کد یکبار", "کد یک‌بار", "کد پیامکی", "کد پیامک", "رمز یکبار", "رمز یک‌بار", "رمز پویا", "رمز دوم",
             "otp", "verification code", "one[- ]time (?:code|password|pin)", "sms code", "login code")
-        private val cardHint = words("شماره کارت", "card number")
+        // IBAN («شبا») fields are card fields: Latin digits, and no word ever leaves them (spec ا۶, C2b).
+        private val cardHint = words("شماره کارت", "card number", "شماره شبا", "شبا", "iban")
         private val phoneHint = words("شماره موبایل", "شماره تلفن", "شماره همراه", "شماره تماس", "تلفن همراه", "موبایل", "تلفن", "phone", "phone number", "mobile", "mobile number")
         private val amountHint = words("مبلغ", "amount")
         // A field the app declares numeric: the short words are names too.

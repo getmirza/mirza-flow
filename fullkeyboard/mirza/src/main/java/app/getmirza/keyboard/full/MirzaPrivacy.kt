@@ -1,0 +1,67 @@
+package app.getmirza.keyboard.full
+
+import android.content.Context
+import app.getmirza.qalam.Monitoring
+import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
+
+/**
+ * Trust (spec ا۱–ا۳, ب۷; WP C2): the rules of private mode, the usage-report switch and the "on the phone" / "with the
+ * server" mark, in one place. The page that shows them is [MirzaPrivacyPage].
+ */
+object MirzaPrivacy {
+    /**
+     * Fields that turn private mode on whatever the person's switch says (spec ا۱; X3): a password and a one-time code.
+     * The engine adds its own two (a password input type and IME_FLAG_NO_PERSONALIZED_LEARNING, which incognito tabs set).
+     */
+    fun fieldAsksPrivate(kind: FieldKind) = kind == FieldKind.PASSWORD || kind == FieldKind.ONE_TIME_CODE
+
+    /** Usage events (counts and timings, spec ا۳) go only with the person's switch on and never in private mode. */
+    fun usageAllowed(switchOn: Boolean, privateMode: Boolean) = switchOn && !privateMode
+
+    /** Where a piece of work runs (spec ب۷). */
+    enum class Where(val label: String) { PHONE("داخل گوشی"), SERVER("با سرور") }
+
+    /** «مرتب کن» while it runs: the row says the server does it (ب۷). */
+    val TIDY_RUNNING = "در حال مرتب کردن ${Where.SERVER.label}…"
+
+    /** One line of «چه چیزی کجا می‌رود» (spec ا۲): what, where, and a short plain note. */
+    data class Line(val what: String, val where: Where, val note: String)
+
+    /** The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server). */
+    fun lines(wordReports: Boolean): List<Line> = listOfNotNull(
+        Line("تایپ، پیشنهاد واژه و اصلاح خودکار", Where.PHONE, "واژه‌هایی که کیبرد یاد می‌گیرد فقط روی همین گوشی می‌ماند."),
+        Line("کلیپ‌بورد", Where.PHONE, "فقط روی همین گوشی؛ رمز و چیزی که در حالت خصوصی کپی شود نگه داشته نمی‌شود."),
+        Line("گفتن با میکروفون بدون اینترنت", Where.PHONE, "صدا از گوشی بیرون نمی‌رود."),
+        Line("گفتن با میکروفون با اینترنت", Where.SERVER, "صدا برای نوشتن به سرور میرزا می‌رود؛ فقط وقتی خودتان میکروفون را بزنید."),
+        Line("«مرتب کن»", Where.SERVER, "متن همین کادر برای مرتب شدن به سرور میرزا می‌رود؛ فقط وقتی خودتان بزنید."),
+        Line("گزارش استفاده", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید."),
+        Line("گزارش خطا", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود."),
+        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبرد", Where.SERVER, "فقط با «موافقم» شما: واژهٔ تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل.") else null,
+    )
+
+    /** What private mode does, for the page. */
+    const val PRIVATE_NOTE = "در حالت خصوصی کیبرد چیزی یاد نمی‌گیرد، کلیپ‌بورد چیزی نگه نمی‌دارد و چیزی به سرور نمی‌رود، " +
+        "مگر خودتان میکروفون با اینترنت را بزنید. در کادر رمز و کد یک‌بارمصرف و در زبانه‌های ناشناس مرورگر، حالت خصوصی خودش روشن است."
+
+    // ---- The usage-report switch (spec ا۳) ----
+
+    private const val PREF_USAGE = "mirza_usage_reports"
+
+    /** Read once at start and on change: the usage gate runs often and must not touch disk. */
+    @Volatile var usageOn = true
+        private set
+
+    fun loadUsage(context: Context) {
+        usageOn = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF_USAGE, true)
+    }
+
+    fun setUsage(context: Context, on: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF_USAGE, on).apply()
+        usageOn = on
+    }
+
+    /** Puts the gate in front of every usage event of this app (the shared [Monitoring] asks it before each send). */
+    fun installUsageGate() {
+        Monitoring.usageAllowed = { usageAllowed(usageOn, MirzaUpdates.keyboardPrivate) }
+    }
+}

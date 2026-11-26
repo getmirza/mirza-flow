@@ -339,6 +339,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         inputSession++
         lastWord.clear()
         clearOwnWords()
+        words?.notFromKeys()
         topBar?.showToolbar()
         topBar?.setIncognito(privateNow())
         // A password field: no «میرزا» row, nothing of it goes to a server (D-5).
@@ -373,6 +374,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         clearOwnWords()
         clip?.onFinishInput()
+        words?.flush() // off the typing path: the reporter sends on its own thread (spec ا۶)
         clipPanel?.hide()
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
@@ -466,6 +468,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
+        if (code > 0 && currentComposedWord.typedWord.isEmpty() && Character.isLetter(code)) words?.wordFromKeys()
         handlingKey = true
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
@@ -587,6 +590,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** What only holds while the person types: the whole-word backspace, the undo of a correction, the digit run. */
     private fun endTypedState() {
+        words?.notFromKeys() // a paste, an emoji, a conversion: what follows is not a word from the keys (spec ا۶)
         digitUndo = null
         digitRunOpen = false
         lastWord.clear()
@@ -640,6 +644,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
+        words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
         ownWordRestarting = if (ownWords.isEmpty || privateNow()) null else ownWords.at(ownWordField(), inputSession)
         try {
@@ -672,6 +677,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // the bar as typed is learned (D2).
         restoredStore.restored(change.typed)
         learn(change.typed)
+        // The record holds only words the keys typed and the keyboard corrected, so this one may be reported.
+        words?.reportRestore(change.typed, change.written.trim(), fieldDigits.field.kind, privateNow())
     }
 
     // ---- Backspace after a word written in one action (spec پ۴, پ۴ب) -------------------------------------------------
@@ -755,6 +762,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
         // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
         if (!handlingKey && typed.isNotEmpty() && suggestion.toString() == typed) learn(typed)
+        if (!handlingKey && typed.isNotEmpty()) reportWord(WordReporter.Kind.PICK, typed, suggestion.toString(), suggestion.toString())
         val ic = editConnection
         if (handlingKey || ic == null) return lastWord.clear()
         lastWord.picked(suggestion.toString(), inputSession, snapshot(suggestion.length + 2))
@@ -764,6 +772,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.commitWordToInput(wordToCommit, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), wordToCommit.toString())
+        if (handlingKey && wordToCommit.toString() != typedWord.toString()) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), wordToCommit.toString(), wordToCommit.toString())
     }
 
     /**
@@ -781,6 +790,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         val restoring = length > 0
         val typed = lastWord.typed
+        val written = lastWord.text
         val correctedAt = if (restoring && lastWord.end >= 0) lastWord.end - lastWord.text.length else -1
         revertEnd = snap?.selEnd ?: -1
         try {
@@ -794,6 +804,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Not in private mode (also on in password fields): nothing is learned there.
         if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) {
             restoredStore.restored(typed)
+            words?.reportRestore(typed, written.trim(), fieldDigits.field.kind, privateNow()) // the record holds the space too
             // D2: restored twice, so the person insists on it: never corrected again, and learned.
             if (!restoredWords.mayCorrect(typed)) learn(typed)
         }
@@ -1115,7 +1126,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     serverAction.abandon(id)
                     return bar.setAiState("اول چیزی بنویسید", false)
                 }
-                bar.setAiState("در حال مرتب کردن…", false, gate.button)
+                // Spec ب۷: the row says the work is done with the server.
+                bar.setAiState(MirzaPrivacy.TIDY_RUNNING, false, gate.button)
                 val started = SystemClock.uptimeMillis()
                 serverActions.launch(
                     id,
@@ -1177,6 +1189,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * with a value from the text, «مرتب کن».
      */
     private fun privateNow(): Boolean = suggest.isIncognitoMode
+
+    /** C2 (spec ا۱): a one-time-code field asks for private mode too, as a password does. */
+    override fun fieldAsksForIncognito(info: EditorInfo?): Boolean =
+        super.fieldAsksForIncognito(info) || MirzaPrivacy.fieldAsksPrivate(MirzaFieldDigits.contextOf(info).kind)
+
+    /** The one way words leave the keyboard (spec ا۶): [WordReporter] decides; constant time on the typing path. */
+    private val words: WordReporter? get() = MirzaWordReports.reporter
+
+    private fun reportWord(kind: WordReporter.Kind, typed: String, suggested: String, chosen: String) {
+        words?.report(kind, typed, suggested, chosen, fieldDigits.field.kind, privateNow())
+    }
 
     private fun showServerRow(row: ServerActionState.Row) {
         topBar?.setAiState(row.message, false, row.button)

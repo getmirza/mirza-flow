@@ -41,6 +41,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Spec ا۶: the first-run question about sending words, asked once from the settings home. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaWordsConsentActivity"
+            android:exported="false" />
+
         <!-- «فرهنگ واژهٔ شخصی», opened from the keys section of Mirza's settings. -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaUserWordsActivity"

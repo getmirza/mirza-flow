@@ -23,6 +23,12 @@ object Monitoring {
     @Volatile var errors: ErrorSink? = null
     @Volatile var usage: UsageSender? = null
 
+    /**
+     * Asked before every usage event: false sends nothing (the full keyboard: the person's switch and private mode,
+     * spec ا۱, ا۳). Error reports are not usage events and do not ask.
+     */
+    @Volatile var usageAllowed: () -> Boolean = { true }
+
     /** The screen the user is on, for error reports and as the "page" of usage events. */
     @Volatile var screen: String = "start"
         private set
@@ -40,13 +46,13 @@ object Monitoring {
             errors?.setTag("screen", name)
             errors?.breadcrumb("screen", name)
         }
-        usage?.send(UsageEvent.pageview(name))
+        if (usageAllowed()) usage?.send(UsageEvent.pageview(name))
     }
 
     /** Something the user did. [props] are short values only: kinds, counts, seconds; never text. */
     fun event(name: String, props: Map<String, Any?> = emptyMap()) {
         runCatching { errors?.breadcrumb("action", if (props.isEmpty()) name else "$name ${props.entries.joinToString(" ") { "${it.key}=${it.value}" }}") }
-        usage?.send(UsageEvent.custom(name, screen, props))
+        if (usageAllowed()) usage?.send(UsageEvent.custom(name, screen, props))
     }
 
     /** Online or offline, as a tag on error reports. */

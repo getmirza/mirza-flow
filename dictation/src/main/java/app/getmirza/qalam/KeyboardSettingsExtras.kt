@@ -16,4 +16,7 @@ class SettingsSection(val title: String, val caption: String, val view: View?, v
  */
 object KeyboardSettingsExtras {
     var sections: ((Activity) -> List<SettingsSection>)? = null
+
+    /** Called each time the settings home shows (the full keyboard asks its first-run question here, spec ا۶). */
+    var onShown: ((Activity) -> Unit)? = null
 }

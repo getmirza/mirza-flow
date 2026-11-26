@@ -16,7 +16,7 @@ public abstract class AnySoftKeyboardIncognito extends AnySoftKeyboardWithGestur
   public void onStartInputView(EditorInfo info, boolean restarting) {
     super.onStartInputView(info, restarting);
 
-    mFieldRequiresIncognito = fieldRequiresIncognito(info);
+    mFieldRequiresIncognito = fieldAsksForIncognito(info);
     setIncognito(mUserEnabledIncognito, false);
   }
 
@@ -26,6 +26,13 @@ public abstract class AnySoftKeyboardIncognito extends AnySoftKeyboardWithGestur
    */
   public static boolean fieldRequiresIncognito(EditorInfo info) {
     return info != null && (isNoPersonalizedLearning(info) || isTextPassword(info) || isNumberPassword(info));
+  }
+
+  /**
+   * Mirza (C2, spec ا۱): the hook for this field's requirement; Mirza adds its own field kinds (a one-time code).
+   */
+  protected boolean fieldAsksForIncognito(EditorInfo info) {
+    return fieldRequiresIncognito(info);
   }
 
   /**

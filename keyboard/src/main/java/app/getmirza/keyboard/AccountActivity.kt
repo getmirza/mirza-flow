@@ -234,6 +234,7 @@ class AccountActivity : android.app.Activity() {
         settings.refresh()
         offline.refresh()
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
+        KeyboardSettingsExtras.onShown?.invoke(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
