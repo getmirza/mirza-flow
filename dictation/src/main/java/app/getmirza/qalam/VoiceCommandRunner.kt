@@ -101,6 +101,8 @@ class VoiceCommandRunner(
             // The range always holds the last character before the cursor, written again as it was: a range edit needs
             // a range, and a mark with nothing before it has no place to go.
             if (word.isEmpty()) return@change null
+            // A mark never starts a line (review 4, E); a new line after a line break is an empty line, as asked.
+            if (command != VoiceCommand.NEW_LINE && (word.last() == '\n' || word.last() == '\r')) return@change null
             val kept = word.takeLast(if (word.length >= 2 && Character.isSurrogatePair(word[word.length - 2], word.last())) 2 else 1)
             val latin = word.lastOrNull { it.isLetter() }?.let { it in 'A'..'Z' || it in 'a'..'z' } == true
             removed = before.takeLast(kept.length + spaces)
@@ -123,7 +125,9 @@ class VoiceCommandRunner(
         val after = f.after(CONTEXT)
         // The undo is kept only when the field shows the edit where it was made (review 1, finding 3).
         last = if (before != null && after != null && before.endsWith(inserted) && f.selection() == (cursor to cursor)) {
-            Edit(removed, inserted, session, cursor, before.dropLast(inserted.length), after)
+            // An edit that leaves the cursor where it was (a new line in place of one space) gets no report from the
+            // editor, so none is waited for: every report from now on is a change the command did not make (review 4, G).
+            Edit(removed, inserted, session, cursor, before.dropLast(inserted.length), after).apply { reported = removed.length == inserted.length }
         } else {
             null
         }

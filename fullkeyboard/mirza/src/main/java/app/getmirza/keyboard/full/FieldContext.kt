@@ -97,7 +97,9 @@ data class FieldContext(
         private val cardHint = words("شماره کارت", "card number")
         private val phoneHint = words("شماره موبایل", "شماره تلفن", "شماره همراه", "شماره تماس", "تلفن همراه", "موبایل", "تلفن", "phone", "phone number", "mobile", "mobile number")
         private val amountHint = words("مبلغ", "amount")
-        private val ibanHint = words("شماره شبا", "شبا", "iban", "sheba")
+        // «شبا», «شبای مقصد», «شبا‌ی»; or only a placeholder of the number itself: "IR000…", "IR00 0000 0000".
+        private val ibanHint = words("شبا(?:\u200c?ی)?", "iban", "sheba")
+        private val ibanPlaceholder = Regex("^ir[\\d\\s.…_x*-]*$")
         // A field the app declares numeric: the short words are names too.
         private val codeWord = words("کد", "رمز", "code", "pin", "otp")
         private val cardWord = words("کارت", "card")
@@ -144,7 +146,7 @@ data class FieldContext(
             }
             val formLike = (inputType and TYPE_MASK_CLASS) == TYPE_CLASS_TEXT && variation == 0 &&
                 (inputType and (TYPE_TEXT_FLAG_MULTI_LINE or TYPE_TEXT_FLAG_IME_MULTI_LINE)) == 0 && (imeOptions and IME_MASK_ACTION) in formActions
-            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape, formLike, ibanHint.containsMatchIn(hintText))
+            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape, formLike, ibanHint.containsMatchIn(hintText) || ibanPlaceholder.matches(hintText.trim()))
         }
 
         /** The marks that may sit inside a number: «۱۲٬۰۰۰», "3.5", "12:30", "1402/09/04", "021-8877". */

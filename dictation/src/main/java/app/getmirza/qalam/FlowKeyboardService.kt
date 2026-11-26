@@ -139,12 +139,14 @@ class VoicePanel(
     private val hintLock = Any()
     private var localWords: List<String>? = null
     private var savedTerms: List<String>? = null
-    /** The dictionary version of the published [localWords]; a read of an older version never replaces it (review 3, finding 6). */
-    private var publishedWordsVersion = Int.MIN_VALUE
-    /** Hint reads in the order they were queued; of two reads, the one queued earlier never publishes over the later. */
+    /**
+     * Hint reads in the order they were queued, and the newest queued read of the dictionary and of the saved
+     * vocabulary. Only the newest publishes: an older read never does, also when the newer one failed (review 3,
+     * finding 6; review 4, D).
+     */
     private var hintReads = 0
-    private var publishedWordsRead = 0
-    private var publishedSavedRead = 0
+    private var newestWordsRead = 0
+    private var newestSavedRead = 0
     /** Hint reads queued or running now (tests wait for none). */
     private val hintReadsOpen = java.util.concurrent.atomic.AtomicInteger()
     /** Goes up with each word learned or forgotten here; a read started before it does not undo that change. */
@@ -351,7 +353,12 @@ class VoicePanel(
         if (!readLocal && !readSaved) return
         if (readSaved) savedReadAt = now
         if (readLocal) localWordsVersion = version
-        val (startedAt, order) = synchronized(hintLock) { hintGeneration to ++hintReads }
+        val (startedAt, order) = synchronized(hintLock) {
+            val order = ++hintReads
+            if (readLocal) newestWordsRead = order
+            if (readSaved) newestSavedRead = order
+            hintGeneration to order
+        }
         val epoch = privacyEpoch
         // The source as it is now: a read never uses one that was set after it was queued.
         val savedSource = savedVocabulary
@@ -370,22 +377,17 @@ class VoicePanel(
                 val saved = if (!readSaved || dropped()) null else runCatching(savedSource).onFailure { AppLog.d("hints", "saved vocabulary unknown: ${it.javaClass.simpleName}") }
                 if (dropped()) return@Runnable
                 synchronized(hintLock) {
-                    // Each read carries the dictionary version it saw and its place in the queue; one older than the
-                    // last published never replaces the words, so an older read that ends late cannot bring back a
-                    // forgotten word (review 3, finding 6).
-                    if (read != null && version >= publishedWordsVersion && order > publishedWordsRead) {
+                    // Each read carries the dictionary version it was queued for ([version], in queue order). Only the
+                    // newest queued read publishes, so an older read that ends late cannot bring back a forgotten
+                    // word, also when the newer read failed (review 3, finding 6; review 4, D).
+                    if (read != null && order == newestWordsRead) {
                         read.getOrNull()?.let { list ->
                             // A word learned or forgotten while storage was read stays learned or forgotten (review 2, finding 5).
                             localWords = hintEdits.filter { it.first > startedAt }.fold(list) { acc, (_, word, learned) -> applyHintEdit(acc, word, learned) }
-                            publishedWordsVersion = version
-                            publishedWordsRead = order
                         }
                         localWordsRead = read.isSuccess
                     }
-                    if (saved != null && order > publishedSavedRead) {
-                        savedTerms = saved.getOrNull()
-                        publishedSavedRead = order
-                    }
+                    if (saved != null && order == newestSavedRead) savedTerms = saved.getOrNull()
                     publishHints()
                 }
             } finally {
@@ -438,9 +440,13 @@ class VoicePanel(
             override fun after(max: Int) = ic.getTextAfterCursor(max, 0)?.toString()
             // A range edit, never one of the selection. Android 14+: the editor's own range replacement. Older: the
             // range becomes the composing region and the text takes its place.
-            override fun replace(start: Int, end: Int, text: String): Boolean =
-                if (android.os.Build.VERSION.SDK_INT >= 34) ic.replaceText(start, end, text, 1, null)
-                else start < end && ic.setComposingRegion(start, end) && ic.setComposingText(text, 1) && ic.finishComposingText()
+            override fun replace(start: Int, end: Int, text: String): Boolean {
+                if (android.os.Build.VERSION.SDK_INT >= 34) return ic.replaceText(start, end, text, 1, null)
+                if (start >= end || !ic.setComposingRegion(start, end)) return false
+                // The region is closed again whatever the write answers: no composing region is left behind (review 4, C).
+                val written = ic.setComposingText(text, 1)
+                return ic.finishComposingText() && written
+            }
             override fun <T> batch(block: () -> T): T {
                 ic.beginBatchEdit()
                 try { return block() } finally { ic.endBatchEdit() }

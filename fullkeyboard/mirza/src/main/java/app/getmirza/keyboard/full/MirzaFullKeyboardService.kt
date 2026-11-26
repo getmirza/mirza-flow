@@ -1019,6 +1019,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Close emoji / utility overlay if open before switching back to voice.
         closePages()
         handleCloseRequest()
+        // A word still being typed is finished first, as before a paste: dictated text is written with commitText,
+        // which would replace the unfinished word (V5 review 4, B).
+        abortCorrectionAndResetPredictionState(false)
+        editConnection?.finishComposingText()
         beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
 
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
