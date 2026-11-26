@@ -363,9 +363,6 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
      */
     fun confident(fix: Fix): Boolean {
         if (fix.edit == Edit.CERTAIN) return true
-        // D1-R2: a near-key substitution with no rival in the list is not checked by anything: «مسته» is a word and
-        // «پسته» is only the one neighbour the list has. It stays in the bar; space writes what was typed.
-        if (fix.edit == Edit.NEAR_KEY && fix.lead >= CERTAIN) return false
         if (fix.edit == Edit.EXTRA) return false
         // A letter typed twice is the clearest sign of a typo: its fix needs no minimum score or lead (bench: 82.7%
         // corrected with it, 79.6% without, wrong words 3.4% against 3.0%).
