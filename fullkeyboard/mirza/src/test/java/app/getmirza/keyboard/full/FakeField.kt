@@ -69,7 +69,15 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private val late = mutableListOf<() -> Unit>()
 
     /** Applies the edits held back by [applyAfterRead], after the read that returned [answer]. */
+    /** Each read of the field takes this long, as a busy app answers (F2 speed guard). */
+    var readDelayMs = 0L
+
+    /** Every read of the field's text (before or around the cursor, extracted), counted (F2 speed guard). */
+    var reads = 0
+
     private fun <T> afterRead(answer: T): T {
+        reads++
+        if (readDelayMs > 0) Thread.sleep(readDelayMs)
         if (late.isNotEmpty()) {
             val ops = late.toList(); late.clear()
             val (s0, e0) = selStart to selEnd
@@ -164,6 +172,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     /** One coherent answer, as an Android 12+ text field gives it. */
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
+        reads++
         if (nullReplies || nullSelection) return null
         val from = maxOf(0, selStart - beforeLength)
         val to = minOf(text.length, selEnd + minOf(afterLength, surroundingAfterLimit), maxOf(readLimit, selEnd))

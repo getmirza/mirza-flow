@@ -84,6 +84,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The phone's image library and the worker that reads it; tests give fakes (KeyboardHarness). */
     internal open fun shotSource(): ShotSource = MediaStoreShotSource(this)
     internal open fun shotIo(): java.util.concurrent.Executor = MirzaShots.defaultIo
+
+    /** Where the text before a word is read (F2: off the main thread). Tests run it on the main looper. */
+    internal open fun beforeWordReader(): java.util.concurrent.Executor = MirzaBeforeWord.defaultReader
     /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
     private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
@@ -193,6 +196,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         digitHandler.removeCallbacks(digitRefresh)
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
@@ -443,7 +447,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
         fieldDigits.start(attribute)
-        mixedBeforeRead = false
+        beforeWord.reset()
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
         voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
@@ -573,6 +577,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
         }
         if (code > 0) wordStartsFromKeys(code)
+        else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
         handlingKey = true
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
@@ -804,7 +809,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
-        mixedBeforeRead = false
+        beforeWord.reset()
         words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
         ownWordRestarting = if (spaceSlide.active) null else ownWordAtCursor() // A7: read once after a slide
@@ -920,7 +925,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onGestureTypingInputDone(): Boolean {
         ownWordsEditAtCursor()
-        mixedBeforeRead = false
+        beforeWord.reset()
         val ic = editConnection
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
@@ -1066,21 +1071,53 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun isAutoCorrect(): Boolean =
         super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
 
-    /** Spec پ۷ (A5): the text before the word being typed, read once per word (null: not read, or the app does not say). */
-    private var mixedBefore: CharSequence? = null
-    private var mixedBeforeRead = false
+    /**
+     * Spec پ۷ (A5): the text before the word being typed, read once per word. F2 (spec س۳): read off the main thread,
+     * started when the word starts; a suggestion update never waits for the app.
+     */
+    private val beforeWordLazy = lazy { MirzaBeforeWord(beforeWordReader()) { mainHandler.post(it) } }
+    private val beforeWord by beforeWordLazy
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** Inside the engine's separator (space, punctuation, a digit: any non-letter): the word's decision is made here. */
+    private var inSeparator = false
+
+    override fun handleSeparator(primaryCode: Int) {
+        inSeparator = true
+        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+    }
+
+    private fun startBeforeWordRead() {
+        val ic = currentInputConnection ?: return
+        val from = currentComposedWord.cursorPosition()
+        beforeWord.start(
+            from,
+            read = { ic.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + from + MirzaBeforeWord.SLACK, 0) },
+            wordBeforeCursor = { currentComposedWord.typedWord.let { it.subSequence(0, currentComposedWord.cursorPosition().coerceIn(0, it.length)) } },
+        ) {
+            // The answer changes what space does with this word: the bar's mark follows (one more update, ~1 ms).
+            val typed = currentComposedWord.typedWord
+            if (typed.isNotEmpty() && MirzaMixedScript.mayCorrect(typed, null) != MirzaMixedScript.mayCorrect(typed, beforeWord.text)) {
+                performUpdateSuggestions()
+            }
+        }
+    }
 
     /** Space leaves a Latin word in a Persian sentence, an address and the like as typed (MirzaMixedScript). */
     private fun mixedScriptMayCorrect(): Boolean {
         val word = currentComposedWord
         if (word.isEmpty) return true
-        if (!mixedBeforeRead) {
-            mixedBeforeRead = true
-            val at = word.cursorPosition()
-            mixedBefore = runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
-                .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null }
+        if (!beforeWord.ready) {
+            if (inSeparator) {
+                // A separator came before the answer (a word typed within one read): read now, as A5 did.
+                val at = word.cursorPosition()
+                beforeWord.set(runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
+                    .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null })
+            } else if (!beforeWord.started) {
+                startBeforeWordRead()
+            }
         }
-        return MirzaMixedScript.mayCorrect(word.typedWord, mixedBefore).also { if (!it) mixedHeld = word.typedWord.toString() }
+        return MirzaMixedScript.mayCorrect(word.typedWord, beforeWord.text).also { if (!it) mixedHeld = word.typedWord.toString() }
     }
 
     /** The last word this rule left as typed, and whether the word just written is one (never learned: review of #89). */
@@ -1766,7 +1803,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun wordStartsFromKeys(code: Int) {
         if (!Character.isLetter(code) || !currentComposedWord.isEmpty) return
         wordTakenUp = false
-        mixedBeforeRead = false
+        beforeWord.reset()
+        // F2: the read starts with the word, off the main thread; only where space may correct (never a password field).
+        if (super.isAutoCorrect()) startBeforeWordRead()
         if (!privacyFence) words?.wordFromKeys()
     }
 
