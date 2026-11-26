@@ -131,7 +131,7 @@ object MirzaKeysSettings {
     fun sections(activity: Activity): List<SettingsSection> = listOf(
         SettingsSection(tr("زبان‌ها", "Languages"), tr("فارسی، انگلیسی، عربی", "Persian, English, Arabic"), languages(activity)),
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
-        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، نمایش حرف", "Number row, height, key preview"), keys(activity)),
+        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، اندازهٔ حروف، کنتراست", "Number row, height, letter size, contrast"), keys(activity)),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
         MirzaLicences.section(activity),
     )
@@ -208,6 +208,19 @@ object MirzaKeysSettings {
             addView(segmented(activity, listOf(tr("کوتاه", "Short"), tr("معمولی", "Normal"), tr("بلند", "Tall")), MirzaKeyboardHeight.indexOf(height.get())) { i ->
                 height.set(MirzaKeyboardHeight.PERCENTS[i])
             })
+        })
+        // Spec م۸, ا۵: the size of the writing on the keys (the key height stays the height above), and high contrast.
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            addView(activity.text(tr("اندازهٔ حروف کلید", "Key letter size"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(segmented(activity, listOf(tr("ریز", "Small"), tr("متوسط", "Medium"), tr("درشت", "Large")), MirzaKeyFont.PERCENTS.indexOf(MirzaKeyFont.percent(activity)).coerceAtLeast(0)) { i ->
+                MirzaKeyFont.set(activity, MirzaKeyFont.PERCENTS[i])
+            })
+        })
+        addView(toggle(activity, tr("کنتراست بالا", "High contrast"), tr("کلیدهای سیاه و سفید با لبهٔ روشن، برای دیدن آسان‌تر", "Black and white keys with a clear edge, easier to see"), MirzaHighContrast.isOn(activity)) {
+            MirzaHighContrast.set(activity, it)
         })
 
     }

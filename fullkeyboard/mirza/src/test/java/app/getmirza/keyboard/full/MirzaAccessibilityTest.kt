@@ -190,17 +190,37 @@ class MirzaAccessibilityTest {
         assertTrue("symbols page has the back-to-letters key", keys().any { it.primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE })
     }
 
+    /**
+     * The accessibility events the key view sends up towards the window (where the screen reader gets them). A named
+     * function, not a lambda in the test: a class inside a test with a Persian name breaks incremental compilation.
+     */
+    private fun recordEventsSentUp(): List<android.view.accessibility.AccessibilityEvent> {
+        val sent = mutableListOf<android.view.accessibility.AccessibilityEvent>()
+        (keyView().parent as android.view.ViewGroup).accessibilityDelegate = EventRecorder(sent)
+        return sent
+    }
+
+    private class EventRecorder(private val sent: MutableList<android.view.accessibility.AccessibilityEvent>) : View.AccessibilityDelegate() {
+        override fun onRequestSendAccessibilityEvent(host: android.view.ViewGroup, child: View, event: android.view.accessibility.AccessibilityEvent): Boolean {
+            sent += android.view.accessibility.AccessibilityEvent(event)
+            return false
+        }
+    }
+
     @Test
     fun `ا۵ with touch exploration on, a finger over a key is taken by the screen reader`() {
         val am = context.getSystemService(AccessibilityManager::class.java)
         shadowOf(am).setEnabled(true)
         shadowOf(am).setTouchExplorationEnabled(true)
         try {
-            kb.putOnScreen()
             val key = keys().first { it.primaryCode == 'ب'.code }
             val now = SystemClock.uptimeMillis()
             val hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_ENTER, Keyboard.Key.getCenterX(key).toFloat(), Keyboard.Key.getCenterY(key).toFloat(), 0)
+            // What the key view sends up to the window: the screen reader reads the event's name.
+            val sent = recordEventsSentUp()
             assertTrue("hover over a key is handled", keyView().dispatchGenericMotionEvent(hover))
+            val enter = sent.filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_ENTER }
+            assertEquals("the key under the finger is announced: ${sent.map { it.eventType to it.contentDescription }}", listOf("ب"), enter.map { it.contentDescription?.toString() })
             assertEquals("nothing is typed by hovering", "", kb.field.value)
         } finally {
             shadowOf(am).setTouchExplorationEnabled(false)

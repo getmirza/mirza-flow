@@ -36,8 +36,19 @@ data class TopBarPalette(
             icon = 0xFFE8EAED.toInt(),
             accent = 0xFF84A9FF.toInt(),
         )
-        val HIGH_CONTRAST_LIGHT = LIGHT
-        val HIGH_CONTRAST_DARK = DARK
+        /** High contrast (spec م۸): black on white, white on black; the microphone keeps a blue that passes 4.5:1. */
+        val HIGH_CONTRAST_LIGHT = TopBarPalette(
+            background = 0xFFFFFFFF.toInt(),
+            border = 0xFF000000.toInt(),
+            icon = 0xFF000000.toInt(),
+            accent = 0xFF0033CC.toInt(),
+        )
+        val HIGH_CONTRAST_DARK = TopBarPalette(
+            background = 0xFF000000.toInt(),
+            border = 0xFFFFFFFF.toInt(),
+            icon = 0xFFFFFFFF.toInt(),
+            accent = 0xFF8AB4FF.toInt(),
+        )
     }
 }
 
