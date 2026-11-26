@@ -120,6 +120,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     val value: String get() = text.toString()
     val cursor: Int get() = selEnd
 
+    /** The spans of [type] the keyboard left in the text, each with the text it covers (spec م۷). */
+    fun <T> spans(type: Class<T>): List<Pair<String, T>> =
+        text.getSpans(0, text.length, type).map { text.substring(text.getSpanStart(it), text.getSpanEnd(it)) to it }
+
     /** The part of the text being composed (the word under construction), or "" when none. */
     val composingText: String get() {
         val s = text.getSpanStart(composing)

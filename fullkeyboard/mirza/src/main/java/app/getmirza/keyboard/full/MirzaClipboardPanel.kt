@@ -32,13 +32,16 @@ class MirzaClipboardPanel(
     /** Screenshots (spec ک۵, B4): the newest one, or the first-use access offer, as a card at the top; null: none. */
     private val shots: MirzaShots? = null,
     private val onShot: (ShotAction, Shot?) -> Unit = { _, _ -> },
+    private val search: MirzaClipSearchBar? = null,
 ) {
     /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
     var shownItems: List<ClipItem> = emptyList()
         private set
     private var filter: ClipKind? = null
     private var confirming = false
-    private val refresh = { if (isShowing) render() }
+    private val refresh: () -> Unit = {
+        if (isShowing) render() else search?.refreshItems()
+    }
     private val shotRow = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     private val filterRow = LinearLayout(context).apply {
@@ -118,7 +121,6 @@ class MirzaClipboardPanel(
     }
 
     fun hide() {
-        if (!isShowing) return
         view.visibility = View.GONE
         detach()
     }
@@ -170,13 +172,20 @@ class MirzaClipboardPanel(
 
     private fun renderFilters(all: List<ClipItem>) {
         filterRow.removeAllViews()
+        // Spec ک۱: search when there is a text item to find (images are never searched).
+        if (search != null && all.any { it.uri == null && it.kind != ClipKind.IMAGE }) {
+            filterRow.addView(filterChip(tr("جست‌وجو", "Search"), null, false, DictR.drawable.sol_search) {
+                view.visibility = View.GONE
+                search.open { MirzaClipHistory.pinnedFirst(items()) }
+            }.apply { tag = "search" })
+        }
         val kinds = MirzaClipHistory.kindsPresent(all)
         if (kinds.size < 2) return
         filterRow.addView(filterChip(tr("همه", "All"), null, filter == null) { filter = null; render() })
         for (kind in kinds) filterRow.addView(filterChip(MirzaClipboard.nameOf(kind), kind, filter == kind) { filter = kind; render() })
     }
 
-    private fun filterChip(label: String, kind: ClipKind?, selected: Boolean, onClick: () -> Unit) = LinearLayout(context).apply {
+    private fun filterChip(label: String, kind: ClipKind?, selected: Boolean, iconRes: Int? = kind?.let { MirzaClipboard.iconFor(it) }, onClick: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -186,7 +195,7 @@ class MirzaClipboardPanel(
         contentDescription = label
         setOnClickListener { onClick() }
         val color = if (selected) palette.background else palette.icon
-        if (kind != null) addView(icon(MirzaClipboard.iconFor(kind), color, 14), LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply { marginEnd = context.dp(4) })
+        if (iconRes != null) addView(icon(iconRes, color, 14), LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply { marginEnd = context.dp(4) })
         addView(TextView(context).apply { text = label; textSize = 12f; setTextColor(color) })
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(30)).apply { marginEnd = context.dp(6) }
     }
