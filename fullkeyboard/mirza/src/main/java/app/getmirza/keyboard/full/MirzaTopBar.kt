@@ -61,6 +61,9 @@ class MirzaTopBar(
 
     val micSlotWidthPx: Int = context.dp(MIC_WIDTH_DP)
 
+    /** The room the start-edge toggle takes while suggestions can show (the strip and the rows start after it). */
+    val toggleSlotWidthPx: Int = context.dp(TOGGLE_WIDTH_DP)
+
     private val primaryRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -86,7 +89,14 @@ class MirzaTopBar(
     private var aiServerAction = ServerActionState.Button.NONE
 
     private val micButton: ImageView
-    private var showingSuggestions = false
+    /** The start-edge toggle (owner, 26 Nov): between the suggestions and the tool buttons while typing. */
+    private val suggestionToggle: ImageView
+    /** Suggestions can show now (the engine has some and the cursor is on a word). */
+    private var suggestionsAllowed = false
+    /** The person asked for the tool buttons over the suggestions; the next typed letter gives the suggestions back. */
+    private var toolsOnPurpose = false
+    /** The tool buttons that open a page below the bar (emoji, clipboard): tinted while their page is open. */
+    private val pageButtons = mutableMapOf<ToolbarAction, ImageView>()
     private var showingOverflow = false
     private var showingAi = false
     /** The clipboard's «ready» chip row ([MirzaClipChipView]), shown in place of the buttons while it is offered. */
@@ -115,20 +125,19 @@ class MirzaTopBar(
         // Four left toolbar buttons (the 5th button is the pinned Mic on the right edge).
         val leftActions = MirzaToolbarSpec.DEFAULT_ACTIONS.filter { it != ToolbarAction.MIC }
         for (action in leftActions) {
-            primaryContainer.addView(
-                makeIconButton(iconFor(action), descriptionFor(action)) {
-                    if (action == ToolbarAction.MORE) {
-                        toggleOverflow()
-                    } else if (action == ToolbarAction.AI) {
-                        showingAi = true
-                        sync()
-                        onAiAction(AiAction.OPEN)
-                    } else {
-                        onToolbarAction(action)
-                    }
-                },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
-            )
+            val button = makeIconButton(iconFor(action), descriptionFor(action)) {
+                if (action == ToolbarAction.MORE) {
+                    toggleOverflow()
+                } else if (action == ToolbarAction.AI) {
+                    showingAi = true
+                    sync()
+                    onAiAction(AiAction.OPEN)
+                } else {
+                    onToolbarAction(action)
+                }
+            }
+            if (action == ToolbarAction.EMOJI || action == ToolbarAction.CLIPBOARD) pageButtons[action] = button
+            primaryContainer.addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
             if (action == ToolbarAction.AI) aiButton = primaryContainer.getChildAt(primaryContainer.childCount - 1)
         }
         primaryRow.addView(
@@ -144,8 +153,9 @@ class MirzaTopBar(
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
+        // The row's first button has the icon of the one that opened it («بیشتر») and closes the row (owner, 26 Nov).
         overflowContent.addView(
-            makeIconButton(DictR.drawable.sol_close, tr("بستن", "Close")) { closeOverflow() },
+            makeIconButton(DictR.drawable.sol_more, tr("بستن", "Close")) { closeOverflow() },
             LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
@@ -216,8 +226,9 @@ class MirzaTopBar(
             setPadding(context.dp(6), 0, context.dp(6), 0)
         }
         aiRow.addView(aiStatus, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        // The row's last button has the icon of «میرزا», the one that opened it; it closes the row (owner, 26 Nov).
         aiRow.addView(
-            makeIconButton(DictR.drawable.sol_close, tr("بستن", "Close")) { closeAi() },
+            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { closeAi() },
             LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
         )
 
@@ -237,6 +248,11 @@ class MirzaTopBar(
             micButton,
             FrameLayout.LayoutParams(micSlotWidthPx, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL),
         )
+        suggestionToggle = makeIconButton(DictR.drawable.sol_chevron_end, tr("ابزارها", "Tools")) { toggleTools() }
+        view.addView(
+            suggestionToggle,
+            FrameLayout.LayoutParams(toggleSlotWidthPx, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL),
+        )
         // Subtle top border separating the keyboard cleanly from the app behind it.
         view.addView(
             View(context).apply { setBackgroundColor(palette.border) },
@@ -245,11 +261,45 @@ class MirzaTopBar(
     }
 
     fun setSuggestionsVisible(visible: Boolean) {
-        showingSuggestions = visible
+        suggestionsAllowed = visible
+        if (!visible) toolsOnPurpose = false
         if (visible) {
             showingOverflow = false
             showingAi = false
         }
+        sync()
+    }
+
+    /** The toggle at the start edge: the tool buttons show over the suggestions, or the suggestions come back. */
+    private fun toggleTools() {
+        toolsOnPurpose = !toolsOnPurpose
+        sync()
+    }
+
+    /** A letter, digit or space was typed: the suggestions come back, even after the tool buttons were chosen. */
+    fun onTyped() {
+        if (!toolsOnPurpose) return
+        toolsOnPurpose = false
+        sync()
+    }
+
+    /**
+     * The page below the bar that [action] opens is shown (its button gets a grey pill, not a colour: only the microphone
+     * is coloured, owner's look rule ظ۴) or closed (null).
+     */
+    fun setOpenPage(action: ToolbarAction?) {
+        for ((a, button) in pageButtons) {
+            button.background = if (a == action) GradientDrawable().apply {
+                cornerRadius = context.dp(14).toFloat()
+                setColor(palette.border)
+            } else null
+        }
+    }
+
+    /** «بیشتر» and the «میرزا» row close; the tool buttons show. */
+    fun closeRows() {
+        showingOverflow = false
+        showingAi = false
         sync()
     }
 
@@ -279,7 +329,8 @@ class MirzaTopBar(
     }
 
     fun showToolbar() {
-        showingSuggestions = false
+        suggestionsAllowed = false
+        toolsOnPurpose = false
         showingOverflow = false
         showingAi = false
         sync()
@@ -338,13 +389,25 @@ class MirzaTopBar(
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
+        val showSuggestions = suggestionsAllowed && !toolsOnPurpose
+        // Over the suggestions the bar is see-through; over every row it is the row's colour, also in the start gap.
+        view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
         when {
-            showingSuggestions -> view.setBackgroundColor(Color.TRANSPARENT)
+            showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
+        }
+        // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
+        suggestionToggle.visibility = if (suggestionsAllowed && !showingOverflow && !showingAi) View.VISIBLE else View.GONE
+        suggestionToggle.setImageResource(if (showSuggestions) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
+        suggestionToggle.contentDescription = if (showSuggestions) tr("ابزارها", "Tools") else tr("پیشنهادها", "Suggestions")
+        // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
+        val start = if (suggestionsAllowed) toggleSlotWidthPx else 0
+        for (row in listOfNotNull(primaryRow, overflowRow, aiRow, clipRow, updateRow)) {
+            (row.layoutParams as? FrameLayout.LayoutParams)?.let { if (it.leftMargin != start) { it.leftMargin = start; row.requestLayout() } }
         }
     }
 
@@ -410,5 +473,7 @@ class MirzaTopBar(
 
     companion object {
         const val MIC_WIDTH_DP = 52
+        /** The start-edge toggle (owner, 26 Nov). 40 dp: a small target that leaves room for three suggestions at 360 dp. */
+        const val TOGGLE_WIDTH_DP = 40
     }
 }

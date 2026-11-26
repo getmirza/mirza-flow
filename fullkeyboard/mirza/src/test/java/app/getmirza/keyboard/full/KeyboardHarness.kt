@@ -31,8 +31,11 @@ class KeyboardHarness {
         /** How often the engine or the keyboard asked the system to hide the keyboard (a back press does). */
         fun candidateView(): View? = inputViewContainer?.candidateView
         var hides = 0
+        /** The callers of each hide, for a failing test's message. */
+        val hideCallers = mutableListOf<String>()
         override fun hideWindow() {
             hides++
+            hideCallers += Throwable().stackTrace.drop(1).take(7).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
             super.hideWindow()
         }
     }

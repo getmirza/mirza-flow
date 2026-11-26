@@ -84,7 +84,7 @@ object MirzaClipHistory {
     fun deleteUnpinned(items: List<ClipItem>) = items.filter { it.pinned }
 
     /** The page's order: pinned items first, the rest as they were (newest first). */
-    fun pinnedFirst(items: List<ClipItem>): List<ClipItem> = items
+    fun pinnedFirst(items: List<ClipItem>): List<ClipItem> = items.filter { it.pinned } + items.filter { !it.pinned }
 
     fun filter(items: List<ClipItem>, kind: ClipKind?) = if (kind == null) items else items.filter { it.kind == kind }
 
