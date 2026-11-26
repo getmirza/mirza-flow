@@ -362,7 +362,9 @@ class MirzaFeatureGuardTest {
             listOf(tr("زبان‌ها", "Languages"), tr("تایپ", "Typing"), tr("چیدمان و کلیدها", "Layout and keys"), tr("صدا و لرزش", "Sound and vibration")),
             sections.take(4).map { it.title },
         )
-        assertEquals(5, sections.size)
+        // Spec ا۲ (owner's spec, 3 Azar): «حریم خصوصی» is its own page, before the licences.
+        assertEquals(6, sections.size)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[4].title)
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
         assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقهٔ کلیپ‌بورد", "Clipboard history"))))
