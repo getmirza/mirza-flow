@@ -154,27 +154,46 @@ class MirzaUpdater(
 
     /** At keyboard open: a background look when it is due (never before the first unlock: this object exists only then). */
     fun maybeCheck() {
-        if (MirzaUpdatePolicy.checkDue(clock(), prefs.getLong(K_LAST_TRY, 0), unlocked = true)) check(manual = false)
+        // The server can pause the background look (U3, update_check), for at most 7 days; the settings page's check
+        // stays, and a forced update is still looked for once a day (review 1, finding 5).
+        val now = clock()
+        val last = prefs.getLong(K_LAST_TRY, 0)
+        // The settings are not read yet (the app just started): the next open looks.
+        val paused = MirzaPacks.updateLookPaused(now) ?: return
+        if (!paused) {
+            if (MirzaUpdatePolicy.checkDue(now, last, unlocked = true)) check(manual = false)
+        } else if (last <= 0 || now < last || now - last >= MirzaPackPolicy.FORCED_LOOK_MS) {
+            check(manual = false, forcedOnly = true)
+        }
     }
 
-    /** Reads the lists ([manual]: «بررسی به‌روزرسانی»); [onAnswer] runs on the main thread. */
-    fun check(manual: Boolean, onAnswer: (Answer, MirzaUpdateFeed?) -> Unit = { _, _ -> }) {
+    /**
+     * Reads the lists ([manual]: «بررسی به‌روزرسانی»; [forcedOnly]: only a forced update is taken in; a kept offer
+     * that is not forced stays as it is); [onAnswer] runs on the main thread.
+     */
+    fun check(manual: Boolean, forcedOnly: Boolean = false, onAnswer: (Answer, MirzaUpdateFeed?) -> Unit = { _, _ -> }) {
         prefs.edit().putLong(K_LAST_TRY, clock()).apply()
         io.execute {
             var reached = false
+            var all = true
             val feeds = config.lists.map { (url, channel) ->
                 val (answered, feed) = fetchList(url, channel)
-                if (answered) reached = true
+                if (answered) reached = true else all = false
                 feed
             }
             // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
             val refused = refused()
-            val found = MirzaUpdatePolicy.pick(feeds.map { f -> f?.takeIf { key(it) !in refused } }, running, device().sdk, config.debugOrigin)
+            // Only forced ones are looked at before the highest is chosen: a newer version that is not forced (a test
+            // build's list) does not hide a forced one (PR #79, review 2, finding 4).
+            val wanted = feeds.map { f -> f?.takeIf { key(it) !in refused && (!forcedOnly || it.forced) } }
+            val found = MirzaUpdatePolicy.pick(wanted, running, device().sdk, config.debugOrigin)
             // Files and preferences are written here, on the update thread, never on the keyboard's (U-6).
             when {
                 found != null -> adopt(found)
                 // The site answered and offers nothing newer: a version taken back is not installed.
-                reached && prefs.getInt(O_CODE, 0) > 0 -> { clearOffer(); changed() }
+                !forcedOnly && reached && prefs.getInt(O_CODE, 0) > 0 -> { clearOffer(); changed() }
+                // Every list answered and none forces a version any more: a kept forced offer was taken back.
+                forcedOnly && all && prefs.getInt(O_CODE, 0) > 0 && prefs.getBoolean(O_FORCED, false) -> { clearOffer(); changed() }
             }
             main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found), found) }
         }

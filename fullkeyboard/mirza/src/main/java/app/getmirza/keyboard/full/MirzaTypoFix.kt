@@ -25,8 +25,7 @@ object MirzaTypoFix {
     fun install(context: Context) {
         val app = context.applicationContext
         Thread({
-            val lexicon = runCatching { app.assets.open(ASSET).bufferedReader().use { PersianLexicon.parse(it.readText()) } }.getOrNull()
-            if (lexicon != null) fixer = PersianTypoFixer(lexicon).also { it.setKeys(keys) }
+            MirzaPacks.load(app, MirzaPackKind.DICTIONARY) { text -> fixer = PersianTypoFixer(PersianLexicon.parse(text)).also { it.setKeys(keys) } }
         }, "mirza-typofix").start()
     }
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The full keyboard installs its own updates (site and test builds; not the store builds, spec ر۴, U3).
+  Android 12+: updates install without a tap when Android allows it (MirzaUpdates, keyboard/UPDATES.md).
+  REQUEST_INSTALL_PACKAGES comes from the voice keyboard's manifest.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <!-- Android's installer answers the full keyboard's own update here. -->
+        <receiver
+            android:name="app.getmirza.keyboard.full.MirzaUpdateReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
