@@ -61,6 +61,23 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
      */
     var deferEdits = false
     private val queued = mutableListOf<() -> Unit>()
+    /**
+     * With [deferEdits]: a batch's edits are applied only after one more read once it closed, and that read still
+     * answers the old text (an older Compose field with value/onValueChange applies them on a later frame).
+     */
+    var applyAfterRead = false
+    private val late = mutableListOf<() -> Unit>()
+
+    /** Applies the edits held back by [applyAfterRead], after the read that returned [answer]. */
+    private fun <T> afterRead(answer: T): T {
+        if (late.isNotEmpty()) {
+            val ops = late.toList(); late.clear()
+            val (s0, e0) = selStart to selEnd
+            batch = 1; ops.forEach { it() }; batch = 0
+            report(s0, e0)
+        }
+        return answer
+    }
     /** Characters of the surrounding text after the cursor the app shares at most (a clipped Android 12+ read). */
     var surroundingAfterLimit = Int.MAX_VALUE
     /** The app writes a no-break space for each space it is given (a WebView field that normalises its text). */
@@ -140,7 +157,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     val beforeReads = HashMap<Int, Int>()
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
         beforeReads[n] = (beforeReads[n] ?: 0) + 1
-        return if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
+        return afterRead(if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart))
     }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
     override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(selStart, selEnd)
@@ -158,12 +175,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         extractedReads++
         if (nullReplies || nullSelection) return null
         val from = extractedFrom.coerceIn(0, text.length)
-        return ExtractedText().apply {
+        return afterRead(ExtractedText().apply {
             text = SpannableString(this@FakeField.text.subSequence(from, maxOf(from, minOf(this@FakeField.text.length, readLimit, from + (request?.hintMaxChars?.takeIf { it > 0 } ?: Int.MAX_VALUE)))))
             startOffset = from
             selectionStart = selStart - from
             selectionEnd = selEnd - from
-        }
+        })
     }
 
     private fun normal(t: CharSequence): CharSequence = if (nbspSpaces) t.toString().replace(' ', '\u00A0') else t
@@ -228,6 +245,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         if (--batch == 0) {
             // One report with the final state, as Compose sends it once the queued edits are applied.
             val ops = queued.toList(); queued.clear()
+            if (applyAfterRead) { late += ops; return true }
             batch = 1; ops.forEach { it() }; batch = 0
             batchStart?.let { report(it[0], it[1]) }
         }

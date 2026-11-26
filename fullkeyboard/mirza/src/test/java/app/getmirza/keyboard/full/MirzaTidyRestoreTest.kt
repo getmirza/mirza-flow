@@ -459,6 +459,7 @@ class MirzaTidyRestoreTest {
         assertEquals(cleaned, field.value)
         assertTrue("status: ${status()}", "مرتب شد" in status())
         restoreAll()
+        kb.idle(1_000) // the fallback write comes after the wait
         assertEquals(raw, field.value)
     }
 
@@ -473,8 +474,53 @@ class MirzaTidyRestoreTest {
         assertTrue("status: ${status()}", "مرتب شد" in status())
         cursorAt(1)
         kb.pick("علي")
+        kb.idle(1_000) // the fallback write comes after the wait
         assertEquals("علي می‌خوام فردا بیام.", field.value)
         restoreAll()
+        kb.idle(1_000) // the fallback write comes after the wait
         assertEquals(raw, field.value)
+    }
+
+    // ---- Final review: a field that applies the edit one read later (older Compose, value/onValueChange) ----
+
+    private fun lateField() {
+        field.deferEdits = true
+        field.applyAfterRead = true
+    }
+
+    @Test
+    fun `R3 a field that shows the edit one read later - «مرتب کن» writes once, never twice`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        lateField()
+        tidyNow(cleaned)
+        kb.idle(1_000) // past the wait: no second write comes
+        assertEquals(cleaned, field.value)
+        assertTrue("status: ${status()}", "مرتب شد" in status())
+    }
+
+    @Test
+    fun `R3 a field that shows the edit one read later - a word restore writes once`() {
+        tidy(raw, cleaned)
+        lateField()
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        kb.pick("علي")
+        kb.idle(1_000)
+        assertEquals("علي می‌خوام فردا بیام.", field.value)
+        // The restore was seen as written, so «برگردان» still knows the text and gives back the exact original.
+        restoreAll()
+        kb.idle(1_000)
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `R3 a field that shows the edit one read later - «برگردان» writes once and gives the exact text`() {
+        tidy(raw, cleaned)
+        lateField()
+        restoreAll()
+        kb.idle(1_000)
+        assertEquals(raw, field.value)
+        assertTrue("status: ${status()}", "متن قبلی برگشت" in status())
     }
 }

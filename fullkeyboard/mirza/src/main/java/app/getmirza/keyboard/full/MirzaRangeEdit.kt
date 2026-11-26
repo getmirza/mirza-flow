@@ -59,11 +59,15 @@ internal object MirzaRangeEdit {
 
     /**
      * Writes [text] in place of [start]–[end] of a field that must read exactly [field] (V2 review 1, findings 1 and 3):
-     * checked by one read inside the write's batch, before anything is sent; on Android 14+ one range replacement; without
-     * it, or when the app refuses it, the selection takes the range first in a batch of its own (read back once closed) and the commit follows. The
+     * checked by one read inside the write's batch, before anything is sent; on Android 14+ one range replacement, else
+     * the selection takes the range first in a batch of its own (read back once closed) and the commit follows. The
      * field is read once more after the batch closed (V2 review 2 A): [FieldResult.VERIFIED] only when it is then
      * exactly [field] with that range replaced; [FieldResult.NOT_WRITTEN] when it is still [field];
      * [FieldResult.UNSURE] for anything else (the app changed what it was given, or no answer).
+     *
+     * Null: the range replacement was sent and the field still reads [field]. The app may apply it later (an older
+     * Compose field applies it on a later frame) or never (Chrome on Android 15 answers true and changes nothing, seen
+     * on the emulator). The caller waits and then calls [afterWait]; writing again now could double the text.
      */
     fun replaceInField(
         ic: InputConnection,
@@ -73,27 +77,42 @@ internal object MirzaRangeEdit {
         text: String,
         rangeReplace: Boolean,
         read: () -> FieldSnapshot?,
-    ): FieldResult {
+    ): FieldResult? {
         if (start < 0 || end < start || end > field.length) return FieldResult.NOT_WRITTEN
-        val selected = FieldSnapshot(field, start, end)
         if (rangeReplace) {
             val checked = batch(ic) {
                 ic.finishComposingText()
                 (read()?.text == field).also { if (it) ic.replaceText(start, end, text, 1, null) }
             }
             if (!checked) return FieldResult.NOT_WRITTEN
+            return judge(read()?.text, field, start, end, text).takeIf { it != FieldResult.NOT_WRITTEN }
         }
-        // No range replacement, or the app refused or ignored it and left the text as it was (Chrome on Android 15
-        // answers true and changes nothing, seen on the emulator): the checked selection first, then the commit. A
-        // refusal that changed the text is judged by the read.
-        if (!rangeReplace || read()?.text == field) {
-            if (!selectFirst(ic, start, end, { read()?.text == field }, { read() == selected })) return FieldResult.NOT_WRITTEN
-            if (!batch(ic) { ic.finishComposingText(); read() == selected && ic.commitText(text, 1) }) return FieldResult.NOT_WRITTEN
-        }
-        return when (read()?.text) {
-            field.substring(0, start) + text + field.substring(end) -> FieldResult.VERIFIED
-            field -> FieldResult.NOT_WRITTEN
-            else -> FieldResult.UNSURE
-        }
+        return selectAndCommit(ic, field, start, end, text, read)
+    }
+
+    /** The write [replaceInField] left open is visible now: VERIFIED; else null (keep waiting). */
+    fun visible(field: String, start: Int, end: Int, text: String, read: () -> FieldSnapshot?): FieldResult? =
+        FieldResult.VERIFIED.takeIf { judge(read()?.text, field, start, end, text) == it }
+
+    /**
+     * The wait after [replaceInField] gave null is over: the write is judged by one read; when the field still reads
+     * [field], the app ignored the range replacement and the checked selection-then-commit writes it.
+     */
+    fun afterWait(ic: InputConnection, field: String, start: Int, end: Int, text: String, read: () -> FieldSnapshot?): FieldResult {
+        val now = judge(read()?.text, field, start, end, text)
+        return if (now == FieldResult.NOT_WRITTEN) selectAndCommit(ic, field, start, end, text, read) else now
+    }
+
+    private fun selectAndCommit(ic: InputConnection, field: String, start: Int, end: Int, text: String, read: () -> FieldSnapshot?): FieldResult {
+        val selected = FieldSnapshot(field, start, end)
+        if (!selectFirst(ic, start, end, { read()?.text == field }, { read() == selected })) return FieldResult.NOT_WRITTEN
+        if (!batch(ic) { ic.finishComposingText(); read() == selected && ic.commitText(text, 1) }) return FieldResult.NOT_WRITTEN
+        return judge(read()?.text, field, start, end, text)
+    }
+
+    private fun judge(now: String?, field: String, start: Int, end: Int, text: String): FieldResult = when (now) {
+        field.substring(0, start) + text + field.substring(end) -> FieldResult.VERIFIED
+        field -> FieldResult.NOT_WRITTEN
+        else -> FieldResult.UNSURE
     }
 }

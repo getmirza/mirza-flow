@@ -754,16 +754,20 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // A word «مرتب کن» changed (V2): written only into the field just read, checked again in the batch and after.
         if (change.tidy) {
             abortCorrectionAndResetPredictionState(false)
-            val result = MirzaRangeEdit.replaceInField(ic, full, change.start, change.end, change.typed, rangeReplaceAvailable, ::wholeField)
-            if (result == MirzaRangeEdit.FieldResult.NOT_WRITTEN) return clearSuggestions()
-            if (result == MirzaRangeEdit.FieldResult.UNSURE) {
-                tidyUndo = null
-                return beforeKeyboardEdit(null)
+            return writeInField(full, change.start, change.end, change.typed) { result ->
+                when (result) {
+                    MirzaRangeEdit.FieldResult.NOT_WRITTEN -> clearSuggestions()
+                    MirzaRangeEdit.FieldResult.UNSURE -> {
+                        tidyUndo = null
+                        beforeKeyboardEdit(null)
+                    }
+                    MirzaRangeEdit.FieldResult.VERIFIED -> {
+                        beforeKeyboardEdit(null, restoring = change, exact = clean)
+                        // «برگردان» follows it; the server's change teaches the typing nothing.
+                        tidyUndo?.restored(change, full)
+                    }
+                }
             }
-            beforeKeyboardEdit(null, restoring = change, exact = clean)
-            // «برگردان» follows it; the server's change teaches the typing nothing.
-            tidyUndo?.restored(change, full)
-            return
         }
         ic.beginBatchEdit()
         abortCorrectionAndResetPredictionState(false)
@@ -1003,6 +1007,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The digit run goes on only through the echo of the digit itself: one character on, nothing selected (D-4).
         if (!ownEditSinceReport || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
         ownEditSinceReport = false
+        // An open write of «مرتب کن» or a restore: the app's report may show it applied (final review).
+        if (pendingWrite != null) finishPendingWrite(force = false)
         pendingDeleted = 0
         pendingRegion = Int.MAX_VALUE
         // One read of the field, only while there are own-word records (R1): no time window, the text decides.
@@ -1297,17 +1303,58 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * one by one (V2), only when the whole field is exactly as the keyboard left it (checked again in the write's
      * batch, and the result read back). Any other text there, or private mode: nothing changes.
      */
-    private fun restoreTidy(): MirzaRangeEdit.FieldResult {
+    private fun restoreTidy(done: (MirzaRangeEdit.FieldResult) -> Unit) {
         val no = MirzaRangeEdit.FieldResult.NOT_WRITTEN
-        val undo = tidyUndo ?: return no
-        if (privateNow()) return no
-        val ic = editConnection ?: return no
-        val field = undo.field ?: return no
-        val after = undo.after ?: return no
-        if (!undo.matches(wholeField()?.text ?: return no)) return no
+        val undo = tidyUndo ?: return done(no)
+        if (privateNow()) return done(no)
+        val field = undo.field ?: return done(no)
+        val after = undo.after ?: return done(no)
+        if (!undo.matches(wholeField()?.text ?: return done(no))) return done(no)
         beforeKeyboardEdit(null)
         abortCorrectionAndResetPredictionState(false)
-        return MirzaRangeEdit.replaceInField(ic, field, undo.start, undo.start + after.length, undo.before, rangeReplaceAvailable, ::wholeField)
+        writeInField(field, undo.start, undo.start + after.length, undo.before, done)
+    }
+
+    /** A write [MirzaRangeEdit.replaceInField] left open: judged at the app's next report or after [WRITE_WAIT_MS]. */
+    private class PendingWrite(
+        val field: String, val start: Int, val end: Int, val text: String, val session: Int,
+        val done: (MirzaRangeEdit.FieldResult) -> Unit,
+    ) {
+        lateinit var timeout: Runnable
+    }
+
+    private var pendingWrite: PendingWrite? = null
+
+    /**
+     * Writes [text] in place of [start]–[end] of the field that read [field], checked ([MirzaRangeEdit.replaceInField]),
+     * then calls [done] with the result. When the range replacement is not visible yet, the app's next selection report
+     * may only confirm it; the fallback write comes after [WRITE_WAIT_MS] at the earliest and only when the field still
+     * reads [field] (final review: an older Compose field applies the edit on a later frame; writing again at once could
+     * double the text).
+     */
+    private fun writeInField(field: String, start: Int, end: Int, text: String, done: (MirzaRangeEdit.FieldResult) -> Unit) {
+        val ic = editConnection ?: return done(MirzaRangeEdit.FieldResult.NOT_WRITTEN)
+        finishPendingWrite(force = true) // one open write at a time
+        val result = MirzaRangeEdit.replaceInField(ic, field, start, end, text, rangeReplaceAvailable, ::wholeField)
+        if (result != null) return done(result)
+        val pending = PendingWrite(field, start, end, text, editorSession, done)
+        pending.timeout = Runnable { if (pendingWrite === pending) finishPendingWrite(force = true) }
+        pendingWrite = pending
+        aiHandler.postDelayed(pending.timeout, WRITE_WAIT_MS)
+    }
+
+    /** The open write: confirmed when visible; with [force] (the wait is over) judged, with the checked fallback. */
+    private fun finishPendingWrite(force: Boolean) {
+        val p = pendingWrite ?: return
+        val ic = editConnection
+        val result = when {
+            ic == null || p.session != editorSession -> MirzaRangeEdit.FieldResult.UNSURE
+            force -> MirzaRangeEdit.afterWait(ic, p.field, p.start, p.end, p.text, ::wholeField)
+            else -> MirzaRangeEdit.visible(p.field, p.start, p.end, p.text, ::wholeField) ?: return
+        }
+        pendingWrite = null
+        aiHandler.removeCallbacks(p.timeout)
+        p.done(result)
     }
 
     /**
@@ -1338,16 +1385,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bar = topBar ?: return
         when (action) {
             MirzaTopBar.AiAction.RESTORE -> {
-                val result = if (privateNow()) MirzaRangeEdit.FieldResult.NOT_WRITTEN else restoreTidy()
-                tidyUndo = null
-                bar.setAiState(
-                    when (result) {
-                        MirzaRangeEdit.FieldResult.VERIFIED -> "متن قبلی برگشت"
-                        MirzaRangeEdit.FieldResult.UNSURE -> WRITTEN_CHECK
-                        MirzaRangeEdit.FieldResult.NOT_WRITTEN -> "متن عوض شده؛ برگرداندن ممکن نیست"
-                    },
-                    false,
-                )
+                if (privateNow()) tidyUndo = null
+                restoreTidy { result ->
+                    tidyUndo = null
+                    (topBar ?: bar).setAiState(
+                        when (result) {
+                            MirzaRangeEdit.FieldResult.VERIFIED -> "متن قبلی برگشت"
+                            MirzaRangeEdit.FieldResult.UNSURE -> WRITTEN_CHECK
+                            MirzaRangeEdit.FieldResult.NOT_WRITTEN -> "متن عوض شده؛ برگرداندن ممکن نیست"
+                        },
+                        false,
+                    )
+                }
             }
             MirzaTopBar.AiAction.OPEN -> {
                 // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن».
@@ -1410,9 +1459,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                                 beforeKeyboardEdit(null) // the whole text or the selection is written again
                                 abortCorrectionAndResetPredictionState(false)
                             }
-                            val result = if (!unchanged || ic == null) MirzaRangeEdit.FieldResult.NOT_WRITTEN
-                                else MirzaRangeEdit.replaceInField(ic, source.whole, source.start, source.end, tidy, rangeReplaceAvailable, ::wholeField)
                             tidyUndo = null
+                            val handle = { result: MirzaRangeEdit.FieldResult ->
+                            val current = topBar
                             when (result) {
                                 MirzaRangeEdit.FieldResult.NOT_WRITTEN -> current?.setAiState("متن عوض شد؛ دوباره بزنید", false)
                                 MirzaRangeEdit.FieldResult.UNSURE -> {
@@ -1429,6 +1478,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                                     current?.setAiState("مرتب شد", true)
                                 }
                             }
+                            }
+                            if (!unchanged || ic == null) handle(MirzaRangeEdit.FieldResult.NOT_WRITTEN)
+                            else writeInField(source.whole, source.start, source.end, tidy) { handle(it) }
                         }
                     }
                 }
@@ -1439,6 +1491,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The field closed or changed, or the service ends: the running request ends and can no longer edit text. */
     private fun endEditorSession() {
         editorSession++
+        finishPendingWrite(force = true) // another field: reported unsure, nothing written
         serverActions.cancel()?.let { reportAi(it.outcome, 0, 0) }
     }
 
@@ -1540,6 +1593,9 @@ private const val DIGIT_CONTEXT = 24
 
 /** What the digit key's read stands for while a number is being typed (D-4): one digit before the cursor. */
 private const val DIGIT_BEFORE = "0"
+
+/** How long an app may take to show a range replacement before the checked fallback write (final review). */
+private const val WRITE_WAIT_MS = 500L
 
 /** A write the app took but changed, so the keyboard cannot tell exactly what is there now (V2 review 2 B). */
 private const val WRITTEN_CHECK = "متن نوشته شد؛ آن را نگاه کنید"
