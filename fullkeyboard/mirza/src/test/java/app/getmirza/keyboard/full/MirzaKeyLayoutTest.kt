@@ -205,24 +205,67 @@ class MirzaKeyLayoutTest {
     }
 
     /**
-     * With the number row off the letters have four rows. English symbols and the phone pad have four rows too, so they keep
-     * the letters' key height. Persian symbols keep their digit row (five rows) and are not covered here: see
-     * keyboard/SPEC_TESTS.md (owner's decision).
+     * With the number row off the letters have four rows. The symbols pages keep their digit row (Samsung, owner 27 Nov:
+     * "in English and in Persian the symbols are the same in number"), so English and Persian symbols share one key height;
+     * the phone pad keeps the letters' key height.
      */
     @Test
-    fun `english symbols and the phone pad keep the letter key height with the number row off`() {
+    fun `with the number row off english symbols match persian symbols and the phone pad keeps the letter key height`() {
         MirzaNumberRow.set(context, false)
         kb.closeAndOpen()
         val reference = keyHeights()
         assertEquals("the Persian letters have one key height", 1, reference.size)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persianSymbols = keyHeights()
+        assertEquals("the Persian symbols have one key height: $persianSymbols", 1, persianSymbols.size)
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.press(KeyCodes.MODE_ALPHABET)
         assertTrue("English: ${locale()}", locale().startsWith("en"))
         assertEquals("English letters", reference, keyHeights())
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals("English symbols", reference, keyHeights())
+        assertTrue("English symbols keep their digits", keys().any { it.primaryCode == '1'.code })
+        assertEquals("English symbols", persianSymbols, keyHeights())
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+        kb.settle()
+        assertTrue("the phone pad shows", keys().none { it.primaryCode == '('.code })
         assertEquals("phone pad", reference, keyHeights())
         MirzaNumberRow.set(context, true)
+    }
+
+    // ---- Symbols (owner, 27 Nov: "in English and in Persian the symbols are the same in number", Samsung) ----
+
+    /** Each row, top to bottom: its top and its key count. */
+    private fun rows(): List<Pair<Int, Int>> = keys().groupBy { it.y }.toSortedMap().map { (y, row) -> y to row.size }
+
+    private fun codes() = keys().map { it.primaryCode }.toSet()
+
+    @Test
+    fun `english symbols have the rows of the persian symbols on both pages`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persian1 = rows()
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persian2 = rows()
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("page 1: five rows like the Persian page", 5, rows().size)
+        assertEquals("page 1 rows (top, keys)", persian1, rows())
+        for (c in "1234567890+×÷=/_<>[]!@#\$%^&*()-'\":;,?") assertTrue("English page 1 has $c", c.code in codes())
+        assertFalse("English page 1 has no Persian digits", 0x6F1 in codes())
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("page 2 rows (top, keys)", persian2, rows())
+        for (c in "`~\\|{}€£¥") assertTrue("English page 2 has $c", c.code in codes())
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("the page key goes back to page 1, not to a third page", '$'.code in codes() && '1'.code in codes())
+        assertEquals("page 1 again (top, keys)", persian1, rows())
+    }
+
+    /** Owner, 27 Nov: "when you register it among the keyboards there must be just one", not one per language. */
+    @Test
+    fun `the phone lists one mirza keyboard, not one per language`() {
+        assertTrue(com.anysoftkeyboard.ime.AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry)
     }
 
     @Test
