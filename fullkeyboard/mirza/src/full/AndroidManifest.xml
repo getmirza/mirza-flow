@@ -54,6 +54,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <!-- «متن‌های آماده» (spec پ۱۲), opened from the typing section of Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaSavedTextsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <!-- The update's permission explanation, install start and «تازه‌ها», over whatever is open (MirzaUpdateActivity). -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaUpdateActivity"
