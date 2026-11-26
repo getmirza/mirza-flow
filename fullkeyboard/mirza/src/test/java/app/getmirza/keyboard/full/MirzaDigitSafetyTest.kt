@@ -296,4 +296,33 @@ class MirzaDigitSafetyTest {
         val ai = kb.views(kb.topBar.view).first { kb.name(it) == tr("هوش مصنوعی میرزا", "Mirza AI") }
         assertEquals("back in an ordinary field", android.view.View.VISIBLE, ai.visibility)
     }
+
+    // ---- V2 review 2 A: a field that applies edits only when the batch closes (Compose) ----
+
+    @Test
+    fun `R2-A in a Compose-like field converting and back gives exactly the original`() {
+        field.appReplace("قیمت 12 و ٤۵ تومان ")
+        select(0, 14)
+        field.deferEdits = true
+        convert(toLatin)
+        assertEquals("قیمت 12 و 45 تومان ", field.value)
+        convert(toPersian)
+        assertEquals("the very same text", "قیمت 12 و ٤۵ تومان ", field.value)
+    }
+
+    /** Android 13 and older in a Compose-like field: the selection step must land before the commit is sent. */
+    @Test
+    fun `R2-A without a range replacement a Compose-like field gets exactly the range`() {
+        field.appReplace("کد ۴۸۲۹ و ۱۲ ")
+        kb.idle()
+        field.setSelection(0, 0)
+        field.deferEdits = true
+        val snap = SelectionSnapshot("۴۸۲۹", 3, 7)
+        val read = { field.selection.let { (a, b) -> SelectionSnapshot(field.value.substring(a, b), a, b) } }
+        field.setSelection(3, 7)
+        val result = MirzaRangeEdit.replace(field, snap, "4829", rangeReplace = false, read = read)
+        assertEquals("کد 4829 و ۱۲ ", field.value)
+        assertEquals(MirzaRangeEdit.Result.WRITTEN_SELECTED, result)
+        assertEquals(0, field.batchDepth)
+    }
 }
