@@ -77,9 +77,9 @@
         <item name="keyPreviewBackground">@drawable/mirza_dark_popup_bg</item>
         <item name="keyTextColor">#FFFFFF</item>
         <item name="keyPreviewTextColor">#FFFFFF</item>
-        <!-- C3 (WCAG AA): 4.85:1 on the key; #9AA0A6 was 3.96:1. -->
-        <item name="hintTextColor">#ADB1B6</item>
-        <item name="keyboardNameTextColor">#ADB1B6</item>
+        <!-- C3 (WCAG AA): 5.78:1 on the key; #9AA0A6 was 3.96:1. Same value as PR #85 (reviewer, 26 Nov). -->
+        <item name="hintTextColor">#BDC1C6</item>
+        <item name="keyboardNameTextColor">#BDC1C6</item>
         <item name="symbolColorScheme">white</item>
 
         <item name="suggestionBackgroundImage">@color/mirza_dark_surface</item>
@@ -143,6 +143,7 @@
     <style name="MirzaHighContrastLightTheme" parent="MirzaLightTheme">
         <item name="android:background">@color/mirza_hc_white</item>
         <item name="keyBackground">@drawable/mirza_hc_light_btn_key</item>
+        <item name="keyPreviewBackground">@drawable/mirza_hc_light_popup_bg</item>
         <item name="keyTextColor">#000000</item>
         <item name="hintTextColor">#3C4043</item>
         <item name="keyboardNameTextColor">#000000</item>
@@ -153,6 +154,7 @@
     </style>
 
     <style name="MirzaHighContrastLightPopup" parent="MirzaLightPopup">
+        <item name="android:background">@drawable/mirza_hc_light_popup_bg</item>
         <item name="keyBackground">@drawable/mirza_hc_light_key_normal</item>
     </style>
 </resources>

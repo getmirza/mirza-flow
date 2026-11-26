@@ -91,12 +91,15 @@ class MirzaAccessibilityTest {
     /** Every key of the page now shown has a non-empty name for the screen reader and the key's own bounds. */
     private fun assertNamed(page: String) {
         val root = keyView().accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
+        val left = keyView().paddingLeft
+        val top = keyView().paddingTop
+        assertTrue("$page: the key view has padding (else this check proves nothing)", left > 0 && top > 0)
         assertEquals("$page: one node per key", keys().size, root.childCount)
         keys().forEachIndexed { i, key ->
             val info = node(i)
             assertFalse("$page: key ${key.primaryCode} «${key.label}» has a name", info.contentDescription.isNullOrBlank())
             val bounds = Rect().also { info.getBoundsInParent(it) }
-            assertEquals("$page: key ${key.primaryCode} bounds", Rect(key.x, key.y, key.x + key.width, key.y + key.height), bounds)
+            assertEquals("$page: key ${key.primaryCode} bounds", Rect(key.x + left, key.y + top, key.x + left + key.width, key.y + top + key.height), bounds)
             assertTrue("$page: key ${key.primaryCode} can be pressed", info.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
         }
     }
@@ -194,7 +197,7 @@ class MirzaAccessibilityTest {
      * The accessibility events the key view sends up towards the window (where the screen reader gets them). A named
      * function, not a lambda in the test: a class inside a test with a Persian name breaks incremental compilation.
      */
-    private fun recordEventsSentUp(): List<android.view.accessibility.AccessibilityEvent> {
+    private fun recordEventsSentUp(): MutableList<android.view.accessibility.AccessibilityEvent> {
         val sent = mutableListOf<android.view.accessibility.AccessibilityEvent>()
         (keyView().parent as android.view.ViewGroup).accessibilityDelegate = EventRecorder(sent)
         return sent
@@ -215,15 +218,64 @@ class MirzaAccessibilityTest {
         try {
             val key = keys().first { it.primaryCode == 'ب'.code }
             val now = SystemClock.uptimeMillis()
-            val hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_ENTER, Keyboard.Key.getCenterX(key).toFloat(), Keyboard.Key.getCenterY(key).toFloat(), 0)
+            val hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_ENTER, (Keyboard.Key.getCenterX(key) + keyView().paddingLeft).toFloat(), (Keyboard.Key.getCenterY(key) + keyView().paddingTop).toFloat(), 0)
             // What the key view sends up to the window: the screen reader reads the event's name.
             val sent = recordEventsSentUp()
             assertTrue("hover over a key is handled", keyView().dispatchGenericMotionEvent(hover))
             val enter = sent.filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_ENTER }
             assertEquals("the key under the finger is announced: ${sent.map { it.eventType to it.contentDescription }}", listOf("ب"), enter.map { it.contentDescription?.toString() })
             assertEquals("nothing is typed by hovering", "", kb.field.value)
+            // A finger just inside the key's top-left corner, as the engine draws it (key.x + padding): still that key.
+            sent.clear()
+            val edge = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_MOVE, (key.x + keyView().paddingLeft + 1).toFloat(), (key.y + keyView().paddingTop + 1).toFloat(), 0)
+            keyView().dispatchGenericMotionEvent(edge)
+            val moved = sent.filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_ENTER }.map { it.contentDescription?.toString() }
+            assertTrue("the corner of «ب» is «ب», not its neighbour: $moved", moved.isEmpty() || moved == listOf("ب"))
         } finally {
             shadowOf(am).setTouchExplorationEnabled(false)
+            shadowOf(am).setEnabled(false)
+        }
+    }
+
+    @Test
+    fun `ا۵ the screen reader hears the shift state and the new page, and focus leaves the old page's key`() {
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        shadowOf(am).setEnabled(true)
+        try {
+            kb.press(KeyCodes.MODE_ALPHABET) // English: shift has a visible state
+            assertTrue(locale().startsWith("en"))
+            val provider = keyView().accessibilityNodeProvider!!
+            fun index(code: Int) = keys().indexOfFirst { it.primaryCode == code }
+            val sent = recordEventsSentUp()
+            fun announced() = sent.filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }.map { it.text.joinToString("") }
+            fun subtreeChanged() = sent.any {
+                it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                    (it.contentChangeTypes and android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE) != 0
+            }
+
+            assertTrue(provider.performAction(index(KeyCodes.SHIFT), AccessibilityNodeInfo.ACTION_CLICK, null))
+            kb.idle()
+            assertEquals("shift on is said", listOf("شیفت، روشن"), announced())
+            assertTrue("the keys' names changed: ${sent.map { it.eventType }}", subtreeChanged())
+            assertEquals("Q", nameOf('q'.code))
+
+            sent.clear()
+            val q = index('q'.code)
+            assertTrue(provider.performAction(q, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+            // The page key: «?123» on the English letters, «ABC» on the symbols (its code differs by layout).
+            fun pageKey() = keys().indexOfFirst { it.primaryCode == KeyCodes.MODE_SYMBOLS || it.primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE }
+            assertTrue(provider.performAction(pageKey(), AccessibilityNodeInfo.ACTION_CLICK, null))
+            kb.idle()
+            assertTrue("the symbols page is said: ${announced()}", "نشانه‌ها" in announced())
+            assertTrue("the page's keys changed", subtreeChanged())
+            assertFalse("no key of the symbols page keeps the old page's focus", keys().indices.any { node(it).isAccessibilityFocused })
+
+            sent.clear()
+            // «ABC» back to the letters (the symbols page also has «1/2», which stays on symbols and says nothing new).
+            assertTrue(provider.performAction(index(KeyCodes.KEYBOARD_MODE_CHANGE), AccessibilityNodeInfo.ACTION_CLICK, null))
+            kb.idle()
+            assertTrue("back on the letters something is said: ${announced()}", announced().any { it.isNotBlank() && it != "نشانه‌ها" })
+        } finally {
             shadowOf(am).setEnabled(false)
         }
     }
@@ -283,7 +335,15 @@ class MirzaAccessibilityTest {
         kb.settle()
         kb.closeAndOpen()
         assertTrue("keys: ${themeId()}", MirzaLook.isHighContrastTheme(themeId()))
-        assertTrue("bar", kb.topBar.paletteForTests in listOf(TopBarPalette.HIGH_CONTRAST_LIGHT, TopBarPalette.HIGH_CONTRAST_DARK))
+        val hc = if (MirzaFullKeyboardApp.isDarkLook(context)) TopBarPalette.HIGH_CONTRAST_DARK else TopBarPalette.HIGH_CONTRAST_LIGHT
+        val barColours = kb.views(kb.topBar.view).mapNotNull { (it.background as? android.graphics.drawable.ColorDrawable)?.color }
+        assertTrue("bar background is the high-contrast one: ${barColours.map { "#%06X".format(it and 0xFFFFFF) }}", hc.background in barColours)
+        // The open page's button gets a pill: it must not be the icon's own colour (a solid blob).
+        kb.tap(kb.topBar.view, tr("ایموجی", "Emoji"))
+        val emoji = kb.views(kb.topBar.view).first { it.contentDescription?.toString() == tr("ایموجی", "Emoji") && it.background != null }
+        val pill = (emoji.background as GradientDrawable).color!!.defaultColor
+        assertTrue("open-page pill #%06X against icon #%06X".format(pill and 0xFFFFFF, hc.icon and 0xFFFFFF), contrast(hc.icon, pill) >= 3.0)
+        kb.tap(kb.topBar.view, tr("ایموجی", "Emoji"))
         kb.start()
         assertTrue("after a restart: ${themeId()}", MirzaLook.isHighContrastTheme(themeId()))
         MirzaHighContrast.set(context, false)
@@ -310,6 +370,47 @@ class MirzaAccessibilityTest {
         choose(tr("بلند", "Tall"))
         kb.start()
         assertTrue("tall after a restart", keys().first().height > normal)
+    }
+
+    /**
+     * The engine draws a label smaller (÷1.5, ÷2.5) when it is wider than its key. At the largest letter size no key of
+     * these pages may fall back: the person chose large letters.
+     */
+    private fun labelsThatShrink(page: String): List<String> {
+        val out = mutableListOf<String>()
+        for (key in keys()) {
+            val label = key.label?.toString() ?: continue
+            if (label.isBlank() || key.primaryCode == KeyCodes.SPACE) continue
+            val paint = android.graphics.Paint()
+            keyView().setPaintToKeyText(paint)
+            if (label.length > 1 && key.codesCount < 2) {
+                paint.textSize = keyView().labelTextSize
+                paint.typeface = android.graphics.Typeface.create(paint.typeface, android.graphics.Typeface.BOLD)
+            }
+            val width = paint.measureText(label)
+            if (width > key.width) out += "$page «$label» %.0f > ${key.width}".format(width)
+        }
+        return out
+    }
+
+    @Test
+    fun `م۸ at the largest letter size no key label falls back to a smaller size`() {
+        assertEquals("largest step (reviewer, 26 Nov: 115 %)", 115, MirzaKeyFont.LARGE)
+        MirzaKeyFont.set(context, MirzaKeyFont.LARGE)
+        kb.closeAndOpen()
+        val shrink = mutableListOf<String>()
+        shrink += labelsThatShrink("persian letters")
+        kb.press(KeyCodes.MODE_SYMBOLS); shrink += labelsThatShrink("persian symbols 1")
+        kb.press(KeyCodes.MODE_SYMBOLS); shrink += labelsThatShrink("persian symbols 2")
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET); shrink += labelsThatShrink("english letters")
+        kb.press(KeyCodes.MODE_SYMBOLS); shrink += labelsThatShrink("english symbols")
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI)); shrink += labelsThatShrink("web address")
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)); shrink += labelsThatShrink("e-mail")
+        kb.open(field(EditorInfo.TYPE_CLASS_NUMBER)); shrink += labelsThatShrink("number pad")
+        kb.open(field(EditorInfo.TYPE_CLASS_PHONE)); shrink += labelsThatShrink("phone pad")
+        assertTrue(shrink.joinToString("\n"), shrink.isEmpty())
     }
 
     /** Every key of the page now showing has one height. */
@@ -450,6 +551,7 @@ class MirzaAccessibilityTest {
         for ((name, p) in listOf("light" to TopBarPalette.LIGHT, "dark" to TopBarPalette.DARK, "high contrast light" to TopBarPalette.HIGH_CONTRAST_LIGHT, "high contrast dark" to TopBarPalette.HIGH_CONTRAST_DARK)) {
             check("$name bar icon", p.icon, p.background, 3.0)
             check("$name bar microphone", p.accent, p.background, 3.0)
+            check("$name open-page pill: icon on it", p.icon, p.pill, 3.0)
         }
         for ((name, p) in listOf("high contrast light" to TopBarPalette.HIGH_CONTRAST_LIGHT, "high contrast dark" to TopBarPalette.HIGH_CONTRAST_DARK)) {
             check("$name bar icon (text level)", p.icon, p.background, 7.0)

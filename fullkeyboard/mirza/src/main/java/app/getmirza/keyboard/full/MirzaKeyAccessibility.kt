@@ -21,6 +21,17 @@ import com.anysoftkeyboard.keyboards.views.OnKeyboardActionListener
 object MirzaKeyNames {
     private const val HALF_SPACE = 0x200C
 
+    /** What the screen reader says when the letters of [language] (a locale code) are shown. */
+    fun language(language: String): String = when (language) {
+        "fa" -> tr("فارسی", "Persian")
+        "en" -> tr("انگلیسی", "English")
+        "ar" -> tr("عربی", "Arabic")
+        else -> tr("حروف", "Letters")
+    }
+
+    /** What the screen reader says when a symbols page is shown. */
+    fun symbols(): String = tr("نشانه‌ها", "Symbols")
+
     fun of(code: Int, label: CharSequence?, text: CharSequence?, shifted: Boolean, shiftLocked: Boolean): String {
         special(code, label?.toString(), shifted, shiftLocked)?.let { return it }
         if (!text.isNullOrEmpty()) return text.toString()
@@ -86,14 +97,22 @@ class MirzaKeyAccessibility private constructor(
 ) : View.AccessibilityDelegate() {
     private var hovered = View.NO_ID
     private var focused = View.NO_ID
+    private val manager = view.context.getSystemService(AccessibilityManager::class.java)
+    /** The page last told to the screen reader, so opening the same page again says nothing. */
+    private var lastPage: CharSequence? = null
 
     private fun keys(): List<Keyboard.Key> = view.keyboard?.keys.orEmpty()
 
+    /** The engine's own rule (PointerTracker): a key is shifted when the keyboard is and the key has a shifted form. */
+    private fun shifted(key: Keyboard.Key): Boolean = view.keyDetector.isKeyShifted(key)
+
     private fun nameOf(key: Keyboard.Key): String {
         val keyboard = view.keyboard
-        val shifted = keyboard?.isShifted == true
+        val shifted = shifted(key)
         val text = if (shifted) key.shiftedText ?: key.shiftedTypedText else key.text ?: key.typedText
-        return MirzaKeyNames.of(key.getCodeAtIndex(0, shifted), key.label, text, shifted, keyboard?.isShiftLocked == true)
+        // The shift key says the keyboard's state; the detector's rule is for keys that have a shifted form.
+        val keyboardShifted = keyboard?.isShifted == true
+        return MirzaKeyNames.of(key.getCodeAtIndex(0, shifted), key.label, text, keyboardShifted, keyboard?.isShiftLocked == true)
     }
 
     private val provider = object : AccessibilityNodeProvider() {
@@ -113,7 +132,10 @@ class MirzaKeyAccessibility private constructor(
             info.className = Keyboard.Key::class.java.name
             info.setParent(view)
             info.contentDescription = nameOf(key)
-            val bounds = Rect(key.x, key.y, key.x + key.width, key.y + key.height)
+            // Where the engine draws the key: its place plus the view's padding.
+            val left = key.x + view.paddingLeft
+            val top = key.y + view.paddingTop
+            val bounds = Rect(left, top, left + key.width, top + key.height)
             @Suppress("DEPRECATION")
             info.setBoundsInParent(bounds)
             val at = IntArray(2).also { view.getLocationOnScreen(it) }
@@ -155,19 +177,57 @@ class MirzaKeyAccessibility private constructor(
 
     /** The same calls a finger's tap makes (PointerTracker.detectAndSendKey). */
     private fun press(key: Keyboard.Key) {
-        val shifted = view.keyboard?.isShifted == true
+        val shifted = shifted(key)
         val text = if (shifted) key.shiftedTypedText ?: key.shiftedText else key.typedText ?: key.text
         val code = key.getCodeAtIndex(0, shifted)
         listener.onPress(code)
         if (text != null) listener.onText(key, text) else listener.onKey(code, key, 0, intArrayOf(code), true)
         listener.onRelease(code)
+        if (code == KeyCodes.SHIFT || code == KeyCodes.SHIFT_LOCK) {
+            val shift = keys().firstOrNull { it.primaryCode == code }
+            keysChanged(shift?.let { nameOf(it) })
+        }
     }
 
-    private fun keyAt(x: Int, y: Int): Int = keys().indexOfFirst { x >= it.x && x < it.x + it.width && y >= it.y && y < it.y + it.height }
+    /**
+     * The keys now shown changed (another page, language or shift state): the old page's focus and hover go, the
+     * screen reader reads the keys again, and [announcement] is said. Called by the service when a keyboard is set,
+     * so it returns at once when no screen reader is on (constant time on the key-press path).
+     */
+    fun keysChanged(announcement: CharSequence?) {
+        hovered = View.NO_ID
+        focused = View.NO_ID
+        if (manager?.isEnabled != true) return
+        @Suppress("DEPRECATION")
+        val changed = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        changed.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+        changed.packageName = view.context.packageName
+        changed.setSource(view)
+        view.parent?.requestSendAccessibilityEvent(view, changed)
+        if (announcement.isNullOrBlank()) return
+        @Suppress("DEPRECATION")
+        val said = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+        said.packageName = view.context.packageName
+        said.text.add(announcement)
+        view.parent?.requestSendAccessibilityEvent(view, said)
+    }
+
+    /** A page (letters of a language, or symbols) was set; said only when it differs from the last one. */
+    fun pageShown(page: CharSequence?) {
+        val say = if (page != null && page != lastPage) page else null
+        lastPage = page
+        keysChanged(say)
+    }
+
+    private fun keyAt(viewX: Int, viewY: Int): Int {
+        val x = viewX - view.paddingLeft
+        val y = viewY - view.paddingTop
+        return keys().indexOfFirst { x >= it.x && x < it.x + it.width && y >= it.y && y < it.y + it.height }
+    }
 
     /** Touch exploration: the key under the finger is announced; nothing is typed. */
     private fun onHover(event: MotionEvent): Boolean {
-        val am = view.context.getSystemService(AccessibilityManager::class.java) ?: return false
+        val am = manager ?: return false
         if (!am.isEnabled || !am.isTouchExplorationEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> moveHover(keyAt(event.x.toInt(), event.y.toInt()))
@@ -186,8 +246,7 @@ class MirzaKeyAccessibility private constructor(
     }
 
     private fun send(id: Int, type: Int) {
-        val am = view.context.getSystemService(AccessibilityManager::class.java) ?: return
-        if (!am.isEnabled) return
+        if (manager?.isEnabled != true) return
         val key = keys().getOrNull(id) ?: return
         @Suppress("DEPRECATION")
         val event = AccessibilityEvent.obtain(type)
@@ -201,10 +260,11 @@ class MirzaKeyAccessibility private constructor(
 
     companion object {
         /** Gives [view]'s keys to the screen reader; [listener] receives a key the screen reader presses. */
-        fun install(view: AnyKeyboardViewBase, listener: OnKeyboardActionListener) {
+        fun install(view: AnyKeyboardViewBase, listener: OnKeyboardActionListener): MirzaKeyAccessibility {
             val helper = MirzaKeyAccessibility(view, listener)
             view.accessibilityDelegate = helper
             view.setOnHoverListener { _, event -> helper.onHover(event) }
+            return helper
         }
     }
 }

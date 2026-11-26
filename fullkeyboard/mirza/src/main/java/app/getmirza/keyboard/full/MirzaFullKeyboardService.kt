@@ -191,6 +191,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         refreshDigitRow(keyboard)
         keepTopBarRoom()
+        keyAccess?.pageShown(MirzaKeyNames.language(language))
+    }
+
+    override fun onSymbolsKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        super.onSymbolsKeyboardSet(keyboard)
+        keyAccess?.pageShown(MirzaKeyNames.symbols())
     }
 
     /**
@@ -203,6 +209,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    /** The keys as the screen reader sees them (ا۵); told when another page is set. */
+    private var keyAccess: MirzaKeyAccessibility? = null
+
     /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
     private var builtLook: String? = null
 
@@ -210,7 +219,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         builtLook = MirzaLook.key(this)
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
-        (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
+        keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
 
         val bar = MirzaTopBar(

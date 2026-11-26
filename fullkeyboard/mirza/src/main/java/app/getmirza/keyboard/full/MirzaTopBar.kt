@@ -21,6 +21,8 @@ data class TopBarPalette(
     val border: Int,
     val icon: Int,
     val accent: Int,
+    /** The pill behind the button of the page that is open. */
+    val pill: Int,
 ) {
     companion object {
         val LIGHT = TopBarPalette(
@@ -29,12 +31,14 @@ data class TopBarPalette(
             border = 0xFFDADCE0.toInt(),
             icon = 0xFF444746.toInt(),
             accent = 0xFF3366FF.toInt(),
+            pill = 0xFFDADCE0.toInt(),
         )
         val DARK = TopBarPalette(
             background = 0xFF1A1C1E.toInt(),
             border = 0xFF3C4043.toInt(),
             icon = 0xFFE8EAED.toInt(),
             accent = 0xFF84A9FF.toInt(),
+            pill = 0xFF3C4043.toInt(),
         )
         /** High contrast (spec م۸): black on white, white on black; the microphone keeps a blue that passes 4.5:1. */
         val HIGH_CONTRAST_LIGHT = TopBarPalette(
@@ -42,12 +46,14 @@ data class TopBarPalette(
             border = 0xFF000000.toInt(),
             icon = 0xFF000000.toInt(),
             accent = 0xFF0033CC.toInt(),
+            pill = 0xFFDADCE0.toInt(), // 15:1 under the black icon (the border is black: a black pill hid it)
         )
         val HIGH_CONTRAST_DARK = TopBarPalette(
             background = 0xFF000000.toInt(),
             border = 0xFFFFFFFF.toInt(),
             icon = 0xFFFFFFFF.toInt(),
             accent = 0xFF8AB4FF.toInt(),
+            pill = 0xFF3C4043.toInt(), // 10:1 under the white icon
         )
     }
 }
@@ -69,8 +75,6 @@ class MirzaTopBar(
     /** «بیشتر» is opening: the service may offer the digit conversion of the selection ([setDigitAction]). */
     private val onOverflowOpen: () -> Unit = {},
 ) {
-    /** The look the bar was made with (C3 tests: the high-contrast setting reaches the bar). */
-    internal val paletteForTests: TopBarPalette get() = palette
     /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
     enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
 
@@ -311,7 +315,7 @@ class MirzaTopBar(
         for ((a, button) in pageButtons) {
             button.background = if (a == action) GradientDrawable().apply {
                 cornerRadius = context.dp(14).toFloat()
-                setColor(palette.border)
+                setColor(palette.pill)
             } else null
         }
         sync()

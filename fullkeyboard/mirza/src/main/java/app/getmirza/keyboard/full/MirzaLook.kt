@@ -13,7 +13,7 @@ object MirzaKeyFont {
     private const val PREF = "mirza_key_font_percent"
     const val SMALL = 85
     const val NORMAL = 100
-    const val LARGE = 125
+    const val LARGE = 115 // reviewer, 26 Nov: at 125 % letters touched the corner hints
     val PERCENTS = listOf(SMALL, NORMAL, LARGE)
 
     fun percent(context: Context): Int = DirectBootAwareSharedPreferences.create(context).getInt(PREF, NORMAL)
