@@ -686,7 +686,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     override fun getEditConnection(): android.view.inputmethod.InputConnection? {
         if (clipSearch?.isOpen == true) return null // ک۱: a swipe or the engine writes nothing into the field meanwhile
-        val target = currentInputConnection ?: return null
+        val target = super.getEditConnection() ?: return null // the engine's own noting of the cursor (س۲) stays
         if (target !== connectionTarget) {
             connectionTarget = target
             connectionWrapper = OwnEditConnection(target, ::noteOwnEdit)

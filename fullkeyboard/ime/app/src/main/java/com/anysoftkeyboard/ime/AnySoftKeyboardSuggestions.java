@@ -491,6 +491,15 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       Logger.v(TAG, "onUpdateSelection: Expected event. Discarding.");
       return;
     }
+    if (isOwnSelectionReport()) {
+      // Mirza (spec س۲): typing ran ahead of the app; this is the report of an earlier own edit.
+      // Places only, no text. `adb shell setprop log.tag.MirzaOrder DEBUG` shows it in a release.
+      if (android.util.Log.isLoggable("MirzaOrder", android.util.Log.DEBUG)) {
+        android.util.Log.d(
+            "MirzaOrder", "late own report " + oldSelStart + ">" + newSelStart + " word=" + mWord.charCount());
+      }
+      return;
+    }
 
     final boolean cursorMovedUnexpectedly = (oldSelStart != newSelStart || oldSelEnd != newSelEnd);
     if (cursorMovedUnexpectedly) {
@@ -633,7 +642,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   @Override
   protected boolean isSelectionUpdateDelayed() {
-    return mExpectingSelectionUpdateBy > 0;
+    return mExpectingSelectionUpdateBy > 0 || hasUnreportedOwnEdits();
   }
 
   protected boolean shouldRevertOnDelete() {

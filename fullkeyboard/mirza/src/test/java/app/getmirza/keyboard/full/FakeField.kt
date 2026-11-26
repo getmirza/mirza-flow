@@ -111,6 +111,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     fun releaseReports() { holdReports = false; held.forEach { main.post(it) }; held.clear() }
 
+    /** Reports the app has not sent yet (with [holdReports]). */
+    val heldReports: Int get() = held.size
+
+    /** The app sends its [count] oldest held reports now and keeps holding the later ones (a busy app, spec س۲). */
+    fun releaseOldest(count: Int) = repeat(minOf(count, held.size)) { main.post(held.removeAt(0)) }
+
     /** The app itself puts [newText] in the field with the cursor at [cursor] (a chat app clearing after send, a sync). */
     fun appReplace(newText: String, cursor: Int = newText.length) {
         text.clear(); text.append(newText)
