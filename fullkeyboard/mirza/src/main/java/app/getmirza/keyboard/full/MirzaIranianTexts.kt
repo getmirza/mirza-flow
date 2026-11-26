@@ -18,7 +18,6 @@ import app.getmirza.qalam.dp
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Iranian occasions with ready messages (spec ه۳) and verses and courtesy phrases (spec ه۵), WP I3. The text comes
@@ -77,12 +76,15 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
         @Volatile var loaded: MirzaIranianTexts? = null
             set(value) {
                 field = value
-                listeners.forEach { it() }
+                synchronized(listeners) { listeners.toList() }.forEach { it() }
             }
 
-        private val listeners = CopyOnWriteArraySet<() -> Unit>()
+        // Weak: the bar holds its own listener, so a bar that was never closed (a destroyed service) is not kept alive here.
+        private val listeners: MutableSet<() -> Unit> = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap()))
 
         internal fun addListener(listener: () -> Unit) { listeners.add(listener) }
+
+        internal fun listenerCount() = listeners.size
 
         internal fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
 

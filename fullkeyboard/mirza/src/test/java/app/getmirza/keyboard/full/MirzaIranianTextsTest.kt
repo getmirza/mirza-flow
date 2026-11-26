@@ -240,6 +240,18 @@ class MirzaIranianTextsTest {
         for (c in listOf('\u202A', '\u202E', '\u2066', '\u2069')) assertNull("U+" + c.code.toString(16), MirzaIranianTexts.parse(head + "a" + c + "b\ndate\tx\t1405/12/29\n"))
     }
 
+    private fun openAndForget() = MirzaOccasionBar(context) {}.onOpen(blocked = false)
+
+    @Test
+    fun `a keyboard that was never closed is not kept alive by the pack loader`() {
+        val before = MirzaIranianTexts.listenerCount()
+        openAndForget() // opened, never closed (a destroyed service)
+        assertEquals(before + 1, MirzaIranianTexts.listenerCount())
+        var gone = false
+        repeat(20) { if (!gone) { System.gc(); Thread.sleep(50); gone = MirzaIranianTexts.listenerCount() == before } }
+        assertTrue("the static listener set holds nothing strongly", gone)
+    }
+
     @Test
     fun `ه۵ nothing is offered by itself - «بیشتر» opens the page, a category, a tap writes the verse and the page closes`() {
         // A day with no occasion: the bar shows its buttons only, and typing offers no verse.
