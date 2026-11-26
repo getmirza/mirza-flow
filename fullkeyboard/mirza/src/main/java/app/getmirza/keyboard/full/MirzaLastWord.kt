@@ -229,4 +229,26 @@ class MirzaRestoredWordsStore(
         dirty = false
         runCatching { write(words.serialize()) }
     }
+
+    /** Stub until the shared store lands: waits for the worker. */
+    fun flush() = io.execute {}
+
+    companion object {
+        /** Stub: a new store each time (the shared store comes next). */
+        fun shared(context: android.content.Context): MirzaRestoredWordsStore = create(context)
+
+        fun create(context: android.content.Context): MirzaRestoredWordsStore {
+            val file = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "mirza_restored_words.txt"))
+            return MirzaRestoredWordsStore(
+                io = java.util.concurrent.Executors.newSingleThreadExecutor(),
+                read = { if (file.baseFile.exists()) String(file.readFully()) else "" },
+                write = { text ->
+                    val out = file.startWrite()
+                    try { out.write(text.toByteArray()); file.finishWrite(out) } catch (e: java.io.IOException) { file.failWrite(out); throw e }
+                },
+            )
+        }
+
+        fun resetForTests() {}
+    }
 }

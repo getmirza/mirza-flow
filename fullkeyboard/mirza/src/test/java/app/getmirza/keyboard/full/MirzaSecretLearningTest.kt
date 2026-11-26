@@ -40,13 +40,12 @@ class MirzaSecretLearningTest {
     /** True when any auto-dictionary storage file on disk holds [text] (raw bytes, SQLite pages and write-ahead log). */
     private fun storedOnDisk(text: String): Boolean {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val folder = context.getDatabasePath("probe").parentFile!!
-        return folder.listFiles().orEmpty()
-            .filter { it.name.startsWith("auto_dict") }
-            .any { String(it.readBytes(), Charsets.ISO_8859_1).contains(String(text.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1)) }
+        val needle = String(text.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1)
+        val roots = listOf(context.getDatabasePath("probe").parentFile!!, context.filesDir, context.noBackupFilesDir, context.cacheDir)
+        return roots.any { root -> root.walkTopDown().filter { it.isFile }.any { String(it.readBytes(), Charsets.ISO_8859_1).contains(needle) } }
     }
 
-    private fun typeAndSpace(info: EditorInfo) {
+    private fun typeAndSpace(info: EditorInfo, token: String = this.token) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         kb.start()
         MirzaTypoFix.install(context)
@@ -73,8 +72,10 @@ class MirzaSecretLearningTest {
 
     @Test
     fun aNumericCodeStoresNothingOnSpace() {
-        typeAndSpace(field(android.text.InputType.TYPE_CLASS_NUMBER))
-        assertFalse(storedOnDisk("482915"))
+        val digits = "۴۸۲۹۱۵" // the Persian digits the number key types
+        typeAndSpace(field(android.text.InputType.TYPE_CLASS_NUMBER), digits)
+        assertTrue("the digits reached the field", kb.field.value.startsWith(digits))
+        assertFalse(storedOnDisk(digits))
     }
 
     @Test
