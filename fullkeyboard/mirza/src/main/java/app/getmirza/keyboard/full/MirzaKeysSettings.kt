@@ -29,13 +29,19 @@ import com.anysoftkeyboard.nextword.R as NextWordR
 
 /** Keyboard languages the person can switch on and off in Mirza's settings (owner, 24 Nov). */
 object MirzaLanguages {
-    data class Language(val id: String, val name: String)
+    data class Language(val id: String, val name: String, val englishName: String)
 
     val ALL = listOf(
-        Language(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "فارسی"),
-        Language(MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "انگلیسی"),
-        Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی"),
+        Language(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "فارسی", "Persian"),
+        Language(MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "انگلیسی", "English"),
+        Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی", "Arabic"),
     )
+
+    /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
+    fun summary(enabled: Collection<String>): String {
+        val on = ALL.filter { it.id in enabled }
+        return tr(on.joinToString("، ") { it.name }, on.joinToString(", ") { it.englishName })
+    }
 
     /** The last language that is on cannot be switched off: the keys would have nothing to show. */
     fun canTurnOff(id: String, enabled: Collection<String>) = id !in enabled || ALL.count { it.id in enabled } > 1
@@ -129,7 +135,9 @@ object MirzaKeysSettings {
     const val VIBRATION_MS = 20
 
     fun sections(activity: Activity): List<SettingsSection> = listOf(
-        SettingsSection(tr("زبان‌ها", "Languages"), tr("فارسی، انگلیسی، عربی", "Persian, English, Arabic"), languages(activity)),
+        SettingsSection(tr("زبان‌ها", "Languages"), "", languages(activity), liveCaption = {
+            MirzaLanguages.summary(AnyApplication.getKeyboardFactory(activity).enabledIds)
+        }),
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
         SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، اندازهٔ حروف، کنتراست", "Number row, height, letter size, contrast"), keys(activity)),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
