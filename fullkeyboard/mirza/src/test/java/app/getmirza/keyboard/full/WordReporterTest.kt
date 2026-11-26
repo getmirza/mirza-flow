@@ -56,13 +56,19 @@ class WordReporterTest {
     @Test
     fun `a card field sends nothing`() = refusedIn(FieldKind.CARD)
 
-    /** IBAN («شبا») fields are card fields for the keyboard (FieldContext reads the hint). */
+    /**
+     * IBAN («شبا») fields are sensitive (FieldContext.sensitive, V5) but keep the TEXT kind for the digits, so the
+     * service refuses them before the reporter (MirzaTrustTest.C2b password, one-time-code, card and iban fields send
+     * no word). Here: the field is sensitive, and an IBAN typed anywhere is never a word.
+     */
     @Test
     fun `an iban field sends nothing`() {
-        val field = FieldContext.of(FieldContext.TYPE_CLASS_TEXT, hint = "شماره شبا").kind
-        assertEquals(FieldKind.CARD, field)
-        refusedIn(field)
-        assertEquals(FieldKind.CARD, FieldContext.of(FieldContext.TYPE_CLASS_TEXT, hint = "IBAN").kind)
+        assertTrue(FieldContext.of(FieldContext.TYPE_CLASS_TEXT, hint = "شماره شبا").sensitive)
+        assertTrue(FieldContext.of(FieldContext.TYPE_CLASS_TEXT, hint = "IBAN").sensitive)
+        val r = reporter()
+        assertFalse(r.report(WordReporter.Kind.PICK, "IR120170000000123456789012", "IR120170000000123456789012", "IR120170000000123456789012", FieldKind.TEXT, false))
+        runBackground()
+        assertTrue(sent.isEmpty())
     }
 
     @Test
