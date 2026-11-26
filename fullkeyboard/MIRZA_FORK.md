@@ -29,6 +29,25 @@ Persian word data (work package D1, 25 Nov 2026; rebuild with `addons/languages/
 - The typing bench's test sentences are not in these corpora (`scripts/typing_bench/build_testset.py --check`: 0 of
   300 in the two news corpora added by D1; the community and Wikipedia corpora were already in the split).
 
+## Data file licences (work package D1-R4, 26 Nov 2026)
+
+One row per shipped data file. «Commercial redistribution»: yes / no / unknown (unknown = the owner must decide; nothing
+was removed). Checked on 26 Nov 2026 from the repo and the sources' pages. `MirzaLicences.DATA_FILES` and the licence
+screen follow this table (`MirzaLicencesTest`).
+
+| File | Source and version | Licence | Commercial redistribution | Notice needed |
+|---|---|---|---|---|
+| `emoji.tsv` | Unicode `emoji-test.txt` 15.1 (`mirza/tools/emoji.py`) | Unicode License v3 | yes | Copyright line and permission notice (screen: UNICODE) |
+| `persian_halfspace.tsv`, `persian_words.tsv`, `persian_nextwords.tsv`, `PersianPrebuild.xml`, `persian_words_1.dict`, `persian_words_2.dict` | Leipzig Corpora Collection, corpora listed above, plus Mirza hand lists | CC BY 4.0 (downloads page) | yes | Attribution, citation, licence link (screen: LEIPZIG) |
+| `lulua.combined.gz`, `arabic_words_1.dict`, `arabic_words_2.dict`, `arabic_words_3.dict` | lulua word list (PromyLOPh/lulua), 2019 (`date=1572789457`, version 1). lulua's page names OpenSubtitles 2018, the UN Parallel Corpus v1.0 and the Tanzil Quran text as its corpora | The AnySoftKeyboard copy is Apache 2.0, but the data comes from third-party corpora: OpenSubtitles subtitles have unclear copyright; the UN corpus has its own terms; Tanzil text is CC BY 3.0, verbatim use only | **unknown** (OpenSubtitles, UN); Tanzil word counts: probably yes | Tanzil Project name and link, OpenSubtitles and UN source naming (screen: ARABIC) |
+| `en_wordlist.combined.gz`, `english_words_1.dict`, `english_words_2.dict` | AnySoftKeyboard English list, header `version=54, date=1414726273` (AOSP-style list) and the frequency inputs below | Apache 2.0 as published by AnySoftKeyboard; the origin of the 2014 base list is not documented in the repo | **unknown** | Apache notice, MASC and Wikipedia notices (screen: ENGLISH) |
+| `inputs` (English: 144 text files such as `110CYL067.txt`, `sw2014-ms98-a-trans.txt`, Wikipedia pages) | MASC of the Open American National Corpus and Wikipedia pages (`LICENSE_for_en_wikipedia.txt`) | MASC: CC BY 3.0 US (anc.org/data/masc, "for any purpose"); the site footer says "All rights reserved". Wikipedia: CC BY-SA 3.0 | MASC: probably yes; **unknown** for the footer conflict and for ShareAlike on Wikipedia pages | Attribution (screen: ENGLISH). Build input only: the app ships words and counts, not this text |
+| `additionals.xml`, `websites.xml` | AnySoftKeyboard hand lists (words, site names) | Apache 2.0 | yes | Engine notice (screen: ENGINE) |
+| `persian_autotext.xml`, `arabic_autotext.xml`, `english_autotext.xml` (AutoText) | AnySoftKeyboard / Android Open Source Project (copyright 2008 AOSP in the English file) | Apache 2.0 | yes | Engine notice (screen: ENGINE) |
+
+Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
+redistributed as word frequencies. Both are left for the owner (see the pull request).
+
 Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
 
