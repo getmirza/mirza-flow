@@ -809,11 +809,9 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
           EditorInfo currentEditorInfo = getCurrentInputEditorInfo();
           if (SETTINGS_ID.equals(id.toString())) {
             startActivity(
-                new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse(getString(R.string.deeplink_url_keyboards)),
+                MainSettingsActivity.entryIntent(
                         getApplicationContext(),
-                        MainSettingsActivity.class)
+                        Uri.parse(getString(R.string.deeplink_url_keyboards)))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
           } else {
             getKeyboardSwitcher().nextAlphabetKeyboard(currentEditorInfo, id.toString());
@@ -1249,9 +1247,8 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   private void launchSettings() {
     hideWindow();
-    Intent intent = new Intent();
-    intent.setClass(AnySoftKeyboard.this, MainSettingsActivity.class);
-    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    Intent intent = MainSettingsActivity.entryIntent(AnySoftKeyboard.this, null);
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     startActivity(intent);
   }
 

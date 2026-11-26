@@ -89,6 +89,14 @@
         <activity
             android:name="com.menny.android.anysoftkeyboard.LauncherSettingsActivity"
             tools:node="remove" />
+        <!-- Owner, 26 Nov: the "Welcome to AnySoftKeyboard" page and the engine's setup wizard are not in this app at
+             all. Every way into them opens Mirza's settings (MainSettingsActivity.entryIntent). -->
+        <activity
+            android:name="com.anysoftkeyboard.ui.settings.MainSettingsActivity"
+            tools:node="remove" />
+        <activity
+            android:name="com.anysoftkeyboard.ui.settings.setup.SetupWizardActivity"
+            tools:node="remove" />
 
         <!-- The unified Mirza full keyboard (voice by default; switches to Persian/English/Arabic keys). -->
         <service

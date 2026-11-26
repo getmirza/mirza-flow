@@ -18,8 +18,9 @@ import app.getmirza.qalam.tr
 
 /**
  * Mirza's clipboard page (spec ک۱, ک۲, ک۴): it sits in the keys' frame like the emoji page, so the keyboard keeps its
- * height. Newest first; long texts cut to three lines; each item with its kind's icon, pin and delete, and its other
- * shapes (smart paste) under it; a filter row by kind; a bottom row with «اب» (back to the keys) and «پاک کردن همه»
+ * height. A grid of cards (owner, 26 Nov: "cards, not rows"; two columns on a phone, [columnsFor]), read from the right,
+ * pinned first, then newest first; long texts cut to three lines; each card with its kind's icon, pin and delete, and
+ * its other shapes (smart paste) under the text; a filter row by kind; a bottom row with «اب» (back to the keys) and «پاک کردن همه»
  * (asks first; pinned items stay). A tap on an item pastes it.
  */
 @SuppressLint("ViewConstructor")
@@ -149,7 +150,8 @@ class MirzaClipboardPanel(
         list.removeAllViews()
         list.addView(shotRow)
         renderShot()
-        for (item in shownItems) list.addView(row(item))
+        val columns = columnsFor(context.resources.configuration.screenWidthDp)
+        for (cards in shownItems.chunked(columns)) list.addView(gridRow(cards, columns))
         empty.text = when {
             all.isNotEmpty() -> ""
             !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
@@ -200,12 +202,28 @@ class MirzaClipboardPanel(
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(30)).apply { marginEnd = context.dp(6) }
     }
 
-    private fun row(item: ClipItem): View {
+    /** One line of the grid: its cards from the right, all as tall as the tallest; a short last line keeps the card width. */
+    private fun gridRow(cards: List<ClipItem>, columns: Int) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tag = "row"
+        for (i in 0 until columns) {
+            val cell = cards.getOrNull(i)?.let(::card) ?: View(context)
+            addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (i > 0) marginStart = context.dp(6)
+            })
+        }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = context.dp(6)
+        }
+    }
+
+    private fun card(item: ClipItem): View {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             // A pinned card has the accent border, so the pinned ones stand out at the top (owner, 26 Nov).
             background = rounded(if (item.pinned) palette.accent else palette.border, filled = false)
-            setPadding(context.dp(10), context.dp(8), context.dp(6), context.dp(8))
+            setPaddingRelative(context.dp(10), context.dp(2), context.dp(4), context.dp(8))
             isClickable = true
             tag = item.id
             setOnClickListener {
@@ -218,9 +236,6 @@ class MirzaClipboardPanel(
                 togglePin(item)
                 true
             }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = context.dp(6)
-            }
         }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -229,20 +244,9 @@ class MirzaClipboardPanel(
         }
         top.addView(
             icon(MirzaClipboard.iconFor(item.kind), palette.accent, 18).apply { contentDescription = MirzaClipboard.nameOf(item.kind) },
-            LinearLayout.LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(8) },
+            LinearLayout.LayoutParams(context.dp(20), context.dp(20)),
         )
-        top.addView(
-            TextView(context).apply {
-                text = item.text
-                textSize = 14f
-                maxLines = 3
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(palette.icon)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-        )
+        top.addView(View(context), LinearLayout.LayoutParams(0, context.dp(36), 1f))
         if (item.id != SYSTEM_ID || clipboard.canPinSystemClip()) {
             top.addView(
                 button(DictR.drawable.sol_mark, if (item.pinned) palette.accent else palette.icon, if (item.pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin")) {
@@ -262,13 +266,25 @@ class MirzaClipboardPanel(
             )
         }
         card.addView(top)
+        card.addView(
+            TextView(context).apply {
+                text = item.text
+                textSize = 14f
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(palette.icon)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(context.dp(6), 0, 0, 0)
+            },
+        )
         // A password field: the item pastes as it is, without other shapes (D-5).
         val variants = if (clipboard.inPasswordField) emptyList() else MirzaClipVariants.of(item.text, item.kind, item.formatted)
         if (variants.isNotEmpty()) {
             val shapes = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(context.dp(28), context.dp(6), 0, 0)
             }
             for (v in variants) shapes.addView(
                 TextView(context).apply {
@@ -287,7 +303,15 @@ class MirzaClipboardPanel(
                 },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(28)).apply { marginEnd = context.dp(6) },
             )
-            card.addView(shapes)
+            // A card is half the page: more shapes than fit are reached by sliding them sideways.
+            card.addView(
+                HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    setPadding(0, context.dp(6), 0, 0)
+                    addView(shapes)
+                },
+            )
         }
         return card
     }
@@ -381,5 +405,8 @@ class MirzaClipboardPanel(
     companion object {
         /** The id of the system clip shown before the history has it. */
         const val SYSTEM_ID = -1L
+
+        /** Cards side by side for a keyboard this wide: two on a phone held upright, up to four on a wide screen. */
+        fun columnsFor(widthDp: Int): Int = (widthDp / 200).coerceIn(2, 4)
     }
 }

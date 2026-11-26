@@ -81,6 +81,11 @@ public class ContactsDictionary extends ContentObserverDictionary implements Nex
     // we required Contacts permission
     if (ContextCompat.checkSelfPermission(mContext, Manifest.permission.READ_CONTACTS)
         != PackageManager.PERMISSION_GRANTED) {
+      // A host with its own settings (Mirza) never asks for contacts: no notification into the engine's settings
+      // (owner, 26 Nov: it opened "Welcome to AnySoftKeyboard"). The list stays empty, as when the read fails.
+      if (MainSettingsActivity.sMirzaSettings != null) {
+        throw new RuntimeException("We do not have permission to read contacts!");
+      }
       Intent intent = new Intent(MainSettingsActivity.ACTION_REQUEST_PERMISSION_ACTIVITY);
       intent.putExtra(
           MainSettingsActivity.EXTRA_KEY_ACTION_REQUEST_PERMISSION_ACTIVITY,

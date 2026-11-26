@@ -32,6 +32,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
+        // An older version's «contacts permission» notification opened the engine's "Welcome" page (owner, 26 Nov).
+        notifier(this).cancel(com.anysoftkeyboard.notification.NotificationIds.RequestContactsPermission)
         MirzaNumberRow.load(this)
         MirzaSpaceLanguage.load(this)
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts

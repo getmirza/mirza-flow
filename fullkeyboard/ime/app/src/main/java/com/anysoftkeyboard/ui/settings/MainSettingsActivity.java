@@ -17,7 +17,9 @@
 package com.anysoftkeyboard.ui.settings;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -63,6 +65,20 @@ public class MainSettingsActivity extends AppCompatActivity {
    * instead. Permission requests still pass through.
    */
   @Nullable public static volatile Intent sMirzaSettings;
+
+  /**
+   * The intent for every way into the settings (owner, 26 Nov: the "Welcome to AnySoftKeyboard" page must be
+   * gone). With a host's settings set it is that screen, and this activity may be absent from the host's manifest;
+   * so nothing else may build an intent to this class.
+   */
+  @NonNull
+  public static Intent entryIntent(@NonNull Context context, @Nullable Uri deepLink) {
+    final Intent mirza = sMirzaSettings;
+    if (mirza != null) return new Intent(mirza).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    return deepLink == null
+        ? new Intent(context, MainSettingsActivity.class)
+        : new Intent(Intent.ACTION_VIEW, deepLink, context, MainSettingsActivity.class);
+  }
 
   @Override
   protected void onCreate(Bundle icicle) {
