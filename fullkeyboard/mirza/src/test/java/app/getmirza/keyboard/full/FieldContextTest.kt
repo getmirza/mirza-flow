@@ -106,4 +106,44 @@ class FieldContextTest {
         assertFalse("a password field learns nothing", password.learnsDigitShape)
         assertTrue(FieldContext.of(0x1).learnsDigitShape)
     }
+
+    // V5 review 3, finding 5: the fields whose text must not shape what is sent to a server (voice hints).
+    @Test
+    fun `password, code, card, IBAN, phone and e-mail fields are sensitive, ordinary fields are not`() {
+        val sensitive = listOf(
+            FieldContext.of(0x1 or 0x80), // text password
+            FieldContext.of(0x2 or 0x10), // number password
+            FieldContext.of(0x1, hint = "Verification code"),
+            FieldContext.of(0x1, hint = "شماره کارت"),
+            FieldContext.of(0x2, hint = "card"),
+            FieldContext.of(0x1, hint = "شماره شبا"),
+            FieldContext.of(0x1, hint = "شبا"),
+            FieldContext.of(0x2, hint = "IBAN"),
+            FieldContext.of(0x3), // phone
+            FieldContext.of(0x1, hint = "شماره موبایل"),
+            FieldContext.of(0x1 or 0x20), // e-mail
+            FieldContext.of(0x1 or 0xd0), // web e-mail
+        )
+        for (field in sensitive) assertTrue("$field", field.sensitive)
+        val ordinary = listOf(
+            FieldContext.of(0x1),
+            FieldContext.of(0x1 or multiLine or capSentences, hint = "پیام"),
+            FieldContext.of(0x1, hint = "شبانه"), // a word that only starts like «شبا»
+            FieldContext.of(0x1 or 0x10), // URL
+            FieldContext.of(0x2, hint = "مبلغ"),
+        )
+        for (field in ordinary) assertFalse("$field", field.sensitive)
+        assertEquals("an IBAN field keeps its kind: digits behave as before", FieldKind.TEXT, FieldContext.of(0x1, hint = "شماره شبا").kind)
+    }
+
+    // V5 review 4: more ways an app names an IBAN field.
+    @Test
+    fun `an IBAN field is known by its Persian forms and by an IR placeholder`() {
+        for (hint in listOf("شماره شبای مقصد", "شبا\u200cی مقصد", "شبای", "IR000…", "IR00 0000 0000", "IR", "ir-0000", "IR ۰۰۰۰")) {
+            assertTrue(hint, FieldContext.of(0x1, hint = hint).sensitive)
+        }
+        for (hint in listOf("شبانه", "ایران", "iran", "irregular", "IR code of the product")) {
+            assertFalse(hint, FieldContext.of(0x1, hint = hint).sensitive)
+        }
+    }
 }

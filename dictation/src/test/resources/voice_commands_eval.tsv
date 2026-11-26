@@ -1,0 +1,169 @@
+# Voice command eval set (V5, spec ص۷). Synthetic sentences written for this test; no real user's speech or text.
+# kind<TAB>expected command (or -)<TAB>text as a recogniser could write it
+normal	-	نقطهٔ ضعف این طرح هزینه‌اش است
+normal	-	نقطه ضعفش را پیدا کردیم
+normal	-	از این نقطه به بعد با من
+normal	-	نقطه‌ی شروع خوبی بود
+normal	-	روی نقطه‌ی قرمز نقشه بزن
+normal	-	نقطه نظرت را بگو
+normal	-	به نقطه‌ی جوش رسید
+normal	-	این نقطه رو یادت باشه
+normal	-	دقیقاً همین نقطه بود.
+normal	-	تا نقطه‌ی پایان راه زیادی مانده
+normal	-	یک نقطه بالای حرف بگذار
+normal	-	سر نقطه‌ی تلاقی دو خیابان منتظرم
+normal	-	نقطه‌ی اوج فیلم صحنه‌ی آخر بود
+normal	-	در یک نقطه با هم توافق داریم
+normal	-	بعد از ویرگول فاصله بگذار
+normal	-	ویرگول‌ها را درست کن لطفاً
+normal	-	این ویرگول اضافه است
+normal	-	جای ویرگول رو عوض کن
+normal	-	ویرگول نذاشتی اونجا
+normal	-	کاما در انگلیسی همان ویرگول است
+normal	-	علامت سؤال آخر جمله لازم است
+normal	-	یه علامت سوال بزرگ تو ذهنمه
+normal	-	برای من هنوز علامت سؤاله
+normal	-	علامت سوال رو جا انداختی
+normal	-	خط بعدی شعر یادم نمیاد
+normal	-	خط بعد رو بخون ببینم
+normal	-	از خط بعد شروع کن به خوندن
+normal	-	خط جدید متروی تهران باز شد
+normal	-	خط جدیدم رو بهت می‌دم
+normal	-	خط بعدی مترو کی میاد؟
+normal	-	تو خط بعد اسمت رو نوشتم
+normal	-	برو خط بعد رو نگاه کن چی نوشته
+normal	-	جمله آخرت خیلی قشنگ بود
+normal	-	جمله‌ی آخر را دوباره بخوان
+normal	-	جمله‌ی آخر کتاب را حفظ کردم
+normal	-	جمله آخرش منظورش چی بود؟
+normal	-	تخته را پاک کن و دوباره بنویس
+normal	-	اون عکسا رو پاک کن لطفاً
+normal	-	میز رو با دستمال پاک کن
+normal	-	پاک‌کن من رو کی برداشته؟
+normal	-	یه پاک کن و یه مداد بخر
+normal	-	پاکش کن ولی اول ازش کپی بگیر
+normal	-	پیام قبلی رو پاکش کن
+normal	-	اسمم رو از لیست پاک کن
+normal	-	لطفاً عکس رو بفرست
+normal	-	آدرس رو برام بفرست
+normal	-	فایل رو تا فردا بفرست
+normal	-	بفرستش برای مامان
+normal	-	یه پیام بفرست وقتی رسیدی
+normal	-	سلام برسون و یه عکس بفرست
+normal	-	بفرست ببینم چی نوشتی
+normal	-	بفرستش ایمیل من
+normal	-	کی قراره پول رو بفرستی
+normal	-	بسته رو با پست بفرستید
+normal	-	ارسال کن به همه‌ی گروه
+normal	-	لطفاً فاکتور رو ارسال کنید
+normal	-	ارسال کن ولی اول بخونش
+normal	-	کتاب رو برگردون به کتابخونه
+normal	-	پولم رو برگردون
+normal	-	برگردان این متن به انگلیسی سخته
+normal	-	برگردان فارسی این کتاب خوب است
+normal	-	زود برگرد خونه
+normal	-	برگردونش سر جاش
+normal	-	ماشین رو برگردون تو پارکینگ
+normal	-	ساعت را یک ساعت برگردان عقب
+normal	-	سلام خوبی؟
+normal	-	فردا ساعت پنج می‌بینمت
+normal	-	ممنون از لطفت
+normal	-	دارم میام، ده دقیقه دیگه
+normal	-	جلسه به تعویق افتاد
+normal	-	نامه را امضا کردم و فرستادم
+normal	-	متن را بفرستید تا بخوانم
+normal	-	با یک نقطه و یک ویرگول جمله را تمام کن
+normal	-	خطش خیلی خوبه
+normal	-	این خط تلفن قطع است
+normal	-	خط قرمز من دروغه
+normal	-	بعد از ناهار حرف می‌زنیم
+normal	-	پاک‌نویس این نامه را آماده کن
+normal	-	دلم برات تنگ شده
+normal	-	یادت نره نون بخری
+normal	-	امروز هوا خیلی سرده
+normal	-	بچه‌ها رو از مدرسه بیار
+normal	-	لطفاً قبل از ساعت هشت بفرستش
+normal	-	ارسال
+normal	-	ویرگولی که گذاشتی درسته
+normal	-	این دکمه‌ی ارسال کار نمی‌کنه
+normal	-	چرا جواب نمی‌دی؟
+normal	-	بفرمایید داخل
+normal	-	فرستادم، دیدی؟
+normal	-	همه چیز را پاک کرد
+normal	-	پاک شد؟
+normal	-	خط به خط خوندمش
+normal	-	یک خط در میان بنویس
+normal	-	خط بعد از خط اول مهم‌تره
+normal	-	نقطه‌گذاری متن رو درست کن
+normal	-	علامت‌ها را بگذار
+normal	-	کاملاً موافقم
+normal	-	کاما و نقطه رو قاطی کردی
+normal	-	سؤالم این بود که کی میای
+normal	-	یه سوال دارم
+normal	-	بر می‌گردم زود
+normal	-	برگشتم خونه
+normal	-	برگرد عقب و دوباره ببین
+normal	-	پیامت رسید، مرسی
+normal	-	خداحافظ تا فردا
+normal	-	دیروز رفتم بانک
+normal	-	این آهنگ رو گوش کن
+normal	-	خیلی خسته‌ام
+normal	-	رسیدی خبرم کن
+# Review 1 (26 Nov): punctuation the recogniser does not add by itself, quotes, and a half-space inside a word make text (VOICE_COMMANDS.md rule 2).
+normal	-	ویرگول،
+normal	-	بفرست!
+normal	-	پاک‌کن
+normal	-	خط‌بعد
+normal	-	«بفرست»
+normal	-	بفرست؟
+normal	-	«جمله‌ی آخر را پاك كن.»
+normal	-	"خط بعد"
+normal	-	نقطه؟
+normal	-	برگردون؟
+command	PERIOD	نقطه
+command	PERIOD	نقطه.
+command	PERIOD	نقطه بذار
+command	PERIOD	نقطه بگذار.
+command	COMMA	ویرگول
+command	COMMA	کاما
+command	COMMA	ویرگول بذار
+command	QUESTION	علامت سؤال
+command	QUESTION	علامت سوال
+command	QUESTION	علامت سوال بذار
+command	NEW_LINE	خط بعد
+command	NEW_LINE	خط بعد.
+command	NEW_LINE	خط بعدی
+command	NEW_LINE	خط جدید
+command	NEW_LINE	برو خط بعد
+command	NEW_LINE	برو خط بعدی.
+command	UNDO	برگردون
+command	UNDO	برگردان
+command	UNDO	برگردونش
+command	UNDO	برگردون.
+command	PERIOD	نقطه
+# Review 2 (26 Nov, orchestrator): «بفرست» and «پاک کن» are no longer commands in this release (VOICE_COMMANDS.md §4); said alone they are text.
+normal	-	پاک کن
+normal	-	پاکش کن
+normal	-	جملهٔ آخر را پاک کن
+normal	-	جمله‌ی آخر را پاک کن.
+normal	-	جمله آخر رو پاک کن
+normal	-	جمله آخرو پاک کن
+normal	-	جمله اخری رو پاک کن
+normal	-	بفرست
+normal	-	بفرست.
+normal	-	بفرستش
+normal	-	ارسال کن
+normal	-	ب‌فرست
+# More spellings of the kept commands: Arabic letters, vowel marks, half-spaces, the recogniser's own full stop.
+command	PERIOD	نقطه بذار.
+command	PERIOD	  نقطه  
+command	COMMA	ويرگول
+command	COMMA	کاما.
+command	COMMA	ویرگول بذار.
+command	QUESTION	علامت سؤال.
+command	QUESTION	علامتِ سؤال
+command	QUESTION	علامت سوال بذار.
+command	NEW_LINE	خط جديد.
+command	NEW_LINE	برو خطِ بعد
+command	UNDO	برگردونش.
+command	UNDO	برگردان.
