@@ -393,4 +393,59 @@ class MirzaTidyRestoreTest {
         runCatching { restoreAll() }
         assertEquals(cleaned, field.value)
     }
+
+    // ---- V2 review 2 ----
+
+    /** A: a Compose text field applies the batch's edits only when it closes and reads answer the old text meanwhile. */
+    @Test
+    fun `R2-A in a Compose-like field «مرتب کن», a word restore and «برگردان» all work`() {
+        field.deferEdits = true
+        tidy(raw, cleaned)
+        assertTrue("status: ${status()}", "مرتب شد" in status())
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        kb.pick("علي")
+        assertEquals("علي می‌خوام فردا بیام.", field.value)
+        restoreAll()
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `R2-A in a Compose-like field without a range replacement the tidy text goes exactly in place`() {
+        field.appReplace("علي و علي", cursor = 0)
+        kb.idle()
+        field.deferEdits = true
+        val read = { field.selection.let { (a, b) -> FieldSnapshot(field.value, a, b) } }
+        val result = MirzaRangeEdit.replaceInField(field, "علي و علي", 6, 9, "علی", rangeReplace = false, read = read)
+        assertEquals("علي و علی", field.value)
+        assertEquals(MirzaRangeEdit.FieldResult.VERIFIED, result)
+        assertEquals(0, field.batchDepth)
+    }
+
+    /** B: a field that changes what it is given (a WebView's no-break spaces): the tidy text is kept and «برگردان» works. */
+    @Test
+    fun `R2-B a field that normalises the tidy text - «برگردان» still gives the text back`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        field.nbspSpaces = true
+        tidyNow(cleaned)
+        assertEquals(cleaned.replace(' ', '\u00A0'), field.value)
+        assertTrue("status: ${status()}", "مرتب شد" in status())
+        field.nbspSpaces = false
+        restoreAll()
+        assertEquals(raw, field.value)
+    }
+
+    /** C: a word at the end of a clipped read is offered only when the field really ends there. */
+    @Test
+    fun `R2-C a clipped read and letters after the word - the tap never glues the word to them`() {
+        tidy(raw, cleaned)
+        field.appReplace(cleaned + "ها", cursor = 0) // the app adds letters right after «بیام.»
+        kb.idle(500)
+        field.surroundingAfterLimit = 2 // from the cursor inside «بیام.» the app shares «م.» only
+        cursorAt(cleaned.length - 2) // inside «بیام.»
+        // The strip may show the engine's own suggestion «بیام» for the word at the cursor; the own word must not restore.
+        if (offered("بیام")) kb.pick("بیام")
+        assertFalse("glued: ${field.value}", field.value.contains("بیامها"))
+    }
 }

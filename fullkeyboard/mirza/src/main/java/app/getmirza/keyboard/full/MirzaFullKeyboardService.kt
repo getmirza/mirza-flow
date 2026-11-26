@@ -1176,17 +1176,30 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * one by one (V2), only when the whole field is exactly as the keyboard left it (checked again in the write's
      * batch, and the result read back). Any other text there, or private mode: nothing changes.
      */
-    private fun restoreTidy(): Boolean {
-        val undo = tidyUndo ?: return false
-        if (privateNow()) return false
-        val ic = editConnection ?: return false
-        val field = undo.field ?: return false
-        val after = undo.after ?: return false
-        if (!undo.matches(wholeField()?.text ?: return false)) return false
+    private fun restoreTidy(): MirzaRangeEdit.FieldResult {
+        val no = MirzaRangeEdit.FieldResult.NOT_WRITTEN
+        val undo = tidyUndo ?: return no
+        if (privateNow()) return no
+        val ic = editConnection ?: return no
+        val field = undo.field ?: return no
+        val after = undo.after ?: return no
+        if (!undo.matches(wholeField()?.text ?: return no)) return no
         beforeKeyboardEdit(null)
         abortCorrectionAndResetPredictionState(false)
-        val result = MirzaRangeEdit.replaceInField(ic, field, undo.start, undo.start + after.length, undo.before, rangeReplaceAvailable, ::wholeField)
-        return result == MirzaRangeEdit.FieldResult.VERIFIED
+        return MirzaRangeEdit.replaceInField(ic, field, undo.start, undo.start + after.length, undo.before, rangeReplaceAvailable, ::wholeField)
+    }
+
+    /**
+     * A write the app took but changed (V2 review 2 B: a WebView's no-break spaces, a single-line field's newlines, a
+     * length filter): when the text before and after the range is untouched, what stands between them is the tidy text
+     * as the app keeps it, and «برگردان» can put the person's text back in its place. Null: not sure.
+     */
+    private fun tidyAsWritten(source: TidySource, raw: String): MirzaTidyUndo? {
+        val now = wholeField()?.text ?: return null
+        val prefix = source.whole.substring(0, source.start)
+        val suffix = source.whole.substring(source.end)
+        if (now.length < prefix.length + suffix.length || !now.startsWith(prefix) || !now.endsWith(suffix)) return null
+        return MirzaTidyUndo(raw, now.substring(source.start, now.length - suffix.length), source.start, now)
     }
 
     /**
@@ -1203,9 +1216,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bar = topBar ?: return
         when (action) {
             MirzaTopBar.AiAction.RESTORE -> {
-                val ok = !privateNow() && restoreTidy()
+                val result = if (privateNow()) MirzaRangeEdit.FieldResult.NOT_WRITTEN else restoreTidy()
                 tidyUndo = null
-                bar.setAiState(if (ok) "متن قبلی برگشت" else "متن عوض شده؛ برگرداندن ممکن نیست", false)
+                bar.setAiState(
+                    when (result) {
+                        MirzaRangeEdit.FieldResult.VERIFIED -> "متن قبلی برگشت"
+                        MirzaRangeEdit.FieldResult.UNSURE -> WRITTEN_CHECK
+                        MirzaRangeEdit.FieldResult.NOT_WRITTEN -> "متن عوض شده؛ برگرداندن ممکن نیست"
+                    },
+                    false,
+                )
             }
             MirzaTopBar.AiAction.OPEN -> {
                 // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن».
@@ -1273,7 +1293,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                             tidyUndo = null
                             when (result) {
                                 MirzaRangeEdit.FieldResult.NOT_WRITTEN -> current?.setAiState("متن عوض شد؛ دوباره بزنید", false)
-                                MirzaRangeEdit.FieldResult.UNSURE -> current?.setAiState("متن عوض شده؛ برگرداندن ممکن نیست", false)
+                                MirzaRangeEdit.FieldResult.UNSURE -> {
+                                    // Written, but the app changed it (review 2 B): «برگردان» only from what is really there.
+                                    val undo = tidyAsWritten(source, text)
+                                    tidyUndo = undo
+                                    if (undo != null) current?.setAiState("مرتب شد", true) else current?.setAiState(WRITTEN_CHECK, false)
+                                }
                                 MirzaRangeEdit.FieldResult.VERIFIED -> {
                                     val written = source.whole.substring(0, source.start) + tidy + source.whole.substring(source.end)
                                     val undo = MirzaTidyUndo(text, tidy, source.start, written)
@@ -1392,6 +1417,9 @@ private const val DIGIT_CONTEXT = 24
 
 /** What the digit key's read stands for while a number is being typed (D-4): one digit before the cursor. */
 private const val DIGIT_BEFORE = "0"
+
+/** A write the app took but changed, so the keyboard cannot tell exactly what is there now (V2 review 2 B). */
+private const val WRITTEN_CHECK = "متن نوشته شد؛ آن را نگاه کنید"
 
 /** The longest field the own-word check reads whole (R1); a longer one drops the records at its next report. */
 private const val OWN_WORDS_TEXT_LIMIT = 4_000

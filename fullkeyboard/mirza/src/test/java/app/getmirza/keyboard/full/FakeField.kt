@@ -51,6 +51,22 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var readLimit = Int.MAX_VALUE
     /** How often the keyboard read the extracted text. */
     var extractedReads = 0
+    /**
+     * Edits made inside a batch are queued and applied only when the batch closes, and reads answer the text as it was
+     * (as Compose's text fields do, V2 review 2 A). Each queued edit reports success.
+     */
+    var deferEdits = false
+    private val queued = mutableListOf<() -> Unit>()
+    /** Characters of the surrounding text after the cursor the app shares at most (a clipped Android 12+ read). */
+    var surroundingAfterLimit = Int.MAX_VALUE
+    /** The app writes a no-break space for each space it is given (a WebView field that normalises its text). */
+    var nbspSpaces = false
+
+    private fun edit(op: () -> Boolean): Boolean {
+        if (deferEdits && batch > 0) { queued += { op() }; return true }
+        return op()
+    }
+
     /** Runs when the keyboard opens a batch edit (an app that changes the selection meanwhile). */
     var onBeginBatch: (() -> Unit)? = null
 
@@ -118,7 +134,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
         if (nullReplies) return null
         val from = maxOf(0, selStart - beforeLength)
-        val to = minOf(text.length, selEnd + afterLength, maxOf(readLimit, selEnd))
+        val to = minOf(text.length, selEnd + minOf(afterLength, surroundingAfterLimit), maxOf(readLimit, selEnd))
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
@@ -135,14 +151,18 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         }
     }
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, true, newCursorPosition); return true }
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-        if (failCommit) return false
-        put(text, false, newCursorPosition); return true
+    private fun normal(t: CharSequence): CharSequence = if (nbspSpaces) t.toString().replace(' ', '\u00A0') else t
+
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = edit { put(normal(text), true, newCursorPosition); true }
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = edit {
+        if (failCommit) false else { put(normal(text), false, newCursorPosition); true }
     }
 
     /** As a text view does it: exactly [start]–[end] is replaced, wherever the selection is. */
-    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean {
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean =
+        edit { doReplaceText(start, end, normal(text), newCursorPosition) }
+
+    private fun doReplaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int): Boolean {
         if (failReplaceText || start < 0 || end > this.text.length || start > end) return false
         this.text.removeSpan(composing)
         this.text.replace(start, end, text)
@@ -152,7 +172,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     }
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = true
 
-    override fun setComposingRegion(start: Int, end: Int): Boolean {
+    override fun setComposingRegion(start: Int, end: Int): Boolean = edit { doSetComposingRegion(start, end) }
+
+    private fun doSetComposingRegion(start: Int, end: Int): Boolean {
         if (failReplace) return false
         text.removeSpan(composing)
         text.setSpan(composing, start.coerceIn(0, text.length), end.coerceIn(0, text.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -160,9 +182,11 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    override fun finishComposingText(): Boolean { text.removeSpan(composing); move(selStart, selEnd); return true }
+    override fun finishComposingText(): Boolean = edit { text.removeSpan(composing); move(selStart, selEnd); true }
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = edit { doDelete(beforeLength, afterLength) }
+
+    private fun doDelete(beforeLength: Int, afterLength: Int): Boolean {
         if (failDeletes) return false
         val start = maxOf(0, selStart - beforeLength)
         text.delete(selEnd, minOf(text.length, selEnd + afterLength))
@@ -171,9 +195,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    override fun setSelection(start: Int, end: Int): Boolean {
-        if (failSelection) return false
-        move((start + selectionShift).coerceIn(0, text.length), (end + selectionShift).coerceIn(0, text.length)); return true
+    override fun setSelection(start: Int, end: Int): Boolean = edit {
+        if (failSelection) false
+        else { move((start + selectionShift).coerceIn(0, text.length), (end + selectionShift).coerceIn(0, text.length)); true }
     }
 
     override fun beginBatchEdit(): Boolean {
@@ -184,7 +208,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     override fun endBatchEdit(): Boolean {
         if (batch == 0) return true
-        if (--batch == 0) batchStart?.let { report(it[0], it[1]) }
+        if (--batch == 0) {
+            // One report with the final state, as Compose sends it once the queued edits are applied.
+            val ops = queued.toList(); queued.clear()
+            batch = 1; ops.forEach { it() }; batch = 0
+            batchStart?.let { report(it[0], it[1]) }
+        }
         return true
     }
 
