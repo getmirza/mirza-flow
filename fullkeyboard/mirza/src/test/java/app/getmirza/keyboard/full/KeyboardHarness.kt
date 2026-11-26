@@ -28,6 +28,16 @@ class KeyboardHarness {
         fun knows(word: String) = suggest.isValidWord(word)
         fun keysShown() = inputView?.isShown == true
         fun strip(): List<String> = inputViewContainer?.candidateView?.suggestions.orEmpty().map { it.toString() }
+        /** How often the engine or the keyboard asked the system to hide the keyboard (a back press does). */
+        fun candidateView(): View? = inputViewContainer?.candidateView
+        var hides = 0
+        /** The keyboard asked the system to hide itself (requestHideSelf), and where from, for a failing test's message. */
+        var hideRequests = 0
+        val hideCallers = mutableListOf<String>()
+        override fun requestHideSelf(flags: Int) {
+            hideRequests++
+            hideCallers += Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        }
     }
 
     lateinit var service: Service
@@ -209,6 +219,19 @@ class KeyboardHarness {
     val voiceView: View get() = own("voiceView")
     val keysView: View get() = own("askShell")
     val emojiPanel: MirzaEmojiPanel get() = own("emojiPanel")
+    val clipPanel: MirzaClipboardPanel get() = own("clipPanel")
+    /** The keys' container (the candidate strip is its top part), laid out by a test when it needs a size. */
+    val askContainer: View get() = own("askContainerView")
+
+    /** Presses the phone's back key as the system sends it: down, then up. Returns what the keyboard did with the down. */
+    fun back(): Boolean {
+        val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)
+        val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)
+        val consumed = service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK, down)
+        service.onKeyUp(android.view.KeyEvent.KEYCODE_BACK, up)
+        idle()
+        return consumed
+    }
 
     fun views(v: View): List<View> =
         listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
