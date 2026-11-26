@@ -58,6 +58,8 @@ Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4
    later too. The undo is valid only until the next editor change the command did not make (review 3, finding 3): the
    editor's first selection report with the cursor where the command left it is the command's own edit; every other
    report (`onUpdateSelection`) ends the undo, also when the app wrote the draft again with the same text and cursor.
+   An edit that leaves the cursor where it was (a new line in place of one space) gets no report from the editor, so
+   none is waited for and every report ends the undo (review 4, G).
    A text change that moves no cursor is seen at undo time: the input session, the cursor and 32 characters of text on
    each side must be as the command left them (review 1, finding 3). Every input start or finish (`onStartInput`,
    `onFinishInput`, `onStartInputView` even when restarting) ends the undo: a chat app may reuse one text box for
@@ -73,11 +75,15 @@ Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4
      selection, no answer about the selection (a slow editor answers null), or another session: nothing is written.
    - The edit replaces a range that ends at the cursor (the last character before the cursor and the spaces after
      it), never "the selection": on Android 14+ with the editor's range replacement (`InputConnection.replaceText`), on
-     older Android by making that range the composing region and writing over it. The undo is the same edit backwards.
+     older Android by making that range the composing region and writing over it; the region is always closed
+     again, also when the write is refused (review 4, C). The undo is the same edit backwards.
 8. Nothing runs on the key-press path: commands run only when a dictation finishes.
 
 9. Known limit: with no text before the cursor (an empty field, or only spaces) a command does nothing. A mark has no
-   word to follow there, and the range edit of rule 7 needs a character to hold on to.
+   word to follow there, and the range edit of rule 7 needs a character to hold on to. A mark right after a line
+   break does nothing either: a mark never starts a line (review 4, E). «خط بعد» after a line break makes an empty line.
+10. A word still being typed on the keys (no space after it yet) is finished before the voice panel opens, as before a
+   paste: the dictated text is written after it, not over it (review 4, B).
 
 ### Measured (VoiceCommandsTest, eval set `dictation/src/test/resources/voice_commands_eval.tsv`)
 Synthetic sentences written for the test; no real user's speech or text.
@@ -101,7 +107,8 @@ The words the person typed go to the speech recogniser as hints, so a name typed
   IME_FLAG_NO_PERSONALIZED_LEARNING, or a one-time-code field (`FieldContext`, also a plain-text field with a hint such
   as "Verification code"). The same rule stops word learning and recent dictations there.
 - Not sent either in a sensitive field, as `FieldContext.sensitive` classifies it (review 3, finding 5): password,
-  one-time code, card, IBAN («شماره شبا»), phone, e-mail. Word learning and recent dictations stay as they were there.
+  one-time code, card, IBAN («شبا», «شبای مقصد», "IBAN", or only a placeholder such as "IR000…"), phone, e-mail. Word
+  learning and recent dictations stay as they were there.
 - A privacy transition (private mode on, or a private or sensitive field starts) cancels hint work: a queued read of
   the dictionary or of the saved vocabulary reads nothing, and a link that is still opening sends no hints, because
   the hints are read at the moment the link's first message is written, not when the link was asked for.
@@ -109,8 +116,9 @@ The words the person typed go to the speech recogniser as hints, so a name typed
   the keyboard learns is a hint for the very next dictation, at once (review 1, finding 7). A read that started before
   a word was learned or forgotten does not publish its older list over that change: one lock and a generation counter
   order the publications, and the changes made during the read are applied again over it (review 2, finding 5). Every
-  read also carries the dictionary version it saw (the words page raises it); a read older than the last published one
-  is thrown away, so a slow old read cannot bring back a word the person removed (review 3, finding 6). The saved vocabulary is read
+  read is queued for the dictionary version of that moment (the words page raises it), and only the newest queued read
+  publishes: a slow old read cannot bring back a word the person removed, also when the newer read failed (review 3,
+  finding 6; review 4, D). The saved vocabulary is read
   at most every 10 minutes; a failure leaves it unknown, and then no hints are sent. A dictation never waits for this.
 
 ### Server contract (no server change in this WP)
