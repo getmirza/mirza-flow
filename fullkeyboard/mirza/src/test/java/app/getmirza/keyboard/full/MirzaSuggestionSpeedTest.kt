@@ -40,10 +40,14 @@ class MirzaSuggestionSpeedTest {
         words("سلم") // warm-up: the engine's first update loads its word lists
         kb.field.readDelayMs = SLOW_READ_MS
         kb.service.suggestionMs.clear()
+        kb.service.suggestionReads.clear()
         words("سلام")
         english()
         words("teh", "hello")
         assertTrue("updates measured: ${kb.service.suggestionMs}", kb.service.suggestionMs.size >= 8)
+        // Deterministic: no suggestion update reads the field (the separator's own update may, only before an answer).
+        assertEquals("field reads inside suggestion updates: ${kb.service.suggestionReads}", 0, kb.service.suggestionReads.sum())
+        // Second check: the time each update took.
         assertTrue("every suggestion update within $budgetMs ms: ${kb.service.suggestionMs}", kb.service.suggestionMs.all { it <= budgetMs })
         // Spec پ۷ unchanged: the Latin word in Persian text is written as typed.
         assertEquals("سلام سلام teh hello ", kb.field.value)
@@ -71,6 +75,40 @@ class MirzaSuggestionSpeedTest {
     }
 
     @Test
+    fun `پ۷ a digit before the read answers ends the word like space and keeps a latin word in persian text`() {
+        val held = mutableListOf<Runnable>()
+        KeyboardHarness.beforeWordReader = java.util.concurrent.Executor { held += it } // the worker never answers
+        kb.start(corrections)
+        words("سلام")
+        english()
+        kb.type("teh")
+        kb.press('1'.code)
+        assertTrue("reads were started off the main thread", held.isNotEmpty())
+        assertTrue("the latin word is kept: ${kb.field.value}", kb.field.value.startsWith("سلام teh"))
+    }
+
+    @Test
+    fun `a backspace while the read is on its way drops its answer and the word is read again`() {
+        val held = mutableListOf<Runnable>()
+        KeyboardHarness.beforeWordReader = java.util.concurrent.Executor { held += it }
+        kb.start(corrections)
+        words("سلام")
+        held.clear() // «سلام» was decided by the read at space
+        english()
+        kb.type("te")
+        assertEquals("one read, started with the word", 1, held.size)
+        held.removeAt(0).run() // the worker reads now: «سلام te»; its answer waits for the main thread
+        kb.press(KeyCodes.DELETE, waitForApp = false)
+        kb.press('x'.code, waitForApp = false)
+        kb.idle() // the answer arrives after the word changed under it
+        assertEquals("the word is read again: $held", 1, held.size)
+        held.removeAt(0).run()
+        kb.idle()
+        kb.space()
+        assertEquals("سلام tx ", kb.field.value)
+    }
+
+    @Test
     fun `the text before the word is found whatever part of the word reached the field first`() {
         val f = MirzaBeforeWord.Companion
         assertEquals("سلام ", f.beforeWord("سلام ", "teh", 0).toString())
@@ -78,8 +116,10 @@ class MirzaSuggestionSpeedTest {
         assertEquals("سلام ", f.beforeWord("سلام te", "teh", 0).toString())
         // Taken up at the cursor (a restart): at least [from] letters are already in the field.
         assertEquals("a ", f.beforeWord("a te", "teh", 2).toString())
-        // The word changed under the read (a backspace): no answer, read again.
+        // Taken up at the cursor and changed under the read: no answer, read again (needs from > 0).
         assertNull(f.beforeWord("سلام x", "teh", 1))
+        // From the word's start the empty beginning always matches (a backspace is caught by wordEdited instead).
+        assertEquals("سلام x", f.beforeWord("سلام x", "teh", 0).toString())
         // Only the last LOOK_BEHIND characters, as A5 read them.
         val long = "x".repeat(100) + " "
         assertEquals(MirzaMixedScript.LOOK_BEHIND, f.beforeWord(long + "te", "teh", 0)!!.length)

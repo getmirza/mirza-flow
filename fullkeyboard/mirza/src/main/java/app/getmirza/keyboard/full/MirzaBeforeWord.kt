@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 class MirzaBeforeWord(private val reader: Executor, private val post: (Runnable) -> Unit) {
     private var generation = 0
     private var state = NONE
+    private var edited = false
 
     /** The text before the word (at most [MirzaMixedScript.LOOK_BEHIND] characters); null: not known yet, or the app does not say. */
     var text: CharSequence? = null
@@ -41,19 +42,27 @@ class MirzaBeforeWord(private val reader: Executor, private val post: (Runnable)
         val gen = ++generation
         state = PENDING
         text = null
+        edited = false
         reader.execute {
             val answer = runCatching(read).getOrNull()
             post(Runnable {
                 if (gen != generation) return@Runnable
+                // The word lost letters under the read (a backspace): what reached the field is unknown, read again.
+                if (edited) { state = NONE; return@Runnable }
                 if (answer == null) { state = READY; onReady(); return@Runnable }
                 val before = beforeWord(answer, wordBeforeCursor(), from)
-                // The word changed under the read (a backspace): read again at the next suggestion update.
+                // The answer does not end with the word's first letters (only possible when from > 0): read again.
                 if (before == null) { state = NONE; return@Runnable }
                 text = before
                 state = READY
                 onReady()
             })
         }
+    }
+
+    /** A backspace in the word while a read is on its way: its answer is dropped and the word is read again. */
+    fun wordEdited() {
+        if (state == PENDING) edited = true
     }
 
     /** Answers synchronously (space came before the answer): [text] is [value]. */
@@ -79,9 +88,10 @@ class MirzaBeforeWord(private val reader: Executor, private val post: (Runnable)
         /**
          * [answer] is the text before the word followed by the first k letters of [word] (k from [from] up to all of
          * them, as many as reached the field before the read). Returns the text before the word, its last
-         * [MirzaMixedScript.LOOK_BEHIND] characters; null when [answer] does not end with a beginning of [word] that
-         * long (the word changed during the read). The longest matching beginning is taken: it differs from the true
-         * one only when the text before the word ends with the word's own first letters, glued to it.
+         * [MirzaMixedScript.LOOK_BEHIND] characters; null when [answer] does not end with a beginning of [word] at
+         * least [from] long, which needs [from] > 0 (with [from] = 0 the empty beginning always matches; a backspace
+         * during the read is caught by [wordEdited] instead). The longest matching beginning is taken: it differs from
+         * the true one only when the text before the word ends with the word's own first letters, glued to it.
          */
         fun beforeWord(answer: CharSequence, word: CharSequence, from: Int): CharSequence? {
             for (k in word.length downTo from) {

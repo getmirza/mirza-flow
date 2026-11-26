@@ -30,10 +30,15 @@ class KeyboardHarness {
             ?: java.util.concurrent.Executor { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }
         /** How long each suggestion update took, in ms (F2 speed guard). */
         val suggestionMs = mutableListOf<Long>()
+        /** How many reads of the field each suggestion update made (F2 speed guard: none). */
+        val suggestionReads = mutableListOf<Int>()
+        var fieldReads: () -> Int = { 0 }
         override fun performUpdateSuggestions() {
+            val r = fieldReads()
             val t = System.nanoTime()
             super.performUpdateSuggestions()
             suggestionMs += (System.nanoTime() - t) / 1_000_000
+            suggestionReads += fieldReads() - r
         }
         fun privateMode(on: Boolean) = setIncognito(on, true)
         /** The word being typed (the engine's composer). */
@@ -86,6 +91,7 @@ class KeyboardHarness {
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }
         im.showSoftInput(InputMethod.SHOW_EXPLICIT, null)
         field = FakeField(service)
+        service.fieldReads = { field.reads }
         im.startInput(field, textField())
         TestRxSchedulers.drainAllTasks()
         // As in MirzaBackspaceTest: the last step (a window on a screen) needs a token a test cannot get.

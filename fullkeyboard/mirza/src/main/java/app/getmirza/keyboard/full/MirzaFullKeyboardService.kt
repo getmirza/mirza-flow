@@ -196,6 +196,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         digitHandler.removeCallbacks(digitRefresh)
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
@@ -576,8 +577,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
         }
         if (code > 0) wordStartsFromKeys(code)
+        else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
         handlingKey = true
-        keyEndsWord = code > 0 && !MirzaOwnWords.isWordChar(code)
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
@@ -1074,11 +1075,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Spec پ۷ (A5): the text before the word being typed, read once per word. F2 (spec س۳): read off the main thread,
      * started when the word starts; a suggestion update never waits for the app.
      */
-    private val beforeWord by lazy { MirzaBeforeWord(beforeWordReader()) { mainHandler.post(it) } }
+    private val beforeWordLazy = lazy { MirzaBeforeWord(beforeWordReader()) { mainHandler.post(it) } }
+    private val beforeWord by beforeWordLazy
     private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
-    /** The key being handled ends the word (space, punctuation): space's decision is made inside it. */
-    private var keyEndsWord = false
+    /** Inside the engine's separator (space, punctuation, a digit: any non-letter): the word's decision is made here. */
+    private var inSeparator = false
+
+    override fun handleSeparator(primaryCode: Int) {
+        inSeparator = true
+        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+    }
 
     private fun startBeforeWordRead() {
         val ic = currentInputConnection ?: return
@@ -1101,8 +1108,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val word = currentComposedWord
         if (word.isEmpty) return true
         if (!beforeWord.ready) {
-            if (handlingKey && keyEndsWord) {
-                // Space or punctuation came before the answer (a word typed within one read): read now, as A5 did.
+            if (inSeparator) {
+                // A separator came before the answer (a word typed within one read): read now, as A5 did.
                 val at = word.cursorPosition()
                 beforeWord.set(runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
                     .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null })
