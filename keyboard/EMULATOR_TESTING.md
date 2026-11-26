@@ -89,14 +89,15 @@ The keyboard writes one summary line every 200 letters.
 
 ```sh
 adb logcat -c
-# type at least 200 letters, or run the speed guard (it does steps 3–5 itself; Mirza keys must be open):
+# type at least 200 letters, or run the speed guard in your emulator session:
 scripts/speed_check.sh
 adb logcat -d -s MirzaSpeed
 ```
 
 Example line (release build, 24 Nov, 1.0.14):
 `MirzaSpeed: key_reaction n=297 p50=87 p95=214; char_written n=200 p50=95 p95=205; suggestions n=170 p50=0 p95=2; ...`
-`speed_check.sh` prints `OK: no measurement worse than the baseline` or a `WORSE:` line per failed number.
+`speed_check.sh` exercises the default Persian keys, then checks typing integrity, lifecycle timings and frame deadlines.
+[SPEED.md](SPEED.md) documents the fixture, verified release task and physical-phone procedure.
 
 ## 8. Screenshots and logs
 

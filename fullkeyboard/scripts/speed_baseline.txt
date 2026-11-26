@@ -4,3 +4,21 @@
 key_reaction 97 291
 char_written 117 282
 suggestions 1 7
+# F2b rows (26 Nov 2026, API 35 emulator, release builds). The three rows above are unchanged and keep their rule
+# (30% or 10 ms). Each row below is `name p50 p95 +p50 +p95` (ms) or `name basis_points +basis_points`:
+# value = median of repeated runs of the parent release c2aab171, allowance = the range (max - min) of those runs,
+# and never less than 10 ms. So every rerun of the parent passes its own baseline. See keyboard/SPEED.md.
+# Emulator lifecycle samples are IME markers, not phone screen measurements.
+# Runs M1, M2, M3: the parent with the per-sample speed log, 16:36, 16:38 and 16:43 UTC.
+# open_cold (one sample a run): 22, 46, 65.
+open_cold 46 46 43 43
+# open_warm p50: 15, 11, 15; p95: 21, 14, 51.
+open_warm 15 21 10 37
+# switch p50: 7, 9, 4; p95: 16, 17, 19.
+switch 7 17 10 10
+# Android gfxinfo deadline misses, in basis points (percentage x 100). Runs M1, M2, M3 and two earlier runs of the
+# same release without the per-sample log (13:3x and 16:13 UTC).
+# typing: 9825, 9684, 9603, 9103, 9573. swiping: 8963, 8441, 7811, 9477, 8168.
+# The measured spread puts both limits above 100%: on this emulator these two rows cannot fail (SPEED.md).
+typing_slow 9603 722
+swiping_slow 8441 1666

@@ -28,6 +28,7 @@ public final class MirzaSpeed {
   public static final int SWITCH = 4;
   public static final String[] NAMES = {"key_reaction", "char_written", "suggestions", "open", "switch"};
 
+  private static final String TAG = "MirzaSpeed";
   public static final int REPORT_EVERY = 200;
   private static final int SIZE = 256;
 
@@ -67,6 +68,9 @@ public final class MirzaSpeed {
     if (ms < 0 || ms > 10_000) return; // a clock jump or a stale mark, not a measurement
     samples[kind][counts[kind] % SIZE] = ms;
     counts[kind]++;
+    if ((kind == OPEN || kind == SWITCH) && Log.isLoggable(TAG, Log.DEBUG)) {
+      Log.d(TAG, NAMES[kind] + "_sample ms=" + ms);
+    }
     if (kind == CHAR_WRITTEN && ++lettersSinceReport >= REPORT_EVERY) {
       lettersSinceReport = 0;
       report();
@@ -122,7 +126,7 @@ public final class MirzaSpeed {
     }
     line.append("slow_frames ").append(slowFrames).append('/').append(frames);
     final String summary = line.toString();
-    Log.i("MirzaSpeed", summary);
+    Log.i(TAG, summary);
     final Sink s = sink;
     if (s != null) s.report(summary, all);
     return summary;
