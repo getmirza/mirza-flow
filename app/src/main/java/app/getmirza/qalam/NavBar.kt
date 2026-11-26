@@ -15,20 +15,16 @@ import app.getmirza.qalam.UiStyle.applyType
 /**
  * The app's pages. The menu (owner, 9 Nov) shows FILES as «کتابخانه» (the first page; there is no Home any more),
  * «اسکن» and «بپرس» (not pages: the scanner, and the chat with the library, stage C), the record button in the exact middle,
- * and ACCOUNT as «تنظیمات». KEYBOARD is no longer in the menu: it opens from «تنظیمات», and the
- * menu then marks «تنظیمات». [screen] stays as before, so the usage numbers continue.
+ * and ACCOUNT as «تنظیمات». The keyboard page left with the keyboard and the bubble (owner, 24 Nov): they are only
+ * in the keyboard app. [screen] stays as before, so the usage numbers continue.
  */
 enum class Page(private val fa: String, private val en: String, val icon: Icon, val screen: String) {
     FILES("کتابخانه", "Library", Icon.FILES, "files"),
-    KEYBOARD("کیبرد و حباب", "Keyboard & bubble", Icon.KEYBOARD, "keyboard"),
     ACCOUNT("تنظیمات", "Settings", Icon.SETTINGS, "account");
 
     /** The name in the app's language. */
     val label: String get() = tr(fa, en)
 }
-
-/** The page whose menu item is marked while [page] shows (a page opened from another marks that one). */
-fun menuPageOf(page: Page) = if (page == Page.KEYBOARD) Page.ACCOUNT else page
 
 /** What the record button shows, from the recorder's state. Pure, so it is unit-tested. */
 enum class RecordButtonLook(private val fa: String, private val en: String) {
@@ -106,7 +102,7 @@ class NavBar(
     }
 
     fun select(page: Page) {
-        val marked = menuPageOf(page)
+        val marked = page
         for ((p, views) in items) {
             val on = p == marked
             val color = if (on) MirzaTokens.Accent.primary else MirzaTokens.textSecondary

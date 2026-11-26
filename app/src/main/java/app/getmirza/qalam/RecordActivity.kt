@@ -356,14 +356,12 @@ class RecordActivity : Activity() {
         val warning = silencedWarning ?: s.notice ?: s.edit?.let { tr("این ضبط به ضبط قبلی اضافه می‌شود", "This recording is added to the earlier one") } ?: lowSpaceWarning()
         banner.visibility = if (warning == null) View.GONE else View.VISIBLE
         banner.text = warning.orEmpty()
-        // The silenced warning is red and leads to the one setting that fixes it.
+        // The silenced warning is red.
         banner.setTextColor(if (silencedWarning != null) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
         banner.background = UiStyle.rect(
             MirzaTokens.alpha(if (silencedWarning != null) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG),
             dp(MirzaTokens.Radius.SHAPE),
         )
-        banner.isClickable = silencedWarning != null && !FlowAccessibilityService.isEnabled(this)
-        banner.setOnClickListener(if (banner.isClickable) View.OnClickListener { CallState.openAccessibilitySettings(this) } else null)
         sourcesCard.visibility = if (s.online && active) View.VISIBLE else View.GONE
         systemMeter.level = s.systemMeter
         systemMeter.dimmed = s.systemNote != null
@@ -404,16 +402,15 @@ class RecordActivity : Activity() {
     }
 
     /**
-     * Android gave the microphone to the meeting or call app, so this recording is getting silence. With the
-     * accessibility service on, Android lets Mirza record next to the call; without it, nothing can.
+     * Android gave the microphone to the meeting or call app, so this recording is getting silence. Qalam has no
+     * accessibility service (owner, 26 Nov: install without the phone's protection objecting), so next to a call
+     * nothing can fix it.
      */
     private fun silencedText(): String =
         if (!CallState.active(this)) {
             tr("صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید.", "No sound is reaching the microphone; another app may have taken it. If it doesn't come back, stop the recording and close that app.")
-        } else if (!FlowAccessibilityService.isEnabled(this)) {
-            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. برای ضبط کنار جلسه، «میرزا قلم» را در دسترس‌پذیری روشن کنید. (بزنید)", "Nothing is being recorded: Android gave the microphone to the meeting app. To record next to a meeting, turn on “Mirza Qalam” in Accessibility. (Tap)")
         } else {
-            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. اگر تا چند ثانیهٔ دیگر برنگشت، ضبط را تمام کنید و دوباره شروع کنید.", "Nothing is being recorded: Android gave the microphone to the meeting app. If it doesn't come back in a few seconds, stop the recording and start again.")
+            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. وقتی جلسه یا تماس در جریان است، میرزا قلم نمی‌تواند کنار آن ضبط کند.", "Nothing is being recorded: Android gave the microphone to the meeting app. While a meeting or call is on, Mirza Qalam can't record next to it.")
         }
 
     private var spaceCheckedAt = 0L
