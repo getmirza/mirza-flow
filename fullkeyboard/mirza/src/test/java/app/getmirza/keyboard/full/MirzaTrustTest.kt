@@ -325,9 +325,11 @@ class MirzaTrustTest {
         clipboardManager.setPrimaryClip(ClipData.newPlainText("", "کپی عادی"))
         kb.idle()
         kb.closeAndOpen()
+        // The store writes on its own worker, one job after another: once the last copy is there, the earlier ones
+        // have been judged too, so the checks below are not early.
+        kb.waitFor("the keys' store keeps the ordinary copy") { MirzaClipStore.get(context).visible().any { it.text == "کپی عادی" } }
         assertFalse("voice history: ${voiceClipHistory()}", voiceClipHistory().contains("رمز خصوصی"))
         assertFalse("voice history: ${voiceClipHistory()}", voiceClipHistory().contains("کپی عادی"))
-        assertTrue("the keys' store keeps the ordinary copy", MirzaClipStore.get(context).visible().any { it.text == "کپی عادی" })
         assertTrue("and not the private one", MirzaClipStore.get(context).visible().none { it.text.contains("رمز خصوصی") })
     }
 
@@ -344,6 +346,11 @@ class MirzaTrustTest {
         kb.service.onStartInput(kb.textField(), false)
         clipboardManager.setPrimaryClip(ClipData.newPlainText("", "یادداشت عادی"))
         kb.idle()
+        // The store writes on its own worker, in order (CI, 26 Nov: read too early): wait for the last copy, which
+        // also means the two before it have been judged.
+        kb.waitFor("an ordinary field's copy is kept: ${MirzaClipStore.get(context).visible().map { it.text }}") {
+            MirzaClipStore.get(context).visible().any { it.text == "یادداشت عادی" }
+        }
         val kept = MirzaClipStore.get(context).visible().map { it.text }
         assertTrue("kept: $kept", "۴۸۲۹۱۷" !in kept && kept.none { it.startsWith("IR12") })
         assertTrue("an ordinary field's copy is kept: $kept", "یادداشت عادی" in kept)
