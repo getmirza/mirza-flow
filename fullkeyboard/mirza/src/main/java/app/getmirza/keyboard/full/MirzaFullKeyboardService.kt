@@ -136,6 +136,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onCreate() {
         super.onCreate()
+        MirzaPacks.installTables()
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },

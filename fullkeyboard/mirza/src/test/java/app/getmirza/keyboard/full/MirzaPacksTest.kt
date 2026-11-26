@@ -57,7 +57,10 @@ class MirzaPacksTest {
     }
 
     /** A new start of the app. */
-    private fun store(validate: (MirzaPackKind, ByteArray) -> Boolean = MirzaPacks::valid) = MirzaPackStore(root, validate, MirzaPacks::report) { now }
+    private fun store(validate: (MirzaPackKind, ByteArray) -> Boolean = MirzaPacks::valid) = MirzaPackStore(root, validate, MirzaPacks::report, { now })
+
+    /** A new start, wired as in the app: a pack switched off or taken back is replaced in the running tables. */
+    private fun liveStore() = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff)
 
     private fun sync(store: MirzaPackStore, running: Int = 19) =
         MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), store, OkHttpClient(), running, MirzaPacks::report, onNeedsApp = { needsApp++ })
@@ -241,11 +244,24 @@ class MirzaPacksTest {
         val s = store().take(2, v2)
         MirzaPacks.useForTests(context, s)
         val texts = mutableListOf<String>()
-        MirzaPacks.load(context, half) { texts += it; if (texts.size == 1) throw OutOfMemoryError("the pack's table") }
+        MirzaPacks.load(context, half) { texts += it; if (texts.size == 1) throw IllegalStateException("the pack's table") }
         assertEquals(listOf(String(v2), builtin(half)), texts)
         assertTrue(events.toString(), has(MirzaPackPolicy.ROLLED_BACK, "version=2", "reason=unreadable"))
         assertNull(store().pack())
         assertEquals("not downloaded again", 0, sync(store()).syncPacks())
+    }
+
+    @Test
+    fun `a pack whose table runs out of memory is dropped like a damaged file - not refused`() {
+        // PR #79 review 3: memory at that moment is the phone's state, not the pack's fault (it passed its limits).
+        val s = store().take(2, v2)
+        MirzaPacks.useForTests(context, s)
+        val texts = mutableListOf<String>()
+        MirzaPacks.load(context, half) { texts += it; if (texts.size == 1) throw OutOfMemoryError("the pack's table") }
+        assertEquals(listOf(String(v2), builtin(half)), texts)
+        assertTrue(events.toString(), has(MirzaPackPolicy.ROLLED_BACK, "version=2", "reason=memory"))
+        assertNull(store().pack())
+        assertEquals("downloaded again", 1, sync(store()).syncPacks())
     }
 
     @Test
@@ -781,6 +797,101 @@ class MirzaPacksTest {
         assertEquals(0, sync(s).syncPacks())
         assertTrue(events.toString(), has(MirzaPackPolicy.FAILED, "reason=size_mismatch"))
         assertTrue("not waited for", System.nanoTime() - started < 10_000_000_000L)
+    }
+
+    // ---- Review 3 (PR #79) ----
+
+    @Test
+    fun `review 3 - the packs switch off stops a dictionary pack in the same process, and on again does not bring it back`() {
+        var s = store()
+        site.publish(MirzaPackKind.DICTIONARY, 2, "زژزژ\t200\n".toByteArray())
+        sync(s).syncPacks()
+        s = liveStore()
+        MirzaPacks.useForTests(context, s)
+        val before = MirzaTypoFix.fixer
+        MirzaTypoFix.install(context)
+        waitFor { MirzaTypoFix.fixer?.takeIf { it !== before && it.known("زژزژ") } }
+        // The kill switch arrives from the site while the keyboard runs.
+        site.settings = """{"format":1,"switches":{"packs":false}}"""
+        assertEquals(true, sync(s).fetchSettings())
+        val builtIn = waitFor { MirzaTypoFix.fixer?.takeIf { !it.known("زژزژ") } }
+        assertTrue("the built-in word list is back", builtIn.known("سلام"))
+        // One way: the switch back on works from the next start only.
+        site.settings = """{"format":1,"switches":{"packs":true}}"""
+        assertEquals(true, sync(s).fetchSettings())
+        MirzaTypoFix.install(context)
+        assertFalse(waitFor { MirzaTypoFix.fixer?.takeIf { it !== builtIn } }.known("زژزژ"))
+        assertTrue(store().also { MirzaPacks.useForTests(context, it) }.boot().active.containsKey(MirzaPackKind.DICTIONARY))
+    }
+
+    @Test
+    fun `review 3 - a half-space pack the site takes back stops rewriting in the same process`() {
+        store().take(2, v2)
+        val s = liveStore()
+        MirzaPacks.useForTests(context, s)
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        MirzaHalfSpace.install(context)
+        val rewriter = waitFor { AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter }
+        fun rewritten(): Boolean = mutableListOf<CharSequence>("زززها").also { rewriter.rewrite("زززها", it, 0, true) }.any { it.toString() == "ززز‌ها" }
+        assertTrue(rewritten())
+        site.unpublish(half)
+        assertEquals(0, sync(s).syncPacks(download = false))
+        waitFor { true.takeIf { !rewritten() } }
+        assertTrue(events.toString(), has(MirzaPackPolicy.ROLLED_BACK, "version=2", "reason=revoked"))
+    }
+
+    @Test
+    fun `review 3 - starts of the app without the keyboard read no pack and count nothing`() {
+        store().take(2, v2)
+        // The app starts for a settings look, an update download or its settings page: no keyboard service.
+        repeat(MirzaPackPolicy.MAX_ATTEMPTS + 2) {
+            val s = store()
+            MirzaPacks.useForTests(context, s)
+            sync(s).syncPacks()
+            sync(s).fetchSettings()
+            s.lookDue()
+            assertTrue(MirzaPacks.work(packs = false))
+            MirzaPacks.resetForTests()
+        }
+        val state = File(root, "state.properties").readText()
+        assertTrue("still waiting, no start counted: $state", "half_space.pending=2" in state && "attempts" !in state && "half_space.active" !in state)
+        assertFalse(events.toString(), has(MirzaPackPolicy.SWITCHED) || has(MirzaPackPolicy.ROLLED_BACK))
+        // The keyboard service starts: its tables are read (the app class itself reads none).
+        val s = store()
+        MirzaPacks.useForTests(context, s)
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        MirzaPacks.installTables()
+        waitFor { AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter }
+        assertEquals(setOf(half), s.boot().trial)
+        val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
+        val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
+        assertFalse("the app class reads no table", ".install(this)" in app || "installTables()" in app)
+        assertTrue("the keyboard service does", "MirzaPacks.installTables()" in service)
+    }
+
+    @Test
+    fun `review 3 - the next-word reader stops at the limit of different words`() {
+        val k = MirzaPackKind.NEXT_WORDS
+        fun table(different: Int): String {
+            // Short words, at most 16 next words a line: far below the size, line, word and memory limits.
+            val text = StringBuilder()
+            var n = 0
+            while (n < different) {
+                text.append(Integer.toString(n++, 36)).append('\t')
+                repeat(15) { if (n < different) text.append(Integer.toString(n++, 36)).append(' ') }
+                text.append("0\n")
+            }
+            return text.toString()
+        }
+        val most = table(k.maxDistinct)
+        assertTrue(MirzaPackPolicy.fits(k, most) && most.length < k.maxBytes)
+        val parsed = MirzaNextWords.Compact.parse(most)
+        assertTrue("${parsed.memoryBytes}", parsed.memoryBytes < k.maxMemory * 3 / 4)
+        val over = table(k.maxDistinct + 1)
+        assertTrue(MirzaPackPolicy.fits(k, over))
+        val failure = runCatching { MirzaNextWords.Compact.parse(over) }.exceptionOrNull()
+        assertEquals("too many different words", (failure as? IllegalArgumentException)?.message)
+        assertFalse(MirzaPacks.valid(k, over.toByteArray()))
     }
 
     private fun builtin(k: MirzaPackKind) = String(context.assets.open(k.asset).use { it.readBytes() })

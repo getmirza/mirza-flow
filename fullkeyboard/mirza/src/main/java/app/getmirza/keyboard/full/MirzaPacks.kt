@@ -49,6 +49,11 @@ class MirzaPackStore(
     private val validate: (MirzaPackKind, ByteArray) -> Boolean,
     private val report: (Pair<String, Map<String, Any?>>) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Kinds whose pack this process read and must stop using now (PR #79 review 3): the packs switch went off, or the
+     * site took the pack back. One way: the built-in copy is read in its place until the app's next start.
+     */
+    private val onOff: (Set<MirzaPackKind>) -> Unit = {},
 ) {
     /** [SKIPPED]: checked, but not kept (the state could not be read or written, or the pack is no longer wanted). */
     enum class Accept { OK, SIZE, SHA, CORRUPT, SKIPPED }
@@ -74,6 +79,17 @@ class MirzaPackStore(
     private val unconfirmed = HashMap<MirzaPackKind, String>()
     private val loaded = HashSet<MirzaPackKind>()
     private var shown = false
+    /** Kinds whose pack of this start is no longer read in this process. */
+    private val off = HashSet<MirzaPackKind>()
+
+    /** The pack this process reads for [k] now; the first call is the start ([boot]). Not on the main thread. */
+    fun inUse(k: MirzaPackKind): String? = run { boot().active[k]?.takeIf { k !in off } }
+
+    private fun switchOff(kinds: Collection<MirzaPackKind>, tell: Boolean = true) {
+        val now = kinds.filter { boot?.active?.containsKey(it) == true && off.add(it) }.toSet()
+        unconfirmed.keys.removeAll(now)
+        if (tell && now.isNotEmpty()) onOff(now)
+    }
 
     /** The remote settings: the last good document, or the safe defaults. */
     @Volatile var settings: MirzaPackPolicy.Settings = MirzaPackPolicy.Settings.DEFAULTS
@@ -152,6 +168,8 @@ class MirzaPackStore(
      * is read; after [MirzaPackPolicy.MAX_ATTEMPTS] counted starts it is dropped and refused instead (a pack that
      * crashes the keyboard is read twice at most). With the packs switched off, or a state that cannot be read: the
      * built-in copies, and nothing changes. A start that cannot be written down reads only confirmed packs.
+     * Only the keyboard service's tables call this ([MirzaPacks.installTables]): a start of the app for background
+     * work or its settings page reads no pack and counts nothing (PR #79 review 3).
      */
     fun boot(): Boot = run {
         boot ?: runCatching { startUp() }.getOrDefault(Boot(emptyMap(), emptySet()))
@@ -233,17 +251,20 @@ class MirzaPackStore(
 
     /**
      * The pack in use could not be used ([reason] `damaged`: its file changed on the phone; `unreadable`: its reader
-     * failed): from the next start the confirmed one before it, or the built-in copy. A damaged file is not the
-     * pack's fault, so it may be downloaded again.
+     * failed; `memory`: the phone ran out of memory building its table): from the next start the confirmed one
+     * before it, or the built-in copy. Only an unreadable pack is refused; a damaged file or a phone short of memory
+     * is not the pack's fault, so it may be downloaded again.
      */
     fun drop(k: MirzaPackKind, ref: String, reason: String) = run {
-        val dropped = state()?.ref(k, ACTIVE) == ref && change { p -> listOf(drop(p, k, ref, refuse = reason != "damaged")) }
+        if (boot?.active?.get(k) == ref) switchOff(listOf(k), tell = false)
+        val dropped = state()?.ref(k, ACTIVE) == ref && change { p -> listOf(drop(p, k, ref, refuse = reason == "unreadable")) }
         if (dropped) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), reason))
     }
 
     /**
      * The site took packs back: every pack newer than the newest version the manifests name for its kind ([listed];
-     * none: 0) leaves the state and is refused. The tables already read stay until the app's next start.
+     * none: 0) leaves the state and is refused. A table this process read from such a pack is replaced by the
+     * built-in copy at once ([onOff]).
      */
     fun revoke(listed: Map<MirzaPackKind, Int>) = run {
         val gone = ArrayList<Pair<MirzaPackKind, String>>()
@@ -254,7 +275,10 @@ class MirzaPackStore(
             }
             gone.map { (k, ref) -> drop(p, k, ref) }
         }
-        if (saved) for ((k, ref) in gone) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), "revoked"))
+        if (saved) {
+            for ((k, ref) in gone) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), "revoked"))
+            switchOff(gone.filter { (k, ref) -> boot?.active?.get(k) == ref }.map { it.first })
+        }
     }
 
     fun refused(k: MirzaPackKind): List<String> = run { state()?.refused(k).orEmpty() }
@@ -334,7 +358,7 @@ class MirzaPackStore(
                 for (s in MirzaPackPolicy.SETTINGS) parsed.values[s.key].let { v -> if (v == null) p.remove(SETTING + s.key) else p.setProperty(SETTING + s.key, v.toString()) }
                 if (parsed.switch("update_check")) p.remove(PAUSE_SINCE) else if (p.getProperty(PAUSE_SINCE) == null) p.setProperty(PAUSE_SINCE, clock().toString())
                 emptyList()
-            }
+            }.also { saved -> if (saved && !settings.switch("packs")) switchOff(MirzaPackKind.entries) }
         }
     }
 
@@ -487,6 +511,8 @@ object MirzaPacks {
     @Volatile private var store: MirzaPackStore? = null
     @Volatile private var sync: MirzaPackSync? = null
     private var app: Context? = null
+    /** The keyboard service started in this process and its tables are being read ([installTables]). */
+    @Volatile private var installed = false
     /** Two reads of one table (a start before the first unlock, then [start]) never run at once. */
     private val locks = MirzaPackKind.entries.associateWith { Any() }
 
@@ -519,24 +545,41 @@ object MirzaPacks {
     fun load(context: Context, kind: MirzaPackKind, build: (String) -> Unit) {
         synchronized(locks.getValue(kind)) {
             val s = store
-            val ref = s?.let { runCatching { it.boot().active[kind] }.getOrNull() }
+            val ref = s?.let { runCatching { it.inUse(kind) }.getOrNull() }
             if (s != null && ref != null) {
                 val bytes = s.read(kind, ref)
-                val built = bytes != null && try { build(String(bytes, Charsets.UTF_8)); true } catch (t: Throwable) { false }
-                if (built) {
+                val failure = if (bytes == null) null else try { build(String(bytes, Charsets.UTF_8)); null } catch (t: Throwable) { t }
+                if (bytes != null && failure == null) {
                     runCatching { s.loaded(kind, ref) }
                     return
                 }
-                runCatching { s.drop(kind, ref, if (bytes == null) "damaged" else "unreadable") }
+                runCatching { s.drop(kind, ref, if (bytes == null) "damaged" else if (failure is OutOfMemoryError) "memory" else "unreadable") }
             }
             runCatching { build(context.assets.open(kind.asset).bufferedReader().use { it.readText() }) }
         }
     }
 
-    /** In the app's onCreate, before the tables are read; the packs only when the phone is unlocked. No file is read here. */
+    /** In the app's onCreate; the packs only when the phone is unlocked. No file is read and no table is built here. */
     fun init(application: Application) {
         app = application
         if (!DirectBoot.locked(application)) attach(application)
+    }
+
+    /**
+     * In the keyboard service's onCreate, once per process: the tables are read (each on its own thread), and with
+     * them the packs of this start. A start of the app with no keyboard reads no pack and counts no start.
+     */
+    fun installTables() {
+        val context = app ?: return
+        if (installed) return
+        installed = true
+        tables.values.forEach { it(context) }
+    }
+
+    /** From the packs thread: these kinds' packs are off for this process; their built-in copies are read now. */
+    internal fun switchedOff(kinds: Set<MirzaPackKind>) {
+        val context = app ?: return
+        kinds.forEach { tables[it]?.invoke(context) }
     }
 
     /** After the first unlock ([MirzaFullKeyboardApp]): the network side; tables read while locked are read again. */
@@ -548,11 +591,11 @@ object MirzaPacks {
         val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
         sync = MirzaPackSync(config, s, http, BuildConfig.VERSION_CODE, ::report) { MirzaUpdates.instance?.maybeCheck() }
         // Read while the phone was locked: the built-in copies. Now the packs of this start, if any.
-        if (attachedNow) s.post { s.boot().active.keys.forEach { tables[it]?.invoke(application) } }
+        if (attachedNow && installed) s.post { s.boot().active.keys.forEach { tables[it]?.invoke(application) } }
     }
 
     private fun attach(context: Context): MirzaPackStore =
-        store ?: MirzaPackStore(File(context.filesDir, "packs"), ::valid, ::report).also { store = it }
+        store ?: MirzaPackStore(File(context.filesDir, "packs"), ::valid, ::report, onOff = ::switchedOff).also { store = it }
 
     /** An input view was shown (not the key path: the work is on the packs thread). A look when one is due. */
     fun onKeyboardOpen() {
@@ -623,6 +666,7 @@ object MirzaPacks {
         store = null
         sync = null
         app = null
+        installed = false
     }
 }
 

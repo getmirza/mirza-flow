@@ -28,11 +28,9 @@ class MirzaFullKeyboardApp : AnyApplication() {
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
         MirzaSpaceLanguage.load(this)
-        // Content packs (U2): the tables below read the pack in use, else the built-in copy (keyboard/UPDATES.md).
+        // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
+        // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).
         MirzaPacks.init(this)
-        MirzaHalfSpace.install(this)
-        MirzaTypoFix.install(this)
-        MirzaNextWords.install(this)
         // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
         com.anysoftkeyboard.mirza.MirzaSpeed.sink = com.anysoftkeyboard.mirza.MirzaSpeed.Sink { _, stats ->
             Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))
