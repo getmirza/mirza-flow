@@ -154,6 +154,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onCreate() {
         super.onCreate()
         MirzaPacks.installTables()
+        MirzaTouchBias.install(this) { currentComposedWord.typedWord } // A6: probability-sized touch areas
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -197,6 +198,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clip?.stop()
         shots?.shots?.stop()
         voicePanel.onDestroy()
+        MirzaTouchBias.shared.typed = null
         super.onDestroy()
     }
 
@@ -219,6 +221,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onAlphabetKeyboardSet(keyboard)
         val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
         MirzaTypoFix.persianActive = language == "fa"
+        MirzaTouchBias.shared.language = language
         if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
         if (language != currentLanguage) {
             currentLanguage = language
@@ -393,6 +396,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
+        MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(fieldDigits.field.kind)
         if (!restarting) privateInSession = false
         digitRunOpen = false
         digitOffer = null

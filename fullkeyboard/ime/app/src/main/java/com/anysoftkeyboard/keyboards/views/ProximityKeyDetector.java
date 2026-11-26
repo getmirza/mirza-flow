@@ -92,10 +92,80 @@ class ProximityKeyDetector extends KeyDetector {
     if (primaryIndex == AnyKeyboardViewBase.NOT_A_KEY) {
       primaryIndex = closestKey;
     }
+    final MirzaTouchAreas.Bias bias = MirzaTouchAreas.sBias;
+    if (bias != null && primaryIndex != AnyKeyboardViewBase.NOT_A_KEY && bias.prepare()) {
+      final int likely = mirzaLikelyKey(keys, primaryIndex, nearestKeyIndices, touchX, touchY, bias);
+      if (likely != primaryIndex) {
+        primaryIndex = likely;
+        if (allKeys != null) {
+          mirzaMoveToFront(allKeys, keys[likely].getCodeAtIndex(0, keyboard.isShifted()));
+        }
+      }
+    }
 
     if (hasSpace) {
       allKeys[allKeys.length - 1] = KeyCodes.SPACE;
     }
     return primaryIndex;
+  }
+
+  /**
+   * Mirza (WP A6, spec پ۴ج): the letter key a touch selects when likely letters have larger touch areas. Each letter
+   * key's area grows or shrinks by {@code bias * shift} on every side ({@link MirzaTouchAreas}); the touch goes to the
+   * key with the smallest signed distance minus that growth (negative inside a key). Between two neighbours the border
+   * moves by at most {@code shift}, so a touch {@code shift} or more inside a key always selects it. Only letter keys
+   * take part. Constant time: the few keys near the touch.
+   */
+  private static int mirzaLikelyKey(
+      Keyboard.Key[] keys, int primary, int[] near, int x, int y, MirzaTouchAreas.Bias bias) {
+    final Keyboard.Key a = keys[primary];
+    final float biasA = bias.bias(a.getPrimaryCode());
+    if (Float.isNaN(biasA)) return primary;
+    final float shift = MirzaTouchAreas.sMaxShift * Math.min(a.width, a.height);
+    final float depthA = mirzaDepth(a, x, y);
+    if (depthA >= shift) return primary; // the centre of a key is always its own
+    // A neighbour b takes the touch when its distance d < shift * (biasB - biasA) - depthA, and biasB <= 1.
+    final float reach = shift * (1f - biasA) - depthA;
+    if (reach <= 0f) return primary;
+    final float reachSquare = reach * reach;
+    float best = -depthA - shift * biasA;
+    int bestIndex = primary;
+    for (int index : near) {
+      if (index == primary) continue;
+      final Keyboard.Key b = keys[index];
+      final int square = b.squaredDistanceFrom(x, y);
+      if (square >= reachSquare) continue;
+      final float biasB = bias.bias(b.getPrimaryCode());
+      if (Float.isNaN(biasB)) continue;
+      final float score = (float) Math.sqrt(square) - shift * biasB;
+      if (score < best) {
+        best = score;
+        bestIndex = index;
+      }
+    }
+    return bestIndex;
+  }
+
+  /** How far (x, y) is inside the key from its nearest side, negative outside; keyboard edges do not count. */
+  private static float mirzaDepth(Keyboard.Key key, int x, int y) {
+    if (!key.isInside(x, y)) return -(float) Math.sqrt(key.squaredDistanceFrom(x, y));
+    final int flags = key.edgeFlags;
+    int depth = Integer.MAX_VALUE;
+    if ((flags & Keyboard.EDGE_LEFT) == 0) depth = Math.min(depth, x - key.x);
+    if ((flags & Keyboard.EDGE_RIGHT) == 0) depth = Math.min(depth, key.x + key.width - x);
+    if ((flags & Keyboard.EDGE_TOP) == 0) depth = Math.min(depth, y - key.y);
+    if ((flags & Keyboard.EDGE_BOTTOM) == 0) depth = Math.min(depth, key.y + key.height - y);
+    return Math.max(0, depth);
+  }
+
+  /** Puts [code] first in the nearby codes, keeping the order of the others. */
+  private static void mirzaMoveToFront(int[] codes, int code) {
+    for (int i = 0; i < codes.length; i++) {
+      if (codes[i] == code) {
+        System.arraycopy(codes, 0, codes, 1, i);
+        codes[0] = code;
+        return;
+      }
+    }
   }
 }
