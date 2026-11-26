@@ -1,10 +1,10 @@
 package app.getmirza.keyboard.full
 
 /**
- * Kinds of clipboard items (spec ک۲). [IMAGE] is reserved for screenshots (work package B4): the store and the page
- * already accept it, nothing produces it yet.
+ * Kinds of clipboard items (spec ک۲). [IMAGE] is a screenshot (work package B4). [ADDRESS] is a postal address
+ * (Persian or English, [MirzaAddress]); a history saved before it existed keeps such items as [TEXT].
  */
-enum class ClipKind { CODE, PHONE, CARD, IBAN, URL, EMAIL, TEXT, IMAGE }
+enum class ClipKind { CODE, PHONE, CARD, IBAN, URL, EMAIL, ADDRESS, TEXT, IMAGE }
 
 /** Sorts a copied text into a [ClipKind]. Plain Kotlin, no Android: unit-tested in MirzaClipClassifierTest. */
 object MirzaClipClassifier {
@@ -37,6 +37,7 @@ object MirzaClipClassifier {
             if (email.matches(text)) return ClipKind.EMAIL
             if (url.matches(text)) return ClipKind.URL
         }
+        if (MirzaAddress.isAddress(text)) return ClipKind.ADDRESS
         if (codeIn(text) != null) return ClipKind.CODE
         return ClipKind.TEXT
     }
@@ -94,6 +95,43 @@ object MirzaClipClassifier {
                 else -> c
             },
         )
+    }
+}
+
+/** Recognizes short, structured postal addresses in Persian and English. */
+private object MirzaAddress {
+    private const val MAX_CHARS = 300
+    private const val MAX_LINES = 5
+    private const val NO_LETTER_BEFORE = "(?<![\\p{L}\u200c])"
+    private const val NO_LETTER_AFTER = "(?![\\p{L}\u200c])"
+    private fun words(vararg words: String) =
+        Regex(NO_LETTER_BEFORE + "(?:" + words.joinToString("|") + ")" + NO_LETTER_AFTER)
+
+    private const val STREET = "خیابان|خ\\.|کوچه|ک\\.|بلوار|بزرگراه|اتوبان|میدان|بن[\u200c ]?بست|کوی|شهرک|جاده|میدانگاه"
+    private val street = words(STREET)
+    private val streetAtStart = Regex("^(?:$STREET)$NO_LETTER_AFTER")
+    private val addressBreak = Regex("[،,\n]")
+    private val buildingNumber = Regex(NO_LETTER_BEFORE + "(?:پلاک|طبقه|واحد)\\s*[:،.]?\\s*[0-9]+(?=$|[،,\\s])")
+    private val postcode = Regex(NO_LETTER_BEFORE + "کد[\u200c ]?پستی\\s*[:،.]?\\s*[0-9]{5}[ -]?[0-9]{5}(?![0-9])")
+    private val prose = words("فردا", "دیروز", "امروز", "را", "دیدم", "بودم", "رفتم", "می[\u200c ]?رم", "بگیرم", "بریم", "منتظرم", "هست", "است")
+
+    private const val EN_STREET = "Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Boulevard|Blvd\\.?|Lane|Ln\\.?|Drive|Dr\\.?|Way|Court|Ct\\.?|Place|Pl\\.?|Square|Sq\\.?|Terrace|Close|Crescent|Parkway|Highway|Hwy\\.?"
+    private const val EN_NAME = "[A-Z][A-Za-z'.-]*"
+    private const val EN_POSTCODE = "(?:[0-9]{5}(?:-[0-9]{4})?|[A-Z]{1,2}[0-9][A-Z0-9]?\\s+[0-9][A-Z]{2})"
+    private const val EN_PART = "(?:$EN_NAME(?:[ \t]+$EN_NAME){0,3}(?:[ \t]+$EN_POSTCODE)?|$EN_POSTCODE|(?:Apt\\.?|Suite|Unit)[ \t]+[A-Za-z0-9-]+)"
+    private val english = Regex(
+        "^[0-9]{1,6}[A-Za-z]?(?:-[0-9]{1,4})?[ \t]+(?:$EN_NAME[ \t]+){1,4}(?:$EN_STREET)" +
+            "(?:[ \t]*[,\n][ \t]*$EN_PART){0,4}(?:[ \t]+$EN_POSTCODE)?$",
+    )
+
+    fun isAddress(raw: String): Boolean {
+        val text = raw.trim()
+        if (text.length > MAX_CHARS || text.lineSequence().take(MAX_LINES + 1).count() > MAX_LINES) return false
+        if (english.matches(text)) return true
+        val persian = MirzaClipClassifier.latinDigits(text).replace('ي', 'ی').replace('ك', 'ک')
+        if (!street.containsMatchIn(persian) || prose.containsMatchIn(persian)) return false
+        val structured = streetAtStart.containsMatchIn(persian) || addressBreak.containsMatchIn(persian)
+        return postcode.containsMatchIn(persian) || (structured && buildingNumber.containsMatchIn(persian))
     }
 }
 

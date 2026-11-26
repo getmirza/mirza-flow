@@ -228,6 +228,9 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         return i >= 0 && lexicon.spelling(i) == word
     }
 
+    /** Spec م۷: [word] is in the list or in the real-word table, in any half-space form (two binary searches). */
+    fun listed(word: String): Boolean = lexicon.find(word) >= 0 || (realWords?.find(word) ?: -1) >= 0
+
     fun isOffensive(word: CharSequence): Boolean {
         val i = lexicon.find(word.toString())
         return i >= 0 && lexicon.score(i) <= OFFENSIVE_SCORE && lexicon.spelling(i) == word.toString()

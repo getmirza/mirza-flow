@@ -1,0 +1,134 @@
+package app.getmirza.keyboard.full
+
+import android.content.Context
+import android.text.style.SuggestionSpan
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.tr
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Spec م۷: a Persian word that no word list knows (the shipped lexicon, the real-word table, the person's dictionary)
+ * is underlined when it ends, as Android's spell checkers mark a word; a tap on it in the app shows the suggestions
+ * the bar had. Never for a known, real, inflected or corrected word, never in private mode or a sensitive field.
+ * The real service with the shipped tables on a fake field, and a real text view for the mark itself.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaSpellCheckTest {
+    private val kb = KeyboardHarness()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    @Before
+    fun setUp() {
+        kb.start()
+        MirzaTypoFix.install(context)
+        MirzaHalfSpace.install(context)
+        kb.waitFor("dictionaries") {
+            MirzaTypoFix.fixer != null && MirzaTypoFix.realWords != null && AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter != null
+        }
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard")) // the first open is voice
+        kb.reopen()
+    }
+
+    @After
+    fun tearDown() = kb.stop()
+
+    /** The words the keyboard marked as misspelled, with their marks. */
+    private fun marked(): List<Pair<String, SuggestionSpan>> =
+        kb.field.spans(SuggestionSpan::class.java).filter { it.second.flags and SuggestionSpan.FLAG_MISSPELLED != 0 }
+
+    private fun write(vararg words: String) = words.forEach { kb.type(it); kb.space() }
+
+    @Test
+    fun `م۷ a persian word no list knows is underlined when it ends, with the bar's suggestions`() {
+        kb.type("کتابر")
+        val strip = kb.service.strip()
+        assertTrue("not underlined while it is typed", marked().isEmpty())
+        kb.space()
+        assertEquals("space keeps it: ${kb.field.value}", "کتابر ", kb.field.value)
+        val (word, mark) = marked().single()
+        assertEquals("کتابر", word)
+        assertTrue("a tap in the app shows the suggestions", mark.flags and SuggestionSpan.FLAG_EASY_CORRECT != 0)
+        assertEquals("the bar's other words, in its order", strip.filter { it != "کتابر" }, mark.suggestions.toList())
+        assertTrue("«کتاب» among them: ${mark.suggestions.toList()}", "کتاب" in mark.suggestions)
+        write("زژزژ")
+        assertEquals("a word with no suggestion is underlined too", listOf("کتابر", "زژزژ"), marked().map { it.first })
+    }
+
+    @Test
+    fun `م۷ known, real, inflected and corrected words and the person's own words are never underlined`() {
+        // A list word, a real word the list lacks (D1-R2), a known word with a personal ending, a typo space fixes.
+        write("سلام", "مسته", "کتابش", "کناب")
+        assertTrue("«کناب» was corrected: ${kb.field.value}", kb.field.value.contains("کتاب "))
+        assertEquals(emptyList<String>(), marked().map { it.first })
+        kb.service.addUserWord("زژزژ")
+        kb.settle()
+        kb.waitFor("learned") { kb.service.knows("زژزژ") }
+        write("زژزژ")
+        assertEquals("a word of the personal dictionary", emptyList<String>(), marked().map { it.first })
+    }
+
+    @Test
+    fun `م۷ a latin word and a word picked from the bar are never underlined`() {
+        kb.type("زژز")
+        kb.service.pickSuggestionManually(0, "زژز")
+        kb.idle()
+        repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
+        write("qzxv")
+        assertEquals(emptyList<String>(), marked().map { it.first })
+    }
+
+    @Test
+    fun `م۷ nothing is underlined in private mode or a password, e-mail or url field`() {
+        kb.service.privateMode(true)
+        write("زژزژ")
+        kb.service.privateMode(false)
+        for (type in listOf(
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI,
+        )) {
+            kb.open(EditorInfo().apply { packageName = "org.telegram.messenger"; inputType = type })
+            write("زژزژ")
+        }
+        assertEquals(emptyList<String>(), marked().map { it.first })
+    }
+
+    @Test
+    fun `م۷ the word is checked once when it ends, never on a key press`() {
+        val before = MirzaSpellCheck.checks
+        kb.type("زژزژزژ")
+        assertEquals("no check while typing", before, MirzaSpellCheck.checks)
+        kb.space()
+        assertEquals("one check for the word", before + 1, MirzaSpellCheck.checks)
+    }
+
+    /** The mark is the one Android's spell checkers use: a real text view keeps it as a misspelled word. */
+    @Test
+    fun `م۷ a real text field keeps the mark on the word`() {
+        val edit = EditText(context)
+        val ic = edit.onCreateInputConnection(EditorInfo())
+        ic.commitText(MirzaSpellCheck.mark(context, "کتابر", listOf("کتاب", "کباب")), 1)
+        val spans = edit.text.getSpans(0, edit.text.length, SuggestionSpan::class.java)
+        assertEquals(1, spans.size)
+        assertEquals(0 to 5, edit.text.getSpanStart(spans[0]) to edit.text.getSpanEnd(spans[0]))
+        assertEquals(listOf("کتاب", "کباب"), spans[0].suggestions.toList())
+        assertTrue(spans[0].flags and SuggestionSpan.FLAG_MISSPELLED != 0)
+    }
+}

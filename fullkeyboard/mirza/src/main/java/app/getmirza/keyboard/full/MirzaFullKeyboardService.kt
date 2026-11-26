@@ -25,6 +25,7 @@ import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
 import android.view.inputmethod.ExtractedTextRequest
 import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.AnyKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
@@ -69,6 +70,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var clipboardReady = false
     private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
     private var clipPanel: MirzaClipboardPanel? = null
+    /** Spec ک۱: the clipboard search strip; while it is open the keys type into its query, never into the field. */
+    private var clipSearch: MirzaClipSearchBar? = null
     /** Screenshots, image send and crop (spec ک۵–ک۷, B4); like the clipboard, only after the first unlock. */
     private val shotFeature by lazy {
         MirzaShotFeature(
@@ -162,6 +165,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceSlide // A7: space-bar cursor slide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
+        MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -182,6 +186,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.voiceCommands = true
         voicePanel.privateNow = ::privateNow
         voicePanel.sensitiveField = { fieldDigits.field.sensitive }
+        voicePanel.dictationWritten = MirzaStats::voiceWritten // م۹, memory only
         voicePanel.typedWords = { typedWords(applicationContext) }
         voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
@@ -295,8 +300,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onKeys = ::closePages,
         )
         emojiPanel = emoji
+        clipSearch?.close()
         clipPanel?.detach() // the old page leaves the store's listeners (C5)
         clipPanel = null
+        clipSearch = null
         val clips = clip?.let { clipboard ->
             val clipChip = MirzaClipChipView(
                 this,
@@ -313,7 +320,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             // A rebuilt bar starts with the chip already offered, before the update row can claim the place (U-5).
             clipboard.chip.shown?.let { shown -> clipChip.bind(shown, chipChoice(shown, clipboard)); bar.showClip(true) }
-            MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = ::closePages, shots = shotFeature.shots, onShot = shotFeature::onAction)
+            val palette = resolvePalette()
+            val search = MirzaClipSearchBar(
+                this, palette,
+                onPick = { item -> closePages(); pasteClip(item.text) },
+                onClose = { togglePage(ToolbarAction.CLIPBOARD) },
+            )
+            clipSearch = search
+            MirzaClipboardPanel(
+                this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closePages,
+                shots = shotFeature.shots, onShot = shotFeature::onAction, search = search,
+            )
         }
         val crop = shots?.createCropPanel(resolvePalette())
         clipPanel = clips
@@ -356,6 +373,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     Gravity.TOP,
                 ),
             )
+            clipSearch?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP)) }
             // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
             addView(
                 emoji.view,
@@ -409,7 +427,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitOffer = null
         digitUndo = null
         MirzaClipVariants.digitHook = pasteDigits
+        val lettersBefore = currentAlphabetKeyboard?.keyboardId
         super.onStartInputView(attribute, restarting)
+        if (!restarting) internetLetters(attribute, lettersBefore)
         stopLearningInSensitiveField()
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
@@ -445,6 +465,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncModeVisibility()
     }
 
+    private val fieldLanguage = MirzaFieldLanguage()
+
+    /** Spec پ۹: English letters in web-address and e-mail fields; the person's language again in the next field. */
+    private fun internetLetters(attribute: EditorInfo, before: String?) {
+        if (!isInAlphabetKeyboardMode) return // a number pad: the next field with letters decides
+        val enabled = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id }
+        val english = MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID.takeIf { it in enabled }
+        val target = fieldLanguage.onField(fieldDigits.field.kind, before, currentAlphabetKeyboard?.keyboardId, english) ?: return
+        if (target in enabled) keyboardSwitcher.nextAlphabetKeyboard(attribute, target)
+    }
+
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
@@ -474,6 +505,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onFinishInput()
         closePages()
         MirzaSymbolStore.save()
+        MirzaStats.flush(this) // م۹: the counts go to disk when the keyboard closes, never on a key
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
         digitOffer = null
@@ -533,6 +565,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         nearByKeyCodes: IntArray?,
         fromUI: Boolean,
     ) {
+        // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
+        clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
         updateBar.onTyping()
         spaceSlide.forget()
         // A6 next to the language hold (A7): the hold cancels the space press without a release; A6 counts it ended.
@@ -664,6 +698,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * first ([noteOwnEdit]). The framework accessor [getCurrentInputConnection] is left as it is.
      */
     override fun getEditConnection(): android.view.inputmethod.InputConnection? {
+        if (clipSearch?.isOpen == true) return null // ک۱: a swipe or the engine writes nothing into the field meanwhile
         val target = currentInputConnection ?: return null
         if (target !== connectionTarget) {
             connectionTarget = target
@@ -904,6 +939,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Text from a key's popup, quick text or the emoji page goes in at the cursor (R4: one checked read of where). */
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
+        clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         beforeKeyboardEdit(selectionNow())
         super.onText(key, text)
         touchWordStart = false
@@ -925,6 +961,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return deleted
     }
 
+    override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean =
+        clipSearch?.isOpen != true && super.onGestureTypingInputStart(x, y, key, eventTime)
+
     override fun onGestureTypingInputDone(): Boolean {
         ownWordsEditAtCursor()
         beforeWord.reset()
@@ -934,6 +973,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (written && ic != null) {
             val word = currentComposedWord.typedWord.toString()
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
+            if (!keepsNothing()) MirzaStats.swiped(word) // م۹
         } else {
             lastWord.clear()
         }
@@ -963,6 +1003,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!handlingKey && typed.isNotEmpty()) reportWord(WordReporter.Kind.PICK, typed, suggestion.toString(), suggestion.toString())
         val ic = editConnection
         if (handlingKey || ic == null) return lastWord.clear()
+        if (!keepsNothing()) MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
         lastWord.picked(suggestion.toString(), inputSession, snapshot(suggestion.length + 2))
     }
 
@@ -970,12 +1011,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Spec پ۷: space or punctuation never writes a word of the other script in place of the typed one.
         val crossScript = handlingKey && !MirzaMixedScript.sameScript(typedWord, wordToCommit)
         val written = if (crossScript) typedWord else wordToCommit
-        mixedKeptAsTyped = crossScript || (handlingKey && written.toString() == typedWord.toString() && mixedHeld == typedWord.toString())
+        val unchanged = written.contentEquals(typedWord)
+        mixedKeptAsTyped = crossScript || (handlingKey && unchanged && mixedHeld == typedWord.toString())
         mixedHeld = null
-        super.commitWordToInput(written, typedWord)
+        val committed = if (inSeparator && unchanged) spellChecked(written) else written
+        super.commitWordToInput(committed, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
-        if (handlingKey && written.toString() != typedWord.toString()) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
+        if (handlingKey && !unchanged) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
     }
 
     /**
@@ -1122,6 +1165,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return MirzaMixedScript.mayCorrect(word.typedWord, beforeWord.text).also { if (!it) mixedHeld = word.typedWord.toString() }
     }
 
+    /** The engine's words for the word being typed (spec م۷: they go with an underlined word); the bar's offers not. */
+    private var spellWords: List<CharSequence> = emptyList()
+
+    /** Spec م۷: a Persian word no list knows, ended as typed, gets the misspelled mark; not in private or sensitive fields. */
+    private fun spellChecked(word: CharSequence): CharSequence {
+        if (privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || !MirzaTypoFix.persianActive) return word
+        val typed = word.toString()
+        val fixer = MirzaTypoFix.fixer
+        if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
+        val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+            MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
+        } else emptyList()
+        return MirzaSpellCheck.mark(this, typed, offers)
+    }
+
     /** The last word this rule left as typed, and whether the word just written is one (never learned: review of #89). */
     private var mixedHeld: String? = null
     private var mixedKeptAsTyped = false
@@ -1137,7 +1195,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             else MirzaOwnWords.offer(own.typed, suggestions, spaceAt)
         // Spec پ۱۲: a saved shortcut or «امروز» offers its text beside the typed word (one map read; not in a password field).
         val typedNow = currentComposedWord.typedWord
-        savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty()
+        savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty() + wrongLanguageOffer(typedNow)
+        spellWords = if (!keepsNothing() && typedNow.isNotEmpty()) list else emptyList()
         val merged = MirzaSavedTexts.merge(list, highlighted, savedOffers)
         savedOffersAt = merged.offersAt
         val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
@@ -1149,9 +1208,22 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    /**
+     * Spec پ۱۳: the word meant when the other language's letters were on («sghl» → «سلام»), offered beside the typed
+     * word like a saved text: never written by Space, nothing learned. Only in ordinary text fields, not in private mode.
+     */
+    private fun wrongLanguageOffer(typed: CharSequence): List<MirzaSavedTexts.Offer> {
+        if (typed.length < MirzaWrongLanguage.MIN_LENGTH || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return emptyList()
+        val layout = currentAlphabetKeyboard?.keyboardId
+        if (layout != MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID && layout != MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID) return emptyList()
+        val word = MirzaWrongLanguage.offer(typed) ?: return emptyList()
+        if (suggest.isValidWord(typed)) return emptyList() // a word the person's dictionary knows is meant as typed
+        return listOf(MirzaSavedTexts.Offer(word, word, sensitive = false))
+    }
+
     /** A7: the space-bar slide's cursor work; its deferred reads run once at the end ([reportOwnWords] and the offer). */
     private val spaceSlide = MirzaSpaceSlideControl(
-        connection = { currentInputConnection },
+        connection = { if (clipSearch?.isOpen == true) null else currentInputConnection },
         selection = { mGlobalSelectionStartPositionDangerous to mGlobalCursorPositionDangerous },
         catchUp = {
             reportOwnWords(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous)
@@ -1369,6 +1441,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
     private fun closePages() {
+        clipSearch?.close()
         emojiPanel?.hide()
         clipPanel?.hide()
         shots?.closeCrop()
@@ -1701,7 +1774,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
-        if (on != was) privacyBoundary()
+        if (on != was) {
+            privacyBoundary()
+            if (clipSearch?.isOpen == true) closePages()
+        }
         if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
