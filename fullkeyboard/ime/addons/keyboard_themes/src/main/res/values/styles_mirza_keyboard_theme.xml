@@ -71,7 +71,8 @@
         <item name="keyPreviewBackground">@drawable/mirza_dark_popup_bg</item>
         <item name="keyTextColor">#FFFFFF</item>
         <item name="keyPreviewTextColor">#FFFFFF</item>
-        <item name="hintTextColor">#9AA0A6</item>
+        <!-- Key-corner hints (spec م۴): #BDC1C6 on the #3C4043 key is 5.8:1, readable at 9sp (#9AA0A6 was 4.0:1). -->
+        <item name="hintTextColor">#BDC1C6</item>
         <item name="keyboardNameTextColor">#9AA0A6</item>
         <item name="symbolColorScheme">white</item>
 
