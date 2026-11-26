@@ -62,7 +62,8 @@ data class TopBarPalette(
  * The top strip of Mirza's full keyboard (owner decision, 2026-11-22):
  * - Idle state: exactly 5 default buttons — Emoji, Clipboard, Mirza AI, More (…), and Mic in the corner.
  * - Overflow state («بیشتر»): One-handed, Undo, Redo, Incognito, Text select, Settings, Close.
- * - AI state («میرزا», owner 24 Nov): tidy the text («مرتب کن»), put the text back («برگردان»), and a status line.
+ * - AI state («میرزا», owner 24 Nov): tidy the text («مرتب کن»), put the text back («برگردان»), and a status line;
+ *   V4: «لحن» (four choices), «انگلیسی», «فهرست»; their answer is a proposal with «بگذار» and «نه».
  * - Suggestions state (while typing): hides the left buttons so the underlying CandidateView shows up to
  *   3 evenly-spaced suggestions, while keeping the Mic button pinned in the corner to return to voice.
  */
@@ -76,9 +77,14 @@ class MirzaTopBar(
     private val onOverflowOpen: () -> Unit = {},
     /** A symbol in the symbols row was tapped (spec م۲). */
     private val onSymbol: (String) -> Unit = {},
+    /** A rewrite chip of the «میرزا» row was tapped (V4): a tone, English or bullets. */
+    private val onRewrite: (MirzaRewrite) -> Unit = {},
 ) {
-    /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
-    enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
+    /**
+     * OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). ACCEPT and
+     * REJECT: «بگذار» and «نه» of a proposal (V4); REJECT also when the row closes while a proposal shows.
+     */
+    enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL, ACCEPT, REJECT, USE_PERSIAN, CLOSE }
 
     val micSlotWidthPx: Int = context.dp(MIC_WIDTH_DP)
 
@@ -114,7 +120,24 @@ class MirzaTopBar(
     private var symbols: List<String> = emptyList()
     private var symbolsOpen = false
     private val aiStatus: TextView
+    private val aiTidy: TextView
     private val aiRestore: TextView
+    /** «لحن», «انگلیسی», «فهرست» (V4): only while the status line is empty and [rewritesOffered]. */
+    private val aiRewrites = mutableListOf<TextView>()
+    /** The four tone choices, in place of the actions while «لحن» is open. */
+    private val aiTones = mutableListOf<TextView>()
+    private val aiAccept: TextView
+    private val aiReject: TextView
+    private var toneOpen = false
+    /** The proposal the row offers now (V4); null: none. */
+    private var comparing = false
+    private var hasRewrite = false
+    private var usePersian = false
+    private var rewriteRunning = false
+    private var rewritesOffered = true
+    /** The status line's message (empty: none) and whether «برگردان» is offered ([setAiState]). */
+    private var statusText = ""
+    private var restoreOffered = false
     private val aiServerButton: TextView
     private var aiServerAction = ServerActionState.Button.NONE
 
@@ -170,8 +193,7 @@ class MirzaTopBar(
                 if (action == ToolbarAction.MORE) {
                     toggleOverflow()
                 } else if (action == ToolbarAction.AI) {
-                    showingAi = true
-                    sync()
+                    openAi()
                     onAiAction(AiAction.OPEN)
                 } else {
                     onToolbarAction(action)
@@ -234,11 +256,30 @@ class MirzaTopBar(
             onToolbarAction(ToolbarAction.MIC)
         }
 
-        // AI row («میرزا»), right to left: tidy, put back, the status line, then close by the microphone's side.
-        aiRow.addView(
-            makeOverflowChip(tr("مرتب کن", "Tidy")) { onAiAction(AiAction.TIDY) }.apply { textSize = 13f },
-            LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT),
-        )
+        // AI row («میرزا»), right to left: tidy, the rewrites (or the tone choices, or a proposal's «بگذار» and «نه»),
+        // put back, the status line, then close by the microphone's side.
+        aiTidy = makeOverflowChip(tr("مرتب کن", "Tidy")) { onAiAction(AiAction.TIDY) }.apply { textSize = 13f }
+        aiRow.addView(aiTidy, LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT))
+        fun rewriteChip(label: String, onClick: () -> Unit) = makeOverflowChip(label, onClick).apply {
+            textSize = 13f
+            visibility = View.GONE
+            aiRow.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
+        aiRewrites += rewriteChip(tr("لحن", "Tone")) { toneOpen = true; syncAi() }
+        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label) { onRewrite(MirzaRewrite.ENGLISH) }
+        aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label) { onRewrite(MirzaRewrite.BULLETS) }
+        for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label) { toneOpen = false; onRewrite(t) }
+        aiAccept = makeOverflowChip(tr("بگذار", "Use it")) { onAiAction(AiAction.ACCEPT) }.apply {
+            textSize = 13f
+            setTextColor(palette.accent)
+            visibility = View.GONE
+        }
+        aiRow.addView(aiAccept, LinearLayout.LayoutParams(context.dp(56), LinearLayout.LayoutParams.MATCH_PARENT))
+        aiReject = makeOverflowChip(tr("نه", "No")) { onAiAction(if (usePersian) AiAction.USE_PERSIAN else AiAction.REJECT) }.apply {
+            textSize = 13f
+            visibility = View.GONE
+        }
+        aiRow.addView(aiReject, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
         // «ورود» or «لغو» (spec ب۶), in Mirza's blue so it reads as the one thing to do.
         aiServerButton = makeOverflowChip("") {
             when (aiServerAction) {
@@ -269,10 +310,12 @@ class MirzaTopBar(
         }
         aiRow.addView(aiStatus, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         // The row's last button has the icon of «میرزا», the one that opened it; it closes the row (owner, 26 Nov).
+        // From the tone choices it goes back to the actions; a proposal shown when the row closes is «نه» (V4).
         aiRow.addView(
-            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { closeAi() },
+            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { if (toneOpen) { toneOpen = false; syncAi() } else closeAi() },
             LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
         )
+        syncAi()
 
         primaryRow.setBackgroundColor(palette.background)
         overflowRow.setBackgroundColor(palette.background)
@@ -312,7 +355,7 @@ class MirzaTopBar(
         if (!visible) toolsOnPurpose = false
         if (visible) {
             showingOverflow = false
-            showingAi = false
+            if (!comparing && !rewriteRunning) showingAi = false
         }
         sync()
     }
@@ -427,16 +470,91 @@ class MirzaTopBar(
 
     /** The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. */
     fun setAiState(text: String?, canRestore: Boolean, button: ServerActionState.Button = ServerActionState.Button.NONE) {
-        aiStatus.text = text.orEmpty()
-        aiRestore.visibility = if (canRestore) View.VISIBLE else View.GONE
+        comparing = false
+        rewriteRunning = false
+        toneOpen = false
+        statusText = text.orEmpty()
+        restoreOffered = canRestore
         aiServerAction = button
         aiServerButton.text = button.label
-        aiServerButton.visibility = if (button == ServerActionState.Button.NONE) View.GONE else View.VISIBLE
+        syncAi()
+    }
+
+    fun openAi() {
+        showingOverflow = false
+        showingAi = true
+        sync()
+    }
+
+    val isAiOpen: Boolean get() = showingAi
+
+    fun showRewriteRunning(text: String, button: ServerActionState.Button) {
+        setAiState(text, false, button)
+        rewriteRunning = true
+        sync()
+    }
+
+    fun showProposal(hasRewrite: Boolean, usePersian: Boolean) {
+        comparing = true
+        rewriteRunning = false
+        toneOpen = false
+        this.hasRewrite = hasRewrite
+        this.usePersian = usePersian
+        aiReject.text = if (usePersian) tr("متن فارسی", "Use Persian") else tr("نه", "No")
+        aiReject.contentDescription = aiReject.text
+        syncAi()
+        sync()
+    }
+
+    /** «لحن», «انگلیسی» and «فهرست» are offered (false in private mode or a sensitive field: nothing is sent; V4). */
+    fun setRewritesOffered(offered: Boolean) {
+        if (rewritesOffered == offered) return
+        rewritesOffered = offered
+        if (!offered) toneOpen = false
+        syncAi()
+    }
+
+    /**
+     * Which of the row's views show. The rewrites only beside an empty status line: a message has the row's room, so it
+     * shows whole beside its button on a 320 dp phone (MirzaAiRowWidthTest). Without a message the chips share the row.
+     */
+    private fun syncAi() {
+        val actions = !comparing && !toneOpen
+        val quiet = statusText.isEmpty()
+        fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
+        aiTidy.show(actions)
+        aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
+        aiTones.forEach { it.show(toneOpen && !comparing) }
+        aiAccept.show(comparing && hasRewrite)
+        aiReject.show(comparing)
+        aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
+        aiRestore.show(actions && restoreOffered)
+        aiStatus.text = statusText
+        aiStatus.show(!toneOpen && !quiet && (!comparing || !hasRewrite))
+        // Beside a message the old fixed widths; without one, every chip takes its text's width and a share of the rest.
+        val share = toneOpen || quiet
+        for (chip in listOf(aiTidy, aiRestore)) {
+            val fixed = context.dp(if (chip === aiTidy) 84 else 72)
+            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply {
+                width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else fixed
+                weight = if (share) 1f else 0f
+            }
+        }
     }
 
     private fun closeAi() {
         showingAi = false
         sync()
+        onAiAction(AiAction.CLOSE)
+    }
+
+    /** The row closed (any way): the tone choices close, and a proposal it showed is «نه» (nothing written). */
+    private fun aiClosed() {
+        toneOpen = false
+        if (!comparing) return
+        comparing = false
+        syncAi()
+        onAiAction(AiAction.REJECT)
     }
 
     /** The «میرزا» button is there (false in a password field: kept in place, not shown, not tappable; D-5). */
@@ -482,7 +600,8 @@ class MirzaTopBar(
         symbolRow.visibility = View.GONE
         // On a symbols page its row stands where the suggestions would (spec م۲).
         val togglable = suggestionsAllowed || symbolsOpen
-        val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen
+        val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
+            !(showingAi && (comparing || rewriteRunning))
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
         val toolsWanted = pageOpen || (togglable && toolsOnPurpose)
         // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).
@@ -502,6 +621,7 @@ class MirzaTopBar(
                 else -> tr("پیشنهادها", "Suggestions")
             }
         }
+        if (!showingAi && (toneOpen || comparing)) aiClosed()
         when {
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE

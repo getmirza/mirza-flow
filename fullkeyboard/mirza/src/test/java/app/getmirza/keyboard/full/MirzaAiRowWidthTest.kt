@@ -75,4 +75,35 @@ class MirzaAiRowWidthTest {
             }
         }
     }
+
+    /** V4: the row's actions and the four tone choices show whole, with the close button, at 411, 360 and 320 dp. */
+    @Test
+    fun `the rewrite actions and the tone choices show whole on a narrow phone`() {
+        for (width in listOf(411, 360, 320)) {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {})
+            val left = (bar.view.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
+            left.getChildAt(2).performClick()
+            fun laid() {
+                bar.view.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(46, View.MeasureSpec.EXACTLY),
+                )
+                bar.view.layout(0, 0, width, 46)
+            }
+            fun whole(label: String) {
+                val chip = textViews(bar.view).single { it.text.toString() == label && it.visibility == View.VISIBLE }
+                val layout = chip.layout
+                assertTrue("$width dp: «$label» not laid out", layout != null && chip.width > 0)
+                assertTrue("$width dp: «$label» outside the bar", chip.right <= width && chip.left >= 0)
+                for (line in 0 until layout.lineCount) assertEquals("$width dp: «$label» cut off", 0, layout.getEllipsisCount(line))
+                assertTrue("$width dp: «$label» taller than the bar", layout.height <= chip.height)
+            }
+            laid()
+            for (label in listOf("مرتب کن", "لحن", "انگلیسی", "فهرست")) whole(label)
+            textViews(bar.view).single { it.text.toString() == "لحن" }.performClick()
+            laid()
+            for (tone in MirzaRewrite.TONES) whole(tone.label)
+        }
+    }
 }
