@@ -4,10 +4,15 @@ import android.content.Context;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.collection.ArrayMap;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Random;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 public class NextWordDictionary implements NextWordSuggestions {
   private static final String TAG = "NextWordDictionary";
@@ -17,7 +22,15 @@ public class NextWordDictionary implements NextWordSuggestions {
   private static final int MAX_NEXT_SUGGESTIONS = 8;
   private static final int MAX_NEXT_WORD_CONTAINERS = 900;
 
+  /**
+   * Mirza (D1-R3): every open dictionary of the process, so a word deleted in Settings is also forgotten by the
+   * running keyboard's copy, which would otherwise write it back when it closes.
+   */
+  private static final Set<NextWordDictionary> msOpen =
+      Collections.newSetFromMap(new WeakHashMap<NextWordDictionary, Boolean>());
+
   private final NextWordsStorage mStorage;
+  private final String mLocale;
 
   private String mPreviousWord = null;
 
@@ -28,11 +41,45 @@ public class NextWordDictionary implements NextWordSuggestions {
 
   public NextWordDictionary(Context context, String locale) {
     mStorage = new NextWordsStorage(context, locale);
+    mLocale = locale;
     mReusableNextWordsIterable = new SimpleIterable(mReusableNextWordsResponse);
+    synchronized (msOpen) {
+      msOpen.add(this);
+    }
+  }
+
+  /**
+   * Mirza (D1-R3): forgets [word] in every pair, as the first word and as the next word, in each open dictionary of
+   * [locale] and in the stored file. Off the main thread (it reads and writes the file).
+   */
+  public static void forgetEverywhere(Context context, String locale, String word) {
+    List<NextWordDictionary> open = new ArrayList<>();
+    synchronized (msOpen) {
+      for (NextWordDictionary d : msOpen) if (d.mLocale.equals(locale)) open.add(d);
+    }
+    for (NextWordDictionary d : open) d.forgetWord(word);
+    NextWordsStorage storage = new NextWordsStorage(context, locale);
+    List<NextWordsContainer> kept = new ArrayList<>();
+    for (NextWordsContainer container : storage.loadStoredNextWords()) {
+      if (container.word.equals(word)) continue;
+      container.removeNextWord(word);
+      if (!container.isEmpty()) kept.add(container);
+    }
+    storage.storeNextWords(kept);
+  }
+
+  /** Mirza (D1-R3): forgets [word] in this dictionary's pairs (memory; written by [close]). */
+  public synchronized void forgetWord(@NonNull String word) {
+    mNextWordMap.remove(word);
+    for (int i = mNextWordMap.size() - 1; i >= 0; i--) {
+      NextWordsContainer container = mNextWordMap.valueAt(i);
+      if (container.removeNextWord(word) && container.isEmpty()) mNextWordMap.removeAt(i);
+    }
+    if (word.equals(mPreviousWord)) mPreviousWord = null;
   }
 
   @Override
-  public void notifyNextTypedWord(@NonNull String currentWord) {
+  public synchronized void notifyNextTypedWord(@NonNull String currentWord) {
     if (mPreviousWord != null) {
       NextWordsContainer previousSet = mNextWordMap.get(mPreviousWord);
       if (previousSet == null) {
@@ -52,7 +99,7 @@ public class NextWordDictionary implements NextWordSuggestions {
 
   @Override
   @NonNull
-  public Iterable<String> getNextWords(
+  public synchronized Iterable<String> getNextWords(
       @NonNull String currentWord, int maxResults, final int minWordUsage) {
     maxResults = Math.min(MAX_NEXT_SUGGESTIONS, maxResults);
 
@@ -73,11 +120,11 @@ public class NextWordDictionary implements NextWordSuggestions {
     return mReusableNextWordsIterable;
   }
 
-  public void close() {
+  public synchronized void close() {
     mStorage.storeNextWords(mNextWordMap.values());
   }
 
-  public void load() {
+  public synchronized void load() {
     for (NextWordsContainer container : mStorage.loadStoredNextWords()) {
       if (BuildConfig.DEBUG) Log.d(TAG, "Loaded " + container);
       mNextWordMap.put(container.word, container);
@@ -85,7 +132,7 @@ public class NextWordDictionary implements NextWordSuggestions {
   }
 
   @Override
-  public void resetSentence() {
+  public synchronized void resetSentence() {
     mPreviousWord = null;
   }
 
@@ -101,7 +148,7 @@ public class NextWordDictionary implements NextWordSuggestions {
     return new NextWordStatistics(firstWordCount, secondWordCount);
   }
 
-  public void clearData() {
+  public synchronized void clearData() {
     resetSentence();
     mNextWordMap.clear();
   }

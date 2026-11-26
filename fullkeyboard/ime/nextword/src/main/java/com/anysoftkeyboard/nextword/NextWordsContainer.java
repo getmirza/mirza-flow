@@ -43,6 +43,18 @@ public class NextWordsContainer {
     mNeedsSort = true;
   }
 
+  /** Mirza (D1-R3): forgets one next word. True when it was there. */
+  public boolean removeNextWord(String word) {
+    NextWord nextWord = mNextWordLookup.remove(word);
+    if (nextWord == null) return false;
+    mOrderedNextWord.remove(nextWord);
+    return true;
+  }
+
+  public boolean isEmpty() {
+    return mOrderedNextWord.isEmpty();
+  }
+
   public List<NextWord> getNextWordSuggestions() {
     if (mNeedsSort) {
       Collections.sort(mOrderedNextWord, msNextWordComparator);

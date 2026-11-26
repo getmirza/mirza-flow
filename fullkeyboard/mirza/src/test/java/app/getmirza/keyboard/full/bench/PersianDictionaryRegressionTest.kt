@@ -68,6 +68,8 @@ class PersianDictionaryRegressionTest {
             "خونهمون" to "خونه‌مون", // missing half-space
             "میشه" to "می‌شه", // missing half-space
             "دانلد" to "دانلود", // wave 2a, D1: a corpus misspelling no longer protects itself
+            "خیلیی" to "خیلی", // D1b: in the real-word table, but far rarer than its word
+            "قفط" to "فقط", // D1b: the same, swapped letters
         )
 
         /** Correct words space must leave alone (spec principle 3). */
@@ -75,6 +77,8 @@ class PersianDictionaryRegressionTest {
             "دستت", "تعمیرش", "عادتت", "زینبم", "hello", "OK",
             // wave 2a review, D1: valid forms the list lacks, which space used to rewrite (bench replay, 25 Nov)
             "گذاردیم", "بمالیم", "مغازله", "کورسو",
+            // D1 second review, D1-R2: real words the list lacks, and a joined form that is also a word
+            "مسته", "رافق", "میدانی",
         )
 
         private var engine: PersianTypingBench.Engine? = null

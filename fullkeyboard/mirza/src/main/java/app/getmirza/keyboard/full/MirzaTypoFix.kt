@@ -13,7 +13,13 @@ import android.content.Context
 object MirzaTypoFix {
     const val ASSET = "persian_words.tsv"
 
+    /** Real words the list lacks (D1-R2; dictionary/tools/realwords.py). Built in, not a downloadable pack. */
+    const val REAL_WORDS_ASSET = "persian_realwords.tsv"
+
     @Volatile var fixer: PersianTypoFixer? = null
+        private set
+
+    @Volatile var realWords: PersianLexicon? = null
         private set
 
     /** Set by the keyboard service: only the Persian layout gets Persian typo fixes. */
@@ -25,7 +31,12 @@ object MirzaTypoFix {
     fun install(context: Context) {
         val app = context.applicationContext
         Thread({
-            MirzaPacks.load(app, MirzaPackKind.DICTIONARY) { text -> fixer = PersianTypoFixer(PersianLexicon.parse(text)).also { it.setKeys(keys) } }
+            MirzaPacks.load(app, MirzaPackKind.DICTIONARY) { text ->
+                fixer = PersianTypoFixer(PersianLexicon.parse(text)).also { it.setKeys(keys); it.realWords = realWords }
+            }
+            val real = runCatching { PersianLexicon.parse(app.assets.open(REAL_WORDS_ASSET).bufferedReader().use { it.readText() }) }.getOrNull()
+            fixer?.realWords = real
+            realWords = real
         }, "mirza-typofix").start()
     }
 
@@ -40,6 +51,9 @@ object MirzaTypoFix {
         if (!persianActive) return highlighted
         return f.rewrite(typed, list, highlighted, autoCorrect)
     }
+
+    /** True when the joined form [typed] is also a word of its own («میدانی»): space keeps it (D1-R2). */
+    fun alsoAPlainWord(typed: CharSequence): Boolean = fixer?.alsoAPlainWord(typed.toString()) == true
 }
 
 /**
@@ -176,6 +190,12 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         /** A word reached by dropping a letter that is not a repeat ([Edit.EXTRA]), better than [word]: bar only. */
         val alt: String? = null,
     )
+
+    /**
+     * Real words the list lacks, with their corpus scores (D1-R2, [vouchedFor]); null: none. Set by [MirzaTypoFix]
+     * when its table has loaded.
+     */
+    @Volatile var realWords: PersianLexicon? = null
 
     private var near: Map<Char, CharArray> = emptyMap()
     private val buf = CharArray(MAX_LEN + 2)
@@ -350,7 +370,31 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         order.asReversed().forEach { list.add(minOf(at, list.size), it) }
         if (fix == null) return if (KEEP_ENGINE_PICK) indexOf(picked) else -1
         val longEnough = t.replace(PersianLexicon.ZWNJ.toString(), "").length >= MIN_LEN_TO_WRITE
-        return if (autoCorrect && longEnough && confident(fix) && !looksInflected(t) && !unfinished) list.indexOfFirst { it.toString() == fix.word } else -1
+        return if (autoCorrect && longEnough && confident(fix) && !looksInflected(t) && !unfinished && !vouchedFor(t, fix)) list.indexOfFirst { it.toString() == fix.word } else -1
+    }
+
+    /**
+     * D1 second review, D1-R2: [typed] is a real word the list lacks («مسته», the name «رافق»), seen often enough in
+     * the corpora ([realWords]) and not far rarer than [fix]. A typo of a common word is in the corpora too, but
+     * hundreds of times rarer than its word («کناب» against «کتاب»), so it is still fixed. A certain fix (Arabic
+     * letters, the same letters with a half-space) is always written.
+     */
+    fun vouchedFor(typed: String, fix: Fix): Boolean {
+        if (fix.edit == Edit.CERTAIN) return false
+        val real = realWords ?: return false
+        val i = real.find(typed)
+        if (i < 0 || real.spelling(i) != typed) return false
+        return fix.score - (real.score(i) - REAL_WORD_OFFSET) <= MAX_REAL_WORD_GAP
+    }
+
+    /**
+     * A joined half-space form that is also a word: a common plain word plus «ی» («میدانی» = «میدان» + «ی», in
+     * «پژوهش میدانی»; it is also «می‌دانی»). After «ه» the «ی» is the ezafe, which takes a half-space («هفته‌ی»).
+     */
+    fun alsoAPlainWord(joined: String): Boolean {
+        if (joined.length < 3 || joined.last() != 'ی' || PersianLexicon.ZWNJ in joined) return false
+        val stem = joined.dropLast(1)
+        return stem.last() != 'ه' && commonWord(stem)
     }
 
     /**
@@ -398,6 +442,17 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
 
         /** ... at least this many points ahead of the next word one error away. */
         @JvmField var MIN_LEAD_TO_WRITE = 10
+
+        /** The real-word table stores scores on this file's scale plus this offset (realwords.py OFFSET). */
+        const val REAL_WORD_OFFSET = 100
+
+        /**
+         * Space keeps a real word unless its fix scores more than this above it (about 45 points per tenfold
+         * frequency, so 120 is about 500 times more common). Reviewer's examples: «مسته» 105 below «پسته», «رافق» 74
+         * below «بافق». Bench typos that are in the table sit 79–150 below their word: 150 cost 0.8 points of typo
+         * fixes, 120 about 0.3 (keyboard/TYPING_BENCH.md, D1b). Common-word typos are 200+ below («خیلیی», «قفط»).
+         */
+        @JvmField var MAX_REAL_WORD_GAP = 120
 
         /** Without a fix of our own, keep the engine's pick (true) or write the typed word (false). */
         @JvmField var KEEP_ENGINE_PICK = false

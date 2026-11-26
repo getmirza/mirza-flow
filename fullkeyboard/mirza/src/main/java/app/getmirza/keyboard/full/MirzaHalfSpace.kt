@@ -24,7 +24,8 @@ object MirzaHalfSpace {
                     val target = corrections[typed.toString()]
                     // No half-space pair: Persian typo fixing (MirzaTypoFix, work package D1).
                     if (target == null) MirzaTypoFix.rewrite(typed, list, highlighted, autoCorrect)
-                    else rewrite(target, typed, list, highlighted, autoCorrect)
+                    // A joined form that is also a word («میدانی»): the half-space form is offered, space keeps it (D1-R2).
+                    else rewrite(target, typed, list, highlighted, autoCorrect && !MirzaTypoFix.alsoAPlainWord(typed))
                 }
         }, "mirza-halfspace").start()
     }

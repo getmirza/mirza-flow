@@ -96,4 +96,38 @@ class MirzaTypoFixTest {
         println("persian_words.tsv: ${real.size} words, parsed in $loadMs ms; one typo lookup: $perFixUs µs")
         assertTrue("one lookup took $perFixUs µs", perFixUs < 2_000)
     }
+
+    /** D1-R2: a real word the list lacks (the real-word table) stays as typed unless its fix is far more common. */
+    @Test fun aRealWordTheListLacksStaysUnlessTheFixIsFarMoreCommon() {
+        // Stored scores are the typo table's scale plus REAL_WORD_OFFSET: «سلم» about as common as a rare word, «کناب» rare.
+        val o = PersianTypoFixer.REAL_WORD_OFFSET
+        fixer.realWords = PersianLexicon.parse("سلم\t${o + 120}\nکناب\t${o - 10}")
+        val strip = mutableListOf<CharSequence>("سلم")
+        assertEquals("kept: «سلام» (240) is within the gap of «سلم» (120)", "سلم", write("سلم", strip))
+        assertTrue("the fix is still offered: $strip", "سلام" in strip.map { it.toString() })
+        assertEquals("a typo far below its word is fixed", "کتاب", write("کناب"))
+        fixer.realWords = null
+        assertEquals("without the table it is fixed", "سلام", write("سلم"))
+    }
+
+    /** D1-R2: a joined form that is a common plain word plus «ی» («میدانی» = «میدان» + «ی») is ambiguous. */
+    @Test fun aJoinedFormThatIsAlsoAWordIsAmbiguous() {
+        val f = PersianTypoFixer(PersianLexicon.parse("میدان\t153\nهفته\t216\nمیز\t20"))
+        assertTrue(f.alsoAPlainWord("میدانی"))
+        assertFalse("«ه» + «ی» is the ezafe, written with a half-space", f.alsoAPlainWord("هفتهی"))
+        assertFalse("a rare stem does not count", f.alsoAPlainWord("میزی"))
+        assertFalse(f.alsoAPlainWord("میروم"))
+    }
+
+    @Test fun theShippedRealWordTableIsCompactAndHasTheReviewersWords() {
+        val file = java.io.File(System.getProperty("user.dir")!!, "src/main/assets/persian_realwords.tsv")
+        val t0 = System.nanoTime()
+        val real = PersianLexicon.parse(file.readText())
+        val loadMs = (System.nanoTime() - t0) / 1_000_000
+        println("persian_realwords.tsv: ${real.size} words, ${file.length() / 1024} KB, parsed in $loadMs ms")
+        assertTrue("size ${file.length()}", file.length() < 1_500_000)
+        for (w in listOf("مسته", "رافق")) assertTrue(w, real.find(w) >= 0)
+        val typoTable = PersianLexicon.parse(java.io.File(file.parentFile, "persian_words.tsv").readText())
+        assertTrue("no word of the typo table is repeated", (0 until real.size).none { typoTable.find(real.spelling(it)) >= 0 })
+    }
 }

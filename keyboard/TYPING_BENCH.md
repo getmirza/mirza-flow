@@ -7,6 +7,33 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Work package D1b (26 Nov 2026): real words the list lacks, ambiguous half-space forms
+
+D1 second review, D1-R2. Space kept rewriting real words the word list lacks («مسته» → «پسته», «رافق» → «بافق») and
+the joined form «میدانی» (a word: «پژوهش میدانی») into «می‌دانی». Added: `persian_realwords.tsv` (56,060 words seen
+10+ times in the same four Leipzig corpora but not in the typo table, with their corpus score; 1.0 MB, about 270 KB
+compressed in the app; parsed on the fixer's start-up thread). Space keeps such a word unless the fix scores more than
+120 points (about 500 times more common) above it; the fix stays in the bar. A joined half-space form that is a
+common plain word plus «ی» (29 of the 4,694 pairs, such as «میدانی», «میلادی», «میامی») stays; the half-space form
+is offered in the bar.
+
+Same test set, typos and swipe words; "before" is `feature/full-keyboard` at 1169ca3.
+
+| Number | Before | After |
+|---|---|---|
+| Space changes a correctly typed word | 0.3% (7 words) | 0.2% (5 words) |
+| Typos corrected by space (all kinds) | 62.8% | 62.6% |
+| … neighbour key / missing / doubled / swapped | 67.2 / 24.8 / 82.7 / 61.8% | 67.1 / 24.0 / 82.7 / 61.7% |
+| Typo: space writes another wrong word | 6.8% | 6.6% |
+| Typo: right word among the 3 | 73.5% | 73.5% |
+| Keystrokes saved | 26.6% | 26.6% |
+| Suggestions after 1–4 letters, next word, swipe, English | | same |
+
+The two fixed words are «مسته» and «رافق». The five still changed are test-set spellings the corpora do not vouch
+for («ماشیینها», «بیماریی», «بلمها», «کازه») and «میده» (written «می‌ده» by the half-space table). Gap 150 was tried
+first: the same two words fixed, but typo fixes fell to 62.0% (53 bench typos are in the table, 79–150 points below
+their word). Not solved by the gap: a real word far rarer than a near word («باهش» against «باشه», 232 points).
+
 ## Work package Q (26 Nov 2026): English, monkeytype lists, swipe and case
 
 Added to the bench: an English set (Tatoeba English, 150 conversational sentences, `testset_en.tsv`, built by

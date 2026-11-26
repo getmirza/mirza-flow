@@ -143,4 +143,45 @@ public class NextWordDictionaryTest {
     assertHasNextWordsForWord(false, mNextWordDictionaryUnderTest, "hello");
     assertHasNextWordsForWord(false, mNextWordDictionaryUnderTest, "menny");
   }
+
+  /** Mirza D1-R3: a word deleted in Settings loses its next-word pairs, as first word and as next word. */
+  @Test
+  public void testForgetWordRemovesItsPairsOnDiskAndInTheRunningKeyboard() throws Exception {
+    NextWordDictionary saved = new NextWordDictionary(getApplicationContext(), "fa");
+    saved.load();
+    for (String w : new String[] {"hello", "secret", "you", "hello", "secret", "hello", "you"}) {
+      saved.notifyNextTypedWord(w);
+    }
+    saved.close();
+    // The keyboard is running (its own copy in memory) when the settings screen forgets the word.
+    NextWordDictionary running = new NextWordDictionary(getApplicationContext(), "fa");
+    running.load();
+    NextWordDictionary.forgetEverywhere(getApplicationContext(), "fa", "secret");
+    assertHasNextWordsForWord(false, running, "hello", "you");
+    assertHasNextWordsForWord(false, running, "secret");
+    // The running keyboard closes later and writes its copy; a restart reads no pair with the word.
+    running.close();
+    NextWordDictionary restarted = new NextWordDictionary(getApplicationContext(), "fa");
+    restarted.load();
+    assertHasNextWordsForWord(false, restarted, "hello", "you");
+    assertHasNextWordsForWord(false, restarted, "secret");
+    assertHasNextWordsForWord(false, restarted, "you", "hello");
+    restarted.close();
+  }
+
+  /** Mirza D1-R3: forgetting with no keyboard running fixes the stored file. */
+  @Test
+  public void testForgetWordWithNoKeyboardRunning() throws Exception {
+    NextWordDictionary saved = new NextWordDictionary(getApplicationContext(), "fa");
+    saved.load();
+    for (String w : new String[] {"a", "secret", "b", "secret"}) saved.notifyNextTypedWord(w);
+    saved.close();
+    NextWordDictionary.forgetEverywhere(getApplicationContext(), "fa", "secret");
+    NextWordDictionary restarted = new NextWordDictionary(getApplicationContext(), "fa");
+    restarted.load();
+    assertHasNextWordsForWord(false, restarted, "a");
+    assertHasNextWordsForWord(false, restarted, "b");
+    assertHasNextWordsForWord(false, restarted, "secret");
+    restarted.close();
+  }
 }

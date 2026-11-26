@@ -1,7 +1,7 @@
 # D1 second review (26 Nov 2026)
 
 Reviewer: Codex gpt-6.2-sol, read-only source review of PR #66, PR #67 and `feature/full-keyboard` at 7e57b29. No Gradle or device run.
-Status: open. Fixes are owned as listed. Each fix gets a service-level regression test first (plan rule 4a).
+Status: D1-R1, D1-R2, D1-R3 fixed (D1-R2 and the rest of D1-R3 in D1b, 26 Nov: `persian_realwords.tsv`, `NextWordDictionary.forgetEverywhere`); D1-R4 licences WP; D1-R5 needs a low-end phone timing. Fixes are owned as listed. Each fix gets a service-level regression test first (plan rule 4a).
 
 | # | Severity | Finding | Owner |
 |---|---|---|---|

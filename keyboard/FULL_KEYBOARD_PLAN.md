@@ -17,8 +17,8 @@ Owner feedback of 26 Nov (spec section «ن», ن۱–ن۹, card https://trello.
 
 Wave 3 (started 26 Nov, independent of K, T, Q): C2+C2b, U2+U3, A4 (rules only; the key design waits for the owner's A/B decision), V2, V5, and the second review of D1.
 Then: A5, A6, A7, B4, B5, C3 after K, T, Q merge; F2 on the owner's phone numbers; V4 and V6 with their server endpoints and owner decisions; I1–I4 after the designer decision; M2, M3 after the benchmark gate.
-D1b (after Q, PR #82, merges): D1-R2 (verified-word source so Space never changes a real word that is missing from the lexicon, e.g. «مسته», «رافق»; ambiguous half-space forms like «میدانی» stay in the bar) and the rest of D1-R3 (per-word delete in the native next-word store). D1-R5 still needs a low-end phone timing.
-Open before any release: the D1 second review fixes (D1b); the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
+D1b (branch `feature/full-keyboard-d1b`, in review): D1-R2 (verified-word source so Space never changes a real word that is missing from the lexicon, e.g. «مسته», «رافق»; ambiguous half-space forms like «میدانی» stay in the bar) and the rest of D1-R3 (per-word delete in the native next-word store). D1-R5 still needs a low-end phone timing.
+Open before any release: the review of D1b; the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
 
 ## 1. Rules for every WP
 
