@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
+import app.getmirza.keyboard.R as KbR
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
@@ -369,6 +370,7 @@ class MirzaClipboard(
             ClipKind.IBAN -> DictR.drawable.sol_home
             ClipKind.URL -> DictR.drawable.sol_globe
             ClipKind.EMAIL -> DictR.drawable.sol_mail
+            ClipKind.ADDRESS -> KbR.drawable.mirza_pin
             ClipKind.TEXT -> DictR.drawable.sol_text
             ClipKind.IMAGE -> DictR.drawable.sol_gallery
         }
@@ -380,6 +382,7 @@ class MirzaClipboard(
             ClipKind.IBAN -> tr("شبا", "IBAN")
             ClipKind.URL -> tr("وب", "Web")
             ClipKind.EMAIL -> tr("ایمیل", "Email")
+            ClipKind.ADDRESS -> tr("نشانی", "Address")
             ClipKind.TEXT -> tr("متن", "Text")
             ClipKind.IMAGE -> tr("تصویر", "Image")
         }

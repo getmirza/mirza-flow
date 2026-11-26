@@ -101,6 +101,8 @@ class VoicePanel(
 
     /** Called right after a result decoded on the phone was written into the field (what [offlineText] gave). */
     var offlineWritten: () -> Unit = {}
+    /** Called with each dictation's text right after it is written (the full keyboard's «آمار من», spec م۹). */
+    var dictationWritten: (String) -> Unit = {}
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
@@ -385,14 +387,16 @@ class VoicePanel(
         if (voiceCommands) commands.textWritten()
         if (recent) keepInRecent(text)
         val ic = currentInputConnection
-        if (liveInField && ic != null) {
+        val written = if (liveInField && ic != null) {
             // Replaces the live text already in the field with the final (cleaned) text.
-            ic.setComposingText(text, 1)
+            val composing = ic.setComposingText(text, 1)
             ic.finishComposingText()
             liveInField = false
+            composing
         } else {
-            ic?.commitText(text, 1)
+            ic?.commitText(text, 1) == true
         }
+        if (written && !keepsNothing() && !attemptProtected()) dictationWritten(text)
         FirstDictation.count(prefs, "keyboard")
     }
 

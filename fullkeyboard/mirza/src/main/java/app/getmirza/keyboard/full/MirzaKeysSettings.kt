@@ -18,6 +18,7 @@ import app.getmirza.qalam.pressable
 import app.getmirza.qalam.IconView
 import app.getmirza.qalam.Icon
 import app.getmirza.qalam.text
+import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
@@ -287,6 +288,32 @@ object MirzaKeysSettings {
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
+        addView(stats(activity))
+    }
+
+    /** Spec م۹ «آمار من»: counted on this phone only, never in private mode; the reset sets it to zero. */
+    private fun stats(activity: Activity): View = LinearLayout(activity).apply {
+        val title = tr("آمار من", "My stats")
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = activity.dp(56)
+        val caption = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
+        val texts = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            addView(activity.text(title, MirzaTokens.Type.body1))
+            addView(caption)
+        }
+        fun show() {
+            caption.text = MirzaStats.summary(MirzaStats.read(activity))
+            texts.contentDescription = "$title، ${caption.text}"
+        }
+        show()
+        addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(activity.textButton(tr("صفر کردن", "Reset")) {
+            MirzaStats.reset(activity)
+            show()
+        }.apply { contentDescription = tr("صفر کردن آمار", "Reset my stats") })
     }
 
     private fun header(activity: Activity, title: String) = activity.text(title, MirzaTokens.Type.subtitle2).apply {
