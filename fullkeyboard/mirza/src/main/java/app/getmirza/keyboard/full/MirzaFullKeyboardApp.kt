@@ -20,6 +20,7 @@ import com.menny.android.anysoftkeyboard.AnyApplication
 class MirzaFullKeyboardApp : AnyApplication() {
     override fun onCreate() {
         super.onCreate()
+        MirzaOneSystemEntry.start(this) // one keyboard in the phone's list, cleared before the keyboard ever opens
         applyInitialKeyboardDefaults()
         syncSystemTheme()
         KeyboardSettingsExtras.sections = MirzaKeysSettings::sections
