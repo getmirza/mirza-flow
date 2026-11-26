@@ -4,12 +4,37 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
+/** The fixed facts of one speech model on the phone: they never change once the model is loaded. */
+data class OfflineModelInfo(val id: String, val language: String)
+
+/** The text of one decode with the model that ran it ([model] null: not known). */
+data class Decoded(val text: String, val model: OfflineModelInfo?)
+
 /** A speech model that runs on the phone. [prepare] loads it once; [decode] turns one utterance into text. */
 interface OfflineDecoder {
     fun prepare()
     fun decode(samples: FloatArray): String
-    /** The language of the loaded model; null when unknown. */
-    val modelLanguage: String? get() = null
+
+    /**
+     * [decode] with the model that ran it. The model is read under the same lock as the decode, so a model switched
+     * before or after the decode never names it (review 2 A4-3). A decoder that cannot tell gives null.
+     */
+    fun decodeTagged(samples: FloatArray): Decoded = Decoded(decode(samples), null)
+}
+
+/**
+ * The one model behind every decode of a session, for [RealtimeSession.model]: null before the first decode, when a
+ * decode's model is not known, and for good once two decodes ran on different models. [saw] runs on the worker.
+ */
+internal class SessionModel {
+    @Volatile var model: OfflineModelInfo? = null
+        private set
+    private var first = true
+
+    fun saw(decodedBy: OfflineModelInfo?) {
+        model = if (first || model == decodedBy) decodedBy else null
+        first = false
+    }
 }
 
 /**
@@ -32,14 +57,12 @@ class OfflineSession(
     @Volatile private var previewBusy = false
     private var lastPreviewAt = 0L
     private var lastPreviewMs = 0
-    /** The language of the model that decoded this session; null once a decode ran on another model (switched). */
-    @Volatile private var language: String? = null
+    private val seen = SessionModel()
 
     init {
         worker.execute {
             try {
                 decoder.prepare()
-                language = decoder.modelLanguage
                 if (!cancelled) listener.onOpen()
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)
@@ -74,14 +97,20 @@ class OfflineSession(
     /** The last phrase is decoded after the user stops, and a slow phone may need a while. */
     override val finishGraceMs: Long get() = 20_000
     override val onDevice: Boolean get() = true
-    override val modelLanguage: String? get() = language
+    override val model: OfflineModelInfo? get() = seen.model
+
+    /** Decodes on the worker and notes the model that ran this decode, before its text goes anywhere. */
+    private fun decode(pcm: ShortArray): String {
+        val decoded = decoder.decodeTagged(toFloats(pcm))
+        seen.saw(decoded.model)
+        return PersianItn.convert(decoded.text.trim())
+    }
 
     private fun submitFinal(segment: ShortArray) {
         worker.execute {
             if (cancelled) return@execute
             try {
-                val text = PersianItn.convert(decoder.decode(toFloats(segment)).trim())
-                if (decoder.modelLanguage != language) language = null
+                val text = decode(segment)
                 finalsDone.incrementAndGet()
                 if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text "))
                 else listener.onMessage(ServerMessage.Partial(""))
@@ -105,8 +134,7 @@ class OfflineSession(
             worker.execute {
                 try {
                     if (cancelled) return@execute
-                    val text = PersianItn.convert(decoder.decode(toFloats(snapshot)).trim())
-                    if (decoder.modelLanguage != language) language = null
+                    val text = decode(snapshot)
                     // A phrase that was finalised meanwhile already replaced this preview.
                     if (epoch == finalsDone.get() && text.isNotEmpty()) listener.onMessage(ServerMessage.Partial(text))
                 } catch (_: Throwable) {

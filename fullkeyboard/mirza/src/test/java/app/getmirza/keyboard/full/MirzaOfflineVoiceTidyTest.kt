@@ -3,6 +3,7 @@ package app.getmirza.keyboard.full
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.qalam.DictationPorts
+import app.getmirza.qalam.OfflineModelInfo
 import app.getmirza.qalam.OfflineModels
 import app.getmirza.qalam.TextOrigin
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
@@ -33,7 +34,10 @@ class MirzaOfflineVoiceTidyTest {
     private val kb = KeyboardHarness()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val z = "‌"
-    private val spoken = "می روم خانه ام ?"
+    private val spoken = "علي می میرد ?"
+    private val tidied get() = "علی می${z}میرد ?"
+    private val fa = TextOrigin(onDevice = true, model = OfflineModelInfo("test-fa", "fa"))
+    private val en = TextOrigin(onDevice = true, model = OfflineModelInfo("test-en", "en"))
 
     @Before
     fun setUp() {
@@ -61,12 +65,16 @@ class MirzaOfflineVoiceTidyTest {
 
     @Test
     fun `text of the phone's persian model is tidied before it reaches the field, the original is kept`() {
-        deliver(spoken, TextOrigin(onDevice = true, modelLanguage = "fa"))
-        assertEquals("می${z}روم خانه ام؟", kb.field.value)
+        deliver(spoken, fa)
+        assertEquals(tidied, kb.field.value)
         val record = service.lastOfflineTidy!!
         assertEquals(spoken, record.original)
-        assertEquals("می${z}روم خانه ام؟", record.text)
-        assertEquals(listOf(MirzaOwnWords.Change("می روم", "می${z}روم", 0), MirzaOwnWords.Change("ام ?", "ام؟", 12)), record.changes)
+        assertEquals(tidied, record.text)
+        // One record per changed word, in the shape of the word-level restore (V2, PR #81).
+        assertEquals(
+            listOf(MirzaOwnWords.Change("علي", "علی", 0, tidy = true), MirzaOwnWords.Change("می میرد", "می${z}میرد", 4, tidy = true)),
+            record.changes,
+        )
     }
 
     @Test
@@ -79,11 +87,11 @@ class MirzaOfflineVoiceTidyTest {
 
     @Test
     fun `text of the english model is not touched, even with the persian model chosen now`() {
-        // Discriminating fixture: the Persian rules would change it («علي?» → «علی؟»), so only the language gate keeps it.
-        val english = "Ref AB١٢, علي?"
+        // Discriminating fixture: the Persian rules would change it («علي» → «علی»), so only the model's language keeps it.
+        val english = "Ref AB١٢, علي ?"
         assertNotEquals(english, PersianTidy.tidy(english).text)
         OfflineModels.setLanguage(context, "fa")
-        deliver(english, TextOrigin(onDevice = true, modelLanguage = "en"))
+        deliver(english, en)
         assertEquals(english, kb.field.value)
         assertNull(service.lastOfflineTidy)
     }
@@ -91,14 +99,22 @@ class MirzaOfflineVoiceTidyTest {
     @Test
     fun `text of the persian model is tidied, even with the english model chosen now`() {
         OfflineModels.setLanguage(context, "en")
-        deliver(spoken, TextOrigin(onDevice = true, modelLanguage = "fa"))
-        assertEquals("می${z}روم خانه ام؟", kb.field.value)
+        deliver(spoken, fa)
+        assertEquals(tidied, kb.field.value)
+    }
+
+    @Test
+    fun `text whose model is not known is written as said`() {
+        // A session whose decodes ran on more than one model (a reload during the dictation) names no model.
+        deliver(spoken, TextOrigin(onDevice = true, model = null))
+        assertEquals(spoken, kb.field.value)
+        assertNull(service.lastOfflineTidy)
     }
 
     @Test
     fun `literal text from the persian model is written as said`() {
-        val literal = "https://example.com/راهنما?q=1 ٠٩١٢٣٤٥٦٧٨٩"
-        deliver(literal, TextOrigin(onDevice = true, modelLanguage = "fa"))
+        val literal = "https://example.com/راهنما?q=1 ٠٩١٢٣٤٥٦٧٨٩ //مثال.ايران/كتاب «علي گفت «سلام» و برگشت»"
+        deliver(literal, fa)
         assertEquals(literal, kb.field.value)
     }
 }

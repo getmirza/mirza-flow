@@ -27,10 +27,12 @@ class LiveOfflineSessionTest {
     private class FakeModel : LiveDecoder {
         val opened = mutableListOf<Stream>()
         var failOnAccept = false
+        /** The model loaded now: each stream is bound to the one loaded when it was opened. */
+        var loaded: OfflineModelInfo? = null
         override fun isLive() = true
-        override fun openLive(): LiveStream = Stream().also { opened += it }
+        override fun openLive(): LiveStream = Stream(loaded).also { opened += it }
 
-        inner class Stream : LiveStream {
+        inner class Stream(override val model: OfflineModelInfo?) : LiveStream {
             val words = mutableListOf<String>()
             var closed = false
             var finished = false
@@ -84,6 +86,28 @@ class LiveOfflineSessionTest {
         assertTrue(model.opened[0].finished && model.opened[0].closed)
         send(session, loud = true, times = 2)
         assertEquals(ServerMessage.Partial("w1 w2"), heard.messages.last())
+    }
+
+    @Test fun `review 2 A4-3 - the session names the model its streams are bound to, and none after a reload`() {
+        val fa = OfflineModelInfo("fa-live", "fa")
+        val model = FakeModel().apply { loaded = fa }
+        val session = LiveOfflineSession(model, Heard(), Inline())
+        send(session, loud = true, times = 3)
+        model.loaded = OfflineModelInfo("en-live", "en") // switched while the phrase is spoken: the open stream is still fa
+        assertEquals(fa, session.model)
+        send(session, loud = false, times = 10) // the pause opens the next phrase's stream, on the English model
+        assertEquals(2, model.opened.size)
+        assertEquals(null, session.model)
+        model.loaded = fa // switched back: the session stays without a model
+        send(session, loud = true, times = 3)
+        send(session, loud = false, times = 10)
+        assertEquals(null, session.model)
+    }
+
+    @Test fun `a live model that cannot name itself gives a session with no model`() {
+        val session = LiveOfflineSession(FakeModel(), Heard(), Inline())
+        send(session, loud = true, times = 3)
+        assertEquals(null, session.model)
     }
 
     @Test fun `stopping decodes the last words, then says finished, and closes the stream`() {

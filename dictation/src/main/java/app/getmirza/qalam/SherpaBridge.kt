@@ -17,6 +17,9 @@ interface SpeechBridge : AutoCloseable {
  * be read at any time. Used by one thread at a time.
  */
 interface LiveStream : AutoCloseable {
+    /** The model this stream is bound to for its whole life, taken when the stream was opened; null: not known. */
+    val model: OfflineModelInfo? get() = null
+
     /** Feeds 16 kHz samples and decodes what they complete. */
     fun accept(samples: FloatArray)
 

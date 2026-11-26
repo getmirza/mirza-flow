@@ -28,9 +28,8 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Volatile private var bridge: SpeechBridge? = null
     /** The model file [bridge] was loaded from; another choice means loading again. */
     private var loadedPath: String? = null
-    /** The language of the model [bridge] was loaded from. */
-    @Volatile override var modelLanguage: String? = null
-        private set
+    /** The model [bridge] was loaded from. Read and written only under this engine's lock, with [bridge]. */
+    private var loaded: OfflineModelInfo? = null
 
     @Synchronized
     override fun prepare() {
@@ -50,7 +49,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
                 )
             }
             loadedPath = dir.absolutePath
-            modelLanguage = spec.language
+            loaded = OfflineModelInfo(spec.id, spec.language)
         } catch (e: Throwable) {
             // Reflection wraps the real cause; the log should show it.
             val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
@@ -71,6 +70,10 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         return text
     }
 
+    /** The decode and the model it ran on, in one hold of the lock: a reload cannot come between them. */
+    @Synchronized
+    override fun decodeTagged(samples: FloatArray): Decoded = Decoded(decode(samples), loaded)
+
     /** True when the chosen model decodes live ([ModelRuntime.STREAMING_TRANSDUCER]); then [openLive] works. */
     override fun isLive(): Boolean = OfflineModels.current(context).runtime == ModelRuntime.STREAMING_TRANSDUCER
 
@@ -83,8 +86,10 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         prepare()
         val owner = bridge as? SherpaStreamingBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
         val live = owner.openStream()
+        val info = loaded
         val engine = this
         return object : LiveStream {
+            override val model: OfflineModelInfo? = info
             private fun <T> guarded(block: () -> T): T = synchronized(engine) {
                 check(bridge === owner) { "the offline model changed during the dictation" }
                 block()
@@ -102,7 +107,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         runCatching { bridge?.close() }
         bridge = null
         loadedPath = null
-        modelLanguage = null
+        loaded = null
     }
 
     companion object {

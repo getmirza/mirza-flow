@@ -17,8 +17,8 @@ import org.robolectric.annotation.Config
  * WP A4, spec پ۳: completion of half-space words before the word ends, with a half-space typed in the middle. The
  * cause and the fix are in keyboard/progress/A4.md (patch A4-halfspace-proposal.patch): the Persian keyboard does not
  * count the half-space as a letter of the word, and the typo fixer takes the typed half-space away. The fix touches
- * the suggestion engine, owned by the thread «کیبرد ۲» (WP Q), so these tests wait for it. With the patch they pass
- * (26 Nov 2026, the whole :mirza suite green).
+ * the suggestion engine, owned by the thread «کیبرد ۲» (WP Q), so these tests wait for it. With the patch applied the
+ * five tests marked "the A4 half-space patch" pass (run on 26 Nov 2026); the other four need more of WP Q.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class, qualifiers = "w411dp-h891dp-mdpi", shadows = [ShadowTestWordList::class])
@@ -74,6 +74,14 @@ class MirzaHalfSpaceCompletionTest {
         kb.type("کت${z}ابها")
         kb.space()
         assertEquals("کت${z}اب${z}ها کت${z}ابها ", kb.field.value)
+    }
+
+    @Ignore("BROKEN until the A4 half-space patch lands with WP Q (review 2 A4-5): two typed half-spaces in a row become one")
+    @Test
+    fun `space never merges two half-spaces the person typed in a row`() {
+        kb.type("کتاب$z${z}ها")
+        kb.space()
+        assertEquals("کتاب$z${z}ها ", kb.field.value)
     }
 
     @Ignore("BROKEN until WP Q (review A4-6, not in the patch): the restart scan stops at the half-space and composes only «خوام»")

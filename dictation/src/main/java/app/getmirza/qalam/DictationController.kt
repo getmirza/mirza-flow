@@ -23,13 +23,15 @@ sealed interface DictationState {
 }
 
 /**
- * Where a result's text was decoded: by the speech model on the phone ([onDevice], in [modelLanguage]) or by the server
+ * Where a result's text was decoded: by the speech model on the phone ([onDevice], by [model]) or by the server
  * ([SERVER]). It travels with each result to [DictationPorts.commit], so a later dictation or a change of the model
  * choice never decides how an earlier result is written (review A4-3). Text from more than one place counts as server.
  */
-data class TextOrigin(val onDevice: Boolean, val modelLanguage: String?) {
+data class TextOrigin(val onDevice: Boolean, val model: OfflineModelInfo?) {
+    val modelLanguage: String? get() = model?.language
+
     companion object {
-        val SERVER = TextOrigin(onDevice = false, modelLanguage = null)
+        val SERVER = TextOrigin(onDevice = false, model = null)
     }
 }
 
@@ -111,9 +113,9 @@ class DictationController(
     /** Where the live text was decoded: on the phone only when every link of this dictation ran the same model there. */
     private fun liveOrigin(): TextOrigin {
         val first = liveSessions.firstOrNull() ?: return TextOrigin.SERVER
-        val language = first.modelLanguage
-        if (!first.onDevice || language == null) return TextOrigin.SERVER
-        return if (liveSessions.all { it.onDevice && it.modelLanguage == language }) TextOrigin(true, language) else TextOrigin.SERVER
+        val model = first.model
+        if (!first.onDevice || model == null) return TextOrigin.SERVER
+        return if (liveSessions.all { it.onDevice && it.model == model }) TextOrigin(true, model) else TextOrigin.SERVER
     }
 
     private fun hold(text: String, origin: TextOrigin) {

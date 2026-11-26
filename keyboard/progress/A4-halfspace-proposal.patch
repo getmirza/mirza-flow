@@ -14,27 +14,34 @@ index 90b1a20..47e8598 100644
 +            id="777b856e-2b9a-4c81-8df8-268d4f131d6e" defaultDictionaryLocale="fa" additionalIsLetterExceptions="&#x200C;" description="Persian QWERTY compact for smaller screens" index="2" />
  </Keyboards>
 diff --git a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
-index 9d0fe76..be7086d 100644
+index 9d0fe76..2087ed9 100644
 --- a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
 +++ b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
-@@ -315,6 +315,16 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
-      * The most common longer word that starts with the typed letters, half-spaces ignored: the engine cannot
-      * complete «میخو» to «می‌خوام» because its words keep the half-space (weakness ۶). Null for under 3 letters.
-      */
+@@ -311,6 +311,23 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
+         return i >= 0 && lexicon.spelling(i) == word && lexicon.score(i) >= MIN_STEM_SCORE
+     }
+ 
 +    /**
-+     * Every half-space typed in [typed] is in [word] after the same letters (half-spaces aside), so a fix or a
-+     * completion keeps each join boundary the person typed (review A4-5).
++     * A fix or a completion keeps every join the person typed (reviews A4-5): at each place between two letters where
++     * [typed] has half-spaces, [word] has exactly as many. So none is taken away («کتاب‌ه» is not «کتابه»), moved
++     * («کت‌ابها» is not «کتاب‌ها») or merged («کتاب‌‌ها» is not «کتاب‌ها»); [word] may add joins where none was typed.
 +     */
 +    private fun keepsJoins(typed: String, word: String): Boolean {
-+        fun joins(s: String): Set<String> =
-+            s.indices.filter { s[it] == PersianLexicon.ZWNJ }.mapTo(HashSet()) { s.substring(0, it).replace(PersianLexicon.ZWNJ.toString(), "") }
-+        return joins(word).containsAll(joins(typed))
++        /** How many half-spaces follow each count of letters. */
++        fun joins(s: String): Map<Int, Int> {
++            val at = HashMap<Int, Int>()
++            var letters = 0
++            for (c in s) if (c == PersianLexicon.ZWNJ) at[letters] = (at[letters] ?: 0) + 1 else letters++
++            return at
++        }
++        val inWord = joins(word)
++        return joins(typed).all { (place, count) -> inWord[place] == count }
 +    }
 +
-     fun completion(typed: String): Fix? {
-         val plain = typed.replace(PersianLexicon.ZWNJ.toString(), "")
-         if (plain.length < 3 || plain.length > MAX_LEN) return null
-@@ -337,9 +347,16 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
+     /**
+      * The most common longer word that starts with the typed letters, half-spaces ignored: the engine cannot
+      * complete «میخو» to «می‌خوام» because its words keep the half-space (weakness ۶). Null for under 3 letters.
+@@ -337,9 +354,16 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
          if (!isPersianWord(t)) return indexOf(picked)
          val typedFirst = list.isNotEmpty() && list[0].toString() == t
          // Known to the engine (main or user dictionary): it highlights the typed word itself.

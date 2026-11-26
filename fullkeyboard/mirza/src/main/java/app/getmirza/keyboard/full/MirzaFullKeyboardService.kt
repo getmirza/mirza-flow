@@ -44,8 +44,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private lateinit var voicePanel: VoicePanel
 
     /**
-     * The last offline voice text the Persian rules changed: the model's words and each changed stretch, so one word
-     * or the whole result can be put back (review A4-4; offsets from the start of the written text). Memory only.
+     * The last offline voice text the Persian rules changed: the model's words and one record per changed word, so one
+     * word or the whole result can be put back (review A4-4; offsets from the start of the written text). Memory only.
+     * Nothing on screen restores them yet: the word-level restore (V2, PR #81) takes these records when it merges.
      */
     internal var lastOfflineTidy: PersianTidy.Result? = null
         private set

@@ -20,7 +20,8 @@ package app.getmirza.keyboard.full
  *   compared from the start tells it apart. No answer, or any doubt: they all go. No time window decides.
  */
 class MirzaOwnWords(private val max: Int = MAX) {
-    data class Change(val typed: String, val written: String, val start: Int) {
+    /** [tidy]: written by «مرتب کن» (V2), not by the typing engine: its restore teaches the engine nothing. */
+    data class Change(val typed: String, val written: String, val start: Int, val tidy: Boolean = false) {
         val end: Int get() = start + written.length
     }
 

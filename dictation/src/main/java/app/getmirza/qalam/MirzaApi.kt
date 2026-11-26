@@ -676,8 +676,11 @@ open class RealtimeSession {
     /** True when the words come from recognition on the phone, not over the network. */
     open val onDevice: Boolean get() = false
 
-    /** The language of the phone's speech model that decodes this session ([onDevice]); null for the server. */
-    open val modelLanguage: String? get() = null
+    /**
+     * The phone's speech model that decoded every text of this session so far ([onDevice]); null for the server, and
+     * when it is not known or more than one model decoded.
+     */
+    open val model: OfflineModelInfo? get() = null
 
     open fun sendAudio(buffer: ByteArray, length: Int) {
         val bytes = buffer.toByteString(0, length)

@@ -7,8 +7,6 @@ import java.util.concurrent.Executors
 interface LiveDecoder {
     fun isLive(): Boolean
     fun openLive(): LiveStream
-    /** The language of the loaded model; null when unknown. */
-    val modelLanguage: String? get() = null
 }
 
 /**
@@ -33,14 +31,13 @@ class LiveOfflineSession(
     /** Touched only on [worker]. */
     private var live: LiveStream? = null
     private var shown = ""
-    /** The language of the model this session's stream runs on (a replaced model ends the stream with an error). */
-    @Volatile private var language: String? = null
+    /** Each phrase has its own stream; every stream names the model it is bound to ([LiveStream.model]). */
+    private val seen = SessionModel()
 
     init {
         worker.execute {
             try {
-                live = decoder.openLive()
-                language = decoder.modelLanguage
+                live = open()
                 if (!cancelled) listener.onOpen()
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)
@@ -97,7 +94,9 @@ class LiveOfflineSession(
     /** The last words are decoded after the user stops; on a slow phone that can take a moment. */
     override val finishGraceMs: Long get() = 20_000
     override val onDevice: Boolean get() = true
-    override val modelLanguage: String? get() = language
+    override val model: OfflineModelInfo? get() = seen.model
+
+    private fun open(): LiveStream = decoder.openLive().also { seen.saw(it.model) }
 
     /** Runs [block] on the worker unless the session is over; a model failure ends the dictation with an error. */
     private fun run(block: () -> Unit) {
@@ -129,6 +128,6 @@ class LiveOfflineSession(
         live = null
         shown = ""
         if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text ")) else listener.onMessage(ServerMessage.Partial(""))
-        if (!last && !cancelled) live = decoder.openLive()
+        if (!last && !cancelled) live = open()
     }
 }

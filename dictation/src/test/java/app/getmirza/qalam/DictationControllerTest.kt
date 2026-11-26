@@ -365,7 +365,24 @@ class DictationControllerTest {
         speak(ServerMessage.Finished(null))
 
         assertEquals(listOf("Ref AB١٢"), ports.committed)
-        assertEquals(listOf(TextOrigin(onDevice = true, modelLanguage = "en")), ports.origins)
+        assertEquals(listOf(TextOrigin(onDevice = true, model = OfflineModelInfo("test-en", "en"))), ports.origins)
+    }
+
+    @Test
+    fun `live text of a phone link that names no model is not the phone model's`() {
+        // Review 2 A4-3: the model was reloaded during the dictation, so the link's decodes ran on more than one model
+        // and the link names none ([RealtimeSession.model] is null). Nothing may then treat the text as Persian.
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onDeviceModelKnown = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("Ref AB١٢, علي?"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("Ref AB١٢, علي?"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
     }
 
     @Test
@@ -882,6 +899,8 @@ internal class FakePorts : DictationPorts {
     val origins = mutableListOf<TextOrigin>()
     /** When set, the next opened links run on the phone with a model in this language. */
     var onDeviceLanguage: String? = null
+    /** False: the next opened phone links name no model (their decodes ran on more than one). */
+    var onDeviceModelKnown = true
     var asyncAudio: ByteArray? = null
     var asyncDone: ((Result<String>) -> Unit)? = null
     val sessionAttempts = mutableListOf<String>()
@@ -899,9 +918,10 @@ internal class FakePorts : DictationPorts {
         session = FakeSession()
         val s = session
         val language = onDeviceLanguage
+        val known = onDeviceModelKnown
         return object : RealtimeSession() {
             override val onDevice: Boolean get() = language != null
-            override val modelLanguage: String? get() = language
+            override val model: OfflineModelInfo? get() = language?.takeIf { known }?.let { OfflineModelInfo("test-$it", it) }
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
