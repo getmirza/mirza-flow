@@ -37,8 +37,8 @@ interface DictationPorts {
     fun commit(text: String)
 
     /**
-     * Runs a voice command (spec ص۷). Called only for a dictation whose completed raw text is one command phrase; never
-     * for partial text, an error path or server cleanup output (review 1, finding 2).
+     * Runs a voice command (spec ص۷). Called only for a dictation the person stopped, whose final raw text is one command
+     * phrase; never for partial text, an error path, a failed microphone or server cleanup output (reviews 1 and 3).
      */
     fun runCommand(command: VoiceCommand) {}
 
@@ -110,6 +110,17 @@ class DictationController(
         runCatching { spoolStore?.delete(id) }
     }
 
+    /** The person stopped this recording ([release]); a recording that ended any other way is never a command. */
+    private var stoppedByPerson = false
+    /** The microphone failed in this dictation: the recording may be cut short. */
+    private var micBroke = false
+
+    /**
+     * The voice command [text] is, when the recording ended by the person's own stop with a working microphone
+     * (review 3, finding 4); else null.
+     */
+    private fun commandIn(text: String): VoiceCommand? = if (stoppedByPerson && !micBroke) matchCommand(text) else null
+
     /** A completed raw result that is a voice command: the command goes in place of text. */
     private fun deliverCommand(command: VoiceCommand) {
         if (cancelPending) heldCommand = command else ports.runCommand(command)
@@ -179,6 +190,8 @@ class DictationController(
         hasOpenedSession = false
         retryCount = 0
         hintsRetried = false
+        stoppedByPerson = false
+        micBroke = false
         synchronized(audioLock) {
             asyncAudioBuffer.clear()
             runCatching { spool?.close() }
@@ -214,6 +227,7 @@ class DictationController(
     }
 
     fun release() {
+        if (state is DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording) stoppedByPerson = true
         when (state) {
             DictationState.Connecting -> stopBeforeLink()
             is DictationState.Recording -> if (!hasOpenedSession) stopBeforeLink() else finish()
@@ -282,6 +296,7 @@ class DictationController(
      * Treated like a release: what was recorded so far is still transcribed.
      */
     private fun micFailed(error: Throwable) {
+        micBroke = true
         report("dictation_mic", "microphone stopped during ${state::class.simpleName}", error)
         when (state) {
             is DictationState.Recording -> if (hasOpenedSession) finish() else stopBeforeLink()
@@ -563,7 +578,7 @@ class DictationController(
                 result.fold(
                     onSuccess = { text ->
                         val cleaned = cleanText(text.trim())
-                        val command = if (cleaned.isEmpty()) null else matchCommand(cleaned)
+                        val command = if (cleaned.isEmpty()) null else commandIn(cleaned)
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
                         } else if (command != null) {
@@ -655,9 +670,9 @@ class DictationController(
     }
 
     /**
-     * The live link ended. [completed]: the recogniser said it had all the audio ([ServerMessage.Finished]). Only then
-     * may the text be a voice command; a closed link or a timeout keeps what it heard as text only, because it may be
-     * the start of a longer sentence (review 2, finding 1).
+     * The live link ended. [completed]: the recogniser said it had all the audio ([ServerMessage.Finished]). Only then,
+     * with every word final and after the person's own stop, may the text be a voice command; a closed link or a
+     * timeout keeps what it heard as text only, because it may be the start of a longer sentence (review 2, finding 1).
      */
     private fun onFinished(taskUid: String?, completed: Boolean) {
         generation++ // the socket is done; later close/failure callbacks are irrelevant
@@ -670,7 +685,8 @@ class DictationController(
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
             return
         }
-        val command = if (completed) matchCommand(raw) else null
+        // A command is a final transcript with no unresolved tail: the end does not make a partial final (review 3, finding 4).
+        val command = if (completed && transcript.partial.isBlank()) commandIn(raw) else null
         if (command != null) {
             deliverCommand(command)
             set(DictationState.Idle)

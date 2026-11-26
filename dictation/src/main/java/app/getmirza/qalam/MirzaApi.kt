@@ -542,7 +542,8 @@ class MirzaApi(private val prefs: Prefs) {
         attemptId: String? = null,
         attemptMode: String? = null,
         purpose: String? = null,
-        terms: List<String> = emptyList(),
+        /** Read when the link opens and its first message is written, not before (spec ص۸). */
+        terms: () -> List<String> = { emptyList() },
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -569,12 +570,12 @@ class MirzaApi(private val prefs: Prefs) {
         attemptId: String?,
         attemptMode: String?,
         purpose: String?,
-        terms: List<String>,
+        terms: () -> List<String>,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms))
+                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms()))
                     listener.onOpen()
                 }
             }

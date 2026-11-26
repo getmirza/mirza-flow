@@ -2,7 +2,7 @@ package app.getmirza.qalam
 
 /** What a voice command needs from the field the keyboard writes into. */
 interface CommandField {
-    /** The editor session: it changes when the keyboard moves to another field or closes. */
+    /** The input session now: it changes with every input start or finish, also a restart on the same field. */
     val session: Int
     /** The selection as start to end (equal for a plain cursor), or null when the field does not answer. */
     fun selection(): Pair<Int, Int>?
@@ -10,15 +10,19 @@ interface CommandField {
     fun before(max: Int): String?
     /** Up to [max] characters after the cursor, or null when the field does not answer. */
     fun after(max: Int): String?
-    /** Deletes [count] characters before the cursor and writes [text] there, as one edit. */
-    fun replaceBefore(count: Int, text: String): Boolean
+    /** Writes [text] in place of exactly [start] to [end] (a range, never the selection); the cursor ends after it. */
+    fun replace(start: Int, end: Int, text: String): Boolean
+    /** Runs [block] as one edit of the field. */
+    fun <T> batch(block: () -> T): T
 }
 
 /**
  * Runs a [VoiceCommand] on the field (spec ص۷). Every command only writes a mark at the cursor, so every command can be
- * taken back (plan V5): for [UNDO_MS] the panel's button undoes it, and «برگردون» undoes the last command while the
- * editor session, the cursor and the text around it are as the command left them. There is no send and no delete in
- * this release (review 2; keyboard/VOICE_COMMANDS.md §4).
+ * taken back (plan V5). There is no send and no delete in this release (review 2; keyboard/VOICE_COMMANDS.md §4).
+ *
+ * One rule for every write, a command or its undo ([change], review 3): inside one batch the input session must be the
+ * expected one and the cursor plain and where expected; then exactly one range, ending at the cursor, is replaced.
+ * Anything else: nothing is written.
  */
 class VoiceCommandRunner(
     private val field: () -> CommandField?,
@@ -27,17 +31,20 @@ class VoiceCommandRunner(
     private val changed: () -> Unit = {},
 ) {
     /**
-     * One command's change at the cursor: [removed] was before the cursor and [inserted] took its place, in editor
-     * [session], leaving the cursor at [cursor] with [contextBefore] before [inserted] and [contextAfter] after it.
+     * One command's change: [removed] ended at the cursor and [inserted] took its place, in input [session], leaving
+     * the cursor at [cursor] with [contextBefore] before [inserted] and [contextAfter] after it.
      */
-    private data class Edit(
+    private class Edit(
         val removed: String,
         val inserted: String,
         val session: Int,
         val cursor: Int,
         val contextBefore: String,
         val contextAfter: String,
-    )
+    ) {
+        /** The editor reported the command's own edit back. */
+        var reported = false
+    }
 
     private var last: Edit? = null
     private var generation = 0
@@ -68,37 +75,61 @@ class VoiceCommandRunner(
         if (had) changed()
     }
 
-    /** Runs [command]; false when the field could not be reached. */
-    fun run(command: VoiceCommand): Boolean {
+    /**
+     * The editor reported its selection (`onUpdateSelection`). The first report with the cursor where the command left
+     * it is the command's own edit coming back. Every other report is a change the command did not make (the person, or
+     * the app writing the draft again, even with the same text and cursor): the undo ends (review 3, finding 3).
+     */
+    fun selectionReported(start: Int, end: Int) {
+        val edit = last ?: return
+        if (!edit.reported && start == end && start == edit.cursor) { edit.reported = true; return }
+        fieldChanged()
+    }
+
+    /**
+     * Runs [command] of a dictation whose recording began in input session [session]: in another session nothing is
+     * written (review 3, finding 2). False when the field could not be reached.
+     */
+    fun run(command: VoiceCommand, session: Int): Boolean {
         if (command == VoiceCommand.UNDO) return undo()
         val f = field() ?: return false
-        // A command never replaces selected text, and a field that does not say where the selection is may have some:
-        // the command does nothing then (review 2, finding 3).
-        val sel = f.selection() ?: return say(tr("کادر جواب نداد؛ فرمان اجرا نشد", "The field did not answer; the command did nothing"))
-        if (sel.first != sel.second) return say(tr("متنی انتخاب شده؛ فرمان اجرا نشد", "Text is selected; the command did nothing"))
-        when (command) {
-            VoiceCommand.PERIOD, VoiceCommand.COMMA, VoiceCommand.QUESTION -> {
-                val before = f.before(LOOKBACK) ?: return false
-                val spaces = before.length - before.trimEnd(' ').length
-                val latin = before.lastOrNull { it.isLetter() }?.let { it in 'A'..'Z' || it in 'a'..'z' } == true
-                val mark = when (command) {
-                    VoiceCommand.PERIOD -> "."
-                    VoiceCommand.COMMA -> if (latin) "," else "،"
-                    else -> if (latin) "?" else "؟"
-                }
-                return edit(f, sel.first, before.takeLast(spaces), "$mark ", when (command) {
-                    VoiceCommand.PERIOD -> tr("نقطه گذاشته شد", "Full stop added")
-                    VoiceCommand.COMMA -> tr("ویرگول گذاشته شد", "Comma added")
-                    else -> tr("علامت سؤال گذاشته شد", "Question mark added")
-                })
+        var removed = ""
+        var inserted = ""
+        val written = change(f, session, cursor = null) { before ->
+            val spaces = before.length - before.trimEnd(' ').length
+            val word = before.dropLast(spaces)
+            // The range always holds the last character before the cursor, written again as it was: a range edit needs
+            // a range, and a mark with nothing before it has no place to go.
+            if (word.isEmpty()) return@change null
+            val kept = word.takeLast(if (word.length >= 2 && Character.isSurrogatePair(word[word.length - 2], word.last())) 2 else 1)
+            val latin = word.lastOrNull { it.isLetter() }?.let { it in 'A'..'Z' || it in 'a'..'z' } == true
+            removed = before.takeLast(kept.length + spaces)
+            inserted = kept + when (command) {
+                VoiceCommand.PERIOD -> ". "
+                VoiceCommand.COMMA -> if (latin) ", " else "، "
+                VoiceCommand.QUESTION -> if (latin) "? " else "؟ "
+                else -> NEW_LINE
             }
-            VoiceCommand.NEW_LINE -> {
-                val before = f.before(LOOKBACK) ?: return false
-                val spaces = before.length - before.trimEnd(' ').length
-                return edit(f, sel.first, before.takeLast(spaces), "\n", tr("خط بعد", "New line"))
-            }
-            VoiceCommand.UNDO -> return false
+            removed to inserted
         }
+        val cursor = written ?: return say(tr("فرمان اجرا نشد", "The command did nothing"))
+        val done = when (command) {
+            VoiceCommand.PERIOD -> tr("نقطه گذاشته شد", "Full stop added")
+            VoiceCommand.COMMA -> tr("ویرگول گذاشته شد", "Comma added")
+            VoiceCommand.QUESTION -> tr("علامت سؤال گذاشته شد", "Question mark added")
+            else -> tr("خط بعد", "New line")
+        }
+        val before = f.before(CONTEXT + inserted.length)
+        val after = f.after(CONTEXT)
+        // The undo is kept only when the field shows the edit where it was made (review 1, finding 3).
+        last = if (before != null && after != null && before.endsWith(inserted) && f.selection() == (cursor to cursor)) {
+            Edit(removed, inserted, session, cursor, before.dropLast(inserted.length), after)
+        } else {
+            null
+        }
+        if (last == null) return say(done)
+        open(done + tr("؛ برای برگرداندن، دکمه را بزنید", "; tap the button to undo"))
+        return true
     }
 
     /** Takes back the last command's text change, if the field is as the command left it. */
@@ -106,35 +137,29 @@ class VoiceCommandRunner(
         val edit = last ?: return say(tr("فرمانی برای برگرداندن نیست", "Nothing to undo"))
         last = null
         val f = field() ?: return say(tr("متن عوض شده و برنمی‌گردد", "The text changed; nothing undone"))
-        if (!unchangedSince(f, edit)) return say(tr("متن عوض شده و برنمی‌گردد", "The text changed; nothing undone"))
-        if (!f.replaceBefore(edit.inserted.length, edit.removed)) return say(tr("برنگشت", "Not undone"))
-        return say(tr("برگشت", "Undone"))
-    }
-
-    /** Same editor, the cursor where the command left it, and the same text on both sides. */
-    private fun unchangedSince(f: CommandField, e: Edit): Boolean {
-        if (f.session != e.session) return false
-        if (f.selection() != (e.cursor to e.cursor)) return false
-        // The same windows as at the edit, so text that appeared where there was none is seen too.
-        if (f.before(CONTEXT + e.inserted.length) != e.contextBefore + e.inserted) return false
-        return f.after(CONTEXT) == e.contextAfter
-    }
-
-    private fun edit(f: CommandField, at: Int, removed: String, inserted: String, done: String): Boolean {
-        val sessionAtStart = f.session
-        if (!f.replaceBefore(removed.length, inserted)) return say(tr("کادر نپذیرفت", "The field refused"))
-        val cursor = at - removed.length + inserted.length
-        val before = f.before(CONTEXT + inserted.length)
-        val after = f.after(CONTEXT)
-        // The undo is kept only when the field shows the edit where it was made (review 1, finding 3).
-        last = if (before != null && after != null && before.endsWith(inserted) && f.selection() == (cursor to cursor)) {
-            Edit(removed, inserted, sessionAtStart, cursor, before.dropLast(inserted.length), after)
-        } else {
-            null
+        val written = change(f, edit.session, edit.cursor) {
+            // The same windows as at the edit, so text that appeared where there was none is seen too.
+            val same = f.before(CONTEXT + edit.inserted.length) == edit.contextBefore + edit.inserted && f.after(CONTEXT) == edit.contextAfter
+            if (same) edit.inserted to edit.removed else null
         }
-        if (last == null) return say(done)
-        open(done + tr("؛ برای برگرداندن، دکمه را بزنید", "; tap the button to undo"))
-        return true
+        return say(if (written != null) tr("برگشت", "Undone") else tr("متن عوض شده و برنمی‌گردد", "The text changed; nothing undone"))
+    }
+
+    /**
+     * The one checked range edit (review 3, findings 1 and 2). Inside one batch: the input session is [session], the
+     * selection is a plain cursor (at [cursor], when given), and [plan], given the text before the cursor, names the text
+     * to take away right before the cursor and the text to write there. Returns the cursor after the edit, or null when
+     * nothing was written. A selection is never replaced: with one, or with no answer about it, nothing is written.
+     */
+    private fun change(f: CommandField, session: Int, cursor: Int?, plan: (String) -> Pair<String, String>?): Int? = f.batch {
+        if (f.session != session) return@batch null
+        val sel = f.selection() ?: return@batch null
+        if (sel.first != sel.second || (cursor != null && sel.first != cursor)) return@batch null
+        val before = f.before(LOOKBACK) ?: return@batch null
+        val (removed, inserted) = plan(before) ?: return@batch null
+        if (removed.isEmpty() || !before.endsWith(removed)) return@batch null
+        if (!f.replace(sel.first - removed.length, sel.first, inserted)) return@batch null
+        sel.first - removed.length + inserted.length
     }
 
     /** A note with no undo. */
@@ -169,6 +194,7 @@ class VoiceCommandRunner(
     companion object {
         const val UNDO_MS = 3_000L
         private const val LOOKBACK = 64
+        private const val NEW_LINE = "\n"
         /** Text checked on each side of a command's edit before it is taken back. */
         private const val CONTEXT = 32
     }

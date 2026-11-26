@@ -130,8 +130,8 @@ object DictationEngines {
         sampleRate: Int,
         languageHints: List<String>,
         attemptId: String? = null,
-        /** Words for the recogniser to expect (spec ص۸); online only. */
-        terms: List<String> = emptyList(),
+        /** Words for the recogniser to expect (spec ص۸); online only, read when the link opens. */
+        terms: () -> List<String> = { emptyList() },
     ): RealtimeSession {
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,

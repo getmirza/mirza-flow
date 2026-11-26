@@ -35,11 +35,20 @@ object VoiceCommands {
      * recogniser adds that full stop by itself (keyboard/VOICE_COMMANDS.md rule 2). Quotes, «؟», «!», «،» or any other
      * mark make the dictation text, because the person said them or the recogniser heard a sentence (review 1).
      */
-    fun match(text: String): VoiceCommand? {
+    fun match(text: String): VoiceCommand? = core(text)?.let { byPhrase[it] }
+
+    /**
+     * True while [text] is a command or the start of one: live text of a dictation that may still end as a command.
+     * Such text is shown in the panel only, never in the field (review 3, finding 1). True for every text [match] accepts.
+     */
+    fun couldBe(text: String): Boolean = core(text)?.let { start -> byPhrase.keys.any { it.startsWith(start) } } == true
+
+    /** [text] in the form of [PHRASES], or null when it holds anything a command phrase cannot. */
+    private fun core(text: String): String? {
         if (text.length > maxChars * 2) return null
         val core = text.trim().removeSuffix(".").trimEnd()
         if (core.any { !it.isLetter() && !it.isWhitespace() && !isMark(it) && Character.getType(it) != Character.FORMAT.toInt() }) return null
-        return byPhrase[normalize(core)]
+        return normalize(core)
     }
 
     private fun isMark(c: Char) = Character.getType(c) == Character.NON_SPACING_MARK.toInt()
