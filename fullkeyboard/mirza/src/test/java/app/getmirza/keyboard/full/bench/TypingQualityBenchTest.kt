@@ -117,6 +117,9 @@ class TypingQualityBenchTest {
         // English and the monkeytype sets come after the Persian numbers, which do not change.
         val numbers = linkedMapOf<String, Double>()
         val full = report + englishAndMonkeytype(context, lib!!, engine, detector, common, moduleDir, numbers)
+        // The English engine switched the Persian-only steps off (MirzaTypoFix.persianActive, a process-wide flag):
+        // switch them back, so the tests that run after this bench in the same JVM see the Persian keyboard.
+        engine.activate()
         println(full)
         File(moduleDir, "build/typing-bench").mkdirs()
         File(moduleDir, "build/typing-bench/report.txt").writeText(full)
