@@ -75,6 +75,7 @@ class MirzaShotFeature(
     /** Crops on a worker, then commits into the field that was open at the tap, or opens the share sheet. */
     fun send(shot: Shot, box: CropBox) {
         val asked = ims.currentInputEditorInfo?.let { it.packageName to it.fieldId }
+        android.util.Log.i(TAG, "send asked, cropped=${!box.isFull}")
         shots.dismissChip()
         closePages()
         shots.prepare(shot, box) { uri ->
@@ -83,6 +84,7 @@ class MirzaShotFeature(
             // Another field opened meanwhile: never commit into it; the share sheet lets the person choose.
             val result = MirzaImageSend.send(ims, info, info?.let { ims.currentInputConnection }, uri)
             if (result == MirzaImageSend.Result.FAILED) say(tr("عکس صفحه فرستاده نشد.", "The screenshot wasn't sent."))
+            android.util.Log.i(TAG, "send: ${result.name.lowercase()}, cropped=${!box.isFull}")
             Monitoring.event(EVENT, mapOf("action" to result.name.lowercase(), "cropped" to !box.isFull))
         }
     }
@@ -91,6 +93,7 @@ class MirzaShotFeature(
 
     companion object {
         const val EVENT = "keyboard_image"
+        private const val TAG = "MirzaShots"
         private const val CROP_PREVIEW_PX = 1080
     }
 }

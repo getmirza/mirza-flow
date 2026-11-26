@@ -19,6 +19,7 @@ import app.getmirza.qalam.tr
  */
 object MirzaImageSend {
     enum class Result { COMMITTED, SHARED, FAILED }
+    private const val TAG = "MirzaImageSend"
 
     /** The field takes [mime] by image commit. */
     fun accepts(info: EditorInfo?, mime: String = MirzaCrop.MIME): Boolean {
@@ -33,7 +34,9 @@ object MirzaImageSend {
         ic: InputConnection?,
         uri: Uri,
         mime: String = MirzaCrop.MIME,
-        share: (Intent) -> Boolean = { intent -> runCatching { context.startActivity(intent) }.isSuccess },
+        share: (Intent) -> Boolean = { intent ->
+            runCatching { context.startActivity(intent) }.onFailure { android.util.Log.w(TAG, "share sheet: ${it.javaClass.simpleName}") }.isSuccess
+        },
     ): Result {
         if (info != null && ic != null && accepts(info, mime)) {
             val content = InputContentInfoCompat(uri, ClipDescription(tr("عکس صفحه", "Screenshot"), arrayOf(mime)), null)
@@ -44,7 +47,9 @@ object MirzaImageSend {
             }.getOrDefault(false)
             if (done) return Result.COMMITTED
         }
-        return if (share(shareIntent(uri, mime))) Result.SHARED else Result.FAILED
+        if (share(shareIntent(uri, mime))) return Result.SHARED
+        android.util.Log.w(TAG, "share sheet did not open")
+        return Result.FAILED
     }
 
     fun shareIntent(uri: Uri, mime: String = MirzaCrop.MIME): Intent {

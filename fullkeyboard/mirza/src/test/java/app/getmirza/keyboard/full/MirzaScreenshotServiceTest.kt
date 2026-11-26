@@ -46,6 +46,8 @@ class MirzaScreenshotServiceTest {
     private fun newScreenshot() { source.shot = Shot(++nextId, "content://media/external/images/media/$nextId", System.currentTimeMillis() - 5_000) }
 
     private fun start(granted: Boolean) {
+        // FileProvider keeps each authority's folders in a static cache; every Robolectric test has new folders.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() }
         if (granted) shadowOf(context as android.app.Application).grantPermissions(MirzaImageAccess.permission)
         else shadowOf(context as android.app.Application).denyPermissions(MirzaImageAccess.permission)
         MirzaShots.testSource = source
@@ -72,9 +74,12 @@ class MirzaScreenshotServiceTest {
         newScreenshot()
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "سلام"))
         kb.reopen()
+        // The copied-text chip is in the bar: closing it brings the clipboard button back.
+        kb.tap(kb.topBar.view, tr("بستن", "Close"))
         kb.tap(kb.topBar.view, clipButton)
         assertTrue(kb.clipPanel.isShowing)
-        kb.views(kb.clipPanel.view).first { it.tag == MirzaClipboardPanel.SYSTEM_ID }.performClick()
+        // The first card: the copied text (saved in the history, or the system clip before it is).
+        kb.views(kb.clipPanel.view).first { it.tag is Long }.performClick()
         kb.idle()
         assertTrue(kb.field.value, kb.field.value.endsWith("سلام"))
         assertFalse(chipShown())
@@ -113,8 +118,8 @@ class MirzaScreenshotServiceTest {
         assertTrue(chipShown())
         kb.tap(kb.topBar.view, sendChip)
         kb.settle()
-        val chooser = shadowOf(kb.service).nextStartedActivity
-        assertNotNull(chooser)
+        val chooser = shadowOf(kb.service).nextStartedActivity ?: shadowOf(context as android.app.Application).nextStartedActivity
+        assertNotNull("started: none; snack/log: " + org.robolectric.shadows.ShadowLog.getLogs().takeLast(15).joinToString("\n") { it.tag + ": " + it.msg + " " + it.throwable }, chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     }
 

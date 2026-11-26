@@ -193,7 +193,8 @@ class MirzaShots(
     fun prepare(shot: Shot, box: CropBox, done: (Uri?) -> Unit) {
         if (!granted()) return done(null)
         io.execute {
-            val uri = runCatching { MirzaCrop.writeForSending(context, source, shot, box) }.getOrNull()
+            val uri = runCatching { MirzaCrop.writeForSending(context, source, shot, box) }
+                .onFailure { android.util.Log.w("MirzaShots", "prepare: ${it.javaClass.simpleName}") }.getOrNull()
             main.post { done(uri) }
         }
     }

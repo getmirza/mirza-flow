@@ -74,6 +74,8 @@ class MirzaScreenshotTest {
         MirzaImageAccess.setDeclined(context, false)
         MirzaImageAccess.setChipDone(context, -1)
         shadowOf(context).denyPermissions(MirzaImageAccess.permission)
+        // FileProvider keeps each authority's folders in a static cache; every Robolectric test has new folders.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() }
     }
 
     @After
