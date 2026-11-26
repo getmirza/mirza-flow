@@ -291,6 +291,19 @@ class MirzaAccessibilityTest {
         assertFalse("off again: ${themeId()}", MirzaLook.isHighContrastTheme(themeId()))
     }
 
+    /** Typing speed (س): with no setting changed, a new open keeps the same key view (no rebuild on the open path). */
+    @Test
+    fun `م۸ opening again without a settings change keeps the same key view`() {
+        val view = keyView()
+        kb.closeAndOpen()
+        kb.closeAndOpen()
+        kb.reopen()
+        assertTrue("same key view after opening again", view === keyView())
+        MirzaKeyFont.set(context, MirzaKeyFont.LARGE)
+        kb.closeAndOpen()
+        assertFalse("a changed setting makes a new view", view === keyView())
+    }
+
     @Test
     fun `م۸ the height chosen in settings stays after a restart`() {
         val normal = keys().first().height
