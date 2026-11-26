@@ -1,0 +1,59 @@
+package app.getmirza.keyboard.full
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import app.getmirza.qalam.DialogButton
+import app.getmirza.qalam.MirzaDialog
+import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.tr
+
+/**
+ * Image access at first use (spec ک۵): opened from the clipboard page's «اجازه» only. It says in plain words what the
+ * access is for, then Android asks. «نه، ممنون» or Android's «اجازه نمی‌دهم» is remembered and the page stops asking.
+ */
+class MirzaImageAccessActivity : Activity() {
+    private var asking = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (MirzaImageAccess.isGranted(this)) return finish()
+        val dialog = MirzaDialog.show(
+            this,
+            tr("نمایش عکس‌های صفحه", "Show screenshots"),
+            tr(
+                "میرزا با این اجازه، عکس صفحهٔ تازه‌ای را که گرفته‌اید در کلیپ‌بورد کیبرد نشان می‌دهد تا با یک ضربه، یا پس از بریدن، بفرستید. عکس‌ها از گوشی بیرون نمی‌روند و فقط وقتی خودتان «فرستادن» را بزنید به برنامه‌ای که در آن می‌نویسید داده می‌شوند. بدون این اجازه هم کلیپ‌بورد کامل کار می‌کند.",
+                "With this permission Mirza shows your newest screenshot in the keyboard's clipboard, so you can send it with one tap, or crop it first. Pictures never leave the phone; one goes to the app you are typing in only when you tap “Send”. The clipboard works fully without this permission.",
+            ),
+            listOf(
+                DialogButton(tr("نه، ممنون", "No, thanks")) { answer(false) },
+                DialogButton(tr("اجازه می‌دهم", "Allow"), DialogButton.Style.PRIMARY) {
+                    asking = true
+                    requestPermissions(arrayOf(MirzaImageAccess.permission), REQUEST)
+                },
+            ),
+        )
+        // The button's action runs after the dismiss: decide on the next turn of the main loop.
+        dialog.setOnDismissListener { window.decorView.post { if (!asking && !isFinishing) finish() } }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode != REQUEST) return
+        answer(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun answer(granted: Boolean) {
+        MirzaImageAccess.setDeclined(this, !granted)
+        Monitoring.event("keyboard_image_access", mapOf("granted" to granted))
+        finish()
+    }
+
+    companion object {
+        private const val REQUEST = 41
+
+        fun intent(context: Context): Intent =
+            Intent(context, MirzaImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+}
