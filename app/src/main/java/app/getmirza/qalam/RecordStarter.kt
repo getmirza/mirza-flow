@@ -216,7 +216,7 @@ class RecordStarter(private val activity: Activity) {
             pendingNotify = null
             val on = notificationsOn()
             Monitoring.event(if (on) "permission_granted" else "permission_denied", mapOf("which" to "notifications"))
-            if (on) startKind(kind) else explainNotifications { startKind(kind) }
+            if (on) startChecked(kind) else explainNotifications { startChecked(kind) }
             return
         }
         if (requestCode != REQ_MIC) return
