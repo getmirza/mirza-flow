@@ -7,6 +7,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,5 +109,51 @@ class MirzaRealWordSpaceTest {
     fun `an unambiguous half-space form is still written on space`() {
         write("میروم")
         assertEquals("می‌روم ", kb.field.value)
+    }
+
+    /** D1b review 1, F1: hand-reviewed real words Space replaced at 716e89e stay; the near word is offered. */
+    @Test
+    fun `reviewed real words space used to replace stay as typed`() {
+        for ((word, near) in listOf("باهش" to "باشه", "مدراس" to "مدارس", "نالیده" to "نادیده")) {
+            val strip = typeWord(word)
+            assertTrue("«$near» offered for «$word»: $strip", near in strip)
+            kb.space()
+        }
+        assertEquals("باهش مدراس نالیده ", kb.field.value)
+    }
+
+    /** D1b review 1, F1: corpus typos the review dropped from the real-word table are fixed again. */
+    @Test
+    fun `reviewed corpus typos are fixed again`() {
+        write("پیچده", "یقیین", "مالیکت")
+        assertEquals("پیچیده یقین مالکیت ", kb.field.value)
+    }
+
+    /** D1b review 1, F2: joined forms that are not words get their half-space on Space again («میگی» class). */
+    @Test
+    fun `joined verbs and compounds that are not words get the half-space`() {
+        write("میگی", "میشی", "میری", "دانشآموزی", "روبهروی")
+        assertEquals("می‌گی می‌شی می‌ری دانش‌آموزی روبه‌روی ", kb.field.value)
+    }
+
+    /** D1b review 1, F2: a joined word whose half-space form is not a word stays, and the bogus form is not offered. */
+    @Test
+    fun `a joined word with no half-space form stays and nothing bogus is offered`() {
+        for ((word, bogus) in listOf("میلادی" to "می‌لادی", "میامی" to "می‌امی", "مینی" to "می‌نی")) {
+            val strip = typeWord(word)
+            assertFalse("«$bogus» offered: $strip", bogus in strip)
+            kb.space()
+        }
+        assertEquals("میلادی میامی مینی ", kb.field.value)
+    }
+
+    /** D1b review 1, F2: the keyboard's bar-only list is the reviewed list of halfspace.py. */
+    @Test
+    fun `the bar-only list is the reviewed list`() {
+        val script = java.io.File(System.getProperty("user.dir")!!, "../addons/languages/persian/pack/dictionary/tools/halfspace.py").readText()
+        val listed = Regex("""BAR_ONLY = \{([^}]*)\}""").find(script)!!.groupValues[1]
+        assertEquals(Regex("\"([^\"]+)\"").findAll(listed).map { it.groupValues[1] }.toSet(), MirzaHalfSpace.BAR_ONLY)
+        val pairs = MirzaHalfSpace.parse(java.io.File(System.getProperty("user.dir")!!, "src/main/assets/persian_halfspace.tsv").readText())
+        for (w in MirzaHalfSpace.BAR_ONLY) assertTrue("$w has a pair", w in pairs)
     }
 }

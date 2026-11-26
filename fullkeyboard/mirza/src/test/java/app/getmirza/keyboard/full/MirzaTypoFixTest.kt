@@ -110,13 +110,20 @@ class MirzaTypoFixTest {
         assertEquals("without the table it is fixed", "سلام", write("سلم"))
     }
 
-    /** D1-R2: a joined form that is a common plain word plus «ی» («میدانی» = «میدان» + «ی») is ambiguous. */
-    @Test fun aJoinedFormThatIsAlsoAWordIsAmbiguous() {
-        val f = PersianTypoFixer(PersianLexicon.parse("میدان\t153\nهفته\t216\nمیز\t20"))
-        assertTrue(f.alsoAPlainWord("میدانی"))
-        assertFalse("«ه» + «ی» is the ezafe, written with a half-space", f.alsoAPlainWord("هفتهی"))
-        assertFalse("a rare stem does not count", f.alsoAPlainWord("میزی"))
-        assertFalse(f.alsoAPlainWord("میروم"))
+    /** D1b review 1, F7: the edge of the gap (120 kept, 121 fixed) and the hand-reviewed «always keep» mark. */
+    @Test fun theGapEdgeAndTheAlwaysKeepMark() {
+        val o = PersianTypoFixer.REAL_WORD_OFFSET
+        // «سلام» scores 240: a stored «سلم» of o + 120 is exactly 120 below it, o + 119 is 121 below.
+        fixer.realWords = PersianLexicon.parse("سلم\t${o + 120}")
+        assertEquals("gap 120: kept", "سلم", write("سلم"))
+        fixer.realWords = PersianLexicon.parse("سلم\t${o + 119}")
+        assertEquals("gap 121: fixed", "سلام", write("سلم"))
+        // «کناب» far below «کتاب» is fixed, unless the review marked it a real word.
+        fixer.realWords = PersianLexicon.parse("کناب\t${PersianTypoFixer.ALWAYS_KEEP}")
+        val strip = mutableListOf<CharSequence>("کناب")
+        assertEquals("always kept", "کناب", write("کناب", strip))
+        assertTrue("the fix stays in the bar: $strip", "کتاب" in strip.map { it.toString() })
+        fixer.realWords = null
     }
 
     @Test fun theShippedRealWordTableIsCompactAndHasTheReviewersWords() {
@@ -127,6 +134,10 @@ class MirzaTypoFixTest {
         println("persian_realwords.tsv: ${real.size} words, ${file.length() / 1024} KB, parsed in $loadMs ms")
         assertTrue("size ${file.length()}", file.length() < 1_500_000)
         for (w in listOf("مسته", "رافق")) assertTrue(w, real.find(w) >= 0)
+        // D1b review 1, F1: reviewed real words carry the mark; reviewed typos are out of the table.
+        for (w in listOf("باهش", "مدراس", "نالیده", "آژان")) assertEquals(w, PersianTypoFixer.ALWAYS_KEEP, real.score(real.find(w)))
+        for (w in listOf("پیچده", "یقیین", "مالیکت", "استرتژیک", "محدویتی", "استباط")) assertEquals(w, -1, real.find(w))
+        assertTrue("corpus scores stay below the mark", (0 until real.size).all { real.score(it) < 200 || real.score(it) == PersianTypoFixer.ALWAYS_KEEP })
         val typoTable = PersianLexicon.parse(java.io.File(file.parentFile, "persian_words.tsv").readText())
         assertTrue("no word of the typo table is repeated", (0 until real.size).none { typoTable.find(real.spelling(it)) >= 0 })
     }

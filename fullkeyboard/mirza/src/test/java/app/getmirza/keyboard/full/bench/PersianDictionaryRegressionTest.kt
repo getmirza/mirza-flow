@@ -70,6 +70,9 @@ class PersianDictionaryRegressionTest {
             "دانلد" to "دانلود", // wave 2a, D1: a corpus misspelling no longer protects itself
             "خیلیی" to "خیلی", // D1b: in the real-word table, but far rarer than its word
             "قفط" to "فقط", // D1b: the same, swapped letters
+            // D1b review 1, F2: joined forms that are not words, which the «…ی» rule had left joined
+            "میگی" to "می‌گی", "میشی" to "می‌شی", "دانشآموزی" to "دانش‌آموزی",
+            "پیچده" to "پیچیده", // D1b review 1, F1: a corpus typo dropped from the real-word table
         )
 
         /** Correct words space must leave alone (spec principle 3). */
@@ -79,6 +82,8 @@ class PersianDictionaryRegressionTest {
             "گذاردیم", "بمالیم", "مغازله", "کورسو",
             // D1 second review, D1-R2: real words the list lacks, and a joined form that is also a word
             "مسته", "رافق", "میدانی",
+            // D1b review 1: hand-reviewed real words Space used to replace, and a joined word with no half-space form
+            "باهش", "مدراس", "نالیده", "میلادی",
         )
 
         private var engine: PersianTypingBench.Engine? = null

@@ -49,23 +49,43 @@ public class NextWordDictionary implements NextWordSuggestions {
   }
 
   /**
+   * Mirza (D1b review 1, F3): one lock for the stored files of the process. {@link #load}, {@link #close} and
+   * {@link #forgetEverywhere} take it around their whole read or write, so a forget cannot be undone by a close that
+   * read the pairs before it, and two writes never mix in one file. Key-path calls ({@link #getNextWords},
+   * {@link #notifyNextTypedWord}) never take it: they take only the dictionary's own lock, which is held for
+   * in-memory work only (F6). Order: this lock first, then a dictionary's.
+   */
+  private static final Object msFileLock = new Object();
+
+  /** True when the stored file could not be read: [close] then keeps the file instead of overwriting it. */
+  private boolean mReadFailed = false;
+
+  /**
    * Mirza (D1-R3): forgets [word] in every pair, as the first word and as the next word, in each open dictionary of
-   * [locale] and in the stored file. Off the main thread (it reads and writes the file).
+   * [locale] and in the stored file. Off the main thread (it reads and writes the file). When the file cannot be
+   * read it is left as it is (F3: a failed read must not store an empty list).
    */
   public static void forgetEverywhere(Context context, String locale, String word) {
-    List<NextWordDictionary> open = new ArrayList<>();
-    synchronized (msOpen) {
-      for (NextWordDictionary d : msOpen) if (d.mLocale.equals(locale)) open.add(d);
+    synchronized (msFileLock) {
+      List<NextWordDictionary> open = new ArrayList<>();
+      synchronized (msOpen) {
+        for (NextWordDictionary d : msOpen) if (d.mLocale.equals(locale)) open.add(d);
+      }
+      for (NextWordDictionary d : open) d.forgetWord(word);
+      NextWordsStorage storage = new NextWordsStorage(context, locale);
+      List<NextWordsContainer> stored = storage.readStoredNextWords();
+      if (stored == null) {
+        Log.w(TAG, "forgetEverywhere: the stored next words could not be read; the file is left as it is");
+        return;
+      }
+      List<NextWordsContainer> kept = new ArrayList<>();
+      for (NextWordsContainer container : stored) {
+        if (container.word.equals(word)) continue;
+        container.removeNextWord(word);
+        if (!container.isEmpty()) kept.add(container);
+      }
+      storage.storeNextWords(kept);
     }
-    for (NextWordDictionary d : open) d.forgetWord(word);
-    NextWordsStorage storage = new NextWordsStorage(context, locale);
-    List<NextWordsContainer> kept = new ArrayList<>();
-    for (NextWordsContainer container : storage.loadStoredNextWords()) {
-      if (container.word.equals(word)) continue;
-      container.removeNextWord(word);
-      if (!container.isEmpty()) kept.add(container);
-    }
-    storage.storeNextWords(kept);
   }
 
   /** Mirza (D1-R3): forgets [word] in this dictionary's pairs (memory; written by [close]). */
@@ -120,14 +140,36 @@ public class NextWordDictionary implements NextWordSuggestions {
     return mReusableNextWordsIterable;
   }
 
-  public synchronized void close() {
-    mStorage.storeNextWords(mNextWordMap.values());
+  /**
+   * Writes the pairs. Mirza (D1b review 1, F3, F6): the pairs are encoded under this dictionary's lock (memory
+   * only) and written under the file lock; nothing is written when the file could not be read at [load].
+   */
+  public void close() {
+    synchronized (msFileLock) {
+      final byte[] encoded;
+      synchronized (this) {
+        if (mReadFailed) {
+          Log.w(TAG, "close: the stored next words could not be read at load; the file is left as it is");
+          return;
+        }
+        encoded = NextWordsStorage.encode(mNextWordMap.values());
+      }
+      mStorage.storeEncoded(encoded);
+    }
   }
 
-  public synchronized void load() {
-    for (NextWordsContainer container : mStorage.loadStoredNextWords()) {
-      if (BuildConfig.DEBUG) Log.d(TAG, "Loaded " + container);
-      mNextWordMap.put(container.word, container);
+  /** Reads the pairs (file lock, outside this dictionary's lock) and adds them (this dictionary's lock). */
+  public void load() {
+    synchronized (msFileLock) {
+      List<NextWordsContainer> stored = mStorage.readStoredNextWords();
+      synchronized (this) {
+        mReadFailed = stored == null;
+        if (stored == null) return;
+        for (NextWordsContainer container : stored) {
+          if (BuildConfig.DEBUG) Log.d(TAG, "Loaded " + container);
+          mNextWordMap.put(container.word, container);
+        }
+      }
     }
   }
 
@@ -151,6 +193,7 @@ public class NextWordDictionary implements NextWordSuggestions {
   public synchronized void clearData() {
     resetSentence();
     mNextWordMap.clear();
+    mReadFailed = false; // a clear is written on close, even over a file that could not be read
   }
 
   private static class SimpleIterable implements Iterable<String> {

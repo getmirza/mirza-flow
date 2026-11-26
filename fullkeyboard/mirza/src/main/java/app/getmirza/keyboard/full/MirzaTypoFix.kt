@@ -27,17 +27,23 @@ object MirzaTypoFix {
 
     @Volatile private var keys: List<PersianTypoFixer.KeyInfo> = emptyList()
 
-    /** Reads the word scores off the main thread. */
+    /**
+     * Reads the word scores off the main thread. D1b review 1, F5: the real-word table is parsed first, so the
+     * fixer is never published without it, and only once per process (1 MB; [install] runs on every keyboard start).
+     */
     fun install(context: Context) {
         val app = context.applicationContext
         Thread({
+            val real = loadRealWords(app)
             MirzaPacks.load(app, MirzaPackKind.DICTIONARY) { text ->
-                fixer = PersianTypoFixer(PersianLexicon.parse(text)).also { it.setKeys(keys); it.realWords = realWords }
+                fixer = PersianTypoFixer(PersianLexicon.parse(text)).also { it.setKeys(keys); it.realWords = real }
             }
-            val real = runCatching { PersianLexicon.parse(app.assets.open(REAL_WORDS_ASSET).bufferedReader().use { it.readText() }) }.getOrNull()
-            fixer?.realWords = real
-            realWords = real
         }, "mirza-typofix").start()
+    }
+
+    private fun loadRealWords(app: Context): PersianLexicon? = synchronized(this) {
+        realWords ?: runCatching { PersianLexicon.parse(app.assets.open(REAL_WORDS_ASSET).bufferedReader().use { it.readText() }) }
+            .getOrNull().also { realWords = it }
     }
 
     /** The keys of the current alphabet keyboard (neighbours for the near-key error). */
@@ -51,9 +57,6 @@ object MirzaTypoFix {
         if (!persianActive) return highlighted
         return f.rewrite(typed, list, highlighted, autoCorrect)
     }
-
-    /** True when the joined form [typed] is also a word of its own («میدانی»): space keeps it (D1-R2). */
-    fun alsoAPlainWord(typed: CharSequence): Boolean = fixer?.alsoAPlainWord(typed.toString()) == true
 }
 
 /**
@@ -384,17 +387,9 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         val real = realWords ?: return false
         val i = real.find(typed)
         if (i < 0 || real.spelling(i) != typed) return false
+        // D1b review 1, F1: hand-reviewed real words («باهش», «مدراس») are kept however common the fix is.
+        if (real.score(i) == ALWAYS_KEEP) return true
         return fix.score - (real.score(i) - REAL_WORD_OFFSET) <= MAX_REAL_WORD_GAP
-    }
-
-    /**
-     * A joined half-space form that is also a word: a common plain word plus «ی» («میدانی» = «میدان» + «ی», in
-     * «پژوهش میدانی»; it is also «می‌دانی»). After «ه» the «ی» is the ezafe, which takes a half-space («هفته‌ی»).
-     */
-    fun alsoAPlainWord(joined: String): Boolean {
-        if (joined.length < 3 || joined.last() != 'ی' || PersianLexicon.ZWNJ in joined) return false
-        val stem = joined.dropLast(1)
-        return stem.last() != 'ه' && commonWord(stem)
     }
 
     /**
@@ -447,10 +442,19 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         const val REAL_WORD_OFFSET = 100
 
         /**
+         * D1b review 1, F1: the real-word table's mark for a hand-reviewed real word (realwords.py ALWAYS_KEEP,
+         * dictionary/tools/realwords_keep.tsv): space never replaces it; the fix stays in the bar. Corpus scores in
+         * the table stay below 200.
+         */
+        const val ALWAYS_KEEP = 255
+
+        /**
          * Space keeps a real word unless its fix scores more than this above it (about 45 points per tenfold
          * frequency, so 120 is about 500 times more common). Reviewer's examples: «مسته» 105 below «پسته», «رافق» 74
          * below «بافق». Bench typos that are in the table sit 79–150 below their word: 150 cost 0.8 points of typo
          * fixes, 120 about 0.3 (keyboard/TYPING_BENCH.md, D1b). Common-word typos are 200+ below («خیلیی», «قفط»).
+         * The gap is on the scale of the shipped persian_words.tsv: a downloaded dictionary pack with another score
+         * scale shifts it (fullkeyboard/MIRZA_FORK.md). Words near the gap were hand-reviewed (realwords_drop.tsv).
          */
         @JvmField var MAX_REAL_WORD_GAP = 120
 

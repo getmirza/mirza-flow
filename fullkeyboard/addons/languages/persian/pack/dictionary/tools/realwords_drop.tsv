@@ -1,0 +1,3077 @@
+# «Drop» review: the words the real-word table newly kept at 716e89e (Space would fix them without it) whose fix
+# is 101-120 points more common, or a swap of two letters, or a doubled letter; plus two typos the reviewer named.
+# T = a typo: realwords.py leaves it out of persian_realwords.tsv (Space fixes it again).
+# K = a real word: stays in the table.
+# Reviewed on 26 Nov 2026 (D1b review 1, F1) by Claude (Opus) for Mirza, from the real-word audit
+# (mirza/src/test/.../bench/RealWordAuditTest.kt: every word of persian_realwords.tsv typed through the bench engine,
+# with and without the real-word table). Method: each word judged by its meaning, in batches of about 600, with its
+# near word in view; pass 1 judged every word; pass 2 judged again every word pass 1 called a typo, under a stricter
+# rule (K unless sure it is not a word: names, literary, spoken and inflected forms count as words); pass 3 is the
+# author's own check (spoken forms, «ن» for tanvin, names) and the reviewer's named examples. No script decided.
+# Rule (owner): changing a correct word is worse than leaving a typo; when unsure, K.
+# Columns: word, near word (what Space wrote or would write), kind of error, score gap, decision, reason, pass.
+آئین‌نامه‌هایی	آئین‌نامه‌های	DOUBLED	55	K	colloquial plural form	pass 1
+آئین‌هایی	آئین‌های	DOUBLED	54	K	colloquial plural form	pass 1
+آب‌بها	آب‌ها	DOUBLED	65	K	real word (water fee)	pass 1
+آب‌بهای	آب‌های	DOUBLED	110	K	inflected form of «آب‌بها»	pass 1
+آبشارهایی	آبشارهای	DOUBLED	56	K	colloquial plural form	pass 1
+آبشک	آبکش	SWAP	47	K	unsure	pass 1
+آبند	آیند	NEAR_KEY	116	K	unsure	pass 1
+آبیز	آبزی	SWAP	70	K	unsure	pass 1
+آتش‌سوزی‌هایی	آتشسوزیهای	DOUBLED	36	K	colloquial plural form	pass 1
+آتشفشان‌هایی	آتشفشان‌های	DOUBLED	50	K	colloquial plural form	pass 1
+آته	آخه	NEAR_KEY	104	K	unsure	pass 1
+آخوندهایی	آخوندهای	DOUBLED	40	K	colloquial plural form	pass 1
+آدامس‌هایی	آدامس‌های	DOUBLED	34	K	colloquial plural form	pass 1
+آدرینا	آدریان	SWAP	65	K	personal name	pass 1
+آدنا	آدما	NEAR_KEY	108	K	personal name	pass 1
+آرائ	آرای	NEAR_KEY	111	T	stray hamza on آرای	pass 2
+آرایه‌هایی	آرایه‌های	DOUBLED	50	K	colloquial plural form	pass 1
+آرجی	آبجی	NEAR_KEY	102	K	unsure	pass 1
+آرخی	آرای	NEAR_KEY	118	K	unsure	pass 1
+آرشی	آرشیو	MISSING	101	K	personal name	pass 1
+آرلی	آرای	NEAR_KEY	116	K	unsure	pass 1
+آرمیان	آدمیان	NEAR_KEY	101	K	personal name	pass 1
+آروزها	آرزوها	SWAP	88	K	possible older spelling of آرزو	pass 2
+آروزهای	آرزوهای	SWAP	86	K	possible older spelling of آرزوهای	pass 2
+آرووم	آروم	DOUBLED	86	T	stretched letter	pass 2
+آرژانیتن	آرژانتین	SWAP	115	T	extra ی in Argentina spelling	pass 2
+آریای	آرایی	SWAP	80	K	unsure	pass 1
+آرینا	آریان	SWAP	57	K	personal name	pass 1
+آری‌ین	آرین	DOUBLED	75	K	possible name spelling variant آرین	pass 2
+آزارهایی	آزارهای	DOUBLED	40	K	colloquial plural form	pass 1
+آزر	آزار	MISSING	112	K	personal name	pass 1
+آزو	آرزو	MISSING	115	K	old spelling of «آرزو»	pass 1
+آساک	آسان	NEAR_KEY	108	K	unsure	pass 1
+آستارایی	آستارای	DOUBLED	16	K	demonym of «آستارا»	pass 1
+آسته	آهسته	MISSING	107	K	colloquial form of «آهسته»	pass 1
+آسن	آسان	MISSING	114	K	unsure	pass 1
+آسوان	آستان	NEAR_KEY	116	K	name of a city	pass 1
+آسوشتیدپرس	آسوشیتدپرس	SWAP	100	K	unsure	pass 1
+آشغالهایی	آشغال‌های	DOUBLED	32	K	colloquial plural form	pass 1
+آشناهایی	آشناهای	DOUBLED	30	K	colloquial plural form	pass 1
+آشوب‌هایی	آشوب‌های	DOUBLED	58	K	colloquial plural form	pass 1
+آشکاره	آشکارا	NEAR_KEY	113	K	colloquial form of «آشکارا»	pass 1
+آشیانی	آشتیانی	MISSING	101	K	unsure	pass 1
+آفلای	آفلاین	MISSING	112	T	last letter missing in آفلاین	pass 2
+آقاامام	آقامام	DOUBLED	32	K	unsure	pass 1
+آلاف	آلفا	SWAP	75	K	Arabic plural, «thousands»	pass 1
+آلامی	آرامی	NEAR_KEY	115	K	unsure	pass 1
+آلمودووار	آلمودوار	DOUBLED	17	K	possible transliteration of Almodóvar	pass 2
+آلهای	آب‌های	NEAR_KEY	108	K	unsure	pass 1
+آلوا	آلود	NEAR_KEY	102	K	unsure	pass 1
+آلگوریتم	الگوریتم	NEAR_KEY	118	T	extra alef, not الگوریتم	pass 2
+آمادگی‌هایی	آمادگی‌های	DOUBLED	51	K	colloquial plural form	pass 1
+آمالی	آماری	NEAR_KEY	107	K	unsure	pass 1
+آمبولانس‌هایی	آمبولانس‌های	DOUBLED	29	K	colloquial plural form	pass 1
+آمریکاییه	آمریکایی‌ها	MISSING	112	K	colloquial form of «آمریکایی است»	pass 1
+آموخته‌هایی	آموخته‌های	DOUBLED	53	K	colloquial plural form	pass 1
+آموی	آموز	NEAR_KEY	105	K	unsure	pass 1
+آمیزه‌های	آمیزه‌ای	DOUBLED	48	K	plural of «آمیزه»	pass 1
+آنالیزهایی	آنالیزهای	DOUBLED	41	K	colloquial plural form	pass 1
+آنتارا	آنکارا	NEAR_KEY	111	K	unsure	pass 1
+آنتی‌اکسیدان‌هایی	آنتی‌اکسیدان‌های	DOUBLED	27	K	colloquial plural form	pass 1
+آنتی‌بیوتیک‌هایی	آنتی‌بیوتیک‌های	DOUBLED	32	K	colloquial plural form	pass 1
+آنجای	آنجایی	MISSING	103	K	colloquial form of «آنجا»	pass 1
+آندارنیک	آندرانیک	SWAP	85	K	possible Armenian name spelling	pass 2
+آندرویید	آندروید	DOUBLED	47	T	extra ی in اندروید	pass 2
+آنفلوآنزایی	آنفلوآنزای	DOUBLED	82	K	adjective of «آنفلوآنزا»	pass 1
+آنفلوانزایی	آنفلوانزای	DOUBLED	96	K	adjective of «آنفلوانزا»	pass 1
+آنفلید	آنفیلد	SWAP	83	T	garbled Anfield spelling	pass 2
+آنقوت	آنوقت	SWAP	81	T	extra ق in آنوقت	pass 2
+آنهااست	آنهاست	DOUBLED	116	T	doubled alef, words joined wrongly	pass 2
+آنود	آندو	SWAP	55	K	unsure	pass 1
+آنکار	انکار	NEAR_KEY	113	K	unsure	pass 1
+آنید	آیند	SWAP	118	K	unsure	pass 1
+آواره‌ها	آوارها	DOUBLED	49	K	plural of «آواره»	pass 1
+آوردهایی	آوردهای	DOUBLED	56	K	colloquial plural form	pass 1
+آورین	آوریم	NEAR_KEY	111	K	unsure	pass 1
+آومده	اومده	NEAR_KEY	120	K	colloquial spelling of اومده	pass 2
+آوین	اوین	NEAR_KEY	107	K	place name (Evin)	pass 1
+آپشن‌هایی	آپشن‌های	DOUBLED	26	K	colloquial plural form	pass 1
+آچاری	آماری	NEAR_KEY	115	K	adjective of «آچار»	pass 1
+آژانس‌هایی	آژانس‌های	DOUBLED	71	K	colloquial plural form	pass 1
+آکادی	آکادمی	MISSING	113	T	missing م in آکادمی	pass 2
+آکرا	آنرا	NEAR_KEY	107	K	name of a city (Accra)	pass 1
+آیت‌لله	آیتالله	MISSING	119	T	missing alef in آیت‌الله	pass 2
+آیدن	آیند	SWAP	103	K	personal name	pass 1
+آیرلند	ایرلند	NEAR_KEY	119	K	possible spelling variant of Ireland	pass 2
+آیه‌الله	آیتالله	NEAR_KEY	115	K	accepted variant of آیت‌الله (user note)	pass 2
+آیه‌هایی	آیه‌های	DOUBLED	32	K	colloquial plural form	pass 1
+آیۀ	آیه	NEAR_KEY	115	K	accepted variant of «آیه»	pass 1
+آیینه‌کاری	آینه‌کاری	DOUBLED	10	K	accepted variant of «آینه‌کاری»	pass 1
+ائتلاف‌هایی	ائتلاف‌های	DOUBLED	38	K	colloquial plural form	pass 1
+ائین	آئین	NEAR_KEY	118	K	accepted variant of «آئین»	pass 1
+ابادان	آبادان	NEAR_KEY	110	T	madda missing (آبادان)	pass 2
+ابادانی	آبادانی	NEAR_KEY	104	T	madda missing (آبادانی)	pass 2
+ابتکارهایی	ابتکارهای	DOUBLED	41	K	colloquial plural form	pass 1
+ابرهیم	ابراهیم	MISSING	117	T	missing alef in ابراهیم	pass 2
+ابهای	آب‌های	NEAR_KEY	111	T	madda and space missing in آب‌های	pass 2
+اتاقای	اتاق‌های	MISSING	109	K	colloquial plural form	pass 1
+اتحادیه‌هایی	اتحادیه‌های	DOUBLED	78	K	colloquial plural form	pass 1
+اتری	اتریش	MISSING	107	T	missing ش in اتریش	pass 2
+اتریک	تاریک	SWAP	116	K	unsure	pass 1
+اتشفشان	آتشفشان	NEAR_KEY	105	T	madda missing (آتشفشان)	pass 2
+اتصاف	اتصال	NEAR_KEY	117	K	unsure	pass 1
+اتفاقه	اتفاقا	NEAR_KEY	112	K	colloquial spoken form	pass 1
+اتقی	اتاقی	MISSING	103	K	personal name	pass 1
+اتنا	اونا	NEAR_KEY	108	K	unsure	pass 1
+اتوال	احوال	NEAR_KEY	110	K	unsure	pass 1
+اتودهایی	اتودهای	DOUBLED	39	K	colloquial plural form	pass 1
+اتوو	اتو	DOUBLED	89	T	doubled و in اتو	pass 2
+اتویی	اتوی	DOUBLED	51	K	unsure	pass 1
+اتی‌ین	اتین	DOUBLED	48	K	unsure	pass 1
+اثاری	آثاری	NEAR_KEY	107	K	unsure	pass 1
+اثرهایی	اثرهای	DOUBLED	52	K	colloquial plural form	pass 1
+اجزاست	اجراست	NEAR_KEY	108	K	unsure	pass 1
+اجعل	جاعل	SWAP	68	K	Arabic word (imperative)	pass 1
+اجلاس‌هایی	اجلاس‌های	DOUBLED	29	K	colloquial plural form	pass 1
+اجله	عجله	NEAR_KEY	108	K	unsure	pass 1
+اجلی	تجلی	NEAR_KEY	103	K	unsure	pass 1
+احساس‌هایی	احساس‌های	DOUBLED	41	K	colloquial plural form	pass 1
+احش	وحش	NEAR_KEY	118	K	unsure	pass 1
+احصان	احسان	NEAR_KEY	117	K	Arabic term (chastity)	pass 1
+احقاف	احقاق	NEAR_KEY	103	K	place name (Quranic)	pass 1
+اخطاریه‌های	اخطاریه‌ای	DOUBLED	23	K	colloquial plural form	pass 1
+اخیرن	اخرین	SWAP	78	K	unsure	pass 1
+اداراه	ادارات	NEAR_KEY	115	T	misspelling of ادارات	pass 2
+ادبان	ادیان	NEAR_KEY	118	K	unsure	pass 1
+ادرات	ادارات	MISSING	108	T	missing alef in ادارات	pass 2
+ادرک	ادراک	MISSING	110	T	missing alef in ادراک	pass 2
+ادله‌های	ادلهای	DOUBLED	27	K	colloquial plural form	pass 1
+ادیمی	دایمی	SWAP	78	K	unsure	pass 1
+اذرماه	آذرماه	NEAR_KEY	103	T	madda missing (آذرماه)	pass 2
+اذری	آذری	NEAR_KEY	106	T	madda missing (آذری)	pass 2
+اراء	اراک	NEAR_KEY	111	K	accepted spelling variant of «آراء»	pass 1
+ارایشی	آرایشی	NEAR_KEY	101	T	madda missing (آرایشی)	pass 2
+اربلی	اربیل	SWAP	76	K	unsure	pass 1
+اردغان	اردوغان	MISSING	112	K	name variant of Erdoğan (silent ğ)	pass 2
+اردگاه	اردوگاه	MISSING	118	T	missing و in اردوگاه	pass 2
+ارزشند	ارزشمند	MISSING	114	T	missing م in ارزشمند	pass 2
+ارزیابی‌هایی	ارزیابی‌های	DOUBLED	57	K	colloquial plural form	pass 1
+ارقم	ارقام	MISSING	112	K	personal name	pass 1
+ارمی	امری	SWAP	112	K	unsure	pass 1
+ارند	اردن	SWAP	110	K	unsure	pass 1
+اره‌ها	راه‌ها	SWAP	81	K	plural of «اره»	pass 1
+اروست	اورست	SWAP	72	T	garbled Everest spelling	pass 2
+ارومه	ارومیه	MISSING	115	T	missing ی in ارومیه	pass 2
+اروپایی‌هایی	اروپایی‌های	DOUBLED	16	K	colloquial plural form	pass 1
+اروی	اردوی	MISSING	117	T	missing د in اردوی	pass 2
+ارژانتین	آرژانتین	NEAR_KEY	119	T	madda missing (آرژانتین)	pass 2
+ارکسترهایی	ارکسترهای	DOUBLED	64	K	colloquial plural form	pass 1
+اریون	اروین	SWAP	58	K	unsure	pass 1
+ازاری	ابزاری	MISSING	118	K	unsure	pass 1
+ازایی	ازای	DOUBLED	117	K	unsure	pass 1
+ازجا	اجزا	SWAP	94	K	spaced phrase «از جا» joined	pass 1
+ازجایی	اجزایی	SWAP	64	K	spaced phrase «از جایی» joined	pass 1
+ازدین	ازاین	NEAR_KEY	103	K	unsure	pass 1
+ازمایشگاه	آزمایشگاه	NEAR_KEY	113	T	madda missing (آزمایشگاه)	pass 2
+ازمایشی	آزمایشی	NEAR_KEY	120	T	madda missing (آزمایشی)	pass 2
+ازکان	ارکان	NEAR_KEY	117	T	garbled ارکان	pass 2
+اسارات	خسارات	NEAR_KEY	107	K	unsure	pass 1
+اساسنامه‌های	اساسنامهای	DOUBLED	3	K	colloquial plural form	pass 1
+اسباب‌بازی‌هایی	اسباب‌بازی‌های	DOUBLED	40	K	colloquial plural form	pass 1
+استارتاپ‌هایی	استارتاپ‌های	DOUBLED	22	K	colloquial plural form	pass 1
+استاری	استوری	NEAR_KEY	112	K	unsure	pass 1
+استانا	استان‌ها	MISSING	118	K	place name (Astana)	pass 1
+استخرهایی	استخرهای	DOUBLED	55	K	colloquial plural form	pass 1
+استراتزیک	استراتژیک	NEAR_KEY	116	T	misspelling of استراتژیک	pass 2
+استراژی	استراتژی	MISSING	117	T	missing ت in استراتژی	pass 2
+استرتژیک	استراتژیک	MISSING	119	T	missing alef in استراتژیک	pass 2
+استرس‌هایی	استرس‌های	DOUBLED	56	K	colloquial plural form	pass 1
+استرین	اسکرین	NEAR_KEY	105	K	unsure	pass 1
+استعاره‌هایی	استعاره‌های	DOUBLED	25	K	colloquial plural form	pass 1
+استعداهای	استعدادهای	MISSING	119	T	letter swap in استعدادهای	pass 2
+استعلا	استعفا	NEAR_KEY	117	K	Arabic-origin word (superiority)	pass 1
+استفعای	استعفای	SWAP	107	T	misspelling of استعفای	pass 2
+استلی	استیل	SWAP	113	K	unsure	pass 1
+استهکلم	استکهلم	SWAP	78	K	possible transliteration of Stockholm	pass 2
+استوان	استخوان	MISSING	111	K	unsure	pass 1
+استودان	استادان	NEAR_KEY	104	K	real word (ossuary)	pass 1
+استودیوهایی	استودیوهای	DOUBLED	64	K	colloquial plural form	pass 1
+استوی	استوری	MISSING	106	K	unsure	pass 1
+استویا	استوای	SWAP	41	K	loanword (stevia)	pass 1
+استیا	استیل	NEAR_KEY	109	K	unsure	pass 1
+استیری	استیلی	NEAR_KEY	107	K	unsure	pass 1
+استیوون	استیون	DOUBLED	101	K	possible name variant of استیون	pass 2
+اسطوره‌هایی	اسطوره‌های	DOUBLED	57	K	colloquial plural form	pass 1
+اسقرار	استقرار	MISSING	119	T	missing ت in استقرار	pass 2
+اسلایدهایی	اسلایدهای	DOUBLED	33	K	colloquial plural form	pass 1
+اسمایی	اسمای	DOUBLED	31	K	unsure	pass 1
+اسممون	اسمون	DOUBLED	32	T	garbled آسمون, doubled م	pass 2
+اسنفدیار	اسفندیار	SWAP	95	T	extra ن in اسفندیار	pass 2
+اسپمر	اسپرم	SWAP	73	K	unsure	pass 1
+اسکاپ	اسکایپ	MISSING	108	K	unsure	pass 1
+اسکرتل	اسکرول	NEAR_KEY	120	T	misspelling of اسکرول	pass 2
+اسکری	اسکرین	MISSING	112	T	missing ن in اسکرین	pass 2
+اسکله‌هایی	اسکله‌های	DOUBLED	36	K	colloquial plural form	pass 1
+اسکنی	اسکین	SWAP	66	K	unsure	pass 1
+اسکید	اکسید	SWAP	90	K	unsure	pass 1
+اسیای	آسیای	NEAR_KEY	105	T	madda missing (آسیای)	pass 2
+اسیدهایی	اسیدهای	DOUBLED	78	K	colloquial plural form	pass 1
+اسی‌ین	اسین	DOUBLED	28	K	unsure	pass 1
+اشاره‌یی	اشاره‌ی	DOUBLED	34	K	accepted variant (ی spelling)	pass 1
+اشامیدنی	آشامیدنی	NEAR_KEY	106	T	madda missing (آشامیدنی)	pass 2
+اشتران	اشتراک	NEAR_KEY	104	K	real word (camels)	pass 1
+اشترک	اشتراک	MISSING	110	K	Arabic verb form, possible word	pass 2
+اشکا	اشکال	MISSING	115	K	spoken plural of اشک (user note)	pass 2
+اشکارا	آشکارا	NEAR_KEY	103	T	madda missing (آشکارا)	pass 2
+اشکالهایی	اشکالهای	DOUBLED	17	K	colloquial plural form	pass 1
+اشکلات	اشکالات	MISSING	102	T	missing alef in اشکالات	pass 2
+اشگ	اشک	NEAR_KEY	109	T	letter swap ک/گ in اشک	pass 2
+اصلاحیه‌هایی	اصلاحیه‌های	DOUBLED	24	K	colloquial plural form	pass 1
+اصلحی	صالحی	SWAP	118	K	unsure	pass 1
+اضطرای	اضطراب	NEAR_KEY	113	T	missing ب in اضطراب	pass 2
+اطرفیان	اطرافیان	MISSING	106	T	missing alef in اطرافیان	pass 2
+اطلاحات	اصطلاحات	MISSING	103	T	missing ص in اصطلاحات	pass 2
+اعتراف‌هایی	اعتراف‌های	DOUBLED	63	K	colloquial plural form	pass 1
+اعتلایی	اعتلای	DOUBLED	100	K	adjective of «اعتلا»	pass 1
+اعدام‌هایی	اعدام‌های	DOUBLED	53	K	colloquial plural form	pass 1
+اعظای	اعطای	NEAR_KEY	115	T	ظ for ط in اعطای	pass 2
+اعلامیۀ	اعلامیه	NEAR_KEY	111	K	accepted variant of «اعلامیه»	pass 1
+اغازین	آغازین	NEAR_KEY	111	T	madda missing (آغازین)	pass 2
+افتتاحییه	افتتاحیه	DOUBLED	107	T	extra ی in افتتاحیه	pass 2
+افزاره‌های	افزارهای	DOUBLED	86	K	plural of «افزاره»	pass 1
+افزودنی‌هایی	افزودنی‌های	DOUBLED	45	K	colloquial plural form	pass 1
+افزوده‌هایی	افزوده‌های	DOUBLED	24	K	colloquial plural form	pass 1
+افشاگری‌هایی	افشاگری‌های	DOUBLED	42	K	colloquial plural form	pass 1
+افق‌هایی	افق‌های	DOUBLED	66	K	colloquial plural form	pass 1
+افلاین	آفلاین	NEAR_KEY	115	T	madda missing (آفلاین)	pass 2
+افکتور	فاکتور	SWAP	97	K	unsure	pass 1
+اقامتگاه‌هایی	اقامتگاه‌های	DOUBLED	41	K	colloquial plural form	pass 1
+اقتباس‌هایی	اقتباس‌های	DOUBLED	28	K	colloquial plural form	pass 1
+اقدمی	اقدامی	MISSING	119	K	unsure	pass 1
+اقرارهایی	اقرارهای	DOUBLED	32	K	colloquial plural form	pass 1
+اقلیت‌هایی	اقلیت‌های	DOUBLED	77	K	colloquial plural form	pass 1
+الاا	الا	DOUBLED	104	T	extra alef in الا	pass 2
+الاهم	الهام	SWAP	119	K	Arabic word (the most important)	pass 1
+البشری	البشیر	SWAP	69	K	Arabic word (the good news)	pass 1
+الرشق	الشرق	SWAP	73	T	garbled Arabic الشرق	pass 2
+الزما	الزام	SWAP	103	K	unsure	pass 1
+الزمات	الزامات	MISSING	111	T	missing alef in الزامات	pass 2
+السالم	السلام	SWAP	105	T	extra alef in السلام	pass 2
+السحاب	الحساب	SWAP	63	K	Arabic word (the clouds)	pass 1
+العامل	العالم	SWAP	92	K	Arabic word (the factor)	pass 1
+العان	اعلان	SWAP	83	K	unsure	pass 1
+العبر	العرب	SWAP	56	K	Arabic word (the lessons)	pass 1
+العوده	العاده	NEAR_KEY	111	K	unsure	pass 1
+القرایی	القرای	DOUBLED	37	K	unsure	pass 1
+المسلیمن	المسلمین	SWAP	91	T	garbled المسلمین	pass 2
+الند	هلند	NEAR_KEY	114	K	Arabic word (equal, rival)	pass 1
+النسا	الناس	SWAP	67	K	unsure	pass 1
+الوهاب	التهاب	NEAR_KEY	114	K	personal name	pass 1
+الویا	اولیا	SWAP	88	K	unsure	pass 1
+الویر	الیور	SWAP	61	K	unsure	pass 1
+الکیل	الکلی	SWAP	89	K	unsure	pass 1
+الیان	ادیان	NEAR_KEY	103	K	personal name	pass 1
+الیتهای	اقلیت‌های	MISSING	102	K	colloquial plural of «الیت»	pass 1
+امازاده	امامزاده	MISSING	114	T	missing م in امامزاده	pass 2
+امانو	امانت	NEAR_KEY	106	K	unsure	pass 1
+امة	امت	NEAR_KEY	110	K	accepted variant of «امت»	pass 1
+امدهای	عمده‌ای	NEAR_KEY	118	T	madda missing; real word آمده‌ای, not عمده‌ای	pass 2
+امرها	مارها	SWAP	79	K	plural of «امر»	pass 1
+امرهای	مارهای	SWAP	48	K	colloquial plural form	pass 1
+امضاهایی	امضاهای	DOUBLED	50	K	colloquial plural form	pass 1
+املیا	املای	SWAP	46	K	name Amelia (user note)	pass 2
+امه‌ری	ماهری	SWAP	74	K	unsure	pass 1
+اموخت	آموخت	NEAR_KEY	101	T	madda missing (آموخت)	pass 2
+امورخارجۀ	امورخارجه	NEAR_KEY	116	K	accepted variant of «امورخارجه»	pass 1
+امکان‌هایی	امکان‌های	DOUBLED	33	K	colloquial plural form	pass 1
+امیداوری	امیدواری	SWAP	120	T	extra ی in امیدواری	pass 2
+امی‌ین	امین	DOUBLED	106	K	possible name variant of امین	pass 2
+انارهایی	انارهای	DOUBLED	41	K	colloquial plural form	pass 1
+اناس	اجناس	MISSING	106	K	unsure	pass 1
+انبیایی	انبیای	DOUBLED	67	K	adjective of «انبیا»	pass 1
+انتظاران	انتظارات	NEAR_KEY	113	K	real word (those who wait)	pass 1
+انتظارهایی	انتظارهای	DOUBLED	26	K	colloquial plural form	pass 1
+انتقاعی	انتقالی	NEAR_KEY	108	T	ل mistyped as ع in انتقالی	pass 2
+انتقلات	انتقالات	MISSING	108	T	missing alef in انتقالات	pass 2
+انتوان	ناتوان	SWAP	116	K	unsure	pass 1
+انحنایی	انحنای	DOUBLED	50	K	adjective of «انحنا»	pass 1
+اندار	انداز	NEAR_KEY	115	K	unsure	pass 1
+اندازه‌گیر	اندازه‌گیری	MISSING	108	K	real word (measuring device)	pass 1
+اندرزهایی	اندرزهای	DOUBLED	24	K	colloquial plural form	pass 1
+اندروییدی	اندرویدی	DOUBLED	52	T	extra ی in اندرویدی	pass 2
+اندوی	اندکی	NEAR_KEY	115	K	unsure	pass 1
+اندیوور	اندیور	DOUBLED	30	K	unsure	pass 1
+انفراد	انفرادی	MISSING	118	K	Arabic-origin word (singularity)	pass 1
+انقضایی	انقضای	DOUBLED	76	K	adjective of «انقضا»	pass 1
+انمیشن	انیمیشن	MISSING	108	T	missing ی in انیمیشن	pass 2
+انکارا	آنکارا	NEAR_KEY	104	T	madda missing (آنکارا)	pass 2
+انکر	انکار	MISSING	110	K	unsure	pass 1
+انگاره‌هایی	انگاره‌های	DOUBLED	37	K	colloquial plural form	pass 1
+انگلیسیا	انگلیسی‌ها	MISSING	111	K	colloquial plural form	pass 1
+انگلیسی‌هایی	انگلیسی‌های	DOUBLED	23	K	colloquial plural form	pass 1
+انگه	تنگه	NEAR_KEY	113	K	colloquial form of «انگار»	pass 1
+انگول	انگور	NEAR_KEY	111	K	unsure	pass 1
+انگیزیه	انگیزه‌ی	SWAP	60	T	extra ی in انگیزه	pass 2
+انیمشین	انیمیشن	SWAP	108	T	garbled انیمیشن	pass 2
+انیمیشین	انیمیشنی	SWAP	56	T	garbled انیمیشنی	pass 2
+انیه	اینه	SWAP	104	K	unsure	pass 1
+اهانت‌هایی	اهانت‌های	DOUBLED	12	K	colloquial plural form	pass 1
+اهنگسازی	آهنگسازی	NEAR_KEY	106	T	madda missing (آهنگسازی)	pass 2
+اهها	ده‌ها	NEAR_KEY	112	K	unsure	pass 1
+اوئن	اوین	NEAR_KEY	106	K	personal name	pass 1
+اوارگان	آوارگان	NEAR_KEY	104	T	madda missing (آوارگان)	pass 2
+اوالد	اولاد	SWAP	68	T	extra alef in اولاد	pass 2
+اوبامایی	اوبامای	DOUBLED	23	K	adjective (Obama-era)	pass 1
+اودن	اومدن	MISSING	110	T	missing م in اومدن	pass 2
+اودنیزه	اودینزه	SWAP	62	K	possible spelling of Udinese (team/place)	pass 2
+اوده	توده	NEAR_KEY	108	K	place name (Awadh)	pass 1
+اورسی	وارسی	SWAP	42	T	misspelling of وارسی	pass 2
+اوستیایی	اوستیای	DOUBLED	67	K	adjective of «اوستیا»	pass 1
+اوفن	اوین	NEAR_KEY	118	K	unsure	pass 1
+اولری	والری	SWAP	57	K	unsure	pass 1
+اولند	الوند	SWAP	64	K	unsure	pass 1
+اومدنی	اومدین	SWAP	54	K	colloquial spoken form	pass 1
+اونرو	اونور	SWAP	66	K	colloquial form of «اونور»	pass 1
+اوورد	اورد	DOUBLED	86	T	doubled و; near word also lacks madda	pass 2
+اووردم	اوردم	DOUBLED	72	T	doubled و and madda missing (آوردم)	pass 2
+اوووه	اووه	DOUBLED	28	T	stretched interjection	pass 2
+اوپس	واپس	SWAP	56	K	unsure	pass 1
+اوکا	اونا	NEAR_KEY	105	K	unsure	pass 1
+اوکرایین	اوکراین	DOUBLED	104	T	extra ی in اوکراین	pass 2
+اپدیت	آپدیت	NEAR_KEY	103	K	loanword spelling (update)	pass 1
+اپراتورهایی	اپراتورهای	DOUBLED	69	K	colloquial plural form	pass 1
+اکام	احکام	MISSING	120	T	missing letter in احکام	pass 2
+اکتای	اتکای	SWAP	72	K	personal name	pass 1
+اکرمان	کارمان	SWAP	92	K	unsure	pass 1
+اکره	کاره	SWAP	88	K	unsure	pass 1
+اکسیدان‌هایی	اکسیدان‌های	DOUBLED	38	K	colloquial plural form	pass 1
+اکلس	الکس	SWAP	86	K	unsure	pass 1
+اکملی	کاملی	SWAP	109	K	unsure	pass 1
+اکنش	اکشن	SWAP	99	T	misspelling of اکشن	pass 2
+اکنه	انکه	SWAP	76	K	unsure	pass 1
+اکیپهایی	اکیپ‌های	DOUBLED	58	K	colloquial plural form	pass 1
+اگری	امری	NEAR_KEY	113	K	unsure	pass 1
+ایبو	ایوب	SWAP	76	K	unsure	pass 1
+ایت‌الله	آیتالله	NEAR_KEY	117	T	madda missing (آیت‌الله)	pass 2
+ایتر	لیتر	NEAR_KEY	112	K	unsure	pass 1
+ایجر	ایرج	SWAP	109	T	garbled ایجر, Iraj letters swapped	pass 2
+ایجوری	اینجوری	MISSING	103	K	colloquial form of «اینجوری»	pass 1
+ایدئولوزی	ایدئولوژی	NEAR_KEY	114	T	ز for ژ in ایدئولوژی	pass 2
+ایدئولوژی‌هایی	ایدئولوژی‌های	DOUBLED	47	K	colloquial plural form	pass 1
+ایده‌آل‌هایی	ایده‌آل‌های	DOUBLED	50	K	colloquial plural form	pass 1
+ایرواین	ایروانی	SWAP	57	K	unsure	pass 1
+ایزدبانویی	ایزدبانوی	DOUBLED	47	K	adjective of «ایزدبانو»	pass 1
+ایستار	ایستاد	NEAR_KEY	101	K	real word (stance)	pass 1
+ایستاند	ایستادن	SWAP	108	K	unsure	pass 1
+ایسین	یاسین	SWAP	64	K	unsure	pass 1
+ایشاله	ایشالا	NEAR_KEY	116	K	colloquial form of «ان‌شاءالله»	pass 1
+ایفون	آیفون	NEAR_KEY	111	T	madda missing (آیفون)	pass 2
+ایلای	ایفای	NEAR_KEY	114	K	unsure	pass 1
+ایمری	امیری	SWAP	95	K	personal name	pass 1
+ایمل	ایمیل	MISSING	107	T	missing ی in ایمیل	pass 2
+ایموری	تیموری	NEAR_KEY	102	K	unsure	pass 1
+اینند	ایند	DOUBLED	39	K	unsure	pass 1
+اینکر	اینتر	NEAR_KEY	113	K	loanword (news anchor)	pass 1
+ایوویچ	ایویچ	DOUBLED	45	K	unsure	pass 1
+ایینی	آیینی	NEAR_KEY	106	K	unsure	pass 1
+اییه	ایه	DOUBLED	55	T	garbled ایه	pass 2
+بائور	باوئر	SWAP	70	K	personal name	pass 1
+بابازی	بابایی	NEAR_KEY	111	K	unsure	pass 1
+بابست	بایست	NEAR_KEY	112	K	unsure	pass 1
+بابویی	بابایی	NEAR_KEY	106	K	unsure	pass 1
+باتجربه‌های	باتجربهای	DOUBLED	27	K	colloquial plural form	pass 1
+باترس	باتری	NEAR_KEY	112	K	unsure	pass 1
+باتل	قاتل	NEAR_KEY	117	K	unsure	pass 1
+باتیر	باتری	SWAP	107	K	unsure	pass 1
+باخت‌هایی	باخت‌های	DOUBLED	48	K	colloquial plural form	pass 1
+بادل	عادل	NEAR_KEY	118	K	personal name	pass 1
+بادگیری	یادگیری	NEAR_KEY	120	T	ب for ی in یادگیری	pass 2
+بادی‌ها	بایدها	SWAP	56	K	plural of «بادی»	pass 1
+باراین	بارانی	SWAP	110	K	unsure	pass 1
+بارتری	باروری	NEAR_KEY	102	K	unsure	pass 1
+بارست	بارسا	NEAR_KEY	111	K	unsure	pass 1
+بارقه‌هایی	بارقه‌های	DOUBLED	28	K	colloquial plural form	pass 1
+بارمون	برامون	SWAP	80	T	garbled, not برامون	pass 2
+باروهایی	باورهایی	SWAP	43	K	colloquial plural form	pass 1
+باروون	بارون	DOUBLED	85	T	doubled و in بارون	pass 2
+باریکه‌های	باریکه‌ای	DOUBLED	25	K	colloquial plural form	pass 1
+بازآفرین	بازآفرینی	MISSING	107	K	real word (recreator)	pass 1
+بازارف	بازاری	NEAR_KEY	116	K	personal name	pass 1
+بازارچه‌هایی	بازارچه‌های	DOUBLED	59	K	colloquial plural form	pass 1
+بازجویی‌هایی	بازجویی‌های	DOUBLED	71	K	colloquial plural form	pass 1
+بازداشت‌هایی	بازداشت‌های	DOUBLED	60	K	colloquial plural form	pass 1
+بازداشتگاه‌هایی	بازداشتگاه‌های	DOUBLED	44	K	colloquial plural form	pass 1
+بازدیدگنندگان	بازدیدکنندگان	NEAR_KEY	103	T	ن for ک in بازدیدکنندگان	pass 2
+بازرسی‌هایی	بازرسی‌های	DOUBLED	50	K	colloquial plural form	pass 1
+بازسازی‌هایی	بازسازی‌های	DOUBLED	28	K	colloquial plural form	pass 1
+بازست	بایست	NEAR_KEY	119	K	unsure	pass 1
+بازمانده‌هایی	بازمانده‌های	DOUBLED	48	K	colloquial plural form	pass 1
+بازمانند	بازماند	DOUBLED	87	K	verb form (they remain)	pass 1
+بازمی‌مانند	بازمی‌ماند	DOUBLED	21	K	verb form (they remain)	pass 1
+بازندگی	بارندگی	NEAR_KEY	101	K	unsure	pass 1
+بازنشتگان	بازنشستگان	MISSING	115	T	missing س in بازنشستگان	pass 2
+بازنشتگی	بازنشستگی	MISSING	116	T	missing س in بازنشستگی	pass 2
+بازنگری‌هایی	بازنگری‌های	DOUBLED	6	K	colloquial plural form	pass 1
+بازوهایی	بازوهای	DOUBLED	64	K	colloquial plural form	pass 1
+بازکنی	بازیکنی	MISSING	113	K	verb form (you open)	pass 1
+بازگرداننده	بازگردانده	DOUBLED	83	K	participle (one who returns)	pass 1
+بازیاری	بازیابی	NEAR_KEY	112	T	garbled بازیابی	pass 2
+بازیکن‌هایی	بازیکن‌های	DOUBLED	41	K	colloquial plural form	pass 1
+بازیگرا	بازیگران	MISSING	117	K	unsure	pass 1
+بازیگرهایی	بازیگرهای	DOUBLED	40	K	colloquial plural form	pass 1
+باسر	باقر	NEAR_KEY	105	K	unsure	pass 1
+باسط	بساط	SWAP	82	K	Arabic personal name	pass 1
+بافری	باقری	NEAR_KEY	106	K	unsure	pass 1
+باقیمونده	باقیمانده	NEAR_KEY	107	K	colloquial form of «باقی‌مانده»	pass 1
+بالداری	بارداری	NEAR_KEY	108	K	unsure	pass 1
+بالقوۀ	بالقوه	NEAR_KEY	117	K	accepted variant of «بالقوه»	pass 1
+باهامی	ابهامی	SWAP	68	K	demonym (Bahamian)	pass 1
+باهران	بهاران	SWAP	66	K	unsure	pass 1
+باوش	باهوش	MISSING	101	T	missing ه in باهوش	pass 2
+باویر	باوری	SWAP	84	K	unsure	pass 1
+باکلان	بالکان	SWAP	67	T	garbled بالکان	pass 2
+باگی	بانی	NEAR_KEY	106	K	loanword (bug)	pass 1
+بایاتی	ابیاتی	SWAP	38	K	unsure	pass 1
+بایاری	بازاری	NEAR_KEY	116	K	unsure	pass 1
+بایدهایی	بایدهای	DOUBLED	43	K	colloquial plural form	pass 1
+بایرد	بارید	SWAP	69	K	personal name	pass 1
+بایور	بیاور	SWAP	62	T	garbled, not بیاور	pass 2
+بایین	بیاین	SWAP	115	K	unsure	pass 1
+بباف	باف	DOUBLED	66	K	unsure	pass 1
+ببالم	بالم	DOUBLED	38	K	unsure	pass 1
+ببالید	بالید	DOUBLED	42	K	verb form (subjunctive of «بالیدن»)	pass 1
+ببخشای	بخشای	DOUBLED	2	K	poetic verb form	pass 1
+ببخشمت	بخشمت	DOUBLED	16	K	unsure	pass 1
+ببرهایی	ببرهای	DOUBLED	60	K	colloquial plural form	pass 1
+ببعض	بعض	DOUBLED	39	K	unsure	pass 1
+ببلعند	بلعند	DOUBLED	1	K	verb form (subjunctive)	pass 1
+ببوسی	بوسی	DOUBLED	36	K	verb form (imperative)	pass 1
+ببوید	بروید	NEAR_KEY	101	K	verb form (subjunctive)	pass 1
+ببویم	برویم	NEAR_KEY	116	K	verb form (subjunctive)	pass 1
+بتهون	بهتون	SWAP	71	K	unsure	pass 1
+بتکانم	بتوانم	NEAR_KEY	114	K	verb form (I shake)	pass 1
+بجلی	بجای	NEAR_KEY	104	K	unsure	pass 1
+بحثای	بحث‌های	MISSING	102	K	colloquial plural form	pass 1
+بخرین	بحرین	NEAR_KEY	116	T	garbled بحرین	pass 2
+بخزم	بازم	NEAR_KEY	115	K	unsure	pass 1
+بخشش‌ها	بخش‌ها	DOUBLED	92	K	plural of «بخشش»	pass 1
+بخشنامه‌هایی	بخشنامه‌های	DOUBLED	32	K	colloquial plural form	pass 1
+بخشیان	بخشیدن	NEAR_KEY	113	K	unsure	pass 1
+بخشی‌هایی	بخشی‌های	DOUBLED	10	K	colloquial plural form	pass 1
+بخندانند	بخنداند	DOUBLED	18	K	verb form (causative, plural)	pass 1
+بخوابانند	بخواباند	DOUBLED	13	K	verb form (causative, plural)	pass 1
+بخوایین	بخواین	DOUBLED	55	K	colloquial verb form (you-pl)	pass 1
+بداخلاقی‌هایی	بداخلاقی‌های	DOUBLED	24	K	colloquial plural form	pass 1
+بدبختی‌هایی	بدبختی‌های	DOUBLED	34	K	colloquial plural form	pass 1
+بدختی	بدبختی	MISSING	108	T	missing ب in بدبختی	pass 2
+بددلی	بدلی	DOUBLED	53	K	unsure	pass 1
+بدرند	بردند	SWAP	115	K	unsure	pass 1
+بدزده	بازده	NEAR_KEY	117	K	unsure	pass 1
+بدعت‌هایی	بدعت‌های	DOUBLED	29	K	colloquial plural form	pass 1
+بدن‌هایی	بندهایی	SWAP	60	K	colloquial plural form	pass 1
+بدنۀ	بدنه	NEAR_KEY	109	K	accepted variant of «بدنه»	pass 1
+بدویی	بدوی	DOUBLED	90	K	adjective of «بدوی»	pass 1
+بدیست	بایست	NEAR_KEY	106	K	colloquial form (it is bad)	pass 1
+بدینا	بدنیا	SWAP	84	T	garbled بدنیا	pass 2
+بدی‌هایی	بدی‌های	DOUBLED	21	K	colloquial plural form	pass 1
+بذارند	بگذارند	MISSING	111	K	colloquial form of «بگذارند»	pass 1
+برآرد	برآورد	MISSING	119	K	unsure	pass 1
+برآمدگی‌هایی	برآمدگی‌های	DOUBLED	26	K	colloquial plural form	pass 1
+برادرا	برادران	MISSING	118	K	colloquial vocative (brothers)	pass 1
+برادرهایی	برادرهای	DOUBLED	54	K	colloquial plural form	pass 1
+برارم	برادرم	MISSING	107	T	missing د in برادرم	pass 2
+براونی	بارونی	SWAP	51	K	loanword (brownie)	pass 1
+براوون	براون	DOUBLED	86	K	possible name variant of Brown	pass 2
+بربیاد	برباید	SWAP	57	K	unsure	pass 1
+برتری‌هایی	برتری‌های	DOUBLED	35	K	colloquial plural form	pass 1
+برجستگی‌هایی	برجستگی‌های	DOUBLED	37	K	colloquial plural form	pass 1
+برخوداری	برخورداری	MISSING	105	T	missing ر in برخورداری	pass 2
+برخورداند	برخوردارند	MISSING	106	T	garbled برخوردارند	pass 2
+برخوردای	برخورداری	MISSING	116	T	garbled, not برخورداری	pass 2
+بردبری	برابری	NEAR_KEY	109	T	missing ا in بردباری	pass 2
+بردهایی	بردهای	DOUBLED	56	K	colloquial plural form	pass 1
+برده‌هایی	برده‌های	DOUBLED	34	K	colloquial plural form	pass 1
+بررسان	برسان	DOUBLED	56	K	unsure	pass 1
+بررس‌ها	بررسی‌ها	MISSING	115	K	plural of «بررس»	pass 1
+بررسی‌ای	بررسی‌های	MISSING	107	K	unsure	pass 1
+برروند	بروند	DOUBLED	120	T	doubled ر in بروند	pass 2
+برزه	لرزه	NEAR_KEY	103	K	unsure	pass 1
+برستین	بفرستین	MISSING	117	K	unsure	pass 1
+برسونن	برسون	DOUBLED	34	K	colloquial verb form	pass 1
+برسونند	برسانند	NEAR_KEY	119	K	colloquial verb form	pass 1
+برقا	براق	SWAP	76	K	unsure	pass 1
+برمنی	برنمی	SWAP	84	K	unsure	pass 1
+برمو	بروم	SWAP	106	K	unsure	pass 1
+برمی‌آیید	برمی‌آید	DOUBLED	95	K	verb form (you-pl)	pass 1
+برنامم	برنام	DOUBLED	16	K	unsure	pass 1
+برنامه‌یی	برنامه‌ی	DOUBLED	75	K	accepted variant (ی spelling)	pass 1
+برنج‌هایی	برنج‌های	DOUBLED	61	K	colloquial plural form	pass 1
+برنن	برنج	NEAR_KEY	120	K	unsure	pass 1
+برنگردانند	برنگرداند	DOUBLED	28	K	verb form (they do not return)	pass 1
+برنیایید	برنیاید	DOUBLED	42	K	verb form (you-pl)	pass 1
+برهانف	برهانی	NEAR_KEY	114	K	unsure	pass 1
+برهمنی	برهمین	SWAP	73	K	adjective (Brahmin)	pass 1
+بروبد	بروید	NEAR_KEY	108	K	verb form (to sweep)	pass 1
+برکار	برکنار	MISSING	106	K	unsure	pass 1
+برکنند	برکند	DOUBLED	28	K	verb form (they remove)	pass 1
+برکو	برکت	NEAR_KEY	103	K	unsure	pass 1
+برگان	بزرگان	MISSING	118	K	unsure	pass 1
+برگرداننده	برگردانده	DOUBLED	87	K	participle (one who returns)	pass 1
+برگردونن	برگردون	DOUBLED	44	K	colloquial verb form	pass 1
+برگزیده‌های	برگزیده‌ای	DOUBLED	26	K	colloquial plural form	pass 1
+برگۀ	برگه	NEAR_KEY	106	K	accepted variant of «برگه»	pass 1
+بریدا	بریده	NEAR_KEY	106	K	unsure	pass 1
+بریونی	بیرونی	SWAP	115	T	letters swapped in بیرونی	pass 2
+بزدایید	بزداید	DOUBLED	53	K	verb form (you-pl)	pass 1
+بزرگترهایی	بزرگترهای	DOUBLED	44	K	colloquial plural form	pass 1
+بزرگراه‌هایی	بزرگراه‌های	DOUBLED	60	K	colloquial plural form	pass 1
+بزرگن	بزرگان	MISSING	113	T	missing ا in بزرگان	pass 2
+بزریل	برزیل	SWAP	119	T	garbled برزیل	pass 2
+بزگوار	بزرگوار	MISSING	113	T	missing ر in بزرگوار	pass 2
+بسازنند	بسازند	DOUBLED	102	T	extra ن in بسازند	pass 2
+بسایند	بیایند	NEAR_KEY	116	K	verb form (they rub)	pass 1
+بسراییم	بسرایم	DOUBLED	23	K	verb form (we compose)	pass 1
+بشرا	بشار	SWAP	93	K	unsure	pass 1
+بشریه	بشریت	NEAR_KEY	117	K	unsure	pass 1
+بشمو	بشوم	SWAP	76	K	unsure	pass 1
+بشونم	بشنوم	SWAP	82	K	colloquial verb form	pass 1
+بشکه‌ها	شبکه‌ها	SWAP	73	K	real word (barrels)	pass 1
+بطلیموس	بطلمیوس	SWAP	54	K	variant spelling of «بطلمیوس»	pass 1
+بفرستن	بفرستم	NEAR_KEY	102	K	colloquial verb form	pass 1
+بقلش	قبلش	SWAP	66	K	unsure	pass 1
+بلاند	بداند	NEAR_KEY	110	K	loanword (blond)	pass 1
+بلاژوویچ	بلاژویچ	DOUBLED	57	K	possible name spelling variant of Blažević	pass 2
+بلبشویی	بلبشوی	DOUBLED	18	K	adjective of «بلبشو»	pass 1
+بلرزانند	بلرزاند	DOUBLED	33	K	verb form (causative, plural)	pass 1
+بلندگوهایی	بلندگوهای	DOUBLED	50	K	colloquial plural form	pass 1
+بلندی‌هایی	بلندی‌های	DOUBLED	65	K	colloquial plural form	pass 1
+بلیت‌هایی	بلیت‌های	DOUBLED	70	K	colloquial plural form	pass 1
+بلیده	بریده	NEAR_KEY	105	K	unsure	pass 1
+بلیند	ببیند	NEAR_KEY	119	K	unsure	pass 1
+بمب‌گذاری‌هایی	بمبگذاریهای	DOUBLED	16	K	colloquial plural form	pass 1
+بمونند	بمانند	NEAR_KEY	111	K	colloquial verb form	pass 1
+بن‌بست‌هایی	بن‌بست‌های	DOUBLED	25	K	colloquial plural form	pass 1
+بندازد	بیندازد	MISSING	103	K	colloquial verb form	pass 1
+بنددار	بندار	DOUBLED	13	K	unsure	pass 1
+بنده‌های	بندهای	DOUBLED	97	K	colloquial plural form	pass 1
+بنف	بنی	NEAR_KEY	104	K	unsure	pass 1
+بنوسید	بنویسد	SWAP	101	T	garbled بنویسید	pass 2
+بنکداری	بانکداری	MISSING	109	T	missing ا in بانکداری	pass 2
+بنگاهای	بنگاه‌های	MISSING	109	K	colloquial plural form	pass 1
+به‌دار	بهادار	MISSING	104	K	unsure	pass 1
+بهدش	بعدش	NEAR_KEY	111	K	unsure	pass 1
+بهربرداری	بهرهبرداری	MISSING	101	T	missing ه in بهره‌برداری	pass 2
+بهره‌هایی	بهره‌های	DOUBLED	53	K	colloquial plural form	pass 1
+بهسوزی	بهسازی	NEAR_KEY	105	T	garbled بهسازی	pass 2
+به‌همان	بهمان	DOUBLED	37	K	unsure	pass 1
+بهورزی	بهروزی	SWAP	64	K	real word (health worker)	pass 1
+به‌گونه‌های	به‌گونه‌ای	DOUBLED	100	K	colloquial plural form	pass 1
+بواری	باوری	SWAP	75	K	unsure	pass 1
+بوته‌هایی	بوته‌های	DOUBLED	46	K	colloquial plural form	pass 1
+بوتون	بولتون	MISSING	101	K	unsure	pass 1
+بوتۀ	بوته	NEAR_KEY	103	K	accepted variant of «بوته»	pass 1
+بوخان	بخوان	SWAP	82	K	unsure	pass 1
+بودیا	بودید	NEAR_KEY	112	K	unsure	pass 1
+بودیل	بودید	NEAR_KEY	107	K	unsure	pass 1
+بودیو	بودید	NEAR_KEY	107	K	unsure	pass 1
+بوراک	باراک	NEAR_KEY	108	K	personal name	pass 1
+بورنو	برونو	SWAP	54	K	unsure	pass 1
+بورنی	برونی	SWAP	55	K	unsure	pass 1
+بوسن	بوسنی	MISSING	105	T	missing ی in بوسنی	pass 2
+بوسها	روس‌ها	NEAR_KEY	115	K	plural of «بوسه»	pass 1
+بوسه‌های	بوسه‌ای	DOUBLED	14	K	colloquial plural form	pass 1
+بوسیلۀ	بوسیله	NEAR_KEY	101	K	accepted variant of «بوسیله»	pass 1
+بوقه	بوسه	NEAR_KEY	104	K	unsure	pass 1
+بولک	بلوک	SWAP	104	K	unsure	pass 1
+بومه	بوهم	SWAP	52	K	real word (owl)	pass 1
+بونن	بون	DOUBLED	62	K	unsure	pass 1
+بوهایی	بوهای	DOUBLED	42	K	colloquial plural form	pass 1
+بووود	بوود	DOUBLED	17	T	stretched letter	pass 2
+بوچی	بومی	NEAR_KEY	120	K	unsure	pass 1
+بوگی	بومی	NEAR_KEY	120	K	unsure	pass 1
+بپذیرن	بپذیرند	MISSING	112	K	colloquial verb form	pass 1
+بپیمایید	بپیماید	DOUBLED	52	K	verb form (you-pl)	pass 1
+بچشانند	بچشاند	DOUBLED	23	K	verb form (causative, plural)	pass 1
+بچها	بچه‌ها	MISSING	110	K	colloquial form of «بچه‌ها»	pass 1
+بکاهم	بکهام	SWAP	76	K	verb form (I reduce)	pass 1
+بکمن	بکنم	SWAP	114	K	unsure	pass 1
+بکیر	بگیر	NEAR_KEY	101	K	unsure	pass 1
+بگذارن	بگذارند	MISSING	117	K	colloquial verb form	pass 1
+بگذارنند	بگذارند	DOUBLED	106	T	extra ن in بگذارند	pass 2
+بگذارین	بگذاریم	NEAR_KEY	114	K	colloquial verb form	pass 1
+بگرییم	بگیریم	SWAP	118	K	unsure	pass 1
+بگزد	بگید	NEAR_KEY	116	K	verb form (subjunctive of «گزیدن»)	pass 1
+بگزره	بگیره	NEAR_KEY	109	T	garbled, not بگیره	pass 2
+بگسترانند	بگستراند	DOUBLED	17	K	verb form (causative, plural)	pass 1
+بیآد	بیاد	NEAR_KEY	117	T	stray madda in بیاد	pass 2
+بی‌آر	بیار	NEAR_KEY	113	K	unsure	pass 1
+بیآورد	بیاورد	NEAR_KEY	113	T	stray madda in بیاورد	pass 2
+بیآورند	بیاورند	NEAR_KEY	106	T	stray madda in بیاورند	pass 2
+بیآید	بیاید	NEAR_KEY	118	T	stray madda in بیاید	pass 2
+بیآیند	بیایند	NEAR_KEY	120	T	stray madda in بیایند	pass 2
+بیابانهایی	بیابان‌های	DOUBLED	81	K	colloquial plural form	pass 1
+بی‌اجر	بیجار	SWAP	79	K	real word (without reward)	pass 1
+بیارایید	بیاراید	DOUBLED	23	K	verb form (you-pl)	pass 1
+بیارد	بیاورد	MISSING	119	K	unsure	pass 1
+بیارود	بیاورد	SWAP	120	T	garbled, not بیاورد	pass 2
+بیازمایید	بیازماید	DOUBLED	42	K	verb form (you-pl)	pass 1
+بیاستد	بایستد	SWAP	94	K	unsure	pass 1
+بیاستند	بایستند	SWAP	89	K	unsure	pass 1
+بیافزایید	بیافزاید	DOUBLED	40	K	verb form (you-pl)	pass 1
+بی‌انتهایی	بی‌انتهای	DOUBLED	9	K	adjective (endless)	pass 1
+بیاند	بیایند	MISSING	105	K	unsure	pass 1
+بیاییند	بیایند	DOUBLED	113	T	extra ی in بیایند	pass 2
+بیجاره	بیچاره	NEAR_KEY	107	T	ج for چ in بیچاره	pass 2
+بیرز	بریز	SWAP	48	K	unsure	pass 1
+بیرزد	بریزد	SWAP	87	K	unsure	pass 1
+بیروتی	بیرونی	NEAR_KEY	116	K	demonym (Beiruti)	pass 1
+بی‌روحی	بیرونی	NEAR_KEY	114	K	real word (lifelessness)	pass 1
+بی‌عدالتی‌هایی	بی‌عدالتی‌های	DOUBLED	25	K	colloquial plural form	pass 1
+بیفت	بیفتد	MISSING	107	K	colloquial imperative form	pass 1
+بیفکنند	بیفکند	DOUBLED	19	K	verb form (they throw)	pass 1
+بیلا	لیلا	NEAR_KEY	101	K	personal name	pass 1
+بیلبوردهایی	بیلبوردهای	DOUBLED	36	K	inflected plural form	pass 1
+بی‌مهری‌های	بیماری‌های	NEAR_KEY	119	K	plural of a noun	pass 1
+بیمه‌نامه‌هایی	بیمه‌نامه‌های	DOUBLED	46	K	inflected plural form	pass 1
+بیمه‌هایی	بیمه‌های	DOUBLED	81	K	inflected plural form	pass 1
+بی‌نظمی‌هایی	بی‌نظمی‌های	DOUBLED	23	K	inflected plural form	pass 1
+بینی‌ای	بینایی	SWAP	113	K	unsure colloquial indefinite form	pass 1
+بیکند	بینند	NEAR_KEY	106	K	unsure rare colloquial verb form	pass 1
+بیگانان	بیگانگان	MISSING	120	T	missing گ in بیگانگان	pass 2
+بیگانه‌های	بیگانهای	DOUBLED	31	K	plural form	pass 1
+تآمل	تامل	NEAR_KEY	105	T	stray madda in تامل	pass 2
+تأثیرهایی	تأثیرهای	DOUBLED	42	K	inflected plural form	pass 1
+تأخیرهایی	تأخیرهای	DOUBLED	31	K	inflected plural form	pass 1
+تألمات	تأملات	SWAP	37	K	real plural word	pass 1
+تاابد	تابد	DOUBLED	60	K	colloquial joined «تا ابد»	pass 1
+تابوتهایی	تابوت‌های	DOUBLED	34	K	inflected plural form	pass 1
+تاته	تخته	NEAR_KEY	108	K	colloquial joined «تا ته»	pass 1
+تاتوان	ناتوان	NEAR_KEY	104	K	colloquial joined «تا توان»	pass 1
+تاجکستان	تاجیکستان	MISSING	107	K	possible spelling of Tajikistan	pass 2
+تارتر	کارتر	NEAR_KEY	101	K	possible loanword spelling of Carter	pass 2
+تارنمایی	تارنمای	DOUBLED	93	K	indefinite form of «تارنما»	pass 1
+تاریخه	تاریخچه	MISSING	115	T	missing ه in تاریخچه	pass 2
+تاریخچۀ	تاریخچه	NEAR_KEY	103	K	ezafe spelling variant	pass 1
+تازه‌یی	تازه‌ی	DOUBLED	32	K	old spelling variant	pass 1
+تاسکی	تاکسی	SWAP	116	T	garbled تاکسی	pass 2
+تاشب	تابش	SWAP	110	K	colloquial joined «تا شب»	pass 1
+تاف	تاب	NEAR_KEY	107	K	unsure real word	pass 1
+تالارهایی	تالارهای	DOUBLED	69	K	inflected plural form	pass 1
+تالر	تالار	MISSING	112	T	missing ا in تالار	pass 2
+تامب	تامل	NEAR_KEY	107	T	garbled, not تامل	pass 2
+تامیر	تعمیر	NEAR_KEY	104	K	unsure personal name	pass 1
+تانکرهایی	تانکرهای	DOUBLED	56	K	inflected plural form	pass 1
+تانیر	تاخیر	NEAR_KEY	117	T	garbled تاخیر	pass 2
+تاهر	تظاهر	MISSING	106	K	unsure personal name	pass 1
+تاولی	توالی	SWAP	94	K	unsure real adjective	pass 1
+تاکتیک‌هایی	تاکتیک‌های	DOUBLED	57	K	inflected plural form	pass 1
+تاکس	تاکسی	MISSING	117	K	unsure tax or taxi variant	pass 1
+تاکسی‌هایی	تاکسی‌های	DOUBLED	66	K	inflected plural form	pass 1
+تایرهایی	تایرهای	DOUBLED	51	K	inflected plural form	pass 1
+تایک	تاریک	MISSING	112	T	missing ر in تاریک	pass 2
+تب‌بر	تبر	DOUBLED	61	K	unsure real word	pass 1
+تبرا	تبار	SWAP	101	K	real word (tabarra)	pass 1
+تبرکی	تبریک	SWAP	119	K	real word (blessed gift)	pass 1
+تبصره‌هایی	تبصره‌های	DOUBLED	46	K	inflected plural form	pass 1
+تبصرۀ	تبصره	NEAR_KEY	112	K	ezafe spelling variant	pass 1
+تبعض	تبعیض	MISSING	105	T	missing ی in تبعیض	pass 2
+تبعیض‌هایی	تبعیض‌های	DOUBLED	39	K	inflected plural form	pass 1
+تبلت‌هایی	تبلت‌های	DOUBLED	47	K	inflected plural form	pass 1
+تب‌ها	تباه	SWAP	67	K	plural of «تب»	pass 1
+تتریس	تریس	DOUBLED	27	K	game name (Tetris)	pass 1
+تجاور	تجاوز	NEAR_KEY	115	T	ز for ژ? letters swapped in تجاوز	pass 2
+تجاوزهایی	تجاوزهای	DOUBLED	38	K	inflected plural form	pass 1
+تجسیم	تجسمی	SWAP	101	K	unsure real word	pass 1
+تجلید	تجدید	NEAR_KEY	118	K	real word (bookbinding)	pass 1
+تجمع‌هایی	تجمع‌های	DOUBLED	50	K	inflected plural form	pass 1
+تحقیرهایی	تحقیرهای	DOUBLED	14	K	inflected plural form	pass 1
+تخریب‌هایی	تخریب‌های	DOUBLED	35	K	inflected plural form	pass 1
+تخصص‌هایی	تخصص‌های	DOUBLED	55	K	inflected plural form	pass 1
+تخلف‌هایی	تخلف‌های	DOUBLED	42	K	inflected plural form	pass 1
+تخم‌هایی	تخم‌های	DOUBLED	46	K	inflected plural form	pass 1
+تخمه‌های	تخم‌های	DOUBLED	64	K	plural of «تخمه»	pass 1
+تخمین‌هایی	تخمین‌های	DOUBLED	48	K	inflected plural form	pass 1
+تخیله	تخلیه	SWAP	109	T	extra ی in تخلیه	pass 2
+تدبیرهایی	تدبیرهای	DOUBLED	35	K	inflected plural form	pass 1
+تدهین	توهین	NEAR_KEY	114	K	unsure real word	pass 1
+تذکرهایی	تذکرهای	DOUBLED	38	K	inflected plural form	pass 1
+ترابر	ترابری	MISSING	115	K	unsure older word for transport	pass 1
+تراموایی	تراموای	DOUBLED	45	K	indefinite form of «تراموا»	pass 1
+ترانزیستورهایی	ترانزیستورهای	DOUBLED	51	K	inflected plural form	pass 1
+ترحیمی	تحریمی	SWAP	80	K	real word (funeral-related)	pass 1
+ترساننده	ترسانده	DOUBLED	26	K	valid participle form	pass 1
+ترس‌هایی	ترس‌های	DOUBLED	33	K	inflected plural form	pass 1
+ترشک	ترکش	SWAP	69	K	real word (sorrel)	pass 1
+ترقیب	تقریب	SWAP	85	T	letters swapped in تقریب	pass 2
+ترل	ترب	NEAR_KEY	112	K	unsure loanword (troll)	pass 1
+ترویست	تروریست	MISSING	116	T	missing ر in تروریست	pass 2
+ترپ	ترم	NEAR_KEY	102	T	garbled ترم	pass 2
+ترکش‌هایی	ترکش‌های	DOUBLED	44	K	inflected plural form	pass 1
+ترکمستان	ترکمنستان	MISSING	114	K	possible spelling of Turkmenistan	pass 2
+تریبون‌هایی	تریبون‌های	DOUBLED	50	K	inflected plural form	pass 1
+تریکی	تاریکی	MISSING	104	T	garbled تاریکی	pass 2
+تسلایی	تسلای	DOUBLED	35	K	indefinite form of brand «تسلا»	pass 1
+تشنم	تشنج	NEAR_KEY	101	T	garbled تشنج	pass 2
+تشنه‌ای	تنش‌های	SWAP	96	K	indefinite form of «تشنه»	pass 1
+تشنۀ	تشنه	NEAR_KEY	102	K	ezafe spelling variant	pass 1
+تشون	نشون	NEAR_KEY	101	K	colloquial form of «their»	pass 1
+تشویق‌هایی	تشویق‌های	DOUBLED	33	K	inflected plural form	pass 1
+تشیعی	تشییع	SWAP	96	K	adjective from «تشیع»	pass 1
+تصد	تصدی	MISSING	110	T	garbled تصدی	pass 2
+تصدق	تصدی	NEAR_KEY	109	K	real word (sacrifice)	pass 1
+تصمیات	تصمیمات	MISSING	109	T	missing م in تصمیمات	pass 2
+تصنیف‌هایی	تصنیف‌های	DOUBLED	37	K	inflected plural form	pass 1
+تضمن	تضمین	MISSING	120	K	unsure Arabic word	pass 1
+تظاهرات‌هایی	تظاهرات‌های	DOUBLED	38	K	inflected plural form	pass 1
+تعارض‌هایی	تعارض‌های	DOUBLED	27	K	inflected plural form	pass 1
+تعبیرهایی	تعبیرهای	DOUBLED	29	K	inflected plural form	pass 1
+تعدیل‌هایی	تعدیل‌های	DOUBLED	18	K	inflected plural form	pass 1
+تعریزی	تبریزی	NEAR_KEY	114	T	garbled تبریزی	pass 2
+تعریف‌هایی	تعریف‌های	DOUBLED	43	K	inflected plural form	pass 1
+تعزیزات	تعزیرات	NEAR_KEY	101	T	extra ز in تعزیرات	pass 2
+تعمقی	تعمیق	SWAP	78	K	real adjective from «تعمق»	pass 1
+تعهدهایی	تعهدهای	DOUBLED	44	K	inflected plural form	pass 1
+تعویض‌هایی	تعویض‌های	DOUBLED	38	K	inflected plural form	pass 1
+تغدیه	تغذیه	NEAR_KEY	116	T	د for ذ in تغذیه	pass 2
+تغذیه‌های	تغذیه‌ای	DOUBLED	65	K	plural form	pass 1
+تغری	تغیر	SWAP	63	T	garbled تغییر	pass 2
+تفهم	تفاهم	MISSING	113	K	real word (understanding)	pass 1
+تفهمی	تفهیم	SWAP	83	K	unsure real word	pass 1
+تقدمی	تقدیم	SWAP	120	K	real adjective (progressive)	pass 1
+تقریری	تقریبی	NEAR_KEY	102	K	unsure real word	pass 1
+تقسیر	تفسیر	NEAR_KEY	115	T	ق for ف in تفسیر	pass 2
+تقسیم‌بندی‌هایی	تقسیم‌بندی‌های	DOUBLED	39	K	inflected plural form	pass 1
+تقلایی	تقلای	DOUBLED	39	K	colloquial indefinite form	pass 1
+تقیید	تقید	DOUBLED	29	K	unsure Arabic-origin word	pass 1
+تلاوتی	تفاوتی	NEAR_KEY	118	K	adjective of «تلاوت»	pass 1
+تلخیه	تخلیه	SWAP	120	T	garbled تخلیه	pass 2
+تلخی‌هایی	تلخی‌های	DOUBLED	40	K	inflected plural form	pass 1
+تلر	تار	NEAR_KEY	101	T	garbled تار	pass 2
+تله‌هایی	تله‌های	DOUBLED	27	K	inflected plural form	pass 1
+تلویزیون‌هایی	تلویزیون‌های	DOUBLED	67	K	inflected plural form	pass 1
+تلکسوپ	تلسکوپ	SWAP	112	T	extra ک in تلسکوپ	pass 2
+تماشگر	تماشاگر	MISSING	104	T	missing ا in تماشاگر	pass 2
+تماشگران	تماشاگران	MISSING	111	T	missing ا in تماشاگران	pass 2
+تمایزهایی	تمایزهای	DOUBLED	26	K	inflected plural form	pass 1
+تمبرهایی	تمبرهای	DOUBLED	42	K	inflected plural form	pass 1
+تمجیدهایی	تمجیدهای	DOUBLED	35	K	inflected plural form	pass 1
+تمدن‌هایی	تمدن‌های	DOUBLED	67	K	inflected plural form	pass 1
+تملکی	تملیک	SWAP	52	K	real adjective	pass 1
+تمیس	تنیس	NEAR_KEY	109	K	unsure name	pass 1
+تناهی	تنهای	SWAP	68	K	unsure Arabic-origin word	pass 1
+تنباکویی	تنباکوی	DOUBLED	39	K	unsure indefinite form	pass 1
+تندروهایی	تندروهای	DOUBLED	51	K	inflected plural form	pass 1
+تندروی‌هایی	تندروی‌های	DOUBLED	32	K	inflected plural form	pass 1
+تندور	تندرو	SWAP	90	K	real word (tandoor)	pass 1
+تندوری	تندروی	SWAP	77	K	real word (tandoori)	pass 1
+تنشه	تشنه	SWAP	110	T	extra ن in تشنه	pass 2
+تنصیف	تصنیف	SWAP	94	K	unsure Arabic-origin word	pass 1
+تنمه	تنگه	NEAR_KEY	110	T	garbled تنگه	pass 2
+تنکه	تنگه	NEAR_KEY	110	K	unsure word	pass 1
+تنگا	تنگه	NEAR_KEY	112	K	unsure colloquial form	pass 1
+توانستد	توانستند	MISSING	114	T	missing ن in توانستند	pass 2
+توجه‌های	توجهای	DOUBLED	20	K	plural form	pass 1
+توحدی	توحید	SWAP	87	K	unsure adjective	pass 1
+تودرتویی	تودرتوی	DOUBLED	18	K	real word (nested)	pass 1
+تودلم	تولدم	SWAP	84	K	colloquial joined «تو دلم»	pass 1
+توربویی	توربوی	DOUBLED	38	K	unsure indefinite form	pass 1
+توربین‌هایی	توربین‌های	DOUBLED	63	K	inflected plural form	pass 1
+تورجان	تروجان	SWAP	62	K	possible loanword spelling of Trojan	pass 2
+تورنمنت‌هایی	تورنمنت‌های	DOUBLED	47	K	inflected plural form	pass 1
+توریست‌هایی	توریست‌های	DOUBLED	41	K	inflected plural form	pass 1
+توزان	توازن	SWAP	92	T	missing ا in توازن	pass 2
+توسعه‌هایی	توسعه‌های	DOUBLED	26	K	inflected plural form	pass 1
+توصیف‌هایی	توصیف‌های	DOUBLED	37	K	inflected plural form	pass 1
+توفان‌هایی	توفان‌های	DOUBLED	50	K	inflected plural form	pass 1
+توقف‌هایی	توقف‌های	DOUBLED	33	K	inflected plural form	pass 1
+تولای	توالی	SWAP	104	K	unsure Arabic-origin word	pass 1
+تولر	تولد	NEAR_KEY	118	T	garbled تولد	pass 2
+تومورهایی	تومورهای	DOUBLED	66	K	inflected plural form	pass 1
+تونستند	توانستند	MISSING	118	K	colloquial form of «توانستند»	pass 1
+تونیس	تونسی	SWAP	84	K	unsure name	pass 1
+تووو	توو	DOUBLED	82	T	stretched letter	pass 2
+توکیل	توکلی	SWAP	95	K	unsure Arabic-origin word	pass 1
+تویوتایی	تویوتای	DOUBLED	41	K	indefinite form of brand «تویوتا»	pass 1
+تپر	پتر	SWAP	52	K	unsure word	pass 1
+تپشی	تپسی	NEAR_KEY	112	K	adjective of «تپش»	pass 1
+تکبری	اکبری	NEAR_KEY	103	K	unsure adjective	pass 1
+تکثری	تکثیر	SWAP	94	K	real word (pluralist)	pass 1
+تیاب	تیبا	SWAP	56	K	unsure word	pass 1
+تیزرهایی	تیزرهای	DOUBLED	39	K	inflected plural form	pass 1
+تیلت	تبلت	NEAR_KEY	110	T	garbled, not تبلت	pass 2
+تیلیت	تسلیت	NEAR_KEY	111	T	garbled, not تسلیت	pass 2
+تیمر	تیمور	MISSING	106	K	unsure name	pass 1
+تیمن	ایمن	NEAR_KEY	109	K	unsure Arabic-origin word	pass 1
+تینو	اینو	NEAR_KEY	103	K	unsure colloquial form	pass 1
+تینک	اینک	NEAR_KEY	117	K	unsure word	pass 1
+تیوری	تئوری	NEAR_KEY	110	K	accepted spelling variant of «تئوری»	pass 1
+تیکن	تیکت	NEAR_KEY	104	T	garbled, not تیکت	pass 2
+تیکو	تیکت	NEAR_KEY	107	T	garbled, not تیکت	pass 2
+ثبیت	ثبتی	SWAP	69	T	garbled, not تثبیت	pass 2
+ثروت‌هایی	ثروت‌های	DOUBLED	65	K	inflected plural form	pass 1
+ثقیف	ثقفی	SWAP	67	K	proper name (tribe)	pass 1
+ثمانه	مثانه	SWAP	85	K	unsure name	pass 1
+جابجایی‌هایی	جابجایی‌های	DOUBLED	42	K	inflected plural form	pass 1
+جابه‌جائی	جابه‌جایی	NEAR_KEY	106	K	accepted older spelling	pass 1
+جابه‌جای	جابه‌جایی	MISSING	106	K	real word (shift, move)	pass 1
+جابه‌جایی‌هایی	جابه‌جایی‌های	DOUBLED	29	K	inflected plural form	pass 1
+جاتو	ناتو	NEAR_KEY	111	T	garbled, not ناتو	pass 2
+جادری	مادری	NEAR_KEY	105	T	garbled, not مادری	pass 2
+جاذبیت	جذابیت	SWAP	116	K	real word (attraction)	pass 1
+جامعه‌یی	جامعه‌ی	DOUBLED	99	K	old spelling variant	pass 1
+جانه	جانبه	MISSING	113	K	unsure word	pass 1
+جان‌هایی	جان‌های	DOUBLED	38	K	inflected plural form	pass 1
+جانو	نانو	NEAR_KEY	103	K	colloquial vocative form	pass 1
+جاور	پاور	NEAR_KEY	106	K	unsure word	pass 1
+جایجایی	جابجایی	NEAR_KEY	109	T	extra ی in جابجایی	pass 2
+جایی‌ها	جای‌ها	DOUBLED	5	K	plural of indefinite «جایی»	pass 1
+جبهه‌هایی	جبهه‌های	DOUBLED	71	K	inflected plural form	pass 1
+جترو	مترو	NEAR_KEY	119	T	garbled, not مترو	pass 2
+جت‌لی	تجلی	SWAP	114	T	garbled, not تجلی	pass 2
+جرآت	جرات	NEAR_KEY	104	T	stray madda in جرات	pass 2
+جراحت‌هایی	جراحت‌های	DOUBLED	34	K	inflected plural form	pass 1
+جراد	مراد	NEAR_KEY	102	K	unsure Arabic word (locust)	pass 1
+جرعه‌های	جرعه‌ای	DOUBLED	21	K	plural form	pass 1
+جرمه	جریمه	MISSING	116	T	missing ی in جریمه	pass 2
+جرنال	جنرال	SWAP	72	K	loanword (journal)	pass 1
+جزائر	جزایر	NEAR_KEY	118	K	accepted Arabic plural spelling	pass 1
+جزوه‌هایی	جزوه‌های	DOUBLED	18	K	inflected plural form	pass 1
+جزیره‌هایی	جزیره‌های	DOUBLED	54	K	inflected plural form	pass 1
+جستجوهایی	جستجوهای	DOUBLED	54	K	inflected plural form	pass 1
+جست‌وجویی	جست‌وجوی	DOUBLED	66	K	indefinite form of «جست‌وجو»	pass 1
+جشمید	جمشید	SWAP	116	T	extra ش in جمشید	pass 2
+جعبه‌هایی	جعبه‌های	DOUBLED	51	K	inflected plural form	pass 1
+جعبۀ	جعبه	NEAR_KEY	116	K	ezafe spelling variant	pass 1
+جعد	جلد	NEAR_KEY	114	K	real word (curly)	pass 1
+جلبک‌هایی	جلبک‌های	DOUBLED	55	K	inflected plural form	pass 1
+جلبی	جالبی	MISSING	109	T	missing ا in جالبی	pass 2
+جماد	نماد	NEAR_KEY	114	K	real Arabic-origin word	pass 1
+جمایل	جمالی	SWAP	70	K	unsure Arabic-origin word	pass 1
+جمبا	جمعا	NEAR_KEY	106	T	garbled, not جمعا	pass 2
+جمع‌هایی	جمع‌های	DOUBLED	51	K	inflected plural form	pass 1
+جمعو	جمعا	NEAR_KEY	106	T	garbled جمعا	pass 2
+جمعیت‌هایی	جمعیت‌های	DOUBLED	59	K	inflected plural form	pass 1
+جمهوریه	جمهوریت	NEAR_KEY	103	K	unsure variant of «جمهوری»	pass 1
+جناح‌هایی	جناح‌های	DOUBLED	66	K	inflected plural form	pass 1
+جنازۀ	جنازه	NEAR_KEY	119	K	ezafe spelling variant	pass 1
+جناق	جناب	NEAR_KEY	104	K	unsure real word	pass 1
+جنسا	جناس	SWAP	52	K	unsure word	pass 1
+جنس‌هایی	جنس‌های	DOUBLED	44	K	inflected plural form	pass 1
+جنسیه	جنسیت	NEAR_KEY	116	T	garbled جنسیت	pass 2
+جنگ‌افزارهایی	جنگ‌افزارهای	DOUBLED	50	K	inflected plural form	pass 1
+جنیست	جنسیت	SWAP	106	T	missing س in جنسیت	pass 2
+جنین‌هایی	جنین‌های	DOUBLED	32	K	inflected plural form	pass 1
+جهادها	نهادها	NEAR_KEY	118	K	plural of «جهاد»	pass 1
+جهان‌هایی	جهان‌های	DOUBLED	39	K	inflected plural form	pass 1
+جهت‌گیری‌هایی	جهتگیریهای	DOUBLED	32	K	inflected plural form	pass 1
+جهلی	جعلی	NEAR_KEY	112	K	unsure adjective of «جهل»	pass 1
+جوانه‌هایی	جوانه‌های	DOUBLED	45	K	inflected plural form	pass 1
+جوجه‌هایی	جوجه‌های	DOUBLED	53	K	inflected plural form	pass 1
+جوراب‌هایی	جوراب‌های	DOUBLED	41	K	inflected plural form	pass 1
+جورجوویچ	جورجویچ	DOUBLED	37	K	personal name variant	pass 1
+جورن	جورج	NEAR_KEY	115	T	garbled, not جورج	pass 2
+جورند	جوردن	SWAP	50	T	letter swap in جوردن	pass 2
+جوسازی‌هایی	جوسازی‌های	DOUBLED	31	K	inflected plural form	pass 1
+جوسی	موسی	NEAR_KEY	113	K	unsure name	pass 1
+جوش‌هایی	جوش‌های	DOUBLED	56	K	inflected plural form	pass 1
+جولا	پولا	NEAR_KEY	103	K	unsure word	pass 1
+جومه	حومه	NEAR_KEY	102	K	unsure colloquial form	pass 1
+جوونایی	جوونای	DOUBLED	39	K	colloquial indefinite form	pass 1
+جوونن	جوون	DOUBLED	86	K	unsure colloquial form	pass 1
+جوونیت	جونیت	DOUBLED	32	K	unsure colloquial word	pass 1
+جووونم	جوونم	DOUBLED	33	K	elongated colloquial form	pass 1
+جوووون	جووون	DOUBLED	9	K	elongated colloquial form	pass 1
+جویل	جویا	NEAR_KEY	108	K	unsure name	pass 1
+جویی‌ها	جوی‌ها	DOUBLED	33	K	plural of indefinite «جوی»	pass 1
+جیع	جیب	NEAR_KEY	113	K	unsure Arabic-origin word	pass 1
+جیق	جیب	NEAR_KEY	105	K	unsure word	pass 1
+جیکو	نیکو	NEAR_KEY	102	K	unsure name	pass 1
+جیگ	جین	NEAR_KEY	102	K	unsure slang	pass 1
+حادثه‌هایی	حادثه‌های	DOUBLED	22	K	inflected plural form	pass 1
+حاشیه‌یی	حاشیه‌ی	DOUBLED	57	K	old spelling variant	pass 1
+حاضرمی	حاضریم	SWAP	77	T	garbled, not حاضریم	pass 2
+حاظران	ناظران	NEAR_KEY	105	T	ظ for ض in حاضران	pass 2
+حالامن	حالمان	SWAP	60	T	garbled, not حالمان	pass 2
+حال‌وهوایی	حال‌وهوای	DOUBLED	37	K	indefinite form of «حال‌وهوا»	pass 1
+حامل‌هایی	حامل‌های	DOUBLED	83	K	inflected plural form	pass 1
+حایلی	مایلی	NEAR_KEY	103	K	unsure adjective of «حایل»	pass 1
+حجت‌السلام	حجتالاسلام	MISSING	102	K	accepted title spelling	pass 1
+حجری	مجری	NEAR_KEY	118	K	unsure Arabic-origin word	pass 1
+حجم‌هایی	حجم‌های	DOUBLED	36	K	inflected plural form	pass 1
+حجوم	نجوم	NEAR_KEY	102	K	unsure Arabic plural	pass 1
+حدر	حیدر	MISSING	104	K	unsure name	pass 1
+حدس‌هایی	حدس‌های	DOUBLED	10	K	inflected plural form	pass 1
+حرصی	حریص	SWAP	55	K	real colloquial adjective	pass 1
+حرفه‌هایی	حرف‌هایی	DOUBLED	67	K	inflected plural form	pass 1
+حرمسرایی	حرمسرای	DOUBLED	40	K	indefinite form of «حرمسرا»	pass 1
+حریفا	حریفان	MISSING	116	K	colloquial vocative plural	pass 1
+حریم‌هایی	حریم‌های	DOUBLED	29	K	inflected plural form	pass 1
+حسبی	نسبی	NEAR_KEY	107	K	unsure adjective	pass 1
+حسن‌هایی	حسنه‌ای	DOUBLED	50	K	plural of name «حسن»	pass 1
+حس‌هایی	حس‌های	DOUBLED	44	K	inflected plural form	pass 1
+حشره‌های	حشره‌ای	DOUBLED	25	K	plural of «حشره»	pass 1
+حصارهایی	حصارهای	DOUBLED	34	K	inflected plural form	pass 1
+حصنی	حسنی	NEAR_KEY	103	K	unsure word	pass 1
+حصوری	حضوری	NEAR_KEY	105	T	ض for ص in حضوری	pass 2
+حلقومم	حلقوم	DOUBLED	50	K	noun with possessive suffix	pass 1
+حلیه	حلقه	NEAR_KEY	120	K	real word (description)	pass 1
+حماسه‌سرایی	حماسه‌سرای	DOUBLED	10	K	inflected form	pass 1
+حماسه‌هایی	حماسه‌های	DOUBLED	36	K	inflected plural form	pass 1
+حماقتهای	حمایت‌های	NEAR_KEY	114	K	plural of «حماقت»	pass 1
+حمایلی	تمایلی	NEAR_KEY	105	K	real adjective of «حمایل»	pass 1
+حمدیه	حمیده	SWAP	81	K	proper name	pass 1
+حموله	محوله	SWAP	60	K	unsure word	pass 1
+حمیر	حمید	NEAR_KEY	116	K	proper name	pass 1
+حوس	حدس	NEAR_KEY	114	K	unsure word	pass 1
+حوصلت	حوصله	NEAR_KEY	111	T	garbled, not حوصله	pass 2
+حوصلۀ	حوصله	NEAR_KEY	114	K	ezafe spelling variant	pass 1
+حوض‌هایی	حوض‌های	DOUBLED	25	K	inflected plural form	pass 1
+حوضچه‌هایی	حوضچه‌های	DOUBLED	36	K	inflected plural form	pass 1
+حکمایی	حکمای	DOUBLED	75	K	indefinite plural of «حکیم»	pass 1
+حیطه‌هایی	حیطه‌های	DOUBLED	32	K	inflected plural form	pass 1
+حیطۀ	حیطه	NEAR_KEY	101	K	ezafe spelling variant	pass 1
+حیل	میل	NEAR_KEY	113	K	real plural word (tricks)	pass 1
+خابگاه	خوابگاه	MISSING	111	T	missing و in خوابگاه	pass 2
+خارهایی	خارهای	DOUBLED	43	K	inflected plural form	pass 1
+خاستم	خواستم	MISSING	114	K	real verb form (rose)	pass 1
+خاستیم	خواستیم	MISSING	109	K	real verb form (rose)	pass 1
+خالمم	خالم	DOUBLED	64	T	extra م in خالم	pass 2
+خاله‌ها	خال‌ها	DOUBLED	18	K	plural of «خاله»	pass 1
+خامنه‌ایی	خامنه‌ای	DOUBLED	118	T	extra ی in خامنه‌ای	pass 2
+خانوده‌اش	خانواده‌اش	MISSING	103	T	missing ا in خانواده‌اش	pass 2
+خانومایی	خانومای	DOUBLED	35	K	colloquial indefinite form	pass 1
+خانووم	خانوم	DOUBLED	99	T	stretched letter	pass 2
+خاوی‌یر	خاویر	DOUBLED	73	K	possible transliteration of Xavier	pass 2
+خاکدان	خاندان	NEAR_KEY	113	K	real word (dustbin)	pass 1
+خاکریزهایی	خاکریزهای	DOUBLED	25	K	inflected plural form	pass 1
+خبررا	خبرا	DOUBLED	38	K	unsure joined «خبر را»	pass 1
+خبرگزاری‌هایی	خبرگزاری‌های	DOUBLED	70	K	inflected plural form	pass 1
+خبرید	بخرید	SWAP	75	T	garbled, not بخرید	pass 2
+خبریه	خیریه	NEAR_KEY	101	K	unsure adjective	pass 1
+ختر	خور	NEAR_KEY	106	K	unsure word	pass 1
+خداییان	خدایان	DOUBLED	92	K	unsure derived plural	pass 1
+خدمون	خودمون	MISSING	115	T	missing و in خودمون	pass 2
+خدیر	خدری	SWAP	39	K	unsure name	pass 1
+خرابی‌هایی	خرابی‌های	DOUBLED	36	K	inflected plural form	pass 1
+خراز	خراب	NEAR_KEY	110	T	garbled خراب	pass 2
+خرانه	ترانه	NEAR_KEY	118	T	garbled, not ترانه	pass 2
+خرشو	خروش	SWAP	77	T	garbled خروش	pass 2
+خرمنی	ارمنی	NEAR_KEY	104	K	unsure adjective of «خرمن»	pass 1
+خرن	خرج	NEAR_KEY	115	T	garbled, not خرج	pass 2
+خروجی‌هایی	خروجی‌های	DOUBLED	50	K	inflected plural form	pass 1
+خرچ	خرج	NEAR_KEY	118	T	extra چ in خرج	pass 2
+خریدارن	خریداران	MISSING	112	K	colloquial plural form	pass 1
+خزانه‌ای	خازن‌های	SWAP	38	K	indefinite form of «خزانه»	pass 1
+خزانۀ	خزانه	NEAR_KEY	114	K	ezafe spelling variant	pass 1
+خزی	خطی	NEAR_KEY	112	K	real word (shame)	pass 1
+خسته‌ای	هستهای	NEAR_KEY	110	K	indefinite form of «خسته»	pass 1
+خسی	خطی	NEAR_KEY	111	K	unsure word	pass 1
+خشنه	تشنه	NEAR_KEY	106	T	garbled, not تشنه	pass 2
+خشکسال	خشکسالی	MISSING	117	K	literary word (drought)	pass 1
+خصلت‌هایی	خصلت‌های	DOUBLED	43	K	inflected plural form	pass 1
+خضیر	خضری	SWAP	60	K	unsure name	pass 1
+خطرزایی	خطرزای	DOUBLED	20	K	real derived noun	pass 1
+خطه‌ی	خطای	NEAR_KEY	101	K	ezafe form of «خطه»	pass 1
+خطیه	خطبه	NEAR_KEY	113	K	unsure word	pass 1
+خفتگی	هفتگی	NEAR_KEY	109	K	real word (sleepiness)	pass 1
+خلاءهایی	خلاءهای	DOUBLED	40	K	inflected plural form	pass 1
+خلافه	خلافت	NEAR_KEY	114	K	unsure variant of «خلافت»	pass 1
+خلاقیت‌هایی	خلاقیت‌های	DOUBLED	51	K	inflected plural form	pass 1
+خلاهایی	خلاهای	DOUBLED	30	K	inflected plural form	pass 1
+خلقا	خلاق	SWAP	102	K	unsure Arabic plural	pass 1
+خلیده	خریده	NEAR_KEY	114	K	real word (pierced)	pass 1
+خلیفا	خلیفه	NEAR_KEY	105	K	colloquial plural of «خلیفه»	pass 1
+خمری	امری	NEAR_KEY	119	K	unsure word	pass 1
+خم‌هایی	خم‌های	DOUBLED	46	K	inflected plural form	pass 1
+خندانند	خنداندن	SWAP	67	K	valid verb form	pass 1
+خنده‌هایی	خنده‌های	DOUBLED	51	K	inflected plural form	pass 1
+خنگه	تنگه	NEAR_KEY	111	K	colloquial form (dumb)	pass 1
+خنیس	تنیس	NEAR_KEY	109	K	unsure name	pass 1
+خوابانند	خواباندن	SWAP	58	K	valid verb form	pass 1
+خوابزده	خوابیده	NEAR_KEY	107	K	real word (dazed by sleep)	pass 1
+خوابگا	خوابگاه	MISSING	110	K	unsure colloquial form	pass 1
+خوابگه	خوابگاه	MISSING	116	K	real word (sleeping place)	pass 1
+خواجی	خوانی	NEAR_KEY	101	K	real word (eunuch-related)	pass 1
+خواره	خواهر	SWAP	114	K	unsure word	pass 1
+خوارکی	خوراکی	SWAP	105	T	extra ا in خوراکی	pass 2
+خواست‌هایی	خواست‌های	DOUBLED	62	K	inflected plural form	pass 1
+خواسته‌هاست	خواسته‌است	DOUBLED	60	K	colloquial form	pass 1
+خواندن‌های	خواننده‌ای	SWAP	46	K	unsure plural form	pass 1
+خواننده‌هایی	خواننده‌های	DOUBLED	40	K	inflected plural form	pass 1
+خواهرا	خواهران	MISSING	102	K	unsure vocative form	pass 1
+خواییم	خوایم	DOUBLED	50	T	extra ی in خواهیم	pass 2
+خوب‌اند	خوابند	SWAP	39	K	valid form (are good)	pass 1
+خوبشو	خوشبو	SWAP	69	T	letters swapped in خوشبو	pass 2
+خوبی‌هایی	خوبی‌های	DOUBLED	20	K	inflected plural form	pass 1
+خودرها	خودروها	MISSING	120	T	missing و in خودروها	pass 2
+خودکارهایی	خودکارهای	DOUBLED	23	K	inflected plural form	pass 1
+خوردنه	خورنده	SWAP	45	K	unsure colloquial form	pass 1
+خوردنو	خوردند	NEAR_KEY	109	K	unsure colloquial form	pass 1
+خوردنی‌هایی	خوردنی‌های	DOUBLED	25	K	inflected plural form	pass 1
+خوردهایی	خوردهای	DOUBLED	27	K	inflected plural form	pass 1
+خوره‌های	خورهای	DOUBLED	28	K	plural of «خوره»	pass 1
+خورین	خوبین	NEAR_KEY	109	K	unsure colloquial form	pass 1
+خوشال	خوشحال	MISSING	116	T	missing ح in خوشحال	pass 2
+خوشالم	خوشحالم	MISSING	115	T	missing ح in خوشحالم	pass 2
+خوشانم	خوشنام	SWAP	83	T	garbled, not خوشنام	pass 2
+خوشحالن	خوشحالم	NEAR_KEY	103	K	unsure colloquial form	pass 1
+خوشن	خونش	SWAP	118	K	unsure colloquial form	pass 1
+خوشون	خودشون	MISSING	104	K	colloquial spelling of خودشون	pass 2
+خوفین	خوبین	NEAR_KEY	103	T	garbled, not خوبین	pass 2
+خولن	خوان	NEAR_KEY	107	K	unsure name	pass 1
+خونند	خوندن	SWAP	83	K	colloquial verb form	pass 1
+خونگ	خونم	NEAR_KEY	115	T	garbled, not خونم	pass 2
+خووان	خوان	DOUBLED	110	K	unsure elongated form	pass 1
+خووندم	خواندم	NEAR_KEY	114	K	elongated colloquial form	pass 1
+خیابونهای	خیابان‌های	NEAR_KEY	112	K	colloquial plural	pass 1
+خیط	خطی	SWAP	112	K	unsure word	pass 1
+خیله	خیره	NEAR_KEY	105	K	unsure colloquial form	pass 1
+خیلیه	خیریه	NEAR_KEY	104	K	unsure colloquial form	pass 1
+خیمه‌ای	تیم‌های	NEAR_KEY	119	K	indefinite form of «خیمه»	pass 1
+خیک	نیک	NEAR_KEY	105	K	real word (waterskin)	pass 1
+دادان	داران	NEAR_KEY	107	K	unsure poetic form	pass 1
+دادسرایی	دادسرای	DOUBLED	106	K	indefinite form of «دادسرا»	pass 1
+داده‌هاست	داده‌است	DOUBLED	119	K	colloquial form	pass 1
+داراری	ادراری	SWAP	76	T	garbled ادراری	pass 2
+داراها	داروها	NEAR_KEY	110	T	garbled داروها	pass 2
+داربست‌هایی	داربست‌های	DOUBLED	43	K	inflected plural form	pass 1
+دارستانی	دادستانی	NEAR_KEY	108	T	garbled دادستانی	pass 2
+دارنه	دارنده	MISSING	110	T	missing د in دارنده	pass 2
+داروخانه‌هایی	داروخانه‌های	DOUBLED	61	K	inflected plural form	pass 1
+داریه	دایره	SWAP	106	T	garbled دایره	pass 2
+داریوس	داریوش	NEAR_KEY	102	K	accepted name variant (Darius)	pass 1
+داریون	داروین	SWAP	70	K	unsure name	pass 1
+داریک	دارین	NEAR_KEY	116	K	unsure name	pass 1
+داستانای	داستان‌های	MISSING	105	K	unsure colloquial plural	pass 1
+داسرای	دادسرای	MISSING	120	T	garbled دادسرای	pass 2
+داشته‌هایی	داشته‌های	DOUBLED	71	K	inflected plural form	pass 1
+دالان‌هایی	دالان‌های	DOUBLED	29	K	inflected plural form	pass 1
+دانالد	دونالد	NEAR_KEY	107	K	possible name variant of Donald	pass 2
+دانسته‌هایی	دانسته‌های	DOUBLED	48	K	inflected plural form	pass 1
+دانش‌اموزان	دانشآموزان	NEAR_KEY	104	T	missing madda in دانش‌آموزان	pass 2
+دانشجوهایی	دانشجوهای	DOUBLED	45	K	inflected plural form	pass 1
+دانشسرایی	دانشسرای	DOUBLED	85	K	indefinite form of «دانشسرا»	pass 1
+دانشکده‌هایی	دانشکده‌های	DOUBLED	68	K	inflected plural form	pass 1
+دانشگاها	دانشگاه‌ها	MISSING	109	K	colloquial plural form	pass 1
+دانو	داند	NEAR_KEY	112	K	unsure colloquial form	pass 1
+دانی‌یل	دانیل	DOUBLED	98	K	accepted name variant (Daniel)	pass 1
+داوا	دعوا	NEAR_KEY	111	K	unsure word	pass 1
+داووداوغلو	داوداوغلو	DOUBLED	5	K	possible name variant of Davutoğlu	pass 2
+داوودیان	داودیان	DOUBLED	11	K	unsure name variant	pass 1
+داوی	داوری	MISSING	120	K	unsure name	pass 1
+دایرۀ	دایره	NEAR_KEY	114	K	ezafe spelling variant	pass 1
+دایلمر	دایملر	SWAP	60	T	garbled, not دایملر	pass 2
+دایناسورهایی	دایناسورهای	DOUBLED	42	K	inflected plural form	pass 1
+دایگان	رایگان	NEAR_KEY	119	K	unsure word	pass 1
+دبش	دلش	NEAR_KEY	116	T	garbled دلش	pass 2
+دبو	بدو	SWAP	111	K	unsure word	pass 1
+دبیرخانه‌های	دبیرخانه‌ای	DOUBLED	17	K	plural form	pass 1
+دبیرخانۀ	دبیرخانه	NEAR_KEY	114	K	ezafe spelling variant	pass 1
+دبیلو	دبلیو	SWAP	76	T	extra ی in دبلیو	pass 2
+دختربچه‌های	دختربچهای	DOUBLED	8	K	plural form	pass 1
+دختررو	دخترو	DOUBLED	39	K	unsure word	pass 1
+درآور	درآورد	MISSING	112	K	command form (take out)	pass 1
+درآی	درآید	MISSING	104	K	valid imperative form	pass 1
+درآیید	درآید	DOUBLED	94	K	valid verb form	pass 1
+درارم	درامر	SWAP	80	K	unsure colloquial form	pass 1
+درامده	درآمده	NEAR_KEY	111	T	madda missing (درآمده)	pass 2
+درام‌هایی	درام‌های	DOUBLED	43	K	inflected plural form	pass 1
+دراک	اراک	NEAR_KEY	114	K	unsure word	pass 1
+درایوهایی	درایوهای	DOUBLED	52	K	inflected plural form	pass 1
+درباز	دربار	NEAR_KEY	115	K	real word (hospitable)	pass 1
+دربدن	دربند	SWAP	77	K	unsure joined form	pass 1
+درحل	درحال	MISSING	105	T	missing ا in درحال	pass 2
+درحمل	درمحل	SWAP	44	K	unsure joined form	pass 1
+درختچه‌هایی	درختچه‌های	DOUBLED	48	K	inflected plural form	pass 1
+دردر	دردسر	MISSING	110	K	unsure colloquial form	pass 1
+دردیه	دریده	SWAP	37	K	unsure word	pass 1
+دررود	درود	DOUBLED	110	T	extra ر in درود	pass 2
+درسالی	ارسالی	NEAR_KEY	109	K	unsure adjective	pass 1
+درسمم	درسم	DOUBLED	70	K	unsure word	pass 1
+درسند	درسدن	SWAP	67	K	unsure colloquial form	pass 1
+درصدهایی	درصدهای	DOUBLED	39	K	inflected plural form	pass 1
+درصدو	درصدد	NEAR_KEY	119	T	garbled درصدد	pass 2
+درعلم	درعمل	SWAP	46	K	unsure joined form	pass 1
+درفضایی	درفضای	DOUBLED	40	K	indefinite form	pass 1
+دروایش	دراویش	SWAP	69	T	letters swapped in دراویش	pass 2
+درور	درود	NEAR_KEY	102	K	unsure word	pass 1
+دروه‌های	دوره‌های	SWAP	120	T	extra ر in دوره‌های	pass 2
+درپای	ردپای	SWAP	72	K	unsure joined form	pass 1
+درکشورهایی	درکشورهای	DOUBLED	47	K	inflected plural form	pass 1
+دریافت‌هایی	دریافت‌های	DOUBLED	62	K	inflected plural form	pass 1
+دریاهایی	دریاهای	DOUBLED	69	K	inflected plural form	pass 1
+دریاچۀ	دریاچه	NEAR_KEY	118	K	ezafe spelling variant	pass 1
+دریچۀ	دریچه	NEAR_KEY	101	K	ezafe spelling variant	pass 1
+دزایی	زدایی	SWAP	93	K	unsure name	pass 1
+دزدا	دزدان	MISSING	101	K	archaic plural vocative	pass 1
+دستایی	دستای	DOUBLED	59	K	colloquial indefinite form	pass 1
+دستمزدهایی	دستمزدهای	DOUBLED	56	K	inflected plural form	pass 1
+دستن	دستم	NEAR_KEY	104	K	unsure colloquial form	pass 1
+دست‌نوشته‌هایی	دست‌نوشته‌های	DOUBLED	46	K	inflected plural form	pass 1
+دسته‌بندی‌هایی	دسته‌بندی‌های	DOUBLED	45	K	inflected plural form	pass 1
+دستکاری‌هایی	دستکاری‌های	DOUBLED	32	K	inflected plural form	pass 1
+دستگیری‌هایی	دستگیری‌های	DOUBLED	47	K	inflected plural form	pass 1
+دشمنی‌هایی	دشمنی‌های	DOUBLED	43	K	inflected plural form	pass 1
+دعوتنامه‌های	دعوتنامه‌ای	DOUBLED	6	K	plural form	pass 1
+دغه	غده	SWAP	83	K	unsure word	pass 1
+دفتره	دفترچه	MISSING	111	K	unsure colloquial form	pass 1
+دفترچه‌هایی	دفترچه‌های	DOUBLED	69	K	inflected plural form	pass 1
+دقائق	دقایق	NEAR_KEY	119	K	accepted Arabic plural spelling	pass 1
+دقیقآ	دقیقا	NEAR_KEY	120	T	stray madda in دقیقا	pass 2
+دقیقه‌های	دقیقه‌ای	DOUBLED	84	K	plural form	pass 1
+دقیقه‌یی	دقیقه‌ی	DOUBLED	67	K	old spelling variant	pass 1
+دلاتون	دالتون	SWAP	61	K	colloquial form	pass 1
+دلاویر	دلاوری	SWAP	56	K	unsure name	pass 1
+دلمی	دامی	NEAR_KEY	109	K	unsure name	pass 1
+دلکده	دهکده	NEAR_KEY	115	K	real word (poetic)	pass 1
+دلیل‌هایی	دلیل‌های	DOUBLED	22	K	inflected plural form	pass 1
+دمون	مدون	SWAP	103	K	unsure word	pass 1
+دموکرات‌هایی	دموکرات‌های	DOUBLED	52	K	inflected plural form	pass 1
+دنباله‌دارهایی	دنباله‌دارهای	DOUBLED	26	K	inflected plural form	pass 1
+دنباله‌هایی	دنباله‌های	DOUBLED	46	K	inflected plural form	pass 1
+دنه	دانه	MISSING	120	T	missing ا in دانه	pass 2
+دنیامو	دینامو	SWAP	50	K	possible team name spelling (Dinamo)	pass 2
+دنیاهایی	دنیاهای	DOUBLED	46	K	inflected plural form	pass 1
+دهه‌هایی	دهه‌های	DOUBLED	111	K	inflected plural form	pass 1
+دهکده‌هایی	دهکده‌های	DOUBLED	38	K	inflected plural form	pass 1
+دواطلب	داوطلب	SWAP	108	T	letter swap in داوطلب	pass 2
+دواطلبان	داوطلبان	SWAP	114	T	letter swap in داوطلبان	pass 2
+دواطلبانه	داوطلبانه	SWAP	104	T	letter swap in داوطلبانه	pass 2
+دوانند	دواند	DOUBLED	47	K	valid verb form	pass 1
+دوجنبه	دوجانبه	MISSING	103	K	unsure word	pass 1
+دوراست	داراست	NEAR_KEY	103	K	colloquial joined form	pass 1
+دوران‌هایی	دوران‌های	DOUBLED	57	K	inflected plural form	pass 1
+دورز	دوری	NEAR_KEY	106	T	garbled, not دوری	pass 2
+دورس	دوری	NEAR_KEY	108	T	garbled, not دوری	pass 2
+دورغین	دروغین	SWAP	98	T	extra و in دروغین	pass 2
+دورنی	درونی	SWAP	116	T	extra و in درونی	pass 2
+دوره‌هاست	دوره‌است	DOUBLED	29	K	colloquial form	pass 1
+دوره‌یی	دوره‌ی	DOUBLED	73	K	old spelling variant	pass 1
+دوروی	داروی	NEAR_KEY	107	K	unsure word	pass 1
+دوریه	دوره‌ی	SWAP	78	K	unsure word	pass 1
+دوزادهم	دوازدهم	SWAP	103	T	missing ا in دوازدهم	pass 2
+دوستامن	دوستانم	SWAP	113	K	colloquial form	pass 1
+دوستامه	دوستانه	NEAR_KEY	113	K	unsure colloquial form	pass 1
+دوستهایی	دوست‌های	DOUBLED	36	K	inflected plural form	pass 1
+دوستو	دوستت	NEAR_KEY	114	K	unsure colloquial form	pass 1
+دوستیا	دوستای	SWAP	107	K	unsure colloquial form	pass 1
+دوشر	دورش	SWAP	68	K	unsure word	pass 1
+دوش‌ها	روش‌ها	NEAR_KEY	105	K	plural of «دوش»	pass 1
+دولتمران	دولتمردان	MISSING	119	T	letters swapped in دولتمردان	pass 2
+دومینویی	دومینوی	DOUBLED	35	K	indefinite form of «دومینو»	pass 1
+دونده‌های	دونده‌ای	DOUBLED	2	K	plural form	pass 1
+دونستند	دانستند	NEAR_KEY	106	K	colloquial form	pass 1
+دونسته	دانسته	NEAR_KEY	115	K	colloquial form	pass 1
+دونو	اونو	NEAR_KEY	106	K	unsure colloquial form	pass 1
+دووایت	دوایت	DOUBLED	52	K	personal name	pass 1
+دوواین	دواین	DOUBLED	34	K	unsure name	pass 1
+دوول	دول	DOUBLED	83	K	unsure word	pass 1
+دوونیم	دونیم	DOUBLED	36	K	unsure word	pass 1
+دوویل	دویل	DOUBLED	46	K	unsure name	pass 1
+دوچرخه‌هایی	دوچرخه‌های	DOUBLED	59	K	inflected plural form	pass 1
+دوییدم	دویدم	DOUBLED	70	T	extra ی in دویدم	pass 2
+دکترایی	دکترای	DOUBLED	109	K	indefinite form of «دکترا»	pass 1
+دکترهایی	دکترهای	DOUBLED	30	K	inflected plural form	pass 1
+دکترو	دکترا	NEAR_KEY	111	K	colloquial form	pass 1
+دکمه‌هایی	دکمه‌های	DOUBLED	44	K	inflected plural form	pass 1
+دکه‌ای	کدهای	SWAP	102	K	indefinite form of «دکه»	pass 1
+دکورهایی	دکورهای	DOUBLED	53	K	inflected plural form	pass 1
+دیااکو	دیاکو	DOUBLED	46	T	stretched letter	pass 2
+دیبل	دیزل	NEAR_KEY	102	T	garbled, not دیزل	pass 2
+دیجتال	دیجیتال	MISSING	115	T	missing ی in دیجیتال	pass 2
+دیجتالی	دیجیتالی	MISSING	109	T	missing ی in دیجیتالی	pass 2
+دیده‌ی	دیدیه	SWAP	57	K	ezafe form of «دیده»	pass 1
+دیدگاهای	دیدگاه‌های	MISSING	106	K	spelling without ZWNJ	pass 1
+دیدیر	دیدید	NEAR_KEY	107	K	unsure word	pass 1
+دیسک‌هایی	دیسک‌های	DOUBLED	59	K	inflected plural form	pass 1
+دیشل	دیشب	NEAR_KEY	115	T	garbled, not دیشب	pass 2
+دیناموکی‌یف	دیناموکیف	DOUBLED	34	K	unsure name	pass 1
+دیوارا	دیواره	NEAR_KEY	101	K	unsure word	pass 1
+دیواره‌هایی	دیواره‌های	DOUBLED	71	K	inflected plural form	pass 1
+دیواین	دیوانی	SWAP	56	K	unsure word	pass 1
+دیول	ایول	NEAR_KEY	119	K	unsure word	pass 1
+دیونی	دیدنی	NEAR_KEY	106	K	unsure word	pass 1
+دیووونه	دیوونه	DOUBLED	91	K	elongated colloquial form	pass 1
+دیپلمات‌هایی	دیپلمات‌های	DOUBLED	73	K	inflected plural form	pass 1
+دیپورتیوو	دیپورتیو	DOUBLED	0	K	possible team name spelling (Deportivo)	pass 2
+دیگمم	دیگم	DOUBLED	53	K	unsure colloquial form	pass 1
+ذارین	دارین	NEAR_KEY	120	K	colloquial form	pass 1
+ذاشتی	داشتی	NEAR_KEY	114	K	colloquial form	pass 1
+ذهنیت‌هایی	ذهنیت‌های	DOUBLED	32	K	inflected plural form	pass 1
+ذیر	دیر	NEAR_KEY	119	K	unsure word	pass 1
+رآن	ران	NEAR_KEY	112	T	stray madda in ران	pass 2
+رآکتورهایی	رآکتورهای	DOUBLED	68	K	inflected plural form	pass 1
+رابطه‌هایی	رابطه‌های	DOUBLED	40	K	inflected plural form	pass 1
+رابعی	رباعی	SWAP	64	T	extra ا in رباعی	pass 2
+راثی	ارثی	SWAP	69	K	unsure word	pass 1
+راجح	ارجح	SWAP	59	K	real Arabic-origin word	pass 1
+راخور	راهور	NEAR_KEY	104	K	unsure word	pass 1
+رادارهایی	رادارهای	DOUBLED	51	K	inflected plural form	pass 1
+رادور	رادار	NEAR_KEY	103	T	garbled, not رادار	pass 2
+رادیوهایی	رادیوهای	DOUBLED	63	K	inflected plural form	pass 1
+رازق	رازی	NEAR_KEY	108	K	real name (Razzaq)	pass 1
+راستگرایی	راستگرای	DOUBLED	48	K	real word (rightism)	pass 1
+رامه	راهم	SWAP	70	K	unsure word	pass 1
+رانت‌هایی	رانت‌های	DOUBLED	33	K	inflected plural form	pass 1
+راننده‌هایی	راننده‌های	DOUBLED	38	K	inflected plural form	pass 1
+ران‌های	رسانهای	MISSING	104	K	plural of «ران»	pass 1
+رانید	دانید	NEAR_KEY	119	K	valid verb form	pass 1
+راهبندی	رده‌بندی	NEAR_KEY	106	K	real word (road blocking)	pass 1
+راهر	راهور	MISSING	112	T	missing و in راهور	pass 2
+راهپمایی	راهپیمایی	MISSING	116	T	missing ی in راهپیمایی	pass 2
+راون	روان	SWAP	119	K	unsure word	pass 1
+راکت‌هایی	راکت‌های	DOUBLED	42	K	inflected plural form	pass 1
+راکو	باکو	NEAR_KEY	113	K	unsure name	pass 1
+راگین	رامین	NEAR_KEY	107	K	unsure name	pass 1
+رباعی‌هایی	رباعی‌های	DOUBLED	17	K	inflected plural form	pass 1
+ربن	برن	SWAP	107	K	unsure word	pass 1
+ربنایی	ربنای	DOUBLED	49	K	indefinite form of «ربنا»	pass 1
+ربودی	برودی	SWAP	48	K	valid verb form	pass 1
+رتبه‌هایی	رتبه‌های	DOUBLED	103	K	inflected plural form	pass 1
+رجای	بجای	NEAR_KEY	116	K	unsure word	pass 1
+رجس	جرس	SWAP	58	K	real Arabic-origin word	pass 1
+رجوب	رجوع	NEAR_KEY	110	T	ب for ع in رجوع	pass 2
+رجیو	رجوی	SWAP	62	K	name variant of Rajavi	pass 2
+رحتمی	رحمتی	SWAP	101	T	missing م in رحمتی	pass 2
+رحیق	حریق	SWAP	113	K	real Arabic-origin word	pass 1
+رخشید	بخشید	NEAR_KEY	107	K	unsure name	pass 1
+ردازی	درازی	SWAP	94	T	garbled, not درازی	pass 2
+ردخور	درخور	SWAP	94	T	garbled, not درخور	pass 2
+ردمی	رومی	NEAR_KEY	109	K	unsure name	pass 1
+ردها	درها	SWAP	88	K	plural of «رد»	pass 1
+ردهایی	رده‌ای	DOUBLED	43	K	inflected plural form	pass 1
+ردوس	دروس	SWAP	107	K	unsure word	pass 1
+ردپاهایی	ردپاهای	DOUBLED	15	K	inflected plural form	pass 1
+ردیده	دریده	SWAP	52	K	unsure word	pass 1
+ردیس	رایس	NEAR_KEY	103	K	unsure, possibly a name	pass 1
+رزالی	ریالی	NEAR_KEY	120	K	unsure, possibly a name	pass 1
+رزای	رازی	SWAP	110	K	unsure, possibly a name	pass 1
+رزمایش‌هایی	رزمایش‌های	DOUBLED	32	K	indefinite plural form	pass 1
+رزمنده‌های	رزمندهای	DOUBLED	1	K	plural form of رزمنده	pass 1
+رزور	رزرو	SWAP	92	T	letters swapped in رزرو	pass 2
+رزگار	روزگار	MISSING	113	T	missing و in روزگار	pass 2
+رسایش	سرایش	SWAP	51	K	unsure, rare word	pass 1
+رستنده	رسانده	NEAR_KEY	115	K	unsure, possibly real word	pass 1
+رستوان	رستوران	MISSING	103	T	missing ر in رستوران	pass 2
+رستون	سرتون	SWAP	64	K	unsure, possibly a name	pass 1
+رستیم	رستمی	SWAP	90	K	unsure, possibly a name	pass 1
+رسم‌هایی	رسم‌های	DOUBLED	29	K	indefinite plural form	pass 1
+رسمیه	رسمیت	NEAR_KEY	111	T	garbled رسمیت	pass 2
+رسمی‌و	رسمیت	NEAR_KEY	120	T	garbled رسمیت	pass 2
+رسون	رسوم	NEAR_KEY	113	K	unsure, possibly typo of «رسوم»	pass 1
+رسیدین	رسیدیم	NEAR_KEY	107	K	colloquial past verb form	pass 1
+رشته‌هاست	رشته‌است	DOUBLED	33	K	plural with است	pass 1
+رشده	رشوه	NEAR_KEY	101	T	garbled, not رشوه	pass 2
+رشدهایی	رشدهای	DOUBLED	46	K	indefinite plural form	pass 1
+رشم	رسم	NEAR_KEY	116	T	extra ش in رسم	pass 2
+رشها	روش‌ها	MISSING	117	T	letters swapped in روش‌ها	pass 2
+رضایف	رضایی	NEAR_KEY	115	K	unsure, possibly a name	pass 1
+رعیس	رایس	NEAR_KEY	117	T	ع for ئ in رئیس	pass 2
+رغیب	غریب	SWAP	103	T	garbled, not غریب	pass 2
+رفاعی	دفاعی	NEAR_KEY	118	K	surname of Arabic origin	pass 1
+رفتارای	رفتارهای	MISSING	116	T	missing ه in رفتارهای	pass 2
+رفتنو	رفتند	NEAR_KEY	120	K	possible colloquial form of رفتند	pass 2
+رفته‌ی	رفاهی	NEAR_KEY	103	K	possible spelling variant of رفته‌ای	pass 2
+رفض	فرض	SWAP	115	K	unsure, Arabic word	pass 1
+رقیقی	دقیقی	NEAR_KEY	101	K	surname, variant of «دقیقی»	pass 1
+رمانه	زمانه	NEAR_KEY	106	T	garbled, not زمانه	pass 2
+رمایان	رامیان	SWAP	62	T	missing alef; not a word	pass 2
+رمایش	رزمایش	MISSING	109	T	missing alef; not a word	pass 2
+رمایی	رجایی	NEAR_KEY	111	T	letter missing; not a word	pass 2
+رمزبندی	مرزبندی	SWAP	78	K	unsure, possibly real term	pass 1
+رمید	مرید	SWAP	81	K	past form of رمیدن	pass 1
+رنچ	رنج	NEAR_KEY	115	T	wrong letter; not a word	pass 2
+رنکنیگ	رنکینگ	SWAP	87	T	misspelled loanword (ranking)	pass 2
+رنگای	رنگ‌های	MISSING	104	K	spoken plural of رنگ	pass 2
+رنگدانه‌هایی	رنگدانه‌های	DOUBLED	46	K	indefinite plural form	pass 1
+رنیم	رحیم	NEAR_KEY	106	T	not a word; likely رحیم	pass 2
+رهیافت‌هایی	رهیافت‌های	DOUBLED	34	K	indefinite plural form	pass 1
+رواسی	روسای	SWAP	109	K	unsure, possibly typo of «روسای»	pass 1
+رواق‌هایی	رواق‌های	DOUBLED	23	K	indefinite plural form	pass 1
+روانشاسی	روانشناسی	MISSING	112	T	missing letter ن	pass 2
+روانشانسی	روانشناسی	SWAP	110	T	wrong letter; misspelled	pass 2
+روایان	روایات	NEAR_KEY	106	K	unsure, possibly a name	pass 1
+روبا	روبه	NEAR_KEY	112	K	unsure, possibly spelling variant of «روبه»	pass 1
+روباهه	روباه	DOUBLED	82	K	colloquial definite form of روباه	pass 2
+روبراهه	روبراه	DOUBLED	45	K	colloquial ه for است	pass 2
+روبرای	روبروی	NEAR_KEY	101	K	unsure; could be رو برای	pass 2
+روبینا	روبیکا	NEAR_KEY	112	K	female given name	pass 1
+روحه	روحیه	MISSING	113	T	missing ی; likely روحیه	pass 2
+روحیه‌های	روحیهای	DOUBLED	29	K	plural form of روحیه	pass 1
+روزمرۀ	روزمره	NEAR_KEY	118	K	accepted spelling variant of «روزمره»	pass 1
+روزمه	روزمره	MISSING	111	T	missing ر; likely روزمره	pass 2
+روزنامه‌گار	روزنامه‌نگار	MISSING	117	T	missing ن; misspelled	pass 2
+روزنامه‌گاران	روزنامه‌نگاران	MISSING	118	T	missing ن; misspelled	pass 2
+روزند	ورزند	SWAP	73	K	unsure, possibly a name	pass 1
+روشا	روش‌ها	MISSING	101	K	spoken plural of روش	pass 2
+روشن‌نگری	روشنگری	DOUBLED	83	K	accepted spelling variant of «روشنگری»	pass 1
+روغن‌هایی	روغن‌های	DOUBLED	59	K	indefinite plural form	pass 1
+رولا	روال	SWAP	111	K	unsure, possibly a name	pass 1
+رونالدینو	رونالدینیو	MISSING	105	K	name of a footballer	pass 1
+رونمائی	رونمایی	NEAR_KEY	115	K	accepted spelling variant of «رونمایی»	pass 1
+رونوشت‌هایی	رونوشت‌های	DOUBLED	22	K	indefinite plural form	pass 1
+روهایی	روزهایی	MISSING	110	T	missing ز; likely روزهایی	pass 2
+رووان	روان	DOUBLED	115	T	doubled letter; stretched	pass 2
+روونا	ورونا	SWAP	33	K	unsure, possibly a name	pass 1
+روژهه	روژه	DOUBLED	62	K	unsure, possibly a Kurdish word	pass 1
+رویدا	رویداد	MISSING	119	K	unsure, possibly a name	pass 1
+رویکری	رویکردی	MISSING	114	T	missing د; likely رویکردی	pass 2
+رپه	پره	SWAP	84	T	not a word	pass 2
+رپی	پری	SWAP	115	K	unsure, possibly slang loanword	pass 1
+رگ‌هایی	رگ‌های	DOUBLED	73	K	indefinite plural form	pass 1
+ریاست‌جمهور	ریاستجمهوری	MISSING	111	K	unsure, common compound spelling	pass 1
+ریتزر	ریزتر	SWAP	37	K	unsure, possibly a name	pass 1
+ریحانا	ریحانه	NEAR_KEY	118	K	female given name	pass 1
+ریزش‌هایی	ریزش‌های	DOUBLED	52	K	indefinite plural form	pass 1
+ریزمغذی‌هایی	ریزمغذی‌های	DOUBLED	20	K	indefinite plural form	pass 1
+ریزه‌های	ریزهای	DOUBLED	9	K	plural form of ریزه	pass 1
+ریزه‌کاری‌هایی	ریزه‌کاری‌های	DOUBLED	39	K	indefinite plural form	pass 1
+ریزگردهایی	ریزگردهای	DOUBLED	40	K	indefinite plural form	pass 1
+ریزی‌هایی	ریزی‌های	DOUBLED	45	K	indefinite plural form	pass 1
+ریشه‌یی	ریشه‌ی	DOUBLED	60	K	accepted older spelling of «ریشه‌ای»	pass 1
+ریفی	ریلی	NEAR_KEY	108	K	unsure, possibly a name	pass 1
+ریننده	بیننده	NEAR_KEY	103	T	wrong letter; likely بیننده	pass 2
+ریکس	ریسک	SWAP	116	K	unsure, possibly a name	pass 1
+زائده‌هایی	زائده‌های	DOUBLED	26	K	indefinite plural form	pass 1
+زادیی	زدایی	SWAP	103	T	wrong letters; likely زدایی	pass 2
+زارشی	بارشی	NEAR_KEY	107	T	wrong letter; likely بارشی	pass 2
+زارهایی	زارهای	DOUBLED	48	K	unsure, rare plural form	pass 1
+زاغهای	باغ‌های	NEAR_KEY	102	K	plural form of «زاغه»	pass 1
+زاویه‌هایی	زاویه‌های	DOUBLED	46	K	indefinite plural form	pass 1
+زاویۀ	زاویه	NEAR_KEY	114	K	accepted spelling variant of «زاویه»	pass 1
+زایان	زایمان	MISSING	105	K	unsure, possibly a name	pass 1
+زایایی	زایای	DOUBLED	13	K	unsure, rare word	pass 1
+زبانه‌ها	زبان‌ها	DOUBLED	90	K	plural form of زبانه	pass 1
+زحمتای	زحماتی	SWAP	67	K	spoken plural of زحمت	pass 2
+زحمت‌هایی	زحمت‌های	DOUBLED	23	K	indefinite plural form	pass 1
+زدنو	زدند	NEAR_KEY	120	K	unsure, colloquial form	pass 1
+زرقی	برقی	NEAR_KEY	111	K	unsure, possibly a name	pass 1
+زعفرون	زعفران	NEAR_KEY	111	K	colloquial spelling of زعفران	pass 2
+زغم	رغم	NEAR_KEY	117	K	unsure, rare word	pass 1
+زلاله	زباله	NEAR_KEY	115	K	unsure, rare word	pass 1
+زمار	مزار	SWAP	91	K	unsure, rare word	pass 1
+زمانا	زمانه	NEAR_KEY	111	K	unsure, poetic or colloquial form	pass 1
+زمانند	بمانند	NEAR_KEY	114	K	unsure, possibly real verb form	pass 1
+زمانۀ	زمانه	NEAR_KEY	106	K	accepted spelling variant of «زمانه»	pass 1
+زمزه	زمره	NEAR_KEY	107	T	missing م; likely زمزمه	pass 2
+زمین‌لرزه‌هایی	زمین‌لرزه‌های	DOUBLED	36	K	indefinite plural form	pass 1
+زمینیه	زمینه‌ی	SWAP	85	K	unsure; possible colloquial form	pass 2
+زناوی	زانوی	SWAP	88	K	unsure, rare word	pass 1
+زنبورهایی	زنبورهای	DOUBLED	61	K	indefinite plural form	pass 1
+زنجیره‌هایی	زنجیره‌های	DOUBLED	46	K	indefinite plural form	pass 1
+زنجیره‌یی	زنجیره‌ی	DOUBLED	20	K	accepted older spelling of «زنجیره‌ای»	pass 1
+زندانی‌هایی	زندانی‌های	DOUBLED	40	K	indefinite plural form	pass 1
+زندگیا	زندگی‌اش	MISSING	113	K	unsure; possible colloquial زندگی‌اش	pass 2
+زندگی‌هایی	زندگی‌های	DOUBLED	53	K	indefinite plural form	pass 1
+زندگییه	زندگیه	DOUBLED	75	K	unsure; possible colloquial form	pass 2
+زنستان	زمستان	NEAR_KEY	117	T	wrong letter; likely زمستان	pass 2
+زنیان	بنیان	NEAR_KEY	106	K	ajwain, a Persian herb	pass 1
+زهاد	زاهد	SWAP	56	K	Arabic plural, real word	pass 1
+زواری	وزاری	SWAP	44	K	unsure, rare word	pass 1
+زوتر	زودتر	MISSING	119	K	colloquial spelling of زودتر	pass 2
+زورخانه‌های	زورخانه‌ای	DOUBLED	48	K	plural form of «زورخانه»	pass 1
+زوس	روس	NEAR_KEY	103	K	proper name, Zeus	pass 1
+زکریایی	زکریای	DOUBLED	32	K	surname, Zakariyai	pass 1
+زگه	بگه	NEAR_KEY	118	K	unsure, colloquial form	pass 1
+زیبارویی	زیباروی	DOUBLED	20	K	real word, beauty	pass 1
+زیردریائی	زیردریایی	NEAR_KEY	117	K	accepted spelling variant of «زیردریایی»	pass 1
+زیرشاخه‌هایی	زیرشاخه‌های	DOUBLED	36	K	indefinite plural form	pass 1
+زیرپایی	زیرپای	DOUBLED	25	K	real word, slipper	pass 1
+زیلی	ریلی	NEAR_KEY	112	K	unsure, possibly a name	pass 1
+زیون	زیان	NEAR_KEY	111	K	unsure, colloquial form	pass 1
+سئوال‌هایی	سئوال‌های	DOUBLED	21	K	accepted spelling variant of «سؤال»	pass 1
+سابقه‌های	سابقهای	DOUBLED	53	K	plural form of «سابقه»	pass 1
+ساتیش	ستایش	SWAP	119	K	proper name	pass 1
+ساتین	استین	SWAP	36	K	loanword, satin	pass 1
+ساخت‌وسازهایی	ساختوسازهای	DOUBLED	36	K	indefinite plural form	pass 1
+سارایی	سارای	DOUBLED	47	K	unsure, possibly a name	pass 1
+سازای	سازهای	MISSING	118	K	unsure, rare word	pass 1
+سازمانده	سازماندهی	MISSING	104	K	real word, organizer	pass 1
+سازندۀ	سازنده	NEAR_KEY	118	K	accepted spelling variant of «سازنده»	pass 1
+سازی‌هایی	سازی‌های	DOUBLED	42	K	indefinite plural form	pass 1
+ساعتای	ساعاتی	SWAP	88	K	unsure, colloquial form	pass 1
+ساعده	قاعده	NEAR_KEY	106	K	unsure, rare word	pass 1
+سافلین	سفالین	SWAP	67	K	Arabic phrase used in Persian	pass 1
+سالس	سالی	NEAR_KEY	119	K	loanword, salsa	pass 1
+سانتریفوژهایی	سانتریفوژهای	DOUBLED	48	K	indefinite plural form	pass 1
+سانتریفیوژهایی	سانتریفیوژهای	DOUBLED	52	K	indefinite plural form	pass 1
+سانتوری	سناتوری	SWAP	41	K	unsure, possibly a loanword	pass 1
+ساندور	ساندرو	SWAP	44	K	proper name	pass 1
+سانسورهایی	سانسورهای	DOUBLED	34	K	indefinite plural form	pass 1
+سانه‌ای	سالن‌های	MISSING	105	K	unsure, rare word	pass 1
+سانکی	سانتی	NEAR_KEY	104	K	unsure, rare word	pass 1
+ساویز	سایوز	SWAP	66	K	unsure, possibly a name	pass 1
+ساک‌ها	سکاها	SWAP	68	K	plural form of «ساک»	pass 1
+ساکوزی	سارکوزی	MISSING	109	K	proper name, Sarkozy	pass 1
+سایتای	سایت‌های	MISSING	111	K	unsure, colloquial form	pass 1
+سایران	اسیران	SWAP	65	K	unsure, possibly a name	pass 1
+سایند	سازند	NEAR_KEY	108	K	unsure, rare word	pass 1
+سباط	بساط	SWAP	105	K	unsure, rare word	pass 1
+سبزهایی	سبزهای	DOUBLED	55	K	indefinite plural form	pass 1
+سبزه‌ها	سبزها	DOUBLED	64	K	plural form of «سبزه»	pass 1
+سبزه‌های	سبزهای	DOUBLED	48	K	plural form of «سبزه»	pass 1
+سبزی‌هایی	سبزی‌های	DOUBLED	46	K	indefinite plural form	pass 1
+سبلنا	سبلان	SWAP	82	K	unsure, possibly a name	pass 1
+سبویی	سبوی	DOUBLED	18	K	unsure, rare word	pass 1
+ستادهایی	ستادهای	DOUBLED	68	K	indefinite plural form	pass 1
+ستانند	ستاند	DOUBLED	40	K	valid verb form of «ستاندن»	pass 1
+ستاییم	ستایم	DOUBLED	20	K	valid verb form of «ستاییدن»	pass 1
+ستم‌های	سمت‌های	SWAP	60	K	plural form of «ستم»	pass 1
+ستو	ستون	MISSING	117	K	unsure, rare word	pass 1
+سختگیری‌هایی	سختگیری‌های	DOUBLED	30	K	indefinite plural form	pass 1
+سخن‌هایی	سخن‌های	DOUBLED	23	K	indefinite plural form	pass 1
+سرانۀ	سرانه	NEAR_KEY	103	K	accepted spelling variant of «سرانه»	pass 1
+سراییان	سرایان	DOUBLED	75	K	unsure, rare word	pass 1
+سربراه	سرباره	SWAP	64	K	real word, well-behaved	pass 1
+سرخوشان	سرخپوشان	MISSING	117	K	plural form of «سرخوش»	pass 1
+سرخگون	سرنگون	NEAR_KEY	101	K	real word, red-colored	pass 1
+سردردهایی	سردردهای	DOUBLED	57	K	indefinite plural form	pass 1
+سرشاز	سرشار	NEAR_KEY	118	T	not a word; likely سرشار	pass 2
+سرفه‌ای	سفرهای	SWAP	118	K	unsure, possibly real word	pass 1
+سرنزده	سرزنده	SWAP	68	K	unsure, rare word	pass 1
+سرنشنیان	سرنشینان	SWAP	104	T	missing ی; likely سرنشینان	pass 2
+سرنشیان	سرنشینان	MISSING	105	T	missing ن; likely سرنشینان	pass 2
+سرهایی	سرهای	DOUBLED	48	K	indefinite plural form	pass 1
+سروصداهایی	سروصداهای	DOUBLED	23	K	indefinite plural form	pass 1
+سرچشمۀ	سرچشمه	NEAR_KEY	114	K	accepted spelling variant of «سرچشمه»	pass 1
+سستاک	ستاک	DOUBLED	44	K	unsure, rare word	pass 1
+سشنبه	سهشنبه	MISSING	118	K	colloquial spelling of سه‌شنبه	pass 2
+سطله	سلطه	SWAP	115	K	unsure, colloquial form	pass 1
+سعاد	سعادت	MISSING	108	K	proper name, Soad	pass 1
+سعاده	سعادت	NEAR_KEY	111	K	unsure, rare word	pass 1
+سفارش‌هایی	سفارش‌های	DOUBLED	47	K	indefinite plural form	pass 1
+سفرایی	سفرای	DOUBLED	68	K	unsure, rare word	pass 1
+سفره‌هایی	سفره‌های	DOUBLED	89	K	indefinite plural form	pass 1
+سفه	سفره	MISSING	114	K	real word, folly	pass 1
+سفیده‌ها	سفیدها	DOUBLED	59	K	plural form of «سفیده»	pass 1
+سفیده‌های	سفیدهای	DOUBLED	29	K	plural form of «سفیده»	pass 1
+سقطی	قسطی	SWAP	52	K	unsure, rare word	pass 1
+سقف‌هایی	سقف‌های	DOUBLED	49	K	indefinite plural form	pass 1
+سلاق	طلاق	NEAR_KEY	114	K	unsure, rare word	pass 1
+سلام‌های	سلاح‌های	NEAR_KEY	105	K	plural form of «سلام»	pass 1
+سلسلۀ	سلسله	NEAR_KEY	116	K	accepted spelling variant of «سلسله»	pass 1
+سلطانف	سلطانی	NEAR_KEY	101	T	wrong letter; not a word	pass 2
+سلطه‌ای	سطل‌های	SWAP	40	K	valid adjective form of «سلطه»	pass 1
+سلطۀ	سلطه	NEAR_KEY	105	K	accepted spelling variant of «سلطه»	pass 1
+سلیقه‌هایی	سلیقه‌های	DOUBLED	51	K	indefinite plural form	pass 1
+سمبل‌هایی	سمبل‌های	DOUBLED	39	K	indefinite plural form	pass 1
+سمعا	سماع	SWAP	59	K	unsure, Arabic adverb	pass 1
+سمیح	مسیح	SWAP	99	K	unsure, possibly a name	pass 1
+سمیره	سمیرا	NEAR_KEY	106	K	female given name	pass 1
+سمی‌ها	سیم‌ها	SWAP	78	K	plural form of «سمی»	pass 1
+سناتورهایی	سناتورهای	DOUBLED	60	K	indefinite plural form	pass 1
+سنگای	سنگ‌های	MISSING	104	K	spoken plural of سنگ	pass 2
+سنگریزه‌های	سنگریزه‌ای	DOUBLED	9	K	plural form of «سنگریزه»	pass 1
+سنگ‌ساز	سنگسار	NEAR_KEY	104	K	real word, stone carver	pass 1
+سهام‌هایی	سهام‌های	DOUBLED	15	K	indefinite plural form	pass 1
+سهایم	سهامی	SWAP	100	K	unsure, rare word	pass 1
+سهمیه‌هایی	سهمیه‌های	DOUBLED	50	K	indefinite plural form	pass 1
+سوبسیدهایی	سوبسیدهای	DOUBLED	20	K	indefinite plural form	pass 1
+سوتک	سوکت	SWAP	37	K	unsure, rare word	pass 1
+سودن	سودان	MISSING	114	K	valid verb, to rub	pass 1
+سورد	سرود	SWAP	101	K	unsure, rare word	pass 1
+سورل	سوره	NEAR_KEY	117	K	unsure, possibly a name	pass 1
+سورنای	سورانی	SWAP	51	K	unsure, variant of «سورنا»	pass 1
+سورپ	سوپر	SWAP	92	K	unsure, possibly a name	pass 1
+سورۀ	سوره	NEAR_KEY	110	K	accepted spelling variant of «سوره»	pass 1
+سورینا	سوریان	SWAP	74	K	unsure, possibly a name	pass 1
+سوزندگی	سازندگی	NEAR_KEY	115	K	unsure, rare word	pass 1
+سوزن‌هایی	سوزن‌های	DOUBLED	42	K	indefinite plural form	pass 1
+سوسویی	سوسوی	DOUBLED	37	K	unsure, rare word	pass 1
+سولک	سلوک	SWAP	83	K	unsure, rare word	pass 1
+سوماترایی	سوماترای	DOUBLED	1	K	adjective of «سوماترا»	pass 1
+سونرا	سورنا	SWAP	76	K	unsure, possibly a name	pass 1
+سووالاتی	سوالاتی	DOUBLED	90	T	doubled و; stretched	pass 2
+سوپراستارهایی	سوپراستارهای	DOUBLED	30	K	indefinite plural form	pass 1
+سوکتی	سکوتی	SWAP	86	K	unsure, rare word	pass 1
+سوگی	سومی	NEAR_KEY	102	K	unsure, rare word	pass 1
+سویایی	سویای	DOUBLED	49	K	unsure, rare word	pass 1
+سویف	سویی	NEAR_KEY	113	K	unsure, possibly a name	pass 1
+سوییا	سویا	DOUBLED	110	K	unsure, possibly a loanword	pass 1
+سپتی	پستی	SWAP	106	K	unsure, rare word	pass 1
+سپرده‌هایی	سپرده‌های	DOUBLED	73	K	indefinite plural form	pass 1
+سپرند	سپردن	SWAP	100	K	unsure, rare word	pass 1
+سپور	سوپر	SWAP	98	K	real word, street sweeper	pass 1
+سکن	ساکن	MISSING	119	K	unsure, rare word	pass 1
+سکین	سنین	NEAR_KEY	116	K	unsure, possibly a name	pass 1
+سگای	سنای	NEAR_KEY	105	K	spoken plural of سگ	pass 2
+سگه	سکه	NEAR_KEY	120	T	wrong letter; likely سکه	pass 2
+سیاستمدران	سیاستمداران	MISSING	110	K	variant plural of «سیاستمدار»	pass 1
+سیاست‌گذاری‌هایی	سیاستگذاری‌های	DOUBLED	49	K	indefinite plural form	pass 1
+سیاله	سیاره	NEAR_KEY	101	K	unsure, rare word	pass 1
+سیانس	ساینس	SWAP	75	K	loanword variant, science	pass 1
+سیاووشی	سیاوشی	DOUBLED	27	K	surname, Siavoshi	pass 1
+سیدحامد	سیداحمد	SWAP	62	K	proper name	pass 1
+سیدین	سیدنی	SWAP	100	K	unsure, rare word	pass 1
+سی‌دی‌هایی	سی‌دی‌های	DOUBLED	43	K	indefinite plural form	pass 1
+سیراک	سیارک	SWAP	85	K	unsure, possibly a name	pass 1
+سیرهای	سفرهای	NEAR_KEY	118	K	unsure, rare plural form	pass 1
+سیطرۀ	سیطره	NEAR_KEY	102	K	accepted spelling variant of «سیطره»	pass 1
+سیلوای	سیلویا	SWAP	76	K	unsure, possibly a name	pass 1
+سیماک	سیمان	NEAR_KEY	106	K	unsure, possibly a name	pass 1
+سیمن	سیمان	MISSING	103	K	unsure, possibly a name	pass 1
+سیمنار	سمینار	SWAP	102	K	unsure, variant of «سمینار»	pass 1
+سیمیا	سیمای	SWAP	118	K	unsure, rare word	pass 1
+سیناها	سینماها	MISSING	106	K	plural form of «سینا»	pass 1
+سینو	سینا	NEAR_KEY	102	K	unsure, possibly a name	pass 1
+سیکسو	سیسکو	SWAP	40	K	unsure, possibly a name	pass 1
+شؤن	شون	NEAR_KEY	104	K	accepted spelling of «شؤون»	pass 1
+شاتی	شاکی	NEAR_KEY	114	K	unsure, rare word	pass 1
+شاخصه‌ی	شاخص‌های	MISSING	104	K	real word with suffix	pass 1
+شاخۀ	شاخه	NEAR_KEY	112	K	accepted spelling variant of «شاخه»	pass 1
+شادا	شهدا	NEAR_KEY	112	K	unsure, possibly a name	pass 1
+شادی‌هایی	شادی‌های	DOUBLED	37	K	indefinite plural form	pass 1
+شارب	شراب	SWAP	98	K	real word, Arabic origin	pass 1
+شارد	شاگرد	MISSING	101	K	unsure, rare word	pass 1
+شارز	شارژ	NEAR_KEY	120	T	typo of «شارژ» (D1b review 1)	pass 3
+شارف	اشرف	SWAP	107	K	unsure, possibly a name	pass 1
+شاعرهای	شعارهای	SWAP	110	K	unsure, colloquial plural	pass 1
+شاعیر	شاعری	SWAP	110	T	extra ی; likely شاعری or شاعر	pass 2
+شالمو	شاملو	SWAP	111	T	wrong letters; likely شاملو (name)	pass 2
+شامپویی	شامپوی	DOUBLED	23	K	unsure, rare word	pass 1
+شامیل	شمایل	SWAP	67	K	unsure, possibly a name	pass 1
+شانسه	شناسه	SWAP	83	K	unsure, colloquial form	pass 1
+شانس‌هایی	شانس‌های	DOUBLED	62	K	indefinite plural form	pass 1
+شانه‌هایی	شانه‌های	DOUBLED	54	K	indefinite plural form	pass 1
+شاگران	شاگردان	MISSING	114	K	unsure, variant of «شاگردان»	pass 1
+شایستگی‌هایی	شایستگی‌های	DOUBLED	49	K	indefinite plural form	pass 1
+شایستۀ	شایسته	NEAR_KEY	115	K	accepted spelling variant of «شایسته»	pass 1
+شب‌بو	شبو	DOUBLED	29	K	real word, night-scented plant	pass 1
+شبهایت	شبهاتی	SWAP	62	K	unsure, rare word	pass 1
+شبهه‌های	شبهه‌ای	DOUBLED	35	K	plural form of «شبهه»	pass 1
+شبکه‌یی	شبکه‌ی	DOUBLED	66	K	accepted older spelling of «شبکه‌ای»	pass 1
+شتریه	شهریه	NEAR_KEY	111	K	colloquial form; unsure	pass 2
+شتک	شوک	NEAR_KEY	107	K	real word, a jolt	pass 1
+شخصی‌ای	شخصیتی	NEAR_KEY	115	K	unsure, colloquial form	pass 1
+شخصیتا	شخصیت‌ها	MISSING	115	K	spoken plural of شخصیت	pass 2
+شخصی‌های	شخصیت‌های	MISSING	114	K	unsure, rare plural form	pass 1
+شده‌یی	شده‌ی	DOUBLED	75	K	accepted older spelling of «شده‌ای»	pass 1
+شدیدآ	شدیدا	NEAR_KEY	108	T	wrong madda at end	pass 2
+شدیده	شدیدا	NEAR_KEY	113	K	colloquial ه for است	pass 2
+شرتی	شرکتی	MISSING	111	K	unsure, colloquial word	pass 1
+شرح‌هایی	شرح‌های	DOUBLED	30	K	indefinite plural form	pass 1
+شرینی	شیرینی	MISSING	118	T	missing ی; likely شیرینی	pass 2
+ششی	شی	DOUBLED	93	K	unsure, rare word	pass 1
+شعریه	شهریه	NEAR_KEY	107	K	colloquial form; unsure	pass 2
+شعله‌هایی	شعله‌های	DOUBLED	73	K	indefinite plural form	pass 1
+شغله‌ها	شغل‌ها	DOUBLED	39	K	colloquial form; unsure	pass 2
+شلوارهایی	شلوارهای	DOUBLED	44	K	indefinite plural form	pass 1
+شمادر	شمارد	SWAP	58	T	not a word	pass 2
+شماردن	شمارند	SWAP	72	K	unsure, rare verb form	pass 1
+شمری	شماری	MISSING	108	K	unsure, rare word	pass 1
+شمشی	شمسی	NEAR_KEY	112	T	wrong letter; likely شمسی	pass 2
+شمشیرهایی	شمشیرهای	DOUBLED	62	K	indefinite plural form	pass 1
+شمع‌هایی	شمع‌های	DOUBLED	38	K	indefinite plural form	pass 1
+شملچه	شلمچه	SWAP	101	K	place name, Shalamcheh	pass 1
+شمیایی	شیمیایی	MISSING	119	T	missing letter; likely شیمیایی	pass 2
+شمین	ششمین	MISSING	120	T	missing ش; likely ششمین	pass 2
+شناعت	شجاعت	NEAR_KEY	102	K	real word, Arabic origin	pass 1
+شندیم	شنیدم	SWAP	103	T	not a word; likely شنیدیم	pass 2
+شن‌سا	شناس	SWAP	95	T	not a word; likely شناس	pass 2
+شنفت	شگفت	NEAR_KEY	114	K	archaic valid verb form	pass 1
+شنفتی	شگفتی	NEAR_KEY	119	K	unsure, rare word	pass 1
+شنودن	شنوند	SWAP	67	K	unsure, rare verb form	pass 1
+شنوده	شونده	SWAP	81	K	unsure, rare word	pass 1
+شنودهایی	شنودهای	DOUBLED	29	K	indefinite plural form	pass 1
+شنون	نشون	SWAP	91	K	unsure, rare word	pass 1
+شنونده‌های	شنونده‌ای	DOUBLED	19	K	plural form of «شنونده»	pass 1
+شنگی	سنگی	NEAR_KEY	117	K	unsure, rare word	pass 1
+شنیده‌هایم	شنیده‌ایم	DOUBLED	73	K	valid form with possessive suffix	pass 1
+شنیده‌هایی	شنیده‌های	DOUBLED	31	K	indefinite plural form	pass 1
+شهاب‌سنگ‌هایی	شهاب‌سنگ‌های	DOUBLED	20	K	indefinite plural form	pass 1
+شهای	شهدای	MISSING	110	K	unsure; possible plural of شه	pass 2
+شهبا	شهاب	SWAP	89	T	not a word; likely شهاب	pass 2
+شهررضا	شهرضا	DOUBLED	66	K	place name, Shahr-e Reza	pass 1
+شهرود	شهروند	MISSING	107	K	city name, Shahrud	pass 1
+شوتر	شوهر	NEAR_KEY	106	K	loanword shooter	pass 2
+شوخی‌هایی	شوخی‌های	DOUBLED	44	K	indefinite plural form	pass 1
+شودان	سودان	NEAR_KEY	104	K	unsure, possibly a place name	pass 1
+شورهای	شوراهای	MISSING	113	K	plural form of «شور»	pass 1
+شولر	شوهر	NEAR_KEY	109	K	unsure, possibly a name	pass 1
+شولی	شکلی	NEAR_KEY	115	K	unsure, rare word	pass 1
+شوهانی	شهوانی	SWAP	44	K	unsure, rare word	pass 1
+شوهرهایی	شوهرهای	DOUBLED	6	K	indefinite plural form	pass 1
+شوور	شور	DOUBLED	119	T	doubled و; stretched	pass 2
+شوک‌هایی	شوک‌های	DOUBLED	52	K	indefinite plural form	pass 1
+شکاند	کشاند	SWAP	94	K	archaic valid verb form	pass 1
+شکانده	کشانده	SWAP	91	K	archaic valid verb form	pass 1
+شکستگی‌هایی	شکستگی‌های	DOUBLED	44	K	indefinite plural form	pass 1
+شکلات‌هایی	شکلات‌های	DOUBLED	42	K	indefinite plural form	pass 1
+شگفتی‌هایی	شگفتی‌های	DOUBLED	51	K	indefinite plural form	pass 1
+شیرزنی	شیرینی	NEAR_KEY	117	K	real word, heroic woman	pass 1
+شیرزی	شیرازی	MISSING	109	K	unsure, rare word	pass 1
+شیره‌های	شیرهای	DOUBLED	93	K	plural form of «شیره»	pass 1
+شیرک	شریک	SWAP	110	K	unsure, rare word	pass 1
+شیریکی	شیرینی	NEAR_KEY	110	K	unsure, colloquial word	pass 1
+شیللر	شیلر	DOUBLED	67	K	proper name, Schiller	pass 1
+شیمای	سیمای	NEAR_KEY	114	K	unsure; possible name شیما	pass 2
+شیند	شنید	SWAP	114	K	unsure, archaic verb form	pass 1
+شیندند	شنیدند	SWAP	66	K	unsure, archaic verb form	pass 1
+شینن	شین	DOUBLED	83	T	doubled ن; stretched	pass 2
+شیکاگویی	شیکاگوی	DOUBLED	16	K	unsure, rare adjective	pass 1
+صاحبه	صحابه	SWAP	55	K	unsure, rare word	pass 1
+صاحت	صراحت	MISSING	118	K	unsure, rare word	pass 1
+صادارتی	صادراتی	SWAP	112	T	missing ر; likely صادراتی	pass 2
+صادقان	صادقانه	MISSING	114	K	place name, Sadeqan	pass 1
+صبرو	صبور	SWAP	94	K	unsure, colloquial form	pass 1
+صبی	شبی	NEAR_KEY	102	K	Arabic word, child	pass 1
+صبیح	صریح	NEAR_KEY	114	K	Arabic word, handsome	pass 1
+صحاری	صحرای	SWAP	75	K	valid plural of «صحراء»	pass 1
+صحبتای	صحبت‌های	MISSING	113	K	unsure, colloquial form	pass 1
+صحو	صحت	NEAR_KEY	115	K	Arabic word, clear sky	pass 1
+صداسیما	صداوسیما	MISSING	103	K	accepted abbreviation, IRIB	pass 1
+صدمه‌های	صدمهای	DOUBLED	19	K	plural form of «صدمه»	pass 1
+صرافی‌هایی	صرافی‌های	DOUBLED	78	K	indefinite plural form	pass 1
+صرفه‌جوئی	صرفه‌جویی	NEAR_KEY	104	K	accepted spelling variant of «صرفه‌جویی»	pass 1
+صرفه‌جویی‌هایی	صرفه‌جویی‌های	DOUBLED	34	K	indefinite plural form	pass 1
+صفجات	صفحات	NEAR_KEY	116	T	wrong letter; likely صفحات	pass 2
+صفحه‌یی	صفحه‌ی	DOUBLED	68	K	accepted older spelling of «صفحه‌ای»	pass 1
+صفدی	صفوی	NEAR_KEY	107	K	surname, Safadi	pass 1
+صف‌هایی	صف‌های	DOUBLED	58	K	indefinite plural form	pass 1
+صلاحه	صالحه	SWAP	46	K	unsure, rare word	pass 1
+صهونیست	صهیونیست	MISSING	108	K	accepted spelling variant of «صهیونیست»	pass 1
+صیلی	شیلی	NEAR_KEY	105	T	wrong letter; likely شیلی	pass 2
+ضابطه‌های	ضابطه‌ای	DOUBLED	15	K	plural form of «ضابطه»	pass 1
+ضایه	ضایع	NEAR_KEY	102	K	slang meaning embarrassing	pass 2
+ضررو	ضرور	SWAP	44	K	unsure, colloquial form	pass 1
+ضریر	ضریب	NEAR_KEY	104	K	Arabic word, blind	pass 1
+ضمانت‌هایی	ضمانت‌های	DOUBLED	52	K	indefinite plural form	pass 1
+ضمنآ	ضمنا	NEAR_KEY	118	T	wrong madda at end	pass 2
+ضیاع	ضایع	SWAP	88	K	Arabic word, loss	pass 1
+طائر	زائر	NEAR_KEY	113	K	real word, bird	pass 1
+طاقچه‌هایی	طاقچه‌های	DOUBLED	7	K	indefinite plural form	pass 1
+طایفه‌هایی	طایفه‌های	DOUBLED	39	K	indefinite plural form	pass 1
+طبقه‌بندی‌هایی	طبقه‌بندی‌های	DOUBLED	39	K	indefinite plural form	pass 1
+طبلا	طبعا	NEAR_KEY	117	T	wrong letter; likely طبعا	pass 2
+طبلی	طلبی	SWAP	98	K	unsure, rare word	pass 1
+طبیعته	طبیعتا	NEAR_KEY	113	K	colloquial ه for است	pass 2
+طرهان	طهران	SWAP	53	K	unsure, possibly a place name	pass 1
+طروات	طراوت	SWAP	89	T	missing ا; likely طراوت	pass 2
+طریقه‌های	طریقه‌ای	DOUBLED	15	K	plural form of «طریقه»	pass 1
+طعمه‌هایی	طعمه‌های	DOUBLED	54	K	indefinite plural form	pass 1
+طغان	طغیان	MISSING	103	K	unsure, possibly a name	pass 1
+طلاق‌هایی	طلاق‌های	DOUBLED	43	K	indefinite plural form	pass 1
+طلاهایی	طلاهای	DOUBLED	58	K	indefinite plural form	pass 1
+طلب‌هایی	طلبه‌ای	DOUBLED	32	K	indefinite plural form	pass 1
+طلبه‌هایی	طلبه‌های	DOUBLED	26	K	indefinite plural form	pass 1
+طلقی	طلبی	NEAR_KEY	107	K	unsure, rare word	pass 1
+طناب‌هایی	طناب‌های	DOUBLED	35	K	indefinite plural form	pass 1
+طوافی	طوایف	SWAP	105	K	unsure, rare adjective	pass 1
+طوفان‌هایی	طوفان‌های	DOUBLED	47	K	indefinite plural form	pass 1
+طومارهایی	طومارهای	DOUBLED	17	K	indefinite plural form	pass 1
+ظاهرآ	ظاهرا	NEAR_KEY	120	T	wrong madda at end	pass 2
+ظرافت‌هایی	ظرافت‌های	DOUBLED	44	K	indefinite plural form	pass 1
+ظرف‌هایی	ظرف‌های	DOUBLED	45	K	indefinite plural form	pass 1
+ظلام	ظالم	SWAP	89	K	Arabic word, darkness	pass 1
+ظلم‌هایی	ظلم‌های	DOUBLED	11	K	indefinite plural form	pass 1
+ظنز	طنز	NEAR_KEY	118	T	wrong letter; likely طنز	pass 2
+عادت‌هایی	عادت‌های	DOUBLED	54	K	indefinite plural form	pass 1
+عارضه‌هایی	عارضه‌های	DOUBLED	36	K	indefinite plural form	pass 1
+عاشقایی	عاشقای	DOUBLED	33	K	unsure, colloquial form	pass 1
+عاطی	عاطفی	MISSING	108	K	unsure, possibly a name	pass 1
+عامله	عالمه	SWAP	81	K	unsure, rare word	pass 1
+عامۀ	عامه	NEAR_KEY	103	K	accepted spelling variant of «عامه»	pass 1
+عبدالرازق	عبدالرزاق	SWAP	53	K	proper name	pass 1
+عبیر	عبری	SWAP	87	K	female given name	pass 1
+عدام	عوام	NEAR_KEY	114	K	unsure, rare word	pass 1
+عدسی‌هایی	عدسی‌های	DOUBLED	44	K	indefinite plural form	pass 1
+عده‌یی	عده‌ی	DOUBLED	31	K	accepted older spelling of «عده‌ای»	pass 1
+عراقی‌هایی	عراقی‌های	DOUBLED	16	K	indefinite plural form	pass 1
+عرفایی	عرفای	DOUBLED	48	K	unsure, rare word	pass 1
+عرفنی	عرفانی	MISSING	118	T	missing ا; likely عرفانی	pass 2
+عزایی	عزای	DOUBLED	79	K	unsure, rare word	pass 1
+عزیران	عزیزان	NEAR_KEY	103	K	unsure, possibly a name	pass 1
+عزیزایی	عزیزای	DOUBLED	18	K	unsure, rare word	pass 1
+عشره	عرشه	SWAP	67	K	unsure, rare word	pass 1
+عشقهایی	عشق‌های	DOUBLED	33	K	indefinite plural form	pass 1
+عطرهایی	عطرهای	DOUBLED	31	K	indefinite plural form	pass 1
+عظم	عظیم	MISSING	120	K	Arabic word, unsure	pass 1
+عفان	عرفان	MISSING	101	K	proper name	pass 1
+عفونت‌هایی	عفونت‌های	DOUBLED	71	K	indefinite plural form	pass 1
+عقار	عیار	NEAR_KEY	101	K	Arabic word, property	pass 1
+عقب‌ماندگی‌هایی	عقب‌ماندگی‌های	DOUBLED	36	K	indefinite plural form	pass 1
+عقیده‌های	عقیده‌ای	DOUBLED	40	K	plural form of «عقیده»	pass 1
+علامة	علامت	NEAR_KEY	118	K	accepted Arabic spelling of «علامت»	pass 1
+علامی	علمای	SWAP	100	K	unsure, rare word	pass 1
+علت‌هایی	علت‌های	DOUBLED	50	K	indefinite plural form	pass 1
+علم‌های	عمل‌های	SWAP	52	K	plural form of «علم»	pass 1
+علیزاد	علیزاده	MISSING	102	K	surname, Alizad	pass 1
+علی‌یار	علیار	DOUBLED	27	K	proper name	pass 1
+علی‌یف	علیف	DOUBLED	6	K	proper name, Aliyev	pass 1
+عماری	عامری	SWAP	63	K	unsure, rare word	pass 1
+عمرن	عمران	MISSING	118	T	wrong letter; likely عمران	pass 2
+عمقی‌تر	عمیقتر	SWAP	59	T	wrong letter; likely عمیق‌تر	pass 2
+عملن	عمان	NEAR_KEY	120	T	not a word; likely عملاً	pass 2
+عمل‌هایی	عمل‌های	DOUBLED	52	K	indefinite plural form	pass 1
+عمومآ	عموما	NEAR_KEY	114	T	wrong madda at end	pass 2
+عنود	عمود	NEAR_KEY	101	K	Arabic word, stubborn	pass 1
+عنک	عینک	MISSING	116	T	missing ی; likely عینک	pass 2
+عوالمی	عواملی	SWAP	117	K	unsure, rare word	pass 1
+عکس‌العمل‌هایی	عکس‌العمل‌های	DOUBLED	48	K	indefinite plural form	pass 1
+عیالم	عیلام	SWAP	75	K	عیال with possessive suffix	pass 2
+عیب‌هایی	عیب‌های	DOUBLED	40	K	indefinite plural form	pass 1
+عیسایی	عیسای	DOUBLED	22	K	unsure, variant of «عیسوی»	pass 1
+عیشی	عیسی	NEAR_KEY	113	K	unsure, rare word	pass 1
+عینک‌هایی	عینک‌های	DOUBLED	49	K	indefinite plural form	pass 1
+عیینه	عینه	DOUBLED	49	K	unsure, rare Arabic word	pass 1
+غافر	غافل	NEAR_KEY	106	K	Quranic surah name	pass 1
+غالیه	عالیه	NEAR_KEY	117	K	Persian word, perfume	pass 1
+غبارهایی	غبارهای	DOUBLED	38	K	indefinite plural form	pass 1
+غده‌هایی	غده‌های	DOUBLED	46	K	indefinite plural form	pass 1
+غذرخواهی	عذرخواهی	NEAR_KEY	118	T	wrong letter; likely عذرخواهی	pass 2
+غرا	غار	SWAP	104	K	unsure, Arabic word	pass 1
+غرای	غاری	SWAP	72	K	unsure, rare word	pass 1
+غربیا	غربی‌ها	MISSING	110	K	unsure, colloquial form	pass 1
+غربیه	غریبه	SWAP	89	K	colloquial variant of «غریبه»	pass 1
+غریبه‌های	غریبهای	DOUBLED	37	K	plural form of «غریبه»	pass 1
+غزل‌هایی	غزل‌های	DOUBLED	51	K	indefinite plural form	pass 1
+غفلت‌هایی	غفلت‌های	DOUBLED	25	K	indefinite plural form	pass 1
+غلوی	علوی	NEAR_KEY	119	K	unsure, rare word	pass 1
+غما	غنا	NEAR_KEY	104	K	unsure, rare word	pass 1
+غمو	عمو	NEAR_KEY	107	K	unsure, colloquial form	pass 1
+غمگینن	غمگین	DOUBLED	114	T	doubled ن; stretched	pass 2
+غنمیت	غنیمت	SWAP	91	T	missing ی; likely غنیمت	pass 2
+غیریت	غیرتی	SWAP	41	K	real word, otherness	pass 1
+فائده	فایده	NEAR_KEY	111	K	accepted older spelling of «فایده»	pass 1
+فاجعه‌هایی	فاجعه‌های	DOUBLED	27	K	indefinite plural form	pass 1
+فاراک	باراک	NEAR_KEY	116	K	unsure, possibly a name	pass 1
+فاسده	فایده	NEAR_KEY	109	K	Arabic adjective, fem.	pass 1
+فاضلاب‌هایی	فاضلاب‌های	DOUBLED	48	K	indefinite plural form	pass 1
+فاطمهی	فاطمیه	SWAP	73	K	unsure, colloquial form	pass 1
+فاع	فال	NEAR_KEY	105	K	unsure, rare word	pass 1
+فاکتو	فاکتور	MISSING	102	K	unsure, possibly a loanword	pass 1
+فایننشنال	فاینشنال	DOUBLED	21	K	unsure, possibly a loanword	pass 1
+فتواهایی	فتواهای	DOUBLED	34	K	indefinite plural form	pass 1
+فتون	فنون	NEAR_KEY	104	K	Arabic plural of «فن»	pass 1
+فحشایی	فحشای	DOUBLED	24	K	unsure, rare adjective	pass 1
+فداک	فدات	NEAR_KEY	114	K	unsure, colloquial form	pass 1
+فداکاری‌هایی	فداکاری‌های	DOUBLED	48	K	indefinite plural form	pass 1
+فرآروی	فرآوری	SWAP	100	K	unsure, rare word	pass 1
+فرابخوانند	فرابخواند	DOUBLED	22	K	valid verb form	pass 1
+فراتون	براتون	NEAR_KEY	111	T	not a word; likely براتون	pass 2
+فراخان	فراخوان	MISSING	112	K	unsure, possibly a name	pass 1
+فراخوانند	فراخواند	DOUBLED	77	K	valid verb form	pass 1
+فراخواننده	فراخوانده	DOUBLED	87	K	real word, caller	pass 1
+فراخون	فراخوان	MISSING	118	K	unsure, colloquial form	pass 1
+فرادی	فراری	NEAR_KEY	110	K	unsure, rare word	pass 1
+فرارویی	فراروی	DOUBLED	73	K	unsure, rare word	pass 1
+فراشد	فرشاد	SWAP	81	K	unsure, possibly a name	pass 1
+فراشی	فروشی	NEAR_KEY	108	K	unsure, rare word	pass 1
+فرامی‌خوانند	فرامیخواند	DOUBLED	12	K	valid verb form	pass 1
+فرانسس	فرانس	DOUBLED	77	K	proper name, Francis	pass 1
+فراهی	رفاهی	SWAP	93	K	surname, Farahi	pass 1
+فرداهایی	فرداهای	DOUBLED	30	K	indefinite plural form	pass 1
+فرزندشون	فرزندشان	NEAR_KEY	104	K	colloquial form of «فرزندشان»	pass 1
+فرزی	فلزی	NEAR_KEY	118	K	unsure, rare word	pass 1
+فرستاده‌های	فرستاده‌ای	DOUBLED	34	K	plural form of «فرستاده»	pass 1
+فرستاند	فرستادن	SWAP	90	K	valid colloquial verb form	pass 1
+فرسود	فرسوده	MISSING	111	K	real word, worn out	pass 1
+فرصته	فرشته	NEAR_KEY	108	K	unsure, colloquial form	pass 1
+فرق‌هایی	فرقه‌ای	DOUBLED	71	K	indefinite plural form	pass 1
+فرقه‌یی	فرقه‌ی	DOUBLED	33	K	accepted older spelling of «فرقه‌ای»	pass 1
+فرمانده‌هان	فرماندهان	DOUBLED	105	T	extra ه; likely فرماندهان	pass 2
+فرموند	فرمودند	MISSING	111	K	unsure, archaic form	pass 1
+فرناس	فرانس	SWAP	82	K	unsure, possibly a name	pass 1
+فروارد	فوروارد	MISSING	112	K	unsure, possibly a loanword	pass 1
+فرودسی	فردوسی	SWAP	112	T	extra و; likely فردوسی	pass 2
+فرکانس‌هایی	فرکانس‌های	DOUBLED	57	K	indefinite plural form	pass 1
+فرگوس	فرگوسن	MISSING	106	K	proper name, Ferguson	pass 1
+فریار	فریاد	NEAR_KEY	112	K	proper name, Faryar	pass 1
+فریضه‌ای	فرضیه‌ای	SWAP	48	K	valid adjective form	pass 1
+فریل	فریب	NEAR_KEY	112	K	unsure, possibly a name	pass 1
+فریم‌هایی	فریم‌های	DOUBLED	33	K	indefinite plural form	pass 1
+فرین	برین	NEAR_KEY	101	K	unsure, possibly a name	pass 1
+فریون	فریدون	MISSING	103	K	unsure, possibly a name	pass 1
+فزت	عزت	NEAR_KEY	106	K	unsure, rare word	pass 1
+فصلنامه‌های	فصلنامه‌ای	DOUBLED	4	K	plural form of «فصلنامه»	pass 1
+فضاسازی‌هایی	فضاسازی‌های	DOUBLED	32	K	indefinite plural form	pass 1
+فضال	فاضل	SWAP	93	K	unsure, Arabic word	pass 1
+فضاپیماهایی	فضاپیماهای	DOUBLED	39	K	indefinite plural form	pass 1
+فضلایی	فضلای	DOUBLED	54	K	unsure, rare word	pass 1
+فعله	فعلا	NEAR_KEY	114	K	Arabic word, labourers	pass 1
+فقرایی	فقرای	DOUBLED	48	K	unsure, rare word	pass 1
+فقهیان	فقیهان	SWAP	72	K	variant plural of «فقیه»	pass 1
+فلاون	فالون	SWAP	45	K	unsure, possibly a chemistry term	pass 1
+فلاوونوئید	فلاونوئید	DOUBLED	28	T	doubled و	pass 2
+فلاوونوئیدها	فلاونوئیدها	DOUBLED	11	T	doubled و	pass 2
+فلتر	فیلتر	MISSING	120	T	informal misspelling of «فیلتر» (D1b review 1)	pass 3
+فلزهایی	فلزهای	DOUBLED	38	K	indefinite plural form	pass 1
+فلسطینی‌هایی	فلسطینی‌های	DOUBLED	25	K	indefinite plural form	pass 1
+فلسفه‌هایی	فلسفه‌های	DOUBLED	63	K	indefinite plural form	pass 1
+فللینی	فلینی	DOUBLED	62	K	proper name, Fellini	pass 1
+فلمساز	فیلمساز	MISSING	114	K	variant spelling of فیلمساز	pass 2
+فلوریدایی	فلوریدای	DOUBLED	48	K	adjective of «فلوریدا»	pass 1
+فلوی	علوی	NEAR_KEY	101	K	unsure, rare word	pass 1
+فناورهای	فناوری‌های	MISSING	115	K	unsure, plural form	pass 1
+فنی‌ای	فنایی	SWAP	51	K	unsure, rare word	pass 1
+فنین	لنین	NEAR_KEY	101	K	unsure, possibly a name	pass 1
+فوبی	فوری	NEAR_KEY	111	K	unsure, possibly a name	pass 1
+فوتبالیست‌هایی	فوتبالیست‌های	DOUBLED	63	K	indefinite plural form	pass 1
+فورتی	فوریت	SWAP	86	K	unsure, possibly a name	pass 1
+فورث	فوری	NEAR_KEY	110	K	unsure, possibly a name	pass 1
+فوق‌العاده‌های	فوق‌العاده‌ای	DOUBLED	83	K	plural form of «فوق‌العاده»	pass 1
+فومین	فومنی	SWAP	47	K	unsure, possibly a name	pass 1
+فکس‌های	عکس‌های	NEAR_KEY	111	K	plural form of «فکس»	pass 1
+فکنی	بکنی	NEAR_KEY	111	K	unsure, rare word	pass 1
+فیدان	فقدان	NEAR_KEY	103	K	proper name, Fidan	pass 1
+فیلدهایی	فیلدهای	DOUBLED	35	K	indefinite plural form	pass 1
+فیلمایی	فیلم‌هایی	MISSING	103	K	unsure, colloquial form	pass 1
+فیلمبردای	فیلمبرداری	MISSING	104	K	unsure, colloquial form	pass 1
+فیل‌هایی	فیلم‌هایی	MISSING	106	K	indefinite plural form	pass 1
+فیلپین	فیلیپین	MISSING	109	T	missing ی; likely فیلیپین	pass 2
+قابل‌توجیه	قابلتوجهی	SWAP	59	K	real word, justifiable	pass 1
+قاب‌هایی	قاب‌های	DOUBLED	64	K	indefinite plural form	pass 1
+قارچ‌هایی	قارچ‌های	DOUBLED	55	K	indefinite plural form	pass 1
+قاطرها	قطارها	SWAP	76	K	plural form of «قاطر»	pass 1
+قاعدۀ	قاعده	NEAR_KEY	116	K	accepted spelling variant of «قاعده»	pass 1
+قاق	قاب	NEAR_KEY	117	K	unsure, rare word	pass 1
+قالی‌هایی	قالی‌های	DOUBLED	49	K	indefinite plural form	pass 1
+قانوگذاری	قانونگذاری	MISSING	109	K	accepted spelling variant of «قانون‌گذاری»	pass 1
+قایینی	قاینی	DOUBLED	12	K	unsure, possibly a name	pass 1
+قباهای	قاب‌های	SWAP	63	K	plural form of «قبا»	pass 1
+قبحی	قبیح	SWAP	45	K	unsure, rare adjective	pass 1
+قبض‌هایی	قبض‌های	DOUBLED	57	K	indefinite plural form	pass 1
+قتالی	قاتلی	SWAP	45	K	unsure, rare word	pass 1
+قدرانی	قدردانی	MISSING	110	T	missing د; likely قدردانی	pass 2
+قدها	سدها	NEAR_KEY	106	K	plural form of «قد»	pass 1
+قذاقی	قذافی	NEAR_KEY	117	K	unsure, possibly a name variant	pass 1
+قرآن‌هایی	قرآن‌های	DOUBLED	50	K	indefinite plural form	pass 1
+قرابت‌های	رقابت‌های	SWAP	117	K	plural form of «قرابت»	pass 1
+قرادادش	قراردادش	MISSING	107	T	missing ر; likely قراردادش	pass 2
+قرارداری	قراردادی	NEAR_KEY	113	K	unsure, rare word	pass 1
+قراقستان	قزاقستان	NEAR_KEY	118	K	unsure; Kazakhstan spelling variant	pass 2
+قربانی‌هایی	قربانی‌های	DOUBLED	13	K	indefinite plural form	pass 1
+قربه	قرعه	NEAR_KEY	107	K	unsure, rare word	pass 1
+قرطی	قطری	SWAP	93	K	unsure, rare word	pass 1
+قرهی	قریه	SWAP	79	K	unsure, rare word	pass 1
+قرچ	سرچ	NEAR_KEY	105	K	unsure, sound-word	pass 1
+قریبی	رقیبی	SWAP	66	K	unsure, rare word	pass 1
+قرینه‌های	قرینه‌ای	DOUBLED	37	K	plural form of «قرینه»	pass 1
+قزقیزستان	قرقیزستان	NEAR_KEY	114	T	wrong letter; likely قرقیزستان	pass 2
+قسمتای	قسمت‌های	MISSING	107	K	unsure, colloquial form	pass 1
+قصرهایی	قصرهای	DOUBLED	32	K	indefinite plural form	pass 1
+قصم	قشم	NEAR_KEY	118	K	unsure, rare word	pass 1
+قصۀ	قصه	NEAR_KEY	118	K	accepted spelling variant of «قصه»	pass 1
+قضاوت‌هایی	قضاوت‌های	DOUBLED	48	K	indefinite plural form	pass 1
+قضاییۀ	قضاییه	NEAR_KEY	112	K	accepted spelling variant of «قضاییه»	pass 1
+قطاب	قطار	NEAR_KEY	118	K	unsure, rare word	pass 1
+قطاعی	قاطعی	SWAP	65	K	unsure, rare word	pass 1
+قطره‌هایی	قطره‌های	DOUBLED	66	K	indefinite plural	pass 1
+قعده	قاعده	MISSING	111	K	unsure Arabic word	pass 1
+قفسه‌هایی	قفسه‌های	DOUBLED	50	K	indefinite plural	pass 1
+قلاب‌ها	قالب‌ها	SWAP	52	K	plural of real word	pass 1
+قلبای	قلابی	SWAP	102	K	spoken plural of قلب	pass 2
+قلب‌هایی	قلب‌های	DOUBLED	42	K	indefinite plural	pass 1
+قلعی	قلبی	NEAR_KEY	117	K	real word, tin	pass 1
+قلم‌هایی	قلم‌های	DOUBLED	41	K	indefinite plural	pass 1
+قلمه‌ها	قلم‌ها	DOUBLED	24	K	plural of real word	pass 1
+قلویی	قلوی	DOUBLED	32	T	extra ی; likely قلوی	pass 2
+قلۀ	قله	NEAR_KEY	108	K	spelling variant of «قله»	pass 1
+قلیله	قبیله	NEAR_KEY	106	K	unsure Arabic word	pass 1
+قنات‌هایی	قنات‌های	DOUBLED	54	K	indefinite plural	pass 1
+قهرمان‌هایی	قهرمان‌های	DOUBLED	36	K	indefinite plural	pass 1
+قهرمانی‌هایی	قهرمانی‌های	DOUBLED	40	K	indefinite plural	pass 1
+قهوه‌های	قهوه‌ای	DOUBLED	104	K	plural with ezafe	pass 1
+قهوه‌ی	قهوه‌ای	MISSING	115	K	ezafe spelling of real word	pass 1
+قوما	قوام	SWAP	105	K	spoken plural of قوم	pass 2
+قوه‌های	قهوه‌ای	SWAP	88	K	plural of real word	pass 1
+قیافه‌های	قیافه‌ای	DOUBLED	12	K	plural with ezafe	pass 1
+قیامه	قیامت	NEAR_KEY	105	K	unsure colloquial of «قیامت»	pass 1
+قیتهای	قیمت‌های	MISSING	113	T	missing letter; likely قیمت‌های	pass 2
+قیدهایی	قیدهای	DOUBLED	25	K	indefinite plural	pass 1
+قیدو	قیود	SWAP	69	K	unsure	pass 1
+قیمه‌ای	قیمت‌های	MISSING	118	K	adjective of «قیمه»	pass 1
+لابی‌هایی	لابی‌های	DOUBLED	46	K	indefinite plural	pass 1
+لاح	لوح	NEAR_KEY	102	K	unsure literary form	pass 1
+لاحق	الحق	SWAP	58	K	real word	pass 1
+لاریان	الریان	SWAP	64	K	name of a town	pass 1
+لازمۀ	لازمه	NEAR_KEY	106	K	spelling variant of «لازمه»	pass 1
+لالو	فالو	NEAR_KEY	120	T	wrong letter; likely فالو	pass 2
+لاوین	لاتین	NEAR_KEY	114	K	unsure name	pass 1
+لاکه	لانه	NEAR_KEY	105	K	unsure	pass 1
+لایین	لاین	DOUBLED	79	T	doubled letter; likely لاین	pass 2
+لبخندهایی	لبخندهای	DOUBLED	39	K	indefinite plural	pass 1
+لبد	بلد	SWAP	110	K	real word, felt	pass 1
+لبهایی	لب‌های	DOUBLED	50	K	spacing variant of «لب‌های»	pass 1
+لبه‌هایی	لبه‌های	DOUBLED	61	K	indefinite plural	pass 1
+لبۀ	لبه	NEAR_KEY	108	K	spelling variant of «لبه»	pass 1
+لذتهایی	لذت‌های	DOUBLED	50	K	spacing variant of «لذت‌های»	pass 1
+لرزانند	لرزاند	DOUBLED	102	K	verb form	pass 1
+لرزه‌هایی	لرزه‌های	DOUBLED	36	K	indefinite plural	pass 1
+لزره	لرزه	SWAP	115	T	extra letter; likely لرزه	pass 2
+لشکرهایی	لشکرهای	DOUBLED	46	K	indefinite plural	pass 1
+لطیفه‌هایی	لطیفه‌های	DOUBLED	25	K	indefinite plural	pass 1
+لعنة	لعنت	NEAR_KEY	103	K	unsure Arabic spelling of «لعنت»	pass 1
+لعنه	لانه	NEAR_KEY	115	K	unsure variant of «لعنت»	pass 1
+لغزش‌هایی	لغزش‌های	DOUBLED	44	K	indefinite plural	pass 1
+لفتی	رفتی	NEAR_KEY	109	K	unsure; possible form of لفت	pass 2
+لفه	لبه	NEAR_KEY	110	K	unsure	pass 1
+لقوه	قلوه	SWAP	56	K	real medical word	pass 1
+لهب	لبه	SWAP	110	K	real word, flame	pass 1
+لوبیایی	لوبیای	DOUBLED	40	K	adjective of «لوبیا»	pass 1
+لوزام	لوازم	SWAP	113	T	wrong letter; likely لوازم	pass 2
+لوندی	روندی	NEAR_KEY	103	K	real word	pass 1
+لوکشین	لوکیشن	SWAP	116	T	missing ی; likely لوکیشن	pass 2
+لوکیشن‌هایی	لوکیشن‌های	DOUBLED	36	K	indefinite plural	pass 1
+لوگووی	لوگوی	DOUBLED	69	T	doubled و	pass 2
+لویان	لیوان	SWAP	104	K	unsure name	pass 1
+لویو	لایو	NEAR_KEY	104	K	unsure	pass 1
+لپ‌تاپ‌هایی	لپتاپهای	DOUBLED	27	K	indefinite plural	pass 1
+لپ‌های	پل‌های	SWAP	89	K	plural of real word	pass 1
+لپی	پلی	SWAP	102	K	unsure	pass 1
+لژیونرهایی	لژیونرهای	DOUBLED	64	K	indefinite plural	pass 1
+لیدرهایی	لیدرهای	DOUBLED	58	K	indefinite plural	pass 1
+لیرد	لیدر	SWAP	58	K	unsure name	pass 1
+لیزرهایی	لیزرهای	DOUBLED	54	K	indefinite plural	pass 1
+لیسان	لیسانس	MISSING	110	K	colloquial form of «لیسانس»	pass 1
+لیسستر	لیستر	DOUBLED	33	T	doubled س; likely لستر	pass 2
+لیلایی	لیلای	DOUBLED	21	K	adjective of name	pass 1
+لیمن	ایمن	NEAR_KEY	103	K	unsure	pass 1
+لیوورنو	لیورنو	DOUBLED	48	T	doubled و; likely لیورنو	pass 2
+لیگایی	لیگای	DOUBLED	50	K	unsure	pass 1
+لی‌یژ	لیژ	DOUBLED	35	T	extra ی; likely لیژ	pass 2
+مأجور	مأمور	NEAR_KEY	104	K	Arabic real word	pass 1
+مأوایی	مأوای	DOUBLED	35	K	unsure	pass 1
+مؤسسه‌هایی	مؤسسه‌های	DOUBLED	47	K	indefinite plural	pass 1
+مااز	ماز	DOUBLED	28	T	not a word; misspelled	pass 2
+مااین	ماین	DOUBLED	53	T	not a word; likely ماین	pass 2
+ماتو	ناتو	NEAR_KEY	120	K	unsure name	pass 1
+مادراین	مادرانی	SWAP	74	T	not a word; likely مادرانی	pass 2
+مادربزگ	مادربزرگ	MISSING	102	T	missing ر; likely مادربزرگ	pass 2
+مارتیک	مارتین	NEAR_KEY	102	K	unsure name	pass 1
+ماردونا	مارادونا	MISSING	105	K	name spelling variant of مارادونا	pass 2
+ماسل	مایل	NEAR_KEY	114	K	colloquial loanword for muscle	pass 1
+ماسی	موسی	NEAR_KEY	114	K	unsure	pass 1
+مالاریایی	مالاریای	DOUBLED	16	K	adjective of «مالاریا»	pass 1
+مالو	مالک	NEAR_KEY	109	K	unsure	pass 1
+مالکا	مالکان	MISSING	101	K	unsure name	pass 1
+مالیست	حالیست	NEAR_KEY	107	K	unsure	pass 1
+مالیکت	مالکیت	SWAP	120	T	extra ی; likely مالکیت	pass 2
+مانتوهایی	مانتوهای	DOUBLED	34	K	indefinite plural	pass 1
+مانتیور	مانیتور	SWAP	96	T	wrong letter; likely مانیتور	pass 2
+مانوور	مانور	DOUBLED	108	K	unsure accepted spelling of «مانور»	pass 1
+مانیتورهایی	مانیتورهای	DOUBLED	50	K	indefinite plural	pass 1
+ماهرو	ماهور	SWAP	62	K	real word	pass 1
+ماهواره‌ی	ماهواره‌ای	MISSING	101	K	ezafe spelling	pass 1
+ماهک	مالک	NEAR_KEY	119	K	name	pass 1
+ماهیچ	ماهیچه	MISSING	107	T	missing ه; likely ماهیچه	pass 2
+ماکت‌هایی	ماکت‌های	DOUBLED	22	K	indefinite plural	pass 1
+ماکیاوللی	ماکیاولی	DOUBLED	64	K	unsure variant spelling of «ماکیاولی»	pass 1
+ماگ	مان	NEAR_KEY	107	K	loanword, mug	pass 1
+ماگنا	مانگا	SWAP	59	K	unsure name	pass 1
+مایه‌هایی	مایه‌های	DOUBLED	42	K	indefinite plural	pass 1
+مایون	مدیون	NEAR_KEY	112	K	colloquial of «مایونز»	pass 1
+مایکن	مایکت	NEAR_KEY	108	K	unsure	pass 1
+مایکو	مایکت	NEAR_KEY	107	K	unsure	pass 1
+مایید	می‌اید	SWAP	60	K	real verb form	pass 1
+مباحثه‌های	مباحثهای	DOUBLED	5	K	plural with ezafe	pass 1
+مبارکا	مبارکه	NEAR_KEY	108	K	unsure colloquial	pass 1
+مبازرات	مبارزات	SWAP	117	T	letters swapped; likely مبارزات	pass 2
+مبال	مبدل	NEAR_KEY	119	T	not a word; likely مبدل	pass 2
+مبالات	مقالات	NEAR_KEY	117	K	real word	pass 1
+مبایل	موبایل	MISSING	108	K	informal spelling of موبایل	pass 2
+متاله	متاهل	SWAP	85	K	unsure	pass 1
+متانی	مکانی	NEAR_KEY	114	K	unsure	pass 1
+مترنم	مترجم	NEAR_KEY	104	K	real word	pass 1
+متره	مهره	NEAR_KEY	104	K	unsure	pass 1
+متساعد	متقاعد	NEAR_KEY	108	K	unsure	pass 1
+متعب	مکعب	NEAR_KEY	104	K	real word	pass 1
+متعرضین	معترضین	SWAP	81	K	real Arabic-derived word	pass 1
+متقال	متقابل	MISSING	104	K	real word, unit of weight	pass 1
+متل‌های	ملت‌های	SWAP	114	K	plural of real word	pass 1
+مجازهای	مجوزهای	NEAR_KEY	111	K	plural with ezafe	pass 1
+مجتمع‌هایی	مجتمع‌های	DOUBLED	74	K	indefinite plural	pass 1
+مجروج	مجروح	NEAR_KEY	120	T	wrong letter; likely مجروح	pass 2
+مجمر	مجرم	SWAP	98	K	real word, incense burner	pass 1
+مجمسه	مجسمه	SWAP	118	T	extra م; likely مجسمه	pass 2
+مجموعه‌یی	مجموعه‌ی	DOUBLED	68	K	variant ‌یی ending	pass 1
+محاب	محال	NEAR_KEY	112	K	unsure variant of «محراب»	pass 1
+محاصره‌های	محاصره‌ای	DOUBLED	23	K	plural with ezafe	pass 1
+محامی	حمامی	SWAP	43	K	real word, lawyer	pass 1
+محاکمۀ	محاکمه	NEAR_KEY	116	K	spelling variant of «محاکمه»	pass 1
+محدویت‌هایی	محدودیت‌هایی	MISSING	101	T	missing د; likely محدودیت‌هایی	pass 2
+محرری	محری	DOUBLED	9	K	unsure	pass 1
+محرض	محضر	SWAP	95	K	real word	pass 1
+محرکه‌های	محرک‌های	DOUBLED	68	K	plural with ezafe	pass 1
+محوطه‌هایی	محوطه‌های	DOUBLED	54	K	indefinite plural	pass 1
+محیی‌الدین	محیالدین	DOUBLED	9	K	name	pass 1
+مخبری	مخربی	SWAP	69	K	real word	pass 1
+مخصوصآ	مخصوصا	NEAR_KEY	107	T	wrong madda at end	pass 2
+مخلمباف	مخملباف	SWAP	70	T	letters swapped; likely مخملباف	pass 2
+مخوان	می‌خوان	MISSING	113	K	unsure	pass 1
+مخیا	مهیا	NEAR_KEY	102	T	wrong letter; likely مهیا	pass 2
+مخیل	مایل	NEAR_KEY	120	K	unsure	pass 1
+مداخلۀ	مداخله	NEAR_KEY	118	K	spelling variant of «مداخله»	pass 1
+مدارانی	مادرانی	SWAP	76	K	unsure	pass 1
+مدارایی	مدارای	DOUBLED	51	K	real word	pass 1
+مداله	مداخله	MISSING	113	T	missing خ; likely مداخله	pass 2
+مدخل‌هایی	مدخل‌های	DOUBLED	28	K	indefinite plural	pass 1
+مددرسان	مدرسان	DOUBLED	77	K	real word, helper	pass 1
+مددوف	مدودف	SWAP	94	K	possible name spelling variant	pass 2
+مدرسه‌هایی	مدرسه‌های	DOUBLED	49	K	indefinite plural	pass 1
+مدرنتیه	مدرنیته	SWAP	90	T	extra ت; likely مدرنیته	pass 2
+مدنیه	مدینه	SWAP	111	K	unsure	pass 1
+مدهید	ندهید	NEAR_KEY	106	T	wrong letter; likely ندهید	pass 2
+مدوام	مداوم	SWAP	107	T	missing letter; likely مداوم	pass 2
+مدیره‌های	مدیره‌ای	DOUBLED	14	K	plural with ezafe	pass 1
+مدیرۀ	مدیره	NEAR_KEY	119	K	spelling variant of «مدیره»	pass 1
+مدیریت‌هایی	مدیریت‌های	DOUBLED	59	K	indefinite plural	pass 1
+مدیونی	می‌دونی	SWAP	110	K	real word, indebted	pass 1
+مدیونید	می‌دونید	SWAP	67	K	real verb form	pass 1
+مدیونیم	می‌دونیم	SWAP	104	K	real verb form	pass 1
+مذاکره‌های	مذاکرهای	DOUBLED	23	K	plural with ezafe	pass 1
+مرابه	مرتبه	NEAR_KEY	115	T	not a word; likely مرتبه	pass 2
+مراجعه‌های	مراجعه‌ای	DOUBLED	10	K	plural with ezafe	pass 1
+مراقبت‌هایی	مراقبت‌های	DOUBLED	89	K	indefinite plural	pass 1
+مرته	مرتبه	MISSING	114	T	not a word	pass 2
+مرثیه‌های	مرثیه‌ای	DOUBLED	35	K	plural with ezafe	pass 1
+مرجان‌هایی	مرجان‌های	DOUBLED	54	K	indefinite plural	pass 1
+مرددند	مردند	DOUBLED	76	K	unsure verb form	pass 1
+مردق	مردی	NEAR_KEY	120	K	colloquial pronunciation of مرتبه	pass 2
+مردکی	مدرکی	SWAP	90	K	real word	pass 1
+مرزبندی‌هایی	مرزبندی‌های	DOUBLED	41	K	indefinite plural	pass 1
+مرزگذاری	رمزگذاری	SWAP	87	K	real word	pass 1
+مرضه	مرضیه	MISSING	105	K	possible short form of name مرضیه	pass 2
+مرغ‌هایی	مرغ‌های	DOUBLED	50	K	indefinite plural	pass 1
+مرق	مقر	SWAP	102	K	unsure	pass 1
+مرورگرهایی	مرورگرهای	DOUBLED	51	K	indefinite plural	pass 1
+مرکزگرایی	مرکزگرای	DOUBLED	18	K	real word	pass 1
+مریسی	می‌رسی	SWAP	53	K	unsure name	pass 1
+مزارهایی	مزارهای	DOUBLED	27	K	indefinite plural	pass 1
+مزهر	مطهر	NEAR_KEY	109	K	unsure	pass 1
+مزگی	می‌گی	NEAR_KEY	104	T	wrong letter; likely می‌گی	pass 2
+مسؤولیتهایی	مسؤولیت‌های	DOUBLED	40	K	spacing variant of «مسؤولیت‌های»	pass 1
+مسئله‌هایی	مسئله‌های	DOUBLED	32	K	indefinite plural	pass 1
+مسافرت‌هایی	مسافرت‌های	DOUBLED	52	K	indefinite plural	pass 1
+مساله‌های	مساله‌ای	DOUBLED	87	K	accepted spelling variant	pass 1
+مسته	پسته	NEAR_KEY	105	K	unsure	pass 1
+مسجدهایی	مسجدهای	DOUBLED	29	K	indefinite plural	pass 1
+مسحیت	مسیحیت	MISSING	101	T	missing ی; likely مسیحیت	pass 2
+مسخرت	مسخره	NEAR_KEY	108	K	unsure	pass 1
+مسلمآ	مسلما	NEAR_KEY	115	T	wrong madda at end	pass 2
+مسمر	مستمر	MISSING	111	K	real Arabic word	pass 1
+مسنجم	منسجم	SWAP	98	T	wrong letter; likely منسجم	pass 2
+مسوولینی	موسولینی	SWAP	86	T	wrong letter; likely موسولینی	pass 2
+مسکن‌هایی	مسکن‌های	DOUBLED	47	K	indefinite plural	pass 1
+مشابهت‌هایی	مشابهت‌های	DOUBLED	5	K	indefinite plural	pass 1
+مشابه‌های	مشابه‌ای	DOUBLED	49	K	plural with ezafe	pass 1
+مشاجره‌های	مشاجرهای	DOUBLED	4	K	plural with ezafe	pass 1
+مشارکت‌هایی	مشارکت‌های	DOUBLED	82	K	indefinite plural	pass 1
+مشاوره‌هایی	مشاوره‌های	DOUBLED	42	K	indefinite plural	pass 1
+مشبهه	مشبه	DOUBLED	22	K	real Arabic rhetoric term	pass 1
+مشتا	مشتاق	MISSING	111	K	unsure; possible colloquial form	pass 2
+مشتری‌هایی	مشتری‌های	DOUBLED	42	K	indefinite plural	pass 1
+مشته	گشته	NEAR_KEY	102	K	unsure	pass 1
+مشتکل	متشکل	SWAP	111	T	extra ت; likely متشکل	pass 2
+مشتکی	مشترکی	MISSING	103	K	unsure legal term	pass 1
+مشهدو	مشهود	SWAP	116	T	not a word; likely مشهود	pass 2
+مشهورتری	مشهورترین	MISSING	106	K	inflected comparative	pass 1
+مشکل‌هایی	مشکل‌های	DOUBLED	29	K	indefinite plural	pass 1
+مشگی	مشکی	NEAR_KEY	109	K	colloquial spelling of مشکی	pass 2
+مشی‌ای	مشایی	SWAP	108	K	unsure name	pass 1
+مصداق‌هایی	مصداق‌های	DOUBLED	31	K	indefinite plural	pass 1
+مصدومیت‌هایی	مصدومیت‌های	DOUBLED	37	K	indefinite plural	pass 1
+مصرعی	مصرفی	NEAR_KEY	110	K	unsure	pass 1
+مصرو	مصور	SWAP	81	T	wrong letter; likely مصور	pass 2
+مصلحت‌هایی	مصلحت‌های	DOUBLED	19	K	indefinite plural	pass 1
+مصم	مصمم	MISSING	102	T	missing م; likely مصمم	pass 2
+مضان	ضمان	SWAP	50	T	not a word; likely رمضان	pass 2
+مضرر	مضر	DOUBLED	107	T	extra ر; not a word	pass 2
+مضمن	مضمون	MISSING	113	K	real word	pass 1
+مضموم	مضمون	NEAR_KEY	114	K	real Arabic word	pass 1
+مضمون‌هایی	مضمون‌های	DOUBLED	34	K	indefinite plural	pass 1
+مضنون	مضمون	NEAR_KEY	110	T	wrong letter; likely مضمون	pass 2
+مطئنم	مطمئنم	MISSING	101	T	missing letter; likely مطمئنم	pass 2
+مطالبه‌های	مطالبه‌ای	DOUBLED	31	K	plural with ezafe	pass 1
+مطالعه‌های	مطالعهای	DOUBLED	41	K	plural with ezafe	pass 1
+مطلقۀ	مطلقه	NEAR_KEY	101	K	spelling variant of «مطلقه»	pass 1
+مطمئین	مطمئنی	SWAP	84	T	wrong letter; likely مطمئنی	pass 2
+مطمنا	مطمئنا	MISSING	118	T	missing ئ; likely مطمئنا	pass 2
+معاهدۀ	معاهده	NEAR_KEY	109	K	spelling variant of «معاهده»	pass 1
+معاونت‌هایی	معاونت‌های	DOUBLED	58	K	indefinite plural	pass 1
+معتادا	معتادان	MISSING	118	K	spoken plural of معتاد	pass 2
+معجره	معجزه	NEAR_KEY	111	T	wrong letter; likely معجزه	pass 2
+معجزه‌های	معجزه‌ای	DOUBLED	31	K	plural with ezafe	pass 1
+معجزۀ	معجزه	NEAR_KEY	119	K	spelling variant of «معجزه»	pass 1
+معززی	معزی	DOUBLED	42	K	unsure	pass 1
+معقل	معلق	SWAP	92	K	unsure	pass 1
+معلم‌هایی	معلم‌های	DOUBLED	40	K	indefinite plural	pass 1
+معناهایی	معناهای	DOUBLED	33	K	indefinite plural	pass 1
+معنی‌ای	معنایی	SWAP	109	K	unsure	pass 1
+معکب	مکعب	SWAP	110	T	extra ع; likely مکعب	pass 2
+معیین	معین	DOUBLED	117	T	doubled ی; likely معین	pass 2
+مغاره	مغازه	NEAR_KEY	105	K	real word, cave	pass 1
+مغایرت‌هایی	مغایرت‌های	DOUBLED	22	K	indefinite plural	pass 1
+مغری	مغزی	NEAR_KEY	115	K	unsure	pass 1
+مغزهایی	مغزهای	DOUBLED	52	K	indefinite plural	pass 1
+مفتونی	می‌تونی	NEAR_KEY	105	K	real word	pass 1
+مقابله‌های	مقابلهای	DOUBLED	32	K	plural with ezafe	pass 1
+مقایسه‌هایی	مقایسه‌های	DOUBLED	20	K	indefinite plural	pass 1
+مقبره‌هایی	مقبره‌های	DOUBLED	41	K	indefinite plural	pass 1
+مقتدارنه	مقتدرانه	SWAP	90	T	wrong letter; likely مقتدرانه	pass 2
+مقدری	مقداری	MISSING	117	T	missing ا; likely مقداری	pass 2
+مقدمه‌های	مقدمه‌ای	DOUBLED	70	K	plural with ezafe	pass 1
+مقدمۀ	مقدمه	NEAR_KEY	117	K	spelling variant of «مقدمه»	pass 1
+مقصدهایی	مقصدهای	DOUBLED	38	K	indefinite plural	pass 1
+مقومی	مقامی	NEAR_KEY	102	K	unsure	pass 1
+مقیاس‌هایی	مقیاس‌های	DOUBLED	65	K	indefinite plural	pass 1
+ملاحظه‌های	ملاحظه‌ای	DOUBLED	95	K	plural with ezafe	pass 1
+ملخک	ملاک	NEAR_KEY	101	K	real word, grasshopper	pass 1
+ملودی‌هایی	ملودی‌های	DOUBLED	45	K	indefinite plural	pass 1
+ملک‌ها	ملت‌ها	NEAR_KEY	104	K	real word, plural	pass 1
+مماتی	ماتی	DOUBLED	47	K	unsure	pass 1
+ممالکی	مالکی	DOUBLED	89	K	unsure	pass 1
+ممدلی	مدلی	DOUBLED	87	K	unsure	pass 1
+ممنوعی	ممنوعیت	MISSING	116	K	unsure	pass 1
+ممنوعیت‌هایی	ممنوعیت‌های	DOUBLED	30	K	indefinite plural	pass 1
+مموتی	موتی	DOUBLED	12	K	unsure	pass 1
+ممیزها	می‌زها	DOUBLED	60	K	plural of real word	pass 1
+ممیزهای	می‌زهای	DOUBLED	61	K	plural with ezafe	pass 1
+ممیزی‌هایی	ممیزی‌های	DOUBLED	28	K	indefinite plural	pass 1
+مناسبت‌تر	مناسبتر	DOUBLED	56	T	extra ت; likely مناسب‌تر	pass 2
+مناقصه‌هایی	مناقصه‌های	DOUBLED	34	K	indefinite plural	pass 1
+منانی	مکانی	NEAR_KEY	110	K	unsure	pass 1
+منتقدیم	منتقدین	NEAR_KEY	109	K	inflected form	pass 1
+منتقی	منتفی	NEAR_KEY	110	K	unsure	pass 1
+منجسم	منسجم	SWAP	97	T	wrong letter; likely منسجم	pass 2
+مندانی	چندانی	NEAR_KEY	115	T	not a word; likely چندانی	pass 2
+من‌را	منار	SWAP	74	K	unsure spacing of «مرا»	pass 1
+منصفان	منصفانه	MISSING	102	K	real word	pass 1
+منطقه‌هایی	منطقه‌های	DOUBLED	48	K	indefinite plural	pass 1
+منظومه‌هایی	منظومه‌های	DOUBLED	43	K	indefinite plural	pass 1
+منعزل	منازل	NEAR_KEY	114	K	real Arabic word	pass 1
+منفذهایی	منفذهای	DOUBLED	22	K	indefinite plural	pass 1
+منفرجه	منفجره	SWAP	78	K	unsure Arabic word	pass 1
+منوهایی	منوهای	DOUBLED	39	K	indefinite plural	pass 1
+منویی	منوی	DOUBLED	80	K	unsure	pass 1
+منچ	منم	NEAR_KEY	110	K	real word, board game	pass 1
+مهابت	مهارت	NEAR_KEY	119	K	real word	pass 1
+مهاجرت‌هایی	مهاجرت‌های	DOUBLED	55	K	indefinite plural	pass 1
+مهربا	مهربان	MISSING	112	T	missing ن; likely مهربان	pass 2
+مهربونن	مهربون	DOUBLED	83	K	colloquial form	pass 1
+مهره‌ی	مهریه	SWAP	98	K	ezafe spelling	pass 1
+مهریه‌هایی	مهریه‌های	DOUBLED	42	K	indefinite plural	pass 1
+مهسان	همسان	SWAP	78	K	unsure name	pass 1
+مهمانسرایی	مهمانسرای	DOUBLED	41	K	adjective of «مهمانسرای»	pass 1
+مهمان‌هایی	مهمان‌های	DOUBLED	22	K	indefinite plural	pass 1
+مهمن	مهمان	MISSING	111	T	missing ا; likely مهمان	pass 2
+مهندسا	مهندسان	MISSING	119	K	colloquial plural	pass 1
+مواجهه‌های	مواجههای	DOUBLED	36	K	plural with ezafe	pass 1
+موافقتنامه‌هایی	موافقتنامه‌های	DOUBLED	31	K	indefinite plural	pass 1
+موافقت‌هایی	موافقت‌های	DOUBLED	40	K	indefinite plural	pass 1
+موام	مدام	NEAR_KEY	117	K	unsure	pass 1
+موبایل‌هایی	موبایل‌های	DOUBLED	40	K	indefinite plural	pass 1
+موتورسیلکت	موتورسیکلت	SWAP	95	T	wrong letter; likely موتورسیکلت	pass 2
+موتوسیکلت‌هایی	موتوسیکلت‌های	DOUBLED	25	K	unsure accepted spelling variant	pass 1
+موجا	موجه	NEAR_KEY	102	K	unsure	pass 1
+موجوات	موجودات	MISSING	110	T	missing د; likely موجودات	pass 2
+موجودیه	موجودیت	NEAR_KEY	112	K	colloquial موجود + یه; unsure	pass 2
+موجوی	موجودی	MISSING	119	T	missing د; likely موجودی	pass 2
+موخر	مورخ	SWAP	97	K	unsure Arabic word	pass 1
+موردهایی	موردهای	DOUBLED	19	K	indefinite plural	pass 1
+مورک	مدرک	NEAR_KEY	115	K	unsure	pass 1
+موسسه‌هایی	موسسه‌های	DOUBLED	73	K	indefinite plural	pass 1
+موسسیان	موسیان	DOUBLED	14	K	name	pass 1
+موسعی	موقعی	NEAR_KEY	108	K	unsure	pass 1
+موصی	موسی	NEAR_KEY	115	K	unsure Arabic word	pass 1
+موقری	موثری	NEAR_KEY	113	K	unsure	pass 1
+موقعس	موقعی	NEAR_KEY	110	T	wrong letter; likely موقعی	pass 2
+مولانایی	مولانای	DOUBLED	19	K	real word	pass 1
+موله	مقوله	MISSING	109	T	not a word; likely مقوله	pass 2
+موندگاری	ماندگاری	NEAR_KEY	119	K	colloquial of «ماندگاری»	pass 1
+مونید	موندی	SWAP	53	K	colloquial verb form	pass 1
+مونیه	مونیخ	NEAR_KEY	105	T	wrong letter; likely مونیخ	pass 2
+موهامم	موهام	DOUBLED	55	T	extra م; not a word	pass 2
+موو	مو	DOUBLED	110	K	unsure	pass 1
+موکش	موشک	SWAP	113	T	wrong letter; likely موشک	pass 2
+مویا	گویا	NEAR_KEY	118	K	unsure name	pass 1
+مکاتبه‌های	مکاتبهای	DOUBLED	23	K	plural with ezafe	pass 1
+مکانیزیم	مکانیزمی	SWAP	69	T	wrong letter; likely مکانیزم	pass 2
+مکد	مند	NEAR_KEY	107	K	unsure	pass 1
+مکسی	موسی	NEAR_KEY	107	K	unsure	pass 1
+مگان‌های	مکان‌های	NEAR_KEY	112	T	wrong letter; likely مکان‌های	pass 2
+مگیل	میگل	SWAP	40	K	unsure	pass 1
+می‌آوردی	می‌آورید	SWAP	60	K	real verb form	pass 1
+میابی	میاری	NEAR_KEY	119	K	accepted colloquial spelling	pass 1
+میادا	مبادا	NEAR_KEY	104	K	unsure colloquial of «مبادا»	pass 1
+می‌افزایید	می‌افزاید	DOUBLED	119	K	valid verb form	pass 1
+میامدند	می‌آمدند	NEAR_KEY	108	K	unsure alef spelling variant	pass 1
+میاورم	می‌خورم	NEAR_KEY	104	K	unsure alef spelling variant	pass 1
+میاوری	می‌خوری	NEAR_KEY	115	K	unsure alef spelling variant	pass 1
+میایید	می‌اید	DOUBLED	59	K	unsure alef spelling variant	pass 1
+میاییم	میایم	DOUBLED	102	K	unsure alef spelling variant	pass 1
+میبردن	می‌برند	SWAP	118	K	colloquial verb form	pass 1
+میبردی	می‌برید	SWAP	63	K	verb form	pass 1
+میبنی	می‌زنی	NEAR_KEY	119	T	missing ی; likely می‌بینی	pass 2
+می‌تابانند	می‌تاباند	DOUBLED	16	K	real verb form	pass 1
+میتونستند	می‌توانستند	MISSING	110	K	colloquial of «می‌توانستند»	pass 1
+میتینگ‌هایی	میتینگ‌های	DOUBLED	35	K	indefinite plural	pass 1
+میخان	می‌خوان	MISSING	107	K	colloquial verb form	pass 1
+میخایم	می‌خوایم	MISSING	110	K	colloquial verb form	pass 1
+میخاین	می‌خواین	MISSING	109	K	colloquial verb form	pass 1
+میخهایی	میخ‌های	DOUBLED	37	K	indefinite plural	pass 1
+میخوابن	می‌خواین	NEAR_KEY	116	K	colloquial verb form	pass 1
+میخواسم	می‌خوایم	NEAR_KEY	112	T	missing ت; likely میخواستم	pass 2
+می‌خواندی	می‌خوانید	SWAP	80	K	real verb form	pass 1
+میخوایید	می‌خواید	DOUBLED	45	K	unsure colloquial	pass 1
+میخواییم	می‌خوایم	DOUBLED	103	K	unsure colloquial	pass 1
+میخوردن	می‌خورند	SWAP	88	K	colloquial verb form	pass 1
+میخوردی	می‌خورید	SWAP	42	K	verb form	pass 1
+میخونین	می‌تونین	NEAR_KEY	109	K	colloquial verb form	pass 1
+می‌دوانند	می‌دواند	DOUBLED	20	K	real verb form	pass 1
+میدونستند	می‌دانستند	NEAR_KEY	112	K	colloquial verb form	pass 1
+میدوه	می‌دونه	MISSING	110	K	colloquial می‌دوه (runs)	pass 2
+می‌دویم	می‌دونیم	MISSING	115	K	real verb form	pass 1
+میدویی	می‌دوی	DOUBLED	44	K	verb form	pass 1
+می‌رانید	می‌دانید	NEAR_KEY	111	K	real verb form	pass 1
+می‌رانیم	می‌دانیم	NEAR_KEY	106	K	real verb form	pass 1
+میرحسنی	میرحسین	SWAP	120	K	unsure name	pass 1
+میرل	می‌ره	NEAR_KEY	117	K	unsure	pass 1
+میرنده	گیرنده	NEAR_KEY	101	K	unsure real word	pass 1
+می‌رویید	می‌روید	DOUBLED	81	K	verb form	pass 1
+میزانسن‌هایی	میزانسن‌های	DOUBLED	41	K	indefinite plural	pass 1
+میزمه	می‌زنه	NEAR_KEY	120	T	wrong letter; likely می‌زنه	pass 2
+میزگردهایی	میزگردهای	DOUBLED	33	K	indefinite plural	pass 1
+می‌ساید	می‌سازد	NEAR_KEY	114	K	real verb form	pass 1
+می‌ستانند	می‌ستاند	DOUBLED	17	K	real verb form	pass 1
+میستی	نیستی	NEAR_KEY	105	T	wrong letter; likely نیستی	pass 2
+میسره	می‌رسه	SWAP	73	T	wrong letter; likely می‌رسه	pass 2
+میشمو	می‌شوم	SWAP	93	T	not a word; likely می‌شوم	pass 2
+می‌شناسانند	می‌شناساند	DOUBLED	28	K	real verb form	pass 1
+می‌شویید	می‌شوید	DOUBLED	110	K	verb form	pass 1
+می‌شوییم	می‌شویم	DOUBLED	110	K	verb form	pass 1
+میشیو	می‌شوی	SWAP	73	T	wrong letter; likely می‌شوی	pass 2
+میفتند	می‌گفتند	MISSING	115	K	colloquial verb form	pass 1
+میفرستن	می‌فرستم	NEAR_KEY	107	K	colloquial verb form	pass 1
+می‌فهمانند	می‌فهماند	DOUBLED	36	K	real verb form	pass 1
+میلوشوویچ	میلوشویچ	DOUBLED	43	T	doubled و; likely میلوشویچ	pass 2
+میمونند	می‌مانند	NEAR_KEY	110	K	colloquial verb form	pass 1
+میمون‌هایی	میمون‌های	DOUBLED	47	K	indefinite plural	pass 1
+می‌نشود	می‌شنود	SWAP	86	K	unsure; possible real verb form	pass 2
+مینوسیم	می‌نویسم	SWAP	102	T	wrong letters; likely می‌نویسم	pass 2
+میهای	مهیای	SWAP	60	T	not a word; likely مهیای	pass 2
+می‌پایید	می‌پاید	DOUBLED	14	K	real verb form	pass 1
+می‌پراکنند	می‌پراکند	DOUBLED	21	K	verb form	pass 1
+میکرم	می‌کردم	MISSING	119	K	colloquial verb form	pass 1
+میکروارگانیسم‌هایی	میکروارگانیسم‌های	DOUBLED	32	K	indefinite plural	pass 1
+می‌کنندکه	می‌کندکه	DOUBLED	22	K	unsure; joined words می‌کنند که	pass 2
+میگذارن	می‌گذارند	MISSING	119	K	colloquial verb form	pass 1
+می‌گذارنند	می‌گذارند	DOUBLED	106	T	extra ن; likely می‌گذارند	pass 2
+میگرم	می‌گیرم	MISSING	116	T	missing ی; likely می‌گیرم	pass 2
+میگره	می‌گیره	MISSING	102	K	possible real verb form	pass 2
+می‌گروند	می‌گردند	NEAR_KEY	103	K	real verb form	pass 1
+میگری	می‌گیری	MISSING	117	K	real verb form می‌گری	pass 2
+می‌گسترانند	می‌گستراند	DOUBLED	27	K	real verb form	pass 1
+می‌گنجانند	می‌گنجاند	DOUBLED	11	K	real verb form	pass 1
+می‌گندد	میگند	DOUBLED	27	K	real verb form	pass 1
+می‌یافتیم	می‌افتیم	DOUBLED	35	K	real verb form	pass 1
+ناامنی‌هایی	ناامنی‌های	DOUBLED	30	K	indefinite plural	pass 1
+نابسامانی‌هایی	نابسامانی‌های	DOUBLED	44	K	indefinite plural	pass 1
+نابغه‌های	نابغه‌ای	DOUBLED	26	K	plural with ezafe	pass 1
+ناتار	ناهار	NEAR_KEY	103	T	wrong letter; likely ناهار	pass 2
+ناخالصی‌هایی	ناخالصی‌های	DOUBLED	37	K	indefinite plural	pass 1
+ناخن‌هایی	ناخن‌های	DOUBLED	44	K	indefinite plural	pass 1
+ناراحتی‌هایی	ناراحتی‌های	DOUBLED	52	K	indefinite plural	pass 1
+نارحتی	ناراحتی	MISSING	113	T	missing ا; likely ناراحتی	pass 2
+نارسایی‌هایی	نارسایی‌های	DOUBLED	42	K	indefinite plural	pass 1
+نارینا	نابینا	NEAR_KEY	104	K	unsure name	pass 1
+نازو	نازک	NEAR_KEY	102	K	unsure	pass 1
+ناسزاهایی	ناسزاهای	DOUBLED	16	K	indefinite plural	pass 1
+ناشناخته‌های	ناشناخته‌ای	DOUBLED	46	K	plural with ezafe	pass 1
+ناقدانه	نقادانه	SWAP	57	K	unsure real word	pass 1
+نام‌آشنایی	نام‌آشنای	DOUBLED	37	K	real word	pass 1
+نامق	نامی	NEAR_KEY	105	K	unsure name	pass 1
+نامو	نانو	NEAR_KEY	107	K	colloquial of «ناموس»	pass 1
+ناناس	ناشناس	MISSING	119	K	unsure pineapple variant	pass 1
+نانوایی‌هایی	نانوایی‌های	DOUBLED	39	K	indefinite plural	pass 1
+ناوک	نواک	SWAP	39	K	real word, arrow	pass 1
+ناکامی‌هایی	ناکامی‌های	DOUBLED	53	K	indefinite plural	pass 1
+ناگزیز	ناگزیر	NEAR_KEY	109	K	accepted variant of «ناگزیر»	pass 1
+ناگل	انگل	SWAP	73	T	not a word; likely انگل	pass 2
+ناگو	نانو	NEAR_KEY	119	K	unsure name	pass 1
+ناگی	نامی	NEAR_KEY	107	K	unsure name	pass 1
+نتنیاهو	نتانیاهو	MISSING	119	T	missing ا; likely نتانیاهو (name)	pass 2
+نتواستم	نتوانستم	MISSING	102	T	missing ان; likely نتوانستم	pass 2
+نتواستند	نتوانستند	MISSING	105	T	missing ان; likely نتوانستند	pass 2
+نتونستند	نتوانستند	MISSING	109	K	colloquial of «نتوانستند»	pass 1
+نتیجه‌گیری‌هایی	نتیجه‌گیری‌های	DOUBLED	37	K	indefinite plural	pass 1
+نجواهایی	نجواهای	DOUBLED	33	K	indefinite plural	pass 1
+نحوه‌های	نحوهای	DOUBLED	16	K	plural with ezafe	pass 1
+نخ‌هایی	نخ‌های	DOUBLED	41	K	indefinite plural	pass 1
+نخونن	نخون	DOUBLED	16	K	colloquial verb form	pass 1
+ندازی	نداری	NEAR_KEY	117	K	unsure	pass 1
+ندها	ندهد	NEAR_KEY	107	T	not a word; likely ندهد	pass 2
+ندک	نوک	NEAR_KEY	101	T	missing ا; likely اندک	pass 2
+نذاشتیم	نداشتیم	NEAR_KEY	118	K	colloquial verb form	pass 1
+نرویید	نروید	DOUBLED	74	T	extra ی; likely نروید	pass 2
+نزاع‌هایی	نزاع‌های	DOUBLED	58	K	indefinite plural	pass 1
+نستوری	سنتوری	SWAP	42	K	real word	pass 1
+نسفی	نسبی	NEAR_KEY	113	K	unsure name	pass 1
+نسقی	نسبی	NEAR_KEY	120	K	unsure	pass 1
+نشانگرهایی	نشانگرهای	DOUBLED	58	K	indefinite plural	pass 1
+نشانی‌هایی	نشانی‌های	DOUBLED	35	K	indefinite plural	pass 1
+نشدین	نشدنی	SWAP	81	K	unsure	pass 1
+نشریه‌هایی	نشریه‌های	DOUBLED	48	K	indefinite plural	pass 1
+نشنو	نشون	SWAP	108	K	unsure colloquial	pass 1
+نشنوه	نشونه	SWAP	41	K	unsure	pass 1
+نشویید	نشوید	DOUBLED	83	T	extra ی; likely نشوید	pass 2
+نشکنند	نشکند	DOUBLED	29	K	real verb form	pass 1
+نشینده	نشنیده	SWAP	94	K	unsure; possible literary word	pass 2
+نصبی	نسبی	NEAR_KEY	117	T	wrong letter; likely نسبی	pass 2
+نصیف	نصیب	NEAR_KEY	105	T	wrong letter; likely نصیب	pass 2
+نظراتتونو	نظراتونو	DOUBLED	5	K	colloquial form	pass 1
+نعمة	نعمت	NEAR_KEY	120	K	unsure Arabic spelling of «نعمت»	pass 1
+نغزی	مغزی	NEAR_KEY	116	K	unsure	pass 1
+نفرن	نفرت	NEAR_KEY	107	T	missing ت; likely نفرت	pass 2
+نفسهایی	نفس‌های	DOUBLED	63	K	spacing variant of «نفس‌های»	pass 1
+نفوذهایی	نفوذهای	DOUBLED	49	K	indefinite plural	pass 1
+نفیر	نفری	SWAP	110	K	real word	pass 1
+نقصان‌هایی	نقصان‌های	DOUBLED	31	K	indefinite plural	pass 1
+نقیله	نقلیه	SWAP	114	T	wrong letter; likely نقلیه	pass 2
+نمادهاست	نموده‌است	NEAR_KEY	105	K	unsure	pass 1
+نمازهایی	نمازهای	DOUBLED	75	K	indefinite plural	pass 1
+نمایانند	نمایاند	DOUBLED	38	K	real verb form	pass 1
+نمایاننده	نمایانده	DOUBLED	40	K	real word (confirmed)	pass 2
+نمایشگرهایی	نمایشگرهای	DOUBLED	55	K	indefinite plural	pass 1
+نمایی‌های	نمایه‌ای	DOUBLED	11	K	unsure	pass 1
+نمدهای	نمادهای	MISSING	109	K	real word, felt	pass 1
+نمرم	نمی‌رم	MISSING	113	K	unsure; possible colloquial نمی‌رم	pass 2
+نمرۀ	نمره	NEAR_KEY	117	K	spelling variant of «نمره»	pass 1
+نمودهایی	نمودهای	DOUBLED	45	K	indefinite plural	pass 1
+نمی‌آد	نمیاد	NEAR_KEY	116	K	colloquial verb form	pass 1
+نمی‌آیید	نمی‌آید	DOUBLED	100	K	verb form	pass 1
+نمیایی	نمیای	DOUBLED	106	K	colloquial verb form	pass 1
+نمیتونند	نمی‌توانند	MISSING	113	K	colloquial verb form	pass 1
+نمیتونین	نمی‌تونیم	NEAR_KEY	111	K	colloquial verb form	pass 1
+نمیخاد	نمی‌خواد	MISSING	113	K	colloquial verb form	pass 1
+نمیخام	نمی‌خوام	MISSING	101	K	colloquial verb form	pass 1
+نمیخواین	نمی‌خوایم	NEAR_KEY	116	K	colloquial verb form	pass 1
+نمیخونم	نمی‌تونم	NEAR_KEY	101	K	colloquial verb form	pass 1
+نمیخونی	نمی‌تونی	NEAR_KEY	105	K	colloquial verb form	pass 1
+نمیدادن	نمی‌داند	SWAP	96	K	colloquial verb form	pass 1
+نمیرید	نمی‌رسد	NEAR_KEY	106	K	real verb form	pass 1
+نمی‌نشینند	نمی‌نشیند	DOUBLED	26	K	verb form	pass 1
+نمی‌گذراند	نمی‌گذارند	SWAP	76	K	verb form	pass 1
+نمی‌یاد	نمیاد	DOUBLED	118	K	unsure colloquial	pass 1
+نندازه	ندازه	DOUBLED	22	K	unsure	pass 1
+ننشینیم	نشینیم	DOUBLED	40	K	real verb form	pass 1
+ننموده‌اند	نموده‌اند	DOUBLED	85	K	verb form	pass 1
+ننوشتنم	نوشتنم	DOUBLED	55	K	unsure	pass 1
+ننوشته‌اند	نوشته‌اند	DOUBLED	78	K	verb form	pass 1
+ننوشتید	نوشتید	DOUBLED	53	K	verb form	pass 1
+ننوشند	نوشند	DOUBLED	39	K	verb form	pass 1
+ننوشید	نوشید	DOUBLED	41	K	verb form	pass 1
+ننوشیده	نوشیده	DOUBLED	52	K	verb form	pass 1
+ننگرم	نگرم	DOUBLED	68	K	verb form	pass 1
+ننگرید	نگرید	DOUBLED	29	K	verb form	pass 1
+ننگریم	نگریم	DOUBLED	39	K	verb form	pass 1
+نهاده‌هایی	نهادهایی	DOUBLED	80	K	indefinite plural	pass 1
+نوازنده‌هایی	نوازنده‌های	DOUBLED	53	K	indefinite plural	pass 1
+نواوری	نوآوری	NEAR_KEY	118	T	missing آ; likely نوآوری	pass 2
+نوجوان‌هایی	نوجوان‌های	DOUBLED	26	K	indefinite plural	pass 1
+نوجوون	نوجوان	NEAR_KEY	116	K	colloquial of «نوجوان»	pass 1
+نوردند	نکردند	NEAR_KEY	114	K	unsure verb form	pass 1
+نورون‌هایی	نورون‌های	DOUBLED	51	K	indefinite plural	pass 1
+نوزادن	نوزادان	MISSING	113	K	colloquial plural	pass 1
+نوسات	نوسان	NEAR_KEY	111	T	not a word; likely نوسان	pass 2
+نوسان‌هایی	نوسان‌های	DOUBLED	46	K	indefinite plural	pass 1
+نوشیدی	نوشیدنی	MISSING	112	K	verb form	pass 1
+نوشیم	گوشیم	NEAR_KEY	111	K	verb form	pass 1
+نوعه	نوبه	NEAR_KEY	103	K	unsure colloquial	pass 1
+نوه‌ای	موهای	NEAR_KEY	101	K	indefinite form	pass 1
+نووه	نوه	DOUBLED	85	T	doubled و; likely نوه	pass 2
+نووو	نوو	DOUBLED	34	T	stretched letters	pass 2
+نوگل	گوگل	NEAR_KEY	111	K	real word	pass 1
+نوۀ	نوه	NEAR_KEY	115	K	spelling variant of «نوه»	pass 1
+نویده	ندیده	NEAR_KEY	117	K	unsure	pass 1
+نویمن	نیومن	SWAP	44	K	unsure name	pass 1
+نژادهایی	نژادهای	DOUBLED	67	K	indefinite plural	pass 1
+نکاحی	نواحی	NEAR_KEY	120	K	unsure	pass 1
+نکته‌یی	نکتهی	DOUBLED	41	K	variant ‌یی ending	pass 1
+نکشانند	نکشاند	DOUBLED	9	K	verb form	pass 1
+نکینم	نکنیم	SWAP	111	T	wrong letter; likely نکنیم	pass 2
+نگاتم	نگاهم	NEAR_KEY	105	T	wrong letter; likely نگاهم	pass 2
+نگارهایی	نگارهای	DOUBLED	34	K	indefinite plural	pass 1
+نگاشته‌های	نگاشت‌های	DOUBLED	9	K	plural with ezafe	pass 1
+نگرش‌هایی	نگرش‌های	DOUBLED	48	K	indefinite plural	pass 1
+نگوو	نگو	DOUBLED	98	T	stretched و; likely نگو	pass 2
+نگیا	نیگا	SWAP	70	K	unsure name	pass 1
+نیآمده	نیامده	NEAR_KEY	104	T	wrong madda; likely نیامده	pass 2
+نیازمندی‌هایی	نیازمندی‌های	DOUBLED	68	K	indefinite plural	pass 1
+نیایشگاه‌هایی	نیایشگاه‌های	DOUBLED	18	K	indefinite plural	pass 1
+نیبل	نبیل	SWAP	55	K	unsure name	pass 1
+نیمد	نیما	NEAR_KEY	112	K	unsure	pass 1
+نیمده	نیامده	MISSING	111	T	missing ا; likely نیامده	pass 2
+نیمرود	نمی‌رود	SWAP	89	T	not a word; likely نمی‌رود	pass 2
+نیمو	نیما	NEAR_KEY	110	K	unsure name	pass 1
+نیمکت‌هایی	نیمکت‌های	DOUBLED	32	K	indefinite plural	pass 1
+نیوه	میوه	NEAR_KEY	117	K	unsure	pass 1
+نیکمت	نیمکت	SWAP	107	T	wrong letter; likely نیمکت	pass 2
+هااااا	هاااا	DOUBLED	9	K	colloquial laughter	pass 1
+هاتی	هایت	SWAP	89	K	unsure	pass 1
+هادل	عادل	NEAR_KEY	103	K	unsure name	pass 1
+هارم	اهرم	SWAP	79	K	unsure	pass 1
+هاسه	هاست	NEAR_KEY	112	K	unsure	pass 1
+هاشیمان	هاشمیان	SWAP	102	T	wrong letter; likely هاشمیان	pass 2
+هاونگ	هوانگ	SWAP	62	K	unsure name	pass 1
+هایو	لایو	NEAR_KEY	103	K	unsure	pass 1
+هاییه	هایه	DOUBLED	21	K	unsure	pass 1
+هبستگی	همبستگی	MISSING	117	T	missing م; likely همبستگی	pass 2
+هجدم	هجوم	NEAR_KEY	114	T	missing ه; likely هجدهم	pass 2
+هجم	هجوم	MISSING	109	K	unsure; possible word هجم	pass 2
+هدفن	هدفون	MISSING	112	T	missing و; likely هدفون	pass 2
+هدها	ده‌ها	SWAP	118	T	wrong letter; likely ده‌ها	pass 2
+هراسانی	خراسانی	NEAR_KEY	102	K	unsure	pass 1
+هرزگووین	هرزگوین	DOUBLED	59	T	doubled و; likely هرزگوین	pass 2
+هرنگ	رهنگ	SWAP	64	K	unsure	pass 1
+هزارتویی	هزارتوی	DOUBLED	35	K	real word	pass 1
+هست‌ها	هستهای	MISSING	120	K	real word, plural	pass 1
+هفته‌هایی	هفته‌های	DOUBLED	94	K	indefinite plural	pass 1
+هقی	تقی	NEAR_KEY	109	K	unsure name	pass 1
+هلویی	هلوی	DOUBLED	29	K	real word	pass 1
+همآهنگ	هماهنگ	NEAR_KEY	118	K	older spelling (confirmed)	pass 2
+همدری	همدلی	NEAR_KEY	108	T	wrong letter; likely همدردی	pass 2
+همرام	مهرام	SWAP	74	K	unsure name	pass 1
+همرهان	همراهان	MISSING	101	K	real word	pass 1
+همسرا	همسران	MISSING	104	K	colloquial plural	pass 1
+همکارا	همکاران	MISSING	105	K	colloquial plural	pass 1
+همکاری‌ای	همکاری‌های	MISSING	104	K	indefinite form	pass 1
+هندلی	همدلی	NEAR_KEY	103	K	unsure name	pass 1
+هنرجویی	هنرجوی	DOUBLED	28	K	unsure	pass 1
+هنرپیشه‌هایی	هنرپیشه‌های	DOUBLED	33	K	indefinite plural	pass 1
+هنن	هنگ	NEAR_KEY	118	K	unsure	pass 1
+ههه	هه	DOUBLED	77	K	colloquial laughter	pass 1
+هوبارد	هوابرد	SWAP	47	K	name	pass 1
+هوث	هوش	NEAR_KEY	114	T	wrong letter; likely هوش	pass 2
+هوروویتز	هورویتز	DOUBLED	14	K	name transliteration variant; unsure	pass 2
+هونا	اونا	NEAR_KEY	105	K	unsure colloquial	pass 1
+هونس	تونس	NEAR_KEY	118	K	unsure	pass 1
+هوواوی	هواوی	DOUBLED	76	K	brand name variant; unsure	pass 2
+هیأت‌هایی	هیأت‌های	DOUBLED	56	K	indefinite plural	pass 1
+هیات‌هایی	هیات‌های	DOUBLED	72	K	indefinite plural	pass 1
+هیجا	هیجان	MISSING	120	T	missing ن; likely هیجان	pass 2
+هیجوقت	هیچوقت	NEAR_KEY	111	T	wrong letter; likely هیچوقت	pass 2
+هیدورژن	هیدروژن	SWAP	106	T	extra و; likely هیدروژن	pass 2
+هیزل	هیلز	SWAP	51	K	name	pass 1
+هیفا	ایفا	NEAR_KEY	115	K	name	pass 1
+هیمز	هیزم	SWAP	82	K	unsure name	pass 1
+هینی	عینی	NEAR_KEY	113	K	unsure	pass 1
+هیولاهایی	هیولاهای	DOUBLED	30	K	indefinite plural	pass 1
+هیچان	هیجان	NEAR_KEY	108	T	wrong letter; likely هیجان	pass 2
+وآدم	وآمد	SWAP	41	T	not a word; likely وآمد	pass 2
+واااااای	وااااای	DOUBLED	10	K	colloquial interjection	pass 1
+واای	وای	DOUBLED	102	K	colloquial interjection	pass 1
+وابستگی‌هایی	وابستگی‌های	DOUBLED	47	K	indefinite plural	pass 1
+واثر	وارث	SWAP	89	K	unsure	pass 1
+واحدا	واحدها	MISSING	112	K	unsure	pass 1
+وادل	والد	SWAP	72	K	unsure name	pass 1
+واردل	وارده	NEAR_KEY	108	K	unsure	pass 1
+واروونه	وارونه	DOUBLED	100	T	doubled و; likely وارونه	pass 2
+وارگا	واگرا	SWAP	43	K	unsure	pass 1
+وازده	وارده	NEAR_KEY	107	K	real word	pass 1
+واستا	اوستا	SWAP	85	K	colloquial imperative of «وایستادن»	pass 1
+واستانی	داستانی	NEAR_KEY	114	T	wrong letter; likely داستانی	pass 2
+واستن	کاستن	NEAR_KEY	105	K	unsure	pass 1
+واقن	واین	NEAR_KEY	102	K	unsure	pass 1
+واللا	والا	DOUBLED	91	K	colloquial form of «والله»	pass 1
+والنسیایی	والنسیای	DOUBLED	24	K	unsure	pass 1
+والن‌سی‌ین	والنسین	DOUBLED	46	K	unsure	pass 1
+وانفسایی	وانفسای	DOUBLED	26	K	unsure	pass 1
+وانها	اونها	SWAP	88	T	not a word; likely اونها	pass 2
+واهمه‌های	واهمهای	DOUBLED	23	K	plural form of «واهمه»	pass 1
+واگذاری‌هایی	واگذاری‌های	DOUBLED	43	K	indefinite plural form	pass 1
+واگن‌هایی	واگن‌های	DOUBLED	50	K	indefinite plural form	pass 1
+وایسی	اویسی	SWAP	35	K	colloquial verb form	pass 1
+واییی	وایی	DOUBLED	28	K	unsure	pass 1
+وباری	وبرای	SWAP	68	K	unsure	pass 1
+وبتو	بوتو	SWAP	64	K	unsure	pass 1
+وبخشش	وبخش	DOUBLED	39	K	unsure	pass 1
+وبدی	بودی	SWAP	113	T	not a word; likely بودی	pass 2
+وبدین	بودین	SWAP	53	K	unsure	pass 1
+وبرن	بورن	SWAP	48	K	unsure	pass 1
+وبلاگایی	وبلاگای	DOUBLED	14	K	unsure	pass 1
+وبند	بوند	SWAP	36	K	unsure	pass 1
+وبهای	بوهای	SWAP	50	K	unsure	pass 1
+وبگاه‌هایی	وبگاه‌های	DOUBLED	35	K	indefinite plural form	pass 1
+وترس	تورس	SWAP	77	K	unsure	pass 1
+وتویی	وتوی	DOUBLED	58	K	unsure	pass 1
+وتک	کتک	NEAR_KEY	106	K	unsure	pass 1
+وثیقه‌هایی	وثیقه‌های	DOUBLED	24	K	indefinite plural form	pass 1
+وجسمی	تجسمی	NEAR_KEY	113	K	unsure	pass 1
+وجشن	جوشن	SWAP	62	K	unsure	pass 1
+وجمع	تجمع	NEAR_KEY	115	K	unsure	pass 1
+وجویی	وجوی	DOUBLED	58	K	unsure	pass 1
+وحرکات	تحرکات	NEAR_KEY	108	K	unsure	pass 1
+وحسین	تحسین	NEAR_KEY	105	K	unsure	pass 1
+وحقیقی	تحقیقی	NEAR_KEY	101	K	unsure	pass 1
+وحل	حول	SWAP	97	K	unsure	pass 1
+وخاص	خواص	SWAP	120	K	unsure	pass 1
+وخانم	خوانم	SWAP	67	K	unsure	pass 1
+وخته	تخته	NEAR_KEY	117	K	unsure	pass 1
+وخشم	خوشم	SWAP	98	K	unsure	pass 1
+وخنده	خونده	SWAP	59	K	unsure	pass 1
+ودار	وادار	MISSING	110	T	missing ا; likely وادار	pass 2
+وداغ	وداع	NEAR_KEY	101	K	unsure	pass 1
+ودرود	دورود	SWAP	76	K	unsure	pass 1
+ودرک	وردک	SWAP	37	K	unsure	pass 1
+ودلی	والی	NEAR_KEY	104	K	unsure	pass 1
+ودمای	دومای	SWAP	59	K	unsure	pass 1
+ودیدم	دویدم	SWAP	75	K	unsure	pass 1
+ودیدن	دویدن	SWAP	89	K	unsure	pass 1
+ودیده	دویده	SWAP	57	K	unsure	pass 1
+وراج	رواج	SWAP	117	K	real word, chatterbox	pass 1
+وراز	دراز	NEAR_KEY	113	K	unsure	pass 1
+وربی	دربی	NEAR_KEY	117	K	unsure	pass 1
+وردها	کردها	NEAR_KEY	115	K	plural form of «ورد»	pass 1
+ورزشگاه‌هایی	ورزشگاه‌های	DOUBLED	45	K	indefinite plural form	pass 1
+ورودی‌هایی	ورودی‌های	DOUBLED	63	K	indefinite plural form	pass 1
+ورووجک	وروجک	DOUBLED	50	T	doubled و; likely وروجک	pass 2
+ورکش	روکش	SWAP	75	K	unsure	pass 1
+وزراتخانه‌ها	وزارتخانه‌ها	SWAP	89	T	missing ا; likely وزارتخانه‌ها	pass 2
+وزرد	وزرا	NEAR_KEY	107	K	unsure	pass 1
+وزنه‌هایی	وزنه‌های	DOUBLED	26	K	indefinite plural form	pass 1
+وزیان	وزیران	MISSING	110	K	unsure	pass 1
+وسالها	سوال‌ها	SWAP	57	K	unsure	pass 1
+وسام	واسم	SWAP	86	K	name	pass 1
+وساوس	وسواس	SWAP	103	K	plural of «وسوسه», Arabic	pass 1
+وسختی	سوختی	SWAP	80	K	unsure	pass 1
+وسریع	تسریع	NEAR_KEY	107	K	unsure	pass 1
+وسنا	سونا	SWAP	43	K	unsure	pass 1
+وسنی	سونی	SWAP	77	K	unsure	pass 1
+وسوسه‌هایی	وسوسه‌های	DOUBLED	35	K	indefinite plural form	pass 1
+وسپر	سوپر	SWAP	95	K	unsure	pass 1
+وسید	اسید	NEAR_KEY	114	K	unsure	pass 1
+وسیر	اسیر	NEAR_KEY	113	K	unsure	pass 1
+وسیله‌هایی	وسیله‌های	DOUBLED	38	K	indefinite plural form	pass 1
+وصحیح	تصحیح	NEAR_KEY	114	K	unsure	pass 1
+وصد	وصل	NEAR_KEY	110	K	unsure	pass 1
+وصدایی	وصدای	DOUBLED	34	K	unsure	pass 1
+وصیف	وصفی	SWAP	41	K	unsure	pass 1
+وضعیف	تضعیف	NEAR_KEY	114	K	unsure	pass 1
+وضویی	وضوی	DOUBLED	18	K	unsure	pass 1
+وطلا	ویلا	NEAR_KEY	101	K	unsure	pass 1
+وظاهر	تظاهر	NEAR_KEY	101	K	unsure	pass 1
+وظیفه‌های	وظیفه‌ای	DOUBLED	62	K	plural form of «وظیفه»	pass 1
+وعادت	ولادت	NEAR_KEY	109	K	unsure	pass 1
+وعالم	عوالم	SWAP	67	K	unsure	pass 1
+وعالی	تعالی	NEAR_KEY	117	K	unsure	pass 1
+وعام	عوام	SWAP	99	K	unsure	pass 1
+وعیدهایی	وعیدهای	DOUBLED	32	K	indefinite plural form	pass 1
+وفرد	فورد	SWAP	84	K	unsure	pass 1
+وفقه	وقفه	SWAP	101	K	unsure	pass 1
+وفلک	فولک	SWAP	59	K	unsure	pass 1
+وقتو	وقتا	NEAR_KEY	101	K	unsure	pass 1
+وقفه‌هایی	وقفه‌های	DOUBLED	38	K	indefinite plural form	pass 1
+وقلب	تقلب	NEAR_KEY	108	K	unsure	pass 1
+وقیه	وقفه	NEAR_KEY	114	K	unsure	pass 1
+ولاده	ولادت	NEAR_KEY	107	K	unsure	pass 1
+ولازم	لوازم	SWAP	115	K	unsure	pass 1
+ولدر	لودر	SWAP	64	K	unsure	pass 1
+ولپن	لوپن	SWAP	48	K	unsure	pass 1
+ولکس	لوکس	SWAP	110	K	unsure	pass 1
+ولیکم	ولیکن	NEAR_KEY	101	K	colloquial form of «وعلیکم»	pass 1
+ومال	کمال	NEAR_KEY	115	K	unsure	pass 1
+ومانع	موانع	SWAP	116	K	unsure	pass 1
+ومردی	موردی	SWAP	120	K	unsure	pass 1
+ومشق	دمشق	NEAR_KEY	115	K	unsure	pass 1
+وملی	مولی	SWAP	53	K	unsure	pass 1
+ومنو	مونو	SWAP	50	K	unsure	pass 1
+ومگر	ونگر	NEAR_KEY	101	K	unsure	pass 1
+ونفس	تنفس	NEAR_KEY	102	K	unsure	pass 1
+ونو	وگو	NEAR_KEY	110	K	unsure	pass 1
+ونوع	تنوع	NEAR_KEY	114	K	unsure	pass 1
+ونکور	کنکور	NEAR_KEY	110	K	name of a city	pass 1
+وهمن	هومن	SWAP	68	K	unsure	pass 1
+ووحشت	وحشت	DOUBLED	118	T	extra و; likely وحشت	pass 2
+وودو	ودو	DOUBLED	35	K	loanword	pass 1
+وورلد	ورلد	DOUBLED	64	K	unsure	pass 1
+وورک	ورک	DOUBLED	49	K	unsure	pass 1
+ووری	دوری	NEAR_KEY	116	K	unsure	pass 1
+ووزنیاک	وزنیاک	DOUBLED	28	K	surname	pass 1
+ووفر	وفور	SWAP	85	K	unsure	pass 1
+وولسی	ولسی	DOUBLED	35	K	unsure	pass 1
+وولفرام	ولفرام	DOUBLED	22	K	loanword, tungsten	pass 1
+وولورین	ولورین	DOUBLED	30	K	name, Wolverine	pass 1
+ووچینیچ	وچینیچ	DOUBLED	10	K	surname	pass 1
+ووگ	وگو	SWAP	99	K	brand name	pass 1
+وویس	ویس	DOUBLED	102	K	loanword	pass 1
+وپاس	واپس	SWAP	61	T	wrong letter; likely واپس	pass 2
+وپدر	پودر	SWAP	94	K	unsure	pass 1
+وپرت	پورت	SWAP	84	K	unsure	pass 1
+وپری	پوری	SWAP	73	K	unsure	pass 1
+وپلیس	پولیس	SWAP	73	K	unsure	pass 1
+وپی	کپی	NEAR_KEY	120	K	unsure	pass 1
+وچنان	چونان	SWAP	73	K	unsure	pass 1
+وکامل	تکامل	NEAR_KEY	109	K	unsure	pass 1
+وکرم	اکرم	NEAR_KEY	101	K	unsure	pass 1
+وکل	وکیل	MISSING	118	K	unsure	pass 1
+وکمان	کومان	SWAP	58	K	unsure	pass 1
+وکمیته	کومیته	SWAP	44	K	unsure	pass 1
+وکهن	کوهن	SWAP	79	K	unsure	pass 1
+وکو	وگو	NEAR_KEY	110	K	unsure	pass 1
+ویتامین‌هایی	ویتامین‌های	DOUBLED	56	K	indefinite plural form	pass 1
+ویج	وین	NEAR_KEY	110	K	unsure	pass 1
+ویدئوئی	ویدئویی	NEAR_KEY	104	K	spelling variant of «ویدئویی»	pass 1
+ویدوئی	ویدئوی	SWAP	81	K	unsure	pass 1
+ویراش	ویرایش	MISSING	116	T	missing ی; likely ویرایش	pass 2
+ویرانی‌هایی	ویرانی‌های	DOUBLED	40	K	indefinite plural form	pass 1
+ویرجینای	ویرجینیا	SWAP	85	K	place name	pass 1
+ویزایی	ویزای	DOUBLED	74	K	unsure	pass 1
+ویغ	تیغ	NEAR_KEY	114	K	unsure	pass 1
+ویلاهایی	ویلاهای	DOUBLED	39	K	indefinite plural form	pass 1
+ویمن	ایمن	NEAR_KEY	111	K	loanword	pass 1
+وینز	ونیز	SWAP	84	K	unsure	pass 1
+وی‌واری	دیواری	NEAR_KEY	115	K	unsure	pass 1
+ویول	ایول	NEAR_KEY	119	K	unsure	pass 1
+ویژه‌برنامه‌هایی	ویژهبرنامههای	DOUBLED	21	K	indefinite plural form	pass 1
+ویژه‌نامه‌هایی	ویژه‌نامه‌های	DOUBLED	21	K	indefinite plural form	pass 1
+ویژه‌یی	ویژه‌ی	DOUBLED	57	K	older accepted spelling	pass 2
+ویژگیهائی	ویژگی‌هایی	NEAR_KEY	101	K	spelling variant of «ویژگی‌هایی»	pass 1
+پاترویت	پاتریوت	SWAP	74	K	name, Patriot	pass 1
+پادار	پایدار	MISSING	120	T	missing ی; likely پایدار	pass 2
+پادتن‌هایی	پادتن‌های	DOUBLED	30	K	indefinite plural form	pass 1
+پادشاها	پادشاهان	MISSING	119	K	vocative form of «پادشاه»	pass 1
+پادشه	پادشاه	MISSING	119	K	colloquial form of «پادشاه»	pass 1
+پادووا	پادوا	DOUBLED	10	K	place name	pass 1
+پارستل	پارسال	NEAR_KEY	117	K	unsure	pass 1
+پارسل	پارسال	MISSING	108	K	unsure	pass 1
+پارم	پدرم	NEAR_KEY	116	K	unsure	pass 1
+پارکینک	پارکینگ	NEAR_KEY	106	T	wrong letter; likely پارکینگ	pass 2
+پارکینگ‌هایی	پارکینگ‌های	DOUBLED	49	K	indefinite plural form	pass 1
+پازینی	پایینی	NEAR_KEY	116	K	unsure	pass 1
+پاسال	پارسال	MISSING	105	T	wrong letter; likely پارسال	pass 2
+پاسدران	پاسداران	MISSING	118	T	missing ا; likely پاسداران	pass 2
+پاشدی	پاشید	SWAP	79	K	colloquial verb form	pass 1
+پالا	پولا	NEAR_KEY	104	K	unsure	pass 1
+پالایشگاه‌هایی	پالایشگاه‌های	DOUBLED	71	K	indefinite plural form	pass 1
+پالتی	پنالتی	MISSING	113	K	unsure	pass 1
+پالس‌هایی	پالس‌های	DOUBLED	65	K	indefinite plural form	pass 1
+پاله	پاره	NEAR_KEY	114	K	real word, small cup	pass 1
+پاندایی	پاندای	DOUBLED	44	K	unsure	pass 1
+پانه	پناه	SWAP	107	K	unsure	pass 1
+پاکساز	پاکسازی	MISSING	113	K	unsure	pass 1
+پایان‌نامه‌هایی	پایان‌نامه‌های	DOUBLED	46	K	indefinite plural form	pass 1
+پایگاهای	پایگاه‌های	MISSING	101	K	spoken plural of پایگاه	pass 2
+پتاسیل	پتانسیل	MISSING	108	T	missing ن; likely پتانسیل	pass 2
+پتانسل	پتانسیل	MISSING	110	T	missing ی; likely پتانسیل	pass 2
+پترس	پارس	NEAR_KEY	115	K	unsure	pass 1
+پتروچی	پترویچ	SWAP	39	K	surname	pass 1
+پراتو	پارتو	SWAP	55	K	place name	pass 1
+پرای	پراید	MISSING	106	K	unsure	pass 1
+پرتابه‌های	پرتاب‌های	DOUBLED	41	K	plural form of «پرتابه»	pass 1
+پرتکل	پروتکل	MISSING	107	T	missing و; likely پروتکل	pass 2
+پرتگاه‌هایی	پرتگاه‌های	DOUBLED	15	K	indefinite plural form	pass 1
+پرداری	پردازی	NEAR_KEY	105	K	unsure	pass 1
+پردازش‌هایی	پردازش‌های	DOUBLED	37	K	indefinite plural form	pass 1
+پرروی	پروری	SWAP	89	K	unsure	pass 1
+پرستارا	پرستاران	MISSING	106	K	spoken plural of پرستار	pass 2
+پرسروصدایی	پرسروصدای	DOUBLED	23	K	adjective form	pass 1
+پرسشنامه‌هایی	پرسشنامه‌های	DOUBLED	16	K	indefinite plural form	pass 1
+پرسیا	پرسید	NEAR_KEY	120	K	name, Persia	pass 1
+پرشر	پرشور	MISSING	106	K	unsure	pass 1
+پرشو	پرشور	MISSING	113	K	unsure; possible shortened form	pass 2
+پرماجرایی	پرماجرای	DOUBLED	13	K	adjective form	pass 1
+پرنل	پرسنل	MISSING	118	T	missing س; likely پرسنل	pass 2
+پرنیستون	پرینستون	SWAP	81	K	place name, Princeton	pass 1
+پرهیاهویی	پرهیاهوی	DOUBLED	26	K	adjective form	pass 1
+پروتال	پورتال	SWAP	69	K	unsure	pass 1
+پروتو	پورتو	SWAP	74	K	unsure	pass 1
+پروفایلمم	پروفایلم	DOUBLED	51	T	doubled م; likely پروفایلم	pass 2
+پرولتاریایی	پرولتاریای	DOUBLED	23	K	adjective form	pass 1
+پرونی	پروین	SWAP	115	K	unsure	pass 1
+پروپاگاندایی	پروپاگاندای	DOUBLED	42	K	adjective form	pass 1
+پروپلین	پروپیلن	SWAP	45	K	chemical name, propylene	pass 1
+پروژکتورهایی	پروژکتورهای	DOUBLED	40	K	indefinite plural form	pass 1
+پرچم‌هایی	پرچم‌های	DOUBLED	57	K	indefinite plural form	pass 1
+پریانی	جریانی	NEAR_KEY	110	K	adjective form of «پریان»	pass 1
+پریو	پیرو	SWAP	99	K	unsure	pass 1
+پری‌یرا	پریرا	DOUBLED	40	K	surname	pass 1
+پزشکا	پزشکان	MISSING	120	K	colloquial plural form	pass 1
+پزه	مزه	NEAR_KEY	114	K	unsure	pass 1
+پزوی	پیوی	NEAR_KEY	106	K	unsure	pass 1
+پسامد	پیامد	NEAR_KEY	104	T	wrong letter; likely پیامد	pass 2
+پسان	پسران	MISSING	113	K	unsure	pass 1
+پستایی	پستای	DOUBLED	32	K	unsure	pass 1
+پستر	پیتر	NEAR_KEY	103	K	loanword, poster	pass 1
+پسته‌ها	پست‌ها	DOUBLED	59	K	plural form of «پسته»	pass 1
+پسته‌های	پست‌های	DOUBLED	94	K	plural form of «پسته»	pass 1
+پسربچه‌های	پسربچهای	DOUBLED	17	K	plural form of «پسربچه»	pass 1
+پسررو	پسرو	DOUBLED	46	K	real word, shameless boy	pass 1
+پسرند	پرسند	SWAP	86	K	unsure	pass 1
+پس‌زمینه‌های	پس‌زمینه‌ای	DOUBLED	17	K	plural form of «پس‌زمینه»	pass 1
+پسماندهایی	پسماندهای	DOUBLED	78	K	indefinite plural form	pass 1
+پس‌مانده‌های	پسماندهای	DOUBLED	74	K	plural form of «پس‌مانده»	pass 1
+پسوندهایی	پسوندهای	DOUBLED	41	K	indefinite plural form	pass 1
+پسووردهای	پسوردهای	DOUBLED	32	K	spelling variant of «پسوردهای»	pass 1
+پشتتون	پشتون	DOUBLED	78	K	unsure	pass 1
+پشته‌ها	پشت‌ها	DOUBLED	16	K	plural form of «پشته»	pass 1
+پشتوانۀ	پشتوانه	NEAR_KEY	111	K	spelling variant of «پشتوانه»	pass 1
+پشوتن	پشتون	SWAP	53	K	unsure	pass 1
+پفی	پلی	NEAR_KEY	119	K	real word, puffy	pass 1
+پلاستیک‌هایی	پلاستیک‌های	DOUBLED	48	K	indefinite plural form	pass 1
+پلاسنیک	پلاستیک	NEAR_KEY	112	T	wrong letter; likely پلاستیک	pass 2
+پلان‌هایی	پلان‌های	DOUBLED	39	K	indefinite plural form	pass 1
+پلوهای	پول‌های	SWAP	85	K	plural form of «پلو»	pass 1
+پلکان‌هایی	پلکان‌های	DOUBLED	12	K	indefinite plural form	pass 1
+پلیسا	پریسا	NEAR_KEY	112	K	colloquial plural form	pass 1
+پلیس‌هایی	پلیس‌های	DOUBLED	63	K	indefinite plural form	pass 1
+پنتون	نپتون	SWAP	48	K	unsure	pass 1
+پندهایی	پندهای	DOUBLED	29	K	indefinite plural form	pass 1
+پنهونی	پنهانی	NEAR_KEY	112	K	colloquial form of «پنهانی»	pass 1
+پنیک	پینک	SWAP	74	K	loanword, panic	pass 1
+پوترو	پورتو	SWAP	86	K	place name	pass 1
+پودی	پولی	NEAR_KEY	114	K	unsure	pass 1
+پورین	پروین	SWAP	103	K	chemical name, purine	pass 1
+پوسانده	پوشانده	NEAR_KEY	109	K	verb form of «پوساندن»	pass 1
+پوستن	پیوستن	MISSING	114	K	unsure	pass 1
+پوسند	پسوند	SWAP	105	K	unsure	pass 1
+پوسنر	پوستر	NEAR_KEY	105	K	loanword, poster	pass 1
+پوسی	موسی	NEAR_KEY	113	K	unsure	pass 1
+پوشیه	پوشیده	MISSING	110	K	real word, veil	pass 1
+پپسین	پسین	DOUBLED	61	K	chemical name, pepsin	pass 1
+پچ‌ها	چپ‌ها	SWAP	37	K	unsure	pass 1
+پچی	پیچ	SWAP	105	K	unsure	pass 1
+پژوهشکدۀ	پژوهشکده	NEAR_KEY	105	K	spelling variant of «پژوهشکده»	pass 1
+پیاده‌رویی	پیاده‌روی	DOUBLED	80	K	adjective form	pass 1
+پیامای	پیام‌های	MISSING	114	K	spoken plural of پیام	pass 2
+پیامبرا	پیامبران	MISSING	112	K	colloquial plural form	pass 1
+پیام‌دهی	پیامدهای	MISSING	111	K	real word, messaging	pass 1
+پیایی	پویایی	MISSING	101	T	wrong letter; likely پیاپی	pass 2
+پیتزایی	پیتزای	DOUBLED	23	K	unsure	pass 1
+پیداس	پیداست	MISSING	108	K	unsure; colloquial پیداست	pass 2
+پیرانه	پیراهن	SWAP	116	K	unsure	pass 1
+پیراهن‌هایی	پیراهن‌های	DOUBLED	38	K	indefinite plural form	pass 1
+پیرمردهایی	پیرمردهای	DOUBLED	18	K	indefinite plural form	pass 1
+پیرن	می‌رن	NEAR_KEY	111	K	colloquial form of «پیراهن»	pass 1
+پیشامدهایی	پیشامدهای	DOUBLED	49	K	indefinite plural form	pass 1
+پیش‌بین	پیشبینی	MISSING	111	K	real word, predictor	pass 1
+پیش‌زمینه‌هایی	پیش‌زمینه‌های	DOUBLED	36	K	indefinite plural form	pass 1
+پیش‌شرط‌هایی	پیش‌شرط‌های	DOUBLED	21	K	indefinite plural form	pass 1
+پیش‌فرض‌هایی	پیش‌فرض‌های	DOUBLED	29	K	indefinite plural form	pass 1
+پیش‌نیازهایی	پیش‌نیازهای	DOUBLED	23	K	indefinite plural form	pass 1
+پیشنیه	پیشینه	SWAP	99	T	wrong letter; likely پیشینه	pass 2
+پیشگویی‌هایی	پیشگویی‌های	DOUBLED	25	K	indefinite plural form	pass 1
+پیشیه	پیشینه	MISSING	117	T	missing ن; likely پیشینه	pass 2
+پیمان‌نامه‌های	پیمان‌نامه‌ای	DOUBLED	12	K	plural form of «پیمان‌نامه»	pass 1
+پیمان‌هایی	پیمان‌های	DOUBLED	50	K	indefinite plural form	pass 1
+پیمبر	پیامبر	MISSING	120	K	variant spelling of «پیامبر»	pass 1
+پیپی	پیاپی	MISSING	108	K	unsure	pass 1
+پیچده	پیچیده	MISSING	118	T	missing ی; likely پیچیده	pass 2
+پیچیدی	پیچیدگی	MISSING	105	K	real verb form (confirmed)	pass 2
+پیکا	پیکان	MISSING	115	K	unsure	pass 1
+پیکره‌هایی	پیکره‌های	DOUBLED	59	K	indefinite plural form	pass 1
+پی‌یرس	پیرس	DOUBLED	53	K	surname, Pierce	pass 1
+چارده	چهارده	MISSING	105	K	colloquial form of «چهارده»	pass 1
+چارراه	چهارراه	MISSING	105	K	colloquial form of «چهارراه»	pass 1
+چارۀ	چاره	NEAR_KEY	115	K	spelling variant of «چاره»	pass 1
+چالرز	چارلز	SWAP	92	K	name, Charles	pass 1
+چاله‌هایی	چاله‌های	DOUBLED	23	K	indefinite plural form	pass 1
+چاهار	چابهار	MISSING	110	K	unsure	pass 1
+چترهایی	چترهای	DOUBLED	35	K	indefinite plural form	pass 1
+چتی	چای	NEAR_KEY	110	K	unsure	pass 1
+چراهایی	چراهای	DOUBLED	27	K	unsure	pass 1
+چربی‌هایی	چربی‌های	DOUBLED	67	K	indefinite plural form	pass 1
+چرته	چرخه	NEAR_KEY	120	K	unsure	pass 1
+چرخاننده	چرخانده	DOUBLED	48	K	real word, rotator	pass 1
+چرق	چرب	NEAR_KEY	115	K	unsure	pass 1
+چرنده	پرنده	NEAR_KEY	119	K	real word, grazing animal	pass 1
+چرندگان	پرندگان	NEAR_KEY	119	K	plural form of «چرنده»	pass 1
+چروک‌هایی	چروک‌های	DOUBLED	41	K	indefinite plural form	pass 1
+چسبانند	چسباندن	SWAP	51	K	verb form of «چسباندن»	pass 1
+چسباننده	چسبانده	DOUBLED	54	K	real word, sticker device	pass 1
+چشمایی	چشمای	DOUBLED	57	K	unsure	pass 1
+چشمون	چشمان	NEAR_KEY	115	K	colloquial form of «چشمان»	pass 1
+چشمۀ	چشمه	NEAR_KEY	120	K	spelling variant of «چشمه»	pass 1
+چمدان‌هایی	چمدان‌های	DOUBLED	28	K	indefinite plural form	pass 1
+چندده	چنده	DOUBLED	41	K	unsure	pass 1
+چندشش	چندش	DOUBLED	55	K	unsure	pass 1
+چهاردم	چهاردهم	MISSING	108	T	missing ه; likely چهاردهم	pass 2
+چهاردهه	چهارده	DOUBLED	84	K	unsure	pass 1
+چهارچوب‌هایی	چهارچوب‌های	DOUBLED	44	K	indefinite plural form	pass 1
+چوبه‌های	چوب‌های	DOUBLED	62	K	plural form of «چوبه»	pass 1
+چپگرایی	چپگرای	DOUBLED	44	K	real word, leftism	pass 1
+چکیده‌های	چکیدهای	DOUBLED	0	K	plural form of «چکیده»	pass 1
+چیدی	می‌دی	NEAR_KEY	106	K	verb form of «چیدن»	pass 1
+چیرا	چیزا	NEAR_KEY	109	K	colloquial form of «چرا»	pass 1
+چیزند	می‌زند	NEAR_KEY	120	K	unsure	pass 1
+چینا	مینا	NEAR_KEY	116	K	unsure	pass 1
+چینیه	چینی‌ها	MISSING	108	K	unsure	pass 1
+چینی‌هایی	چینی‌های	DOUBLED	40	K	indefinite plural form	pass 1
+ژانرهایی	ژانرهای	DOUBLED	64	K	indefinite plural form	pass 1
+ژشت	زشت	NEAR_KEY	116	T	wrong letter; likely زشت	pass 2
+ژنراتورهایی	ژنراتورهای	DOUBLED	58	K	indefinite plural form	pass 1
+ژنرال‌هایی	ژنرال‌های	DOUBLED	62	K	indefinite plural form	pass 1
+کائید	تائید	NEAR_KEY	103	K	unsure	pass 1
+کابالایی	کابالای	DOUBLED	7	K	adjective form, Kabbalah	pass 1
+کابردهای	کاربردهای	MISSING	110	T	missing ر; likely کاربردهای	pass 2
+کابردی	کاربردی	MISSING	110	T	missing ر; likely کاربردی	pass 2
+کابل‌هایی	کابل‌های	DOUBLED	63	K	indefinite plural form	pass 1
+کابوس‌هایی	کابوس‌های	DOUBLED	41	K	indefinite plural form	pass 1
+کاتس	کاست	SWAP	82	K	surname	pass 1
+کاج‌ها	کجاها	SWAP	39	K	plural form of «کاج»	pass 1
+کاخ‌هایی	کاخ‌های	DOUBLED	47	K	indefinite plural form	pass 1
+کادرهایی	کادرهای	DOUBLED	72	K	indefinite plural form	pass 1
+کادوهایی	کادوهای	DOUBLED	19	K	indefinite plural form	pass 1
+کارآن	کاران	NEAR_KEY	114	K	unsure	pass 1
+کاربرای	کاربردی	NEAR_KEY	115	K	unsure	pass 1
+کاربری‌هایی	کاربری‌های	DOUBLED	47	K	indefinite plural form	pass 1
+کارتون‌هایی	کارتون‌های	DOUBLED	36	K	indefinite plural form	pass 1
+کاردهای	کادرهای	SWAP	59	K	plural form of «کارد»	pass 1
+کارشکنی‌هایی	کارشکنی‌های	DOUBLED	35	K	indefinite plural form	pass 1
+کارنامه‌های	کارنامه‌ای	DOUBLED	39	K	plural form of «کارنامه»	pass 1
+کاروانسراهایی	کاروانسراهای	DOUBLED	48	K	indefinite plural form	pass 1
+کارگاهان	کارآگاهان	MISSING	115	K	unsure	pass 1
+کارگرهایی	کارگرهای	DOUBLED	24	K	indefinite plural form	pass 1
+کارگیر	کارگری	SWAP	115	K	unsure	pass 1
+کاریر	کاربر	NEAR_KEY	119	K	unsure	pass 1
+کاری‌هایی	کاری‌های	DOUBLED	43	K	indefinite plural form	pass 1
+کاریک	تاریک	NEAR_KEY	102	K	unsure	pass 1
+کازین	کابین	NEAR_KEY	106	K	loanword, casein	pass 1
+کاسۀ	کاسه	NEAR_KEY	103	K	spelling variant of «کاسه»	pass 1
+کاسیت	کاستی	SWAP	87	K	loanword, cassette	pass 1
+کاشون	کاشان	NEAR_KEY	119	K	unsure	pass 1
+کاشیان	کفاشیان	MISSING	118	K	unsure	pass 1
+کاشی‌هایی	کاشی‌های	DOUBLED	54	K	indefinite plural form	pass 1
+کاغدی	کاغذی	NEAR_KEY	117	T	missing ذ; likely کاغذی	pass 2
+کافره	کفاره	SWAP	62	K	real word, female infidel	pass 1
+کالب	کابل	SWAP	112	K	unsure	pass 1
+کالپ	کالج	NEAR_KEY	107	K	unsure	pass 1
+کاملان	کامران	NEAR_KEY	101	K	unsure	pass 1
+کامنتایی	کامنتای	DOUBLED	32	K	unsure	pass 1
+کامنت‌هایی	کامنت‌های	DOUBLED	29	K	indefinite plural form	pass 1
+کامند	کارمند	MISSING	120	K	loanword command (confirmed)	pass 2
+کامنی	کمانی	SWAP	53	K	unsure	pass 1
+کامیپوتری	کامپیوتری	SWAP	116	T	extra ی; likely کامپیوتری	pass 2
+کاندیدی	کاندیدای	MISSING	113	K	unsure	pass 1
+کانون‌هایی	کانون‌های	DOUBLED	75	K	indefinite plural form	pass 1
+کاوشگرهایی	کاوشگرهای	DOUBLED	37	K	indefinite plural form	pass 1
+کاوم	کدوم	NEAR_KEY	110	K	unsure	pass 1
+کاووش	کاوش	DOUBLED	90	K	spelling variant of «کاوش»	pass 1
+کاید	کلید	NEAR_KEY	120	K	unsure	pass 1
+کایرن	کارین	SWAP	36	K	unsure	pass 1
+کبرایی	کبرای	DOUBLED	51	K	adjective form	pass 1
+کبوترهایی	کبوترهای	DOUBLED	32	K	indefinite plural form	pass 1
+کتابفروشی‌هایی	کتابفروشی‌های	DOUBLED	55	K	indefinite plural form	pass 1
+کتابچه‌هایی	کتابچه‌های	DOUBLED	28	K	indefinite plural form	pass 1
+کتز	کتب	NEAR_KEY	103	K	surname	pass 1
+کجایین	کجاییم	NEAR_KEY	113	K	colloquial form of «کجایید»	pass 1
+کجرو	کجور	SWAP	74	K	real word, deviant	pass 1
+کدخدائی	کدخدایی	NEAR_KEY	101	K	spelling variant of «کدخدایی»	pass 1
+کدوهای	کودهای	SWAP	81	K	plural form of «کدو»	pass 1
+کدویی	کدوی	DOUBLED	30	K	adjective form of «کدو»	pass 1
+کراتر	کارتر	SWAP	88	K	unsure	pass 1
+کراتی	کارتی	SWAP	63	K	unsure	pass 1
+کرازی	کرزای	SWAP	109	K	surname variant	pass 1
+کرانگی	کارنگی	SWAP	51	K	unsure	pass 1
+کرانۀ	کرانه	NEAR_KEY	102	K	spelling variant of «کرانه»	pass 1
+کراوسی	کرواسی	SWAP	105	K	spelling variant, Croatia	pass 1
+کربل	کربلا	MISSING	117	T	missing ا; likely کربلا	pass 2
+کردارهایی	کردارهای	DOUBLED	36	K	indefinite plural form	pass 1
+کردنای	کرونای	NEAR_KEY	101	K	unsure	pass 1
+کردهایی	کردهای	DOUBLED	72	K	indefinite plural form	pass 1
+کردیه	کرایه	NEAR_KEY	103	K	unsure	pass 1
+کررات	کرات	DOUBLED	84	K	unsure	pass 1
+کرم‌هایی	کرم‌های	DOUBLED	65	K	indefinite plural form	pass 1
+کرمو	کروم	SWAP	71	K	unsure	pass 1
+کره‌یی	کره‌ی	DOUBLED	65	K	older accepted spelling	pass 2
+کروالی	کراولی	SWAP	48	K	surname, Crowley	pass 1
+کروندی	کرونای	NEAR_KEY	116	K	unsure	pass 1
+کرکره‌های	کرکره‌ای	DOUBLED	10	K	plural form of «کرکره»	pass 1
+کرگی	کرمی	NEAR_KEY	101	K	unsure	pass 1
+کریستال‌هایی	کریستال‌های	DOUBLED	55	K	indefinite plural form	pass 1
+کریو	کروی	SWAP	77	K	unsure	pass 1
+کساب	کاسب	SWAP	65	K	real word, Arabic butcher	pass 1
+کسوتی	سکوتی	SWAP	65	K	unsure	pass 1
+کشتزارهایی	کشتزارهای	DOUBLED	52	K	indefinite plural form	pass 1
+کشف‌ها	کفش‌ها	SWAP	44	K	plural form of «کشف»	pass 1
+کشمکش‌هایی	کشمکش‌های	DOUBLED	57	K	indefinite plural form	pass 1
+کشنده‌های	کشنده‌ای	DOUBLED	33	K	plural form of «کشنده»	pass 1
+کشیدنو	کشیدند	NEAR_KEY	110	K	unsure	pass 1
+کفه‌های	کف‌های	DOUBLED	20	K	plural form of «کفه»	pass 1
+کلآ	کلا	NEAR_KEY	101	T	wrong madda; likely کلا	pass 2
+کلاهبرداری‌هایی	کلاهبرداری‌های	DOUBLED	60	K	indefinite plural form	pass 1
+کلاهه	کلاه	DOUBLED	106	K	unsure	pass 1
+کلاه‌هایی	کلاه‌های	DOUBLED	39	K	indefinite plural form	pass 1
+کلاپ	کلام	NEAR_KEY	109	K	loanword, club	pass 1
+کلته	کلاه	NEAR_KEY	120	K	unsure	pass 1
+کلتی	کلیت	SWAP	82	K	unsure	pass 1
+کلسیای	کلیسای	SWAP	117	T	missing ی; likely کلیسای	pass 2
+کلسیک	کلاسیک	MISSING	110	T	missing ا; likely کلاسیک	pass 2
+کلمه‌هایی	کلمه‌های	DOUBLED	34	K	indefinite plural form	pass 1
+کل‌ها	کلاه	SWAP	117	K	plural form of «کل»	pass 1
+کله‌های	لکه‌های	SWAP	85	K	plural form of «کله»	pass 1
+کلپر	کپلر	SWAP	55	K	surname, Kepler	pass 1
+کلۀ	کله	NEAR_KEY	111	K	spelling variant of «کله»	pass 1
+کلیست	کلیسا	NEAR_KEY	116	K	unsure	pass 1
+کلیسم	کلسیم	SWAP	102	T	wrong letter; likely کلسیم	pass 2
+کلیشه‌هایی	کلیشه‌های	DOUBLED	39	K	indefinite plural form	pass 1
+کلینیک‌هایی	کلینیک‌های	DOUBLED	58	K	indefinite plural form	pass 1
+کمدی‌هایی	کمدی‌های	DOUBLED	50	K	indefinite plural form	pass 1
+کمپ‌هایی	کمپ‌های	DOUBLED	53	K	indefinite plural form	pass 1
+کمک‌کردن	کم‌کردن	DOUBLED	35	K	accepted spelling of «کمک کردن»	pass 1
+کنارمه	کنارهم	SWAP	33	K	unsure	pass 1
+کنایه‌هایی	کنایه‌های	DOUBLED	37	K	indefinite plural form	pass 1
+کنترل‌هایی	کنترل‌های	DOUBLED	60	K	indefinite plural form	pass 1
+کندویی	کندوی	DOUBLED	42	K	adjective form of «کندو»	pass 1
+کنسرسیوم‌هایی	کنسرسیوم‌های	DOUBLED	23	K	indefinite plural form	pass 1
+کننده‌اند	کنده‌اند	DOUBLED	18	K	verb form	pass 1
+کننده‌هایی	کننده‌های	DOUBLED	69	K	indefinite plural form	pass 1
+کنواسیون	کنوانسیون	MISSING	106	T	missing ان; likely کنوانسیون	pass 2
+کنوانسیون‌هایی	کنوانسیون‌های	DOUBLED	47	K	indefinite plural form	pass 1
+کنکو	کنکور	MISSING	120	K	colloquial form of «کنکور»	pass 1
+کنگره‌هایی	کنگره‌های	DOUBLED	52	K	indefinite plural form	pass 1
+کهدر	کادر	NEAR_KEY	120	K	unsure	pass 1
+کهنه‌های	کهنه‌ای	DOUBLED	26	K	plural form of «کهنه»	pass 1
+کهکشون	کهکشان	NEAR_KEY	114	K	colloquial form of «کهکشان»	pass 1
+کهگلویه	کهگیلویه	MISSING	103	K	spelling variant of «کهگیلویه»	pass 1
+کوبل	کابل	NEAR_KEY	113	K	unsure	pass 1
+کوتز	کوزت	SWAP	49	K	surname	pass 1
+کودک‌کش	کودکش	DOUBLED	50	K	real word, child killer	pass 1
+کورتا	کودتا	NEAR_KEY	103	K	unsure	pass 1
+کوره‌هایی	کوره‌های	DOUBLED	56	K	indefinite plural form	pass 1
+کوف	کوی	NEAR_KEY	109	K	unsure	pass 1
+کولای	کالای	NEAR_KEY	112	K	unsure	pass 1
+کونل	تونل	NEAR_KEY	114	K	unsure	pass 1
+کوهل	کوله	SWAP	80	K	surname, Kohl	pass 1
+کوواچ	کواچ	DOUBLED	41	K	surname	pass 1
+کوچلو	کوچولو	MISSING	106	K	colloquial form of «کوچولو»	pass 1
+کوچه‌هایی	کوچه‌های	DOUBLED	62	K	indefinite plural form	pass 1
+کوچول	کوچولو	MISSING	114	K	colloquial form of «کوچولو»	pass 1
+کویه	کویت	NEAR_KEY	117	K	unsure	pass 1
+کویک	کویت	NEAR_KEY	114	K	unsure	pass 1
+کوییت	کویت	DOUBLED	119	K	unsure	pass 1
+کوییپر	کویپر	DOUBLED	31	K	surname, Kuiper	pass 1
+کپسول‌هایی	کپسول‌های	DOUBLED	64	K	indefinite plural form	pass 1
+کپک‌های	کمک‌های	NEAR_KEY	111	K	plural form of «کپک»	pass 1
+کچه	کوچه	MISSING	118	K	unsure	pass 1
+کک‌های	کمک‌های	MISSING	102	K	plural form of «کک»	pass 1
+ککوله	کوله	DOUBLED	78	K	unsure	pass 1
+کیبو	کیلو	NEAR_KEY	114	T	wrong letter; likely کیلو	pass 2
+کیجا	یکجا	SWAP	86	K	unsure	pass 1
+کیرشو	کیروش	SWAP	91	K	unsure	pass 1
+کیسان	یکسان	SWAP	118	K	unsure	pass 1
+کیف‌هایی	کیف‌های	DOUBLED	41	K	indefinite plural form	pass 1
+کیوو	کیو	DOUBLED	74	K	unsure	pass 1
+کی‌یر	کبیر	NEAR_KEY	109	K	unsure	pass 1
+گارگاه	کارگاه	NEAR_KEY	109	T	wrong letter; likely کارگاه	pass 2
+گالری‌هایی	گالری‌های	DOUBLED	49	K	indefinite plural form	pass 1
+گانه‌ی	گناهی	SWAP	79	K	ezafe form of «گانه»	pass 1
+گانۀ	گانه	NEAR_KEY	110	K	spelling variant of «گانه»	pass 1
+گاهن	گانه	SWAP	106	K	unsure	pass 1
+گذارندن	گذراندن	SWAP	93	K	unsure	pass 1
+گذاری‌هایی	گذاری‌های	DOUBLED	62	K	indefinite plural form	pass 1
+گذراندی	گذرانید	SWAP	50	K	verb form of «گذراندن»	pass 1
+گذروند	گذراند	NEAR_KEY	105	K	unsure	pass 1
+گذرگاه‌هایی	گذرگاه‌های	DOUBLED	50	K	indefinite plural form	pass 1
+گذشته‌هایی	گذشته‌های	DOUBLED	81	K	indefinite plural form	pass 1
+گرازی	گرایی	NEAR_KEY	106	K	unsure	pass 1
+گرافنی	گرافین	SWAP	33	K	unsure	pass 1
+گرافیگی	گرافیکی	NEAR_KEY	114	T	wrong letter; likely گرافیکی	pass 2
+گراییلی	گرایلی	DOUBLED	24	K	unsure	pass 1
+گربه‌هایی	گربه‌های	DOUBLED	51	K	indefinite plural form	pass 1
+گرث	گری	NEAR_KEY	111	K	unsure	pass 1
+گرددو	گردو	DOUBLED	90	T	extra د; likely گردو	pass 2
+گردنند	گردند	DOUBLED	117	T	extra ن; likely گردند	pass 2
+گردوند	گرداند	NEAR_KEY	102	K	unsure	pass 1
+گردیه	گردیده	MISSING	107	K	unsure	pass 1
+گرمائی	گرمایی	NEAR_KEY	103	K	spelling variant of «گرمایی»	pass 1
+گرمو	گرما	NEAR_KEY	107	K	unsure	pass 1
+گروند	گردند	NEAR_KEY	102	K	unsure	pass 1
+گروهک‌هایی	گروهک‌های	DOUBLED	58	K	indefinite plural form	pass 1
+گروهگ	گروهک	NEAR_KEY	105	T	wrong letter; likely گروهک	pass 2
+گروگان‌هایی	گروگان‌های	DOUBLED	34	K	indefinite plural form	pass 1
+گرگ‌هایی	گرگ‌های	DOUBLED	37	K	indefinite plural form	pass 1
+گریده	گردیده	MISSING	114	K	unsure	pass 1
+گریزهایی	گریزهای	DOUBLED	32	K	indefinite plural form	pass 1
+گرییم	گیریم	SWAP	106	K	unsure	pass 1
+گزیده‌های	گزیده‌ای	DOUBLED	48	K	plural form of «گزیده»	pass 1
+گسترانند	گستراند	DOUBLED	37	K	verb form of «گستراندن»	pass 1
+گستراننده	گسترانده	DOUBLED	38	K	real word, spreader	pass 1
+گسترده‌یی	گسترده‌ی	DOUBLED	41	K	older accepted spelling	pass 2
+گسترگی	گستردگی	MISSING	111	T	missing د; likely گستردگی	pass 2
+گسل‌هایی	گسل‌های	DOUBLED	50	K	indefinite plural form	pass 1
+گشادن	گشودن	NEAR_KEY	101	K	real word, archaic verb form	pass 1
+گشایش‌هایی	گشایش‌های	DOUBLED	30	K	indefinite plural form	pass 1
+گشایید	گشاید	DOUBLED	70	K	verb form of «گشودن»	pass 1
+گشت‌هایی	گشت‌های	DOUBLED	55	K	indefinite plural form	pass 1
+گفتمان‌هایی	گفتمان‌های	DOUBLED	44	K	indefinite plural form	pass 1
+گلاله	گلوله	NEAR_KEY	119	K	unsure	pass 1
+گلاک	ملاک	NEAR_KEY	104	K	brand name, Glock	pass 1
+گلب	گلی	NEAR_KEY	116	K	unsure	pass 1
+گلبو	گلوب	SWAP	82	K	unsure	pass 1
+گلتون	گلوتن	SWAP	55	K	unsure	pass 1
+گلدان‌هایی	گلدان‌های	DOUBLED	27	K	indefinite plural form	pass 1
+گلسا	گلاس	SWAP	44	K	unsure	pass 1
+گلمو	گلوم	SWAP	48	K	unsure	pass 1
+گله‌هایی	گله‌های	DOUBLED	48	K	indefinite plural form	pass 1
+گلول	گلوله	MISSING	119	K	unsure	pass 1
+گلوگاه‌هایی	گلوگاه‌های	DOUBLED	45	K	indefinite plural form	pass 1
+گلک	ملک	NEAR_KEY	119	K	real word, piggy bank	pass 1
+گلیک	کلیک	NEAR_KEY	117	K	unsure	pass 1
+گمان‌هایی	گمان‌های	DOUBLED	14	K	indefinite plural form	pass 1
+گمانه‌هایی	گمانه‌های	DOUBLED	11	K	indefinite plural form	pass 1
+گمشده‌های	گمشده‌ای	DOUBLED	23	K	plural form of «گمشده»	pass 1
+گمه	مگه	SWAP	109	K	unsure	pass 1
+گمون	گمان	NEAR_KEY	119	K	colloquial form of «گمان»	pass 1
+گناه‌ها	نگاه‌ها	SWAP	76	K	plural form of «گناه»	pass 1
+گناه‌های	نگاه‌های	SWAP	69	K	plural form of «گناه»	pass 1
+گنبدهایی	گنبدهای	DOUBLED	48	K	indefinite plural form	pass 1
+گنجانند	گنجاندن	SWAP	69	K	verb form of «گنجاندن»	pass 1
+گنجه‌ها	گنج‌ها	DOUBLED	22	K	plural form of «گنجه»	pass 1
+گنجینه‌هایی	گنجینه‌های	DOUBLED	51	K	indefinite plural form	pass 1
+گندد	گند	DOUBLED	90	K	unsure	pass 1
+گندم‌هایی	گندم‌های	DOUBLED	35	K	indefinite plural form	pass 1
+گندهه	گنده	DOUBLED	81	K	colloquial ه for است	pass 2
+گنیس	گینس	SWAP	62	K	loanword, Guinness	pass 1
+گواهینامه‌هایی	گواهینامه‌های	DOUBLED	45	K	indefinite plural form	pass 1
+گوجه‌های	گونه‌های	NEAR_KEY	114	K	plural form of «گوجه»	pass 1
+گودرون	گوردون	SWAP	67	K	surname, Gudrun	pass 1
+گورهایی	گورهای	DOUBLED	53	K	indefinite plural form	pass 1
+گوسان	نوسان	NEAR_KEY	101	K	unsure	pass 1
+گوسفندهایی	گوسفندهای	DOUBLED	45	K	indefinite plural form	pass 1
+گوشیه	گوشیت	NEAR_KEY	102	K	unsure	pass 1
+گوفی	گویی	NEAR_KEY	111	K	name, Goofy	pass 1
+گومل	گوگل	NEAR_KEY	113	K	place name, Gomel	pass 1
+گونن	گون	DOUBLED	57	K	unsure	pass 1
+گونه‌هاست	گونه‌است	DOUBLED	28	K	verb form of «گونه»	pass 1
+گونه‌یی	گونهی	DOUBLED	4	K	older accepted spelling	pass 2
+گوهرهایی	گوهرهای	DOUBLED	31	K	indefinite plural form	pass 1
+گوگد	گوگل	NEAR_KEY	119	T	wrong letter; likely گوگل	pass 2
+گوینده‌های	گوینده‌ای	DOUBLED	21	K	plural form of «گوینده»	pass 1
+گیرهایی	گیرهای	DOUBLED	38	K	indefinite plural form	pass 1
+گیسن	گینس	SWAP	72	K	unsure	pass 1
+گیسویی	گیسوی	DOUBLED	51	K	adjective form of «گیسو»	pass 1
+گیلو	کیلو	NEAR_KEY	116	K	unsure	pass 1
+گیهای	گیاهی	SWAP	118	K	unsure	pass 1
+گیگی	می‌گی	NEAR_KEY	107	K	unsure	pass 1
+یادان	یاران	NEAR_KEY	111	K	unsure	pass 1
+یادمان‌هایی	یادمان‌های	DOUBLED	39	K	indefinite plural form	pass 1
+یادگیر	یادگیری	MISSING	113	K	real word, learner	pass 1
+یارن	یاران	MISSING	102	K	loanword, yarn	pass 1
+یارند	یابند	NEAR_KEY	115	K	unsure	pass 1
+یاریگری	یارگیری	SWAP	67	K	real word, helping	pass 1
+یافی	یابی	NEAR_KEY	116	K	unsure	pass 1
+یالان	یاران	NEAR_KEY	109	K	unsure	pass 1
+یامن	ایمن	SWAP	119	K	unsure	pass 1
+یانا	اینا	SWAP	106	K	name	pass 1
+یاکو	باکو	NEAR_KEY	107	K	place name, Baku	pass 1
+یخار	بخار	NEAR_KEY	106	K	unsure	pass 1
+یخ‌هایی	یخ‌های	DOUBLED	66	K	indefinite plural form	pass 1
+یدار	دیار	SWAP	95	K	unsure	pass 1
+یدو	بدو	NEAR_KEY	108	K	unsure	pass 1
+یرس	ریس	SWAP	78	K	surname	pass 1
+یرما	سرما	NEAR_KEY	102	K	unsure	pass 1
+یریدون	فریدون	NEAR_KEY	116	K	unsure	pass 1
+یریم	بریم	NEAR_KEY	108	K	unsure	pass 1
+یساری	سیاری	SWAP	68	K	unsure	pass 1
+یستی	سیتی	SWAP	104	K	unsure	pass 1
+یقه‌ی	فقهی	NEAR_KEY	103	K	ezafe form of «یقه»	pass 1
+یقیین	یقین	DOUBLED	102	T	doubled ی; likely یقین	pass 2
+یلم‌هایی	یلم‌های	DOUBLED	25	K	indefinite plural form	pass 1
+یلمو	لیمو	SWAP	96	K	unsure	pass 1
+یمی	سمی	NEAR_KEY	105	K	unsure	pass 1
+یهای	بهای	NEAR_KEY	112	K	unsure	pass 1
+یوانی	یونانی	MISSING	119	T	missing ن; likely یونانی	pass 2
+یوخ	یون	NEAR_KEY	107	K	unsure	pass 1
+یوناتید	یونایتد	SWAP	111	T	wrong letter; likely یونایتد	pass 2
+یونگر	وینگر	SWAP	46	K	unsure	pass 1
+یوگایی	یوگای	DOUBLED	33	K	adjective form of «یوگا»	pass 1
+یک‌جایی	یکجای	DOUBLED	24	K	real word, sedentary	pass 1
+یکو	سکو	NEAR_KEY	106	K	unsure	pass 1
+یکیا	یکای	SWAP	78	K	colloquial form	pass 1
+یکین	یکمین	MISSING	104	K	unsure	pass 1
+محدویتی	محدودیتی	MISSING		T	typo named in D1b review 1	pass 3
+استباط	استنباط	MISSING		T	typo named in D1b review 1	pass 3

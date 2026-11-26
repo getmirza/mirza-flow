@@ -6,7 +6,8 @@ Reads dictionary/prebuilt/PersianPrebuild.xml and
 2. writes «می»/«نمی» verbs only in the standard half-space form (می‌روم, نمی‌دونم), also for joined-only colloquial
    verbs (میخوام), and plurals «ها/های/هایی» after a joining letter in the half-space form when the corpus uses it;
 3. writes mirza/src/main/assets/persian_halfspace.tsv: joined spelling -> half-space spelling, so typing «میروم»
-   suggests «می‌روم» and space writes it.
+   suggests «می‌روم» and space writes it. For a pair in BAR_ONLY the half-space form is only offered and space keeps
+   what was typed (the keyboard holds the same list: MirzaHalfSpace.BAR_ONLY, checked by MirzaRealWordSpaceTest).
 Run: python3 halfspace.py (from this folder). The script is idempotent.
 """
 import html
@@ -33,6 +34,23 @@ KEEP_JOINED = {"آنها", "اینها"}
 SPOKEN_JOINED = set("""میام میای میاد میایم میاین نمیام نمیای نمیاد نمیایم نمیاین میارم میاری میاره میاریم میارین میارن
 نمیارم نمیاری نمیاره""".split())
 
+NEXT = os.path.join(HERE, "..", "..", "..", "..", "..", "..", "mirza", "src", "main", "assets", "persian_nextwords.tsv")
+# D1b review 1, F2 (26 Nov 2026). Hand review of the 29 pairs whose joined form is a common word plus «ی» (stem
+# score >= 50 in persian_words.tsv, stem not ending in «ه»), by Claude for Mirza, each judged by its meaning:
+# NOT_HALFSPACE: the joined form is the word and the half-space form is not one («میلادی» is not «می‌لادی»): the pair
+# is deleted and the corpus count of the bogus spelling goes back to the joined word (word list and next-word table).
+NOT_HALFSPACE = {
+    "میامی": "Miami", "میایی": "spoken «you come», written joined like «میای»", "میتی": "the name Mitty",
+    "میرزای": "«Mirza» + ezafe", "میزی": "«a table»", "میسی": "the name Messi", "میلادی": "«AD, Gregorian»",
+    "میمی": "«the letter mim» / a name", "مینای": "«Mina» + ezafe", "مینی": "«mini»", "میگوی": "«shrimp» + ezafe",
+}
+# BAR_ONLY: both spellings are words, so space must not choose: «میدانی» (field, adj.) / «می‌دانی» (you know),
+# «میمونی» (monkey-like) / «می‌مونی» (you stay, spoken), «آنهای» (joined like «آنها», KEEP_JOINED) / «آن‌های».
+BAR_ONLY = {"میدانی", "میمونی", "آنهای"}
+# The other 15 stay fixed on space: their joined form is not a word («میگی» -> «می‌گی», «میشی», «میری», «دانشآموزی»,
+# «روبهروی», «بینظیری», «شمالغربی», «خانهداری», «بهصورتی», «برنامهریزیهایی», «عمیقتری», «دیانای», «دیویدی»,
+# «دیسی», «مادهای»).
+
 
 def valid(word):
     if word.startswith(ZWNJ) or word.endswith(ZWNJ) or ZWNJ * 2 in word:
@@ -49,7 +67,7 @@ def verb_halfspace(word, words):
     for prefix in ("نمی", "می"):
         if word.startswith(prefix) and ZWNJ not in word:
             rest = word[len(prefix):]
-            if len(rest) < 2 or word in NOT_VERBS or word in SPOKEN_JOINED:
+            if len(rest) < 2 or word in NOT_VERBS or word in SPOKEN_JOINED or word in NOT_HALFSPACE:
                 return None
             # The corpus itself writes this word with the half-space.
             if prefix + ZWNJ + rest in words:
@@ -72,6 +90,11 @@ def main():
     for w in [w for w in freq if ZWNJ in w and not valid(w)]:
         f = freq.pop(w)
         freq[plain(w)] = max(f, freq.get(plain(w), 0))
+
+    # Not half-space words (NOT_HALFSPACE): a bogus «می‌لادی» left by an earlier run goes back to «میلادی».
+    for w in NOT_HALFSPACE:
+        for split in [x for x in freq if x != w and plain(x) == w]:
+            freq[w] = max(freq.pop(split), freq.get(w, 0))
 
     # Spoken joined forms: fold a corpus «می‌اد» into «میاد».
     for w in SPOKEN_JOINED:
@@ -99,7 +122,7 @@ def main():
     # forms («بیشتر», «همکار») are the more common spelling, so they stay.
     for w in [w for w in freq if ZWNJ in w]:
         joined = plain(w)
-        if joined in freq and joined not in corrections and joined not in KEEP_JOINED and joined not in SPOKEN_JOINED and freq[w] >= freq[joined] + 30:
+        if joined in freq and joined not in corrections and joined not in KEEP_JOINED and joined not in SPOKEN_JOINED and joined not in NOT_HALFSPACE and freq[w] >= freq[joined] + 30:
             corrections[joined] = w
     for joined, target in corrections.items():
         f = freq.pop(joined)
@@ -119,12 +142,23 @@ def main():
                 a, b = line.rstrip("\n").split("\t")
                 old[a] = b
     # ... but only those whose target is still a word and whose joined form is not a word of its own now.
-    old = {a: b for a, b in old.items() if b in freq and a not in freq and a not in SPOKEN_JOINED and a not in KEEP_JOINED}
+    old = {a: b for a, b in old.items() if b in freq and a not in freq and a not in SPOKEN_JOINED and a not in KEEP_JOINED and a not in NOT_HALFSPACE}
     old.update(corrections)
     os.makedirs(os.path.dirname(MAP), exist_ok=True)
     with open(MAP, "w", encoding="utf-8") as fh:
         for a in sorted(old):
             fh.write(f"{a}\t{old[a]}\n")
+    # The next-word table names the bogus spellings too («سال می‌لادی»).
+    with open(NEXT, encoding="utf-8") as fh:
+        table = fh.read().splitlines()
+    bogus = {t: plain(t) for line in table for t in line.replace("\t", " ").split() if t != plain(t) and plain(t) in NOT_HALFSPACE}
+    if bogus:
+        lines = []
+        for line in table:
+            word, _, nxt = line.partition("\t")
+            lines.append(bogus.get(word, word) + "\t" + " ".join(bogus.get(n, n) for n in nxt.split(" ") if n))
+        with open(NEXT, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
     print(f"words {len(entries)} -> {len(freq)}; corrections {len(old)}")
 
 
