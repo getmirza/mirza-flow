@@ -25,6 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import android.app.Activity
+import java.io.File
 
 /**
  * The owner's 26 Nov list on the real keyboard (keyboard/SPEC_TESTS.md, rows م۳, ظ۶, ع۱, ب۶):
@@ -260,6 +261,52 @@ class MirzaKeyLayoutTest {
             val codes = keys().map { it.primaryCode }.toSet()
             for (digit in '0'..'9') assertTrue("$name pad has $digit", digit.code in codes)
         }
+    }
+
+    /** Review (PR #75): a symbols page with the letters' row count has the letters' row positions, pixel for pixel. */
+    @Test
+    fun `the persian symbols have the same row positions as the persian letters`() {
+        fun rowTops() = keys().map { it.y }.distinct().sorted()
+        val letters = rowTops()
+        val lettersHeight = kb.service.keys().height
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        assertEquals("row positions of the Persian symbols", letters, rowTops())
+        assertEquals("height of the Persian symbols", lettersHeight, kb.service.keys().height)
+    }
+
+    /** Review (PR #75): the language key and a space long press on a symbols page go to the next language, not the same one. */
+    @Test
+    fun `the language key on a persian symbols page goes to the next language`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("from the symbols page the next language is English: ${locale()}", locale().startsWith("en"))
+    }
+
+    @Test
+    fun `a long press on space on a persian symbols page goes to the next language`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        longPress(spaceKey())
+        assertTrue("long press on space from the symbols page gives English: ${locale()}", locale().startsWith("en"))
+    }
+
+    /** Review (PR #75): the comma stays reachable on the number pad, on the long press of the period. */
+    @Test
+    fun `the number pad keeps the comma on the long press of the period`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+        kb.settle()
+        val period = keys().first { it.primaryCode == '.'.code }
+        assertTrue("the period's long press offers a comma: ${period.popupCharacters}", period.popupCharacters?.contains(',') == true)
+    }
+
+    /** Review (PR #75): the e-mail row keeps the engine's shifted code of the @ key (comma when shifted). */
+    @Test
+    fun `the e-mail row keeps the shifted code of the at key`() {
+        val row = File("../ime/app/src/main/res/xml/ext_kbd_bottom_row_aosp.xml").readText()
+            .split("keyboard_mode_email").last().substringBefore("</Row>")
+        assertTrue("@ key with shifted code 44: $row", Regex("codes=\"64\"[^>]*ask:shiftedCodes=\"44\"").containsMatchIn(row))
     }
 
     @Test

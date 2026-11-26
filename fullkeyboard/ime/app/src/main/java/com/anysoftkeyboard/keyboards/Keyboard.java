@@ -802,14 +802,18 @@ public abstract class Keyboard {
     final java.util.TreeSet<Integer> rowsY = new java.util.TreeSet<>();
     for (int i = 0; i < mKeys.size(); i++) rowsY.add(mMirzaLoadedY[i]);
     final int rowCount = rowsY.size();
-    if (targetKeyHeight > 0 && rowCount > 1 && rowCount * targetKeyHeight <= targetHeight) {
-      // Same key height as the letters; the spare height is spread evenly between the rows (the last row ends at the bottom).
-      final float step = (targetHeight - targetKeyHeight) / (float) (rowCount - 1);
+    // Same height as the loaded keyboard (factor 1): nothing to spread, the rows stay where they were loaded.
+    if (targetKeyHeight > 0 && rowCount > 1 && targetHeight != mMirzaLoadedTotalHeight
+        && rowCount * targetKeyHeight <= targetHeight) {
+      // Same key height as the letters. The first row keeps the y it was loaded at (the row gap above it) and the last row
+      // ends at the bottom; the spare height is spread evenly between the rows in between.
+      final int first = rowsY.first();
+      final float step = (targetHeight - targetKeyHeight - first) / (float) (rowCount - 1);
       final java.util.Map<Integer, Integer> rowIndex = new java.util.HashMap<>();
       for (int y : rowsY) rowIndex.put(y, rowIndex.size());
       for (int i = 0; i < mKeys.size(); i++) {
         final Key key = mKeys.get(i);
-        key.y = Math.round(rowIndex.get(mMirzaLoadedY[i]) * step);
+        key.y = first + Math.round(rowIndex.get(mMirzaLoadedY[i]) * step);
         key.height = targetKeyHeight;
       }
       mTotalHeight += targetHeight - getHeight(); // getHeight() also counts the generic rows added above and below
