@@ -18,7 +18,8 @@ android {
                 int maxTestForks = Integer.parseInt(System.getProperty('maxTestForks', project.path == ':app' ? '4' : '1'))
                 maxParallelForks Math.max(1, (int) Math.min(maxTestForks, (int) (Runtime.getRuntime().availableProcessors() / 2.0)))
 
-                forkEvery Integer.parseInt(System.getProperty('TEST_FORK_EVERY', '1000'))
+                // A fresh test JVM every 150 classes: Robolectric keeps memory per class, and the :mirza suite (900+ tests) ran out of heap in one fork on CI (26 Nov).
+                forkEvery Integer.parseInt(System.getProperty('TEST_FORK_EVERY', '150'))
 
                 testLogging {
                     if (isCi) {
