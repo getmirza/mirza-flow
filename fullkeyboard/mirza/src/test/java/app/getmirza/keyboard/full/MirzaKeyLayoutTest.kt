@@ -271,6 +271,25 @@ class MirzaKeyLayoutTest {
         assertTrue(com.anysoftkeyboard.ime.AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry)
     }
 
+    /** Owner, 27 Nov (Samsung setup list still showed «انگلیسی»): the earlier per-language entries are cleared on start. */
+    @Test
+    fun `starting clears the per-language entries an earlier version added`() {
+        val cleared = mutableListOf<String>()
+        val real = MirzaOneSystemEntry.clear
+        MirzaOneSystemEntry.clear = { _, id -> cleared += id }
+        try {
+            MirzaOneSystemEntry.start(context)
+            assertEquals("the app start clears this keyboard's entries", listOf(MirzaOneSystemEntry.imeId(context)), cleared)
+            assertTrue(cleared.single().startsWith(context.packageName + "/") && cleared.single().endsWith("MirzaFullKeyboardService"))
+            cleared.clear()
+            kb.stop()
+            kb.start()
+            assertEquals("the keyboard's own start clears them too", 1, cleared.size)
+        } finally {
+            MirzaOneSystemEntry.clear = real
+        }
+    }
+
     @Test
     fun `the heights stay equal with the number row off`() {
         MirzaNumberRow.set(context, false)
