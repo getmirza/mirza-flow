@@ -152,6 +152,25 @@ class MirzaSymbolsAndSavedTextsTest {
         for (s in listOf("#", "&", "!")) assertEquals(s, 0, counts.countOf(s))
     }
 
+    /**
+     * Review of #85, finding 5: closing a symbols page that was not open (every letters keyboard set, a language switch)
+     * keeps the tools the person chose over the suggestions. A real language switch also clears the suggestions, so
+     * the bar is driven directly here.
+     */
+    @Test
+    fun `a letters keyboard set with no symbols page open keeps the tools the person chose`() {
+        val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {})
+        bar.setSuggestionsVisible(true)
+        kb.tap(bar.view, tr("ابزارها", "Tools"))
+        assertTrue("tools shown", kb.buttons(bar.view).any { kb.name(it) == tr("ایموجی", "Emoji") })
+        bar.setSymbols(null)
+        assertTrue("tools still shown", kb.buttons(bar.view).any { kb.name(it) == tr("ایموجی", "Emoji") })
+        // A symbols page that was open and closes does give the suggestions back.
+        bar.setSymbols(listOf("!", "?"))
+        bar.setSymbols(null)
+        assertTrue("suggestions back", kb.buttons(bar.view).none { kb.name(it) == tr("ایموجی", "Emoji") })
+    }
+
     // ---- م۴: the second letter on the key's corner ----
 
     /** م۴: every Persian letter key whose long press holds another letter shows that letter on its corner. */
@@ -214,7 +233,7 @@ class MirzaSymbolsAndSavedTextsTest {
         val label = MirzaSavedTexts.label("تهران، خیابان آزادی، پلاک ۱۰", false)
         assertTrue("offered: ${kb.service.strip()}", label in kb.service.strip())
         assertTrue("the typed word stays first: ${kb.service.strip()}", kb.service.strip().first() == "آدرس")
-        kb.pick(label)
+        pickShown(label)
         assertEquals("تهران، خیابان آزادی، پلاک ۱۰ ", kb.field.value)
         kb.backspace()
         assertEquals("one backspace takes the text back out (پ۴ب)", "", kb.field.value)
@@ -229,7 +248,7 @@ class MirzaSymbolsAndSavedTextsTest {
         kb.space()
         assertEquals("امروز ", kb.field.value)
         kb.type("امروز")
-        kb.pick("۱۴۰۵/۰۹/۰۵")
+        pickShown("۱۴۰۵/۰۹/۰۵")
         kb.waitFor("numeric date written") { kb.field.value == "امروز ۱۴۰۵/۰۹/۰۵ " }
     }
 
@@ -240,12 +259,99 @@ class MirzaSymbolsAndSavedTextsTest {
         kb.type("شبا")
         val label = kb.service.strip().first { it.startsWith("••••") }
         assertEquals("••••9012", label)
-        kb.pick(label)
+        pickShown(label)
         assertEquals("$iban ", kb.field.value)
         kb.settle()
         assertFalse("not in the dictionaries", kb.service.knows(iban))
         assertFalse("not in the personal dictionary", kb.service.knows(iban.lowercase()))
         assertTrue("not in the reports: $breadcrumbs", breadcrumbs.none { "9012" in it || "IR05" in it })
+    }
+
+    /** A tap on the strip's item at [label]'s place, as the strip sends it: its position and its text. */
+    private fun pickShown(label: String, nth: Int = 0) {
+        val strip = kb.service.strip()
+        val at = strip.indices.filter { strip[it] == label }.getOrNull(nth) ?: error("«$label» #$nth not in $strip")
+        kb.service.pickSuggestionManually(at, strip[at])
+        kb.idle()
+    }
+
+    private val passwordField get() = EditorInfo().apply { packageName = "com.example.bank"; inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD }
+
+    /** Review of #85, finding 3: two saved texts with the same masked label each write their own text (by place, not by label). */
+    @Test
+    fun `two saved texts with the same masked label each write their own text`() {
+        val other = "IR570550000000987654329012" // made up, valid check digits, same last four digits as [iban]
+        savedTexts().add("شبا", iban)
+        savedTexts().add("شبا", other)
+        kb.type("شبا")
+        assertEquals("both masked alike: ${kb.service.strip()}", 2, kb.service.strip().count { it == "••••9012" })
+        pickShown("••••9012", nth = 1)
+        assertEquals("$other ", kb.field.value)
+        kb.backspace()
+        kb.type("شبا")
+        pickShown("••••9012", nth = 0)
+        assertEquals("$iban ", kb.field.value)
+    }
+
+    /** Review of #85, finding 8: in a password field neither a saved text nor today's date is offered. */
+    @Test
+    fun `no saved text or date is offered in a password field`() {
+        savedTexts().add("آدرس", "تهران، خیابان آزادی، پلاک ۱۰")
+        kb.open(passwordField)
+        kb.type("آدرس")
+        assertTrue("no saved text: ${kb.service.strip()}", kb.service.strip().none { it.startsWith("تهران") })
+        kb.space()
+        kb.type("امروز")
+        assertTrue("no date: ${kb.service.strip()}", kb.service.strip().none { "آذر" in it || "۱۴۰۵" in it })
+    }
+
+    /** Review of #85, finding 1: what is typed on the saved-texts page (an IBAN, an address) is never learned. */
+    @Test
+    fun `the saved texts page fields ask the keyboard to learn nothing`() {
+        val page = Robolectric.buildActivity(MirzaSavedTextsActivity::class.java).setup().get()
+        MirzaSavedTextStore.awaitIdle()
+        val inputs = kb.views(page.window.decorView).filterIsInstance<EditText>()
+        assertEquals(2, inputs.size)
+        // Control: in an ordinary field a word picked as typed is learned (D2).
+        kb.type("زکتپ")
+        kb.pick("زکتپ")
+        kb.settle()
+        assertTrue("control: learned in an ordinary field", kb.service.knows("زکتپ"))
+        for ((i, input) in inputs.withIndex()) {
+            val info = EditorInfo()
+            input.onCreateInputConnection(info)
+            info.packageName = context.packageName
+            assertTrue("field $i: no personalised learning", info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+            kb.open(info)
+            assertTrue("field $i: the keyboard is private there", kb.service.isPrivateNow())
+            val word = "ژپگچ$i"
+            kb.type(word)
+            kb.pick(word)
+            kb.settle()
+            assertFalse("field $i: «$word» not learned", kb.service.knows(word))
+        }
+        assertTrue("the text field asks for no suggestions", inputs[1].inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+        page.finish()
+    }
+
+    /** Review of #85, finding 4: a full list refuses a new text, says so, and keeps every text it had. */
+    @Test
+    fun `a full list refuses a new text and the page says so`() {
+        val texts = savedTexts()
+        for (i in 1..MirzaSavedTexts.MAX) texts.add("s$i", "t$i")
+        val page = Robolectric.buildActivity(MirzaSavedTextsActivity::class.java).setup().get()
+        MirzaSavedTextStore.awaitIdle()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val inputs = kb.views(page.window.decorView).filterIsInstance<EditText>()
+        inputs[0].setText("تازه")
+        inputs[1].setText("متن تازه")
+        kb.tap(page.window.decorView, tr("افزودن", "Add"))
+        assertEquals(MirzaSavedTexts.MAX, texts.all.size)
+        assertEquals("the oldest is kept", "s1", texts.all.first().shortcut)
+        assertTrue(texts.all.none { it.shortcut == "تازه" })
+        assertEquals(MirzaSavedTextsActivity.fullMessage(), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("the typed text stays in the field", "متن تازه", inputs[1].text.toString())
+        page.finish()
     }
 
     /** پ۱۲: the texts are kept on the phone (no-backup folder) and the settings page adds and deletes them. */

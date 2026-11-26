@@ -20,6 +20,9 @@ class MirzaSavedTextsTest {
         assertEquals(MirzaJalali.Date(1403, 1, 1), MirzaJalali.fromGregorian(2024, 3, 20))
         assertEquals(MirzaJalali.Date(1400, 1, 1), MirzaJalali.fromGregorian(2021, 3, 21))
         assertEquals(MirzaJalali.Date(1399, 10, 11), MirzaJalali.fromGregorian(2020, 12, 31))
+        // Nowruz after a common year (review of #85, finding 8): 1404 has 29 days in Esfand.
+        assertEquals(MirzaJalali.Date(1404, 12, 29), MirzaJalali.fromGregorian(2026, 3, 20))
+        assertEquals(MirzaJalali.Date(1405, 1, 1), MirzaJalali.fromGregorian(2026, 3, 21))
         val d = MirzaJalali.fromGregorian(2026, 11, 26)
         assertEquals("۵ آذر ۱۴۰۵", MirzaJalali.long(d))
         assertEquals("۱۴۰۵/۰۹/۰۵", MirzaJalali.numeric(d))
@@ -30,11 +33,11 @@ class MirzaSavedTextsTest {
         val texts = MirzaSavedTexts { LocalDate.of(2026, 11, 26) }
         assertEquals(listOf("۵ آذر ۱۴۰۵", "۱۴۰۵/۰۹/۰۵"), texts.offers("امروز").map { it.text })
         assertTrue(texts.offers("سلام").isEmpty())
-        assertTrue(texts.add("آدرس", "تهران، خیابان آزادی، پلاک ۱۰"))
+        assertEquals(MirzaSavedTexts.Added.OK, texts.add("آدرس", "تهران، خیابان آزادی، پلاک ۱۰"))
         val offer = texts.offers("آدرس").single()
         assertEquals("تهران، خیابان آزادی، پلاک ۱۰", offer.text)
         assertEquals("a long text is cut in the bar", "تهران، خیابان آزا…", offer.label)
-        assertTrue(texts.add("Adr", "Azadi St. 10"))
+        assertEquals(MirzaSavedTexts.Added.OK, texts.add("Adr", "Azadi St. 10"))
         assertEquals("no case", "Azadi St. 10", texts.offers("adr").single().text)
         assertTrue("a prefix does not match", texts.offers("آدر").isEmpty())
     }
@@ -61,15 +64,20 @@ class MirzaSavedTextsTest {
         texts.onChanged = { writes++ }
         texts.add("a", "line one\nline\ttwo \\ end")
         texts.add("b", "x")
-        assertFalse("a shortcut has no spaces", texts.add("a b", "x"))
-        assertFalse("no empty text", texts.add("c", "  "))
+        assertEquals("a shortcut has no spaces", MirzaSavedTexts.Added.INVALID, texts.add("a b", "x"))
+        assertEquals("no empty text", MirzaSavedTexts.Added.INVALID, texts.add("c", "  "))
         assertEquals(2, writes)
         val copy = MirzaSavedTexts().apply { load(texts.encode() + "\nbroken\n\tno shortcut") }
         assertEquals(texts.all, copy.all)
         copy.remove(copy.all.first())
         assertEquals(listOf("b"), copy.all.map { it.shortcut })
-        for (i in 1..60) texts.add("s$i", "t$i")
+        texts.clear()
+        for (i in 1..MirzaSavedTexts.MAX) assertEquals(MirzaSavedTexts.Added.OK, texts.add("s$i", "t$i"))
+        // Review of #85, finding 4: a full list refuses, never drops the oldest.
+        assertEquals(MirzaSavedTexts.Added.FULL, texts.add("new", "x"))
         assertEquals(MirzaSavedTexts.MAX, texts.all.size)
+        assertEquals("s1", texts.all.first().shortcut)
+        assertEquals("the same text again is not a new one", MirzaSavedTexts.Added.OK, texts.add("s1", "t1"))
         texts.clear()
         assertTrue(texts.isEmpty)
     }

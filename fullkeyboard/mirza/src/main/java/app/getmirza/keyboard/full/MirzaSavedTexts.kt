@@ -20,7 +20,11 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
     /** What the bar shows ([label]) and what a tap writes ([text]). [sensitive]: an IBAN or a card number. */
     data class Offer(val label: String, val text: String, val sensitive: Boolean)
 
-    @Volatile private var byShortcut: Map<String, List<SavedText>> = emptyMap()
+    /** What [add] did: added (or already there), refused as invalid, or refused because the list is full. */
+    enum class Added { OK, INVALID, FULL }
+
+    /** Each text's offer, made once when the list changes (not on each typed letter). */
+    @Volatile private var byShortcut: Map<String, List<Offer>> = emptyMap()
     @Volatile var all: List<SavedText> = emptyList()
         private set
 
@@ -29,12 +33,15 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
 
     val isEmpty: Boolean get() = all.isEmpty()
 
-    fun add(shortcut: String, text: String): Boolean {
+    fun add(shortcut: String, text: String): Added {
         val s = shortcut.trim()
         val t = text.trim()
-        if (!isValid(s, t)) return false
-        replace(all.filterNot { key(it.shortcut) == key(s) && it.text == t } + SavedText(s, t))
-        return true
+        if (!isValid(s, t)) return Added.INVALID
+        val others = all.filterNot { key(it.shortcut) == key(s) && it.text == t }
+        // A full list refuses: an old text is never dropped without the person knowing (review of #85).
+        if (others.size >= MAX) return Added.FULL
+        replace(others + SavedText(s, t))
+        return Added.OK
     }
 
     fun remove(item: SavedText) = replace(all - item)
@@ -42,9 +49,8 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
     fun clear() = replace(emptyList())
 
     private fun replace(list: List<SavedText>, notify: Boolean = true) {
-        val kept = list.takeLast(MAX)
-        all = kept
-        byShortcut = kept.groupBy { key(it.shortcut) }
+        all = list
+        byShortcut = list.groupBy({ key(it.shortcut) }, { offerFor(it.text) })
         if (notify) onChanged()
     }
 
@@ -55,7 +61,7 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
         val saved = byShortcut[word]
         val date = if (word == TODAY) dateOffers() else emptyList()
         if (saved == null) return date
-        return saved.map { offerFor(it.text) } + date
+        return saved + date
     }
 
     private var dateDay: java.time.LocalDate? = null
@@ -82,7 +88,7 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
             val s = unescape(line.substring(0, tab))
             val t = unescape(line.substring(tab + 1))
             if (isValid(s, t)) SavedText(s, t) else null
-        }.toList()
+        }.take(MAX).toList()
         replace(list, notify = false)
     }
 
@@ -102,22 +108,30 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
         private fun key(word: String) = word.lowercase()
 
         /** An IBAN or a card number anywhere in [text] (spaces, dashes and Persian digits allowed). */
+        private val separators = Regex("[\\s\\-\\u200c]")
+        private val ibanRun = Regex("IR[0-9]{24}", RegexOption.IGNORE_CASE)
+        private val cardRun = Regex("(?<![0-9])[0-9]{16}(?![0-9])")
+        private val spaces = Regex("\\s+")
+
         fun isSensitive(text: String): Boolean {
-            val compact = Regex("[\\s\\-\\u200c]").replace(MirzaClipClassifier.latinDigits(text), "")
-            if (Regex("IR[0-9]{24}", RegexOption.IGNORE_CASE).findAll(compact).any { MirzaClipClassifier.iban(it.value) != null }) return true
-            return Regex("(?<![0-9])[0-9]{16}(?![0-9])").findAll(compact).any { MirzaClipClassifier.luhn(it.value) }
+            val compact = separators.replace(MirzaClipClassifier.latinDigits(text), "")
+            if (ibanRun.findAll(compact).any { MirzaClipClassifier.iban(it.value) != null }) return true
+            return cardRun.findAll(compact).any { MirzaClipClassifier.luhn(it.value) }
         }
+
+        /** The strip's list with the offers in it; the offers are the items from [offersAt] on, in order. */
+        data class Merged(val list: List<CharSequence>, val highlighted: Int, val offersAt: Int)
 
         /**
          * The strip's list with the [offers]' labels after its first item (the typed word, as Gboard keeps it). The
-         * highlighted item (what Space writes) stays the same item, so an offer is never applied by itself.
+         * highlighted item (what Space writes) stays the same item, so an offer is never applied by itself. Labels may
+         * repeat (two masked IBANs): a tap is matched to its offer by place ([Merged.offersAt]), never by its label.
          */
-        fun merge(list: List<CharSequence>, highlighted: Int, offers: List<Offer>): Pair<List<CharSequence>, Int> {
-            if (offers.isEmpty()) return list to highlighted
-            val labels = offers.map { it.label }.filter { label -> list.none { it.toString() == label } }
+        fun merge(list: List<CharSequence>, highlighted: Int, offers: List<Offer>): Merged {
             val at = minOf(1, list.size)
-            val merged = list.take(at) + labels + list.drop(at)
-            return merged to if (highlighted >= at) highlighted + labels.size else highlighted
+            if (offers.isEmpty()) return Merged(list, highlighted, at)
+            val merged = list.take(at) + offers.map { it.label } + list.drop(at)
+            return Merged(merged, if (highlighted >= at) highlighted + offers.size else highlighted, at)
         }
 
         fun offerFor(text: String): Offer {
@@ -131,7 +145,7 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
                 val digits = text.filter { it.isDigit() }
                 return "••••" + digits.takeLast(4)
             }
-            val line = text.trim().replace(Regex("\\s+"), " ")
+            val line = text.trim().replace(spaces, " ")
             return if (line.length > MAX_LABEL) line.take(MAX_LABEL - 1) + "…" else line
         }
 

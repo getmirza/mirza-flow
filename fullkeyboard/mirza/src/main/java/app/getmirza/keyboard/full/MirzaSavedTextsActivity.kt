@@ -3,6 +3,7 @@ package app.getmirza.keyboard.full
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -48,12 +49,17 @@ class MirzaSavedTextsActivity : Activity() {
             hint = tr("واژهٔ کوتاه (مثلاً «آدرس»)", "Short word (e.g. «adr»)")
             isSingleLine = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(MirzaSavedTexts.MAX_SHORTCUT))
+            // What is typed here is the person's private data: no keyboard may learn it (review of #85).
+            imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
         val body = EditText(this).apply {
             styleOutlined()
             hint = tr("متن", "Text")
             minLines = 2
             filters = arrayOf(android.text.InputFilter.LengthFilter(MirzaSavedTexts.MAX_TEXT))
+            // An address or an IBAN: no suggestions and no learning by any keyboard (review of #85).
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
         val page = scrollPage {
             addView(pageHeader(tr("متن‌های آماده", "Saved texts"), textButton(tr("بستن", "Close")) { finish() }))
@@ -62,12 +68,17 @@ class MirzaSavedTextsActivity : Activity() {
                 addView(shortcut, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
                 addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
                 addView(primaryButton(tr("افزودن", "Add")) {
-                    if (texts.add(shortcut.text.toString(), body.text.toString())) {
-                        shortcut.setText("")
-                        body.setText("")
-                        draw()
-                    } else {
-                        Toast.makeText(this@MirzaSavedTextsActivity, tr("یک واژهٔ بی‌فاصله و یک متن بنویس.", "Write one word without spaces and a text."), Toast.LENGTH_SHORT).show()
+                    when (texts.add(shortcut.text.toString(), body.text.toString())) {
+                        MirzaSavedTexts.Added.OK -> {
+                            shortcut.setText("")
+                            body.setText("")
+                            draw()
+                        }
+                        MirzaSavedTexts.Added.INVALID ->
+                            Toast.makeText(this@MirzaSavedTextsActivity, tr("یک واژهٔ بی‌فاصله و یک متن بنویس.", "Write one word without spaces and a text."), Toast.LENGTH_SHORT).show()
+                        // The typed text stays in the fields, so nothing is lost while the person deletes an old one.
+                        MirzaSavedTexts.Added.FULL ->
+                            Toast.makeText(this@MirzaSavedTextsActivity, fullMessage(), Toast.LENGTH_LONG).show()
                     }
                 }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             })
@@ -114,5 +125,12 @@ class MirzaSavedTextsActivity : Activity() {
                 })
             })
         }
+    }
+
+    companion object {
+        fun fullMessage() = tr(
+            "فهرست پر است (${MirzaSavedTexts.MAX} متن). برای افزودن، یک متن قدیمی را پاک کن.",
+            "The list is full (${MirzaSavedTexts.MAX} texts). Delete an old one to add this.",
+        )
     }
 }

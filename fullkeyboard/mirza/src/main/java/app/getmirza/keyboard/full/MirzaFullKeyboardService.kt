@@ -762,7 +762,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
-        val saved = savedOffers.firstOrNull { it.label == suggestion.toString() }
+        // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
+        val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
         savedOffers = emptyList()
         if (saved != null && !handlingKey) return writeSavedText(saved)
         val offer = ownWordOffer
@@ -823,6 +824,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The saved texts the strip offers now (spec پ۱۲); a tap on one writes [MirzaSavedTexts.Offer.text]. */
     private var savedOffers: List<MirzaSavedTexts.Offer> = emptyList()
+    /** The strip's place of the first of [savedOffers]. */
+    private var savedOffersAt = 0
 
     /**
      * Writes a saved text in place of the typed shortcut, with a space after it, as a picked word (one backspace takes
@@ -873,8 +876,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Spec پ۱۲: a saved shortcut or «امروز» offers its text beside the typed word (one map read; not in a password field).
         val typedNow = currentComposedWord.typedWord
         savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty()
-        val (withSaved, savedHighlight) = MirzaSavedTexts.merge(list, highlighted, savedOffers)
-        val trimmed = MirzaSuggestionsPolicy.trim(withSaved, savedHighlight)
+        val merged = MirzaSavedTexts.merge(list, highlighted, savedOffers)
+        savedOffersAt = merged.offersAt
+        val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
         ownWordOffer = own?.takeIf { trimmed.suggestions.any { s -> s.toString() == it.typed } }
         super.setSuggestions(trimmed.suggestions, trimmed.highlightedIndex)
         hideAskStripActions(inputViewContainer)

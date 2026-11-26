@@ -341,6 +341,9 @@ class MirzaTopBar(
      * list changes (a page opening, never a key press).
      */
     fun setSymbols(list: List<String>?) {
+        // Only a symbols page that was open and closes ends the person's choice of tools; every letters keyboard set
+        // (a language switch) calls this with null too (review of #85).
+        if (list == null && symbolsOpen) toolsOnPurpose = false
         symbolsOpen = list != null
         if (list != null && list != symbols) {
             symbols = list
@@ -352,7 +355,6 @@ class MirzaTopBar(
                 )
             }
         }
-        if (list == null) toolsOnPurpose = false
         sync()
     }
 

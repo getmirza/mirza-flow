@@ -54,4 +54,19 @@ class MirzaSymbolCountsTest {
         assertEquals(MirzaSymbolCounts.CAP / 2, c.countOf("!"))
         assertEquals(0, c.countOf("?"))
     }
+
+    /** Review of #85, finding 7: at most [MirzaSymbolCounts.MAX_SYMBOLS] symbols are kept; the least used leaves. */
+    @Test
+    fun `the counts keep at most a fixed number of symbols, the least used leaves first`() {
+        val c = MirzaSymbolCounts()
+        val symbols = (0x2190 until 0x2190 + MirzaSymbolCounts.MAX_SYMBOLS).toList() // arrows: all symbols
+        for ((i, code) in symbols.withIndex()) repeat(i + 2) { c.count(code) }
+        assertEquals(MirzaSymbolCounts.MAX_SYMBOLS, c.size)
+        c.count('#'.code)
+        assertEquals(MirzaSymbolCounts.MAX_SYMBOLS, c.size)
+        assertEquals("the new one is kept", 1, c.countOf("#"))
+        assertEquals("the least used left", 0, c.countOf(String(Character.toChars(symbols[0]))))
+        val copy = MirzaSymbolCounts().apply { load(c.encode() + "\n" + (0x2300..0x2340).joinToString("\n") { "$it\t1" }) }
+        assertTrue("a long file is capped too", copy.size <= MirzaSymbolCounts.MAX_SYMBOLS)
+    }
 }

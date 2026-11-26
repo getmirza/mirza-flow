@@ -22,6 +22,8 @@ class MirzaSymbolCounts {
     fun count(code: Int): Boolean {
         if (!isSymbol(code)) return false
         synchronized(this) {
+            // At most MAX_SYMBOLS kept: a new one takes the place of the least used (a scan of at most 64, rare).
+            if (code !in counts && counts.size >= MAX_SYMBOLS) evictLeastUsed()
             val n = (counts[code] ?: 0) + 1
             counts[code] = n
             // Old habits fade: past the cap every count halves, so a new favourite can still come first.
@@ -29,6 +31,12 @@ class MirzaSymbolCounts {
             dirty = true
         }
         return true
+    }
+
+    val size: Int get() = synchronized(this) { counts.size }
+
+    private fun evictLeastUsed() {
+        counts.minByOrNull { it.value }?.let { counts.remove(it.key) }
     }
 
     fun countOf(symbol: String): Int = synchronized(this) { counts[symbol.codePointAt(0)] ?: 0 }
@@ -58,12 +66,15 @@ class MirzaSymbolCounts {
             val n = parts.getOrNull(1)?.toIntOrNull() ?: continue
             if (n > 0 && isSymbol(code)) counts[code] = (counts[code] ?: 0) + minOf(n, CAP - 1)
         }
+        while (counts.size > MAX_SYMBOLS) evictLeastUsed()
     }
 
     companion object {
         /** Six, as on Samsung's bar: they fit beside the microphone on a 360 dp phone. */
         const val SHOWN = 6
         const val CAP = 10_000
+        /** The most symbols kept (review of #85): more than any person uses, small enough to scan. */
+        const val MAX_SYMBOLS = 64
         /** Persian: the Persian question mark, quotes and brackets; the spec's Samsung list (^ ؟ / ! ( )) for the rest. */
         val DEFAULTS_FA = listOf("؟", "!", "«", "»", "(", ")", "/", "٪")
         val DEFAULTS_EN = listOf("?", "!", "@", "#", "(", ")", "/", "%")
