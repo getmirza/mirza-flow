@@ -141,9 +141,12 @@ class VoicePanel(
     private var savedTerms: List<String>? = null
     /** The dictionary version of the published [localWords]; a read of an older version never replaces it (review 3, finding 6). */
     private var publishedWordsVersion = Int.MIN_VALUE
-    /** The same order for reads of the saved vocabulary. */
-    private var savedReads = 0
+    /** Hint reads in the order they were queued; of two reads, the one queued earlier never publishes over the later. */
+    private var hintReads = 0
+    private var publishedWordsRead = 0
     private var publishedSavedRead = 0
+    /** Hint reads queued or running now (tests wait for none). */
+    private val hintReadsOpen = java.util.concurrent.atomic.AtomicInteger()
     /** Goes up with each word learned or forgotten here; a read started before it does not undo that change. */
     private var hintGeneration = 0
     /** Words learned (true) or forgotten (false) here, with the generation each made; replayed over a newer read. */
@@ -348,8 +351,10 @@ class VoicePanel(
         if (!readLocal && !readSaved) return
         if (readSaved) savedReadAt = now
         if (readLocal) localWordsVersion = version
-        val (startedAt, savedRead) = synchronized(hintLock) { hintGeneration to if (readSaved) ++savedReads else 0 }
+        val (startedAt, order) = synchronized(hintLock) { hintGeneration to ++hintReads }
         val epoch = privacyEpoch
+        // The source as it is now: a read never uses one that was set after it was queued.
+        val savedSource = savedVocabulary
         // A privacy transition since this read was queued: nothing is read (or published), and the next refresh reads.
         fun dropped(): Boolean {
             if (!hintsOff && epoch == privacyEpoch) return false
@@ -357,27 +362,34 @@ class VoicePanel(
             if (readSaved) savedReadAt = 0L
             return true
         }
+        hintReadsOpen.incrementAndGet()
         background(Runnable {
-            if (dropped()) return@Runnable
-            val read = if (!readLocal) null else runCatching(words).onFailure { AppLog.d("hints", "typed words not read: ${it.javaClass.simpleName}") }
-            val saved = if (!readSaved || dropped()) null else runCatching(savedVocabulary).onFailure { AppLog.d("hints", "saved vocabulary unknown: ${it.javaClass.simpleName}") }
-            if (dropped()) return@Runnable
-            synchronized(hintLock) {
-                // Each read carries the dictionary version it saw; one older than the last published never replaces the
-                // words, so an older read that ends late cannot bring back a forgotten word (review 3, finding 6).
-                if (read != null && version >= publishedWordsVersion) {
-                    read.getOrNull()?.let { list ->
-                        // A word learned or forgotten while storage was read stays learned or forgotten (review 2, finding 5).
-                        localWords = hintEdits.filter { it.first > startedAt }.fold(list) { acc, (_, word, learned) -> applyHintEdit(acc, word, learned) }
-                        publishedWordsVersion = version
+            try {
+                if (dropped()) return@Runnable
+                val read = if (!readLocal) null else runCatching(words).onFailure { AppLog.d("hints", "typed words not read: ${it.javaClass.simpleName}") }
+                val saved = if (!readSaved || dropped()) null else runCatching(savedSource).onFailure { AppLog.d("hints", "saved vocabulary unknown: ${it.javaClass.simpleName}") }
+                if (dropped()) return@Runnable
+                synchronized(hintLock) {
+                    // Each read carries the dictionary version it saw and its place in the queue; one older than the
+                    // last published never replaces the words, so an older read that ends late cannot bring back a
+                    // forgotten word (review 3, finding 6).
+                    if (read != null && version >= publishedWordsVersion && order > publishedWordsRead) {
+                        read.getOrNull()?.let { list ->
+                            // A word learned or forgotten while storage was read stays learned or forgotten (review 2, finding 5).
+                            localWords = hintEdits.filter { it.first > startedAt }.fold(list) { acc, (_, word, learned) -> applyHintEdit(acc, word, learned) }
+                            publishedWordsVersion = version
+                            publishedWordsRead = order
+                        }
+                        localWordsRead = read.isSuccess
                     }
-                    localWordsRead = read.isSuccess
+                    if (saved != null && order > publishedSavedRead) {
+                        savedTerms = saved.getOrNull()
+                        publishedSavedRead = order
+                    }
+                    publishHints()
                 }
-                if (saved != null && savedRead > publishedSavedRead) {
-                    savedTerms = saved.getOrNull()
-                    publishedSavedRead = savedRead
-                }
-                publishHints()
+            } finally {
+                hintReadsOpen.decrementAndGet()
             }
         })
     }

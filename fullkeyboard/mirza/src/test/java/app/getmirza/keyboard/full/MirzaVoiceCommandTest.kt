@@ -39,7 +39,16 @@ class MirzaVoiceCommandTest {
         get() = MirzaFullKeyboardService::class.java.getDeclaredField("voicePanel").apply { isAccessible = true }.get(kb.service) as VoicePanel
 
     @Before
-    fun setUp() = kb.start()
+    fun setUp() {
+        kb.start()
+        // The keyboard's start queues a hint read on a worker thread. It must have ended before a test changes where
+        // hints come from, or it reads or publishes in the middle of the test (CI, 26 Nov: a vocabulary read counted in
+        // the verification-code test).
+        val open = VoicePanel::class.java.getDeclaredField("hintReadsOpen").apply { isAccessible = true }.get(panel) as java.util.concurrent.atomic.AtomicInteger
+        val deadline = System.currentTimeMillis() + 30_000
+        while (open.get() > 0 && System.currentTimeMillis() < deadline) Thread.sleep(5)
+        assertEquals("the start's hint read ended", 0, open.get())
+    }
 
     @After
     fun tearDown() = kb.stop()
