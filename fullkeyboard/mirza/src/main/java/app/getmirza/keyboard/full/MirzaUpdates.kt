@@ -154,6 +154,8 @@ class MirzaUpdater(
 
     /** At keyboard open: a background look when it is due (never before the first unlock: this object exists only then). */
     fun maybeCheck() {
+        // The server can stop the background look (U3, remote setting update_check); the settings page's check stays.
+        if (!MirzaPacks.remote.current.switch("update_check")) return
         if (MirzaUpdatePolicy.checkDue(clock(), prefs.getLong(K_LAST_TRY, 0), unlocked = true)) check(manual = false)
     }
 

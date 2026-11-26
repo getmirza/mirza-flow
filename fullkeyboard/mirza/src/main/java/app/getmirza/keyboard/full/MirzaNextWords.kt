@@ -17,7 +17,7 @@ object MirzaNextWords {
     fun install(context: Context) {
         val app = context.applicationContext
         Thread({
-            val table = runCatching { app.assets.open(ASSET).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyMap())
+            val table = runCatching { MirzaPacks.open(app, MirzaPackKind.NEXT_WORDS).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyMap())
             SuggestionsProvider.sMirzaPrebuiltNextWords = Table(table)
         }, "mirza-nextwords").start()
     }

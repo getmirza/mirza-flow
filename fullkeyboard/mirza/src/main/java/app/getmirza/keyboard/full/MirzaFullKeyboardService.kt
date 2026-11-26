@@ -346,6 +346,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clip?.onStartInput(attribute)
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        MirzaPacks.onKeyboardOpen()
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
@@ -380,6 +381,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo = null
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         updateBar.onClose()
+        MirzaPacks.onKeyboardClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)

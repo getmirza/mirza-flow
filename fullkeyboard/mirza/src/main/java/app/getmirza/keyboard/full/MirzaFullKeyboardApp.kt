@@ -27,6 +27,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
+        // Content packs (U2): the tables below read the pack in use, else the built-in copy (keyboard/UPDATES.md).
+        MirzaPacks.init(this)
         MirzaHalfSpace.install(this)
         MirzaTypoFix.install(this)
         MirzaNextWords.install(this)
@@ -38,6 +40,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
             AppIdentity.displayName = AppName("کیبرد فارسی میرزا", "Mirza Persian Keyboard")
             MirzaUpdates.start(this)
+            MirzaPacks.start(this)
         }
     }
 
