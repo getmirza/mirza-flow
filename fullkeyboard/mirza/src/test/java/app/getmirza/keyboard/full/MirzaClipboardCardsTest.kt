@@ -93,4 +93,77 @@ class MirzaClipboardCardsTest {
         card(page.view, page.shownItems.single()).performLongClick()
         assertFalse("unpinned after a second long press", clipboard.store.items.single().pinned)
     }
+
+    /** The page laid out as on a phone this wide, at the keyboard's height. */
+    private fun laidOut(clipboard: MirzaClipboard): MirzaClipboardPanel {
+        val page = page(clipboard)
+        page.show(800, 0)
+        val width = context.resources.displayMetrics.widthPixels
+        page.view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        page.view.layout(0, 0, width, 800)
+        return page
+    }
+
+    /** Where [v] is in the page (left, top); the page is not in a window here, so Android's own answer would be 0, 0. */
+    private fun onScreen(v: View): IntArray {
+        val at = intArrayOf(0, 0)
+        var c: View? = v
+        while (c != null) {
+            at[0] += c.left - c.scrollX; at[1] += c.top - c.scrollY
+            c = c.parent as? View
+        }
+        return at
+    }
+
+    /**
+     * Owner, 26 Nov evening: «کلیپ بورد کارتی باشه به جای اینکه سطری باشه» (a grid of cards, as on Samsung's keyboard,
+     * not one card per line). On a phone the cards stand two by two, the first at the right; the order is unchanged
+     * (pinned first, then newest first), read line by line from the right.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun `ن۵ on a phone the clipboard cards stand in two columns, pinned first then newest, read from the right`() {
+        val clipboard = clipboard()
+        for (t in listOf("a1", "b2", "c3", "d4", "e5")) { copy(t); clipboard.onStartInput(textField) }
+        system.clearPrimaryClip()
+        clipboard.store.pin(clipboard.store.items.first { it.text == "b2" }.id, true)
+        val page = laidOut(clipboard)
+        assertEquals("pinned first, then newest first", listOf("b2", "e5", "d4", "c3", "a1"), page.shownItems.map { it.text })
+
+        val width = page.view.width
+        val cards = page.shownItems.map { card(page.view, it) }
+        val lines = cards.groupBy { onScreen(it)[1] }.toSortedMap().values.toList()
+        assertEquals("two cards on a line, the fifth alone", listOf(2, 2, 1), lines.map { it.size })
+        // Line by line from the right: the page's order is the reading order.
+        assertEquals(cards, lines.flatMap { line -> line.sortedByDescending { onScreen(it)[0] } })
+        for (c in cards) {
+            assertTrue("a card is about half the page: ${c.width} of $width", c.width in (width * 2 / 5)..(width / 2))
+        }
+        assertTrue("the first card is in the right half", onScreen(cards[0])[0] >= width / 2)
+        assertTrue("the second card is in the left half", onScreen(cards[1])[0] + cards[1].width <= width / 2)
+        assertEquals("cards on one line are the same height", cards[0].height, cards[1].height)
+        assertEquals("the pinned card keeps its mark", 1f, views(cards[0]).single { it.tag == "pin" }.alpha)
+    }
+
+    /** A long text is cut to a few lines, so one long copy never fills the page. */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun `ن۵ a long text is cut to three lines in its card`() {
+        val clipboard = clipboard()
+        copy("متن بلند ".repeat(80)); clipboard.onStartInput(textField)
+        system.clearPrimaryClip()
+        val page = laidOut(clipboard)
+        val text = views(card(page.view, page.shownItems.single())).filterIsInstance<android.widget.TextView>().first { it.text.length > 100 }
+        assertEquals(3, text.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, text.ellipsize)
+    }
+
+    /** A wide screen (a phone on its side, a tablet) fits more cards on a line; a phone held upright always two. */
+    @Test
+    fun `ن۵ two columns at every phone width, more on a wide screen`() {
+        for (w in listOf(320, 360, 393, 412, 480)) assertEquals("$w dp", 2, MirzaClipboardPanel.columnsFor(w))
+        assertEquals(3, MirzaClipboardPanel.columnsFor(640))
+        assertEquals(4, MirzaClipboardPanel.columnsFor(900))
+        assertEquals(4, MirzaClipboardPanel.columnsFor(1280))
+    }
 }

@@ -31,15 +31,14 @@ internal class FrameKeyboardViewClickListener(
 
       R.id.quick_keys_popup_quick_keys_settings -> {
         val startSettings =
-            Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(v.context.getString(R.string.deeplink_url_quick_text)),
+            MainSettingsActivity.entryIntent(
                     v.context,
-                    MainSettingsActivity::class.java,
+                    Uri.parse(v.context.getString(R.string.deeplink_url_quick_text)),
                 )
                 .apply {
                   flags =
-                      Intent.FLAG_ACTIVITY_NEW_TASK or
+                      flags or
+                          Intent.FLAG_ACTIVITY_NEW_TASK or
                           Intent.FLAG_ACTIVITY_NO_HISTORY or
                           Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 }

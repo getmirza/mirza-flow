@@ -27,12 +27,9 @@ public class DevStripActionProvider implements KeyboardViewContainerView.StripAc
 
   private void startDevToolsFragment() {
     Intent devTools =
-        new Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(mContext.getString(R.string.deeplink_url_dev_tools)),
-            mContext,
-            MainSettingsActivity.class);
-    devTools.setFlags(
+        MainSettingsActivity.entryIntent(
+            mContext, Uri.parse(mContext.getString(R.string.deeplink_url_dev_tools)));
+    devTools.addFlags(
         Intent.FLAG_ACTIVITY_NEW_TASK
             | Intent.FLAG_ACTIVITY_NO_HISTORY
             | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
