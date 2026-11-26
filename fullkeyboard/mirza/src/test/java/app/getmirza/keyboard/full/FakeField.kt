@@ -37,6 +37,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
     var failReplace = false
+    /** The app answers InputConnection.replaceText with true and changes nothing (Chrome on Android 15, emulator). */
+    var ignoreReplaceText = false
     /** The app refuses InputConnection.replaceText (returns false and changes nothing). */
     var failReplaceText = false
     /** The app refuses setSelection (returns false and changes nothing). */
@@ -160,7 +162,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     /** As a text view does it: exactly [start]–[end] is replaced, wherever the selection is. */
     override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean =
-        edit { doReplaceText(start, end, normal(text), newCursorPosition) }
+        if (ignoreReplaceText) true else edit { doReplaceText(start, end, normal(text), newCursorPosition) }
 
     private fun doReplaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int): Boolean {
         if (failReplaceText || start < 0 || end > this.text.length || start > end) return false

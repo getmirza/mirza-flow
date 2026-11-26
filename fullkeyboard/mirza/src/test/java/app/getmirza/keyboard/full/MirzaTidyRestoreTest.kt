@@ -448,4 +448,33 @@ class MirzaTidyRestoreTest {
         if (offered("بیام")) kb.pick("بیام")
         assertFalse("glued: ${field.value}", field.value.contains("بیامها"))
     }
+
+    /** Seen on the emulator (Chrome, Android 15): a web field refuses the one-call range replacement. */
+    @Test
+    fun `R2-A an app that refuses the range replacement gets the checked select-and-commit write`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        field.failReplaceText = true
+        tidyNow(cleaned)
+        assertEquals(cleaned, field.value)
+        assertTrue("status: ${status()}", "مرتب شد" in status())
+        restoreAll()
+        assertEquals(raw, field.value)
+    }
+
+    /** Seen on the emulator (Chrome, Android 15): the range replacement answers true and changes nothing. */
+    @Test
+    fun `R2-A an app that ignores the range replacement gets the checked select-and-commit write`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        field.ignoreReplaceText = true
+        tidyNow(cleaned)
+        assertEquals(cleaned, field.value)
+        assertTrue("status: ${status()}", "مرتب شد" in status())
+        cursorAt(1)
+        kb.pick("علي")
+        assertEquals("علي می‌خوام فردا بیام.", field.value)
+        restoreAll()
+        assertEquals(raw, field.value)
+    }
 }

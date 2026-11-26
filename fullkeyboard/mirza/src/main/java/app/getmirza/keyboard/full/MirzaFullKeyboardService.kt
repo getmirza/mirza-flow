@@ -649,18 +649,24 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun ownWordAtCursor(full: CharSequence? = null): MirzaOwnWords.Change? {
         if (ownWords.isEmpty || privateNow()) return null
         val ic = editConnection ?: return null
-        val f = ownWordField() ?: return null
+        val f = ownWordField() ?: return ownWordRefused("no read")
         val sure = ownWords.at(f, inputSession)
-        val change = sure ?: ownWords.at(f.copy(toFieldEnd = true), inputSession) ?: return null
+        val change = sure ?: ownWords.at(f.copy(toFieldEnd = true), inputSession) ?: return ownWordRefused("no word")
         if (sure == null) {
             val rest = change.written.substring(f.selEnd - change.start)
-            val after = runCatching { ic.getTextAfterCursor(rest.length + 1, 0) }.getOrNull() ?: return null
-            if (after.toString() != rest) return null
+            val after = runCatching { ic.getTextAfterCursor(rest.length + 1, 0) }.getOrNull() ?: return ownWordRefused("no after")
+            if (after.toString() != rest) return ownWordRefused("not the end")
         }
-        val whole = (full ?: ownWordsText())?.toString() ?: return null
-        if (!ownWords.confirms(whole)) return null
-        if (!whole.regionMatches(f.offset, f.text.toString(), 0, f.text.length)) return null
+        val whole = (full ?: ownWordsText())?.toString() ?: return ownWordRefused("no whole")
+        if (!ownWords.confirms(whole)) return ownWordRefused("changed")
+        if (!whole.regionMatches(f.offset, f.text.toString(), 0, f.text.length)) return ownWordRefused("reads differ")
         return change
+    }
+
+    /** Debug builds only: why no own word is offered (a reason, never the text). */
+    private fun ownWordRefused(reason: String): MirzaOwnWords.Change? {
+        if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaOwnWordRead", "refused: $reason")
+        return null
     }
 
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
@@ -898,6 +904,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val prefixEnough = ownWords.hasPending && newSelStart == newSelEnd && newSelEnd >= ownWords.verifiedLength
             ownWords.onReport(if (prefixEnough) ownWordsTextBefore() else ownWordsText())
             if (ownWords.isEmpty) ownWordOffer = null
+            if (ownWords.isEmpty) ownWordRefused("dropped at a report (prefix=$prefixEnough)")
         } else {
             ownWords.onReport(null)
         }
@@ -1210,6 +1217,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (changes.isEmpty() || privateNow()) return
         ownWords.recordTidy(changes.map { it.copy(start = it.start + undo.start) }, inputSession)
         ownWords.measured(ownWordsText()?.takeIf { undo.matches(it) })
+        if (ownWords.isEmpty) ownWordRefused("tidy records not kept")
     }
 
     private fun handleAiAction(action: MirzaTopBar.AiAction) {

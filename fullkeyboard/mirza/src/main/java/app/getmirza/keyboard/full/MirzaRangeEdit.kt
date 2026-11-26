@@ -59,8 +59,8 @@ internal object MirzaRangeEdit {
 
     /**
      * Writes [text] in place of [start]–[end] of a field that must read exactly [field] (V2 review 1, findings 1 and 3):
-     * checked by one read inside the write's batch, before anything is sent; on Android 14+ one range replacement, else
-     * the selection takes the range first in a batch of its own (read back once closed) and the commit follows. The
+     * checked by one read inside the write's batch, before anything is sent; on Android 14+ one range replacement; without
+     * it, or when the app refuses it, the selection takes the range first in a batch of its own (read back once closed) and the commit follows. The
      * field is read once more after the batch closed (V2 review 2 A): [FieldResult.VERIFIED] only when it is then
      * exactly [field] with that range replaced; [FieldResult.NOT_WRITTEN] when it is still [field];
      * [FieldResult.UNSURE] for anything else (the app changed what it was given, or no answer).
@@ -76,13 +76,20 @@ internal object MirzaRangeEdit {
     ): FieldResult {
         if (start < 0 || end < start || end > field.length) return FieldResult.NOT_WRITTEN
         val selected = FieldSnapshot(field, start, end)
-        if (!rangeReplace && !selectFirst(ic, start, end, { read()?.text == field }, { read() == selected })) return FieldResult.NOT_WRITTEN
-        val sent = batch(ic) {
-            ic.finishComposingText()
-            if (rangeReplace) read()?.text == field && ic.replaceText(start, end, text, 1, null)
-            else read() == selected && ic.commitText(text, 1)
+        if (rangeReplace) {
+            val checked = batch(ic) {
+                ic.finishComposingText()
+                (read()?.text == field).also { if (it) ic.replaceText(start, end, text, 1, null) }
+            }
+            if (!checked) return FieldResult.NOT_WRITTEN
         }
-        if (!sent) return FieldResult.NOT_WRITTEN
+        // No range replacement, or the app refused or ignored it and left the text as it was (Chrome on Android 15
+        // answers true and changes nothing, seen on the emulator): the checked selection first, then the commit. A
+        // refusal that changed the text is judged by the read.
+        if (!rangeReplace || read()?.text == field) {
+            if (!selectFirst(ic, start, end, { read()?.text == field }, { read() == selected })) return FieldResult.NOT_WRITTEN
+            if (!batch(ic) { ic.finishComposingText(); read() == selected && ic.commitText(text, 1) }) return FieldResult.NOT_WRITTEN
+        }
         return when (read()?.text) {
             field.substring(0, start) + text + field.substring(end) -> FieldResult.VERIFIED
             field -> FieldResult.NOT_WRITTEN
