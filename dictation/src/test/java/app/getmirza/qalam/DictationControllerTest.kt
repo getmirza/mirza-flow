@@ -187,6 +187,55 @@ class DictationControllerTest {
         assertTrue(ports.committed.isEmpty())
     }
 
+    // Review 3, finding 4 (26 Nov): a command needs a final transcript, nothing unresolved, and the person's own stop.
+    @Test
+    fun `a final with an unresolved tail at the recogniser's end is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Partial(" را"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد را", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure ends the recording as text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد")) // the microphone was taken while the person said «خط بعدی را بخوان»
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure before the whole-audio answer is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("نقطه."))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه."), ports.committed)
+    }
+
+    @Test
+    fun `the recogniser's end without the person's stop is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
     // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.
     @Test
     fun `a session refused while hints were sent is tried once again without hints`() {

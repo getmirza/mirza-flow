@@ -80,4 +80,16 @@ class VoiceCommandsTest {
         }
         assertEquals(setOf("PERIOD", "COMMA", "QUESTION", "NEW_LINE", "UNDO"), VoiceCommand.entries.map { it.name }.toSet())
     }
+
+    // Review 3, finding 1 (26 Nov): live text that could still become a command stays in the panel.
+    @Test
+    fun `every command and every start of one could be a command, a normal sentence could not`() {
+        for (phrase in VoiceCommands.PHRASES.values.flatten()) {
+            for (n in 1..phrase.length) assertTrue(phrase.take(n), VoiceCommands.couldBe(phrase.take(n)))
+            assertTrue(VoiceCommands.couldBe("$phrase."))
+            assertTrue(VoiceCommands.couldBe(" $phrase "))
+        }
+        for (row in rows.filter { !it.normal }) assertTrue(row.text, VoiceCommands.couldBe(row.text))
+        for (text in listOf("خط بعدی را بخوان", "نقطهٔ ضعف", "سلام", "برو خونه", "خط بعد؟", "«نقطه»")) assertTrue(text, !VoiceCommands.couldBe(text))
+    }
 }

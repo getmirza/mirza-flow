@@ -44,15 +44,38 @@ class MirzaVoiceCommandTest {
     @After
     fun tearDown() = kb.stop()
 
+    private fun panelCall(name: String, vararg types: Class<*>) = VoicePanel::class.java.getDeclaredMethod(name, *types).apply { isAccessible = true }
+
+    /** The person starts a dictation here: the panel notes the input session, as its record button does. */
+    private fun startRecording() { panelCall("markRecordStart").invoke(panel) }
+
     /**
-     * One finished dictation, as [app.getmirza.qalam.DictationController] hands it over: a completed raw result that is
-     * a command phrase runs the command; anything else goes through the dictation insert path.
+     * The end of a dictation that began at the last [startRecording], as [app.getmirza.qalam.DictationController] hands
+     * it over: a completed raw result the panel takes for a command runs the command; anything else goes through the
+     * dictation insert path.
      */
-    private fun dictate(text: String) {
-        val command = VoiceCommands.match(text)
+    private fun finishDictation(text: String) {
+        val command = panelCall("commandFor", String::class.java).invoke(panel, text) as VoiceCommand?
         if (command == null) panel.insertDictation(text)
-        else VoicePanel::class.java.getDeclaredMethod("runVoiceCommand", VoiceCommand::class.java).apply { isAccessible = true }.invoke(panel, command)
+        else panelCall("runVoiceCommand", VoiceCommand::class.java).invoke(panel, command)
         kb.idle()
+    }
+
+    /** One whole dictation in the field shown now. */
+    private fun dictate(text: String) {
+        startRecording()
+        finishDictation(text)
+    }
+
+    private fun showLive(text: String) {
+        panelCall("showLiveInField", app.getmirza.qalam.DictationState::class.java).invoke(panel, app.getmirza.qalam.DictationState.Recording(text))
+        kb.idle()
+    }
+
+    private fun withLiveTextInField(block: () -> Unit) {
+        val before = app.getmirza.qalam.AppIdentity.liveTextInField
+        app.getmirza.qalam.AppIdentity.liveTextInField = true
+        try { block() } finally { app.getmirza.qalam.AppIdentity.liveTextInField = before }
     }
 
     private fun <T> panelField(name: String): java.lang.reflect.Field =
@@ -293,5 +316,169 @@ class MirzaVoiceCommandTest {
         assertTrue("learned word kept: $terms", "میرزاتازه" in terms)
         assertTrue("read word published: $terms", "قدیمی" in terms)
         assertFalse("forgotten word stays out: $terms", "فراموشی" in terms)
+    }
+
+    // Review 3, finding 1 (26 Nov): a dictation that could be a command is shown in the panel, never in the field.
+    @Test
+    fun `live text that could be a command never composes in the field, so a selection made meanwhile stays`() = withLiveTextInField {
+        dictate("سلام دنیا")
+        startRecording()
+        showLive("خط")
+        showLive("خط بعد")
+        assertEquals("nothing composed for a possible command", "", field.composingText)
+        assertEquals("سلام دنیا", field.value)
+        field.setSelection(5, 9) // the person selects «دنیا» while the dictation finishes
+        kb.idle()
+        finishDictation("خط بعد")
+        assertEquals("the selected word stays", "سلام دنیا", field.value)
+        assertEquals(5 to 9, field.selection)
+
+        field.setSelection(9, 9)
+        kb.idle()
+        startRecording()
+        showLive("خط")
+        showLive("خط بعدی را بخوان") // no longer a possible command: ordinary live text
+        assertEquals("خط بعدی را بخوان", field.composingText)
+    }
+
+    @Test
+    fun `a dictation whose live text is already in the field is text, never a command`() = withLiveTextInField {
+        dictate("سلام ")
+        startRecording()
+        showLive("خط بعدی را") // in the field as live text
+        assertEquals("خط بعدی را", field.composingText)
+        finishDictation("خط بعد") // the recogniser changed its mind at the end
+        assertEquals("written as text; no command clears live text out of the field", "سلام خط بعد", field.value)
+    }
+
+    @Test
+    fun `a selection made while the command's edit opens is not replaced`() {
+        dictate("سلام دنیا ")
+        startRecording()
+        field.onBeginBatch = { field.setSelection(5, 9) }
+        finishDictation("خط بعد")
+        assertEquals("سلام دنیا ", field.value)
+        assertEquals(5 to 9, field.selection)
+    }
+
+    // Review 3, finding 2 (26 Nov): the composer restarts for another chat while chat A's dictation finishes.
+    @Test
+    fun `a command from a dictation that began before an input restart does nothing in the next draft`() {
+        dictate("پیام چت اول ")
+        startRecording()
+        kb.reopen() // the same box, restarted for chat B
+        field.appReplace("پیش‌نویس چت دوم ")
+        kb.idle()
+        finishDictation("خط بعد")
+        assertEquals("پیش‌نویس چت دوم ", field.value)
+
+        startRecording()
+        switchEditor() // another editor altogether
+        field.appReplace("فیلد دیگر ")
+        kb.idle()
+        finishDictation("نقطه")
+        assertEquals("فیلد دیگر ", field.value)
+    }
+
+    // Review 3, finding 3 (26 Nov): the app writes the draft again with the same text and cursor.
+    @Test
+    fun `undo ends when the app rewrites the draft with the same text and cursor`() {
+        dictate("سلام ")
+        dictate("نقطه")
+        assertEquals("سلام. ", field.value)
+        assertTrue("undo offered after the command's own report", kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
+        field.appReplace("سلام. ") // the app's own full stop now
+        kb.idle()
+        assertFalse(kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
+        dictate("برگردون")
+        assertEquals("the app's text stays", "سلام. ", field.value)
+    }
+
+    // Review 3, finding 5 (26 Nov): one classification of sensitive fields (FieldContext) decides the hints.
+    @Test
+    fun `no hints in e-mail, phone, card, IBAN, one-time-code and password fields`() {
+        panelField<List<String>>("hints").set(panel, listOf("میرزاگرام"))
+        assertEquals("an ordinary text field", listOf("میرزاگرام"), hintTerms())
+        val text = InputType.TYPE_CLASS_TEXT
+        val fields = mapOf(
+            "e-mail" to kb.textField().apply { inputType = text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS },
+            "web e-mail" to kb.textField().apply { inputType = text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS },
+            "phone" to kb.textField().apply { inputType = InputType.TYPE_CLASS_PHONE },
+            "phone by name" to kb.textField().apply { hintText = "شماره موبایل" },
+            "card" to kb.textField().apply { hintText = "شماره کارت" },
+            "IBAN" to kb.textField().apply { hintText = "شماره شبا" },
+            "IBAN, numeric" to kb.textField().apply { inputType = InputType.TYPE_CLASS_NUMBER; hintText = "IBAN" },
+            "one-time code" to kb.textField().apply { hintText = "کد تایید" },
+            "password" to kb.textField().apply { inputType = text or InputType.TYPE_TEXT_VARIATION_PASSWORD },
+        )
+        for ((name, info) in fields) {
+            switchEditor(info)
+            assertEquals(name, emptyList<String>(), hintTerms())
+            assertFalse(name, JSONObject(realtimeConfigJson(16_000, terms = hintTerms())).has("context"))
+        }
+        switchEditor()
+        assertEquals("back in a text field", listOf("میرزاگرام"), hintTerms())
+    }
+
+    @Test
+    fun `private mode turning on drops a queued hint read and the hints of a link that is still opening`() {
+        val queued = mutableListOf<Runnable>()
+        var savedReads = 0
+        var wordReads = 0
+        panel.background = { queued += it }
+        panel.savedVocabulary = { savedReads++; emptyList() }
+        panel.typedWords = { wordReads++; listOf("میرزاگرام") }
+        panelField<Boolean>("localWordsRead").setBoolean(panel, false)
+        panelField<Long>("savedReadAt").setLong(panel, 0L)
+        switchEditor()
+        assertEquals("one read queued", 1, queued.size)
+        @Suppress("UNCHECKED_CAST")
+        val atSend = panelCall("termsAtSend", List::class.java).invoke(panel, listOf("میرزاگرام")) as () -> List<String>
+        assertEquals("not private: the picked hints go", listOf("میرزاگرام"), atSend())
+
+        kb.service.privateMode(true)
+        queued.removeAt(0).run()
+        assertEquals("no vocabulary read after private mode came on", 0, savedReads)
+        assertEquals("no dictionary read either", 0, wordReads)
+        assertEquals("the link opening now sends none", emptyList<String>(), atSend())
+
+        kb.service.privateMode(false)
+        switchEditor()
+        queued.removeAt(0).run()
+        assertEquals("read again once private mode is off", 1, savedReads)
+        assertEquals(listOf("میرزاگرام"), hintTerms())
+    }
+
+    // Review 3, finding 6 (26 Nov): every read carries the dictionary version it saw; an older one never publishes later.
+    @Test
+    fun `an older hint read that ends after a newer one does not bring a forgotten word back`() {
+        val queued = mutableListOf<Runnable>()
+        panel.background = { queued += it }
+        panel.savedVocabulary = { emptyList() }
+        panel.typedWords = { listOf("قدیمی", "فراموشی") } // the dictionary before the words page removed a word
+        panelField<Boolean>("localWordsRead").setBoolean(panel, false)
+        panelField<Long>("savedReadAt").setLong(panel, 0L)
+        switchEditor()
+        UserWords.version.incrementAndGet() // the words page removed «فراموشی»
+        panel.typedWords = { listOf("قدیمی") }
+        switchEditor()
+        assertEquals("two reads queued", 2, queued.size)
+        queued[1].run() // the newer read ends first
+        queued[0].run() // the older read ends last
+        assertEquals(listOf("قدیمی"), hintTerms())
+    }
+
+    // The range edit of Android 13 and older (no InputConnection.replaceText there).
+    @Test
+    @Config(sdk = [33])
+    fun `commands and their undo on Android 13`() {
+        dictate("سلام خوبی ")
+        dictate("علامت سؤال")
+        assertEquals("سلام خوبی؟ ", field.value)
+        assertEquals("nothing left composing", "", field.composingText)
+        dictate("برگردون")
+        assertEquals("سلام خوبی ", field.value)
+        dictate("خط بعد")
+        assertEquals("سلام خوبی\n", field.value)
     }
 }
