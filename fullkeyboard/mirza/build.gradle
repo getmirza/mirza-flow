@@ -42,6 +42,9 @@ android {
         def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
+        // Words for analysis (spec ا۶, WordReporter): unset until the server exists and the owner approves the policy
+        // text and the disclosure (plan C2b human gate). Empty = nothing is kept or sent.
+        buildConfigField 'String', 'WORD_REPORT_URL', '""'
         manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
     }
 

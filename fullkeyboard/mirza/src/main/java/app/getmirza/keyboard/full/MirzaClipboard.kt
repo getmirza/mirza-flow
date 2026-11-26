@@ -82,9 +82,16 @@ class MirzaClipboard(
         main.removeCallbacks(expire)
     }
 
+    /**
+     * The input session's field is sensitive ([FieldContext.sensitive]: a password, a code, a card or IBAN, a phone, an
+     * e-mail): a copy made while it has the session is not kept (C2 review 1, finding 1).
+     */
+    private var sensitiveSession = false
+
     /** A field got the input session (shown or not): copies made now are judged by it. */
     fun onInputSession(info: EditorInfo?) {
         secureSession = isPassword(info)
+        sensitiveSession = secureSession || (info != null && MirzaFieldDigits.contextOf(info).sensitive)
     }
 
     /** The keyboard opened in a field: take the system clip into the history and offer it as a chip when fresh. */
@@ -208,7 +215,7 @@ class MirzaClipboard(
             // Excluded before the keyboard's process restarted: still excluded, whatever the field is now.
             clip.stamp > 0 && clip.stamp in MirzaClipStore.excludedStamps(context) -> Verdict.EXCLUDED
             isPrivate() -> Verdict.EXCLUDED_PRIVATE
-            clip.sensitive || secureSession -> Verdict.EXCLUDED
+            clip.sensitive || secureSession || sensitiveSession -> Verdict.EXCLUDED
             heard -> Verdict.SAVE
             clip.key == MirzaClipStore.lastSeen(context) -> Verdict.SAVE
             else -> Verdict.UNKNOWN_SOURCE

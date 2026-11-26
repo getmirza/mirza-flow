@@ -20,7 +20,8 @@ package app.getmirza.keyboard.full
  *   compared from the start tells it apart. No answer, or any doubt: they all go. No time window decides.
  */
 class MirzaOwnWords(private val max: Int = MAX) {
-    data class Change(val typed: String, val written: String, val start: Int) {
+    /** [fromKeys]: the keys typed [typed] (C2 review 1, finding 4); only then may its restore be reported. */
+    data class Change(val typed: String, val written: String, val start: Int, val fromKeys: Boolean = false) {
         val end: Int get() = start + written.length
     }
 
@@ -40,7 +41,7 @@ class MirzaOwnWords(private val max: Int = MAX) {
     val isEmpty: Boolean get() = changes.isEmpty()
 
     /** The keyboard wrote [written] at field offset [start] in place of the [typed] word, in editor [session]. */
-    fun record(typed: String, written: String, start: Int, session: Int) {
+    fun record(typed: String, written: String, start: Int, session: Int, fromKeys: Boolean = false) {
         if (session != this.session) {
             changes.clear()
             this.session = session
@@ -48,7 +49,7 @@ class MirzaOwnWords(private val max: Int = MAX) {
         if (typed.isEmpty() || written.isEmpty() || typed == written || start < 0) return
         val end = start + written.length
         changes.removeAll { it.start < end && start < it.end }
-        changes.add(Change(typed, written, start))
+        changes.add(Change(typed, written, start, fromKeys))
         while (changes.size > max) changes.removeAt(0)
     }
 

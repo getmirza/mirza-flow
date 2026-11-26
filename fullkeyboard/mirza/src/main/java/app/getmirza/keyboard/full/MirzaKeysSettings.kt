@@ -133,6 +133,7 @@ object MirzaKeysSettings {
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
         SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، اندازهٔ حروف، کنتراست", "Number row, height, letter size, contrast"), keys(activity)),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
+        MirzaPrivacyPage.section(activity),
         MirzaLicences.section(activity),
     )
 
