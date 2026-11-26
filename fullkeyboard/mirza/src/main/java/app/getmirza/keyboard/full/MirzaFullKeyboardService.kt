@@ -1363,7 +1363,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val p = pendingWrite ?: return
         val ic = editConnection
         val result = when {
-            ic == null || p.session != editorSession -> MirzaRangeEdit.FieldResult.UNSURE
+            // Another field, or private mode since: the person's text is not written again (V2 review 1, finding 6).
+            ic == null || p.session != editorSession || privateNow() -> MirzaRangeEdit.FieldResult.UNSURE
             force -> MirzaRangeEdit.afterWait(ic, p.field, p.start, p.end, p.text, ::wholeField)
             else -> MirzaRangeEdit.visible(p.field, p.start, p.end, p.text, ::wholeField) ?: return
         }

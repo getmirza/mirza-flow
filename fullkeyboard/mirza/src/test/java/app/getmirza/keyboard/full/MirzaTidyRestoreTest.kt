@@ -212,7 +212,7 @@ class MirzaTidyRestoreTest {
 
     private fun status(): List<String> = kb.views(bar).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
 
-    private val running = "در حال مرتب کردن…"
+    private val running = MirzaPrivacy.TIDY_RUNNING
 
     /** Taps «مرتب کن» on what the field holds now and waits for the answer to be handled. */
     private fun tidyNow(tidy: String, meanwhile: () -> Unit = {}) {
@@ -522,5 +522,16 @@ class MirzaTidyRestoreTest {
         kb.idle(1_000)
         assertEquals(raw, field.value)
         assertTrue("status: ${status()}", "متن قبلی برگشت" in status())
+    }
+
+    /** Private mode while a «برگردان» waits for an app that ignores the range replacement: no fallback write. */
+    @Test
+    fun `R3 private mode during the wait - the person's text is not written`() {
+        tidy(raw, cleaned)
+        field.ignoreReplaceText = true
+        restoreAll()
+        kb.service.privateMode(true)
+        kb.idle(1_000)
+        assertEquals(cleaned, field.value)
     }
 }
