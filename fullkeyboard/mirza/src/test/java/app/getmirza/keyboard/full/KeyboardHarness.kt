@@ -40,6 +40,14 @@ class KeyboardHarness {
             suggestionMs += (System.nanoTime() - t) / 1_000_000
             suggestionReads += fieldReads() - r
         }
+        /** One edit of the keyboard's own that is not a key (as a paste, a saved text, a restore write it). */
+        fun ownEdit(text: String) { editConnection?.commitText(text, 1) }
+        /** How often the engine restarted suggestions on the word at the cursor. */
+        var restarts = 0
+        override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
+            restarts++
+            super.performRestartWordSuggestion(ic)
+        }
         fun privateMode(on: Boolean) = setIncognito(on, true)
         /** The word being typed (the engine's composer). */
         fun typedNow(): String = currentComposedWord.typedWord.toString()

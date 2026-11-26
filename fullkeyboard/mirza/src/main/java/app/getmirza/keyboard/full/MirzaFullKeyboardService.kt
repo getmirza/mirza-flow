@@ -1221,6 +1221,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (!ownWords.isEmpty) editConnection?.let { performRestartWordSuggestion(it) }
         },
         pressCancelled = { MirzaTouchBias.shared.pressUp() }, // A6 counts the space press as ended
+        stepStarts = { forgetUnreportedOwnEdits() }, // س۲: the slide's reports are moves, not late typing
     )
 
     /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */

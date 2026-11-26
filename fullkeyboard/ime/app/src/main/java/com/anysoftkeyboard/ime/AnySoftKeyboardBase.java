@@ -176,18 +176,43 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
     mExpectedSelection.reset(attribute.initialSelStart, attribute.initialSelEnd);
   }
 
+  // The framework's own key sending writes through the app's connection, past the edit
+  // connection: a new line and a digit as a key (sendDownUpKeyEvents), any other character as text.
   @Override
   public void sendKeyChar(char charCode) {
-    mExpectedSelection.onSendKeyChar(charCode);
+    if (charCode != '\n' && (charCode < '0' || charCode > '9')) mExpectedSelection.onChar();
     super.sendKeyChar(charCode);
+  }
+
+  @Override
+  public void sendDownUpKeyEvents(int keyEventCode) {
+    mExpectedSelection.onKeyDown(keyEventCode);
+    super.sendDownUpKeyEvents(keyEventCode);
   }
 
   /**
    * Mirza (spec س۲): the last selection report was the late answer to one of the keyboard's own
-   * edits, not a move of the cursor by the person or the app.
+   * edits while later own edits still wait for theirs, not a move of the cursor by the person or
+   * the app.
    */
   protected boolean isOwnSelectionReport() {
     return mOwnSelectionReport;
+  }
+
+  /**
+   * Mirza (spec س۲): the person moves the cursor through the keyboard, past the edit connection (a
+   * slide on the space bar). No report after this is a late one of an earlier edit.
+   */
+  protected void forgetUnreportedOwnEdits() {
+    mExpectedSelection.forget();
+  }
+
+  /**
+   * Mirza (spec س۲): the keyboard marks a composing word through a connection that may not be the
+   * edit connection (the delayed restart of suggestions gets the app's own).
+   */
+  protected void noteOwnComposingRegion(int start, int end) {
+    mExpectedSelection.onComposingRegion(start, end);
   }
 
   /** Mirza (spec س۲): the keyboard's own edits still wait for the app's selection report. */

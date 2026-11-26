@@ -29,7 +29,8 @@ class MirzaFastTypingOrderTest {
 
     private fun start(corrections: Map<String, String>? = null) {
         kb.start(corrections)
-        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard")) // the first open is voice
+        // The first open is voice; a second start in one test opens in keys.
+        runCatching { kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard")) }
         kb.putOnScreen()
     }
 
@@ -48,7 +49,7 @@ class MirzaFastTypingOrderTest {
         val due = ArrayList<Pair<Int, Int>>() // the key after which to send, how many reports
         text.forEachIndexed { i, c ->
             val heldBefore = field.heldReports
-            kb.press(if (c == ' ') KeyCodes.SPACE else c.code, waitForApp = false)
+            kb.press(when (c) { ' ' -> KeyCodes.SPACE; '⌫' -> KeyCodes.DELETE; else -> c.code }, waitForApp = false)
             due += (i + lag(i)) to (field.heldReports - heldBefore)
             // In order: a report waits for every report before it.
             var send = 0
@@ -129,5 +130,101 @@ class MirzaFastTypingOrderTest {
         kb.idle(500)
         typeFast("من ")
         assertEquals("من خوبی سلا", field.value)
+    }
+
+    // ---- Review of PR 101 ----
+
+    /** What [keys] (⌫: backspace) write when the app reports before the next key: the text late reports must give too. */
+    private fun inTime(keys: String): String {
+        start()
+        typeFast(keys) { 0 }
+        return field.value.also { kb.stop() }
+    }
+
+    private fun backspaces(keys: String, expected: String? = null) {
+        val want = inTime(keys)
+        if (expected != null) assertEquals("with reports in time", expected, want)
+        for (late in 1..3) {
+            start()
+            typeFast(keys) { late }
+            assertEquals("reports $late keys late", want, field.value)
+            kb.stop()
+        }
+        start()
+        typeFast(keys)
+        assertEquals("reports 1 to 3 keys late", want, field.value)
+    }
+
+    @Test
+    fun `a fast backspace inside a word - the next letters stay in place`() =
+        backspaces("سلاا⌫م خوبیی⌫ من سالل⌫ ", "سلام خوبی من سال ")
+
+    @Test
+    fun `fast backspaces inside words and right after a space - the same text as with reports in time`() =
+        backspaces("سلما⌫م خوبی⌫⌫ی من ⌫ سلام ⌫⌫م سال ")
+
+    @Test
+    fun `200 keys with random backspaces - the same text as with reports in time`() {
+        for (seed in 1..3) {
+            val random = java.util.Random(seed.toLong())
+            val words = listOf("سلام", "من", "خوبی", "سال", "سیم", "مسلم")
+            val keys = StringBuilder()
+            while (keys.length < 200) {
+                val word = words[random.nextInt(words.size)]
+                for (c in word) {
+                    keys.append(c)
+                    if (random.nextInt(8) == 0) keys.append(word[random.nextInt(word.length)]).append('⌫')
+                }
+                keys.append(' ')
+                if (random.nextInt(6) == 0) keys.append("⌫ ")
+                if (random.nextInt(9) == 0) keys.append("⌫⌫").append(word.last()).append(' ')
+            }
+            val want = inTime(keys.toString())
+            start()
+            typeFast(keys.toString())
+            assertEquals("seed $seed, keys «$keys»", want, field.value)
+            kb.stop()
+        }
+    }
+
+    @Test
+    fun `an edit of the keyboard's own that is not a key, reported at once - suggestions restart on the word at the cursor`() {
+        start()
+        kb.type("من"); kb.space()
+        kb.idle(2000)
+        val before = kb.service.restarts
+        kb.service.ownEdit("سلام") // as a paste, a saved text or a restore writes: one edit, no key
+        kb.idle(500)
+        assertEquals("من سلام", field.value)
+        assertTrue("the engine restarted on the written word", kb.service.restarts > before)
+        assertEquals("the written word is the word at the cursor", "سلام", field.composingText)
+    }
+
+    @Test
+    fun `an edit of the keyboard's own between fast typed words - every word stays in place`() {
+        start()
+        typeFast("من سلام ")
+        kb.service.ownEdit("خوبی ") // as a paste or a saved text writes: one edit, no key
+        typeFast("سال ")
+        assertEquals("من سلام خوبی سال ", field.value)
+    }
+
+    @Test
+    fun `a space-bar slide onto a place a late letter passed - the next letter is written at the slide's place`() {
+        start()
+        field.holdReports = true
+        "سلام".forEach { kb.press(it.code, waitForApp = false); kb.idle(100) }
+        val slide = MirzaFullKeyboardService::class.java.getDeclaredField("spaceSlide").apply { isAccessible = true }
+            .get(kb.service) as MirzaSpaceSlideControl
+        field.dropHeldReports() // the busy app skips the letters' reports and tells only where the cursor is now
+        slide.onSpaceSlideStart()
+        slide.onSpaceSlideStep(false)
+        if (field.cursor == 4) slide.onSpaceSlideStep(true)
+        slide.onSpaceSlideEnd()
+        assertEquals("the slide went one place back, where the third letter had put the cursor", 3, field.cursor)
+        kb.idle(500)
+        kb.press('ی'.code)
+        kb.idle(500)
+        assertEquals("سلایم", field.value)
     }
 }

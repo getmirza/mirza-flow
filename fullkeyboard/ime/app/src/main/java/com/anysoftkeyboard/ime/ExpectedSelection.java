@@ -34,8 +34,10 @@ final class ExpectedSelection {
   private int mFirst = 0;
   private int mCount = 0;
 
-  // False: an edit was made whose result only the app knows; the next report says where we are.
-  private boolean mKnown = false;
+  // True: where the cursor is, is a guess (the field did not say, or an edit was made whose result
+  // only the app knows). The edits after it are right in their distance from each other, and the
+  // first report that matches none of them says where they really are.
+  private boolean mGuess = true;
   private int mSelStart = 0;
   private int mSelEnd = 0;
   private int mComposingStart = -1;
@@ -44,9 +46,9 @@ final class ExpectedSelection {
   /** A field opened with this selection (negative: the app did not say). */
   void reset(int selStart, int selEnd) {
     mCount = 0;
-    mKnown = selStart >= 0 && selEnd >= 0;
-    mSelStart = Math.min(selStart, selEnd);
-    mSelEnd = Math.max(selStart, selEnd);
+    mGuess = selStart < 0 || selEnd < 0;
+    mSelStart = mGuess ? 0 : Math.min(selStart, selEnd);
+    mSelEnd = mGuess ? 0 : Math.max(selStart, selEnd);
     mComposingStart = mComposingEnd = -1;
   }
 
@@ -57,9 +59,11 @@ final class ExpectedSelection {
   }
 
   /**
-   * The app reports a selection. True: it is the result of one of the keyboard's own edits that
-   * waited for its report (that edit and the ones before it are done). False: something else put
-   * the selection there.
+   * The app reports a selection. True: it is the late result of one of the keyboard's own edits,
+   * and later own edits still wait for their reports (typing ran ahead of the app). False: it is
+   * the result of the newest own edit, which the engine handles as it always did (a paste or a
+   * restore restarts suggestions on the word at the cursor), or something else put the selection
+   * there.
    */
   boolean onReport(
       int oldSelStart,
@@ -72,15 +76,23 @@ final class ExpectedSelection {
     for (int i = 0; i < mCount; i++) {
       final int at = (mFirst + i) % CAPACITY;
       if (mStarts[at] == newSelStart && mEnds[at] == newSelEnd) {
-        mFirst = (at + 1) % CAPACITY;
-        mCount -= i + 1;
-        return true;
+        done(i + 1);
+        mGuess = false;
+        return mCount > 0;
       }
     }
+    final boolean moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd;
+    if (mGuess && mCount > 0 && moved && newSelStart == newSelEnd && mStarts[mFirst] == mEnds[mFirst]) {
+      // The first report after the guess is the oldest waiting edit's: now every place is known.
+      shift(newSelStart - mStarts[mFirst]);
+      done(1);
+      mGuess = false;
+      return mCount > 0;
+    }
     // Only the composing region changed: nothing moved, the waiting edits still wait.
-    if (oldSelStart == newSelStart && oldSelEnd == newSelEnd && mKnown) return false;
+    if (!moved && !(mGuess && mCount == 0)) return false;
     mCount = 0;
-    mKnown = true;
+    mGuess = false;
     mSelStart = newSelStart;
     mSelEnd = newSelEnd;
     mComposingStart = candidatesStart;
@@ -88,20 +100,34 @@ final class ExpectedSelection {
     return false;
   }
 
-  private void dropOld(long now) {
-    while (mCount > 0 && now - mTimes[mFirst] > MAX_AGE_MS) {
-      mFirst = (mFirst + 1) % CAPACITY;
-      mCount--;
+  private void done(int edits) {
+    mFirst = (mFirst + edits) % CAPACITY;
+    mCount -= edits;
+  }
+
+  private void shift(int by) {
+    for (int i = 0; i < mCount; i++) {
+      final int at = (mFirst + i) % CAPACITY;
+      mStarts[at] += by;
+      mEnds[at] += by;
+    }
+    mSelStart += by;
+    mSelEnd += by;
+    if (hasComposing()) {
+      mComposingStart += by;
+      mComposingEnd += by;
     }
   }
 
+  private void dropOld(long now) {
+    while (mCount > 0 && now - mTimes[mFirst] > MAX_AGE_MS) done(1);
+  }
+
   private void moved(int selStart, int selEnd) {
-    mSelStart = Math.max(0, selStart);
+    // A guessed place may be before the guessed start of the field.
+    mSelStart = mGuess ? selStart : Math.max(0, selStart);
     mSelEnd = Math.max(mSelStart, selEnd);
-    if (mCount == CAPACITY) {
-      mFirst = (mFirst + 1) % CAPACITY;
-      mCount--;
-    }
+    if (mCount == CAPACITY) done(1);
     final int at = (mFirst + mCount) % CAPACITY;
     mStarts[at] = mSelStart;
     mEnds[at] = mSelEnd;
@@ -109,43 +135,61 @@ final class ExpectedSelection {
     mCount++;
   }
 
+  /**
+   * An edit whose result only the app knows (a key, a paste, the field's action). The edits before
+   * it still wait for their reports; its own report says where the cursor is after it.
+   */
   private void unknown() {
-    mKnown = false;
+    mGuess = true;
+    mComposingStart = mComposingEnd = -1;
+    moved(mSelEnd, mSelEnd);
+  }
+
+  /**
+   * The cursor is about to be moved on the person's wish (a slide on the space bar, a cursor key):
+   * no report after this is a late one of an earlier edit.
+   */
+  void forget() {
+    mGuess = true;
     mCount = 0;
   }
 
+  /** The keyboard names the place itself: the guess and the edits that waited on it end. */
+  private void placed(int selStart, int selEnd) {
+    if (mGuess) mCount = 0;
+    mGuess = false;
+    moved(selStart, selEnd);
+  }
+
   private boolean hasComposing() {
-    return mComposingStart >= 0 && mComposingEnd > mComposingStart;
+    return mComposingEnd > mComposingStart;
   }
 
   /** Text replaces the composing word, or else the selection. */
   private void text(@Nullable CharSequence text, int newCursorPosition, boolean composing) {
-    if (!mKnown || text == null) {
+    if (text == null) {
       unknown();
       return;
     }
     final int start = hasComposing() ? mComposingStart : mSelStart;
-    replaced(start, text.length(), newCursorPosition);
-    mComposingStart = composing && text.length() > 0 ? start : -1;
-    mComposingEnd = composing && text.length() > 0 ? start + text.length() : -1;
-  }
-
-  private void replaced(int start, int length, int newCursorPosition) {
     final int at =
         newCursorPosition > 0
-            ? start + length + newCursorPosition - 1
+            ? start + text.length() + newCursorPosition - 1
             : start + newCursorPosition;
     moved(at, at);
+    final boolean word = composing && text.length() > 0;
+    mComposingStart = word ? start : -1;
+    mComposingEnd = word ? start + text.length() : -1;
   }
 
   private void deleted(int before) {
-    if (!mKnown || before < 0) {
+    if (before < 0) {
       unknown();
       return;
     }
     // As Android's own text fields do it: what is deleted lies before the composing word too.
     final int from = hasComposing() ? Math.min(mSelStart, mComposingStart) : mSelStart;
-    final int gone = Math.min(before, from);
+    final int gone = mGuess ? before : Math.min(before, from);
     if (hasComposing()) {
       mComposingStart -= gone;
       mComposingEnd -= gone;
@@ -153,16 +197,63 @@ final class ExpectedSelection {
     moved(mSelStart - gone, mSelEnd - gone);
   }
 
+  /** The delete key: the selection goes, or else one character before the cursor. */
+  private void keyDeleted() {
+    if (mSelStart != mSelEnd) {
+      mComposingStart = mComposingEnd = -1;
+      moved(mSelStart, mSelStart);
+    } else if (mSelStart > 0 || mGuess) {
+      if (hasComposing()) {
+        final int gone = mSelStart - 1;
+        if (gone < mComposingStart) mComposingStart--;
+        if (gone < mComposingEnd) mComposingEnd--;
+        if (!hasComposing()) mComposingStart = mComposingEnd = -1;
+      }
+      moved(mSelStart - 1, mSelStart - 1);
+    }
+  }
+
   @NonNull
   InputConnection wrap(@NonNull InputConnection target) {
     return new Connection(target);
   }
 
-  /** The framework's own sendKeyChar writes through the app's connection: one character. */
-  void onSendKeyChar(char c) {
-    // A new line may be the field's action, and a key beside a composing word: the app decides.
-    if (c == '\n' || hasComposing()) unknown();
+  /** The keyboard marks a composing word in the text, through the edit connection or past it. */
+  void onComposingRegion(int start, int end) {
+    mComposingStart = Math.min(start, end);
+    mComposingEnd = Math.max(start, end);
+  }
+
+  /** A character written past the edit connection (the framework's own sendKeyChar). */
+  void onChar() {
+    // A key beside a composing word: the app decides.
+    if (hasComposing()) unknown();
     else text(" ", 1, false);
+  }
+
+  /** A key is pressed in the field, through the edit connection or past it. */
+  void onKeyDown(int keyCode) {
+    switch (keyCode) {
+      case KeyEvent.KEYCODE_DEL:
+        keyDeleted();
+        break;
+      case KeyEvent.KEYCODE_DPAD_LEFT:
+      case KeyEvent.KEYCODE_DPAD_RIGHT:
+      case KeyEvent.KEYCODE_DPAD_UP:
+      case KeyEvent.KEYCODE_DPAD_DOWN:
+      case KeyEvent.KEYCODE_MOVE_HOME:
+      case KeyEvent.KEYCODE_MOVE_END:
+      case KeyEvent.KEYCODE_PAGE_UP:
+      case KeyEvent.KEYCODE_PAGE_DOWN:
+        forget();
+        break;
+      default:
+        // A digit and a new line are one character. When the new line is the field's action
+        // instead, the app's report matches nothing and is a move, as before.
+        if (keyCode == KeyEvent.KEYCODE_ENTER
+            || (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9)) onChar();
+        else unknown(); // what the key does, the app decides
+    }
   }
 
   /** The app's connection, with the place of the cursor after each edit noted first. */
@@ -199,15 +290,13 @@ final class ExpectedSelection {
 
     @Override
     public boolean setComposingRegion(int start, int end) {
-      mComposingStart = Math.min(start, end);
-      mComposingEnd = Math.max(start, end);
+      onComposingRegion(start, end);
       return super.setComposingRegion(start, end);
     }
 
     @Override
     public boolean setComposingRegion(int start, int end, @Nullable TextAttribute textAttribute) {
-      mComposingStart = Math.min(start, end);
-      mComposingEnd = Math.max(start, end);
+      onComposingRegion(start, end);
       return super.setComposingRegion(start, end, textAttribute);
     }
 
@@ -231,7 +320,7 @@ final class ExpectedSelection {
 
     @Override
     public boolean setSelection(int start, int end) {
-      if (mKnown && start >= 0 && end >= 0) moved(Math.min(start, end), Math.max(start, end));
+      if (start >= 0 && end >= 0) placed(Math.min(start, end), Math.max(start, end));
       else unknown();
       return super.setSelection(start, end);
     }
@@ -243,21 +332,27 @@ final class ExpectedSelection {
         @NonNull CharSequence text,
         int newCursorPosition,
         @Nullable TextAttribute textAttribute) {
-      if (mKnown && start >= 0) {
+      if (start >= 0 && end >= 0) {
+        final int from = Math.min(start, end);
+        final int at =
+            newCursorPosition > 0
+                ? from + text.length() + newCursorPosition - 1
+                : from + newCursorPosition;
         mComposingStart = mComposingEnd = -1;
-        replaced(Math.min(start, end), text.length(), newCursorPosition);
+        placed(at, at);
       } else {
         unknown();
       }
       return super.replaceText(start, end, text, newCursorPosition, textAttribute);
     }
 
-    // What these do, the app decides (a key, a paste, an undo, the field's action).
     @Override
     public boolean sendKeyEvent(KeyEvent event) {
-      unknown();
+      if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) onKeyDown(event.getKeyCode());
       return super.sendKeyEvent(event);
     }
+
+    // What these do, the app decides (a paste, an undo, the field's action).
 
     @Override
     public boolean commitCompletion(CompletionInfo text) {

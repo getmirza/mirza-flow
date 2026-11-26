@@ -111,6 +111,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     fun releaseReports() { holdReports = false; held.forEach { main.post(it) }; held.clear() }
 
+    /** The app never sends the reports it held: it tells only the newest state, as a busy app does. */
+    fun dropHeldReports() { holdReports = false; held.clear() }
+
     /** Reports the app has not sent yet (with [holdReports]). */
     val heldReports: Int get() = held.size
 
