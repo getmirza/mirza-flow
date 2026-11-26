@@ -21,6 +21,8 @@ data class TopBarPalette(
     val border: Int,
     val icon: Int,
     val accent: Int,
+    /** The pill behind the button of the page that is open. */
+    val pill: Int,
 ) {
     companion object {
         val LIGHT = TopBarPalette(
@@ -29,12 +31,29 @@ data class TopBarPalette(
             border = 0xFFDADCE0.toInt(),
             icon = 0xFF444746.toInt(),
             accent = 0xFF3366FF.toInt(),
+            pill = 0xFFDADCE0.toInt(),
         )
         val DARK = TopBarPalette(
             background = 0xFF1A1C1E.toInt(),
             border = 0xFF3C4043.toInt(),
             icon = 0xFFE8EAED.toInt(),
             accent = 0xFF84A9FF.toInt(),
+            pill = 0xFF3C4043.toInt(),
+        )
+        /** High contrast (spec م۸): black on white, white on black; the microphone keeps a blue that passes 4.5:1. */
+        val HIGH_CONTRAST_LIGHT = TopBarPalette(
+            background = 0xFFFFFFFF.toInt(),
+            border = 0xFF000000.toInt(),
+            icon = 0xFF000000.toInt(),
+            accent = 0xFF0033CC.toInt(),
+            pill = 0xFFDADCE0.toInt(), // 15:1 under the black icon (the border is black: a black pill hid it)
+        )
+        val HIGH_CONTRAST_DARK = TopBarPalette(
+            background = 0xFF000000.toInt(),
+            border = 0xFFFFFFFF.toInt(),
+            icon = 0xFFFFFFFF.toInt(),
+            accent = 0xFF8AB4FF.toInt(),
+            pill = 0xFF3C4043.toInt(), // 10:1 under the white icon
         )
     }
 }
@@ -55,6 +74,8 @@ class MirzaTopBar(
     private val onAiAction: (AiAction) -> Unit = {},
     /** «بیشتر» is opening: the service may offer the digit conversion of the selection ([setDigitAction]). */
     private val onOverflowOpen: () -> Unit = {},
+    /** A symbol in the symbols row was tapped (spec م۲). */
+    private val onSymbol: (String) -> Unit = {},
 ) {
     /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
     enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
@@ -83,6 +104,15 @@ class MirzaTopBar(
         layoutDirection = View.LAYOUT_DIRECTION_RTL
         visibility = View.GONE
     }
+    /** The person's most-used symbols while a symbols page is open (spec م۲, Samsung's bar); [setSymbols]. */
+    private val symbolRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        visibility = View.GONE
+    }
+    private var symbols: List<String> = emptyList()
+    private var symbolsOpen = false
     private val aiStatus: TextView
     private val aiRestore: TextView
     private val aiServerButton: TextView
@@ -97,6 +127,8 @@ class MirzaTopBar(
     private var toolsOnPurpose = false
     /** The suggestions were showing at the last [sync] (null before the first one). */
     private var lastShowSuggestions: Boolean? = null
+    /** The toggle offered the tools at the last [sync] (null before the first one). */
+    private var lastToolsOffered: Boolean? = null
     /** A page below the bar is open: the bar keeps the tools, even when suggestions arrive (the page's button stays). */
     private var pageOpen = false
     /** The tool buttons that open a page below the bar (emoji, clipboard): tinted while their page is open. */
@@ -239,6 +271,7 @@ class MirzaTopBar(
         primaryRow.setBackgroundColor(palette.background)
         overflowRow.setBackgroundColor(palette.background)
         aiRow.setBackgroundColor(palette.background)
+        symbolRow.setBackgroundColor(palette.background)
 
         view.addView(primaryRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         view.addView(overflowRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -247,6 +280,10 @@ class MirzaTopBar(
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
                 rightMargin = micSlotWidthPx // the row is right to left: "end" would be its left side
             },
+        )
+        view.addView(
+            symbolRow,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx },
         )
         view.addView(
             micButton,
@@ -296,7 +333,7 @@ class MirzaTopBar(
         for ((a, button) in pageButtons) {
             button.background = if (a == action) GradientDrawable().apply {
                 cornerRadius = context.dp(14).toFloat()
-                setColor(palette.border)
+                setColor(palette.pill)
             } else null
         }
         sync()
@@ -314,6 +351,29 @@ class MirzaTopBar(
         clipRow?.let { view.removeView(it) }
         clipRow = row
         view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    /**
+     * A symbols page opened with [list] (the most used first) or closed (null). The row shows in place of the tool
+     * buttons; the start-edge toggle brings the buttons, as over the suggestions. Buttons are made again only when the
+     * list changes (a page opening, never a key press).
+     */
+    fun setSymbols(list: List<String>?) {
+        // Only a symbols page that was open and closes ends the person's choice of tools; every letters keyboard set
+        // (a language switch) calls this with null too (review of #85).
+        if (list == null && symbolsOpen) toolsOnPurpose = false
+        symbolsOpen = list != null
+        if (list != null && list != symbols) {
+            symbols = list
+            symbolRow.removeAllViews()
+            for (symbol in list) {
+                symbolRow.addView(
+                    makeOverflowChip(symbol) { onSymbol(symbol) }.apply { textSize = 18f },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
+                )
+            }
+        }
         sync()
     }
 
@@ -395,31 +455,45 @@ class MirzaTopBar(
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
-        val showSuggestions = suggestionsAllowed && !toolsOnPurpose && !pageOpen
+        symbolRow.visibility = View.GONE
+        // On a symbols page its row stands where the suggestions would (spec م۲).
+        val togglable = suggestionsAllowed || symbolsOpen
+        val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
-        val toolsWanted = pageOpen || (suggestionsAllowed && toolsOnPurpose)
+        val toolsWanted = pageOpen || (togglable && toolsOnPurpose)
         // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).
         if (showSuggestions != lastShowSuggestions) {
             lastShowSuggestions = showSuggestions
             // Over the suggestions the bar is see-through; over every row it is the row's colour, also in the start gap.
             view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
-            suggestionToggle.setImageResource(if (showSuggestions) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
-            suggestionToggle.contentDescription = if (showSuggestions) tr("ابزارها", "Tools") else tr("پیشنهادها", "Suggestions")
+        }
+        // The toggle offers the tools while the suggestions or the symbols show, and gives them back over the tools.
+        val toolsOffered = showSuggestions || (symbolsOpen && !toolsOnPurpose && !pageOpen)
+        if (toolsOffered != lastToolsOffered) {
+            lastToolsOffered = toolsOffered
+            suggestionToggle.setImageResource(if (toolsOffered) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
+            suggestionToggle.contentDescription = when {
+                toolsOffered -> tr("ابزارها", "Tools")
+                symbolsOpen -> tr("نشانه‌ها", "Symbols")
+                else -> tr("پیشنهادها", "Suggestions")
+            }
         }
         when {
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
             toolsWanted -> primaryRow.visibility = View.VISIBLE
+            symbolsOpen -> symbolRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (suggestionsAllowed && !showingOverflow && !showingAi && !pageOpen) View.VISIBLE else View.GONE
+        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen) View.VISIBLE else View.GONE
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
-        val start = if (suggestionsAllowed) toggleSlotWidthPx else 0
+        val start = if (togglable) toggleSlotWidthPx else 0
         startRoom(primaryRow, start)
+        startRoom(symbolRow, start)
         startRoom(overflowRow, start)
         startRoom(aiRow, start)
         clipRow?.let { startRoom(it, start) }

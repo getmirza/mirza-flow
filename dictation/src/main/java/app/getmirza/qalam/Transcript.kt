@@ -90,6 +90,8 @@ fun realtimeConfigJson(
     attemptId: String? = null,
     attemptMode: String? = null,
     purpose: String? = null,
+    /** Words the recogniser should expect (spec ص۸), sent as `context.terms`; see keyboard/VOICE_COMMANDS.md. */
+    terms: List<String> = emptyList(),
 ): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
@@ -103,6 +105,7 @@ fun realtimeConfigJson(
                 if (attemptMode != null) put("attempt_mode", attemptMode)
             }
             if (purpose != null) put("purpose", purpose)
+            if (terms.isNotEmpty()) put("context", JSONObject().put("terms", org.json.JSONArray(terms)))
         }
         .toString()
 

@@ -83,7 +83,7 @@ class MirzaClipboard(
     }
 
     /**
-     * The input session's field is sensitive ([FieldKind.sensitive]: a password, a code, a card or IBAN, a phone, an
+     * The input session's field is sensitive ([FieldContext.sensitive]: a password, a code, a card or IBAN, a phone, an
      * e-mail): a copy made while it has the session is not kept (C2 review 1, finding 1).
      */
     private var sensitiveSession = false
@@ -91,7 +91,7 @@ class MirzaClipboard(
     /** A field got the input session (shown or not): copies made now are judged by it. */
     fun onInputSession(info: EditorInfo?) {
         secureSession = isPassword(info)
-        sensitiveSession = secureSession || (info != null && MirzaFieldDigits.contextOf(info).kind.sensitive)
+        sensitiveSession = secureSession || (info != null && MirzaFieldDigits.contextOf(info).sensitive)
     }
 
     /** The keyboard opened in a field: take the system clip into the history and offer it as a chip when fresh. */

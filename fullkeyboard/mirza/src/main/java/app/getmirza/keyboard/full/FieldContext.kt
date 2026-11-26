@@ -1,17 +1,7 @@
 package app.getmirza.keyboard.full
 
 /** What a text field is for (spec پ۹, ع۱, ع۲), as far as the app tells the keyboard. */
-enum class FieldKind {
-    PASSWORD, PHONE, NUMBER, ONE_TIME_CODE, CARD, URL, EMAIL, TEXT;
-
-    /**
-     * The one sensitive-field rule (spec ا۱, ا۶; C2 review 1, findings 1, 2, 7): a password, a one-time code, a card or
-     * IBAN, a phone number or an e-mail address. Every sink reads this one answer: no prediction and no learning, no
-     * clipboard history, no «مرتب کن», no word reports, no Recent Dictations and no voice timing. Private mode itself
-     * turns on only for a password or a code ([MirzaPrivacy.fieldAsksPrivate]): elsewhere the paste chip stays (ع۳).
-     */
-    val sensitive: Boolean get() = this == PASSWORD || this == ONE_TIME_CODE || this == CARD || this == PHONE || this == EMAIL
-}
+enum class FieldKind { PASSWORD, PHONE, NUMBER, ONE_TIME_CODE, CARD, URL, EMAIL, TEXT }
 
 /**
  * The field the keyboard writes into, read from what the app declares (Android's EditorInfo: input type class and
@@ -30,7 +20,17 @@ data class FieldContext(
      * previous): before any letter is typed it gets Latin digits, which a form accepts (wave 2b review D-2).
      */
     val formLike: Boolean = false,
+    /** The field is named as an IBAN («شماره شبا») field; its [kind] and digits stay as they are. */
+    val iban: Boolean = false,
 ) {
+    /**
+     * A field whose text must not shape what is sent to a server (V5 review 3: no voice hints there): a password, a
+     * one-time code, a card, an IBAN, a phone or an e-mail field.
+     */
+    val sensitive: Boolean
+        get() = iban || kind == FieldKind.PASSWORD || kind == FieldKind.ONE_TIME_CODE || kind == FieldKind.CARD ||
+            kind == FieldKind.PHONE || kind == FieldKind.EMAIL
+
     /** The shape the field itself requires whatever the text says (ع۱); null: the text and the person decide. */
     val requiredShape: DigitShape?
         get() = when (kind) {
@@ -95,9 +95,12 @@ data class FieldContext(
         private val codeHint = words("کد تایید", "کد تأیید", "کد یکبار", "کد یک‌بار", "کد پیامکی", "کد پیامک", "رمز یکبار", "رمز یک‌بار", "رمز پویا", "رمز دوم",
             "otp", "verification code", "one[- ]time (?:code|password|pin)", "sms code", "login code")
         // IBAN («شبا») fields are card fields: Latin digits, and no word ever leaves them (spec ا۶, C2b).
-        private val cardHint = words("شماره کارت", "card number", "شماره شبا", "شبا", "iban")
+        private val cardHint = words("شماره کارت", "card number")
         private val phoneHint = words("شماره موبایل", "شماره تلفن", "شماره همراه", "شماره تماس", "تلفن همراه", "موبایل", "تلفن", "phone", "phone number", "mobile", "mobile number")
         private val amountHint = words("مبلغ", "amount")
+        // «شبا», «شبای مقصد», «شبا‌ی»; or only a placeholder of the number itself: "IR000…", "IR00 0000 0000".
+        private val ibanHint = words("شبا(?:\u200c?ی)?", "iban", "sheba")
+        private val ibanPlaceholder = Regex("^ir[\\d\\s.…_x*-]*$")
         // A field the app declares numeric: the short words are names too.
         private val codeWord = words("کد", "رمز", "code", "pin", "otp")
         // A plain text field whose whole label is a code's name («Code», «کد», «PIN»): a code field (C2 review 1,
@@ -147,7 +150,7 @@ data class FieldContext(
             }
             val formLike = (inputType and TYPE_MASK_CLASS) == TYPE_CLASS_TEXT && variation == 0 &&
                 (inputType and (TYPE_TEXT_FLAG_MULTI_LINE or TYPE_TEXT_FLAG_IME_MULTI_LINE)) == 0 && (imeOptions and IME_MASK_ACTION) in formActions
-            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape, formLike)
+            return FieldContext(kind, packageName.orEmpty(), (imeOptions and IME_FLAG_FORCE_ASCII) != 0, localeShape, formLike, ibanHint.containsMatchIn(hintText) || ibanPlaceholder.matches(hintText.trim()))
         }
 
         /** The marks that may sit inside a number: «۱۲٬۰۰۰», "3.5", "12:30", "1402/09/04", "021-8877". */

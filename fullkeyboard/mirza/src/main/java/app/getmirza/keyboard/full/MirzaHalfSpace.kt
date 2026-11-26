@@ -18,7 +18,7 @@ object MirzaHalfSpace {
     fun install(context: Context) {
         val app = context.applicationContext
         Thread({
-            corrections = runCatching { app.assets.open(ASSET).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyMap())
+            MirzaPacks.load(app, MirzaPackKind.HALF_SPACE) { text -> corrections = parse(text) }
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter =
                 AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
                     val target = corrections[typed.toString()]

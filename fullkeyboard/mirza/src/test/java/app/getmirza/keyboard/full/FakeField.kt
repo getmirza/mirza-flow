@@ -33,6 +33,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private val held = mutableListOf<Runnable>()
     /** The app answers no question about its text (some apps, a dead connection): every read gives null. */
     var nullReplies = false
+    /** A slow editor: questions about the selection time out (null); text before and after the cursor still answer. */
+    var nullSelection = false
     /** The app refuses deleteSurroundingText (returns false and changes nothing). */
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
@@ -45,6 +47,14 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var selectionShift = 0
     /** The app refuses commitText (returns false and changes nothing). */
     var failCommit = false
+    /** The app refuses setComposingText (returns false and changes nothing). */
+    var failComposingText = false
+    /**
+     * The app reports its selection only when the selection or the composing region changed, as Android's own text
+     * view does: an edit that leaves the cursor where it was sends no report.
+     */
+    var dropUnchangedReports = false
+    private var lastReported: List<Int>? = null
     /** Runs when the keyboard opens a batch edit (an app that changes the selection meanwhile). */
     var onBeginBatch: (() -> Unit)? = null
 
@@ -78,6 +88,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         val (cs, ce) = composed().let { if (text.getSpanStart(composing) < 0) intArrayOf(-1, -1) else it }
         val ns = selStart
         val ne = selEnd
+        val now = listOf(ns, ne, cs, ce)
+        val unchanged = now == (lastReported ?: listOf(oldStart, oldEnd, cs, ce))
+        lastReported = now
+        if (dropUnchangedReports && unchanged) return
         val r = Runnable { ime.onUpdateSelection(oldStart, oldEnd, ns, ne, cs, ce) }
         if (holdReports) held += r else main.post(r)
     }
@@ -106,25 +120,28 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
     }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
-    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies) null else value.substring(selStart, selEnd)
+    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(selStart, selEnd)
 
     /** One coherent answer, as an Android 12+ text field gives it. */
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
-        if (nullReplies) return null
+        if (nullReplies || nullSelection) return null
         val from = maxOf(0, selStart - beforeLength)
         val to = minOf(text.length, selEnd + afterLength)
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
 
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies) null else ExtractedText().apply {
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies || nullSelection) null else ExtractedText().apply {
         text = SpannableString(this@FakeField.text)
         startOffset = 0
         selectionStart = selStart
         selectionEnd = selEnd
     }
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, true, newCursorPosition); return true }
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+        if (failComposingText) return false
+        put(text, true, newCursorPosition); return true
+    }
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
         if (failCommit) return false
         put(text, false, newCursorPosition); return true
@@ -194,6 +211,19 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
             KeyEvent.KEYCODE_SPACE -> commitText(" ", 1)
         }
         return true
+    }
+
+    /** The editor actions the keyboard asked for (send, go, done), in order, whether the editor took them or not. */
+    val editorActions = mutableListOf<Int>()
+    /** The editor actions the editor took: [refuseActions] off. */
+    val acceptedActions = mutableListOf<Int>()
+    /** The editor refuses every editor action (returns false), as a dead or busy editor does. */
+    var refuseActions = false
+    override fun performEditorAction(editorAction: Int): Boolean {
+        editorActions += editorAction
+        if (refuseActions) return false
+        acceptedActions += editorAction
+        return super.performEditorAction(editorAction)
     }
 
     override fun clearMetaKeyStates(states: Int): Boolean = true
