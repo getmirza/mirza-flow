@@ -1,6 +1,7 @@
 package app.getmirza.keyboard.full
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,15 +134,48 @@ class MirzaTidyDiffTest {
     fun `the undo follows restored words and gives the exact text back`() {
         val raw = "علي  رفت"
         val tidy = "علی رفت."
-        val undo = MirzaTidyUndo(raw, tidy, 3)
         val field = "ab $tidy"
+        val undo = MirzaTidyUndo(raw, tidy, 3, field)
         assertTrue(undo.matches(field))
         val c = MirzaTidyDiff.changes(raw, tidy, 3).first()
-        undo.restored(c)
+        undo.restored(c, field)
         assertEquals("علي رفت.", undo.after)
-        assertTrue(undo.matches("ab علي رفت. بعد"))
+        assertTrue(undo.matches("ab علي رفت."))
+        // V2 review 1, finding 1: only the whole field exactly as the keyboard left it (stricter than before)
+        assertFalse(undo.matches("ab علي رفت. بعد"))
         // a change not where the undo expects it: «برگردان» refuses rather than guess
-        undo.restored(c.copy(start = 50))
+        undo.restored(c.copy(start = 50), "ab علي رفت.")
         assertNull(undo.after)
+    }
+
+    // ---- V2 review 1, finding 5 ----
+
+    @Test
+    fun `R1-5 a changed emoji is one change of whole characters, never a part of one`() {
+        assertEquals(listOf("👍🏽" to "👍🏻"), pairs("خوبه 👍🏽", "خوبه 👍🏻"))
+        val family = "👨‍👩‍👧" // a family: three people joined by ZWJ
+        assertEquals(listOf(family to "👨"), pairs("ما $family", "ما 👨"))
+        assertEquals(listOf("🇮🇷" to "🇩🇪"), pairs("از 🇮🇷", "از 🇩🇪"))
+    }
+
+    /** Stated limit: words changed together with a different word count restore as one group, not one by one. */
+    @Test
+    fun `R1-5 words replaced by fewer words restore as one group`() {
+        assertEquals(listOf("saw three" to "watched"), pairs("we saw three birds", "we watched birds"))
+    }
+
+    @Test
+    fun `R1-5 the typing's own corrections never push out the records of a tidy`() {
+        val words = MirzaOwnWords()
+        val tidy = (0 until MirzaOwnWords.MAX_TIDY + 5).map { MirzaOwnWords.Change("a$it", "b$it", it * 10, tidy = true) }
+        words.recordTidy(tidy, session = 1)
+        words.measured((0 until MirzaOwnWords.MAX_TIDY + 5).joinToString("") { "b$it".padEnd(10) })
+        for (k in 0 until MirzaOwnWords.MAX + 3) words.record("x$k", "y$k", 5_000 + k * 10, session = 1)
+        val field = { at: Int, text: String -> MirzaOwnWords.Field(" $text", at - 1, at + 1, at + 1, false) }
+        // The oldest typing corrections go, the tidy records all stay.
+        assertEquals("b5", words.at(field(50, "b5 "), 1)?.written)
+        assertEquals("b204", words.at(field(2040, "b204 "), 1)?.written)
+        assertNull("the oldest typing correction went", words.at(field(5_000, "y0 "), 1))
+        assertEquals("y${MirzaOwnWords.MAX + 2}", words.at(field(5_000 + (MirzaOwnWords.MAX + 2) * 10, "y${MirzaOwnWords.MAX + 2} "), 1)?.written)
     }
 }

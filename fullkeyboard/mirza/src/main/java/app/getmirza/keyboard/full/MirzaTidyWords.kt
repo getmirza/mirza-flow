@@ -54,10 +54,37 @@ object MirzaTidyDiff {
                     out += Token(s.substring(i, j), i, j)
                     i = j
                 }
-                else -> { out += Token(s.substring(i, i + n), i, i + n); i += n }
+                else -> {
+                    val j = graphemeEnd(s, i + n, cp)
+                    out += Token(s.substring(i, j), i, j)
+                    i = j
+                }
             }
         }
         return out
+    }
+
+    /**
+     * The end of the character that starts with [first] and goes on at [from] (V2 review 1, finding 5): marks, variation
+     * selectors, skin tones and tags, a joiner with what it joins, a flag's second half. A change never splits one.
+     */
+    private fun graphemeEnd(s: String, from: Int, first: Int): Int {
+        var j = from
+        if (first in 0x1F1E6..0x1F1FF && j < s.length && s.codePointAt(j) in 0x1F1E6..0x1F1FF) j += 2
+        while (j < s.length) {
+            val cp = s.codePointAt(j)
+            val extend = cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F ||
+                when (Character.getType(cp).toByte()) {
+                    Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> true
+                    else -> false
+                }
+            j += when {
+                extend -> Character.charCount(cp)
+                cp == 0x200D && j + 1 < s.length -> 1 + Character.charCount(s.codePointAt(j + 1))
+                else -> return j
+            }
+        }
+        return j
     }
 
     /** The stretches between the longest common token sequence; null when too long to compare. */
@@ -193,28 +220,35 @@ object MirzaTidyDiff {
 }
 
 /**
- * The last «مرتب کن» in a field, for «برگردان»: the person's text [before] and the text now in its place, from field
- * offset [start]. A restored word ([restored]) changes the text in place, so «برگردان» still puts the exact text back.
+ * The last «مرتب کن» in a field, for «برگردان»: the person's text [before], the text now in its place ([after]) from
+ * field offset [start], and the whole field as the keyboard verified it ([field], V2 review 1, finding 1). «برگردان»
+ * needs the field to be exactly [field]; a restored word ([restored]) is followed only when the field read just before
+ * it was exactly [field]. Any doubt ends «برگردان».
  */
-class MirzaTidyUndo(val before: String, after: String, val start: Int) {
+class MirzaTidyUndo(val before: String, after: String, val start: Int, field: String) {
     var after: String? = after
         private set
+    var field: String? = field
+        private set
 
-    /** [field] (from the field's start) still holds the tidy text, with any words restored, at [start]. */
-    fun matches(field: CharSequence): Boolean {
-        val now = after ?: return false
-        return start + now.length <= field.length && field.regionMatches(start, now, 0, now.length)
-    }
 
-    /** The person restored one changed stretch: it is now the typed words in the text; any doubt ends «برگردان». */
-    fun restored(change: MirzaOwnWords.Change) {
-        val now = after ?: return
+    /** [now] (the whole field from its start) is exactly the text the keyboard left there. */
+    fun matches(now: CharSequence): Boolean = field != null && after != null && now.toString() == field
+
+    /** The person restored one changed stretch, checked written in a field that read [read] just before. */
+    fun restored(change: MirzaOwnWords.Change, read: CharSequence) {
+        val now = after
+        val whole = field
         val from = change.start - start
         val to = change.end - start
-        after = if (from >= 0 && to <= now.length && now.regionMatches(from, change.written, 0, change.written.length)) {
-            now.substring(0, from) + change.typed + now.substring(to)
+        if (now != null && whole == read.toString() && from >= 0 && to <= now.length &&
+            now.regionMatches(from, change.written, 0, change.written.length)
+        ) {
+            after = now.substring(0, from) + change.typed + now.substring(to)
+            field = whole.substring(0, change.start) + change.typed + whole.substring(change.end)
         } else {
-            null
+            after = null
+            field = null
         }
     }
 }

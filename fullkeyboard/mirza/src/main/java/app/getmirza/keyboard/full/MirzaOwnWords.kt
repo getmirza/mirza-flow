@@ -50,7 +50,8 @@ class MirzaOwnWords(private val max: Int = MAX) {
         val end = start + written.length
         changes.removeAll { it.start < end && start < it.end }
         changes.add(Change(typed, written, start))
-        while (changes.size > max) changes.removeAt(0)
+        // Typing corrections and a tidy's records have their own caps (V2 review 1, finding 5).
+        while (changes.count { !it.tidy } > max) changes.removeAt(changes.indexOfFirst { !it.tidy })
     }
 
     /**
@@ -95,6 +96,16 @@ class MirzaOwnWords(private val max: Int = MAX) {
         }
         verified = text.toString()
         if (changes.isEmpty()) verified = null
+    }
+
+    /**
+     * [text], one read of the whole field from its start, still holds the text the keyboard verified (V2 review 1,
+     * finding 2): up to the place of its own edits waiting for a report, else all of it. A change the app made without
+     * a report yet fails here, also when it leaves an identical word at a recorded place.
+     */
+    fun confirms(text: CharSequence): Boolean {
+        val v = verified ?: return false
+        return sameStart(text, v, pending?.let { minOf(it, v.length) } ?: v.length)
     }
 
     private fun sameStart(a: CharSequence, b: CharSequence, n: Int): Boolean {

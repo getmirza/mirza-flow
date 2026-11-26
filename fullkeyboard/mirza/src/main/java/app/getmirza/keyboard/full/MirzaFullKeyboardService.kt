@@ -99,6 +99,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var ownWordRestarting: MirzaOwnWords.Change? = null
     /** The change whose typed word the strip shows now; a tap on that word restores it. */
     private var ownWordOffer: MirzaOwnWords.Change? = null
+    /** The own word the strip shows now, also after its offer was dropped: its chip then does nothing. */
+    private var ownWordShown: MirzaOwnWords.Change? = null
     /**
      * Words the person restored twice are not auto-corrected again (spec پ۴). One worker reads and writes the list
      * in order (B4), only after the first unlock (B3), in the app's credential-protected no-backup folder.
@@ -625,10 +627,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     val a = st.selectionStart
                     val b = st.selectionEnd
                     if (a < 0 || b < a || b > st.text.length) return@runCatching null
-                    // A short reply does not prove the field ends there (O-1): a word at the reply's end is not offered,
-                    // unless one read of the whole field ends there too (V2: the last word «مرتب کن» changed).
-                    val end = st.offset + st.text.length
-                    return@runCatching MirzaOwnWords.Field(st.text, st.offset, st.offset + a, st.offset + b, fieldEndsAt(end))
+                    // A short reply does not prove the field ends there (O-1): [ownWordAtCursor] checks a word at its end.
+                    return@runCatching MirzaOwnWords.Field(st.text, st.offset, st.offset + a, st.offset + b, false)
                 }
             }
             val e = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
@@ -636,21 +636,38 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val a = e.selectionStart
             val b = e.selectionEnd
             if (e.startOffset < 0 || a < 0 || b < a || b > text.length) return@runCatching null
-            MirzaOwnWords.Field(text, e.startOffset, e.startOffset + a, e.startOffset + b, fieldEndsAt(e.startOffset + text.length))
+            MirzaOwnWords.Field(text, e.startOffset, e.startOffset + a, e.startOffset + b, false)
         }.getOrNull()
     }
 
     /**
-     * The field ends at offset [end]: one read of the whole field ([ownWordsText], the read the own-word checks trust)
-     * has exactly that length. Only asked while there are own-word records; false when the app does not say.
+     * The change whose written word the cursor is on, checked twice (V2 review 1, findings 2 and 4). One read around
+     * the cursor finds it. Only then: a word at that read's end needs one short read after the cursor that ends exactly
+     * at the word's end (the field ends there); and one read of the whole field ([full], else read now) must still hold
+     * the text the keyboard verified and agree with the first read. Anything else: null.
      */
-    private fun fieldEndsAt(end: Int): Boolean = !ownWords.isEmpty && ownWordsText()?.length == end
+    private fun ownWordAtCursor(full: CharSequence? = null): MirzaOwnWords.Change? {
+        if (ownWords.isEmpty || privateNow()) return null
+        val ic = editConnection ?: return null
+        val f = ownWordField() ?: return null
+        val sure = ownWords.at(f, inputSession)
+        val change = sure ?: ownWords.at(f.copy(toFieldEnd = true), inputSession) ?: return null
+        if (sure == null) {
+            val rest = change.written.substring(f.selEnd - change.start)
+            val after = runCatching { ic.getTextAfterCursor(rest.length + 1, 0) }.getOrNull() ?: return null
+            if (after.toString() != rest) return null
+        }
+        val whole = (full ?: ownWordsText())?.toString() ?: return null
+        if (!ownWords.confirms(whole)) return null
+        if (!whole.regionMatches(f.offset, f.text.toString(), 0, f.text.length)) return null
+        return change
+    }
 
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
-        ownWordRestarting = if (ownWords.isEmpty || privateNow()) null else ownWords.at(ownWordField(), inputSession)
+        ownWordRestarting = ownWordAtCursor()
         try {
             super.performRestartWordSuggestion(ic)
         } finally {
@@ -664,11 +681,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     private fun restoreOwnWord(change: MirzaOwnWords.Change) {
         val ic = editConnection ?: return
-        if (ownWords.at(ownWordField(), inputSession) != change) return clearSuggestions()
+        val full = ownWordsText()?.toString() ?: return clearSuggestions()
+        if (ownWordAtCursor(full) != change) return clearSuggestions()
         // Nothing else of the keyboard is waiting for a report: the text after the restore is known exactly (R1).
         val clean = !ownWords.hasPending
         lastWord.clear()
         mWordRevertLength = 0
+        // A word «مرتب کن» changed (V2): written only into the field just read, checked again in the batch and after.
+        if (change.tidy) {
+            abortCorrectionAndResetPredictionState(false)
+            val result = MirzaRangeEdit.replaceInField(ic, full, change.start, change.end, change.typed, rangeReplaceAvailable, ::wholeField)
+            if (result == MirzaRangeEdit.FieldResult.NOT_WRITTEN) return clearSuggestions()
+            if (result == MirzaRangeEdit.FieldResult.UNSURE) {
+                tidyUndo = null
+                return beforeKeyboardEdit(null)
+            }
+            beforeKeyboardEdit(null, restoring = change, exact = clean)
+            // «برگردان» follows it; the server's change teaches the typing nothing.
+            tidyUndo?.restored(change, full)
+            return
+        }
         ic.beginBatchEdit()
         abortCorrectionAndResetPredictionState(false)
         val replaced = ic.setComposingRegion(change.start, change.end) && ic.setComposingText(change.typed, 1)
@@ -676,8 +708,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.endBatchEdit()
         if (!replaced) return
         beforeKeyboardEdit(null, restoring = change, exact = clean)
-        // A word «مرتب کن» changed (V2): «برگردان» follows it; the server's change teaches the typing nothing.
-        if (change.tidy) return run { tidyUndo?.restored(change) }
         if (privateNow()) return
         // The same signal as a backspace restore (spec پ۴): restored twice, never corrected again. A word picked from
         // the bar as typed is learned (D2).
@@ -755,7 +785,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
         val offer = ownWordOffer
+        val shown = ownWordShown
         ownWordOffer = null
+        // The chip of an offer that was dropped since (a report, V2 review 1 finding 2): it writes nothing anywhere.
+        if (offer == null && shown != null && !handlingKey && suggestion.toString() == shown.typed) return clearSuggestions()
         // The person's own word, offered for the word at the cursor: only that word changes, with no space after it.
         if (offer != null && !handlingKey && suggestion.toString() == offer.typed) {
             if (privateNow()) return clearSuggestions()
@@ -836,6 +869,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             else MirzaOwnWords.offer(own.typed, suggestions, highlightedSuggestionIndex)
         val trimmed = MirzaSuggestionsPolicy.trim(list, highlighted)
         ownWordOffer = own?.takeIf { trimmed.suggestions.any { s -> s.toString() == it.typed } }
+        ownWordShown = ownWordOffer
         super.setSuggestions(trimmed.suggestions, trimmed.highlightedIndex)
         hideAskStripActions(inputViewContainer)
         topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(trimmed.suggestions.size, cursorAtStart))
@@ -1113,58 +1147,50 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     // ---- «میرزا» (AI) row: tidy the text with the dictation cleanup, and put it back -------------------------------
 
-    /** The selected text, else the whole field; null when the app does not share its text. */
-    private fun fieldText(): Pair<String, Boolean>? {
-        val ic = editConnection ?: return null
-        val selected = ic.getSelectedText(0)?.toString()
-        if (!selected.isNullOrBlank()) return selected to true
-        val all = ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString() ?: return null
-        return all to false
+    /** Android 14+ replaces a range in one call (InputConnection.replaceText). */
+    private val rangeReplaceAvailable: Boolean get() = android.os.Build.VERSION.SDK_INT >= 34
+
+    /** One read of the whole field and its selection, no length limit; null when the app does not say or gives a slice. */
+    private fun wholeField(): FieldSnapshot? = runCatching {
+        val e = editConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+        val text = e.text?.toString() ?: return@runCatching null
+        val a = minOf(e.selectionStart, e.selectionEnd)
+        val b = maxOf(e.selectionStart, e.selectionEnd)
+        if (e.startOffset != 0 || a < 0 || b > text.length) null else FieldSnapshot(text, a, b)
+    }.getOrNull()
+
+    /** What «مرتب کن» asked for: the whole field read at the request, and the range it tidies (the selection, else all). */
+    private class TidySource(val whole: String, val start: Int, val end: Int) {
+        val text: String get() = whole.substring(start, end)
     }
 
-    /**
-     * Puts [new] in place of [old], when [old] is still the selection or the whole field: the field offset where [new]
-     * starts. -1: the text changed or the place is not known.
-     */
-    private fun replaceText(old: String, new: String): Int {
-        val ic = editConnection ?: return -1
-        val (now, selection) = fieldText() ?: return -1
-        if (now != old) return -1
-        val start = if (selection) selectionNow()?.first ?: return -1 else 0
-        beforeKeyboardEdit(null) // the whole text or the selection is written again
-        abortCorrectionAndResetPredictionState(false)
-        ic.beginBatchEdit()
-        ic.finishComposingText()
-        if (!selection) ic.setSelection(0, old.length)
-        ic.commitText(new, 1)
-        ic.endBatchEdit()
-        return start
+    /** The selected text, else the whole field, with its place (V2 review 1, finding 3); null when the app does not say. */
+    private fun tidySource(): TidySource? {
+        val f = wholeField() ?: return null
+        val selected = f.selStart < f.selEnd && f.text.substring(f.selStart, f.selEnd).isNotBlank()
+        return if (selected) TidySource(f.text, f.selStart, f.selEnd) else TidySource(f.text, 0, f.text.length)
     }
 
     /**
      * «برگردان» (spec ص۴): the person's text goes back exactly in place of the tidy text, with any words already restored
-     * one by one (V2). It is checked in one read of the field; any other text there: nothing changes.
+     * one by one (V2), only when the whole field is exactly as the keyboard left it (checked again in the write's
+     * batch, and the result read back). Any other text there, or private mode: nothing changes.
      */
     private fun restoreTidy(): Boolean {
         val undo = tidyUndo ?: return false
+        if (privateNow()) return false
         val ic = editConnection ?: return false
-        // The whole field, with no length limit (a long dictation): as the restore did before V2.
-        val now = runCatching { ic.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.startOffset == 0 }?.text }.getOrNull()
-            ?: return false
+        val field = undo.field ?: return false
         val after = undo.after ?: return false
-        if (!undo.matches(now)) return false
+        if (!undo.matches(wholeField()?.text ?: return false)) return false
         beforeKeyboardEdit(null)
         abortCorrectionAndResetPredictionState(false)
-        ic.beginBatchEdit()
-        ic.finishComposingText()
-        val ok = ic.setComposingRegion(undo.start, undo.start + after.length) && ic.setComposingText(undo.before, 1)
-        ic.finishComposingText()
-        ic.endBatchEdit()
-        return ok
+        val result = MirzaRangeEdit.replaceInField(ic, field, undo.start, undo.start + after.length, undo.before, rangeReplaceAvailable, ::wholeField)
+        return result == MirzaRangeEdit.FieldResult.VERIFIED
     }
 
     /**
-     * After «مرتب کن» wrote [tidy] at [start] (V2): each changed word is recorded as an own word, so the cursor on it
+     * After «مرتب کن» wrote the tidy text (V2): each changed word is recorded as an own word, so the cursor on it
      * offers the person's word and one tap restores only that word. Checked against one read of the field just now.
      */
     private fun recordTidyWords(changes: List<MirzaOwnWords.Change>, undo: MirzaTidyUndo) {
@@ -1177,7 +1203,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bar = topBar ?: return
         when (action) {
             MirzaTopBar.AiAction.RESTORE -> {
-                val ok = restoreTidy()
+                val ok = !privateNow() && restoreTidy()
                 tidyUndo = null
                 bar.setAiState(if (ok) "متن قبلی برگشت" else "متن عوض شده؛ برگرداندن ممکن نیست", false)
             }
@@ -1206,10 +1232,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     return showServerRow(gate)
                 }
                 val id = serverAction.currentId
-                val (text, _) = fieldText() ?: run {
+                val source = tidySource() ?: run {
                     serverAction.abandon(id)
                     return bar.setAiState("این برنامه متنش را نمی‌دهد", false)
                 }
+                val text = source.text
                 if (text.isBlank()) {
                     serverAction.abandon(id)
                     return bar.setAiState("اول چیزی بنویسید", false)
@@ -1234,14 +1261,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                         tidy == null -> showServerRow(row)
                         tidy.trim() == text.trim() -> current?.setAiState("متن مرتب بود", false)
                         else -> {
-                            val start = replaceText(text, tidy)
-                            if (start < 0) {
-                                current?.setAiState("متن عوض شد؛ دوباره بزنید", false)
-                            } else {
-                                val undo = MirzaTidyUndo(text, tidy, start)
-                                tidyUndo = undo
-                                recordTidyWords(answer?.second.orEmpty(), undo)
-                                current?.setAiState("مرتب شد", true)
+                            // Exactly the range asked for, in the field exactly as it was read then (V2 review 1, 3).
+                            val ic = editConnection
+                            val unchanged = ic != null && wholeField()?.text == source.whole
+                            if (unchanged) {
+                                beforeKeyboardEdit(null) // the whole text or the selection is written again
+                                abortCorrectionAndResetPredictionState(false)
+                            }
+                            val result = if (!unchanged || ic == null) MirzaRangeEdit.FieldResult.NOT_WRITTEN
+                                else MirzaRangeEdit.replaceInField(ic, source.whole, source.start, source.end, tidy, rangeReplaceAvailable, ::wholeField)
+                            tidyUndo = null
+                            when (result) {
+                                MirzaRangeEdit.FieldResult.NOT_WRITTEN -> current?.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                                MirzaRangeEdit.FieldResult.UNSURE -> current?.setAiState("متن عوض شده؛ برگرداندن ممکن نیست", false)
+                                MirzaRangeEdit.FieldResult.VERIFIED -> {
+                                    val written = source.whole.substring(0, source.start) + tidy + source.whole.substring(source.end)
+                                    val undo = MirzaTidyUndo(text, tidy, source.start, written)
+                                    tidyUndo = undo
+                                    recordTidyWords(answer?.second.orEmpty(), undo)
+                                    current?.setAiState("مرتب شد", true)
+                                }
                             }
                         }
                     }
@@ -1267,6 +1306,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (on && (!ownWords.isEmpty || ownWordOffer != null)) {
             clearOwnWords()
             clearSuggestions()
+        }
+        // «برگردان» keeps the person's text in memory: private mode ends it and its button (V2 review 1, finding 6).
+        if (on && tidyUndo != null) {
+            tidyUndo = null
+            topBar?.setAiState(null, false)
         }
         if (on) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
             reportAi(it.outcome, 0, 0)

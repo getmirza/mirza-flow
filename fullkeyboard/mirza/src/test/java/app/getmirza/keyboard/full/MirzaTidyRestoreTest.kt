@@ -37,12 +37,15 @@ class MirzaTidyRestoreTest {
     private lateinit var server: HttpServer
     /** What the stand-in server answers for the next cleanup. */
     private var answer = ""
+    /** When set, the stand-in server waits for it before it answers (the person acts while the request runs). */
+    @Volatile private var gate: java.util.concurrent.CountDownLatch? = null
 
     @Before
     fun setUp() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/dictation/cleanup") { ex ->
             ex.requestBody.readBytes()
+            gate?.await(10, java.util.concurrent.TimeUnit.SECONDS)
             val body = org.json.JSONObject().put("text", answer).put("uid", "t1").toString().toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, body.size.toLong())
@@ -203,5 +206,191 @@ class MirzaTidyRestoreTest {
         TestRxSchedulers.drainAllTasks()
         kb.idle()
         assertFalse("not learned", kb.service.knows("علي"))
+    }
+
+    // ---- V2 review 1 (findings 1–6): if the place is not sure, nothing changes and nothing is offered ----
+
+    private fun status(): List<String> = kb.views(bar).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+
+    private val running = "در حال مرتب کردن…"
+
+    /** Taps «مرتب کن» on what the field holds now and waits for the answer to be handled. */
+    private fun tidyNow(tidy: String, meanwhile: () -> Unit = {}) {
+        answer = tidy
+        gate = java.util.concurrent.CountDownLatch(1)
+        kb.tap(bar, tr("هوش مصنوعی میرزا", "Mirza AI"))
+        kb.tap(bar, tr("مرتب کن", "Tidy"))
+        meanwhile()
+        gate?.countDown()
+        kb.waitFor("the answer") { shadowOf(android.os.Looper.getMainLooper()).idle(); running !in status() }
+        kb.idle(500)
+    }
+
+    private fun offered(word: String) = word in kb.service.strip()
+
+    /** Finding 1: the same text put before the tidy text: «برگردان» must not write into the new copy. */
+    @Test
+    fun `R1-1 «برگردان» refuses when the field is not exactly as the keyboard left it`() {
+        tidy("علي", "علی")
+        field.appReplace("علی علی", cursor = 0)
+        kb.idle(500)
+        runCatching { restoreAll() }
+        assertEquals("علی علی", field.value)
+    }
+
+    @Test
+    fun `R1-1 after a single restore, a copy put before the text - «برگردان» leaves the field`() {
+        tidy("علي رفت", "علی رفت.")
+        cursorAt(1)
+        kb.pick("علي")
+        assertEquals("علي رفت.", field.value)
+        field.appReplace("علي رفت. علي رفت.", cursor = 0)
+        kb.idle(500)
+        runCatching { restoreAll() }
+        assertEquals("علي رفت. علي رفت.", field.value)
+    }
+
+    @Test
+    fun `R1-1 exact «برگردان» after several restores that change the length`() {
+        val raw = "من خب رفتم علي خونه"
+        tidy(raw, "من رفتم علی خانه.")
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("من خب"))
+        kb.pick("من خب")
+        assertEquals("من خب رفتم علی خانه.", field.value)
+        cursorAt(16)
+        assertTrue("strip: ${kb.service.strip()}", offered("خونه"))
+        kb.pick("خونه")
+        assertEquals("من خب رفتم علی خونه", field.value)
+        restoreAll()
+        assertEquals(raw, field.value)
+    }
+
+    /** Finding 2: the app removes the changed word and delays its report; the untouched copy now sits at its place. */
+    @Test
+    fun `R1-2 a delayed report and a duplicate word - the tap restores nothing`() {
+        tidy("علي علی", "علی علی")
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        field.holdReports = true
+        field.appReplace("علی", cursor = 1)
+        kb.pick("علي")
+        assertEquals("علی", field.value)
+        field.releaseReports()
+        kb.idle()
+        assertEquals("علی", field.value)
+    }
+
+    @Test
+    fun `R1-2 a chip made stale by a report writes nothing when tapped`() {
+        tidy(raw, cleaned)
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        field.appReplace("ب$cleaned", cursor = 1) // the cursor stays where it was
+        kb.idle(500)
+        if (offered("علي")) kb.pick("علي")
+        assertEquals("ب$cleaned", field.value)
+    }
+
+    /** Finding 3: the request's text and range are kept; a new selection meanwhile does not move the write. */
+    @Test
+    fun `R1-3 a selection changed while the request runs - the tidy text goes where it was asked`() {
+        field.appReplace("علي و علي", cursor = 0)
+        kb.idle()
+        field.setSelection(0, 3)
+        kb.idle()
+        tidyNow("علی") { field.setSelection(6, 9); kb.idle() }
+        assertEquals("علی و علي", field.value)
+    }
+
+    @Test
+    fun `R1-3 a refused selection never puts the tidy text at the cursor`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        field.failSelection = true
+        tidyNow(cleaned)
+        assertTrue("field: ${field.value}", field.value == raw || field.value == cleaned)
+    }
+
+    @Test
+    fun `R1-3 a refused write changes nothing and arms no «برگردان»`() {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        field.failReplaceText = true
+        field.failSelection = true
+        tidyNow(cleaned)
+        assertEquals(raw, field.value)
+        assertFalse("status: ${status()}", "مرتب شد" in status())
+        assertFalse("no «برگردان»", kb.buttons(bar).any { kb.name(it) == tr("برگردان", "Undo") })
+    }
+
+    @Test
+    fun `R1-3 a slice of the field is never taken as the whole field`() {
+        val before = "اول. "
+        field.appReplace(before + raw, cursor = 0)
+        kb.idle()
+        field.extractedFrom = before.length
+        tidyNow(cleaned)
+        assertEquals(before + raw, field.value)
+    }
+
+    /** The checked write without a range replacement (Android 13 and older): the selection and the commit must hold. */
+    @Test
+    fun `R1-3 the checked whole-field write without a range replacement writes exactly the range or nothing`() {
+        field.appReplace("علي و علي", cursor = 0)
+        kb.idle()
+        val read = { field.selection.let { (a, b) -> FieldSnapshot(field.value, a, b) } }
+        fun write() = MirzaRangeEdit.replaceInField(field, "علي و علي", 0, 3, "علی", rangeReplace = false, read = read)
+        field.failSelection = true
+        assertEquals(MirzaRangeEdit.FieldResult.NOT_WRITTEN, write())
+        field.failSelection = false
+        field.selectionShift = 6
+        assertEquals(MirzaRangeEdit.FieldResult.NOT_WRITTEN, write())
+        field.selectionShift = 0
+        field.failCommit = true
+        assertEquals(MirzaRangeEdit.FieldResult.NOT_WRITTEN, write())
+        field.failCommit = false
+        assertEquals("علي و علي", field.value)
+        assertEquals(0, field.batchDepth)
+        assertEquals(MirzaRangeEdit.FieldResult.VERIFIED, write())
+        assertEquals("علی و علي", field.value)
+        assertEquals("other text: nothing", MirzaRangeEdit.FieldResult.NOT_WRITTEN, write())
+        assertEquals(0, field.batchDepth)
+    }
+
+    /** Finding 4: no extra read of the whole field on a cursor move, unless the cursor is on a changed word. */
+    @Test
+    fun `R1-4 a cursor move onto an unchanged word costs no extra whole-field read`() {
+        tidy(raw, cleaned)
+        val reads = field.extractedReads
+        cursorAt(14) // inside «فردا»
+        // Two selection reports (one whole-field read each, R1) and the engine's own cursor read; the end check of
+        // every restart added a fourth before the fix.
+        assertTrue("reads: ${field.extractedReads - reads}", field.extractedReads - reads <= 3)
+    }
+
+    @Test
+    fun `R1-4 a clipped read never proves the field ends after a changed word`() {
+        field.appReplace("علي رفتها", cursor = 0)
+        kb.idle()
+        field.setSelection(0, 7)
+        kb.idle()
+        field.readLimit = 8 // the app shares only «علي رفته» / «علی رفت.»
+        tidyNow("علی رفت.")
+        cursorAt(6)
+        if (offered("رفت")) kb.pick("رفت") // the engine may show the word itself; the own word must not restore
+        assertTrue("field: ${field.value}", field.value.endsWith(".ها") || field.value == "علي رفتها")
+    }
+
+    /** Finding 6: private mode keeps nothing of the text: «برگردان» ends when it starts. */
+    @Test
+    fun `R1-6 private mode ends «برگردان»`() {
+        tidy(raw, cleaned)
+        kb.service.privateMode(true)
+        runCatching { restoreAll() }
+        assertEquals(cleaned, field.value)
+        kb.service.privateMode(false)
+        runCatching { restoreAll() }
+        assertEquals(cleaned, field.value)
     }
 }

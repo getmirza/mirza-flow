@@ -45,6 +45,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var selectionShift = 0
     /** The app refuses commitText (returns false and changes nothing). */
     var failCommit = false
+    /** The app shares its text only from this offset on (a slice of a long text, ExtractedText.startOffset > 0). */
+    var extractedFrom = 0
+    /** The app shares only its first this many characters in the extracted and surrounding text (a clipped read). */
+    var readLimit = Int.MAX_VALUE
+    /** How often the keyboard read the extracted text. */
+    var extractedReads = 0
     /** Runs when the keyboard opens a batch edit (an app that changes the selection meanwhile). */
     var onBeginBatch: (() -> Unit)? = null
 
@@ -112,16 +118,21 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
         if (nullReplies) return null
         val from = maxOf(0, selStart - beforeLength)
-        val to = minOf(text.length, selEnd + afterLength)
+        val to = minOf(text.length, selEnd + afterLength, maxOf(readLimit, selEnd))
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
 
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies) null else ExtractedText().apply {
-        text = SpannableString(this@FakeField.text)
-        startOffset = 0
-        selectionStart = selStart
-        selectionEnd = selEnd
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+        extractedReads++
+        if (nullReplies) return null
+        val from = extractedFrom.coerceIn(0, text.length)
+        return ExtractedText().apply {
+            text = SpannableString(this@FakeField.text.subSequence(from, maxOf(from, minOf(this@FakeField.text.length, readLimit, from + (request?.hintMaxChars?.takeIf { it > 0 } ?: Int.MAX_VALUE)))))
+            startOffset = from
+            selectionStart = selStart - from
+            selectionEnd = selEnd - from
+        }
     }
 
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, true, newCursorPosition); return true }
