@@ -55,47 +55,76 @@ object TouchReplay {
     /** The shipped table, read from the app's assets folder as the keyboard reads it. */
     fun table(moduleDir: File): MirzaTouchTable = MirzaTouchTable.parse(File(moduleDir, "src/main/assets/${MirzaTouchBias.ASSET}").readText())
 
+    /** One paired run: the same taps through the drawn keys and through Mirza's touch areas. */
     class Score {
         var letters = 0
-        var wrong = 0
-        val rate: Double get() = if (letters == 0) 0.0 else wrong.toDouble() / letters
-        override fun toString() = String.format(java.util.Locale.ROOT, "%.2f%% (%d of %d)", 100 * rate, wrong, letters)
+        /** Wrong with the drawn keys. */
+        var drawnWrong = 0
+        /** Wrong with the touch areas. */
+        var areasWrong = 0
+        /** Right with the drawn keys, wrong with the touch areas: letters the feature stole. */
+        var stolen = 0
+        /** Of [stolen], taps that were inside the meant key as drawn. */
+        var stolenInside = 0
+        /** Wrong with the drawn keys, right with the touch areas. */
+        var fixed = 0
+
+        operator fun plusAssign(o: Score) {
+            letters += o.letters; drawnWrong += o.drawnWrong; areasWrong += o.areasWrong
+            stolen += o.stolen; stolenInside += o.stolenInside; fixed += o.fixed
+        }
+
+        private fun pct(n: Int) = String.format(java.util.Locale.ROOT, "%.2f%%", if (letters == 0) 0.0 else 100.0 * n / letters)
+
+        override fun toString() =
+            "letters $letters, wrong: drawn keys $drawnWrong (${pct(drawnWrong)}) -> touch areas $areasWrong (${pct(areasWrong)}); " +
+                "fixed $fixed, stolen $stolen, stolen inside the drawn key $stolenInside"
     }
 
     /**
-     * Types [words] with noisy taps; [bias] null: the drawn keys. Installs [bias] as the engine's hook for the run and
-     * removes it after.
+     * Types [words] with noisy taps; each tap goes through the drawn keys and through [bias] (installed as the engine's
+     * hook for the run and removed after). The context is the letters the touch-area run produced, pushed after each
+     * letter as the keyboard service does; an empty word is the start of a word.
      */
-    fun replay(layout: Layout, words: List<String>, sigma: Double, seed: Long, bias: MirzaTouchBias?): Score {
+    fun replay(layout: Layout, words: List<String>, sigma: Double, seed: Long, bias: MirzaTouchBias): Score {
         val random = Random(seed)
         val score = Score()
         val typed = StringBuilder()
-        bias?.let {
-            it.language = layout.language
-            it.fieldAllows = true
-            it.typed = { typed }
-        }
+        bias.language = layout.language
+        bias.fieldAllows = true
         val before = MirzaTouchAreas.sBias
-        MirzaTouchAreas.sBias = bias
         try {
             for (word in words) {
                 typed.setLength(0)
+                bias.setContext(typed, 0, wordStart = true)
                 for (ch in word) {
                     val found = layout.keyFor(ch)
-                    // Both runs draw the same two numbers per letter, so they see the same taps.
                     val dx = random.nextGaussian()
                     val dy = random.nextGaussian()
                     if (found == null) {
                         typed.append(ch)
+                        bias.setContext(typed, typed.length, wordStart = true)
                         continue
                     }
                     val (key, shifted) = found
                     val x = Keyboard.Key.getCenterX(key) + (dx * sigma * key.width).toInt()
                     val y = Keyboard.Key.getCenterY(key) + (dy * sigma * key.height).toInt()
-                    val code = layout.tap(x, y, shifted)
+                    MirzaTouchAreas.sBias = null
+                    val drawn = layout.tap(x, y, shifted)
+                    MirzaTouchAreas.sBias = bias
+                    val areas = layout.tap(x, y, shifted)
                     score.letters++
-                    if (code != ch.code) score.wrong++
-                    if (code != null && code > 0) typed.appendCodePoint(code)
+                    val drawnRight = drawn == ch.code
+                    val areasRight = areas == ch.code
+                    if (!drawnRight) score.drawnWrong++
+                    if (!areasRight) score.areasWrong++
+                    if (drawnRight && !areasRight) {
+                        score.stolen++
+                        if (key.isInside(x, y)) score.stolenInside++
+                    }
+                    if (!drawnRight && areasRight) score.fixed++
+                    if (areas != null && areas > 0) typed.appendCodePoint(areas)
+                    bias.setContext(typed, typed.length, wordStart = true)
                 }
             }
         } finally {

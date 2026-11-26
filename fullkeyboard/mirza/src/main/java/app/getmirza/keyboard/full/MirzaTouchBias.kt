@@ -10,56 +10,90 @@ import com.anysoftkeyboard.keyboards.views.MirzaTouchAreas
  * around the touch; the keys are drawn as before (owner, 3 Azar: only the touch area changes).
  *
  * Guards: a touch [MirzaTouchAreas.sMaxShift] of the key's shorter side or deeper inside a key always selects it (the
- * centre of a key is its own); no area grows or shrinks by more than that on any side; off in password, URL and e-mail
- * fields ([allows]); only letters of the current language take part.
+ * centre of a key is its own); no area grows or shrinks by more than that on any side; on only in plain text fields
+ * with suggestions on ([allows]); only letters of the current language take part; off while another key press has not
+ * been written yet (two-thumb rollover: its letter is not in the context yet) and during a swipe ([pressDown]).
+ *
+ * Context (A6 review 1, items 2-4): the keyboard service pushes the letters before the cursor in the word being
+ * composed ([setContext]) when a key is written, the selection moves or suggestions restart. The touch path never reads
+ * the composer. An empty word counts as the start of a word only when the service knows the cursor follows a
+ * separator or the start of the field; otherwise the touch areas are the drawn keys.
  *
  * The table is assets/touch_bias.tsv, made from the keyboard's own word lists by `scripts/touchbias.py`: per language,
  * the alphabet, then per context (the last 0 to 2 letters of the word) 8 * ln(p / uniform) for each letter. It is read
- * off the main thread; until it is there the touch areas are the drawn keys. [prepare] and [bias] run on the touch
- * path and are constant time: one look at the word being typed, a hash lookup when it changed, a binary search in an
- * alphabet of at most about 40 letters.
+ * at low priority off the main thread; until it is there the touch areas are the drawn keys. [prepare] and [bias] run on
+ * the touch path, allocate nothing and are constant time (a binary search in an alphabet of about 40 letters).
  */
 class MirzaTouchBias : MirzaTouchAreas.Bias {
     /** The letter table; null until it is read (the touch areas stay the drawn keys). */
     @Volatile var table: MirzaTouchTable? = null
+        set(value) { field = value; version++ }
 
     /** The language of the letters page ("fa", "en", "ar"), set when the page changes. */
-    @Volatile var language: String = "fa"
+    var language: String = "fa"
+        set(value) { if (value != field) { field = value; version++ } }
 
-    /** False in a password, URL or e-mail field ([allows]). */
-    @Volatile var fieldAllows: Boolean = true
-
-    /** The letters of the word being typed (the engine's composer); null: no keyboard service. */
-    @Volatile var typed: (() -> CharSequence)? = null
+    /** On only where [allows] says so (set when a field opens). */
+    var fieldAllows: Boolean = true
 
     /** ln(p / uniform) that gives the full grow (or shrink): a letter this many times likelier than average gets it. */
     var strength: Float = DEFAULT_STRENGTH
 
-    // Touch-path state, main thread only: the row for the word as it was at the last prepare.
+    // Main thread only. The context pushed last (null: not known), and the row resolved for it.
+    private var context: String? = ""
+    @Volatile private var version = 0
+    private var resolved = -1
     private var lang: MirzaTouchTable.Language? = null
     private var row: ByteArray? = null
-    private var lastLength = -1
-    private var last1 = 0.toChar()
-    private var last2 = 0.toChar()
-    private var lastLanguage: String? = null
+    private var presses = 0
+    private var lastPressNanos = 0L
 
-    override fun prepare(): Boolean {
-        val table = table ?: return false
-        if (!fieldAllows) return false
-        val word = typed?.invoke() ?: ""
-        val language = language
-        val n = word.length
-        val c1 = if (n >= 1) word[n - 1] else 0.toChar()
-        val c2 = if (n >= 2) word[n - 2] else 0.toChar()
-        if (language == lastLanguage && n == lastLength && c1 == last1 && c2 == last2) return row != null
-        lastLanguage = language
-        lastLength = n
-        last1 = c1
-        last2 = c2
-        val l = table.language(language)
-        lang = l
-        row = l?.row(word)
-        return row != null
+    /**
+     * The word being composed and the cursor inside it (the engine's composer), after a key was written, the selection
+     * moved or suggestions restarted. [wordStart]: an empty word means the start of a word (after a separator or at
+     * the start of the field); false: what is before the cursor is not known, the touch areas are the drawn keys.
+     */
+    fun setContext(word: CharSequence, cursor: Int, wordStart: Boolean) {
+        val at = cursor.coerceIn(0, word.length)
+        val ctx = when {
+            at > 0 -> word.subSequence(maxOf(0, at - 2), at).toString()
+            word.isNotEmpty() -> "" // the cursor at the start of a composed word
+            wordStart -> ""
+            else -> null
+        }
+        if (ctx != context) {
+            context = ctx
+            version++
+        }
+    }
+
+    /** A key went down (the engine's onPress): until it is written, other touches use the drawn keys. */
+    fun pressDown() {
+        presses++
+        lastPressNanos = System.nanoTime()
+    }
+
+    /** A key went up (the engine's onRelease). */
+    fun pressUp() {
+        if (presses > 0) presses--
+    }
+
+    /** A field opened: no key press is pending. */
+    fun resetPresses() {
+        presses = 0
+    }
+
+    override fun prepare(): Int {
+        if (!fieldAllows) return MirzaTouchAreas.OFF
+        // A press not released for a long time is a lost release, not a pending letter.
+        if (presses > 0 && System.nanoTime() - lastPressNanos < STALE_PRESS_NANOS) return MirzaTouchAreas.HELD
+        if (resolved != version) {
+            resolved = version
+            val l = table?.language(language)
+            lang = l
+            row = context?.let { l?.row(it) }
+        }
+        return if (row != null) MirzaTouchAreas.ON else MirzaTouchAreas.OFF
     }
 
     override fun bias(code: Int): Float {
@@ -73,26 +107,32 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
 
     companion object {
         const val ASSET = "touch_bias.tsv"
+        private const val TAG = "MirzaTouchBias"
+        private const val STALE_PRESS_NANOS = 2_000_000_000L
 
-        /** Chosen on the touch-replay bench (keyboard/TYPING_BENCH.md, A6): about 20 times likelier for the full grow. */
-        const val DEFAULT_STRENGTH = 3.0f
+        /** Chosen on the touch-replay bench (keyboard/TYPING_BENCH.md, A6). */
+        const val DEFAULT_STRENGTH = 4.0f
 
         /** The one instance the keyboard service feeds and the engine asks. */
         val shared = MirzaTouchBias()
 
-        /** Touch areas follow the letters except where text is not words: passwords, web addresses, e-mail addresses. */
-        fun allows(kind: FieldKind): Boolean = kind != FieldKind.PASSWORD && kind != FieldKind.URL && kind != FieldKind.EMAIL
+        /**
+         * On only where the text is words the table knows (A6 review 1, item 5): a plain text field with suggestions
+         * on. Off in password, code, card, IBAN, phone, number, URL and e-mail fields and where the engine predicts nothing.
+         */
+        fun allows(kind: FieldKind, predictionOn: Boolean): Boolean = kind == FieldKind.TEXT && predictionOn
 
-        /** Reads the table off the main thread and plugs [shared] into the engine; [typed] gives the word being typed. */
-        fun install(context: Context, typed: () -> CharSequence) {
-            shared.typed = typed
+        /** Reads the table at low priority off the main thread and plugs [shared] into the engine. */
+        fun install(context: Context) {
             MirzaTouchAreas.sBias = shared
             if (shared.table != null) return
             val app = context.applicationContext
             Thread({
-                runCatching { app.assets.open(ASSET).bufferedReader().use { it.readText() } }
-                    .onSuccess { shared.table = MirzaTouchTable.parse(it) }
-            }, "mirza-touch-bias").start()
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                runCatching { MirzaTouchTable.parse(app.assets.open(ASSET).bufferedReader().use { it.readText() }) }
+                    .onSuccess { shared.table = it }
+                    .onFailure { android.util.Log.w(TAG, "touch table not loaded: ${it.javaClass.simpleName}") }
+            }, "mirza-touch-bias").apply { priority = Thread.MIN_PRIORITY }.start()
         }
     }
 }

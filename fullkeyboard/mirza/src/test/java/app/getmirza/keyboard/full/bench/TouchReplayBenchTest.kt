@@ -10,6 +10,7 @@ import com.menny.android.anysoftkeyboard.AnyApplication
 import java.io.File
 import java.util.Locale
 import java.util.Random
+import java.util.zip.GZIPInputStream
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,8 +21,9 @@ import org.robolectric.annotation.Config
 /**
  * Touch-replay bench for probability-sized touch areas (plan WP A6, spec پ۴ج; keyboard/TYPING_BENCH.md, section A6).
  * Noise model and method: [TouchReplay]. The sweep that chose [MirzaTouchBias.DEFAULT_STRENGTH] and
- * [MirzaTouchAreas.sMaxShift] runs on the even-numbered sentences; the reported and asserted numbers are on the odd ones.
- * Report: mirza/build/typing-bench/touch-replay.txt.
+ * [MirzaTouchAreas.sMaxShift] runs on the even-numbered sentences; the reported and asserted numbers are on the odd ones,
+ * and on a set of words the keyboard's word list does not have (names, Finglish: typing_bench/touch_oov.tsv).
+ * Reports: mirza/build/typing-bench/touch-replay*.txt.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = TypingQualityBenchTest.BenchApp::class)
@@ -40,6 +42,20 @@ class TouchReplayBenchTest {
         return sentences.filter { odd == null || (it.id % 2 == 1) == odd }.flatMap { it.words.flatten() }.map { if (english) it.lowercase(Locale.ROOT) else it }
     }
 
+    /** Words of the keyboard's own lists (the table's source), to keep the out-of-list set out of them. */
+    private fun listed(language: String): Set<String> = when (language) {
+        "fa" -> Regex("<w f=\"\\d+\">([^<]+)</w>").findAll(File(moduleDir, "../addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml").readText()).map { it.groupValues[1] }.toSet()
+        else -> GZIPInputStream(File(moduleDir, "../addons/languages/english/pack/dictionary/en_wordlist.combined.gz").inputStream()).bufferedReader()
+            .lineSequence().mapNotNull { Regex("^\\s*word=([^,]+),").find(it)?.groupValues?.get(1)?.lowercase(Locale.ROOT) }.toSet()
+    }
+
+    private fun outOfList(language: String): List<String> {
+        val text = String(javaClass.classLoader!!.getResourceAsStream("typing_bench/touch_oov.tsv")!!.readBytes(), Charsets.UTF_8)
+        val known = listed(language)
+        return text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
+            .filter { it[0] == language }.map { it[1] }.filter { it !in known }.toList()
+    }
+
     private fun bias(strength: Float = MirzaTouchBias.DEFAULT_STRENGTH) = MirzaTouchBias().also {
         it.table = TouchReplay.table(moduleDir)
         it.strength = strength
@@ -47,28 +63,41 @@ class TouchReplayBenchTest {
 
     private val sigmas = listOf(0.15, 0.20, 0.25)
     private val seeds = listOf(1L, 2L, 3L)
+    private val languages = listOf(
+        listOf("Persian", MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "typing_bench/testset.tsv", "fa"),
+        listOf("English", MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "typing_bench/testset_en.tsv", "en"),
+    )
+
+    private fun run(layout: TouchReplay.Layout, words: List<String>, sigma: Double, strength: Float = MirzaTouchBias.DEFAULT_STRENGTH) =
+        TouchReplay.Score().also { total -> for (seed in seeds) total += TouchReplay.replay(layout, words, sigma, seed, bias(strength)) }
 
     @Test
     fun `پ۴ج touch replay - probability-sized areas type fewer wrong letters than the drawn keys`() {
-        val report = StringBuilder("Touch replay (A6, spec پ۴ج): wrong letters, drawn keys -> Mirza touch areas; odd-numbered sentences, 3 seeds\n")
+        val report = StringBuilder("Touch replay (A6, spec پ۴ج), odd-numbered sentences, 3 seeds; ")
         report.append("max shift ${MirzaTouchAreas.sMaxShift} of the key's shorter side, strength ${MirzaTouchBias.DEFAULT_STRENGTH}\n")
-        for ((name, id, resource, language) in listOf(
-            listOf("Persian", MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "typing_bench/testset.tsv", "fa"),
-            listOf("English", MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "typing_bench/testset_en.tsv", "en"),
-        )) {
+        for ((name, id, resource, language) in languages) {
             val layout = TouchReplay.layout(context, id, language)
             val words = words(resource, language == "en", odd = true)
             // No noise: every tap at a key's centre types that key, with and without the feature.
-            assertEquals("$name centre taps with the feature", 0, TouchReplay.replay(layout, words, 0.0, 0, bias()).wrong)
+            assertEquals("$name centre taps with the feature", 0, TouchReplay.replay(layout, words, 0.0, 0, bias()).areasWrong)
             for (sigma in sigmas) {
-                val off = TouchReplay.Score()
-                val on = TouchReplay.Score()
-                for (seed in seeds) {
-                    TouchReplay.replay(layout, words, sigma, seed, null).let { off.letters += it.letters; off.wrong += it.wrong }
-                    TouchReplay.replay(layout, words, sigma, seed, bias()).let { on.letters += it.letters; on.wrong += it.wrong }
-                }
-                report.append(String.format(Locale.ROOT, "%s, noise %.2f of a key: %s -> %s (%+.1f%% relative)\n", name, sigma, off, on, 100 * (on.rate - off.rate) / off.rate))
-                assertTrue("$name at noise $sigma: on $on, off $off", on.wrong < off.wrong)
+                val s = run(layout, words, sigma)
+                report.append(String.format(Locale.ROOT, "%s, noise %.2f of a key: %s\n", name, sigma, s))
+                assertTrue("$name at noise $sigma: $s", s.areasWrong < s.drawnWrong)
+                assertEquals("$name at noise $sigma: letters taken from inside their drawn key", 0, s.stolenInside)
+            }
+            MirzaTouchAreas.sOutsideKeysOnly = false
+            try {
+                for (sigma in sigmas) report.append(String.format(Locale.ROOT, "%s, also inside drawn keys (not shipped), noise %.2f: %s\n", name, sigma, run(layout, words, sigma)))
+            } finally {
+                MirzaTouchAreas.sOutsideKeysOnly = true
+            }
+            val oov = outOfList(language)
+            assertTrue("$name out-of-list words: ${oov.size}", oov.size >= 25)
+            for (sigma in sigmas) {
+                val s = run(layout, oov, sigma)
+                assertEquals("$name out-of-list at noise $sigma: letters taken from inside their drawn key", 0, s.stolenInside)
+                report.append(String.format(Locale.ROOT, "%s out-of-list (%d words), noise %.2f: %s\n", name, oov.size, sigma, s))
             }
         }
         write("touch-replay.txt", report)
@@ -77,21 +106,17 @@ class TouchReplayBenchTest {
     /** The sweep behind the defaults (even-numbered sentences, noise 0.2). Prints only; never fails on a number. */
     @Test
     fun `پ۴ج touch replay sweep of strength and maximum shift on the tuning half`() {
-        val report = StringBuilder("Touch replay sweep (even-numbered sentences, noise 0.20, seeds 1-3): wrong letters\n")
+        val report = StringBuilder("Touch replay sweep (even-numbered sentences, noise 0.20, seeds 1-3): wrong letters with the touch areas / stolen inside the drawn key\n")
         val shiftBefore = MirzaTouchAreas.sMaxShift
         try {
-            for ((name, id, resource, language) in listOf(
-                listOf("Persian", MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "typing_bench/testset.tsv", "fa"),
-                listOf("English", MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "typing_bench/testset_en.tsv", "en"),
-            )) {
+            for ((name, id, resource, language) in languages) {
                 val layout = TouchReplay.layout(context, id, language)
                 val words = words(resource, language == "en", odd = false)
-                val off = seeds.sumOf { TouchReplay.replay(layout, words, 0.2, it, null).wrong }
-                report.append("$name drawn keys: $off\n")
-                for (shift in listOf(0.15f, 0.20f, 0.25f, 0.30f)) {
+                report.append("$name drawn keys: ${run(layout, words, 0.2).drawnWrong}\n")
+                for (shift in listOf(0.10f, 0.15f, 0.20f)) {
                     MirzaTouchAreas.sMaxShift = shift
-                    val row = listOf(1.5f, 2.0f, 2.5f, 3.0f, 4.0f).joinToString("  ") { strength ->
-                        "s$strength=" + seeds.sumOf { TouchReplay.replay(layout, words, 0.2, it, bias(strength)).wrong }
+                    val row = listOf(1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f).joinToString("  ") { strength ->
+                        run(layout, words, 0.2, strength).let { "s$strength=${it.areasWrong}/${it.stolenInside}" }
                     }
                     report.append("$name shift $shift: $row\n")
                 }
@@ -104,22 +129,26 @@ class TouchReplayBenchTest {
 
     /**
      * Typing speed (plan rule 8): the touch-to-key step's cost per touch, with and without the feature, on the Persian
-     * layout at random points, the word changing on every other touch (the table's lookup path). Prints the numbers;
-     * fails only when a touch costs more than 20 µs on average with the feature (a key press has a 16 ms frame).
+     * layout at random points, the context pushed again on every other touch. Prints the numbers; fails only when a
+     * touch costs more than 20 µs on average with the feature (a key press has a 16 ms frame).
      */
     @Test
     fun `پ۴ج the touch-to-key step stays constant time with the feature`() {
         val layout = TouchReplay.layout(context, MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "fa")
-        val bias = bias()
+        val bias = bias().also { it.language = "fa" }
         val typed = StringBuilder()
         val letters = "سلامخوبیکتابدرسنامه"
         fun run(withBias: Boolean, n: Int): Long {
             val random = Random(7)
-            MirzaTouchAreas.sBias = if (withBias) bias.also { it.language = "fa"; it.typed = { typed } } else null
+            MirzaTouchAreas.sBias = if (withBias) bias else null
             val keys = layout.keyboard.keys.filter { it.getPrimaryCode() > 0 }
             val start = System.nanoTime()
             for (i in 0 until n) {
-                if (i % 2 == 0) { if (typed.length > 6) typed.setLength(0); typed.append(letters[i % letters.length]) }
+                if (i % 2 == 0) {
+                    if (typed.length > 6) typed.setLength(0)
+                    typed.append(letters[i % letters.length])
+                    bias.setContext(typed, typed.length, true) // on the key path, as the service does
+                }
                 val key = keys[random.nextInt(keys.size)]
                 layout.tap(Keyboard.Key.getCenterX(key) + random.nextInt(key.width) - key.width / 2, Keyboard.Key.getCenterY(key) + random.nextInt(key.height) - key.height / 2, false)
             }

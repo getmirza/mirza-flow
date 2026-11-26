@@ -51,10 +51,11 @@ class MirzaTouchAreasTest {
         MirzaTouchAreas.sBias = null
     }
 
-    private fun bias(language: String, typed: StringBuilder) = MirzaTouchBias().also {
+    /** A bias on the shared table after [typed] (null: what is before the cursor is not known). */
+    private fun bias(language: String, typed: CharSequence?) = MirzaTouchBias().also {
         it.table = table
         it.language = language
-        it.typed = { typed }
+        if (typed == null) it.setContext("", 0, wordStart = false) else it.setContext(typed, typed.length, wordStart = true)
     }
 
     /** Letter keys of the language with their shift limit in pixels. */
@@ -87,12 +88,11 @@ class MirzaTouchAreasTest {
     fun `پ۴ج a touch near a key's centre always selects that key, after every context of the table`() {
         for ((id, language) in layouts) {
             val layout = TouchReplay.layout(context, id, language)
-            val typed = StringBuilder()
-            MirzaTouchAreas.sBias = bias(language, typed)
+            val shared = bias(language, "")
+            MirzaTouchAreas.sBias = shared
             val keys = letterKeys(layout)
             for (ctx in table.language(language)!!.contexts) {
-                typed.setLength(0)
-                typed.append(ctx)
+                shared.setContext(ctx, ctx.length, wordStart = true)
                 for (key in keys) {
                     val cx = Keyboard.Key.getCenterX(key)
                     val cy = Keyboard.Key.getCenterY(key)
@@ -108,12 +108,12 @@ class MirzaTouchAreasTest {
 
     /** A fixed preference: [likely] grows fully, [unlikely] shrinks fully, other letters stay. */
     private class Fixed(val likely: Int, val unlikely: Int) : MirzaTouchAreas.Bias {
-        override fun prepare() = true
+        override fun prepare() = MirzaTouchAreas.ON
         override fun bias(code: Int) = when (code) { likely -> 1f; unlikely -> -1f; else -> 0f }
     }
 
     @Test
-    fun `پ۴ج no touch area grows or shrinks by more than the limit`() {
+    fun `پ۴ج a touch inside a drawn key always selects it and a likely neighbour takes only the gap`() {
         for ((id, language) in layouts) {
             val layout = TouchReplay.layout(context, id, language)
             val keys = letterKeys(layout)
@@ -121,17 +121,17 @@ class MirzaTouchAreasTest {
             for (a in keys) {
                 // b: the next letter key to the right in the same row.
                 val b = keys.filter { it.y == a.y && it.x > a.x }.minByOrNull { it.x } ?: continue
-                val border = (a.x + a.width + b.x) / 2.0
                 val y = Keyboard.Key.getCenterY(a)
                 val limit = shiftOf(a)
                 MirzaTouchAreas.sBias = Fixed(likely = b.getPrimaryCode(), unlikely = a.getPrimaryCode())
-                // With the strongest preference, the border moves into a, but never by more than the limit.
-                val past = ceil(border - limit).toInt() - 1
-                assertEquals("$language «${a.getPrimaryCode().toChar()}» keeps a touch more than the limit from the border", a.getPrimaryCode(), layout.tap(past, y, false))
-                assertEquals("$language «${b.getPrimaryCode().toChar()}» takes a touch next to the border", b.getPrimaryCode(), layout.tap(a.x + a.width - 1, y, false))
-                // And the other way round: a grows into b by the same limit at most.
+                // With the strongest preference b takes the gap up to a's edge, never a touch inside a as drawn.
+                assertEquals("$language «${a.getPrimaryCode().toChar()}» keeps a touch inside it", a.getPrimaryCode(), layout.tap(a.x + a.width - 1, y, false))
+                if (b.x > a.x + a.width && 2 * limit > b.x - a.x - a.width) {
+                    assertEquals("$language «${b.getPrimaryCode().toChar()}» takes the gap next to «${a.getPrimaryCode().toChar()}»", b.getPrimaryCode(), layout.tap(a.x + a.width, y, false))
+                }
+                // And the other way round.
                 MirzaTouchAreas.sBias = Fixed(likely = a.getPrimaryCode(), unlikely = b.getPrimaryCode())
-                assertEquals("$language «${b.getPrimaryCode().toChar()}» keeps a touch more than the limit from the border", b.getPrimaryCode(), layout.tap(ceil(border + shiftOf(b)).toInt() + 1, y, false))
+                assertEquals("$language «${b.getPrimaryCode().toChar()}» keeps a touch inside it", b.getPrimaryCode(), layout.tap(b.x, y, false))
                 pairs++
             }
             assertTrue("$language neighbour pairs: $pairs", pairs >= 15)
@@ -140,7 +140,7 @@ class MirzaTouchAreasTest {
 
     /** No preference between letters: every touch on the keyboard selects what the drawn keys give. */
     private object Even : MirzaTouchAreas.Bias {
-        override fun prepare() = true
+        override fun prepare() = MirzaTouchAreas.ON
         override fun bias(code: Int) = if (Character.isLetter(code)) 0f else Float.NaN
     }
 
@@ -166,6 +166,7 @@ class MirzaTouchAreasTest {
     @Before
     fun setUp() {
         kb.start()
+        kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) // the first open is voice: show the keys
         // On a screen first: the keys are laid out again for the window's width, and the tests read their places.
         kb.attachWindow()
         waitForTable()
@@ -183,12 +184,15 @@ class MirzaTouchAreasTest {
         assertNotNull("touch table loaded", MirzaTouchBias.shared.table)
     }
 
+    /** A tap at (x, y) in key coordinates (the view adds its padding). */
     private fun tap(x: Int, y: Int) {
         kb.attachWindow()
         val view = kb.service.inputView as View
+        val vx = (x + view.paddingLeft).toFloat()
+        val vy = (y + view.paddingTop).toFloat()
         val t = SystemClock.uptimeMillis()
-        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
-        view.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, vx, vy, 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, vx, vy, 0))
         kb.idle()
     }
 
@@ -196,26 +200,26 @@ class MirzaTouchAreasTest {
 
     /**
      * On the keys shown now, after [ctx]: two neighbours in a row where the letter on the right is far likelier, and a
-     * point inside the left one, 1 px from its edge, that the likely letter takes (from the shared table).
+     * point in the gap at the left one's edge, that the likely letter takes (from the shared table).
      */
     private fun case(ctx: String, strength: Float = MirzaTouchBias.shared.strength): Case {
         val keys = kb.service.keys()
         val language = keys.defaultDictionaryLocale.orEmpty().substringBefore('_').substringBefore('-')
-        val probe = bias(language, StringBuilder(ctx)).also { it.strength = strength }
-        assertTrue("table row for «$ctx» in $language", probe.prepare())
+        val probe = bias(language, ctx).also { it.strength = strength }
+        assertEquals("table row for «$ctx» in $language", MirzaTouchAreas.ON, probe.prepare())
         val letters = keys.keys.filter { it.getCodesCount() > 0 && !probe.bias(it.getPrimaryCode()).isNaN() }
         val pairs = letters.mapNotNull { a -> letters.filter { it.y == a.y && it.x > a.x }.minByOrNull { it.x }?.let { a to it } }
         val (a, b) = pairs.maxByOrNull { (a, b) -> probe.bias(b.getPrimaryCode()) - probe.bias(a.getPrimaryCode()) }!!
-        val move = shiftOf(a) * (probe.bias(b.getPrimaryCode()) - probe.bias(a.getPrimaryCode())) / 2 - (b.x - a.x - a.width) / 2.0
-        assertTrue("$language after «$ctx»: «${a.getPrimaryCode().toChar()}»|«${b.getPrimaryCode().toChar()}» border moves $move px", move > 0)
-        return Case(ctx, a, b, a.x + a.width - 1, Keyboard.Key.getCenterY(a), move)
+        // At a's outer edge (the first gap pixel): b takes it when shift * (biasB - biasA) exceeds the gap.
+        val move = shiftOf(a).toDouble() * (probe.bias(b.getPrimaryCode()) - probe.bias(a.getPrimaryCode())) - (b.x - a.x - a.width).toDouble()
+        return Case(ctx, a, b, a.x + a.width, Keyboard.Key.getCenterY(a), move)
     }
 
     /** After the one Persian letter (on a key) whose next letters move a border the most, with the shipped strength. */
     private fun strongest(): Case {
         val letters = kb.service.keys().keys.filter { it.getCodesCount() > 0 && table.language("fa")!!.indexOf(it.getPrimaryCode()) >= 0 && Character.isLetter(it.getPrimaryCode()) }
         val best = letters.map { case(it.getPrimaryCode().toChar().toString()) }.maxByOrNull { it.move }!!
-        assertTrue("strongest border move ${best.move} px after «${best.context}»", best.move > 2)
+        assertTrue("strongest border move ${best.move} px after «${best.context}»", best.move > 1)
         return best
     }
 
@@ -229,6 +233,7 @@ class MirzaTouchAreasTest {
         assertTrue(kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("fa"))
         val c = strongest()
         kb.type(c.context)
+        val view = kb.service.inputView as View
         tap(c.x, c.y)
         assertEquals(c.context + c.likely.getPrimaryCode().toChar(), kb.field.value)
         // The drawn keys alone give the unlikely letter at that point (the hook off), after the same letter.
@@ -253,14 +258,14 @@ class MirzaTouchAreasTest {
             kb.field.appReplace("")
             kb.open(field(type))
             val c = case("")
-            assertTrue("border moves ${c.move} px", c.move > 2)
+            assertTrue("border moves ${c.move} px", c.move > 1)
             tap(c.x, c.y)
             assertEquals("field type 0x${Integer.toHexString(type)}: the drawn key", c.unlikely.getPrimaryCode().toChar().toString(), kb.field.value)
         }
         kb.field.appReplace("")
         kb.open(field(EditorInfo.TYPE_CLASS_TEXT))
         val c = case("")
-        assertTrue("border moves ${c.move} px", c.move > 2)
+        assertTrue("border moves ${c.move} px", c.move > 1)
         tap(c.x, c.y)
         assertEquals("a text field again", c.likely.getPrimaryCode().toChar().toString(), kb.field.value)
     }
@@ -276,5 +281,130 @@ class MirzaTouchAreasTest {
         tap(c.x, c.y)
         kb.press(KeyCodes.SPACE)
         assertEquals(before, shapes())
+    }
+
+    // ---- A6 review 1: shifted page, fields, the context, two thumbs ----
+
+    @Test
+    fun `پ۴ج the touch areas are on only in plain text fields with suggestions on`() {
+        for (kind in FieldKind.values()) {
+            assertEquals("$kind with suggestions", kind == FieldKind.TEXT, MirzaTouchBias.allows(kind, predictionOn = true))
+            assertTrue("$kind without suggestions", !MirzaTouchBias.allows(kind, predictionOn = false))
+        }
+    }
+
+    @Test
+    fun `پ۴ج on the shifted page a key takes part with the letter it types`() {
+        val layout = TouchReplay.layout(context, MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "fa")
+        val letters = layout.keyboard.keys.filter { it.getCodesCount() > 0 && Character.isLetter(it.getPrimaryCode()) }
+        // b: a key whose shifted letter is another letter (ص → ض); a: the letter key on its left.
+        val (a, b) = letters.filter { it.getCodeAtIndex(0, true) != it.getPrimaryCode() && Character.isLetter(it.getCodeAtIndex(0, true)) }
+            .mapNotNull { b -> letters.filter { it.y == b.y && it.x < b.x }.maxByOrNull { it.x }?.let { it to b } }.first()
+        val shiftBefore = MirzaTouchAreas.sMaxShift
+        MirzaTouchAreas.sMaxShift = 0.3f // a wide band, so one grown key alone moves the border by several pixels
+        try {
+            // Only b's shifted letter has a preference.
+            MirzaTouchAreas.sBias = Fixed(likely = b.getCodeAtIndex(0, true), unlikely = -1)
+            assertEquals("shifted: the likely shifted letter", b.getCodeAtIndex(0, true), layout.tap(a.x + a.width, Keyboard.Key.getCenterY(a), true))
+            assertEquals("not shifted: no preference, the drawn key", a.getPrimaryCode(), layout.tap(a.x + a.width, Keyboard.Key.getCenterY(a), false))
+        } finally {
+            MirzaTouchAreas.sMaxShift = shiftBefore
+        }
+    }
+
+    /** What the real touch-to-key step gives at (x, y) on the keys shown now, after [ctx] (null: unknown context). */
+    private fun predict(ctx: String?, x: Int, y: Int): Int? {
+        val keys = kb.service.keys()
+        val language = keys.defaultDictionaryLocale.orEmpty().substringBefore('_').substringBefore('-')
+        val saved = MirzaTouchAreas.sBias
+        MirzaTouchAreas.sBias = bias(language, ctx).also { it.strength = MirzaTouchBias.shared.strength }
+        try {
+            return com.anysoftkeyboard.keyboards.views.BenchKeyDetector(keys).tap(x, y, false)?.code
+        } finally {
+            MirzaTouchAreas.sBias = saved
+        }
+    }
+
+    /** Points in the gaps between letter keys of a row, on the keys shown now. */
+    private fun borderPoints(): List<Pair<Int, Int>> {
+        val letters = kb.service.keys().keys.filter { it.getCodesCount() > 0 && table.language("fa")!!.indexOf(it.getPrimaryCode()) >= 0 }
+        return letters.flatMap { a ->
+            val y = Keyboard.Key.getCenterY(a)
+            val b = letters.filter { it.y == a.y && it.x > a.x }.minByOrNull { it.x } ?: return@flatMap emptyList()
+            (a.x + a.width until b.x).map { it to y }
+        }
+    }
+
+    /** Persian letters on keys (one tap, not shifted). */
+    private fun keyLetters(): List<Char> =
+        kb.service.keys().keys.filter { it.getCodesCount() > 0 && table.language("fa")!!.indexOf(it.getPrimaryCode()) >= 0 && Character.isLetter(it.getPrimaryCode()) }.map { it.getPrimaryCode().toChar() }
+
+    @Test
+    fun `پ۴ج a field with suggestions off gets the drawn keys`() {
+        MirzaTouchBias.shared.strength = 0.01f
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        val (x, y) = borderPoints().first { (x, y) -> predict("", x, y) != predict(null, x, y) }
+        tap(x, y)
+        assertEquals(predict(null, x, y)!!.toChar().toString(), kb.field.value)
+    }
+
+    @Test
+    fun `پ۴ج with the cursor inside a word the context is the letters before the cursor`() {
+        MirzaTouchBias.shared.strength = 0.01f
+        kb.putOnScreen()
+        val letters = keyLetters()
+        // Two letters c d and a point where "after c" differs from "after c d" and from the drawn keys.
+        val found = letters.asSequence().flatMap { c -> letters.asSequence().map { d -> "$c$d" } }.mapNotNull { cd ->
+            borderPoints().firstOrNull { (x, y) -> predict(cd.take(1), x, y).let { it != predict(cd, x, y) && it != predict(null, x, y) } }?.let { cd to it }
+        }.first()
+        val (cd, point) = found
+        kb.type(cd)
+        kb.field.setSelection(1, 1)
+        kb.idle(500)
+        assertEquals("the engine restarted on the word", cd, kb.service.typedNow())
+        tap(point.first, point.second)
+        assertEquals("${cd[0]}${predict(cd.take(1), point.first, point.second)!!.toChar()}${cd[1]}", kb.field.value)
+    }
+
+    @Test
+    fun `پ۴ج after a backspace into an earlier word the first-letter areas are not used`() {
+        MirzaTouchBias.shared.strength = 0.01f
+        val letters = keyLetters()
+        val (c, point) = letters.asSequence().mapNotNull { c ->
+            borderPoints().firstOrNull { (x, y) -> predict("", x, y).let { it != predict("$c", x, y) && it != predict(null, x, y) } }?.let { c to it }
+        }.first()
+        kb.type("$c")
+        kb.space()
+        kb.backspace()
+        tap(point.first, point.second)
+        val got = kb.field.value.last().code
+        assertTrue("after «$c» and a backspace: «${got.toChar()}» is the start-of-word letter", got != predict("", point.first, point.second))
+    }
+
+    private fun pointerEvent(down: Long, at: Long, action: Int, points: List<Pair<Int, Int>>, ids: List<Int> = points.indices.toList()): MotionEvent {
+        val props = Array(points.size) { i -> MotionEvent.PointerProperties().apply { id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply { x = points[i].first.toFloat(); y = points[i].second.toFloat(); pressure = 1f; size = 1f } }
+        return MotionEvent.obtain(down, at, action, points.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+    }
+
+    @Test
+    fun `پ۴ج a second thumb that lands before the first letter is written gets the drawn keys`() {
+        MirzaTouchBias.shared.strength = 0.01f
+        val first = kb.service.keys().keys.first { it.getPrimaryCode() == 'ن'.code }
+        val fKey = Keyboard.Key.getCenterX(first) to Keyboard.Key.getCenterY(first)
+        // A point the start-of-word areas give to another letter than the drawn keys (the stale context).
+        val pKey = borderPoints().first { (x, y) -> predict("", x, y) != predict(null, x, y) && kotlin.math.abs(x - fKey.first) > first.width }
+        kb.attachWindow()
+        val view = kb.service.inputView as View
+        fun v(point: Pair<Int, Int>) = point.first + view.paddingLeft to point.second + view.paddingTop
+        val f = v(fKey)
+        val p = v(pKey)
+        val t = SystemClock.uptimeMillis()
+        view.dispatchTouchEvent(pointerEvent(t, t, MotionEvent.ACTION_DOWN, listOf(f)))
+        view.dispatchTouchEvent(pointerEvent(t, t + 30, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(f, p)))
+        view.dispatchTouchEvent(pointerEvent(t, t + 60, MotionEvent.ACTION_POINTER_UP or (0 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(f, p)))
+        view.dispatchTouchEvent(pointerEvent(t, t + 90, MotionEvent.ACTION_UP, listOf(p), ids = listOf(1)))
+        kb.idle()
+        assertEquals("ن" + predict(null, pKey.first, pKey.second)!!.toChar(), kb.field.value)
     }
 }
