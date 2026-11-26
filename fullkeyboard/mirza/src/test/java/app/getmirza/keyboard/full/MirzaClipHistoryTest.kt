@@ -113,4 +113,15 @@ class MirzaClipHistoryTest {
         assertEquals(3, h.filter(items, null).size)
         assertEquals(listOf(ClipKind.CODE, ClipKind.PHONE), h.kindsPresent(items).filter { it != ClipKind.TEXT })
     }
+
+    /** Owner, 26 Nov: pinned clips come first; the rest keep their newest-first order. */
+    @Test
+    fun `pinned items come first, the rest keep their order`() {
+        val items = listOf(
+            ClipItem(3, "newest", ClipKind.TEXT, 30),
+            ClipItem(2, "pinned old", ClipKind.TEXT, 20, pinned = true),
+            ClipItem(1, "oldest", ClipKind.TEXT, 10),
+        )
+        assertEquals(listOf("pinned old", "newest", "oldest"), MirzaClipHistory.pinnedFirst(items).map { it.text })
+    }
 }

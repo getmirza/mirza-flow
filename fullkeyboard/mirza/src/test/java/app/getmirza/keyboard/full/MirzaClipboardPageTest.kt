@@ -123,7 +123,8 @@ class MirzaClipboardPageTest {
         // Delete «b2».
         val b = page.shownItems.first { it.text == "b2" }
         tagged(tagged(page.view, b.id).single(), "delete").single().performClick()
-        assertEquals(listOf("c3", "a1"), page.shownItems.map { it.text })
+        // Owner, 26 Nov 2026: pinned clips come first, so the pinned «a1» is above the newer «c3».
+        assertEquals(listOf("a1", "c3"), page.shownItems.map { it.text })
         // «پاک کردن همه» first asks.
         views(page.view).filterIsInstance<TextView>().first { it.text == "پاک کردن همه" }.performClick()
         assertTrue(texts(page.view).contains("همه جز سنجاق‌شده‌ها پاک شود؟"))

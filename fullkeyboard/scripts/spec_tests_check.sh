@@ -13,7 +13,7 @@ spec_path = os.path.join(root, "keyboard/FULL_KEYBOARD_SPEC.md")
 map_path = os.path.join(root, "keyboard/SPEC_TESTS.md")
 test_roots = ["fullkeyboard/mirza/src/test", "dictation/src/test", "keyboard/src/test"]
 STATUSES = {"built", "partly", "not built"}
-ID = r"[پظرعکسصبهام][۰-۹]+(?:الف|ب|ج)?"
+ID = r"[پظرعکسصبهامن][۰-۹]+(?:الف|ب|ج)?"
 
 problems = []
 spec_ids = []
