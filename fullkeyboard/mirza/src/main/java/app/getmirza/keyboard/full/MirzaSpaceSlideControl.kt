@@ -18,6 +18,8 @@ class MirzaSpaceSlideControl(
     private val catchUp: () -> Unit,
     /** The space press ended without its release (the slide cancelled it): what counts presses must know. */
     private val pressCancelled: () -> Unit = {},
+    /** A step is about to move the cursor: reports after it are not late ones of earlier typing (س۲). */
+    private val stepStarts: () -> Unit = {},
 ) : AnyKeyboardView.MirzaSpaceSlide {
     /** A slide is going on. */
     var active = false
@@ -49,6 +51,7 @@ class MirzaSpaceSlideControl(
     override fun onSpaceSlideStep(left: Boolean) {
         val offset = slide?.step(left) ?: return // the line's edge: nothing moves
         val place = lineStart + offset
+        stepStarts()
         if (runCatching { connection()?.setSelection(place, place) }.getOrNull() == true) {
             target = place
             targetReported = false

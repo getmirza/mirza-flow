@@ -41,13 +41,13 @@ What the numbers show:
 - **The first sample after a new install is not usable.** Two runs right after `adb install` logged a first open of 62 and 219 ms.
 - **No absolute budget is met on the emulator.** Software graphics make almost every frame late. Phone numbers are still needed (below).
 
-### Open defect: letters land out of place in fast typing (س۲)
+### Fixed defect: letters landed out of place in fast typing (س۲)
 
-At 10 taps per second, a few letters are not written where they were typed. They end up at the end of the draft, the last displaced letter first: «سلام» became «سلم» and its «ا» was found after the last word. All 200 characters arrive, so nothing is dropped; the cursor is one place too far left after such a letter and the rest of the text is typed before it. This happens in the parent release too (7 letters in its run, 1 and 2 in the two runs of this branch) and on every run made, so the release gate fails on it today.
+At 10 taps per second, a few letters were not written where they were typed: «سلام» became «سلم» and its «ا» was found after the last word. All 200 characters arrived. This happened in the parent release too (7 letters in its run, 1 and 2 in two runs of F2).
 
-Cause (hypothesis, not confirmed with a log): `AnySoftKeyboardSuggestions.onUpdateSelection` expects one cursor report per letter and forgets the expectation at the first report. When two letters are typed before the app's reports come back, a late report is taken as the user moving the cursor inside the word. That file is the suggestion engine, which F2 may not change (wave 3 rule 3). The gate's exact-text check is the test for the fix.
+Cause (confirmed with a test and a log): `AnySoftKeyboardSuggestions.onUpdateSelection` expected one cursor report per edit and forgot the expectation at the first report. When two letters were typed before the app's reports came back, a late report was taken as the person moving the cursor inside the word. Fix (S2, `fix/full-keyboard-fast-typing-order`): the engine keeps the cursor places its own edits lead to (`ExpectedSelection`) and takes their late reports for its own. Details: `keyboard/progress/S2.md`; tests: `MirzaFastTypingOrderTest`.
 
-Decision (review of PR #100, 26 November): the gate keeps blocking. No full keyboard release goes out through `:mirza:checkReleaseSpeed` while letters move at 10 taps a second. The fix is separate work, in progress on branch `fix/full-keyboard-fast-typing-order`. Do not relax the exact-text check to let a release through.
+Gate with the fix (26 November, `:mirza:checkReleaseSpeed`, 3 runs): 1 run passed, with all 200 characters in order and every measurement inside the baseline allowances. 2 runs stopped before the text check, because the tap injector's own pace check failed on the busy host (one tap 226 ms late; p95 jitter 79 ms). That is the fixture, not the keyboard: run the gate again when it happens. The exact-text check stays as it is.
 
 The parent app emitted no separate open and switch samples. Its numbers come from the meter's summary line (six opens, ten switches); the 33 ms process-restart open was observed separately. Opening samples in the gate now record individual draws. The IME markers exclude any app start and graphics presentation time outside the marked interval. The existing keys marker can be replaced by an up event before the next draw. Character handoff precedes editor rendering. Suggestion processing time excludes its 80 ms scheduling delay and presentation. These distinctions matter when judging the absolute budgets.
 

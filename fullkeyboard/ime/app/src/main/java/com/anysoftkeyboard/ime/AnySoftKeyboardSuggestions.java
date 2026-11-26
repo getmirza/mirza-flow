@@ -485,13 +485,22 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       Logger.v(TAG, "onUpdateSelection: no-change. Discarding.");
       return;
     }
+    if (isOwnSelectionReport()) {
+      // Mirza (spec س۲): typing ran ahead of the app; this is the report of an earlier own edit.
+      // The wait for the newest edit's report goes on.
+      // Places only, no text. `adb shell setprop log.tag.MirzaOrder DEBUG` shows it in a release.
+      if (android.util.Log.isLoggable("MirzaOrder", android.util.Log.DEBUG)) {
+        android.util.Log.d(
+            "MirzaOrder", "late own report " + oldSelStart + ">" + newSelStart + " word=" + mWord.charCount());
+      }
+      return;
+    }
     mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
 
     if (isExpectedEvent) {
       Logger.v(TAG, "onUpdateSelection: Expected event. Discarding.");
       return;
     }
-
     final boolean cursorMovedUnexpectedly = (oldSelStart != newSelStart || oldSelEnd != newSelEnd);
     if (cursorMovedUnexpectedly) {
       mLastSpaceTimeStamp = NEVER_TIME_STAMP;
@@ -632,8 +641,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   @Override
+  protected void forgetUnreportedOwnEdits() {
+    super.forgetUnreportedOwnEdits();
+    mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
+  }
+
+  @Override
   protected boolean isSelectionUpdateDelayed() {
-    return mExpectingSelectionUpdateBy > 0;
+    return mExpectingSelectionUpdateBy > 0 || hasUnreportedOwnEdits();
   }
 
   protected boolean shouldRevertOnDelete() {
@@ -1074,6 +1089,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       }
       mWord.setCursorPosition(toLeft.length());
       final int globalCursorPosition = getCursorPosition();
+      noteOwnComposingRegion(
+          globalCursorPosition - toLeft.length(), globalCursorPosition + toRight.length());
       ic.setComposingRegion(
           globalCursorPosition - toLeft.length(), globalCursorPosition + toRight.length());
 

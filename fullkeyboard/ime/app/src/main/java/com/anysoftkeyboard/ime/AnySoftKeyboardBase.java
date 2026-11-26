@@ -83,6 +83,12 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   protected int mGlobalCandidateStartPositionDangerous = 0;
   protected int mGlobalCandidateEndPositionDangerous = 0;
 
+  // Mirza (spec س۲): where the keyboard's own edits put the cursor, to know their late reports.
+  private final ExpectedSelection mExpectedSelection = new ExpectedSelection();
+  @Nullable private InputConnection mEditConnectionTarget;
+  @Nullable private InputConnection mEditConnection;
+  private boolean mOwnSelectionReport = false;
+
   protected final ModifierKeyState mShiftKeyState =
       new ModifierKeyState(true /*supports locked state*/);
   protected final ModifierKeyState mControlKeyState =
@@ -155,7 +161,63 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
    * a Mirza service may return a connection that notes its own edits here.
    */
   protected InputConnection getEditConnection() {
-    return getCurrentInputConnection();
+    final InputConnection target = getCurrentInputConnection();
+    if (target != mEditConnectionTarget) {
+      mEditConnectionTarget = target;
+      mEditConnection = target == null ? null : mExpectedSelection.wrap(target);
+    }
+    return mEditConnection;
+  }
+
+  @Override
+  @CallSuper
+  public void onStartInput(android.view.inputmethod.EditorInfo attribute, boolean restarting) {
+    super.onStartInput(attribute, restarting);
+    mExpectedSelection.reset(attribute.initialSelStart, attribute.initialSelEnd);
+  }
+
+  // The framework's own key sending writes through the app's connection, past the edit
+  // connection: a new line and a digit as a key (sendDownUpKeyEvents), any other character as text.
+  @Override
+  public void sendKeyChar(char charCode) {
+    if (charCode != '\n' && (charCode < '0' || charCode > '9')) mExpectedSelection.onChar();
+    super.sendKeyChar(charCode);
+  }
+
+  @Override
+  public void sendDownUpKeyEvents(int keyEventCode) {
+    mExpectedSelection.onKeyDown(keyEventCode);
+    super.sendDownUpKeyEvents(keyEventCode);
+  }
+
+  /**
+   * Mirza (spec س۲): the last selection report was the late answer to one of the keyboard's own
+   * edits while later own edits still wait for theirs, not a move of the cursor by the person or
+   * the app.
+   */
+  protected boolean isOwnSelectionReport() {
+    return mOwnSelectionReport;
+  }
+
+  /**
+   * Mirza (spec س۲): the person moves the cursor through the keyboard, past the edit connection (a
+   * slide on the space bar). No report after this is a late one of an earlier edit.
+   */
+  protected void forgetUnreportedOwnEdits() {
+    mExpectedSelection.forget();
+  }
+
+  /**
+   * Mirza (spec س۲): the keyboard marks a composing word through a connection that may not be the
+   * edit connection (the delayed restart of suggestions gets the app's own).
+   */
+  protected void noteOwnComposingRegion(int start, int end) {
+    mExpectedSelection.onComposingRegion(start, end);
+  }
+
+  /** Mirza (spec س۲): the keyboard's own edits still wait for the app's selection report. */
+  protected boolean hasUnreportedOwnEdits() {
+    return mExpectedSelection.hasPending();
   }
 
   public void sendDownUpKeyEvents(int keyEventCode, int metaState) {
@@ -556,6 +618,9 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
           candidatesStart,
           candidatesEnd);
     }
+    mOwnSelectionReport =
+        mExpectedSelection.onReport(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
     mGlobalCursorPositionDangerous = newSelEnd;
     mGlobalSelectionStartPositionDangerous = newSelStart;
     mGlobalCandidateStartPositionDangerous = candidatesStart;
