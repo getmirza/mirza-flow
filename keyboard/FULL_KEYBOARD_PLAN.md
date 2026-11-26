@@ -4,15 +4,20 @@ Spec: `keyboard/FULL_KEYBOARD_SPEC.md` (draft 0.9). Every work package (WP) name
 Reader: an implementing agent (Opus). One agent session does one WP. Write in the order given by "Depends on".
 Board: https://trello.com/b/mYHYO0Pg — one card per WP; comments start with «پاسخ Claude:».
 
-## 0. Status (25 Nov 2026)
+## 0. Status (26 Nov 2026)
 
-Merged into `feature/full-keyboard` (test build 1.0.16-alpha17, owner's phone test pending):
-- Wave 1: F1 (base repairs), F3 (typing bench), C1 (look audit), V1 (cleanup tone evaluation), V3 (server action states).
-- Wave 2a (the owner's three complaints): A1+A2 (reversible auto-correct, whole-word backspace), B3 (clipboard), D1 (dictionary and typo fixer; new WP).
-- CI job `fullkeyboard` runs the full keyboard's unit tests on every pull request (183 tests on 25 Nov).
+Merged into `feature/full-keyboard` (test build 1.0.18-alpha19, owner's phone test pending):
+- Wave 1: F1, F3, C1, V1, V3. Wave 2a: A1+A2, B3, D1. G1. Wave 2b: A3, B1+B2, U1.
 
-Next, in this order: G1 (feature guard, below), A3, B1+B2, U1, then F2 on the owner's phone numbers, C2, A4–A7, B4, B5, U2, U3, V2, V4–V6, I1–I4, M2, M3.
-Open before any release: a complete second review of D1 (typo fixer, learning, licences), which the second reviewer did not finish; the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
+Owner feedback of 26 Nov (spec section «ن», ن۱–ن۹, card https://trello.com/c/ypyUe7aK) is owned by the thread «کیبرد ۲»:
+- K (`feature/full-keyboard-k`, PR #75): ن۱–ن۴, ن۷ (keys, icons, layouts, hold space for language).
+- T (`feature/full-keyboard-t`, PR #74): ن۵, ن۶, ن۹ (clipboard cards, back key, top-bar toggle).
+- Q (`feature/full-keyboard-q`): ن۸ (suggestion and swipe quality, measured with monkeytype word lists).
+- Until K, T and Q merge, no other WP changes their hot files: layouts XML, `Keyboard.java`, `KeyboardSwitcher.java`, `AnyKeyboardViewBase.java`, `MirzaTopBar.kt`, `MirzaClipboardPanel.kt`, `MirzaClipHistory.kt`, the suggestion and swipe engine. WPs that need them (A5, A6, A7, B4, C3, I2) wait.
+
+Wave 3 (started 26 Nov, independent of K, T, Q): C2+C2b, U2+U3, A4 (rules only; the key design waits for the owner's A/B decision), V2, V5, and the second review of D1.
+Then: A5, A6, A7, B4, B5, C3 after K, T, Q merge; F2 on the owner's phone numbers; V4 and V6 with their server endpoints and owner decisions; I1–I4 after the designer decision; M2, M3 after the benchmark gate.
+Open before any release: the D1 second review; the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
 
 ## 1. Rules for every WP
 
