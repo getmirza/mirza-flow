@@ -1191,6 +1191,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
           canvas.translate(drawableX, drawableY);
           iconToDraw.setBounds(0, 0, drawableWidth, drawableHeight);
+          com.anysoftkeyboard.mirza.MirzaKeyIcon.tint(key, iconToDraw, paint.getColor());
           iconToDraw.draw(canvas);
           canvas.translate(-drawableX, -drawableY);
           if (keyIsSpace && drawKeyboardNameText) {
