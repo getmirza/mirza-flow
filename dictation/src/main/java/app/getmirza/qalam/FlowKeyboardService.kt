@@ -92,10 +92,11 @@ class VoicePanel(
     var beforeWrite: () -> Unit = {}
 
     /**
-     * Rewrites a result of the offline engine before it is written: such text skips the server cleanup. The full
+     * Rewrites a result decoded on the phone before it is written: such text skips the server cleanup. Called only
+     * for a result whose [TextOrigin.onDevice] is true, with the language of the model that decoded it. The full
      * keyboard puts its Persian writing rules here (plan WP A4); the voice keyboard leaves the text as it is.
      */
-    var offlineText: (String) -> String = { it }
+    var offlineText: (text: String, modelLanguage: String?) -> String = { text, _ -> text }
     private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
@@ -168,8 +169,10 @@ class VoicePanel(
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
-                override fun commit(result: String) {
-                    val text = if (DictationEngines.lastWasOffline) offlineText(result) else result
+                override fun commit(text: String) = commit(text, TextOrigin.SERVER)
+
+                override fun commit(result: String, origin: TextOrigin) {
+                    val text = if (origin.onDevice) offlineText(result, origin.modelLanguage) else result
                     val field = currentInputEditorInfo
                     if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
                         RecentDictations.add(this@VoicePanel, text)

@@ -28,6 +28,9 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Volatile private var bridge: SpeechBridge? = null
     /** The model file [bridge] was loaded from; another choice means loading again. */
     private var loadedPath: String? = null
+    /** The language of the model [bridge] was loaded from. */
+    @Volatile override var modelLanguage: String? = null
+        private set
 
     @Synchronized
     override fun prepare() {
@@ -47,6 +50,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
                 )
             }
             loadedPath = dir.absolutePath
+            modelLanguage = spec.language
         } catch (e: Throwable) {
             // Reflection wraps the real cause; the log should show it.
             val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
@@ -98,6 +102,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         runCatching { bridge?.close() }
         bridge = null
         loadedPath = null
+        modelLanguage = null
     }
 
     companion object {

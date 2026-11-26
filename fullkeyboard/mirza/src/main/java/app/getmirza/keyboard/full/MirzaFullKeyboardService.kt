@@ -42,6 +42,13 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 open class MirzaFullKeyboardService : SoftKeyboard() {
     private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
     private lateinit var voicePanel: VoicePanel
+
+    /**
+     * The last offline voice text the Persian rules changed: the model's words and each changed stretch, so one word
+     * or the whole result can be put back (review A4-4; offsets from the start of the written text). Memory only.
+     */
+    internal var lastOfflineTidy: PersianTidy.Result? = null
+        private set
     private var frameMetricsOn = false
 
     private var voiceView: View? = null
@@ -142,8 +149,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
-        // A4: offline voice text skips the server cleanup; Mirza's Persian writing rules tidy it (Persian model only).
-        voicePanel.offlineText = { if (app.getmirza.qalam.OfflineModels.language(this) == "fa") PersianTidy.tidy(it) else it }
+        // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
+        // language is the one of the model that decoded this result, not the current choice (review A4-3).
+        PersianTidy.Words.install(this)
+        voicePanel.offlineText = { text, language ->
+            if (language != "fa") text else PersianTidy.tidy(text).also { lastOfflineTidy = it }.text
+        }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()

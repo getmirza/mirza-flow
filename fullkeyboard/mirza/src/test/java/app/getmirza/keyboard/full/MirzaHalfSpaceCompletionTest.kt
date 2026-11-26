@@ -58,6 +58,52 @@ class MirzaHalfSpaceCompletionTest {
         assertEquals("کتاب${z}ه ", kb.field.value)
     }
 
+    @Ignore("BROKEN until WP Q (review A4-5): the spec's completion is «کتاب‌ها»; the patch offers the most common word, «کتاب‌های»")
+    @Test
+    fun `letters after a typed half-space offer the spec's word kitab-ha itself`() {
+        kb.type("کتاب${z}ه")
+        assertTrue("strip: ${kb.service.strip()}", "کتاب${z}ها" in kb.service.strip())
+    }
+
+    @Ignore("BROKEN until the A4 half-space patch lands with WP Q (review A4-5): a typo fix takes away or moves a typed half-space")
+    @Test
+    fun `space never takes away or moves a half-space the person typed`() {
+        kb.type("کت${z}اب${z}ها")
+        kb.space()
+        assertEquals("کت${z}اب${z}ها ", kb.field.value)
+        kb.type("کت${z}ابها")
+        kb.space()
+        assertEquals("کت${z}اب${z}ها کت${z}ابها ", kb.field.value)
+    }
+
+    @Ignore("BROKEN until WP Q (review A4-6, not in the patch): the restart scan stops at the half-space and composes only «خوام»")
+    @Test
+    fun `the cursor back in a committed half-space word composes the whole word`() {
+        kb.type("می${z}خوام")
+        kb.space()
+        kb.field.setSelection(7, 7) // the end of «می‌خوام», before the space
+        kb.idle()
+        assertEquals("strip: ${kb.service.strip()}", "می${z}خوام", kb.service.strip().firstOrNull())
+    }
+
+    @Ignore("BROKEN until WP Q (review A4-6, not in the patch): a swipe after a typed half-space starts with a regular space")
+    @Test
+    fun `a swipe right after a typed half-space joins the word`() {
+        kb.swipeReady()
+        kb.type("می$z")
+        kb.swipe("خوبی")
+        assertTrue("field: «${kb.field.value}»", kb.field.value.startsWith("می${z}خوبی"))
+    }
+
+    @Ignore("BROKEN until WP Q (review A4-6, not in the patch): the half-space key after a swiped word must take the space after it")
+    @Test
+    fun `the half-space key right after a swiped word joins to it`() {
+        kb.swipeReady()
+        kb.swipe("سلام")
+        kb.type(z)
+        assertEquals("سلام$z", kb.field.value)
+    }
+
     @Ignore("BROKEN until the A4 half-space patch lands with WP Q: «کتابه» is a listed word, so no completion is offered")
     @Test
     fun `a listed word that begins a half-space word offers it and space keeps the typed word`() {

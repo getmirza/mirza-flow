@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicInteger
 interface OfflineDecoder {
     fun prepare()
     fun decode(samples: FloatArray): String
+    /** The language of the loaded model; null when unknown. */
+    val modelLanguage: String? get() = null
 }
 
 /**
@@ -30,11 +32,14 @@ class OfflineSession(
     @Volatile private var previewBusy = false
     private var lastPreviewAt = 0L
     private var lastPreviewMs = 0
+    /** The language of the model that decoded this session; null once a decode ran on another model (switched). */
+    @Volatile private var language: String? = null
 
     init {
         worker.execute {
             try {
                 decoder.prepare()
+                language = decoder.modelLanguage
                 if (!cancelled) listener.onOpen()
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)
@@ -69,12 +74,14 @@ class OfflineSession(
     /** The last phrase is decoded after the user stops, and a slow phone may need a while. */
     override val finishGraceMs: Long get() = 20_000
     override val onDevice: Boolean get() = true
+    override val modelLanguage: String? get() = language
 
     private fun submitFinal(segment: ShortArray) {
         worker.execute {
             if (cancelled) return@execute
             try {
                 val text = PersianItn.convert(decoder.decode(toFloats(segment)).trim())
+                if (decoder.modelLanguage != language) language = null
                 finalsDone.incrementAndGet()
                 if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text "))
                 else listener.onMessage(ServerMessage.Partial(""))
@@ -99,6 +106,7 @@ class OfflineSession(
                 try {
                     if (cancelled) return@execute
                     val text = PersianItn.convert(decoder.decode(toFloats(snapshot)).trim())
+                    if (decoder.modelLanguage != language) language = null
                     // A phrase that was finalised meanwhile already replaced this preview.
                     if (epoch == finalsDone.get() && text.isNotEmpty()) listener.onMessage(ServerMessage.Partial(text))
                 } catch (_: Throwable) {
