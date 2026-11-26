@@ -67,6 +67,8 @@ object MirzaLicences {
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_realwords.tsv" to "LEIPZIG",
+        // Next-letter statistics (A6) from the three word lists below: no words, only letter-after-letter shares.
+        "mirza/src/main/assets/touch_bias.tsv" to "LEIPZIG, ENGLISH, ARABIC",
         "addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_1.dict" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_2.dict" to "LEIPZIG",

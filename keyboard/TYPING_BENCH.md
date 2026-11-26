@@ -7,6 +7,44 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Work package A6 (26 Nov 2026, after review 1): probability-sized touch areas (spec پ۴ج)
+
+Test: `TouchReplayBenchTest` (reports in `mirza/build/typing-bench/touch-replay*.txt`). Each letter of the bench
+sentences is tapped on the real phone-size layout through the engine's real touch-to-key step. Every tap goes once
+through the drawn keys and once through Mirza's touch areas (a paired run). **Noise model (synthetic; no recorded
+touches yet):** each tap lands at the key's centre plus an independent normal offset, standard deviation σ × the key's
+width across and σ × its height down; no systematic thumb drift. The context for the next letter is the letters the
+touch-area run produced, pushed after each letter as the keyboard service does. Letters only on a long press are not
+counted. Strength and maximum shift were chosen on the even-numbered sentences (`touch-replay-sweep.txt`, strengths
+1.5 to 8); the numbers below are the odd-numbered sentences and an out-of-list set (`typing_bench/touch_oov.tsv`:
+names, brand names and Persian loan verbs on the Persian page, Finglish on the English page, minus any word in the
+keyboard's lists), 3 seeds each.
+
+Shipped settings (review 1): the areas act **only on touches outside every drawn key** (the gaps), so a touch inside a
+drawn key always selects it; a border moves at most 0.15 of the key's shorter side; full move at a letter about
+e^4 ≈ 55 times likelier than average (`MirzaTouchBias.DEFAULT_STRENGTH` 4.0).
+
+| Set, σ | Letters | Wrong, drawn keys | Wrong, touch areas | Fixed | Stolen | Stolen inside the drawn key |
+|---|---|---|---|---|---|---|
+| Persian, 0.15 | 15,678 | 11 | 5 | 6 | 0 | 0 |
+| Persian, 0.20 | 15,678 | 141 | 117 | 34 | 10 | 0 |
+| Persian, 0.25 | 15,678 | 699 | 544 | 175 | 20 | 0 |
+| Persian out-of-list, 0.20 | 1,164 | 10 | 5 | 5 | 0 | 0 |
+| Persian out-of-list, 0.25 | 1,164 | 35 | 31 | 9 | 5 | 0 |
+| English, 0.15 | 6,318 | 3 | 1 | 2 | 0 | 0 |
+| English, 0.20 | 6,318 | 52 | 37 | 16 | 1 | 0 |
+| English, 0.25 | 6,318 | 251 | 215 | 45 | 9 | 0 |
+| English (Finglish) out-of-list, 0.20 | 846 | 8 | 4 | 4 | 0 | 0 |
+| English (Finglish) out-of-list, 0.25 | 846 | 27 | 26 | 4 | 3 | 0 |
+
+"Stolen": right with the drawn keys, wrong with the touch areas. Not shipped, for comparison: letting the areas also
+move up to 0.15 inside a key's border gives Persian σ 0.20 141 → 114 and σ 0.25 699 → 511, but takes 1 letter from
+inside its own drawn key at each of those levels (and 1 on each out-of-list set). Centre taps (σ = 0): no wrong letter.
+Cost per touch on the JVM of this server: 327 ns drawn keys, 339 ns touch areas (context pushed on the key path; the
+touch path allocates nothing; the test fails above 20 µs). Not measured: real fingers (systematic offsets are larger
+than this model); the effect on suggestions (the nearby-letter list starts with the chosen letter); Arabic (no Arabic
+test set).
+
 ## Work package D1b (26 Nov 2026): real words the list lacks, ambiguous half-space forms
 
 D1 second review, D1-R2. Space kept rewriting real words the word list lacks («مسته» → «پسته», «رافق» → «بافق») and
