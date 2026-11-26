@@ -44,7 +44,7 @@ object MirzaWordReports {
     /** The disclosure and the switch show: a build with a server address, or a debug build (for review on the emulator). */
     val shown: Boolean get() = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL.isNotEmpty() || app.getmirza.keyboard.BuildConfig.DEBUG
 
-    /** Set at start ([install]); tests put their own. The keyboard service reports through it only. */
+    /** Set at start ([start]); tests put their own. The keyboard service reports through it only. */
     @Volatile var reporter: WordReporter? = null
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context)
@@ -52,7 +52,8 @@ object MirzaWordReports {
     fun isOn(context: Context) = prefs(context).getBoolean(PREF_ON, false)
     fun wasAsked(context: Context) = prefs(context).getBoolean(PREF_ASKED, false)
 
-    fun install(context: Context) {
+    /** Called once when the app starts; reads only its own settings, no pack table (MirzaPacksTest, review 3). */
+    fun start(context: Context) {
         val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
         val json = "application/json; charset=utf-8".toMediaType()

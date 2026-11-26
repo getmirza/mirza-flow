@@ -26,7 +26,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // Trust (spec ا۱, ا۳, ا۶): the usage switch and private mode gate every usage event; word reports ask once.
         MirzaPrivacy.loadUsage(this)
         MirzaPrivacy.installUsageGate()
-        MirzaWordReports.install(this)
+        MirzaWordReports.start(this)
         KeyboardSettingsExtras.onShown = MirzaWordReports::askOnce
         // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
