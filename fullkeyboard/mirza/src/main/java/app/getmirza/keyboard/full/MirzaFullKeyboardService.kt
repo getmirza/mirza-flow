@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
@@ -408,7 +409,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         askShell = shell
 
-        val voice = voicePanel.createView()
+        // Speed (spec س۴): an empty frame holds the voice panel's place; the panel is built on the first show of voice.
+        val voice = FrameLayout(this)
         voiceView = voice
 
         val root = FrameLayout(this).apply {
@@ -456,6 +458,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         voicePanel.onStartInputView(restarting)
         closePages()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
@@ -1438,7 +1441,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncModeVisibility()
     }
 
+    private fun ensureVoiceView() {
+        val holder = voiceView as? FrameLayout ?: return
+        if (holder.childCount > 0) return
+        holder.addView(voicePanel.createView(), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // The window is already shown: ask for the insets again, or the panel's bottom padding misses the system bar.
+        ViewCompat.requestApplyInsets(holder)
+    }
+
     private fun syncModeVisibility() {
+        if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         val isVoice = modeController.mode == KeyboardMode.VOICE && !voiceRewriteReview
         voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
         askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE

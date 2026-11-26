@@ -228,6 +228,19 @@ class MirzaFeatureGuardTest {
         assertEquals("a new start keeps voice", View.VISIBLE, kb.voiceView.visibility)
     }
 
+    @Test
+    fun `opening in keys defers building the voice controls until the mic is tapped`() {
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.start(corrections)
+        val keyboard = tr("صفحه‌کلید", "Keyboard")
+        assertEquals("the voice controls are not built on this open", 0, (kb.voiceView as ViewGroup).childCount)
+
+        kb.tap(kb.topBar.view, tr("حالت صوتی", "Voice mode"))
+        assertTrue("the first switch builds usable controls", kb.buttons(kb.voiceView).any { kb.name(it) == keyboard })
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        assertEquals(View.VISIBLE, kb.keysView.visibility)
+    }
+
     /** ظ۳ (owner, 24 Nov: one fixed frame): in the real keyboard the voice screen is exactly the keys' height. */
     @Test
     fun `in the real keyboard the voice screen fills the keys frame and switching keeps the height`() {
