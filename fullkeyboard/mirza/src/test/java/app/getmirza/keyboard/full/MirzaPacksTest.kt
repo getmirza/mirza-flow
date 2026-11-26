@@ -594,6 +594,9 @@ class PackTestServer : Closeable {
 
     fun unpublish(kind: MirzaPackKind) { entries.remove(kind.id) }
 
+    /** The manifest entry of [kind] as published. */
+    fun entry(kind: MirzaPackKind): String = entries.getValue(kind.id)
+
     fun publish(kind: MirzaPackKind, version: Int, bytes: ByteArray, sha256: String? = null, size: Long? = null, minVersionCode: Int = 0) {
         val name = "${kind.id}-$version.tsv"
         files[name] = bytes
