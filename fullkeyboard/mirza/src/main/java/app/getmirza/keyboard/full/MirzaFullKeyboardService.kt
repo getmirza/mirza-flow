@@ -366,6 +366,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
+        voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
+    }
+
+    override fun onFinishInput() {
+        voicePanel.onInputRestarted()
+        super.onFinishInput()
     }
 
     /** Mirza's clipboard has its own privacy rules; the engine keeps no clipboard copy in memory (C1). */
@@ -884,7 +890,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
         if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
         cursorAtStart = atStart
-        voicePanel.onFieldChanged() // an offered «send» goes when the draft changed (V5, review 1)
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
         if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
             digitHandler.removeCallbacks(digitRefresh)

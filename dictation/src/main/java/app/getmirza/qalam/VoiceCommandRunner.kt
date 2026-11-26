@@ -12,17 +12,13 @@ interface CommandField {
     fun after(max: Int): String?
     /** Deletes [count] characters before the cursor and writes [text] there, as one edit. */
     fun replaceBefore(count: Int, text: String): Boolean
-    /** True when the field's own action is «send». */
-    fun canSend(): Boolean
-    /** Presses the field's «send»; false when the editor refused it. */
-    fun send(): Boolean
 }
 
 /**
- * Runs a [VoiceCommand] on the field (spec ص۷). Every command can be taken back (plan V5): for [UNDO_MS] the panel's
- * button undoes it, and «برگردون» undoes the last command while the field, the cursor and the text around it are as
- * the command left them. «بفرست» only offers a «send» chip: a sent message cannot come back, so only the person's tap
- * sends, in the same field with the same draft (review 1, decision 1).
+ * Runs a [VoiceCommand] on the field (spec ص۷). Every command only writes a mark at the cursor, so every command can be
+ * taken back (plan V5): for [UNDO_MS] the panel's button undoes it, and «برگردون» undoes the last command while the
+ * editor session, the cursor and the text around it are as the command left them. There is no send and no delete in
+ * this release (review 2; keyboard/VOICE_COMMANDS.md §4).
  */
 class VoiceCommandRunner(
     private val field: () -> CommandField?,
@@ -43,11 +39,7 @@ class VoiceCommandRunner(
         val contextAfter: String,
     )
 
-    /** The draft a «send» chip was offered for. */
-    private data class SendOffer(val session: Int, val draft: String)
-
     private var last: Edit? = null
-    private var offer: SendOffer? = null
     private var generation = 0
 
     /** The panel's status line, or null. */
@@ -58,21 +50,20 @@ class VoiceCommandRunner(
     var undoOpen = false
         private set
 
-    /** True while the «send» chip is shown; only its tap ([confirmSend]) sends. */
-    val sendOffered: Boolean get() = offer != null
-
-    /** Ordinary dictated text was written: the last command can no longer be taken back, and the draft changed. */
+    /** Ordinary dictated text was written: the last command can no longer be taken back. */
     fun textWritten() {
         last = null
-        offer = null
         close()
     }
 
-    /** Another field, the keyboard hidden or the service gone: no undo and no send is left over (review 1). */
+    /**
+     * The input started again or finished (another field, the same field restarted, the keyboard hidden or gone): the
+     * undo record ends here, even when the editor and its text look the same (review 2, finding 2: a chat app may
+     * reuse one text box for another chat).
+     */
     fun fieldChanged() {
-        val had = offer != null || last != null || note != null
+        val had = last != null || note != null
         last = null
-        offer = null
         close()
         if (had) changed()
     }
@@ -81,19 +72,9 @@ class VoiceCommandRunner(
     fun run(command: VoiceCommand): Boolean {
         if (command == VoiceCommand.UNDO) return undo()
         val f = field() ?: return false
-        offer = null
-        if (command == VoiceCommand.SEND) {
-            if (!f.canSend()) return say(tr("این کادر دکمهٔ فرستادن ندارد", "This field has no send button"))
-            val draft = draft(f) ?: return say(tr("کادر جواب نداد", "The field did not answer"))
-            last = null
-            close()
-            offer = SendOffer(f.session, draft)
-            note = tr("برای فرستادن، «فرستادن» را بزنید", "Tap «Send» to send")
-            changed()
-            return true
-        }
-        val sel = f.selection() ?: return say(tr("کادر جواب نداد", "The field did not answer"))
-        // A command never replaces selected text: the selection stays as it was (review 1, decision 5).
+        // A command never replaces selected text, and a field that does not say where the selection is may have some:
+        // the command does nothing then (review 2, finding 3).
+        val sel = f.selection() ?: return say(tr("کادر جواب نداد؛ فرمان اجرا نشد", "The field did not answer; the command did nothing"))
         if (sel.first != sel.second) return say(tr("متنی انتخاب شده؛ فرمان اجرا نشد", "Text is selected; the command did nothing"))
         when (command) {
             VoiceCommand.PERIOD, VoiceCommand.COMMA, VoiceCommand.QUESTION -> {
@@ -116,44 +97,12 @@ class VoiceCommandRunner(
                 val spaces = before.length - before.trimEnd(' ').length
                 return edit(f, sel.first, before.takeLast(spaces), "\n", tr("خط بعد", "New line"))
             }
-            VoiceCommand.DELETE_SENTENCE -> {
-                val before = f.before(SENTENCE_LOOKBACK) ?: return false
-                val start = lastSentenceStart(before)
-                if (start == before.length) return say(tr("جمله‌ای برای پاک کردن نیست", "No sentence to delete"))
-                return edit(f, sel.first, before.substring(start), "", tr("جملهٔ آخر پاک شد", "Last sentence deleted"))
-            }
-            VoiceCommand.SEND, VoiceCommand.UNDO -> return false
+            VoiceCommand.UNDO -> return false
         }
     }
 
-    /** The «send» chip was tapped: sends only in the same field with the same draft. */
-    fun confirmSend(): Boolean {
-        val o = offer ?: return false
-        offer = null
-        val f = field()
-        if (f == null || f.session != o.session || draft(f) != o.draft) {
-            return say(tr("متن عوض شده؛ فرستاده نشد", "The text changed; nothing was sent"))
-        }
-        if (!f.send()) return say(tr("پیام فرستاده نشد", "The message was not sent"))
-        return say(tr("فرستاده شد", "Sent"))
-    }
-
-    /** The field reported a change: the «send» chip goes when the field or its draft is no longer the one offered. */
-    fun checkSendOffer() {
-        val o = offer ?: return
-        val f = field()
-        if (f != null && f.session == o.session && draft(f) == o.draft) return
-        offer = null
-        note = null
-        changed()
-    }
-
-    /** Takes back the last command: a send not confirmed yet, or the text change if the field is as it left it. */
+    /** Takes back the last command's text change, if the field is as the command left it. */
     fun undo(): Boolean {
-        if (offer != null) {
-            offer = null
-            return say(tr("فرستادن لغو شد", "Send cancelled"))
-        }
         val edit = last ?: return say(tr("فرمانی برای برگرداندن نیست", "Nothing to undo"))
         last = null
         val f = field() ?: return say(tr("متن عوض شده و برنمی‌گردد", "The text changed; nothing undone"))
@@ -169,13 +118,6 @@ class VoiceCommandRunner(
         // The same windows as at the edit, so text that appeared where there was none is seen too.
         if (f.before(CONTEXT + e.inserted.length) != e.contextBefore + e.inserted) return false
         return f.after(CONTEXT) == e.contextAfter
-    }
-
-    private fun draft(f: CommandField): String? {
-        val sel = f.selection() ?: return null
-        val before = f.before(DRAFT_LOOKBACK) ?: return null
-        val after = f.after(DRAFT_LOOKBACK) ?: return null
-        return "${sel.first}:${sel.second}:$before\u0000$after"
     }
 
     private fun edit(f: CommandField, at: Int, removed: String, inserted: String, done: String): Boolean {
@@ -227,27 +169,7 @@ class VoiceCommandRunner(
     companion object {
         const val UNDO_MS = 3_000L
         private const val LOOKBACK = 64
-        private const val SENTENCE_LOOKBACK = 2_000
         /** Text checked on each side of a command's edit before it is taken back. */
         private const val CONTEXT = 32
-        /** Text compared on each side of the cursor before a confirmed «send». */
-        private const val DRAFT_LOOKBACK = 1_000
-        private const val ENDS = ".!?؟\n"
-
-        /**
-         * Where the last sentence before the cursor starts: after the end mark of the sentence before it, past the
-         * spaces there. A sentence keeps its own end mark and the spaces after it. [before].length: nothing to delete.
-         */
-        fun lastSentenceStart(before: String): Int {
-            var end = before.length
-            while (end > 0 && before[end - 1].isWhitespace()) end--
-            if (end == 0) return before.length
-            var i = end - 1
-            if (before[i] in ENDS) i--
-            while (i >= 0 && before[i] !in ENDS) i--
-            var start = i + 1
-            while (start < end && before[start] == ' ') start++
-            return start
-        }
     }
 }

@@ -47,7 +47,8 @@ class VoiceCommandsTest {
 
     @Test
     fun `arabic letters, vowel marks and half-spaces spell the same command`() {
-        assertEquals(VoiceCommand.DELETE_SENTENCE, VoiceCommands.match("جمله‌ي آخر را پاك كن"))
+        assertEquals(VoiceCommand.QUESTION, VoiceCommands.match("علامتِ سؤال"))
+        assertEquals(VoiceCommand.COMMA, VoiceCommands.match("ويرگول"))
         assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("  خطِ بعد. "))
     }
 
@@ -60,15 +61,23 @@ class VoiceCommandsTest {
         assertNull(VoiceCommands.match("«جمله‌ی آخر را پاك كن.»"))
         assertNull(VoiceCommands.match("\"نقطه\""))
         assertNull(VoiceCommands.match("بفرست!"))
-        assertEquals(VoiceCommand.SEND, VoiceCommands.match("بفرست."))
-        assertEquals(VoiceCommand.SEND, VoiceCommands.match("بفرست ."))
+        assertEquals(VoiceCommand.PERIOD, VoiceCommands.match("نقطه."))
+        assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("خط بعد ."))
     }
 
     @Test
     fun `a half-space inside a word does not split it`() {
-        assertEquals(VoiceCommand.SEND, VoiceCommands.match("ب‌فرست"))
-        assertNull("«پاک‌کن» is the eraser", VoiceCommands.match("پاک‌کن"))
+        assertEquals(VoiceCommand.UNDO, VoiceCommands.match("برگرد‌ون"))
         assertNull(VoiceCommands.match("خط‌بعد"))
-        assertEquals(VoiceCommand.DELETE_SENTENCE, VoiceCommands.match("جمله‌ی آخر را پاک کن"))
+        assertNull(VoiceCommands.match("علامت‌سوال"))
+    }
+
+    // Review 2 (26 Nov, orchestrator): send and delete are not in this release; said alone they are text.
+    @Test
+    fun `send and delete phrases are text in this release`() {
+        for (phrase in listOf("بفرست", "بفرست.", "بفرستش", "ارسال کن", "پاک کن", "پاکش کن", "جملهٔ آخر را پاک کن")) {
+            assertNull(phrase, VoiceCommands.match(phrase))
+        }
+        assertEquals(setOf("PERIOD", "COMMA", "QUESTION", "NEW_LINE", "UNDO"), VoiceCommand.entries.map { it.name }.toSet())
     }
 }

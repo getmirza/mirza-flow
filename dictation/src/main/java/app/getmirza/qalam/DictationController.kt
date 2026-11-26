@@ -513,7 +513,7 @@ class DictationController(
                 // The server never said it had all the audio, so the text so far may stop mid-sentence. Over the
                 // network the whole recording is sent instead; only on-phone recognition keeps what it has.
                 if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone)) sendWholeAudio("no end within the wait")
-                else onFinished(null)
+                else onFinished(null, completed = false)
             }
         }
     }
@@ -522,7 +522,7 @@ class DictationController(
     private fun handleClosed() {
         if (state !is DictationState.Finishing || finishedViaAsync) return
         if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("link closed with no text")
-        else onFinished(null)
+        else onFinished(null, completed = false)
     }
 
     // Final words plus the not-yet-final ones: what the user saw on screen when stopping.
@@ -632,7 +632,7 @@ class DictationController(
                     else -> Unit
                 }
             }
-            is ServerMessage.Finished -> onFinished(message.taskUid)
+            is ServerMessage.Finished -> onFinished(message.taskUid, completed = true)
             is ServerMessage.Error -> {
                 report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
@@ -654,7 +654,12 @@ class DictationController(
         }
     }
 
-    private fun onFinished(taskUid: String?) {
+    /**
+     * The live link ended. [completed]: the recogniser said it had all the audio ([ServerMessage.Finished]). Only then
+     * may the text be a voice command; a closed link or a timeout keeps what it heard as text only, because it may be
+     * the start of a longer sentence (review 2, finding 1).
+     */
+    private fun onFinished(taskUid: String?, completed: Boolean) {
         generation++ // the socket is done; later close/failure callbacks are irrelevant
         session = null
         if (state !is DictationState.Finishing && state !is DictationState.Recording) return
@@ -665,7 +670,7 @@ class DictationController(
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
             return
         }
-        val command = matchCommand(raw)
+        val command = if (completed) matchCommand(raw) else null
         if (command != null) {
             deliverCommand(command)
             set(DictationState.Idle)

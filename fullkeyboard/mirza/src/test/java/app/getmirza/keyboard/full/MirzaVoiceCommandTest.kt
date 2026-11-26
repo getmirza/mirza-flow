@@ -69,9 +69,6 @@ class MirzaVoiceCommandTest {
         kb.idle()
     }
 
-    private val sendName = tr("فرستادن پیام", "Send the message")
-    private fun sendChipShown() = kb.buttons(kb.voiceView).any { kb.name(it) == sendName }
-
     private fun pass(seconds: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
         kb.idle()
@@ -89,8 +86,8 @@ class MirzaVoiceCommandTest {
         dictate("خط بعد.")
         assertEquals("سلام خوبی\n", field.value)
         dictate("فردا میام ")
-        dictate("جملهٔ آخر را پاک کن")
-        assertEquals("سلام خوبی\n", field.value)
+        dictate("نقطه")
+        assertEquals("سلام خوبی\nفردا میام. ", field.value)
         dictate("برگردون")
         assertEquals("سلام خوبی\nفردا میام ", field.value)
     }
@@ -103,85 +100,31 @@ class MirzaVoiceCommandTest {
         assertTrue(field.editorActions.isEmpty())
     }
 
-    // Review 1, finding 1 (26 Nov; decision 1): «بفرست» only offers a chip; the tap sends.
-    @Test
-    fun `send waits for the tap on its chip, never for a timer`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        dictate("سلام ")
-        dictate("بفرست")
-        pass(10)
-        assertTrue("no timer sends", field.editorActions.isEmpty())
-        assertTrue(sendChipShown())
-        kb.tap(kb.voiceView, sendName)
-        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), field.acceptedActions)
-        assertFalse("the chip goes", sendChipShown())
-    }
-
-    @Test
-    fun `send offered in chat A sends nothing after a switch to chat B`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        dictate("سلام علی ")
-        dictate("بفرست")
-        val chatA = field
-        switchEditor(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        field.appReplace("پیش‌نویس دیگر ")
-        kb.idle()
-        pass(10)
-        assertFalse("the chip went with the editor", sendChipShown())
-        assertTrue(chatA.editorActions.isEmpty())
-        assertTrue(field.editorActions.isEmpty())
-    }
-
-    @Test
-    fun `send offered, then the keyboard hidden, sends nothing`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        dictate("سلام ")
-        dictate("بفرست")
-        kb.closeAndOpen()
-        pass(10)
-        assertFalse(sendChipShown())
-        assertTrue(field.editorActions.isEmpty())
-    }
-
-    @Test
-    fun `send offered, then the draft changed, sends nothing`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        dictate("سلام ")
-        dictate("بفرست")
-        field.appReplace("سلام علی ")
-        pass(0) // the app's cursor report reaches the keyboard
-        assertFalse("the chip goes when the draft changes", sendChipShown())
-        assertTrue(field.editorActions.isEmpty())
-    }
-
-    @Test
-    fun `an editor that refuses send gets a short message`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        field.refuseActions = true
-        dictate("سلام ")
-        dictate("بفرست")
-        kb.tap(kb.voiceView, sendName)
-        assertTrue(field.acceptedActions.isEmpty())
-        val message = tr("پیام فرستاده نشد", "The message was not sent")
-        assertTrue("status says it", kb.views(kb.voiceView).any { (it as? android.widget.TextView)?.text?.toString() == message })
-    }
-
     // Review 1, finding 2 (26 Nov; decision 2): the insert path (partial text, cleanup output) writes text only.
     @Test
     fun `text that reaches the insert path is written, even when it reads as a command`() {
-        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
-        panel.insertDictation("بفرست")
+        panel.insertDictation("خط بعد")
         kb.idle()
-        assertEquals("بفرست", field.value)
-        assertTrue(field.editorActions.isEmpty())
-        assertFalse(sendChipShown())
+        assertEquals("خط بعد", field.value)
+    }
+
+    // Review 2 (26 Nov, orchestrator): no send and no delete in this release; the phrases are written as said.
+    @Test
+    fun `send and delete phrases are dictated as text and press nothing`() {
+        kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_SEND })
+        dictate("سلام. ")
+        dictate("بفرست")
+        dictate(" پاک کن")
+        assertEquals("سلام. بفرست پاک کن", field.value)
+        assertTrue("nothing sent", field.editorActions.isEmpty())
+        assertFalse("no send button on the panel", kb.buttons(kb.voiceView).any { kb.name(it) == tr("فرستادن پیام", "Send the message") })
     }
 
     // Review 1, finding 3 (26 Nov; decision 4).
     @Test
-    fun `undo of a delete never writes into another field`() {
-        dictate("سلام. فردا میام ")
-        dictate("جملهٔ آخر را پاک کن")
+    fun `undo of a command never writes into another field`() {
+        dictate("سلام ")
+        dictate("نقطه")
         assertEquals("سلام. ", field.value)
         switchEditor()
         field.appReplace("فیلد دیگر ")
@@ -191,13 +134,55 @@ class MirzaVoiceCommandTest {
     }
 
     @Test
-    fun `undo of a delete does nothing after the cursor moved`() {
-        dictate("سلام. فردا میام ")
-        dictate("جملهٔ آخر را پاک کن")
+    fun `undo of a command does nothing after the cursor moved`() {
+        dictate("سلام ")
+        dictate("نقطه")
         field.setSelection(1, 1)
         kb.idle()
         dictate("برگردون")
         assertEquals("سلام. ", field.value)
+    }
+
+    // Review 2, finding 2 (26 Nov): a chat app reuses its text box for another chat and restarts the input on it.
+    @Test
+    fun `composer reuse, an input restart on the same box with the same text ends the undo`() {
+        dictate("سلام ")
+        dictate("نقطه")
+        assertEquals("سلام. ", field.value)
+        kb.reopen() // same FakeField, same text: only the input restarts (onStartInput)
+        dictate("برگردون")
+        assertEquals("the undo did not cross the restart", "سلام. ", field.value)
+        assertFalse(kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
+    }
+
+    // Review 2, finding 3 (26 Nov): a slow editor that does not say where its selection is may have one.
+    @Test
+    fun `slow editor with no selection answer keeps live text in the panel and runs no command`() {
+        val showLive = VoicePanel::class.java.getDeclaredMethod("showLiveInField", app.getmirza.qalam.DictationState::class.java).apply { isAccessible = true }
+        val before = app.getmirza.qalam.AppIdentity.liveTextInField
+        app.getmirza.qalam.AppIdentity.liveTextInField = true
+        try {
+            field.appReplace("سلام دنیا")
+            field.setSelection(5, 9)
+            kb.idle()
+            field.nullSelection = true
+            showLive.invoke(panel, app.getmirza.qalam.DictationState.Recording("خط بعد"))
+            kb.idle()
+            assertEquals("no live text over a possible selection", "سلام دنیا", field.value)
+            assertEquals("", field.composingText)
+            dictate("خط بعد")
+            assertEquals("سلام دنیا", field.value)
+            assertEquals(5 to 9, field.selection)
+
+            // The same editor answering with a plain cursor: the live text goes in the field again.
+            field.nullSelection = false
+            field.setSelection(9, 9)
+            kb.idle()
+            showLive.invoke(panel, app.getmirza.qalam.DictationState.Recording("سلام"))
+            assertEquals("سلام", field.composingText)
+        } finally {
+            app.getmirza.qalam.AppIdentity.liveTextInField = before
+        }
     }
 
     // Review 1, finding 4 (26 Nov; decision 5).
@@ -287,5 +272,26 @@ class MirzaVoiceCommandTest {
         kb.idle()
         assertTrue("the keyboard learned the word", kb.service.knows("میرزانو"))
         assertTrue("no reopening, no 10-minute wait", "میرزانو" in hintTerms())
+    }
+
+    // Review 2, finding 5 (26 Nov): a read of storage that started before a word was learned or forgotten does not
+    // publish its older list over that change.
+    @Test
+    fun `hint refresh race, a read that started earlier keeps a newly learnt word and a forgotten one away`() {
+        val queued = mutableListOf<Runnable>()
+        panel.background = { queued += it }
+        panel.savedVocabulary = { emptyList() }
+        panel.typedWords = { listOf("قدیمی", "فراموشی") } // storage as it was when the read started
+        panelField<Boolean>("localWordsRead").setBoolean(panel, false)
+        panelField<Long>("savedReadAt").setLong(panel, 0L)
+        switchEditor()
+        assertEquals("one read started", 1, queued.size)
+        panel.wordLearned("میرزاتازه") // learned while the read runs
+        panel.wordForgotten("فراموشی") // forgotten while the read runs
+        queued.removeAt(0).run() // the older read publishes now
+        val terms = hintTerms()
+        assertTrue("learned word kept: $terms", "میرزاتازه" in terms)
+        assertTrue("read word published: $terms", "قدیمی" in terms)
+        assertFalse("forgotten word stays out: $terms", "فراموشی" in terms)
     }
 }

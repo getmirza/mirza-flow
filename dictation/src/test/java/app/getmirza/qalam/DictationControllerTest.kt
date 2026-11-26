@@ -77,7 +77,7 @@ class DictationControllerTest {
     }
 
     private fun withCommands() {
-        controller = DictationController(ports, { true }, { states.add(it) }, matchCommand = VoiceCommands::match)
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, matchCommand = VoiceCommands::match)
     }
 
     @Test
@@ -103,9 +103,9 @@ class DictationControllerTest {
         ports.frameSink!!(ByteArray(64_000), 64_000)
         controller.release()
         ports.runDelayed() // no end from the link: the whole audio goes as one file
-        ports.asyncDone!!(Result.success("بفرست"))
+        ports.asyncDone!!(Result.success("نقطه."))
         assertEquals(null, ports.cleanupArgs)
-        assertEquals(listOf(VoiceCommand.SEND), ports.commands)
+        assertEquals(listOf(VoiceCommand.PERIOD), ports.commands)
     }
 
     // Review 1, finding 2 (26 Nov; decision 2): only a completed raw result can be a command.
@@ -114,10 +114,10 @@ class DictationControllerTest {
         withCommands()
         controller.press()
         ports.listener!!.onOpen()
-        speak(ServerMessage.Partial("بفرست")) // the person was saying «بفرست برای علی»
+        speak(ServerMessage.Partial("خط بعد")) // the person was saying «خط بعدی را بخوان»
         speak(ServerMessage.Error("Realtime session failed"))
         assertTrue("no command", ports.commands.isEmpty())
-        assertEquals(listOf("بفرست"), ports.committed)
+        assertEquals(listOf("خط بعد"), ports.committed)
     }
 
     @Test
@@ -125,12 +125,12 @@ class DictationControllerTest {
         withCommands()
         controller.press()
         ports.listener!!.onOpen()
-        speak(ServerMessage.Final("بفرستش برای مامان"))
+        speak(ServerMessage.Final("نقطه نقطه"))
         controller.release()
         speak(ServerMessage.Finished("tr1"))
-        ports.cleanupDone!!(Result.success("بفرست"))
+        ports.cleanupDone!!(Result.success("نقطه"))
         assertTrue(ports.commands.isEmpty())
-        assertEquals(listOf("بفرست"), ports.committed)
+        assertEquals(listOf("نقطه"), ports.committed)
     }
 
     @Test
@@ -139,12 +139,52 @@ class DictationControllerTest {
         controller.press()
         ports.listener!!.onOpen()
         ports.frameSink!!(ByteArray(64_000), 64_000)
-        speak(ServerMessage.Partial("بفرست"))
+        speak(ServerMessage.Partial("خط بعد"))
         controller.release()
         ports.runDelayed()
         ports.runDelayed()
         ports.asyncDone?.invoke(Result.failure(java.io.IOException("down")))
         assertTrue(ports.commands.isEmpty())
+    }
+
+    // Review 2, finding 1 (26 Nov): a closed link or a timeout is not the recogniser's end; its text is text only.
+    @Test
+    fun `partial command prefix, release, then the link closes is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد")) // the start of «خط بعدی را بخوان»
+        controller.release()
+        ports.listener!!.onClosed()
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("خط بعد"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `partial command prefix, release, then no end before the wait runs out is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("نقطه"))
+        controller.release()
+        repeat(3) { ports.runDelayed() }
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه"), ports.committed)
+    }
+
+    @Test
+    fun `the same words with the recogniser's end are a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue(ports.committed.isEmpty())
     }
 
     // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.

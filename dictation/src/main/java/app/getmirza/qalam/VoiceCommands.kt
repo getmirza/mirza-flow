@@ -6,9 +6,12 @@ package app.getmirza.qalam
  *
  * A dictation is a command only when the whole dictation is one of the phrases below: "نقطهٔ ضعف" or "عکس را بفرست" is
  * text, never a command. That one rule keeps false triggers under 1 in 100 normal sentences (VoiceCommandsTest).
+ *
+ * Every command only writes a mark or takes the last one back. «بفرست» (send) and «پاک کن» (delete) are not in this
+ * release: they cannot be taken back safely (review 2; keyboard/VOICE_COMMANDS.md §4, deferred for the owner).
  */
 enum class VoiceCommand {
-    PERIOD, COMMA, QUESTION, NEW_LINE, DELETE_SENTENCE, SEND, UNDO;
+    PERIOD, COMMA, QUESTION, NEW_LINE, UNDO;
 }
 
 object VoiceCommands {
@@ -18,10 +21,6 @@ object VoiceCommands {
         VoiceCommand.COMMA to listOf("ویرگول", "ویرگول بذار", "کاما"),
         VoiceCommand.QUESTION to listOf("علامت سوال", "علامت سوال بذار"),
         VoiceCommand.NEW_LINE to listOf("خط بعد", "خط بعدی", "خط جدید", "برو خط بعد", "برو خط بعدی"),
-        VoiceCommand.DELETE_SENTENCE to listOf(
-            "پاک کن", "پاکش کن", "جمله اخر را پاک کن", "جمله اخر رو پاک کن", "جمله اخرو پاک کن", "جمله اخری رو پاک کن",
-        ),
-        VoiceCommand.SEND to listOf("بفرست", "بفرستش", "ارسال کن"),
         VoiceCommand.UNDO to listOf("برگردون", "برگردان", "برگردونش"),
     )
 

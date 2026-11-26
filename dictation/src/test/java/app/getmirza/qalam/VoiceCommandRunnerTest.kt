@@ -8,15 +8,15 @@ import org.junit.Test
 /** Spec ص۷ and plan V5: each command does its edit at the cursor, and every executed command can be taken back. */
 class VoiceCommandRunnerTest {
     /** A field with its text, cursor (or selection) and editor session, as the keyboard sees it. */
-    private class Field(text: String, var sendAction: Boolean = true) : CommandField {
+    private class Field(text: String) : CommandField {
         var text = text
             set(value) { field = value; selStart = value.length; selEnd = value.length }
         var selStart = text.length
         var selEnd = text.length
         override var session = 1
-        var sent = 0
-        var refuseSend = false
-        override fun selection() = selStart to selEnd
+        /** The editor does not say where its selection is (a slow editor's read times out). */
+        var selectionUnknown = false
+        override fun selection() = if (selectionUnknown) null else selStart to selEnd
         override fun before(max: Int) = text.substring(0, selStart).takeLast(max)
         override fun after(max: Int) = text.substring(selEnd).take(max)
         override fun replaceBefore(count: Int, text: String): Boolean {
@@ -26,8 +26,6 @@ class VoiceCommandRunnerTest {
             selStart = head.length; selEnd = head.length
             return true
         }
-        override fun canSend() = sendAction
-        override fun send(): Boolean { if (refuseSend) return false; sent++; return true }
     }
 
     private val timers = mutableListOf<() -> Unit>()
@@ -65,87 +63,6 @@ class VoiceCommandRunnerTest {
     }
 
     @Test
-    fun `delete the last sentence keeps the ones before, and undo writes it back`() {
-        val f = Field("سلام. فردا میام؟ این را ننوشتم ")
-        val r = runner(f)
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        assertEquals("سلام. فردا میام؟ ", f.text)
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        assertEquals("سلام. ", f.text)
-        r.run(VoiceCommand.UNDO)
-        assertEquals("سلام. فردا میام؟ ", f.text)
-        r.run(VoiceCommand.UNDO)
-        assertEquals("only the last command comes back", "سلام. فردا میام؟ ", f.text)
-        f.text = "خط اول\nخط دوم"
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        assertEquals("خط اول\n", f.text)
-        f.text = "   "
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        assertEquals("   ", f.text)
-    }
-
-    // Review 1, finding 1 (26 Nov; orchestrator decision 1): «بفرست» never sends by itself.
-    @Test
-    fun `send only offers a confirm chip, and only the tap sends, with the same draft in the same editor`() {
-        val f = Field("سلام ")
-        val r = runner(f)
-        r.run(VoiceCommand.SEND)
-        elapse(); elapse()
-        assertEquals("no timer sends", 0, f.sent)
-        assertTrue(r.sendOffered)
-        r.confirmSend()
-        assertEquals(1, f.sent)
-        assertFalse(r.sendOffered)
-        r.confirmSend()
-        assertEquals("one tap, one send", 1, f.sent)
-    }
-
-    @Test
-    fun `the send chip goes away and sends nothing after an editor switch or a draft change`() {
-        val f = Field("سلام علی ")
-        val r = runner(f)
-        r.run(VoiceCommand.SEND)
-        f.session = 2 // chat B
-        r.checkSendOffer()
-        assertFalse("editor switch: the chip goes", r.sendOffered)
-        r.confirmSend()
-        assertEquals(0, f.sent)
-
-        f.session = 1
-        r.run(VoiceCommand.SEND)
-        f.text = "سلام علی جان "
-        r.confirmSend()
-        assertEquals("draft changed: nothing sent", 0, f.sent)
-        assertFalse(r.sendOffered)
-        assertTrue(r.note!!.isNotEmpty())
-
-        r.run(VoiceCommand.SEND)
-        r.fieldChanged() // keyboard hidden, focus moved, service destroyed
-        assertFalse(r.sendOffered)
-        r.confirmSend()
-        assertEquals(0, f.sent)
-    }
-
-    @Test
-    fun `an editor that refuses send gets a short message`() {
-        val f = Field("سلام ").apply { refuseSend = true }
-        val r = runner(f)
-        r.run(VoiceCommand.SEND)
-        r.confirmSend()
-        assertEquals(tr("پیام فرستاده نشد", "The message was not sent"), r.note)
-    }
-
-    @Test
-    fun `send in a field with no send action says so and sends nothing`() {
-        val f = Field("سلام ", sendAction = false)
-        val r = runner(f)
-        r.run(VoiceCommand.SEND)
-        assertTrue("the note says why", r.note!!.isNotEmpty())
-        elapse()
-        assertEquals(0, f.sent)
-    }
-
-    @Test
     fun `undo never touches text that changed after the command`() {
         val f = Field("سلام ")
         val r = runner(f)
@@ -174,40 +91,40 @@ class VoiceCommandRunnerTest {
 
     // Review 1, finding 3 (26 Nov): undo is bound to the editor session and a checked cursor and surrounding text.
     @Test
-    fun `undo of a delete never writes into another field`() {
-        val f = Field("سلام. فردا میام ")
+    fun `undo never writes into another editor session`() {
+        val f = Field("سلام ")
         val r = runner(f)
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        assertEquals("سلام. ", f.text)
+        r.run(VoiceCommand.NEW_LINE)
+        assertEquals("سلام\n", f.text)
         f.session = 2
         r.undo()
-        assertEquals("another editor: nothing written", "سلام. ", f.text)
-        r.fieldChanged()
-        f.session = 1
-        r.undo()
-        assertEquals("cleared on field change", "سلام. ", f.text)
+        assertEquals("another editor: nothing written", "سلام\n", f.text)
+    }
+
+    // Review 2, finding 2 (26 Nov): an input restart ends the undo, even with the same session number and text.
+    @Test
+    fun `an input restart ends the undo even when the editor and text look the same`() {
+        val f = Field("سلام ")
+        val r = runner(f)
+        r.run(VoiceCommand.PERIOD)
+        r.fieldChanged() // composer reused for another chat: same box, same text
+        assertFalse(r.undoOpen)
+        r.run(VoiceCommand.UNDO)
+        assertEquals("سلام. ", f.text)
     }
 
     @Test
-    fun `undo of a delete does nothing after the cursor moved or text was typed`() {
-        val f = Field("سلام. فردا میام ")
+    fun `undo does nothing after the cursor moved or text appeared after it`() {
+        val f = Field("سلام ")
         val r = runner(f)
-        r.run(VoiceCommand.DELETE_SENTENCE)
-        f.text = "سلام. "; f.selStart = 2; f.selEnd = 2 // cursor moved
+        r.run(VoiceCommand.PERIOD)
+        f.selStart = 2; f.selEnd = 2 // cursor moved
         r.undo()
         assertEquals("سلام. ", f.text)
 
-        val g = Field("اول. دوم ")
-        val s = runner(g)
-        s.run(VoiceCommand.DELETE_SENTENCE)
-        g.text = "اول. تازه"
-        g.text = "اول. " // typed, then deleted back to the same text: the cursor is the same, the text after too
-        s.undo()
-        assertEquals("same place and text: the delete comes back", "اول. دوم ", g.text)
-
-        val h = Field("اول. دوم ")
+        val h = Field("اول ")
         val t = runner(h)
-        t.run(VoiceCommand.DELETE_SENTENCE)
+        t.run(VoiceCommand.PERIOD)
         h.text = "اول. x"
         h.selStart = 5; h.selEnd = 5 // cursor back where it was, but text after it now
         t.undo()
@@ -217,7 +134,7 @@ class VoiceCommandRunnerTest {
     // Review 1, finding 4 (26 Nov; decision 5): with a selection a command does nothing, so the selection stays.
     @Test
     fun `a command with selected text does nothing and keeps the selection`() {
-        for (command in listOf(VoiceCommand.NEW_LINE, VoiceCommand.PERIOD, VoiceCommand.DELETE_SENTENCE)) {
+        for (command in listOf(VoiceCommand.NEW_LINE, VoiceCommand.PERIOD, VoiceCommand.QUESTION)) {
             val f = Field("سلام دنیا")
             f.selStart = 5; f.selEnd = 9
             val r = runner(f)
@@ -226,5 +143,16 @@ class VoiceCommandRunnerTest {
             assertEquals(5 to 9, f.selection())
             assertTrue(r.note!!.isNotEmpty())
         }
+    }
+
+    // Review 2, finding 3 (26 Nov): a field that does not say where its selection is may have one.
+    @Test
+    fun `a field that does not answer where the selection is gets no command`() {
+        val f = Field("سلام دنیا").apply { selectionUnknown = true }
+        val r = runner(f)
+        r.run(VoiceCommand.NEW_LINE)
+        assertEquals("سلام دنیا", f.text)
+        assertFalse(r.undoOpen)
+        assertTrue(r.note!!.isNotEmpty())
     }
 }

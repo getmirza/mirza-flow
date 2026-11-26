@@ -136,20 +136,34 @@ command	NEW_LINE	خط بعدی
 command	NEW_LINE	خط جدید
 command	NEW_LINE	برو خط بعد
 command	NEW_LINE	برو خط بعدی.
-command	DELETE_SENTENCE	پاک کن
-command	DELETE_SENTENCE	پاکش کن
-command	DELETE_SENTENCE	جملهٔ آخر را پاک کن
-command	DELETE_SENTENCE	جمله‌ی آخر را پاک کن.
-command	DELETE_SENTENCE	جمله آخر رو پاک کن
-command	DELETE_SENTENCE	جمله آخرو پاک کن
-command	DELETE_SENTENCE	جمله اخری رو پاک کن
-command	SEND	بفرست
-command	SEND	بفرست.
-command	SEND	بفرستش
-command	SEND	ارسال کن
 command	UNDO	برگردون
 command	UNDO	برگردان
 command	UNDO	برگردونش
 command	UNDO	برگردون.
 command	PERIOD	نقطه
-command	SEND	ب‌فرست
+# Review 2 (26 Nov, orchestrator): «بفرست» and «پاک کن» are no longer commands in this release (VOICE_COMMANDS.md §4); said alone they are text.
+normal	-	پاک کن
+normal	-	پاکش کن
+normal	-	جملهٔ آخر را پاک کن
+normal	-	جمله‌ی آخر را پاک کن.
+normal	-	جمله آخر رو پاک کن
+normal	-	جمله آخرو پاک کن
+normal	-	جمله اخری رو پاک کن
+normal	-	بفرست
+normal	-	بفرست.
+normal	-	بفرستش
+normal	-	ارسال کن
+normal	-	ب‌فرست
+# More spellings of the kept commands: Arabic letters, vowel marks, half-spaces, the recogniser's own full stop.
+command	PERIOD	نقطه بذار.
+command	PERIOD	  نقطه  
+command	COMMA	ويرگول
+command	COMMA	کاما.
+command	COMMA	ویرگول بذار.
+command	QUESTION	علامت سؤال.
+command	QUESTION	علامتِ سؤال
+command	QUESTION	علامت سوال بذار.
+command	NEW_LINE	خط جديد.
+command	NEW_LINE	برو خطِ بعد
+command	UNDO	برگردونش.
+command	UNDO	برگردان.

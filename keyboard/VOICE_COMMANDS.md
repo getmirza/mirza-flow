@@ -3,10 +3,14 @@
 Status: built on branch `feature/full-keyboard-v5`, 26 Nov 2026. Draft for the owner's review: the list and the rules
 below are proposals, except the spec's own examples.
 
+Change after review 2 (26 Nov, orchestrator decision; spec principle 3, "reliability first"): this release has only
+commands that write a mark and can always be taken back. «بفرست» (send) and «پاک کن» / «جملهٔ آخر را پاک کن» (delete)
+are removed from the code; said alone they are written as text. Their design waits for the owner in §4.
+
 ## 1. The commands (ص۷)
 
-The spec names «جملهٔ آخر را پاک کن», «خط بعد», «رسمی‌ترش کن», «بفرست». The list adds the three punctuation marks and one
-undo command, seven in all (the plan allows at most ten).
+The spec names «جملهٔ آخر را پاک کن», «خط بعد», «رسمی‌ترش کن», «بفرست». This release keeps «خط بعد», adds the three
+punctuation marks and one undo command: five in all (the plan allows at most ten). Delete and send: §4.
 
 | Command | Say | What it does | How to take it back |
 |---|---|---|---|
@@ -14,48 +18,48 @@ undo command, seven in all (the plan allows at most ten).
 | Comma | «ویرگول»، «کاما» | writes «،» («,» after an English word) | same |
 | Question mark | «علامت سؤال» | writes «؟» («?» after an English word) | same |
 | New line | «خط بعد»، «خط جدید»، «برو خط بعد» | starts a new line | same |
-| Delete last sentence | «جملهٔ آخر را پاک کن»، «پاک کن»، «پاکش کن» | deletes the sentence before the cursor, back to the previous «. ! ? ؟» or line break | same: the sentence is written back |
-| Send | «بفرست»، «بفرستش»، «ارسال کن» | shows a «فرستادن» chip; only the person's tap on it presses the field's own «send». In a field with no send action it says so and does nothing | do not tap; «برگردون» removes the chip (a sent message cannot come back, so nothing is sent without the tap) |
-| Undo | «برگردون»، «برگردان» | takes back the last command, in the same field, while the cursor and the text on both sides are as the command left them | — |
+| Undo | «برگردون»، «برگردان» | takes back the last command, in the same input session, while the cursor and the text on both sides are as the command left them | — |
 
 Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4); it will join the list then.
 
 ### Rules
-1. Matched on the phone, before any server step, and only on a dictation's completed raw result: the live link's
-   finished text, or the one-file answer. Never on partial text (a server error, a slow link), never on the server
-   cleanup's output (review 1, finding 2). No server call for a command; a command skips the server cleanup.
+1. Matched on the phone, before any server step, and only on a dictation's explicit completed raw result: the live
+   link's text after the recogniser's own end message (`finished`), or the one-file answer. Never on partial text (a
+   server error, a slow link), never on the server cleanup's output (review 1, finding 2), and never when the link
+   closed or the wait for the end ran out: that text may be the start of a longer sentence, so it is written as text
+   only (review 2, finding 1). No server call for a command; a command skips the server cleanup.
 2. A dictation is a command only when the whole dictation is one command phrase. Allowed around the phrase: spaces and
    one full stop at the end. Quotes, «؟ ? ! ، ,» or any other mark make the dictation text: the person said them, or
    the recogniser heard a sentence (review 1, decision 3). Inside the phrase, spelling is made uniform: Arabic «ي ك» as
-   Persian, no vowel marks, «جمله‌ی» as «جمله». A half-space inside a word keeps the word whole: «ب‌فرست» is «بفرست»,
-   «پاک‌کن» (the eraser) and «خط‌بعد» are text. «نقطهٔ ضعف»، «عکس رو بفرست» and «خط بعدی شعر» are text.
+   Persian, no vowel marks. A half-space inside a word keeps the word whole: «خط‌بعد» and «علامت‌سوال» are text.
+   «نقطهٔ ضعف»، «عکس رو بفرست» and «خط بعدی شعر» are text.
    - Evidence for the full stop: the recogniser (Soniox) adds punctuation by itself and real output ends a stretch of
      speech with «.» (ai-toolkit `apps/transcribe/speakers.py`, `add_punctuation`: "Real Soniox output sometimes has a
      lone '.' after a pause"). No such evidence was found for «؟ ! ،» or quotes after a short command, so they are text.
      The owner's phone test (next steps) checks this on real speech.
-3. Known limit: a dictation that is only a command word is always the command. To write the word «بفرست» alone, type it.
+3. Known limit: a dictation that is only a command word is always the command. To write the word «نقطه» alone, type it.
 4. Known limit: a command at the end of a longer dictation («سلام خوبی، خط بعد») is written as text. The keyboard gets one
    text per dictation; finding a command said alone after a pause needs the recogniser's pause marks (next step, below).
 5. Only the full keyboard runs commands. The voice keyboard (Qalam) and the bubble write every dictation as before.
 6. Every command can be taken back (plan V5): for 3 s the panel's main button is «برگرداندن فرمان»; «برگردون» works
-   later too. The undo is bound to the field (editor session), the cursor where the command left it, and 32 characters
-   of text on each side; another field, the keyboard hidden, a moved cursor or changed text around it: nothing is undone
-   (review 1, finding 3). Undo never changes text written after it.
-7. «بفرست» never sends by itself (review 1, decision 1). The chip sends only in the same field with the same draft
-   (cursor and up to 1000 characters on each side). Another field, the keyboard hidden or closed, or a changed draft:
-   the chip goes and nothing is sent. An editor that refuses «send» gets the note «پیام فرستاده نشد».
-8. With text selected, a command does nothing and the selection stays (review 1, decision 5). While text is selected,
-   the live words of a dictation show only in the panel, not in the field, so a command never replaces the selection.
-9. Nothing runs on the key-press path: commands run only when a dictation finishes. The send chip's check of the draft
-   runs on a cursor report only while the chip is shown.
+   later too. The undo is bound to the input session, the cursor where the command left it, and 32 characters of text
+   on each side; another field, the keyboard hidden, a moved cursor or changed text around it: nothing is undone
+   (review 1, finding 3). Every input start or finish (`onStartInput`, `onFinishInput`, `onStartInputView` even when
+   restarting) ends the undo, even when the editor and its text look the same: a chat app may reuse one text box for
+   another chat (review 2, finding 2). Undo never changes text written after it.
+7. With text selected, or when the field does not say where its selection is (a slow editor answers null), a command
+   does nothing and the selection stays; the live words of the dictation show only in the panel, not in the field
+   (review 1, decision 5; review 2, finding 3). This is checked again before each live update until the live text is
+   in the field.
+8. Nothing runs on the key-press path: commands run only when a dictation finishes.
 
 ### Measured (VoiceCommandsTest, eval set `dictation/src/test/resources/voice_commands_eval.tsv`)
 Synthetic sentences written for the test; no real user's speech or text.
 
 | Set | Size | Result |
 |---|---|---|
-| Normal sentences that use command words («نقطهٔ ضعف»، «تخته را پاک کن و…»، «بفرستش برای مامان»، «بفرست؟»، ««بفرست»») | 119 | 0 false triggers (target: under 1 in 100) |
-| Real command uses (each command, its other phrasings, a final full stop, half-space and Arabic letters) | 33 | 0 misses |
+| Normal sentences that use command words («نقطهٔ ضعف»، «تخته را پاک کن و…»، «بفرستش برای مامان»، «بفرست؟»، and since review 2 «بفرست»، «پاک کن» said alone) | 131 | 0 false triggers (target: under 1 in 100) |
+| Real command uses (each of the five commands, its other phrasings, a final full stop, vowel marks and Arabic letters) | 33 | 0 misses |
 
 Not measured: how often the recogniser itself mishears a command (needs recorded speech; owner's phone test).
 
@@ -71,7 +75,9 @@ The words the person typed go to the speech recogniser as hints, so a name typed
   IME_FLAG_NO_PERSONALIZED_LEARNING, or a one-time-code field (`FieldContext`, also a plain-text field with a hint such
   as "Verification code"). The same rule stops word learning and recent dictations there.
 - The typed words are read off the main thread when the voice panel opens and when the words page changed them. A word
-  the keyboard learns is a hint for the very next dictation, at once (review 1, finding 7). The saved vocabulary is read
+  the keyboard learns is a hint for the very next dictation, at once (review 1, finding 7). A read that started before
+  a word was learned or forgotten does not publish its older list over that change: one lock and a generation counter
+  order the publications, and the changes made during the read are applied again over it (review 2, finding 5). The saved vocabulary is read
   at most every 10 minutes; a failure leaves it unknown, and then no hints are sent. A dictation never waits for this.
 
 ### Server contract (no server change in this WP)
@@ -98,13 +104,44 @@ term is over 64 characters; the client then gets only `{"type": "error", "detail
 1. In `apps/transcribe/realtime.py` `_apply_vocabulary`, cap the merged list at merge time: keep the saved vocabulary
    first, then the client's `context.terms`, and drop the client terms past 200 (and any term over 64 characters)
    instead of raising.
-2. Give the other recogniser (Speechmatics) the same merged list, not only the saved vocabulary.
-3. Optional: send a distinct error detail (for example "context terms over limit") when a session is refused for terms.
+2. Give the other recogniser (Speechmatics) the same merged list, not only the saved vocabulary (review 1 finding 7,
+   review 2 finding 5). Today a hint the app sends reaches only Soniox; on Speechmatics a newly learnt word is missed.
+3. Private dictation (review 1 finding 5, review 2 finding 4): the server adds the saved vocabulary to every session
+   (`realtime.py` around line 869), also to one the app opens in private mode or a private field. The app sends no
+   hints and reads nothing there, but cannot stop the server's merge. Add a config flag (for example
+   `"private": true` in the first message) that makes the server use no saved vocabulary and keep no transcript or
+   vocabulary record for that session; the app will send it once the server accepts it.
+4. Optional: send a distinct error detail (for example "context terms over limit") when a session is refused for terms.
 After 1, the app's step 2 and 4 can go.
 
 The one-file path (`createTranscribe`, used when the live link fails) sends no hints; it would need its own field.
 
 ## 3. Next steps
-1. «رسمی‌ترش کن» with WP V4.
+1. «رسمی‌ترش کن» with WP V4. Delete and send: §4, owner decision first.
 2. A command said alone after a pause inside a longer dictation: use the recogniser's final segments, keep rule 2 per segment.
 3. The owner's phone test: say each command three times; count misses and false triggers on real speech.
+
+## 4. Deferred, needs the owner's decision: «بفرست» and «پاک کن»
+
+Removed from this release (review 2, orchestrator decision, 26 Nov): two review rounds still found holes in commands
+whose effect cannot be taken back safely. Spec ص۷ names both, so they stay on the list for the owner to decide.
+
+Design as built and reviewed (code removed; see PR #77 history up to `7a5bfad`):
+- Send: «بفرست»، «بفرستش»، «ارسال کن» showed a «فرستادن» chip; only the person's tap pressed the field's own «send», in
+  the same editor with the same draft.
+- Delete: «جملهٔ آخر را پاک کن»، «پاک کن»، «پاکش کن» deleted the sentence before the cursor back to the previous
+  «. ! ? ؟» or line break; undo wrote it back.
+
+The bar each must pass before it comes back (every review finding, with a test):
+1. Runs only on the recogniser's explicit end, never on a closed link or a timeout (review 2, finding 1; now true for
+   all commands).
+2. Send: the confirmed draft is the whole field (not a window of 1,000 characters) plus the selection; the chip expires
+   (a few seconds) and goes on every input restart, also composer reuse; it never says "sent" from
+   `performEditorAction`'s return value alone, only when the field is seen empty or changed afterwards (review 1
+   finding 1; review 2 findings 2 and 6).
+3. Delete: the undo record is bound to the input session and ends on every input restart; it never writes into another
+   field; a delete with a selection, or an unknown selection, does nothing (review 1 findings 3 and 4; review 2
+   findings 2 and 3).
+4. A real-speech test on the owner's phone: zero accidental sends or deletes in at least 100 normal dictations that use
+   «بفرست» or «پاک» inside a sentence.
+

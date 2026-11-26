@@ -33,6 +33,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private val held = mutableListOf<Runnable>()
     /** The app answers no question about its text (some apps, a dead connection): every read gives null. */
     var nullReplies = false
+    /** A slow editor: questions about the selection time out (null); text before and after the cursor still answer. */
+    var nullSelection = false
     /** The app refuses deleteSurroundingText (returns false and changes nothing). */
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
@@ -106,18 +108,18 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
     }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
-    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies) null else value.substring(selStart, selEnd)
+    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(selStart, selEnd)
 
     /** One coherent answer, as an Android 12+ text field gives it. */
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
-        if (nullReplies) return null
+        if (nullReplies || nullSelection) return null
         val from = maxOf(0, selStart - beforeLength)
         val to = minOf(text.length, selEnd + afterLength)
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
 
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies) null else ExtractedText().apply {
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies || nullSelection) null else ExtractedText().apply {
         text = SpannableString(this@FakeField.text)
         startOffset = 0
         selectionStart = selStart
