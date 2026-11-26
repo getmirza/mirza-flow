@@ -274,6 +274,12 @@ class MirzaTrustTest {
         val switch = kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }
         assertFalse("off until «موافقم»", MirzaWordReports.isOn(context))
         switch.performClick()
+        // C2 review 1, finding 5: the switch opens the disclosure; only its «موافقم» turns reports on.
+        assertFalse("the switch alone does not turn reports on", MirzaWordReports.isOn(context))
+        assertFalse(switch.isChecked)
+        assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
+        val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
+        kb.views(screen.window.decorView).first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
         assertTrue(MirzaWordReports.isOn(context))
         kb.views(page).first { it.contentDescription == MirzaPrivacyPage.DELETE }.performClick()
         assertFalse("the delete request turns sending off", MirzaWordReports.isOn(context))
