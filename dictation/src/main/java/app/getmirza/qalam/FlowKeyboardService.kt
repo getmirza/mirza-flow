@@ -92,6 +92,15 @@ class VoicePanel(
      */
     var beforeWrite: () -> Unit = {}
 
+    /**
+     * Rewrites a result decoded on the phone before it is written: such text skips the server cleanup. Called only
+     * for a result whose [TextOrigin.onDevice] is true, with the language of the model that decoded it. The full
+     * keyboard puts its Persian writing rules here (plan WP A4); the voice keyboard leaves the text as it is.
+     */
+    var offlineText: (text: String, modelLanguage: String?) -> String = { text, _ -> text }
+
+    /** Called right after a result decoded on the phone was written into the field (what [offlineText] gave). */
+    var offlineWritten: () -> Unit = {}
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
@@ -251,6 +260,12 @@ class VoicePanel(
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
                 override fun commit(text: String) = insertDictation(text)
+
+                override fun commit(text: String, origin: TextOrigin) {
+                    if (!origin.onDevice) return insertDictation(text)
+                    insertDictation(offlineText(text, origin.modelLanguage))
+                    offlineWritten()
+                }
 
                 override fun post(block: () -> Unit) {
                     main.post(block)

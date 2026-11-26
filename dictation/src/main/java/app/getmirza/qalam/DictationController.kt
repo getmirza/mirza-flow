@@ -22,6 +22,19 @@ sealed interface DictationState {
     data class Failed(val message: String) : DictationState
 }
 
+/**
+ * Where a result's text was decoded: by the speech model on the phone ([onDevice], by [model]) or by the server
+ * ([SERVER]). It travels with each result to [DictationPorts.commit], so a later dictation or a change of the model
+ * choice never decides how an earlier result is written (review A4-3). Text from more than one place counts as server.
+ */
+data class TextOrigin(val onDevice: Boolean, val model: OfflineModelInfo?) {
+    val modelLanguage: String? get() = model?.language
+
+    companion object {
+        val SERVER = TextOrigin(onDevice = false, model = null)
+    }
+}
+
 /** Side effects the controller needs; the IME supplies Android implementations. */
 interface DictationPorts {
     /**
@@ -35,6 +48,8 @@ interface DictationPorts {
     /** Runs off the main thread; calls back with the cleaned text or an error. */
     fun cleanup(raw: String, taskUid: String?, done: (Result<String>) -> Unit)
     fun commit(text: String)
+    /** The controller writes every result through this one; [origin] says where its text was decoded. */
+    fun commit(text: String, origin: TextOrigin) = commit(text)
 
     /**
      * Runs a voice command (spec ص۷). Called only for a dictation the person stopped, whose final raw text is one command
@@ -110,6 +125,22 @@ class DictationController(
         runCatching { spoolStore?.delete(id) }
     }
 
+    /** The links whose text [transcript] holds (since its last start over). */
+    private val liveSessions = mutableListOf<RealtimeSession>()
+
+    /** Where the live text was decoded: on the phone only when every link of this dictation ran the same model there. */
+    private fun liveOrigin(): TextOrigin {
+        val first = liveSessions.firstOrNull() ?: return TextOrigin.SERVER
+        val model = first.model
+        if (!first.onDevice || model == null) return TextOrigin.SERVER
+        return if (liveSessions.all { it.onDevice && it.model == model }) TextOrigin(true, model) else TextOrigin.SERVER
+    }
+
+    private fun hold(text: String, origin: TextOrigin) {
+        heldOrigin = if (heldText == null || heldOrigin == origin) origin else TextOrigin.SERVER
+        heldText = listOfNotNull(heldText, text).joinToString(" ")
+    }
+
     /** The person stopped this recording ([release]); a recording that ended any other way is never a command. */
     private var stoppedByPerson = false
     /** The microphone failed in this dictation: the recording may be cut short. */
@@ -127,9 +158,9 @@ class DictationController(
         discardSpool()
     }
 
-    private fun deliver(text: String) {
+    private fun deliver(text: String, origin: TextOrigin) {
         // Cancelled, but the undo window is still open: hold the text instead of writing it.
-        if (cancelPending) heldText = listOfNotNull(heldText, text).joinToString(" ") else ports.commit(text)
+        if (cancelPending) hold(text, origin) else ports.commit(text, origin)
         discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
@@ -203,6 +234,7 @@ class DictationController(
         audioDone = false
         releasedAtMs = 0L
         plainText = null
+        liveSessions.clear()
 
         // Immediate Zero-Delay Feedback: Enter Recording state immediately on UI (under 50ms)
         set(DictationState.Recording(""))
@@ -281,7 +313,7 @@ class DictationController(
             val plain = plainText
             if (state == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
-                deliver(plain)
+                deliver(plain, plainOrigin)
                 fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
             } else if (spoolStore != null && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
@@ -328,6 +360,7 @@ class DictationController(
     var cancelPending = false
         private set
     private var heldText: String? = null
+    private var heldOrigin = TextOrigin.SERVER
     private var heldCommand: VoiceCommand? = null
     private var cancelledDuring = ""
 
@@ -355,7 +388,7 @@ class DictationController(
         ports.timing(mapOf("cancel_undone" to true, "cancelled_during" to cancelledDuring))
         val text = heldText
         heldText = null
-        if (text != null) ports.commit(text)
+        if (text != null) ports.commit(text, heldOrigin)
         heldCommand?.let { heldCommand = null; ports.runCommand(it) }
         onState(state)
     }
@@ -396,7 +429,7 @@ class DictationController(
             override fun onClosed() {
                 ports.post { if (mine == generation) handleClosed() }
             }
-        })
+        }).also { liveSessions += it }
     }
 
     private fun handleConnectionFailure(error: Throwable) {
@@ -443,6 +476,7 @@ class DictationController(
     private fun reopenWithReplay() {
         session?.cancel()
         transcript.reset()
+        liveSessions.clear() // the live text starts over with the new link
         hasOpenedSession = false
         synchronized(audioLock) {
             val fresh = openNewSession()
@@ -484,6 +518,7 @@ class DictationController(
 
     /** The words being rewritten, inserted as they are if the rewrite is too late. */
     private var plainText: String? = null
+    private var plainOrigin = TextOrigin.SERVER
 
     private fun finish() {
         markReleased()
@@ -586,24 +621,26 @@ class DictationController(
                             set(DictationState.Idle)
                         } else if (cleanupEnabled()) {
                             plainText = cleaned
+                            plainOrigin = TextOrigin.SERVER
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
                                 ports.post {
                                     if (op != operationId || state != DictationState.Cleaning) return@post
                                     cleanResult.fold(
                                         onSuccess = {
-                                            deliver(cleanText(it))
+                                            deliver(cleanText(it), TextOrigin.SERVER)
                                             set(DictationState.Idle)
                                         },
                                         onFailure = {
-                                            deliver(cleaned)
+                                            deliver(cleaned, TextOrigin.SERVER)
                                             fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                                         },
                                     )
                                 }
                             }
                         } else {
-                            deliver(cleaned)
+                            // The whole audio went to the server, whatever engine the live links used.
+                            deliver(cleaned, TextOrigin.SERVER)
                             set(DictationState.Idle)
                         }
                     },
@@ -612,7 +649,7 @@ class DictationController(
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
-                            if (cancelPending) heldText = seen else ports.commit(seen)
+                            if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
                             fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
@@ -655,7 +692,7 @@ class DictationController(
                 if (raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
-                    deliver(raw)
+                    deliver(raw, liveOrigin())
                     set(DictationState.Idle)
                 } else {
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
@@ -693,11 +730,12 @@ class DictationController(
             return
         }
         if (!cleanupEnabled()) {
-            deliver(raw)
+            deliver(raw, liveOrigin())
             set(DictationState.Idle)
             return
         }
         plainText = raw
+        plainOrigin = liveOrigin()
         set(DictationState.Cleaning)
         val finishedAt = ports.nowMs()
         val op = operationId
@@ -717,12 +755,12 @@ class DictationController(
                 )
                 result.fold(
                     onSuccess = {
-                        deliver(cleanText(it))
+                        deliver(cleanText(it), TextOrigin.SERVER)
                         set(DictationState.Idle)
                     },
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
-                        deliver(raw)
+                        deliver(raw, liveOrigin())
                         fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                     },
                 )

@@ -42,6 +42,17 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 open class MirzaFullKeyboardService : SoftKeyboard() {
     private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
     internal lateinit var voicePanel: VoicePanel
+
+    /**
+     * The offline voice text being written, as the Persian rules changed it (A4): the model's words and one record per
+     * changed word, with offsets from the start of the written text. Null for any other voice text. Memory only;
+     * [recordOfflineTidy] gives the records to the word-level restore once the text is in the field.
+     */
+    internal var lastOfflineTidy: PersianTidy.Result? = null
+        private set
+
+    /** The own-word records are the ones [recordOfflineTidy] just made, and the keyboard changed nothing since. */
+    private var offlineTidyFresh = false
     private var frameMetricsOn = false
 
     private var voiceView: View? = null
@@ -152,6 +163,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
+        // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
+        // language is the one of the model that decoded this result, not the current choice (review A4-3).
+        voicePanel.offlineText = { text, language ->
+            lastOfflineTidy = if (language == "fa") PersianTidy.tidy(text) else null
+            lastOfflineTidy?.text ?: text
+        }
+        voicePanel.offlineWritten = ::recordOfflineTidy
         // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.
         voicePanel.voiceCommands = true
         voicePanel.privateNow = ::privateNow
@@ -256,6 +274,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         )
         topBar = bar
         bar.setAiAvailable(!fieldDigits.field.sensitive)
+        // A bar built after voice text was tidied (A4: the voice screen was up) still offers «برگردان».
+        if (tidyUndo != null) bar.setAiState("مرتب شد", true)
         val emoji = MirzaEmojiPanel(
             context = this,
             palette = resolvePalette(),
@@ -671,6 +691,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * [restoring] instead moves the later records by exactly its length change.
      */
     private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null, exact: Boolean = false) {
+        offlineTidyFresh = false
         endTypedState()
         ownWordOffer = null
         when {
@@ -1161,7 +1182,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     // ---- Mode switching & toolbar actions -------------------------------------------------------
 
     private fun switchToKeys() {
-        foreignInsert()
+        // Nothing is written here. Records of offline voice text made since the last edit stay, also the word right
+        // before the cursor (A4: the last dictated word must be restorable); any other state ends as before.
+        if (offlineTidyFresh) { endTypedState(); ownWordOffer = null } else foreignInsert()
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showKeys()
         syncModeVisibility()
@@ -1397,6 +1420,27 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (ownWords.isEmpty) ownWordRefused("tidy records not kept")
     }
 
+    /**
+     * Offline voice text the Persian rules changed was just written (A4): as after «مرتب کن», each changed word is
+     * recorded as an own word (the cursor on it offers the model's word; one tap restores only that word) and
+     * «برگردان» in the «میرزا» row puts the model's whole text back. Only when one read of the field shows the written
+     * text ending at the cursor; any doubt, private mode or a sensitive field ([keepsNothing]): no records, the text
+     * stays as written.
+     */
+    private fun recordOfflineTidy() {
+        // One privacy rule for every sink: private mode or a sensitive field keeps nothing of the dictated text.
+        if (keepsNothing()) { lastOfflineTidy = null; return }
+        val tidy = lastOfflineTidy?.takeIf { it.changes.isNotEmpty() } ?: return
+        val f = wholeField() ?: return
+        val start = f.selStart - tidy.text.length
+        if (f.selStart != f.selEnd || start < 0 || !f.text.regionMatches(start, tidy.text, 0, tidy.text.length)) return
+        val undo = MirzaTidyUndo(tidy.original, tidy.text, start, f.text)
+        tidyUndo = undo
+        recordTidyWords(tidy.changes, undo)
+        offlineTidyFresh = !ownWords.isEmpty
+        topBar?.setAiState("مرتب شد", true)
+    }
+
     private fun handleAiAction(action: MirzaTopBar.AiAction) {
         val bar = topBar ?: return
         when (action) {
@@ -1415,8 +1459,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 }
             }
             MirzaTopBar.AiAction.OPEN -> {
-                // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن».
-                if (!serverAction.running && !privateNow() && !api.auth.isSignedIn) {
+                // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن». Not over «برگردان» for
+                // offline voice text (A4): that needs no account.
+                if (tidyUndo == null && !serverAction.running && !privateNow() && !api.auth.isSignedIn) {
                     serverAction.start(privateMode = false, signedIn = false, online = true)?.let(::showServerRow)
                 }
             }
