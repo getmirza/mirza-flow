@@ -484,6 +484,7 @@ class MirzaTrustTest {
 
     private fun usageEvents(): Usage {
         val usage = Usage()
+        MirzaPrivacy.loadUsage(context) // as the app does at start: the switch is off until it is read
         MirzaPrivacy.installUsageGate()
         Monitoring.usage = UsageSender("https://usage.example.test", "site", "anon", "1", "fa", "test") { _, body, _ ->
             val json = org.json.JSONObject(body)

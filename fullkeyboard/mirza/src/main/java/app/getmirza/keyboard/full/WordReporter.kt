@@ -24,6 +24,11 @@ import java.util.concurrent.Executor
  * Deletion (finding 6): every requested report id waits in [deletions] and is saved ([saveDeletions]) until the server
  * took it; a failed request is tried again by itself ([retryLater]), not only when the person types. A delete request
  * goes with the word switch off too.
+ *
+ * Under concurrency (C2 review 2, findings 4 and 6): a batch is taken together with the report id of that moment, and
+ * a delete request changes the id, drops what waits and starts a new generation in one step, so no batch goes under
+ * an id it was not kept for. The uploader asks [eventsWanted] once its call can be cancelled, which closes the gap
+ * between the last check here and the call. The waiting delete requests are saved in the order they change.
  * Plain Kotlin, so JVM tests cover it (WordReporterTest); the app's wiring is [MirzaWordReports].
  */
 class WordReporter(
@@ -38,7 +43,7 @@ class WordReporter(
     private val cancel: () -> Unit = {},
     /** Delete requests not yet taken by the server, from the last run (saved by [saveDeletions]). */
     deletions: Collection<String> = emptyList(),
-    /** Saves the delete requests that still wait; called on every change, from any thread. */
+    /** Saves the delete requests that still wait; called on every change, in the order of the changes, from any thread. */
     private val saveDeletions: (Set<String>) -> Unit = {},
     /** Runs [send] again later after a failed delete request (the app waits some minutes); no-op in tests. */
     private val retryLater: (Runnable) -> Unit = {},
@@ -70,6 +75,15 @@ class WordReporter(
 
     /** The consent generation (guarded by [lock]). */
     private var generation = 0
+
+    /** The generation of the events call in flight, or -1 (guarded by [lock]). */
+    private var flightGeneration = -1
+
+    /**
+     * The events call in flight is still wanted. The uploader asks this after its call is registered for [cancel]:
+     * a «نه» that came before that found no call to cancel (C2 review 2, finding 4).
+     */
+    fun eventsWanted(): Boolean = synchronized(lock) { consented && flightGeneration == generation }
 
     /** A random id of this installation for word reports only: not the account, not the usage events' id. */
     @Volatile var reportId = ""
@@ -146,52 +160,92 @@ class WordReporter(
      * «پاک کردن داده‌هایم»: drops what waits here and asks the server to delete what it has under [id]. With no
      * server address nothing was ever sent, so nothing is asked.
      */
-    fun requestDeletion(id: String) {
-        clear()
-        if (endpoint.isBlank() || id.isBlank()) return
-        val waiting = synchronized(lock) { deletes.add(id); deletes.toSet() }
-        saveDeletions(waiting)
-        deletionSent = false
+    fun requestDeletion(id: String, next: String = reportId) {
+        // One step (C2 review 2, finding 4): what waits goes, [next] is the id from now on, and a batch already taken
+        // belongs to a generation that is over, so it is neither sent nor put back.
+        synchronized(lock) {
+            queue.clear()
+            generation++
+            reportId = next
+            if (endpoint.isNotBlank() && id.isNotBlank()) {
+                deletes.add(id)
+                saveDeletions(deletes.toSet())
+                deletionSent = false
+            }
+        }
+        runCatching { cancel() }
         flush()
     }
 
-    /** On [io]: the delete requests first, then batches until the queue is empty or a send fails (offline). */
+    /** Delete requests found on disk later than the start (the phone was locked then): they join the ones that wait. */
+    fun addDeletions(ids: Collection<String>) {
+        if (endpoint.isBlank()) return
+        synchronized(lock) {
+            if (!deletes.addAll(ids.filter { it.isNotBlank() })) return
+            saveDeletions(deletes.toSet())
+        }
+        flush()
+    }
+
+    /**
+     * On [io]: the delete requests first, then batches until the queue is empty or a send fails (offline). A delete
+     * request that came while the batches went is sent before this ends.
+     */
     private fun send() {
+        var released = false
         try {
-            for (delete in synchronized(lock) { deletes.toList() }) {
-                if (!safeUpload("$endpoint/delete", "{\"report_id\":\"${json(delete)}\"}")) {
-                    retryLater(Runnable { flush() })
-                    return
-                }
-                val waiting = synchronized(lock) { deletes.remove(delete); deletes.toSet() }
-                saveDeletions(waiting)
-                if (waiting.isEmpty()) deletionSent = true
-            }
             while (true) {
-                val (gen, events) = synchronized(lock) {
-                    if (!consented) queue.clear()
-                    // Only the current generation's reports: older ones were kept under a consent since taken back.
-                    while (queue.isNotEmpty() && queue.first().generation != generation) queue.removeFirst()
-                    generation to List(minOf(batch, queue.size)) { queue.removeFirst() }.filter { it.generation == generation }
-                }
-                if (events.isEmpty()) return
-                val id = reportId
-                // Checked again just before the call: «نه» may have come after the batch was taken.
-                if (!stillCurrent(gen)) return
-                if (!safeUpload("$endpoint/events", body(id, events))) {
-                    // Offline or refused: back in front, keeping only the newest [cap], and only into its own generation.
-                    synchronized(lock) {
-                        if (consented && generation == gen) for (e in events.asReversed()) if (queue.size < cap) queue.addFirst(e)
-                    }
-                    return
-                }
+                if (!sendDeletions()) return
+                sendEvents()
+                // A delete request that came during the events call (also one that stopped it) goes now.
+                released = synchronized(lock) { deletes.isEmpty().also { if (it) sending = false } }
+                if (released) return
             }
         } finally {
-            synchronized(lock) { sending = false }
+            if (!released) synchronized(lock) { sending = false }
         }
     }
 
-    private fun stillCurrent(gen: Int) = synchronized(lock) { consented && generation == gen }
+    /** False when the server did not take one (offline): it is tried again later. */
+    private fun sendDeletions(): Boolean {
+        for (delete in synchronized(lock) { deletes.toList() }) {
+            if (!safeUpload("$endpoint/delete", "{\"report_id\":\"${json(delete)}\"}")) {
+                retryLater(Runnable { flush() })
+                return false
+            }
+            // Saved under the lock: a newer request can never be overwritten by this older state (finding 6).
+            synchronized(lock) {
+                deletes.remove(delete)
+                saveDeletions(deletes.toSet())
+                if (deletes.isEmpty()) deletionSent = true
+            }
+        }
+        return true
+    }
+
+    /** False when a batch did not go (offline or refused). */
+    private fun sendEvents(): Boolean {
+        while (true) {
+            // The batch and the id it goes under are taken together.
+            val (gen, id, events) = synchronized(lock) {
+                if (!consented) queue.clear()
+                // Only the current generation's reports: older ones were kept under a consent since taken back.
+                while (queue.isNotEmpty() && queue.first().generation != generation) queue.removeFirst()
+                Triple(generation, reportId, List(minOf(batch, queue.size)) { queue.removeFirst() }.filter { it.generation == generation })
+            }
+            if (events.isEmpty()) return true
+            // Checked again just before the call: «نه» may have come after the batch was taken.
+            val go = synchronized(lock) { (consented && generation == gen).also { if (it) flightGeneration = gen } }
+            if (!go) return true
+            val taken = safeUpload("$endpoint/events", body(id, events))
+            synchronized(lock) {
+                flightGeneration = -1
+                // Offline or refused: back in front, keeping only the newest [cap], and only into its own generation.
+                if (!taken && consented && generation == gen) for (e in events.asReversed()) if (queue.size < cap) queue.addFirst(e)
+            }
+            if (!taken) return false
+        }
+    }
 
     private fun safeUpload(url: String, body: String) = runCatching { upload(url, body) }.getOrDefault(false)
 

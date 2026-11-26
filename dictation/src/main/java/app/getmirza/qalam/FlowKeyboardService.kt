@@ -275,6 +275,8 @@ class VoicePanel(
                     main.postDelayed(block, delayMs)
                 }
 
+                override fun onPhoneByChoice() = prefs.useOfflineModel
+
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
                 }
@@ -285,6 +287,8 @@ class VoicePanel(
             // Speech that did not become text now: sent again by itself once there is internet.
             onAudioKept = { DictationRecoveryWorker.enqueue(this) },
             matchCommand = ::commandFor,
+            // Private mode or a sensitive field when recording starts: no audio on the disk, no later try (C2 review 2).
+            protectedNow = ::keepsNothing,
         )
         if (keysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         else clips = emptyList() // copies an older build kept here without the keys' privacy gate go
@@ -296,13 +300,19 @@ class VoicePanel(
      */
     fun keepsNothing(): Boolean = sensitive() || sensitiveField()
 
-    /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] (finding 7). */
+    /**
+     * The dictation whose text or timing arrives now was protected when it was recorded ([DictationController.attemptProtected]):
+     * what the field or the switch says by the time the text comes does not undo that (C2 review 2, finding 7).
+     */
+    private fun attemptProtected() = ready && controller.attemptProtected
+
+    /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] now or when it was recorded. */
     fun keepInRecent(text: String) {
-        if (!keepsNothing()) RecentDictations.add(this, text)
+        if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text)
     }
 
-    /** Usage events of the voice panel: only with the usage switch on and never while [keepsNothing] (finding 7). */
-    fun usageAllowed(): Boolean = Monitoring.usageAllowed() && !keepsNothing()
+    /** Usage events of the voice panel: only with the usage switch on, never while [keepsNothing], never for a protected dictation. */
+    fun usageAllowed(): Boolean = Monitoring.usageAllowed() && !keepsNothing() && !attemptProtected()
 
     /** The dictation timing record, a usage event: gated by [usageAllowed]. */
     fun sendTiming(data: Map<String, Any?>) {
@@ -361,6 +371,8 @@ class VoicePanel(
      * hints are allowed again by then (review 3, finding 5). Main thread.
      */
     fun privacyChanged() {
+        // A dictation that is recording now becomes protected: the audio it already put on the disk goes.
+        if (ready && keepsNothing()) controller.protect()
         val off = noHintsNow()
         if (off) privacyEpoch++
         hintsOff = off

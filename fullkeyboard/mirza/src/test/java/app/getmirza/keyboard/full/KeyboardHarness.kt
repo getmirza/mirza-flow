@@ -26,6 +26,12 @@ class KeyboardHarness {
         override fun shotSource(): ShotSource = KeyboardHarness.shotSource ?: super.shotSource()
         override fun shotIo(): java.util.concurrent.Executor = KeyboardHarness.shotIo ?: super.shotIo()
         fun privateMode(on: Boolean) = setIncognito(on, true)
+        /** The word being typed (the engine's composer). */
+        fun typedNow(): String = currentComposedWord.typedWord.toString()
+        /** Every answer the engine got when it asked whether it may learn the word just typed or picked. */
+        val learnAsks = mutableListOf<Boolean>()
+        override fun mayLearnTypedWord(): Boolean = super.mayLearnTypedWord().also { learnAsks += it }
+        fun mayLearnNow(): Boolean = super.mayLearnTypedWord()
         fun isPrivateNow() = suggest.isIncognitoMode
         fun knows(word: String) = suggest.isValidWord(word)
         fun keysShown() = inputView?.isShown == true

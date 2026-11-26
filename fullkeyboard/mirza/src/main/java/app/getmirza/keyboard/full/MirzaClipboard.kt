@@ -43,12 +43,18 @@ import app.getmirza.qalam.tr
  *   restart the same clip is still excluded (second review, 25 Nov). Nothing derived from a clip's text is written
  *   for a clip that was not saved.
  * - heard while copied in an ordinary field or another app: saved (history on, not private).
- * No usage event in private mode or in a password field; events carry counts only. Nothing is sent or logged.
+ * - Android tells the keyboard about a copy a moment after it was made, and by then the field or private mode may
+ *   have changed. So the verdict follows the state at the COPY TIME ([guardAt]), not at the moment the keyboard
+ *   hears of it; a copy whose time is not known is never saved by itself (C2 review 2, finding 2).
+ * No usage event in private mode or in a sensitive field; events carry counts only. Nothing is sent or logged.
  */
 class MirzaClipboard(
     private val context: Context,
     private val isPrivate: () -> Boolean,
     val store: MirzaClipStore = MirzaClipStore.get(context),
+    /** The person's own «خصوصی» switch is on (private mode not only because the field asks for it). */
+    private val personPrivate: () -> Boolean = { false },
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** The current system clip. [copiedAt] is wall-clock time; [key] its generation (copy time and a hash). */
     data class SystemClip(val text: String, val copiedAt: Long, val sensitive: Boolean, val formatted: Boolean, val key: String = "", val stamp: Long = 0)
@@ -74,9 +80,58 @@ class MirzaClipboard(
     /** The input session is a password field: no smart-paste shapes there (D-5). */
     val inPasswordField: Boolean get() = secureSession
     private val verdicts = LinkedHashMap<String, Verdict>()
-    private val listener = ClipboardManager.OnPrimaryClipChangedListener { onSystemClipChanged() }
+    private val listener = ClipboardManager.OnPrimaryClipChangedListener { systemClipChanged() }
 
-    fun start() { manager?.addPrimaryClipChangedListener(listener) }
+    /** What a copy made at some moment may become: kept, or left out as a sensitive field's or as private mode's. */
+    private enum class Guard { OPEN, SENSITIVE, PRIVATE }
+
+    /** Every change of [guardNow], oldest first: the wall-clock time and the guard from then on. Memory only. */
+    private val guardLog = ArrayDeque<Pair<Long, Guard>>()
+
+    private fun guardNow() = when {
+        isPrivate() -> Guard.PRIVATE
+        secureSession || sensitiveSession -> Guard.SENSITIVE
+        else -> Guard.OPEN
+    }
+
+    /** Private mode or the session's field may have changed: the change is written down with its time. */
+    private fun noteGuard() {
+        val guard = guardNow()
+        if (guardLog.lastOrNull()?.second == guard) return
+        guardLog.addLast(now() to guard)
+        while (guardLog.size > MAX_GUARD_LOG) guardLog.removeFirst()
+    }
+
+    /**
+     * The strictest guard from the copy time [at] until [GUARD_SLACK_MS] after it: the keyboard hears of a new field a
+     * moment after the app shows it, so a change just after the copy counts too. Null: nothing is known of that time.
+     */
+    private fun guardAt(at: Long): Guard? {
+        // Known only when a record is at or before the copy time; a later record alone says nothing of that moment.
+        var guard: Guard? = null
+        for ((time, next) in guardLog) {
+            if (time <= at) guard = next
+            else if (guard != null && time <= at + GUARD_SLACK_MS) guard = maxOf(guard, next)
+        }
+        return guard
+    }
+
+    /** The session's field is a one-time-code field: a fresh copied code is offered there with one tap (spec ک۳). */
+    private var codeSession = false
+
+    /**
+     * No chip in private mode. One exception (spec ک۳; C2 review 2): a copied code in a one-time-code field that is
+     * private only because of the field, not by the person's own switch. The chip keeps nothing.
+     */
+    private fun chipHidden(clip: SystemClip, verdict: Verdict): Boolean {
+        if (!isPrivate() && verdict != Verdict.EXCLUDED_PRIVATE) return false
+        return !(codeSession && !personPrivate() && MirzaClipClassifier.classify(clip.text) == ClipKind.CODE)
+    }
+
+    fun start() {
+        noteGuard()
+        manager?.addPrimaryClipChangedListener(listener)
+    }
     fun stop() {
         manager?.removePrimaryClipChangedListener(listener)
         main.removeCallbacks(expire)
@@ -91,7 +146,10 @@ class MirzaClipboard(
     /** A field got the input session (shown or not): copies made now are judged by it. */
     fun onInputSession(info: EditorInfo?) {
         secureSession = isPassword(info)
-        sensitiveSession = secureSession || (info != null && MirzaFieldDigits.contextOf(info).sensitive)
+        val field = MirzaFieldDigits.contextOf(info)
+        sensitiveSession = secureSession || field.sensitive
+        codeSession = field.kind == FieldKind.ONE_TIME_CODE
+        noteGuard()
     }
 
     /** The keyboard opened in a field: take the system clip into the history and offer it as a chip when fresh. */
@@ -103,7 +161,7 @@ class MirzaClipboard(
         if (clip == null) { chip.clear(); showChip(null); return }
         val verdict = verdictFor(clip, heard = false)
         keep(clip, verdict)
-        showChip(chip.onOpen(clip.toChip(verdict), System.currentTimeMillis(), isPrivate() || verdict == Verdict.EXCLUDED_PRIVATE))
+        showChip(chip.onOpen(clip.toChip(verdict), System.currentTimeMillis(), chipHidden(clip, verdict)))
     }
 
     fun onFinishInput() {
@@ -122,6 +180,7 @@ class MirzaClipboard(
     fun isPrivateNow() = isPrivate()
 
     fun onPrivateMode(on: Boolean) {
+        noteGuard()
         if (on) { chip.clear(); showChip(null) }
     }
 
@@ -182,15 +241,16 @@ class MirzaClipboard(
         return true
     }
 
-    /** One usage event: counts only, and none in private mode or in a password field (C2). */
+    /** One usage event: counts only, and none in private mode or in a sensitive field (C2; C2 review 2, finding 7). */
     fun report(action: String, source: String? = null) {
-        if (isPrivate() || secureSession) return
+        if (isPrivate() || secureSession || sensitiveSession) return
         val props = linkedMapOf<String, Any?>("action" to action, "items" to store.visible().size)
         if (source != null) props["source"] = source
         Monitoring.event(EVENT, props)
     }
 
-    private fun onSystemClipChanged() {
+    /** Android says the system clip changed; this comes some time after the copy itself. */
+    internal fun systemClipChanged() {
         val clip = readSystemClip()
         if (clip == null) {
             // Cleared, or a clip without text (a file, an image): the chip and its paste go (C3).
@@ -201,7 +261,7 @@ class MirzaClipboard(
         }
         val verdict = verdictFor(clip, heard = true)
         keep(clip, verdict)
-        if (inputShown) showChip(chip.onCopied(clip.toChip(verdict), System.currentTimeMillis(), isPrivate() || verdict == Verdict.EXCLUDED_PRIVATE))
+        if (inputShown) showChip(chip.onCopied(clip.toChip(verdict), System.currentTimeMillis(), chipHidden(clip, verdict)))
         onSystemClipChanged.invoke()
     }
 
@@ -211,11 +271,18 @@ class MirzaClipboard(
      */
     private fun verdictFor(clip: SystemClip, heard: Boolean): Verdict {
         verdicts[clip.key]?.let { return it }
+        noteGuard()
+        // The state when the copy was made. A clip without a copy time is judged as copied just now.
+        val then = guardAt(if (clip.stamp > 0) clip.copiedAt else now())
+        // First seen at a keyboard open: the field it is offered in now counts too.
+        val guard = if (heard) then else maxOf(then ?: Guard.OPEN, guardNow())
         val verdict = when {
             // Excluded before the keyboard's process restarted: still excluded, whatever the field is now.
             clip.stamp > 0 && clip.stamp in MirzaClipStore.excludedStamps(context) -> Verdict.EXCLUDED
-            isPrivate() -> Verdict.EXCLUDED_PRIVATE
-            clip.sensitive || secureSession || sensitiveSession -> Verdict.EXCLUDED
+            guard == Guard.PRIVATE -> Verdict.EXCLUDED_PRIVATE
+            clip.sensitive || guard == Guard.SENSITIVE -> Verdict.EXCLUDED
+            // Heard, but copied before anything is known of the state: shown as the current clip, not saved by itself.
+            guard == null -> Verdict.UNKNOWN_SOURCE
             heard -> Verdict.SAVE
             clip.key == MirzaClipStore.lastSeen(context) -> Verdict.SAVE
             else -> Verdict.UNKNOWN_SOURCE
@@ -272,6 +339,9 @@ class MirzaClipboard(
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val MAX_VERDICTS = 32
+        private const val MAX_GUARD_LOG = 64
+        /** How long after a copy a change of field or of private mode still counts for it. */
+        const val GUARD_SLACK_MS = 1_000L
 
         /** The copy time as wall-clock time: Android gives wall time; a small value is read as time since boot. */
         fun wallTime(stamp: Long, now: Long, sinceBoot: Long): Long = when {

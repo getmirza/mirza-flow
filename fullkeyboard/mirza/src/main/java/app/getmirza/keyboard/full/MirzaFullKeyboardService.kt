@@ -65,7 +65,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. Its settings and
      * history live in credential-protected storage, so it is created only after the first unlock ([clip], B3).
      */
-    private val clipboard by lazy { MirzaClipboard(this, isPrivate = ::privateNow) }
+    private val clipboard by lazy { MirzaClipboard(this, isPrivate = ::privateNow, personPrivate = { userPrivate }) }
     private var clipboardReady = false
     private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
     private var clipPanel: MirzaClipboardPanel? = null
@@ -393,6 +393,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
+        if (!restarting) privateInSession = false
         digitRunOpen = false
         digitOffer = null
         digitUndo = null
@@ -431,6 +432,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
+        fieldDigits.start(attribute)
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
         voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
@@ -558,6 +561,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
             handlingKey = false
+            // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
+            // half-space or a vowel mark is part of the word: the fence goes on.
+            if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
         }
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
@@ -994,7 +1000,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
     private fun learn(word: String) {
-        if (keepsNothing() || privacyFence || suggest.isValidWord(word)) return
+        if (!mayLearnTypedWord() || suggest.isValidWord(word)) return
         addWordToDictionary(word)
     }
 
@@ -1642,15 +1648,32 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clearOwnWords()
         words?.notFromKeys()
         privacyFence = true
+        privateInSession = true
     }
 
-    /** Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. */
+    /** Private mode was on at some time while this field has been open: part of its text was typed in private. */
+    private var privateInSession = false
+
+    /** The word being typed was taken up from the field by the cursor, not started from the keys. */
+    private var wordTakenUp = false
+
+    override fun canRestartWordSuggestion(): Boolean = super.canRestartWordSuggestion().also { if (it) wordTakenUp = true }
+
+    /**
+     * Asked by the engine before its own learning, and by [learn] (C2 review 2, finding 5): nothing in private mode or
+     * a sensitive field, nothing inside the fence, and no word the cursor took up again in a field where private mode
+     * was on at some time: such a word may have been typed in private. Constant time.
+     */
+    override fun mayLearnTypedWord(): Boolean = !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp)
+
+    /**
+     * Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. The fence ends
+     * after its separator was handled ([onKey]), not before.
+     */
     private fun wordStartsFromKeys(code: Int) {
-        if (!Character.isLetter(code)) {
-            privacyFence = false
-            return
-        }
-        if (currentComposedWord.isEmpty && !privacyFence) words?.wordFromKeys()
+        if (!Character.isLetter(code) || !currentComposedWord.isEmpty) return
+        wordTakenUp = false
+        if (!privacyFence) words?.wordFromKeys()
     }
 
     private fun showServerRow(row: ServerActionState.Row) {

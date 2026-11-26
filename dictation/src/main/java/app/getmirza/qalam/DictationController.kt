@@ -57,6 +57,12 @@ interface DictationPorts {
      */
     fun runCommand(command: VoiceCommand) {}
 
+    /**
+     * The person chose dictation on the phone (the setting). False: the phone's engine is used only because the phone
+     * is offline or signed out; then an unprotected attempt keeps its audio for the later try, as an online one does.
+     */
+    fun onPhoneByChoice(): Boolean = true
+
     /** True when the link just opened carried typed-word hints (spec ص۸). */
     fun hintsSent(): Boolean = false
 
@@ -105,8 +111,50 @@ class DictationController(
      * instead of being written, and skips the server cleanup.
      */
     private val matchCommand: (String) -> VoiceCommand? = { null },
+    /**
+     * True when nothing of a dictation started now may be kept or sent later (the full keyboard: private mode or a
+     * sensitive field). Read once, in [press], before the microphone starts: the attempt keeps that answer.
+     */
+    private val protectedNow: () -> Boolean = { false },
 ) {
     private var spool: FileSpool? = null
+
+    /**
+     * This attempt is protected (C2 review 2, finding 1): bound in [press] from [protectedNow], raised by [protect],
+     * never lowered. Its audio is never written to the disk and never handed on for a later try.
+     */
+    var attemptProtected = false
+        private set
+
+    /** This attempt began on the phone's own engine: its audio does not go to the server while the person waits. */
+    private var onPhoneAttempt = false
+
+    /** [onPhoneAttempt] by the person's own choice ([DictationPorts.onPhoneByChoice]): no later try by the server either. */
+    private var onPhoneChosen = false
+
+    /** Audio of this attempt may wait on the phone for a later try by the server ([DictationRecovery]). */
+    private fun mayKeepAudio() = !attemptProtected && !onPhoneChosen
+
+    /**
+     * This attempt never changes from the phone's engine to the server: the person chose the phone, or the attempt is
+     * protected. An unprotected attempt that is on the phone only because the phone was offline or signed out may
+     * still go to the server when its engine fails, as an online one does.
+     */
+    private fun staysOnPhone() = onPhoneAttempt && (onPhoneChosen || attemptProtected)
+
+    private fun onPhoneFailed() = tr("دیکتهٔ داخل گوشی انجام نشد. دوباره بگو.", "On-phone dictation failed. Please say it again.")
+
+    /**
+     * Privacy turned on while this attempt runs (private mode, or the field became a sensitive one): from here it is
+     * protected, and the audio already on the disk goes. An attempt that already ended keeps what it kept.
+     */
+    fun protect() {
+        if (attemptProtected || state is DictationState.Idle || state is DictationState.Failed) return
+        attemptProtected = true
+        val id = operationId
+        keepSpool()
+        runCatching { spoolStore?.delete(id) }
+    }
     /** Bytes of microphone audio in this dictation; under [MIN_SPEECH_BYTES] there is nothing worth sending. */
     private var recordedBytes = 0L
     /** True once the audio of this dictation is no longer needed (text delivered, or nothing was said). */
@@ -223,10 +271,11 @@ class DictationController(
         hintsRetried = false
         stoppedByPerson = false
         micBroke = false
+        attemptProtected = protectedNow()
         synchronized(audioLock) {
             asyncAudioBuffer.clear()
             runCatching { spool?.close() }
-            spool = runCatching { spoolStore?.open(operationId) }.getOrNull()
+            spool = null
         }
         inAsyncMode = false
         finishedViaAsync = false
@@ -239,7 +288,14 @@ class DictationController(
         // Immediate Zero-Delay Feedback: Enter Recording state immediately on UI (under 50ms)
         set(DictationState.Recording(""))
 
-        synchronized(audioLock) { session = openNewSession() }
+        synchronized(audioLock) {
+            session = openNewSession()
+            // Privacy and the engine are known before the first frame: only an ordinary attempt with the server
+            // keeps its audio on the disk.
+            onPhoneAttempt = session?.onDevice == true
+            onPhoneChosen = onPhoneAttempt && ports.onPhoneByChoice()
+            if (mayKeepAudio()) spool = runCatching { spoolStore?.open(operationId) }.getOrNull()
+        }
 
         // Zero-Drop Audio: Start mic synchronously right now.
         // Even if the socket takes 5 seconds to connect, audio frames are buffered
@@ -274,6 +330,9 @@ class DictationController(
      * the recording goes as one file, which a slow link carries far better than a live stream.
      */
     private fun stopBeforeLink() {
+        // The phone's engine already has the audio and decodes it once its model is loaded: it is told the audio is
+        // complete and gets its own wait ([RealtimeSession.finishGraceMs]), not the two seconds of a network link.
+        if (onPhoneAttempt) return finish()
         releasedWhileConnecting = true
         markReleased()
         ports.stopMic()
@@ -315,7 +374,7 @@ class DictationController(
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
                 fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
-            } else if (spoolStore != null && recordedBytes >= MIN_SPEECH_BYTES) {
+            } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
             } else {
                 fail(tr("اینترنت کند است. دوباره بگو.", "The connection is too slow. Please say it again."))
@@ -453,7 +512,9 @@ class DictationController(
         retryCount++
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
-        if (retryCount < MAX_RETRIES && !tooLongToReplay) {
+        if (staysOnPhone() && (retryCount >= MAX_RETRIES || tooLongToReplay)) {
+            fail(errorText(error)) // no whole-audio send for an attempt that stays on the phone
+        } else if (retryCount < MAX_RETRIES && !tooLongToReplay) {
             // Retry: the mic keeps running and the new session gets everything recorded so
             // far, so frames queued on the dead socket are not lost. Its transcript starts
             // over because the replay covers the whole recording.
@@ -478,11 +539,19 @@ class DictationController(
         transcript.reset()
         liveSessions.clear() // the live text starts over with the new link
         hasOpenedSession = false
-        synchronized(audioLock) {
+        val left = synchronized(audioLock) {
             val fresh = openNewSession()
-            session = fresh
-            asyncAudioBuffer.forEach { fresh.sendAudio(it, it.size) }
+            // The app would now pick the server for an attempt that began on the phone: it gets no audio.
+            if (staysOnPhone() && !fresh.onDevice) {
+                fresh.cancel()
+                true
+            } else {
+                session = fresh
+                asyncAudioBuffer.forEach { fresh.sendAudio(it, it.size) }
+                false
+            }
         }
+        if (left) return fail(onPhoneFailed())
         if (state is DictationState.Recording) set(DictationState.Recording(""))
     }
 
@@ -583,6 +652,12 @@ class DictationController(
 
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
+        if (staysOnPhone()) {
+            // No silent change from the phone to the server: the attempt ends with the text it has, or says it failed.
+            if (!hasText()) return fail(onPhoneFailed())
+            session?.cancel()
+            return onFinished(null, completed = false)
+        }
         AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")
         generation++
         session?.cancel()
@@ -784,7 +859,7 @@ class DictationController(
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
     private fun handOnKeptAudio() {
-        if (audioDone || recordedBytes < MIN_SPEECH_BYTES) return
+        if (audioDone || !mayKeepAudio() || recordedBytes < MIN_SPEECH_BYTES) return
         audioDone = true
         runCatching { onAudioKept() }
     }

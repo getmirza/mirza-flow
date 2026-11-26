@@ -1,6 +1,7 @@
 package app.getmirza.keyboard.full
 
 import android.content.Context
+import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 
@@ -47,12 +48,17 @@ object MirzaPrivacy {
 
     private const val PREF_USAGE = "mirza_usage_reports"
 
-    /** Read once at start and on change: the usage gate runs often and must not touch disk. */
-    @Volatile var usageOn = true
+    /**
+     * Read once at start and on change: the usage gate runs often and must not touch disk. Off until it is read: before
+     * the first unlock after a restart the setting cannot be read, and nothing is sent on a guess (C2 review 2, finding 7).
+     */
+    @Volatile var usageOn = false
         private set
 
+    /** Reads the switch now, or right after the first unlock when the phone is still locked after a restart. */
     fun loadUsage(context: Context) {
-        usageOn = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF_USAGE, true)
+        val appContext = context.applicationContext
+        DirectBoot.whenUnlocked(appContext) { usageOn = DirectBootAwareSharedPreferences.create(appContext).getBoolean(PREF_USAGE, true) }
     }
 
     fun setUsage(context: Context, on: Boolean) {

@@ -38,6 +38,12 @@ public final class MirzaSpeed {
 
   @Nullable public static volatile Sink sink;
 
+  /**
+   * True while the keyboard is in private mode: nothing is measured then, so no number from private typing is in a
+   * later summary (C2 review 2, finding 7).
+   */
+  public static volatile boolean sPaused;
+
   private static final long[][] samples = new long[NAMES.length][SIZE];
   private static final int[] counts = new int[NAMES.length];
   private static long touchAt;
@@ -49,6 +55,7 @@ public final class MirzaSpeed {
 
   /** One drawn frame of the keyboard window and how long it took (ms); over 16 ms is a slow frame (س۶). */
   public static synchronized void frame(double ms) {
+    if (sPaused) return;
     frames++;
     if (ms > 16.7) slowFrames++;
   }
@@ -56,6 +63,7 @@ public final class MirzaSpeed {
   private MirzaSpeed() {}
 
   public static synchronized void add(int kind, long ms) {
+    if (sPaused) return;
     if (ms < 0 || ms > 10_000) return; // a clock jump or a stale mark, not a measurement
     samples[kind][counts[kind] % SIZE] = ms;
     counts[kind]++;

@@ -709,8 +709,15 @@ class MirzaUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
 /** The app's one [MirzaUpdater], and the update's screens outside the keyboard. */
 object MirzaUpdates {
     @Volatile var instance: MirzaUpdater? = null
-    /** The keyboard's private mode as it applies now (spec ا۱), set by the keyboard service: no update events then. */
+    /**
+     * The keyboard's private mode as it applies now (spec ا۱), set by the keyboard service: no update events then, and
+     * the speed meter measures nothing (C2 review 2, finding 7).
+     */
     @Volatile var keyboardPrivate = false
+        set(value) {
+            field = value
+            com.anysoftkeyboard.mirza.MirzaSpeed.sPaused = value
+        }
 
     private const val WORK = "full_update_download"
     /** Debug builds only: a file holding a test list's address (emulator test, keyboard/UPDATES.md). */

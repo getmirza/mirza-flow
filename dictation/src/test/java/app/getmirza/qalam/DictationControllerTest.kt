@@ -604,6 +604,7 @@ class DictationControllerTest {
         // as text of the phone model (it would be rewritten by the offline rules).
         cleanupOn = false
         ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
         controller.press()
         ports.frameSink!!(byteArrayOf(1, 2, 3), 3)
         repeat(3) { ports.listener!!.onFailure(RuntimeException("model")) }
@@ -618,6 +619,7 @@ class DictationControllerTest {
     fun `after a phone link fails, live text of the server retry is the server's`() {
         cleanupOn = false
         ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
         controller.press()
         ports.onDeviceLanguage = null // the retry goes to the server
         ports.listener!!.onFailure(RuntimeException("model"))
@@ -1101,6 +1103,11 @@ internal class FakePorts : DictationPorts {
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0
+    /** The engine the next link runs on: the phone's own, or the server. */
+    var onDevice = false
+    /** The person chose dictation on the phone (the setting), as against the phone being offline or signed out. */
+    var onPhoneChosen = true
+    override fun onPhoneByChoice() = onPhoneChosen
     var micOn = false
     var micAvailable = true
     var frameSink: ((ByteArray, Int) -> Unit)? = null
@@ -1132,8 +1139,10 @@ internal class FakePorts : DictationPorts {
         val s = session
         val language = onDeviceLanguage
         val known = onDeviceModelKnown
+        val onPhone = onDevice || language != null
         return object : RealtimeSession() {
-            override val onDevice: Boolean get() = language != null
+            override val onDevice: Boolean get() = onPhone
+            override val finishGraceMs: Long get() = if (onPhone) 20_000 else 1500
             override val model: OfflineModelInfo? get() = language?.takeIf { known }?.let { OfflineModelInfo("test-$it", it) }
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
