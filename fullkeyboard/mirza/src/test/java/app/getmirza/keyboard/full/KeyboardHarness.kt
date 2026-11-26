@@ -53,6 +53,8 @@ class KeyboardHarness {
         }
         MirzaClipStore.resetForTests()
         MirzaDigitMemoryStore.resetForTests()
+        // The restored-word list is one store per process (review 3): each test starts with its own, as before.
+        MirzaRestoredWordsStore.resetForTests()
         service = Robolectric.buildService(Service::class.java).create().get()
         im = service.onCreateInputMethodInterface()
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }

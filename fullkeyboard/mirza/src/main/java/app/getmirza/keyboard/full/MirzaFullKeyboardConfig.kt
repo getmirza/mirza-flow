@@ -13,11 +13,26 @@ object MirzaSuggestionsPolicy {
         val highlightedIndex: Int,
     )
 
+    /**
+     * The strip's places: the first [MAX_VISIBLE_SUGGESTIONS] different words. A word that only differs by case from
+     * a word already kept takes no place (the dictionary's «I» beside the typed «i», keyboard/TYPING_BENCH.md).
+     */
     fun trim(suggestions: List<CharSequence>, highlightedIndex: Int): Trimmed {
         if (suggestions.isEmpty()) return Trimmed(emptyList(), -1)
-        val limited = suggestions.take(MAX_VISIBLE_SUGGESTIONS)
-        val safeHighlight = if (highlightedIndex in limited.indices) highlightedIndex else -1
-        return Trimmed(limited, safeHighlight)
+        val kept = ArrayList<CharSequence>(MAX_VISIBLE_SUGGESTIONS)
+        var safeHighlight = -1
+        for ((index, word) in suggestions.withIndex()) {
+            if (kept.size == MAX_VISIBLE_SUGGESTIONS) break
+            val twin = kept.indexOfFirst { it.toString().equals(word.toString(), ignoreCase = true) }
+            // A highlighted twin hands the highlight to the word it duplicates, so Space still commits the engine's choice.
+            if (twin >= 0) {
+                if (index == highlightedIndex) safeHighlight = twin
+                continue
+            }
+            if (index == highlightedIndex) safeHighlight = kept.size
+            kept += word
+        }
+        return Trimmed(kept, safeHighlight)
     }
 }
 

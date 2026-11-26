@@ -104,17 +104,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Words the person restored twice are not auto-corrected again (spec پ۴). One worker reads and writes the list
      * in order (B4), only after the first unlock (B3), in the app's credential-protected no-backup folder.
      */
-    private val restoredStore by lazy {
-        val file = android.util.AtomicFile(java.io.File(applicationContext.noBackupFilesDir, RESTORED_WORDS_FILE))
-        MirzaRestoredWordsStore(
-            io = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "mirza-restored-words").apply { priority = Thread.MIN_PRIORITY } },
-            read = { if (file.baseFile.exists()) String(file.readFully()) else "" },
-            write = { text ->
-                val out = file.startWrite()
-                try { out.write(text.toByteArray()); file.finishWrite(out) } catch (e: java.io.IOException) { file.failWrite(out); throw e }
-            },
-        )
-    }
+    private val restoredStore by lazy { MirzaRestoredWordsStore.shared(applicationContext) }
     private val restoredWords get() = restoredStore.words
     /** True while a key is handled: what the key itself writes (a swipe word confirmed by the next letter) is not a pick. */
     private var handlingKey = false
