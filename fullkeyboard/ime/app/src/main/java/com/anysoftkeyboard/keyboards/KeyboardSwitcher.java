@@ -298,19 +298,22 @@ public class KeyboardSwitcher {
     ensureKeyboardsAreBuilt();
     // Mirza (owner, 24 Nov): Persian letters get Samsung-like Persian symbols («، ؛ ؟», Persian digits, five rows).
     final boolean persian = mirzaLettersArePersian();
-    if (persian != mMirzaPersianSymbols) {
-      mMirzaPersianSymbols = persian;
+    // the space bar names the letters' language, so a page is built again when that language changes
+    final String language = persian ? "فارسی" : mirzaLettersName();
+    if (!language.equals(mMirzaSymbolsLanguage)) {
+      mMirzaSymbolsLanguage = language;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
     }
     AnyKeyboard keyboard = mSymbolsKeyboardsArray[keyboardIndex];
 
+    // Mirza (owner, 27 Nov): English (and Arabic) letters get the same rows with English digits and punctuation.
     final int mirzaLayout =
-        !persian
-            ? 0
-            : keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
-                ? R.xml.mirza_symbols_fa
-                : keyboardIndex == SYMBOLS_KEYBOARD_ALT_INDEX ? R.xml.mirza_symbols_fa_alt : 0;
+        keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
+            ? (persian ? R.xml.mirza_symbols_fa : R.xml.mirza_symbols_en)
+            : keyboardIndex == SYMBOLS_KEYBOARD_ALT_INDEX
+                ? (persian ? R.xml.mirza_symbols_fa_alt : R.xml.mirza_symbols_en_alt)
+                : 0;
     if ((keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) && mirzaLayout != 0) {
       keyboard =
           createGenericKeyboard(
@@ -318,10 +321,10 @@ public class KeyboardSwitcher {
               mContext,
               mirzaLayout,
               mirzaLayout,
-              "فارسی", // the space bar shows the language, like the letters (Samsung)
-              keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
-                  ? "mirza_symbols_fa"
-                  : "mirza_symbols_fa_alt",
+              // the space bar shows the language, like the letters (Samsung)
+              language,
+              (persian ? "mirza_symbols_fa" : "mirza_symbols_en")
+                  + (keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX ? "" : "_alt"),
               mKeyboardRowMode);
       mSymbolsKeyboardsArray[keyboardIndex] = keyboard;
       mLastSelectedSymbolsKeyboard = keyboardIndex;
@@ -441,7 +444,15 @@ public class KeyboardSwitcher {
     return keyboard;
   }
 
-  private boolean mMirzaPersianSymbols;
+  @Nullable private String mMirzaSymbolsLanguage;
+
+  private String mirzaLettersName() {
+    final AnyKeyboard letters =
+        mLastSelectedKeyboardIndex < mAlphabetKeyboards.length
+            ? mAlphabetKeyboards[mLastSelectedKeyboardIndex]
+            : null;
+    return letters == null ? "English" : letters.getKeyboardName().toString();
+  }
 
   private boolean mirzaLettersArePersian() {
     if (mLastSelectedKeyboardIndex >= mAlphabetKeyboards.length) return false;
@@ -788,28 +799,11 @@ public class KeyboardSwitcher {
   }
 
   private int scrollSymbolsKeyboardIndex(int scroll) {
-    int nextKeyboardIndex = mLastSelectedSymbolsKeyboard;
-    if (mirzaLettersArePersian()) {
-      // Mirza: the Persian symbols have two pages, «۱/۲» and «۲/۲», like Samsung's; the key flips between them.
-      if (isAlphabetMode()) return scroll > 0 ? SYMBOLS_KEYBOARD_REGULAR_INDEX : SYMBOLS_KEYBOARD_ALT_INDEX;
-      return nextKeyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX
-          ? SYMBOLS_KEYBOARD_ALT_INDEX
-          : SYMBOLS_KEYBOARD_REGULAR_INDEX;
-    }
-    if (!mCycleOverAllSymbols) {
-      nextKeyboardIndex = SYMBOLS_KEYBOARD_REGULAR_INDEX;
-    } else if (!isAlphabetMode()) {
-      nextKeyboardIndex += scroll;
-      if (nextKeyboardIndex > SYMBOLS_KEYBOARD_LAST_CYCLE_INDEX) {
-        nextKeyboardIndex = SYMBOLS_KEYBOARD_REGULAR_INDEX;
-      } else if (nextKeyboardIndex < SYMBOLS_KEYBOARD_REGULAR_INDEX) {
-        nextKeyboardIndex = SYMBOLS_KEYBOARD_LAST_CYCLE_INDEX;
-      }
-    } else {
-      nextKeyboardIndex =
-          (scroll > 0) ? SYMBOLS_KEYBOARD_REGULAR_INDEX : SYMBOLS_KEYBOARD_LAST_CYCLE_INDEX;
-    }
-    return nextKeyboardIndex;
+    // Mirza: the symbols have two pages, «1/2» and «2/2», in every language like Samsung's; the key flips between them.
+    if (isAlphabetMode()) return scroll > 0 ? SYMBOLS_KEYBOARD_REGULAR_INDEX : SYMBOLS_KEYBOARD_ALT_INDEX;
+    return mLastSelectedSymbolsKeyboard == SYMBOLS_KEYBOARD_REGULAR_INDEX
+        ? SYMBOLS_KEYBOARD_ALT_INDEX
+        : SYMBOLS_KEYBOARD_REGULAR_INDEX;
   }
 
   public String getCurrentKeyboardSentenceSeparators() {

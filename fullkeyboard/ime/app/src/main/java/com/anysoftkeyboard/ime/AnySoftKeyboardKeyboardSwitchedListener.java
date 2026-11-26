@@ -41,6 +41,12 @@ public abstract class AnySoftKeyboardKeyboardSwitchedListener extends AnySoftKey
 
   @Nullable private CharSequence mExpectedSubtypeChangeKeyboardId;
 
+  /**
+   * Mirza (owner, 27 Nov: "when you register it among the keyboards there must be just one"): when true, the phone keeps
+   * the keyboard's one entry; no language is added as its own entry, and the language switches inside the keyboard.
+   */
+  public static volatile boolean sMirzaOneSystemEntry = false;
+
   private int mLastPrimaryInNonAlphabetKeyboard = 0;
 
   @Override
@@ -84,15 +90,17 @@ public abstract class AnySoftKeyboardKeyboardSwitchedListener extends AnySoftKey
     mCurrentAlphabetKeyboard = keyboard;
 
     mInAlphabetKeyboardMode = true;
-    // about to report, so setting what is the expected keyboard ID (to discard the event
-    mExpectedSubtypeChangeKeyboardId = mCurrentAlphabetKeyboard.getKeyboardId();
-    AnyApplication.getDeviceSpecific()
-        .reportCurrentInputMethodSubtypes(
-            getInputMethodManager(),
-            getSettingsInputMethodId(),
-            getWindow().getWindow().getAttributes().token,
-            keyboard.getLocale().toString(),
-            keyboard.getKeyboardId());
+    if (!sMirzaOneSystemEntry) {
+      // about to report, so setting what is the expected keyboard ID (to discard the event
+      mExpectedSubtypeChangeKeyboardId = mCurrentAlphabetKeyboard.getKeyboardId();
+      AnyApplication.getDeviceSpecific()
+          .reportCurrentInputMethodSubtypes(
+              getInputMethodManager(),
+              getSettingsInputMethodId(),
+              getWindow().getWindow().getAttributes().token,
+              keyboard.getLocale().toString(),
+              keyboard.getKeyboardId());
+    }
 
     setKeyboardForView(keyboard);
   }
@@ -108,7 +116,11 @@ public abstract class AnySoftKeyboardKeyboardSwitchedListener extends AnySoftKey
   @Override
   public void onAvailableKeyboardsChanged(@NonNull List<KeyboardAddOnAndBuilder> builders) {
     AnyApplication.getDeviceSpecific()
-        .reportInputMethodSubtypes(getInputMethodManager(), getSettingsInputMethodId(), builders);
+        .reportInputMethodSubtypes(
+            getInputMethodManager(),
+            getSettingsInputMethodId(),
+            // an empty list also clears the entries an earlier version added
+            sMirzaOneSystemEntry ? java.util.Collections.emptyList() : builders);
   }
 
   protected final boolean isInAlphabetKeyboardMode() {

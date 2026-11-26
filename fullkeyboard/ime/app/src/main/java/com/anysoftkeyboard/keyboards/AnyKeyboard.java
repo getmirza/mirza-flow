@@ -955,7 +955,7 @@ public abstract class AnyKeyboard extends Keyboard {
 
   private static class EnterKey extends AnyKey {
 
-    private final int mOriginalHeight;
+    private int mOriginalHeight;
 
     public EnterKey(
         @NonNull AddOn.AddOnResourceMapping resourceMapping,
@@ -971,13 +971,15 @@ public abstract class AnyKeyboard extends Keyboard {
 
     @Override
     public void disable() {
+      // Mirza: keep the height the key has now (mirzaStretchToHeight may have changed it), not the loaded one.
+      if (this.height != 0) mOriginalHeight = this.height;
       this.height = 0;
       super.disable();
     }
 
     @Override
     public void enable() {
-      this.height = mOriginalHeight;
+      if (this.height == 0) this.height = mOriginalHeight;
       super.enable();
     }
 

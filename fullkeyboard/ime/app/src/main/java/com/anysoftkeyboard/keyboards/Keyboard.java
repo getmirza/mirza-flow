@@ -821,6 +821,30 @@ public abstract class Keyboard {
       return;
     }
     final float factor = targetHeight / (float) mMirzaLoadedTotalHeight;
+    if (targetKeyHeight > 0 && rowCount > 1 && targetHeight != mMirzaLoadedTotalHeight
+        && rowCount * targetKeyHeight > targetHeight) {
+      // More rows than the letters (symbols with the number row off): every row gets one key height (owner, 26 Nov:
+      // "the height must be fixed everywhere"), the loaded gap between rows scaled down, the last row ending at the bottom.
+      final int loadedFirst = rowsY.first();
+      int loadedKeyHeight = 0;
+      for (int i = 0; i < mKeys.size(); i++) {
+        if (mMirzaLoadedY[i] == loadedFirst) loadedKeyHeight = Math.max(loadedKeyHeight, mMirzaLoadedHeight[i]);
+      }
+      final int gap = Math.max(0, Math.round((rowsY.higher(loadedFirst) - loadedFirst - loadedKeyHeight) * factor));
+      final int first = Math.round(loadedFirst * factor);
+      final float step = (targetHeight - first + gap) / (float) rowCount;
+      final int keyHeight = (int) (step - gap);
+      final java.util.Map<Integer, Integer> rowIndex = new java.util.HashMap<>();
+      for (int y : rowsY) rowIndex.put(y, rowIndex.size());
+      for (int i = 0; i < mKeys.size(); i++) {
+        final Key key = mKeys.get(i);
+        key.y = first + Math.round(rowIndex.get(mMirzaLoadedY[i]) * step);
+        key.height = keyHeight;
+      }
+      mTotalHeight += targetHeight - getHeight();
+      mGridNeighbors = null;
+      return;
+    }
     for (int i = 0; i < mKeys.size(); i++) {
       final Key key = mKeys.get(i);
       key.y = Math.round(mMirzaLoadedY[i] * factor);

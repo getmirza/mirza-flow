@@ -351,4 +351,35 @@ public class AnySoftKeyboardKeyboardSubtypeTest extends AnySoftKeyboardBaseTest 
         nextKeyboard.getId(),
         mAnySoftKeyboardUnderTest.getCurrentKeyboardForTests().getKeyboardId().toString());
   }
+
+  /**
+   * Mirza (owner, 27 Nov: "the phone lists two keyboards"): with the hook on, the phone keeps one entry for the keyboard.
+   * No language is reported as its own entry, earlier entries are cleared, and switching language reports nothing.
+   */
+  @Test
+  public void testMirzaOneSystemEntryReportsNoLanguages() {
+    AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry = true;
+    try {
+      for (int i = 0;
+          i < AnyApplication.getKeyboardFactory(getApplicationContext()).getAllAddOns().size();
+          i++) {
+        AddOnTestUtils.ensureKeyboardAtIndexEnabled(i, true);
+      }
+      Mockito.reset(mAnySoftKeyboardUnderTest.getInputMethodManager());
+      ArgumentCaptor<InputMethodSubtype[]> subtypesCaptor =
+          ArgumentCaptor.forClass(InputMethodSubtype[].class);
+      mAnySoftKeyboardUnderTest.onAvailableKeyboardsChanged(
+          AnyApplication.getKeyboardFactory(getApplicationContext()).getAllAddOns());
+      Mockito.verify(mAnySoftKeyboardUnderTest.getInputMethodManager())
+          .setAdditionalInputMethodSubtypes(Mockito.anyString(), subtypesCaptor.capture());
+      Assert.assertEquals(0, subtypesCaptor.getValue().length);
+
+      simulateOnStartInputFlow();
+      mAnySoftKeyboardUnderTest.simulateKeyPress(KeyCodes.MODE_ALPHABET);
+      Mockito.verify(mAnySoftKeyboardUnderTest.getInputMethodManager(), Mockito.never())
+          .setInputMethodAndSubtype(Mockito.any(), Mockito.anyString(), Mockito.any());
+    } finally {
+      AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry = false;
+    }
+  }
 }

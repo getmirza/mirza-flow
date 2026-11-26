@@ -155,6 +155,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var chipDigitShape: DigitShape? = null
 
     override fun onCreate() {
+        // Owner, 27 Nov: the phone lists one Mirza keyboard, not one per language (set before the engine reports them).
+        com.anysoftkeyboard.ime.AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry = true
         super.onCreate()
         MirzaPacks.installTables()
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
