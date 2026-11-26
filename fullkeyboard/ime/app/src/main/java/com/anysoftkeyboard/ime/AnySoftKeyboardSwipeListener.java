@@ -29,6 +29,8 @@ import io.reactivex.functions.Consumer;
 public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopText {
 
   private int mFirstDownKeyCode;
+  // Mirza (پ۸): a slide on the space bar reports one swipe per cursor step; any other action runs once per touch.
+  private boolean mSpaceSwipeDone;
 
   private LayoutSwitchAnimationListener mSwitchAnimator;
 
@@ -126,11 +128,11 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
         code -> mSeparateKeyCode = code);
     subPrefs(
         R.string.settings_key_swipe_left_space_bar_action,
-        R.string.swipe_action_value_next_symbols,
+        R.string.settings_default_swipe_left_space_bar_action,
         code -> mSwipeLeftFromSpaceBarKeyCode = code);
     subPrefs(
         R.string.settings_key_swipe_right_space_bar_action,
-        R.string.swipe_action_value_next_alphabet,
+        R.string.settings_default_swipe_right_space_bar_action,
         code -> mSwipeRightFromSpaceBarKeyCode = code);
     subPrefs(
         R.string.settings_key_swipe_left_two_fingers_action,
@@ -162,6 +164,8 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
       keyCode = KeyCodes.DELETE_WORD;
     } else if (mFirstDownKeyCode == KeyCodes.SPACE) {
       keyCode = mSwipeRightFromSpaceBarKeyCode;
+      if (!isCursorKey(keyCode) && mSpaceSwipeDone) return;
+      mSpaceSwipeDone = true;
     } else if (twoFingersGesture) {
       keyCode = mSwipeRightWithTwoFingersKeyCode;
     } else {
@@ -179,6 +183,8 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
       keyCode = KeyCodes.DELETE_WORD;
     } else if (mFirstDownKeyCode == KeyCodes.SPACE) {
       keyCode = mSwipeLeftFromSpaceBarKeyCode;
+      if (!isCursorKey(keyCode) && mSpaceSwipeDone) return;
+      mSpaceSwipeDone = true;
     } else if (twoFingersGesture) {
       keyCode = mSwipeLeftWithTwoFingersKeyCode;
     } else {
@@ -215,5 +221,10 @@ public abstract class AnySoftKeyboardSwipeListener extends AnySoftKeyboardPopTex
   @Override
   public void onFirstDownKey(int primaryCode) {
     mFirstDownKeyCode = primaryCode;
+    mSpaceSwipeDone = false;
+  }
+
+  private static boolean isCursorKey(int keyCode) {
+    return keyCode == KeyCodes.ARROW_LEFT || keyCode == KeyCodes.ARROW_RIGHT;
   }
 }

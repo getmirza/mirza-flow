@@ -1781,6 +1781,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       getOnKeyboardActionListener()
           .onKey(sMirzaSpaceLongPressCode, key, 0 /*not multi-tap*/, null, true);
       onCancelEvent(tracker);
+      // پ۸: the hold has acted; the rest of this touch (a slide) must not move the cursor too.
+      disableTouchesTillFingersAreUp();
       return true;
     }
     if (key instanceof AnyKey anyKey) {

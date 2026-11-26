@@ -78,6 +78,13 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private int mWatermarkEdgeX = 0;
   private long mExtensionKeyboardAreaEntranceTime = -1;
   private boolean mDismissTriggeredByCurrentTouch;
+  // Mirza (پ۸, Gboard): a slide that starts on the space bar moves the cursor one step per SPACE_SLIDE_STEP_DP.
+  private static final float SPACE_SLIDE_START_DP = 12f;
+  private static final float SPACE_SLIDE_STEP_DP = 10f;
+  private final float mSpaceSlideStartPx;
+  private final float mSpaceSlideStepPx;
+  private boolean mSpaceSliding;
+  private float mSpaceSlideAnchorX;
 
   public AnyKeyboardView(Context context, AttributeSet attrs) {
     this(context, attrs, 0);
@@ -94,6 +101,9 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         AnyApplication.getDeviceSpecific()
             .createGestureDetector(getContext(), new AskGestureEventsListener(this));
     mGestureDetector.setIsLongpressEnabled(false);
+    final float density = getResources().getDisplayMetrics().density;
+    mSpaceSlideStartPx = SPACE_SLIDE_START_DP * density;
+    mSpaceSlideStepPx = SPACE_SLIDE_STEP_DP * density;
 
     mExtensionKeyboardPopupOffset = 0;
     mDisposables.add(
@@ -226,12 +236,61 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     return mIsFirstDownEventInsideSpaceBar;
   }
 
+  /**
+   * Mirza (پ۸, Gboard's space bar): once a finger that went down on the space bar has moved sideways by
+   * SPACE_SLIDE_START_DP, the touch is a cursor slide: the space is not typed, the long press (language) is cancelled,
+   * and each further SPACE_SLIDE_STEP_DP of the finger's way, either direction, reports one swipe (the cursor keys
+   * by Mirza's defaults; the app moves the cursor on the screen, so it follows the finger in Persian and English).
+   * Not after a long press has already acted (touches disabled), not with two fingers, not while a popup is open.
+   * Constant work per move event.
+   */
+  private boolean handleSpaceSlide(@NonNull MotionEvent me) {
+    final int action = me.getActionMasked();
+    if (!mSpaceSliding) {
+      if (action != MotionEvent.ACTION_MOVE
+          || !mIsFirstDownEventInsideSpaceBar
+          || me.getPointerCount() != 1
+          || mMiniKeyboardPopup.isShowing()
+          || areTouchesDisabled(me)) {
+        return false;
+      }
+      final float dx = me.getX() - mFirstTouchPoint.x;
+      final float dy = me.getY() - mFirstTouchPoint.y;
+      if (Math.abs(dx) < mSpaceSlideStartPx || Math.abs(dx) <= Math.abs(dy)) return false;
+      mSpaceSliding = true;
+      disableTouchesTillFingersAreUp();
+      mSpaceSlideAnchorX = me.getX();
+      spaceSlideStep(dx < 0);
+      return true;
+    }
+    if (action == MotionEvent.ACTION_MOVE) {
+      float delta = me.getX() - mSpaceSlideAnchorX;
+      while (Math.abs(delta) >= mSpaceSlideStepPx) {
+        final boolean left = delta < 0;
+        spaceSlideStep(left);
+        mSpaceSlideAnchorX += left ? -mSpaceSlideStepPx : mSpaceSlideStepPx;
+        delta = me.getX() - mSpaceSlideAnchorX;
+      }
+    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+      mSpaceSliding = false;
+      areTouchesDisabled(me); // the last finger is up: touches work again
+    }
+    return true;
+  }
+
+  private void spaceSlideStep(boolean left) {
+    if (left) mKeyboardActionListener.onSwipeLeft(false);
+    else mKeyboardActionListener.onSwipeRight(false);
+  }
+
   @Override
   public boolean onTouchEvent(@NonNull MotionEvent me) {
     if (getKeyboard() == null) {
       // I mean, if there isn't any keyboard I'm handling, what's the point?
       return false;
     }
+
+    if (handleSpaceSlide(me)) return true;
 
     if (areTouchesDisabled(me)) {
       mGestureTypingPathShouldBeDrawn = false;
