@@ -154,6 +154,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
             MirzaDigitMemoryStore.get(this)
+            MirzaSymbolStore.get(this)
+            MirzaSavedTextStore.get(this)
             clipboardReady = true
             clipboard.start()
             // An input view made while locked has no clipboard row: make it again.
@@ -197,6 +199,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         refreshDigitRow(keyboard)
         keepTopBarRoom()
+        // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
+        topBar?.setSymbols(null)
+        MirzaSymbolStore.save()
+    }
+
+    /** A symbols page opened (spec م۲): the bar shows the person's most-used symbols, not on the number pads. */
+    override fun onSymbolsKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        super.onSymbolsKeyboardSet(keyboard)
+        val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
+        topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
     }
 
     /**
@@ -220,6 +232,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onOverflowAction = ::handleOverflowAction,
             onAiAction = ::handleAiAction,
             onOverflowOpen = ::offerDigitConversion,
+            onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
         )
         topBar = bar
         bar.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
@@ -388,6 +401,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clearOwnWords()
         clip?.onFinishInput()
         closePages()
+        MirzaSymbolStore.save()
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
         digitOffer = null
@@ -448,6 +462,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         updateBar.onTyping()
+        // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
+        if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
         digitUndo = null
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
@@ -758,6 +774,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
+        // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
+        val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
+        savedOffers = emptyList()
+        if (saved != null && !handlingKey) return writeSavedText(saved)
         val offer = ownWordOffer
         ownWordOffer = null
         // The person's own word, offered for the word at the cursor: only that word changes, with no space after it.
@@ -828,6 +848,33 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A plain-text one-time-code field is private too (review 1, finding 5): one rule for learning and hints. */
     override fun fieldAsksPrivate(info: EditorInfo?): Boolean = fieldDigits.field.kind == FieldKind.ONE_TIME_CODE
 
+    /** The saved texts the strip offers now (spec پ۱۲); a tap on one writes [MirzaSavedTexts.Offer.text]. */
+    private var savedOffers: List<MirzaSavedTexts.Offer> = emptyList()
+    /** The strip's place of the first of [savedOffers]. */
+    private var savedOffersAt = 0
+
+    /**
+     * Writes a saved text in place of the typed shortcut, with a space after it, as a picked word (one backspace takes
+     * it out, spec پ۴ب). It goes around the engine's pick: nothing of it is learned, no next word is linked to it.
+     * One read checks the shortcut is right before the cursor; otherwise the text is left as it is.
+     */
+    private fun writeSavedText(offer: MirzaSavedTexts.Offer) {
+        val ic = editConnection ?: return
+        val typed = currentComposedWord.typedWord.toString()
+        ownWordsEditAtCursor()
+        lastWord.clear()
+        ic.beginBatchEdit()
+        try {
+            abortCorrectionAndResetPredictionState(false)
+            if (typed.isEmpty() || ic.getTextBeforeCursor(typed.length, 0)?.toString() != typed) return
+            ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText(offer.text + " ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        lastWord.picked(offer.text, inputSession, snapshot(offer.text.length + 2))
+    }
+
     /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
     private fun learn(word: String) {
         if (privateNow() || suggest.isValidWord(word)) return
@@ -852,7 +899,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val own = ownWordRestarting?.takeIf { suggestions.isNotEmpty() }
         val (list, highlighted) = if (own == null) suggestions to highlightedSuggestionIndex
             else MirzaOwnWords.offer(own.typed, suggestions, highlightedSuggestionIndex)
-        val trimmed = MirzaSuggestionsPolicy.trim(list, highlighted)
+        // Spec پ۱۲: a saved shortcut or «امروز» offers its text beside the typed word (one map read; not in a password field).
+        val typedNow = currentComposedWord.typedWord
+        savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty()
+        val merged = MirzaSavedTexts.merge(list, highlighted, savedOffers)
+        savedOffersAt = merged.offersAt
+        val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
         ownWordOffer = own?.takeIf { trimmed.suggestions.any { s -> s.toString() == it.typed } }
         super.setSuggestions(trimmed.suggestions, trimmed.highlightedIndex)
         hideAskStripActions(inputViewContainer)
