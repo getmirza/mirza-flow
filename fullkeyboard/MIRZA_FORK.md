@@ -10,7 +10,11 @@ Persian word data (work package D1, 25 Nov 2026; rebuild with `addons/languages/
   next-word table `mirza/src/main/assets/persian_nextwords.tsv`. D1b (26 Nov 2026): the real-word table
   `mirza/src/main/assets/persian_realwords.tsv` (`dictionary/tools/realwords.py`: 56,060 words of the same four corpora,
   seen at least 10 times, that the typo-fix table lacks, with their corpus score; 1.0 MB) — space keeps such a word
-  unless its fix is far more common.
+  unless its fix is far more common (`PersianTypoFixer.MAX_REAL_WORD_GAP` = 120). The gap is on the score scale of the
+  shipped `persian_words.tsv`: a downloaded dictionary pack with another score scale shifts the comparison, so such a
+  pack must keep the scale (or the gap be re-measured). D1b review 1: hand-reviewed lists `realwords_keep.tsv` (real
+  words marked "always keep", score 255) and `realwords_drop.tsv` (corpus typos left out), and the reviewed «…ی» pairs
+  in `halfspace.py`.
 - Sources, all from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der
   Wissenschaften zu Leipzig; InfAI), https://wortschatz.uni-leipzig.de. Licence: CC BY 4.0. Checked on 25 Nov 2026 at
   https://wortschatz.uni-leipzig.de/en/usage: "The text corpora offered for download are made available under the

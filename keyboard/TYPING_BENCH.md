@@ -34,6 +34,29 @@ for («ماشیینها», «بیماریی», «بلمها», «کازه») and
 first: the same two words fixed, but typo fixes fell to 62.0% (53 bench typos are in the table, 79–150 points below
 their word). Not solved by the gap: a real word far rarer than a near word («باهش» against «باشه», 232 points).
 
+### D1b review 1 (26 Nov 2026): reviewed real-word lists and half-space pairs
+
+Fixes for the first D1b review (F1, F2). `realwords_keep.tsv`: of the 2,994 table words space still
+replaced, 740 judged real are marked "always keep" (score 255; the fix stays in the bar). `realwords_drop.tsv`: 499
+corpus typos (101–120 points below their fix, swaps, doubled letters, two named by the reviewer) dropped from the table
+(55,561 words now). The runtime «…ی» rule is replaced by the 29 hand-reviewed pairs in `halfspace.py`: 11 bogus pairs
+deleted («میلادی» stays, «می‌لادی» is gone from the lists), 3 bar only («میدانی», «میمونی», «آنهای»), 15 fixed on space
+(«میگی», «میشی», «میری», «دانشآموزی»). All three columns measured on the same day, same bench.
+
+| Number | Base (`feature/full-keyboard`) | D1b at review (cf343e7c) | After review fixes |
+|---|---|---|---|
+| Space changes a correctly typed word | 0.3% | 0.2% | 0.2% |
+| Typos corrected by space (all kinds) | 62.8% | 62.6% | 62.3% |
+| … neighbour key / missing / doubled / swapped | 67.2 / 24.8 / 82.7 / 61.8% | 67.1 / 24.0 / 82.7 / 61.7% | 66.7 / 23.5 / 82.7 / 61.2% |
+| Typo: space writes another wrong word | 6.8% | 6.6% | 6.6% |
+| Typo: right word among the 3 | 73.5% | 73.5% | 73.5% |
+| Keystrokes saved | 26.6% | 26.6% | 26.6% |
+| Suggestions after 1–4 letters, next word, swipe, English | | same | same |
+
+The 0.3-point drop in typo fixes is the price of the 740 always-kept words (bench typos that hit a word on that list are
+now left as typed; the fix is in the bar). Not reviewed by hand: about 5,000 newly kept words with a missing letter or a
+near key less than 100 points below their fix.
+
 ## Work package Q (26 Nov 2026): English, monkeytype lists, swipe and case
 
 Added to the bench: an English set (Tatoeba English, 150 conversational sentences, `testset_en.tsv`, built by

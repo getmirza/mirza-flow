@@ -1,7 +1,7 @@
 # D1 second review (26 Nov 2026)
 
 Reviewer: Codex gpt-6.2-sol, read-only source review of PR #66, PR #67 and `feature/full-keyboard` at 7e57b29. No Gradle or device run.
-Status: D1-R1, D1-R2, D1-R3 fixed (D1-R2 and the rest of D1-R3 in D1b, 26 Nov: `persian_realwords.tsv`, `NextWordDictionary.forgetEverywhere`); D1-R4 licences WP; D1-R5 needs a low-end phone timing. Fixes are owned as listed. Each fix gets a service-level regression test first (plan rule 4a).
+Status: D1-R1 and D1-R3 fixed (the rest of D1-R3 in D1b, 26 Nov: `NextWordDictionary.forgetEverywhere`, one file lock, service test `MirzaForgetNextWordServiceTest`). D1-R2 **partly** fixed (D1b, 26 Nov: `persian_realwords.tsv` with the hand-reviewed lists `realwords_keep.tsv` (740 always kept) and `realwords_drop.tsv` (499 typos dropped), and the 29 reviewed «…ی» pairs in `halfspace.py`); open: about 5,000 newly kept table words outside the reviewed groups are not hand-reviewed, and the review lists need a person's spot-check; D1-R4 licences WP; D1-R5 needs a low-end phone timing. Fixes are owned as listed. Each fix gets a service-level regression test first (plan rule 4a).
 
 | # | Severity | Finding | Owner |
 |---|---|---|---|
