@@ -433,7 +433,10 @@ public class KeyboardSwitcher {
     // Mirza: symbols take the height of the letters last shown (owner, 24 Nov: the height never changes).
     if (mLastSelectedKeyboardIndex < mAlphabetKeyboards.length) {
       final AnyKeyboard letters = mAlphabetKeyboards[mLastSelectedKeyboardIndex];
-      if (letters != null && letters.getHeight() > 0) keyboard.mirzaStretchToHeight(letters.getHeight());
+      if (letters != null && letters.getHeight() > 0) {
+        final int letterKeyHeight = letters.getKeys().isEmpty() ? 0 : letters.getKeys().get(0).height;
+        keyboard.mirzaStretchToHeight(letters.getHeight(), letterKeyHeight);
+      }
     }
     return keyboard;
   }
@@ -874,6 +877,11 @@ public class KeyboardSwitcher {
       case AlphabetSupportsPhysical:
         return nextAlphabetKeyboard(
             currentEditorInfo, (type == NextKeyboardType.AlphabetSupportsPhysical));
+      case Language:
+        // Mirza: from a symbols page the alphabet index still names the letters being left, so step on from it.
+        // (The engine's Alphabet case keeps the same language there, which the «اب» key relies on.)
+        mAlphabetMode = true;
+        return nextAlphabetKeyboard(currentEditorInfo, false);
       case Symbols:
         return nextSymbolsKeyboard(currentEditorInfo);
       case Any:
@@ -1030,7 +1038,9 @@ public class KeyboardSwitcher {
     Any,
     PreviousAny,
     AnyInsideMode,
-    OtherMode
+    OtherMode,
+    /** Mirza: the language key, also on a symbols page: the next language, never the same one. */
+    Language
   }
 
   public interface KeyboardSwitchedListener {

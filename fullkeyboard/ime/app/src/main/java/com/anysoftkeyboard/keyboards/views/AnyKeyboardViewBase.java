@@ -89,6 +89,12 @@ import java.util.List;
 import java.util.Map;
 
 public class AnyKeyboardViewBase extends View implements InputViewBinder, PointerTracker.UIProxy {
+
+  /**
+   * Mirza: the key code a long press on the space bar sends (its language key), or 0 when the long press keeps the
+   * key's own behaviour. Set by the Mirza app from its settings.
+   */
+  public static volatile int sMirzaSpaceLongPressCode = 0;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -1763,6 +1769,14 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
    */
   protected boolean onLongPress(
       AddOn keyboardAddOn, Keyboard.Key key, boolean isSticky, @NonNull PointerTracker tracker) {
+    // Mirza (owner, 26 Nov, Samsung's behaviour): a long press on the space bar switches language while the setting
+    // is on; with it off (0) the key keeps its own long press (the Persian half-space popup).
+    if (sMirzaSpaceLongPressCode != 0 && key.getPrimaryCode() == KeyCodes.SPACE) {
+      getOnKeyboardActionListener()
+          .onKey(sMirzaSpaceLongPressCode, key, 0 /*not multi-tap*/, null, true);
+      onCancelEvent(tracker);
+      return true;
+    }
     if (key instanceof AnyKey anyKey) {
       if (anyKey.getKeyTags().size() > 0) {
         Object[] tags = anyKey.getKeyTags().toArray();
