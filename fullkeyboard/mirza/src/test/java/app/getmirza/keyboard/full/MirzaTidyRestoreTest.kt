@@ -121,6 +121,66 @@ class MirzaTidyRestoreTest {
         assertEquals("cursor after the restored words", 11, field.cursor)
     }
 
+    /** V2b (emulator, PR #81): letters typed at the end after «مرتب کن» must keep the earlier tidy words. */
+    @Test
+    fun `V2b-1 typing at the end after the tidy keeps the earlier changed words`() {
+        tidy(raw, cleaned)
+        cursorAt(cleaned.length)
+        kb.type("سلامم")
+        assertEquals(cleaned + "سلامم", field.value)
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        kb.pick("علي")
+        assertEquals("علي می‌خوام فردا بیام.سلامم", field.value)
+    }
+
+    /** V2b, as on the emulator: the whole text selected, «مرتب کن», then letters typed where the cursor is left. */
+    private fun tidySelectedThenType(afterTidy: () -> Unit = {}, mode: () -> Unit = {}) {
+        field.appReplace(raw, cursor = 0)
+        kb.idle()
+        mode()
+        field.setSelection(0, raw.length)
+        kb.idle(500)
+        tidyNow(cleaned)
+        assertEquals(cleaned, field.value)
+        afterTidy()
+        val at = field.cursor
+        kb.type("سلامم")
+        val typed = cleaned.substring(0, at) + "سلامم" + cleaned.substring(at)
+        assertEquals(typed, field.value)
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        kb.pick("علي")
+        kb.idle(1_000) // a field that ignores the range replacement gets the checked write after the wait
+        assertEquals("علي" + typed.substring(3), field.value)
+    }
+
+    @Test
+    fun `V2b-2 a selected text tidied, then typing - the earlier changed words stay`() = tidySelectedThenType()
+
+    @Test
+    fun `V2b-2 the same in a Compose-like field`() = tidySelectedThenType { field.deferEdits = true }
+
+    @Test
+    fun `V2b-2 the same in a field that ignores the range replacement`() = tidySelectedThenType { field.ignoreReplaceText = true }
+
+    @Test
+    fun `V2b-2 the same in a field that applies edits one read late`() = tidySelectedThenType(afterTidy = { field.applyAfterRead = false }) { field.deferEdits = true; field.applyAfterRead = true }
+
+    /** The emulator case (26 Nov): a 3,600-character field; before V2b the word comparison gave up and kept no records. */
+    @Test
+    fun `V2b-3 a long field - after the tidy and typing at the end the first changed word restores`() {
+        val filler = " سلام".repeat(700)
+        tidy(raw + filler, cleaned + filler)
+        assertTrue(field.value.length in 3_500..4_000)
+        cursorAt(field.value.length)
+        kb.type("سلامم")
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", offered("علي"))
+        kb.pick("علي")
+        assertEquals("علي می‌خوام فردا بیام." + filler + "سلامم", field.value)
+    }
+
     @Test
     fun `the last word, at the very end of the field, restores alone too`() {
         tidy(raw, cleaned)

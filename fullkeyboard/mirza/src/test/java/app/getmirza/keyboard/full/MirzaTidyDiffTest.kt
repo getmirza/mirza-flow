@@ -123,6 +123,21 @@ class MirzaTidyDiffTest {
         for (k in 1 until changes.size) assertTrue(changes[k - 1].end <= changes[k].start)
     }
 
+    /**
+     * V2b (emulator, 26 Nov: a 3,643-character Chrome field kept no word records after «مرتب کن»): a field up to the
+     * own-word limit (4,000 characters, about 800 words) with a few scattered changes keeps every one of them.
+     */
+    @Test
+    fun `V2b a long field with a few scattered changes keeps every word change`() {
+        val words = (1..800).map { "و$it" }
+        val raw = words.toMutableList().apply { this[0] = "علي"; this[400] = "می خوام"; this[799] = "بیام" }.joinToString(" ")
+        val tidy = words.toMutableList().apply { this[0] = "علی"; this[400] = "می‌خوام"; this[799] = "بیام." }.joinToString(" ")
+        assertTrue(raw.length in 3_500..4_000)
+        val changes = MirzaTidyDiff.changes(raw, tidy)
+        assertEquals(listOf("علي" to "علی", "می خوام" to "می‌خوام", "بیام" to "بیام."), changes.map { it.typed to it.written })
+        assertStandsAlone(tidy, changes)
+    }
+
     @Test
     fun `too long to compare gives no word changes`() {
         val raw = (1..600).joinToString(" ") { "الف$it" }

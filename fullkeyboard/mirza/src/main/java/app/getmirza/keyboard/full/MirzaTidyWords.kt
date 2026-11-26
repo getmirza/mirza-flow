@@ -21,7 +21,11 @@ object MirzaTidyDiff {
     /** Changed stretches with indexes into the two token lists: raw [ra, rb), tidy [ta, tb). */
     private data class Hunk(var ra: Int, var rb: Int, var ta: Int, var tb: Int)
 
-    /** The comparison is skipped above this many token pairs (memory and time); «برگردان» still restores the whole text. */
+    /**
+     * The comparison is skipped when it would keep more than this many numbers (memory and time; about 500 changed
+     * tokens); «برگردان» still restores the whole text. V2b: it grows with the changes, not with the text's length, so a
+     * long field with few changes keeps its word records (emulator: a 3,643-character field kept none).
+     */
     const val MAX_CELLS = 250_000
 
     /** The most tokens on one side of a pair found by spelling ([add]). */
@@ -96,29 +100,59 @@ object MirzaTidyDiff {
         val n = a.size - p - s
         val m = b.size - p - s
         if (n == 0 && m == 0) return emptyList()
-        if (n.toLong() * m > MAX_CELLS) return null
-        // lcs[i][j]: the common length of a[p+i ..] and b[p+j ..] inside the middle.
-        val w = m + 1
-        val lcs = IntArray((n + 1) * w)
-        for (i in n - 1 downTo 0) for (j in m - 1 downTo 0) {
-            lcs[i * w + j] = if (a[p + i].text == b[p + j].text) lcs[(i + 1) * w + j + 1] + 1
-                else maxOf(lcs[(i + 1) * w + j], lcs[i * w + j + 1])
+        // Shortest edit script of the middle (Myers): time and memory grow with the number of changed tokens d.
+        // fronts[d][k + d]: the furthest i on diagonal k = i - j after d changes.
+        fun same(i: Int, j: Int) = a[p + i].text == b[p + j].text
+        val fronts = ArrayList<IntArray>()
+        var cells = 0L
+        var d = 0
+        while (true) {
+            cells += 2 * d + 1
+            if (cells > MAX_CELLS) return null
+            val prev = fronts.lastOrNull()
+            val front = IntArray(2 * d + 1)
+            var done = false
+            for (k in -d..d step 2) {
+                var i = when {
+                    d == 0 -> 0
+                    k == -d || k != d && prev!![k - 1 + d - 1] < prev[k + 1 + d - 1] -> prev!![k + 1 + d - 1]
+                    else -> prev!![k - 1 + d - 1] + 1
+                }
+                var j = i - k
+                while (i < n && j < m && same(i, j)) { i++; j++ }
+                front[k + d] = i
+                if (i >= n && j >= m) done = true
+            }
+            fronts.add(front)
+            if (done) break
+            d++
         }
+        // Back from the end: the common tokens, last first.
+        val common = ArrayList<Int>() // pairs i, j
+        var i = n
+        var j = m
+        for (e in d downTo 1) {
+            val prev = fronts[e - 1]
+            val k = i - j
+            val down = k == -e || k != e && prev[k - 1 + e - 1] < prev[k + 1 + e - 1]
+            val pk = if (down) k + 1 else k - 1
+            val pi = prev[pk + e - 1]
+            val pj = pi - pk
+            val si = if (down) pi else pi + 1
+            while (i > si && j > (if (down) pj + 1 else pj)) { i--; j--; common.add(j); common.add(i) }
+            i = pi
+            j = pj
+        }
+        while (i > 0 && j > 0) { i--; j--; common.add(j); common.add(i) }
         val out = ArrayList<Hunk>()
-        var i = 0
-        var j = 0
         var hi = 0
         var hj = 0
-        while (i < n || j < m) {
-            when {
-                i < n && j < m && a[p + i].text == b[p + j].text -> {
-                    if (hi < i || hj < j) add(out, Hunk(p + hi, p + i, p + hj, p + j), a, b)
-                    i++; j++
-                    hi = i; hj = j
-                }
-                j < m && (i == n || lcs[i * w + j + 1] >= lcs[(i + 1) * w + j]) -> j++
-                else -> i++
-            }
+        for (c in common.size - 2 downTo 0 step 2) {
+            val ci = common[c + 1]
+            val cj = common[c]
+            if (hi < ci || hj < cj) add(out, Hunk(p + hi, p + ci, p + hj, p + cj), a, b)
+            hi = ci + 1
+            hj = cj + 1
         }
         if (hi < n || hj < m) add(out, Hunk(p + hi, p + n, p + hj, p + m), a, b)
         return out

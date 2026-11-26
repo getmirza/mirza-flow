@@ -76,6 +76,21 @@ class MirzaOwnWordTest {
         assertTrue("strip ${kb.service.strip()}", offered("تهارن"))
     }
 
+    /** V2b: in a 3,600-character field, letters typed later at the end keep an earlier correction restorable. */
+    @Test
+    fun `V2b in a long field, typing on at the end keeps the earlier correction`() {
+        val before = "سلام ".repeat(700)
+        field.appReplace(before)
+        kb.idle()
+        write("تهارن")
+        kb.type("سلامم")
+        assertEquals(before + "تهران سلامم", field.value)
+        cursorAt(before.length + 2)
+        assertTrue("strip ${kb.service.strip()}", offered("تهارن"))
+        kb.pick("تهارن")
+        assertEquals(before + "تهارن سلامم", field.value)
+    }
+
     @Test
     fun `a tap on the typed word restores only that word and leaves the rest`() {
         write("تهارن", "را", "دیدم")
