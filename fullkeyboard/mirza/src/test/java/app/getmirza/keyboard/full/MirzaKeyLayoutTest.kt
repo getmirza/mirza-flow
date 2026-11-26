@@ -265,6 +265,19 @@ class MirzaKeyLayoutTest {
         assertEquals("page 1 again (top, keys)", persian1, rows())
     }
 
+    /** Owner, 27 Nov: "the half-space key has become very messy and ugly" (◂|▸ drawn from three fonts). */
+    @Test
+    fun `the half-space key shows one icon, not a text of three characters, on the letters and both symbols pages`() {
+        fun halfSpace() = keys().first { it.primaryCode == 0x200C }
+        assertTrue("Persian letters: ${locale()}", locale().startsWith("fa"))
+        for (page in listOf("letters", "symbols page 1", "symbols page 2")) {
+            val key = halfSpace()
+            assertTrue("$page: no text label, got '${key.label}'", key.label.isNullOrEmpty())
+            assertTrue("$page: an icon", key.icon != null)
+            kb.press(KeyCodes.MODE_SYMBOLS)
+        }
+    }
+
     /** Owner, 27 Nov: "when you register it among the keyboards there must be just one", not one per language. */
     @Test
     fun `the phone lists one mirza keyboard, not one per language`() {

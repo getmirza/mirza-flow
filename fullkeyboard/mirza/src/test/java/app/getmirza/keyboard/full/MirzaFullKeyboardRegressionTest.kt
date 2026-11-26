@@ -188,12 +188,14 @@ class MirzaFullKeyboardRegressionTest {
         val allKeys = doc.getElementsByTagName("Key")
         val codes = mutableListOf<String>()
         val labels = mutableListOf<String>()
+        val icons = mutableListOf<String>()
         for (i in 0 until allKeys.length) {
             val el = allKeys.item(i) as org.w3c.dom.Element
             allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel"))
             allReachable.append(el.getAttributeNS("http://schemas.android.com/apk/res/android", "popupCharacters"))
             codes += el.getAttributeNS("http://schemas.android.com/apk/res/android", "codes")
             labels += el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyLabel")
+            icons += el.getAttributeNS("http://schemas.android.com/apk/res/android", "keyIcon")
         }
         val persianAlphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
         for (ch in persianAlphabet) {
@@ -201,10 +203,16 @@ class MirzaFullKeyboardRegressionTest {
         }
         // Owner, 24 Nov (Samsung's keyboard as the model; replaces 22 Nov "no separate key"): the half-space key sits
         // right of the space bar with Samsung's mark «◂|▸», never the «›‹» label the owner read as a wrong key.
+        // Owner, 27 Nov: the text «◂|▸» looked "messy and ugly" (three fonts), so the same mark is one drawn icon.
         val zwnj = codes.indexOf("8204")
         assertTrue("half-space key on the layout", zwnj > 0)
         assertEquals("right after the space bar", "@integer/key_code_space", codes[zwnj - 1])
-        assertEquals("\u25C2|\u25B8", labels[zwnj])
+        assertEquals("no text label", "", labels[zwnj])
+        assertEquals("@drawable/mirza_key_half_space", icons[zwnj])
+        val mark = File(xmlFile.parentFile.parentFile, "drawable/mirza_key_half_space.xml").readText()
+        assertTrue("the mark: a middle bar", mark.contains("M11,5.5h2v13h-2z"))
+        assertTrue("the mark: ◂ left of the bar", mark.contains("M8.5,8.5v7L4,12z"))
+        assertTrue("the mark: ▸ right of the bar", mark.contains("M15.5,8.5v7L20,12z"))
         val spacePopup = File(xmlFile.parentFile, "popup_qwerty_space.xml").readText()
         assertTrue("half-space (8204) on the space bar's long press", spacePopup.contains("android:codes=\"8204\""))
     }
