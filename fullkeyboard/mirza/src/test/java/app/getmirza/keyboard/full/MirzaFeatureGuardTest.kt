@@ -28,7 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -496,7 +495,6 @@ class MirzaFeatureGuardTest {
      * پ۸ (Mirza's own defaults, mirza/src/full/res/values/strings.xml: «Gboard-style cursor control when swiping
      * left/right on the spacebar»): a slide on the space bar sends the cursor keys, and the keys stay on the letters.
      */
-    @Ignore("BROKEN: a slide on the space bar switches to the symbols page; Mirza's cursor defaults are never read by the engine")
     @Test
     fun `a slide on the space bar sends the cursor keys`() {
         kb.type("سلام")

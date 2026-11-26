@@ -96,6 +96,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
    */
   public static volatile int sMirzaSpaceLongPressCode = 0;
 
+  /** Mirza (A7 review 1): how long space is held before it switches language (a rest before a slide is shorter). */
+  public static final int MIRZA_SPACE_HOLD_MS = 600;
+
   /**
    * Mirza: the key font size setting, a factor on the theme's letter and label size. Read when a theme is set on a
    * view (not while drawing); the key height does not depend on it. Set by the Mirza app from its settings.
@@ -1781,6 +1784,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       getOnKeyboardActionListener()
           .onKey(sMirzaSpaceLongPressCode, key, 0 /*not multi-tap*/, null, true);
       onCancelEvent(tracker);
+      // پ۸: the hold has acted; the rest of this touch (a slide) must not move the cursor too.
+      disableTouchesTillFingersAreUp();
       return true;
     }
     if (key instanceof AnyKey anyKey) {

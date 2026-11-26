@@ -64,6 +64,18 @@ public class GestureTypingDetector {
    */
   private static final int END_DIST_THRESHOLD_MULTIPLIER = 25;
 
+  /**
+   * Mirza (A7, spec پ۶): weight of the letter-coverage check, per pixel. The corner match above sees only the turning
+   * points of the finger's path, so a letter the finger passes straight through counts for nothing and a more common
+   * word with another letter there wins (bench: «جلسه» became «محاسبه», «بر» «در»). The best candidates are ranked
+   * again with, for each of their letters in order, how far the real path stays from that letter's key (see
+   * coverageDistance). 0 turns it off. Set from the app (benched value in keyboard/TYPING_BENCH.md).
+   */
+  public static volatile double sMirzaCoverageFactor = 0;
+
+  /** Mirza (A7): free distance around a key, in halves of the key's smaller side (1 = inside the key). */
+  public static volatile double sMirzaCoverageTolerance = 1;
+
   // How far away do two points of the gesture have to be (distance squared)?
   private final int mMinPointDistanceSquared;
 
@@ -597,7 +609,73 @@ public class GestureTypingDetector {
       }
     }
 
+    if (sMirzaCoverageFactor > 0 && mCandidates.size() > 1) rankByCoverage(sMirzaCoverageFactor);
     return mCandidates;
+  }
+
+  /** Mirza (A7): adds [factor] x the letter coverage distance to each candidate's weight and sorts again (stable). */
+  private void rankByCoverage(double factor) {
+    final int n = mCandidates.size();
+    final Integer[] order = new Integer[n];
+    final double[] weights = new double[n];
+    for (int i = 0; i < n; i++) {
+      order[i] = i;
+      weights[i] = mCandidateWeights.get(i) + factor * coverageDistance(mCandidates.get(i));
+    }
+    java.util.Arrays.sort(order, (a, b) -> Double.compare(weights[a], weights[b]));
+    final ArrayList<String> words = new ArrayList<>(n);
+    for (int i = 0; i < n; i++) words.add(mCandidates.get(order[i]));
+    mCandidates.clear();
+    mCandidates.addAll(words);
+    mCandidateWeights.clear();
+    for (int i = 0; i < n; i++) mCandidateWeights.add(weights[order[i]]);
+  }
+
+  /**
+   * Sum over the word's keys, in order, of the distance from the key centre to the nearest path point at or after
+   * the point matched by the previous key (ties: the earliest), less half the key's size (a path through the key
+   * costs nothing, so a wobbly path does not favour short words). Letters without a key and repeats are skipped, as
+   * in generatePath. Cost: letters x path points, for the few best candidates only, once per swipe.
+   */
+  private double coverageDistance(String word) {
+    final int[] xs = mWorkspaceData.mCurrentGestureXs;
+    final int[] ys = mWorkspaceData.mCurrentGestureYs;
+    final int count = mWorkspaceData.mCurrentGestureArraySize;
+    if (count == 0) return 0;
+    double total = 0;
+    int from = 0;
+    Keyboard.Key lastKey = null;
+    for (int c = 0; c < word.length(); c++) {
+      final char ch = word.charAt(c);
+      if (ch == '\u200C') continue;
+      Keyboard.Key key = mKeysByCharacter.get(Character.toLowerCase(ch));
+      if (key == null) key = mKeysByCharacter.get(Dictionary.toLowerCase(ch));
+      if (key == null || key == lastKey) continue;
+      lastKey = key;
+      final int kx = Keyboard.Key.getCenterX(key);
+      final int ky = Keyboard.Key.getCenterY(key);
+      final double free = sMirzaCoverageTolerance * Math.min(key.width, key.height) / 2.0;
+      final double freeSquared = free * free;
+      long best = Long.MAX_VALUE;
+      int hit = -1;
+      for (int i = from; i < count; i++) {
+        final long dx = xs[i] - kx;
+        final long dy = ys[i] - ky;
+        final long d = dx * dx + dy * dy;
+        if (d <= freeSquared) {
+          hit = i; // the first time the path comes this close: covered, go on from here
+          break;
+        }
+        if (d < best) best = d;
+      }
+      if (hit >= 0) {
+        from = hit;
+      } else {
+        // Not covered: the way beyond the free distance counts, and the path is not used up by a missed letter.
+        total += Math.sqrt(best) - free;
+      }
+    }
+    return total;
   }
 
   /**

@@ -19,6 +19,7 @@ package com.anysoftkeyboard.keyboards.views;
 import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.anysoftkeyboard.api.KeyCodes;
 import com.anysoftkeyboard.base.utils.Logger;
 import com.anysoftkeyboard.keyboards.AnyKeyboard.AnyKey;
 import com.anysoftkeyboard.keyboards.Keyboard;
@@ -504,8 +505,12 @@ class PointerTracker {
       mHandler.cancelLongPressTimer();
     } else {
       Keyboard.Key key = mKeys[keyIndex];
-      final int delay =
-          shouldLongPressQuickly(key) ? 1 : mSharedPointerTrackersData.longPressKeyTimeout;
+      int delay = shouldLongPressQuickly(key) ? 1 : mSharedPointerTrackersData.longPressKeyTimeout;
+      // Mirza (A7 review 1): the space hold that switches language waits longer, so a finger that rests a moment
+      // and then slides moves the cursor.
+      if (key.getPrimaryCode() == KeyCodes.SPACE && AnyKeyboardViewBase.sMirzaSpaceLongPressCode != 0) {
+        delay = Math.max(delay, AnyKeyboardViewBase.MIRZA_SPACE_HOLD_MS);
+      }
       mHandler.startLongPressTimer(delay, keyIndex, this);
     }
   }

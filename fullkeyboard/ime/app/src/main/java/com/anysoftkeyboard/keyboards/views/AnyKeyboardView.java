@@ -78,6 +78,37 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private int mWatermarkEdgeX = 0;
   private long mExtensionKeyboardAreaEntranceTime = -1;
   private boolean mDismissTriggeredByCurrentTouch;
+  // Mirza (پ۸, Gboard; A7 review 1): a slide that starts on the space bar moves the cursor. Start rule: the finger is
+  // SPACE_SLIDE_START_DP sideways from where it went down AND the touch is SPACE_SLIDE_MIN_MS old, so a quick tap,
+  // even a sideways brush, always types its space. From SPACE_SLIDE_HOLD_CANCEL_DP sideways the hold (language) is
+  // cancelled and the swipe detector no longer sees the touch. One cursor step per SPACE_SLIDE_STEP_DP after the start.
+  private static final float SPACE_SLIDE_HOLD_CANCEL_DP = 6f;
+  private static final float SPACE_SLIDE_START_DP = 16f;
+  private static final float SPACE_SLIDE_STEP_DP = 10f;
+  private static final long SPACE_SLIDE_MIN_MS = 150;
+  private final float mSpaceSlideHoldCancelPx;
+  private final float mSpaceSlideStartPx;
+  private final float mSpaceSlideStepPx;
+  /** This touch started on space, moved sideways and may become a slide: the swipe detector does not see it. */
+  private boolean mSpaceSlideCandidate;
+  /** This touch can no longer become a slide (a second finger came first). */
+  private boolean mSpaceSlideBlocked;
+  private boolean mSpaceSliding;
+  private int mSpaceSlidePointerId = -1;
+  /** When this touch went down (its own DOWN; some event sources give each event a new down time). */
+  private long mSpaceSlideDownTime;
+  private float mSpaceSlideAnchorX;
+
+  /** Mirza: who moves the cursor for a space-bar slide (set by the Mirza app); null sends the engine's swipes. */
+  public interface MirzaSpaceSlide {
+    void onSpaceSlideStart();
+
+    void onSpaceSlideStep(boolean left);
+
+    void onSpaceSlideEnd();
+  }
+
+  public static volatile MirzaSpaceSlide sMirzaSpaceSlide;
 
   public AnyKeyboardView(Context context, AttributeSet attrs) {
     this(context, attrs, 0);
@@ -94,6 +125,10 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         AnyApplication.getDeviceSpecific()
             .createGestureDetector(getContext(), new AskGestureEventsListener(this));
     mGestureDetector.setIsLongpressEnabled(false);
+    final float density = getResources().getDisplayMetrics().density;
+    mSpaceSlideHoldCancelPx = SPACE_SLIDE_HOLD_CANCEL_DP * density;
+    mSpaceSlideStartPx = SPACE_SLIDE_START_DP * density;
+    mSpaceSlideStepPx = SPACE_SLIDE_STEP_DP * density;
 
     mExtensionKeyboardPopupOffset = 0;
     mDisposables.add(
@@ -226,12 +261,98 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     return mIsFirstDownEventInsideSpaceBar;
   }
 
+  /**
+   * Mirza (پ۸, Gboard's space bar; A7 review 1). See the start rule at SPACE_SLIDE_START_DP. Follows the finger that
+   * went down on space by its pointer id; a second finger before the start means no slide; the slide ends when that
+   * finger lifts, on cancel, or on a new touch (a lost UP). Not after a hold has acted (touches disabled), not while a
+   * popup is open. Constant work per move event; the cursor work is the listener's.
+   */
+  private boolean handleSpaceSlide(@NonNull MotionEvent me) {
+    final int action = me.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      if (mSpaceSliding) endSpaceSlide(); // the last touch's UP never came
+      mSpaceSlideCandidate = false;
+      mSpaceSlideBlocked = false;
+      mSpaceSlidePointerId = me.getPointerId(0);
+      mSpaceSlideDownTime = me.getEventTime();
+      return false;
+    }
+    if (!mSpaceSliding) {
+      if (action == MotionEvent.ACTION_POINTER_DOWN) mSpaceSlideBlocked = true;
+      if (action != MotionEvent.ACTION_MOVE
+          || mSpaceSlideBlocked
+          || !mIsFirstDownEventInsideSpaceBar
+          || mMiniKeyboardPopup.isShowing()
+          || areTouchesDisabled(me)) {
+        return false;
+      }
+      final int index = me.findPointerIndex(mSpaceSlidePointerId);
+      if (index < 0) return false;
+      final float dx = me.getX(index) - mFirstTouchPoint.x;
+      final float dy = me.getY(index) - mFirstTouchPoint.y;
+      if (Math.abs(dx) <= Math.abs(dy)) return false;
+      if (!mSpaceSlideCandidate && Math.abs(dx) >= mSpaceSlideHoldCancelPx) {
+        mSpaceSlideCandidate = true;
+        mKeyPressTimingHandler.cancelLongPressTimer(); // a sideways finger is not a hold
+      }
+      if (Math.abs(dx) < mSpaceSlideStartPx || me.getEventTime() - mSpaceSlideDownTime < SPACE_SLIDE_MIN_MS) {
+        return false;
+      }
+      mSpaceSliding = true;
+      disableTouchesTillFingersAreUp();
+      final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+      if (slide != null) slide.onSpaceSlideStart();
+      // The first step at the start distance, then the steps the finger has already covered past it.
+      final boolean left = dx < 0;
+      mSpaceSlideAnchorX = mFirstTouchPoint.x + (left ? -mSpaceSlideStartPx : mSpaceSlideStartPx);
+      spaceSlideStep(left);
+      spaceSlideSteps(me.getX(index));
+      return true;
+    }
+    final int index = me.findPointerIndex(mSpaceSlidePointerId);
+    if (action == MotionEvent.ACTION_MOVE) {
+      if (index >= 0) spaceSlideSteps(me.getX(index));
+    } else if (action == MotionEvent.ACTION_UP
+        || action == MotionEvent.ACTION_CANCEL
+        || (action == MotionEvent.ACTION_POINTER_UP
+            && me.getPointerId(me.getActionIndex()) == mSpaceSlidePointerId)) {
+      endSpaceSlide();
+      areTouchesDisabled(me); // the last finger is up: touches work again
+    }
+    return true;
+  }
+
+  private void spaceSlideSteps(float x) {
+    float delta = x - mSpaceSlideAnchorX;
+    while (Math.abs(delta) >= mSpaceSlideStepPx) {
+      final boolean left = delta < 0;
+      spaceSlideStep(left);
+      mSpaceSlideAnchorX += left ? -mSpaceSlideStepPx : mSpaceSlideStepPx;
+      delta = x - mSpaceSlideAnchorX;
+    }
+  }
+
+  private void spaceSlideStep(boolean left) {
+    final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+    if (slide != null) slide.onSpaceSlideStep(left);
+    else if (left) mKeyboardActionListener.onSwipeLeft(false);
+    else mKeyboardActionListener.onSwipeRight(false);
+  }
+
+  private void endSpaceSlide() {
+    mSpaceSliding = false;
+    final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+    if (slide != null) slide.onSpaceSlideEnd();
+  }
+
   @Override
   public boolean onTouchEvent(@NonNull MotionEvent me) {
     if (getKeyboard() == null) {
       // I mean, if there isn't any keyboard I'm handling, what's the point?
       return false;
     }
+
+    if (handleSpaceSlide(me)) return true;
 
     if (areTouchesDisabled(me)) {
       mGestureTypingPathShouldBeDrawn = false;
@@ -247,6 +368,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     // on the screen.
     if (!mMiniKeyboardPopup.isShowing()
         && !mGestureTypingPathShouldBeDrawn
+        && !mSpaceSlideCandidate // Mirza: a sideways touch on space is a tap or a cursor slide, never a swipe
         && mGestureDetector.onTouchEvent(me)) {
       Logger.d(TAG, "Gesture detected!");
       mKeyPressTimingHandler.cancelAllMessages();

@@ -113,6 +113,9 @@
     <string name="swipe_action_value_compact_layout_to_left">compact_to_left</string>
     <string name="swipe_action_value_utility_keyboard">utility_keyboard</string>
     <string name="swipe_action_value_quick_text_popup">quick_text_popup</string>
+    <!-- Mirza: the space bar slide defaults, overridden by the Mirza app (cursor_left / cursor_right, Gboard style). -->
+    <string name="settings_default_swipe_left_space_bar_action">@string/swipe_action_value_next_symbols</string>
+    <string name="settings_default_swipe_right_space_bar_action">@string/swipe_action_value_next_alphabet</string>
 
     <string name="settings_default_theme_case_type_override">theme</string>
 
