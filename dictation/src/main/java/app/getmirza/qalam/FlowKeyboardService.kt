@@ -1017,7 +1017,7 @@ class VoicePanel(
         button.background = if (englishOn) rounded(theme.key, 12) else null
         button.isSelected = englishOn
         if (button.text.isNullOrEmpty() || (ready && api.auth.isSignedIn && button.contentDescription != ENGLISH_TOOL)) {
-            button.text = "فا→EN"
+            button.text = tr("فا→EN", "FA→EN")
             button.contentDescription = ENGLISH_TOOL
             button.setOnClickListener { setEnglish(!englishOn) }
         }
