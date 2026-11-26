@@ -104,8 +104,14 @@ class VoicePanel(
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
-    /** The full keyboard reviews an English translation of this transcript before writing either version. */
-    var reviewEnglishTranscript: ((String) -> Unit)? = null
+    /**
+     * The full keyboard reviews an English translation of this transcript before writing either version. False: the
+     * review cannot show, and the transcript is written here as a normal dictation ([writeUnreviewed]).
+     */
+    var reviewEnglishTranscript: ((String) -> Boolean)? = null
+
+    /** The transcript now in review came from the model on the phone: written unreviewed, it is offline text. */
+    private var reviewOnDevice = false
 
     private var englishOn = false
     private var englishButton: TextView? = null
@@ -271,18 +277,19 @@ class VoicePanel(
                 override fun commit(text: String) = commit(text, TextOrigin.SERVER)
 
                 override fun commit(text: String, origin: TextOrigin) {
-                    val session = englishRecordSession
+                    val english = englishRecordSession != null
                     englishRecordSession = null
-                    if (session != null) {
-                        if (session != editorSession) return
-                        if (englishActive() && !attemptProtected()) {
-                            reviewEnglishTranscript?.invoke(text)
-                            return
-                        }
+                    // Offline speech gets the offline Persian rules in English mode too (V4 review 1, finding 2).
+                    val written = if (origin.onDevice) offlineText(text, origin.modelLanguage) else text
+                    if (english && englishActive() && !attemptProtected()) {
+                        // Kept before the review: whatever happens to the review, the dictation is not lost (principle 3).
+                        keepInRecent(written)
+                        reviewOnDevice = origin.onDevice
+                        if (reviewEnglishTranscript?.invoke(written) != true) writeUnreviewed(written)
+                        return
                     }
-                    if (!origin.onDevice) return insertDictation(text)
-                    insertDictation(offlineText(text, origin.modelLanguage))
-                    offlineWritten()
+                    insertDictation(written)
+                    if (origin.onDevice) offlineWritten()
                 }
 
                 override fun post(block: () -> Unit) {
@@ -362,10 +369,21 @@ class VoicePanel(
         if (ready && voiceCommands) commands.selectionReported(start, end)
     }
 
+    /**
+     * The English review of [text] could not show, or ended without the person's choice written (V4 review 1): the
+     * Persian goes into the field as a normal dictation and the panel says so. It is already in Recent Dictations.
+     */
+    fun writeUnreviewed(text: String) {
+        insertDictation(text, recent = false)
+        if (reviewOnDevice) offlineWritten()
+        reviewOnDevice = false
+        statusView?.showTail(UNREVIEWED, STATUS_LINES)
+    }
+
     /** Writes one dictation's text into the field: the dictation insert path. Never a command. */
-    fun insertDictation(text: String) {
+    fun insertDictation(text: String, recent: Boolean = true) {
         if (voiceCommands) commands.textWritten()
-        keepInRecent(text)
+        if (recent) keepInRecent(text)
         val ic = currentInputConnection
         if (liveInField && ic != null) {
             // Replaces the live text already in the field with the final (cleaned) text.
@@ -1330,6 +1348,7 @@ class VoicePanel(
         private const val SELECTION_HINT_CHARS = 1_000
         private val ENGLISH_TOOL: String get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
+        val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")
         private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(

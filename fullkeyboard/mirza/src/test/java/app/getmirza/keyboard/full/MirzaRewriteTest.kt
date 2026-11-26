@@ -41,6 +41,8 @@ class MirzaRewriteTest {
     /** What the stand-in server answers for the next request. */
     @Volatile private var answer = ""
     @Volatile private var echoStyle = true
+    /** While set, the stand-in server holds its answer until the test opens it (a request that is still running). */
+    @Volatile private var hold: java.util.concurrent.CountDownLatch? = null
     /** The bodies the stand-in server received. */
     private val sent = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
     private lateinit var prefs: app.getmirza.qalam.Prefs
@@ -51,6 +53,7 @@ class MirzaRewriteTest {
         server.createContext("/dictation/cleanup") { ex ->
             val got = JSONObject(ex.requestBody.readBytes().toString(Charsets.UTF_8))
             sent += got
+            hold?.await(20, java.util.concurrent.TimeUnit.SECONDS)
             val body = JSONObject().put("text", answer).put("uid", "t1").put("raw_text", got.getString("text"))
                 .apply { if (echoStyle) put("style", got.opt("style")) }.toString().toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
@@ -68,6 +71,7 @@ class MirzaRewriteTest {
 
     @After
     fun tearDown() {
+        hold?.countDown()
         kb.stop()
         server.stop(0)
     }
@@ -260,12 +264,12 @@ class MirzaRewriteTest {
     // ---- ص۶: «فارسی بگو، انگلیسی بنویس» on the voice screen ----
 
     /** Feed a recognized transcript through the same final-result port as the dictation controller. */
-    private fun dictate(transcript: String) {
+    private fun dictate(transcript: String, origin: TextOrigin = TextOrigin.SERVER) {
         val panel = kb.service.voicePanel
         panel.javaClass.getDeclaredMethod("markRecordStart").apply { isAccessible = true }.invoke(panel)
         val controller = panel.javaClass.getDeclaredField("controller").apply { isAccessible = true }.get(panel)
         val ports = controller.javaClass.getDeclaredField("ports").apply { isAccessible = true }.get(controller) as DictationPorts
-        ports.commit(transcript, TextOrigin.SERVER)
+        ports.commit(transcript, origin)
         kb.idle(500)
     }
 
@@ -298,7 +302,9 @@ class MirzaRewriteTest {
         assertTrue("the Mirza row offers restore: $names", undo in names)
         kb.tap(bar, undo)
         kb.idle(500)
-        assertEquals("متن$persian", field.value)
+        // Review 1, finding 3: «برگردان» gives back what the field held before, not the transcript.
+        assertEquals("متن", field.value)
+        assertEquals("the Persian stays in «دیکته‌های اخیر»", listOf(persian), recent())
     }
 
     @Test
@@ -350,6 +356,258 @@ class MirzaRewriteTest {
         kb.tap(bar, usePersian)
         kb.idle(500)
         assertEquals(persian, field.value)
+    }
+
+    // ---- Review 1: a dictation is never lost (spec principle 3) ----
+
+    private fun recent() = app.getmirza.qalam.RecentDictations.list(context)
+    private val usePersian = tr("متن فارسی", "Use Persian")
+    private val close = tr("بستن", "Close")
+    private fun voiceShown() = kb.voiceView.visibility == android.view.View.VISIBLE
+
+    /** The Persian went in as a normal dictation: in the field, once in «دیکته‌های اخیر», and the voice screen is back. */
+    private fun assertWrittenAsDictation(expected: String) {
+        assertEquals(expected, field.value)
+        assertEquals("kept once in «دیکته‌های اخیر»", listOf(persian), recent())
+        assertFalse("no proposal left: $names", use in names || usePersian in names)
+        assertFalse("the page closed", page.isShowing)
+        assertTrue("the voice screen is back", voiceShown())
+    }
+
+    @Test
+    fun `V4-15 voice English while «مرتب کن» is running writes the Persian as a normal dictation`() {
+        enableVoiceEnglish()
+        toKeys()
+        field.appReplace("متن ", cursor = 4)
+        kb.idle(500)
+        kb.tap(bar, ai)
+        hold = java.util.concurrent.CountDownLatch(1)
+        kb.tap(bar, tr("مرتب کن", "Tidy"))
+        kb.waitFor("the tidy request") { sent.size == 1 }
+        dictate(persian)
+        assertEquals("متن $persian", field.value)
+        assertEquals(listOf(persian), recent())
+        assertEquals("only the tidy was sent", 1, sent.size)
+        assertFalse(page.isShowing)
+    }
+
+    @Test
+    fun `V4-16 voice English in an app that does not share its text writes the Persian and the voice screen stays`() {
+        field.appReplace("متن ", cursor = 4)
+        kb.idle(500)
+        enableVoiceEnglish()
+        field.extractedFrom = 1
+        dictate(persian)
+        assertTrue("nothing sent", sent.isEmpty())
+        assertWrittenAsDictation("متن $persian")
+    }
+
+    @Test
+    fun `V4-17 the row closed while the English is being made writes the Persian`() {
+        enableVoiceEnglish()
+        hold = java.util.concurrent.CountDownLatch(1)
+        dictate(persian)
+        kb.waitFor("the English request") { sent.size == 1 }
+        assertEquals("kept before the review", listOf(persian), recent())
+        assertEquals("", field.value)
+        kb.tap(bar, close)
+        kb.idle(500)
+        assertWrittenAsDictation(persian)
+        hold?.countDown()
+        kb.idle(500)
+        assertEquals("the late answer writes nothing more", persian, field.value)
+    }
+
+    @Test
+    fun `V4-18 the field changed while the English is being made writes the Persian`() {
+        enableVoiceEnglish()
+        answer = english
+        hold = java.util.concurrent.CountDownLatch(1)
+        dictate(persian)
+        kb.waitFor("the English request") { sent.size == 1 }
+        field.appReplace("تازه ", cursor = 5)
+        kb.idle(500)
+        hold?.countDown()
+        kb.waitFor("the Persian in the field") { shadowOf(android.os.Looper.getMainLooper()).idle(); persian in field.value }
+        assertWrittenAsDictation("تازه $persian")
+    }
+
+    @Test
+    fun `V4-19 closing the comparison writes the Persian`() {
+        enableVoiceEnglish()
+        answer = english
+        dictate(persian)
+        kb.waitFor("the voice proposal") { use in names }
+        kb.tap(bar, close)
+        kb.idle(500)
+        assertWrittenAsDictation(persian)
+    }
+
+    @Test
+    fun `V4-20 private mode switched on during the comparison writes the Persian and sends nothing more`() {
+        enableVoiceEnglish()
+        answer = english
+        dictate(persian)
+        kb.waitFor("the voice proposal") { use in names }
+        kb.service.privateMode(true)
+        kb.idle(500)
+        assertEquals(persian, field.value)
+        assertFalse(page.isShowing)
+        assertFalse("no proposal left: $names", use in names || usePersian in names)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `V4-21 the text changed before «بگذار» - the Persian is written as a normal dictation`() {
+        enableVoiceEnglish()
+        answer = english
+        dictate(persian)
+        kb.waitFor("the voice proposal") { use in names }
+        field.appReplace("تازه ", cursor = 5)
+        kb.idle(500)
+        if (use in names) kb.tap(bar, use)
+        kb.idle(500)
+        assertWrittenAsDictation("تازه $persian")
+    }
+
+    @Test
+    fun `V4-22 the accepted English replaces a selection and «برگردان» restores the field exactly`() {
+        field.appReplace("متن قدیمی", cursor = 0)
+        kb.idle()
+        field.setSelection(4, 9)
+        kb.idle(500)
+        enableVoiceEnglish()
+        answer = english
+        dictate(persian)
+        kb.waitFor("the voice proposal") { use in names }
+        kb.tap(bar, use)
+        kb.idle(500)
+        assertEquals("متن $english", field.value)
+        assertEquals(listOf(persian), recent())
+        toKeys()
+        kb.tap(bar, undo)
+        kb.idle(500)
+        assertEquals("متن قدیمی", field.value)
+    }
+
+    @Test
+    fun `V4-23 voice English signed out offers the Persian and sends nothing`() {
+        enableVoiceEnglish()
+        prefs.accessToken = ""
+        dictate(persian)
+        kb.waitFor("the Persian offered") { usePersian in names }
+        assertTrue("nothing sent", sent.isEmpty())
+        assertFalse("no English to accept: $names", use in names)
+        assertTrue("the row says why: ${statusText()}", "برای این کار وارد حساب شوید" in statusText())
+        assertEquals(listOf(persian), pageTexts().filter { it == persian })
+        kb.tap(bar, usePersian)
+        kb.idle(500)
+        assertEquals(persian, field.value)
+        assertEquals(listOf(persian), recent())
+    }
+
+    @Test
+    fun `V4-24 voice English offline offers the Persian and sends nothing`() {
+        enableVoiceEnglish()
+        online(false)
+        dictate(persian)
+        kb.waitFor("the Persian offered") { usePersian in names }
+        assertTrue("nothing sent", sent.isEmpty())
+        assertFalse("no English to accept: $names", use in names)
+        assertTrue("the row says why: ${statusText()}", "این کار اینترنت می‌خواهد" in statusText())
+        kb.tap(bar, usePersian)
+        kb.idle(500)
+        assertEquals(persian, field.value)
+    }
+
+    @Test
+    fun `V4-25 the voice English button does not switch on signed out or offline, and the dictation is written`() {
+        prefs.accessToken = ""
+        enableVoiceEnglish()
+        signIn()
+        online(false)
+        kb.buttons(kb.voiceView).firstOrNull { kb.name(it) == englishTool }?.performClick()
+        kb.idle()
+        dictate(persian)
+        assertEquals(persian, field.value)
+        assertTrue("nothing sent", sent.isEmpty())
+    }
+
+    @Test
+    fun `V4-26 a sensitive field has no rewrite chips and no voice English, and nothing is sent`() {
+        enableVoiceEnglish()
+        fun info(type: Int, hint: String? = null) = kb.textField().apply { inputType = type; hintText = hint }
+        val text = android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT
+        val fields = mapOf(
+            "password" to info(text or android.view.inputmethod.EditorInfo.TYPE_TEXT_VARIATION_PASSWORD),
+            "code" to info(text, "کد تأیید"),
+            "card" to info(text, "شماره کارت مقصد"),
+            "phone" to info(android.view.inputmethod.EditorInfo.TYPE_CLASS_PHONE),
+            "e-mail" to info(text or android.view.inputmethod.EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
+        )
+        for ((kind, editor) in fields) {
+            kb.open(editor)
+            field.appReplace("", cursor = 0)
+            kb.idle(500)
+            assertTrue("$kind: keeps nothing", kb.service.voicePanel.keepsNothing())
+            val shownInBar = kb.views(bar).filter { kb.shown(it, bar) }.map(kb::name)
+            for (label in listOf(ai, tone, englishAction, bullets) + MirzaRewrite.TONES.map { it.label }) {
+                assertFalse("$kind: «$label» in the bar: $shownInBar", label in shownInBar)
+            }
+            val voice = kb.views(kb.voiceView).filter { kb.name(it) == englishTool }
+            assertTrue("$kind: voice English offered", voice.none { it.visibility == android.view.View.VISIBLE })
+            voice.forEach { it.performClick() }
+            dictate(persian)
+            assertEquals("$kind: written as said", persian, field.value)
+            assertFalse("$kind: no proposal", page.isShowing)
+        }
+        assertTrue("nothing sent", sent.isEmpty())
+        assertEquals("nothing kept", emptyList<String>(), recent())
+    }
+
+    @Test
+    fun `V4-27 offline speech in voice English goes through the offline Persian rules first`() {
+        val fa = TextOrigin(onDevice = true, model = app.getmirza.qalam.OfflineModelInfo("test-fa", "fa"))
+        enableVoiceEnglish()
+        answer = english
+        dictate("علي می ميرد ?", fa)
+        kb.waitFor("the voice proposal") { use in names }
+        assertEquals("the tidied Persian is sent", "علی می میرد ?", sent.single().getString("text"))
+        assertEquals(listOf("علی می میرد ?"), recent())
+        kb.tap(bar, usePersian)
+        kb.idle(500)
+        assertEquals("علی می میرد ?", field.value)
+    }
+
+    @Test
+    fun `V4-28 offline speech whose review cannot show is written with its own words restorable`() {
+        val fa = TextOrigin(onDevice = true, model = app.getmirza.qalam.OfflineModelInfo("test-fa", "fa"))
+        enableVoiceEnglish()
+        toKeys()
+        field.appReplace("متن ", cursor = 4)
+        kb.idle(500)
+        kb.tap(bar, ai)
+        hold = java.util.concurrent.CountDownLatch(1)
+        kb.tap(bar, tr("مرتب کن", "Tidy")) // a request is running: the review cannot start
+        kb.waitFor("the tidy request") { sent.size == 1 }
+        dictate("علي", fa)
+        assertEquals("متن علی", field.value)
+        assertEquals("only the tidy was sent", 1, sent.size)
+        field.setSelection(5, 5)
+        kb.idle(500)
+        assertTrue("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+    }
+
+    @Test
+    fun `V4-29 the privacy page says what the rewrites and voice English send to the server`() {
+        val line = MirzaPrivacy.lines(false).single { "لحن" in it.what }
+        assertEquals(MirzaPrivacy.Where.SERVER, line.where)
+        for (word in listOf("مرتب کن", "انگلیسی", "فهرست")) assertTrue("«$word» named: ${line.what}", word in line.what)
+        for (said in listOf("فقط وقتی خودتان دکمه را بزنید", "«فارسی بگو، انگلیسی بنویس»", "«بگذار»", "در حالت خصوصی و در کادرهای حساس")) {
+            assertTrue("«$said» in the note", said in line.note)
+        }
+        val draft = java.io.File("../../keyboard/PRIVACY_WORDS_DRAFT.md").readText()
+        assertTrue("the draft policy has the same words", line.note in draft)
     }
 
     private fun statusText(): String = kb.views(bar).filter { kb.shown(it, bar) }

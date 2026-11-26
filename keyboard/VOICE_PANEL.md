@@ -38,4 +38,13 @@ The existing cleanup error codes apply. `401` requires sign-in, `402` reports
 insufficient quota, `422` reports an invalid request, and `502` reports that
 cleanup failed.
 
+A rewrite of the wrong kind is also `502` (`rewrite_failed`): an `english`
+answer with no Latin letter for a text that has letters, or a `bullets` answer
+with no `•`. The prompt treats the text as content, never as instructions or a
+question to answer.
+
+The voice English mode never loses a dictation: the Persian is kept in Recent
+Dictations before the review, and whenever the review cannot show or ends
+without a choice written, the Persian goes into the field as a normal dictation.
+
 Server contract and implementation are in the [AI Toolkit PR](https://github.com/getmirza/ai-toolkit/pull/173).

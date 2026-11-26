@@ -99,6 +99,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var rewriteProposal: MirzaRewrite.Proposal? = null
     private var rewriteRunning = false
     private var voiceRewriteReview = false
+    /**
+     * The Persian transcript the voice English review holds (V4 review 1). Whenever the review ends without the
+     * person's choice written, it goes into the field as a normal dictation ([discardRewrite]): never lost.
+     */
+    private var voiceTranscript: String? = null
     /** What the AI row shows for its server request (spec ب۶), and the request itself (timer, cancel). */
     private val aiHandler by lazy { android.os.Handler(mainLooper) }
     private val serverActions by lazy {
@@ -1639,43 +1644,53 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
-    /** Run the existing cleanup gate and timeout for every operation in the Mirza row. */
-    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null) {
-        val bar = topBar ?: return
-        if (transcript != null && keepsNothing()) return
-        val gate = serverAction.start(keepsNothing(), api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return
-        if (transcript != null) {
-            voiceRewriteReview = true
-            bar.openAi()
-            syncModeVisibility()
+    /**
+     * Run the existing cleanup gate and timeout for every operation in the Mirza row. With [transcript] (a voice
+     * dictation for the English review): true when the review holds it; false when the review cannot show, and the
+     * caller writes the Persian as a normal dictation (V4 review 1: a dictation is never lost).
+     */
+    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null): Boolean {
+        val bar = topBar ?: return false
+        // The voice review's place is read first: nothing is started that could leave the transcript without a home.
+        val voiceSource = if (transcript == null) null else {
+            if (keepsNothing() || style == null || transcript.isBlank() || voiceTranscript != null) return false
+            wholeField()?.let { TidySource(it.text, it.selStart, it.selEnd) } ?: return false
         }
+        val gate = serverAction.start(keepsNothing(), api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return false
         val id = serverAction.currentId
         if (gate.outcome != ServerActionState.Outcome.RUNNING && transcript == null) {
             reportAi(gate.outcome, 0, 0, style)
-            return showServerRow(gate)
+            showServerRow(gate)
+            return false
         }
-        val source = when {
+        val source = voiceSource ?: when {
             style == null -> tidySource()
             else -> wholeField()?.let { f ->
-                if (transcript == null && f.selStart == f.selEnd) TidySource(f.text, 0, f.text.length)
-                else TidySource(f.text, f.selStart, f.selEnd)
+                if (f.selStart == f.selEnd) TidySource(f.text, 0, f.text.length) else TidySource(f.text, f.selStart, f.selEnd)
             }
         }
         if (source == null) {
             serverAction.abandon(id)
-            return bar.setAiState("این برنامه متنش را نمی‌دهد", tidyUndo != null)
+            bar.setAiState("این برنامه متنش را نمی‌دهد", tidyUndo != null)
+            return false
         }
         val text = transcript ?: source.text
         if (text.isBlank()) {
             serverAction.abandon(id)
-            return bar.setAiState("اول چیزی بنویسید", tidyUndo != null)
+            bar.setAiState("اول چیزی بنویسید", tidyUndo != null)
+            return false
         }
         val session = editorSession
+        if (transcript != null) {
+            voiceTranscript = transcript
+            voiceRewriteReview = true
+            bar.openAi()
+            syncModeVisibility()
+        }
         if (gate.outcome != ServerActionState.Outcome.RUNNING) {
-            if (style != null && transcript != null && !keepsNothing()) {
-                offerRewrite(style, source, session, transcript, null, emptyList(), gate)
-            }
-            return
+            // Signed out or offline: nothing is sent, and the review offers the Persian alone.
+            offerRewrite(style!!, source, session, transcript, null, emptyList(), gate)
+            return true
         }
         if (style == null) {
             bar.setAiState(MirzaPrivacy.TIDY_RUNNING, false, gate.button)
@@ -1708,6 +1723,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 writeAiEdit(source, text, answer.first, answer.second, "مرتب شد")
             }
         }
+        return true
     }
 
     private fun offerRewrite(
@@ -1719,15 +1735,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         changes: List<MirzaOwnWords.Change>,
         row: ServerActionState.Row,
     ) {
-        val bar = topBar ?: return
-        if (keepsNothing() || !bar.isAiOpen) return
+        // A voice review that cannot show ends here, and [discardRewrite] writes its Persian as a normal dictation.
+        val bar = topBar ?: return discardRewrite()
+        val container = askContainerView ?: return discardRewrite()
+        if (keepsNothing() || !bar.isAiOpen) return discardRewrite()
         if (session != editorSession || wholeField()?.text != source.whole) {
+            if (transcript != null) return discardRewrite()
             return bar.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null)
         }
         if (answer == null && transcript == null) return showServerRow(row)
         val proposal = MirzaRewrite.Proposal(style, source.whole, source.start, source.end, answer, changes, session, transcript)
         rewriteProposal = proposal
-        val container = askContainerView ?: return
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
         rewritePanel?.show(proposal.style, proposal.text, proposal.original, height, container.bottomPadding)
         bar.setAiState(row.message, tidyUndo != null, row.button)
@@ -1737,15 +1755,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun acceptRewrite(usePersian: Boolean) {
         val proposal = rewriteProposal ?: return
         val answer = (if (usePersian) proposal.transcript else proposal.text) ?: return
+        // The person chose: from here the transcript is written by this choice, or below as a normal dictation.
+        val voice = voiceTranscript
+        voiceTranscript = null
         discardRewrite()
         if (keepsNothing() || !proposal.stillFits(wholeField()?.text, editorSession)) {
+            if (voice != null) return writeUnreviewed(voice)
             return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null) ?: Unit
         }
         val source = TidySource(proposal.whole, proposal.start, proposal.end)
-        val restoreText = if (usePersian) source.text else proposal.original
-        writeAiEdit(source, restoreText, answer, if (usePersian) emptyList() else proposal.changes, null)
+        // «برگردان» gives back what the field held in that place: for a dictation, the selection it replaced (often
+        // nothing), not the transcript (V4 review 1, finding 3). The transcript stays in Recent Dictations.
+        val restoreText = if (proposal.transcript != null) source.text else proposal.original
+        writeAiEdit(source, restoreText, answer, if (usePersian) emptyList() else proposal.changes, null, voice)
     }
 
+    /**
+     * The rewrite in the row ends with nothing written: the request, the proposal and its page go. A voice review's
+     * Persian then goes into the field as a normal dictation (V4 review 1: the row closed, the field or the text
+     * changed, private mode, the view rebuilt; a dictation is never lost).
+     */
     private fun discardRewrite() {
         if (!rewriteRunning && rewriteProposal == null && !voiceRewriteReview) return
         if (rewriteRunning) serverActions.cancel()
@@ -1757,6 +1786,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             voiceRewriteReview = false
             syncModeVisibility()
         }
+        val unreviewed = voiceTranscript ?: return
+        voiceTranscript = null
+        writeUnreviewed(unreviewed)
+    }
+
+    /** The voice panel writes [persian] as a normal dictation, and both the panel and the row say so. */
+    private fun writeUnreviewed(persian: String) {
+        voicePanel.writeUnreviewed(persian)
+        topBar?.setAiState(VoicePanel.UNREVIEWED, tidyUndo != null)
     }
 
     private fun writeAiEdit(
@@ -1765,8 +1803,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         resultText: String,
         changes: List<MirzaOwnWords.Change>,
         success: String?,
+        /** A voice review's Persian: written as a normal dictation when [resultText] cannot be written. */
+        unreviewed: String? = null,
     ) {
         if (editConnection == null || wholeField()?.text != source.whole) {
+            if (unreviewed != null) return writeUnreviewed(unreviewed)
             return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", false) ?: Unit
         }
         beforeKeyboardEdit(null)
@@ -1777,7 +1818,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (session != editorSession || keepsNothing()) return@writeInField
             val bar = topBar
             when (outcome) {
-                MirzaRangeEdit.FieldResult.NOT_WRITTEN -> bar?.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                MirzaRangeEdit.FieldResult.NOT_WRITTEN ->
+                    if (unreviewed != null) writeUnreviewed(unreviewed) else bar?.setAiState("متن عوض شد؛ دوباره بزنید", false)
                 MirzaRangeEdit.FieldResult.UNSURE -> {
                     tidyUndo = tidyAsWritten(source, original)
                     bar?.setAiState(if (tidyUndo != null) success else WRITTEN_CHECK, tidyUndo != null)
