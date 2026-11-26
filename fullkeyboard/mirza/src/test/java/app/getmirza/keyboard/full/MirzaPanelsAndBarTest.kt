@@ -106,7 +106,7 @@ class MirzaPanelsAndBarTest {
         kb.tap(kb.topBar.view, clip)
         assertTrue("page open", kb.clipPanel.isShowing)
         kb.back()
-        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hides >= 1)
+        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hideRequests >= 1)
         assertFalse("the page is closed, so the next open shows the keys", kb.clipPanel.isShowing)
     }
 
@@ -116,7 +116,7 @@ class MirzaPanelsAndBarTest {
         kb.tap(kb.topBar.view, emoji)
         assertTrue("page open", kb.emojiPanel.isShowing)
         kb.back()
-        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hides >= 1)
+        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hideRequests >= 1)
         assertFalse("the page is closed", kb.emojiPanel.isShowing)
     }
 
@@ -126,18 +126,18 @@ class MirzaPanelsAndBarTest {
         val bar = kb.topBar.view
         kb.tap(bar, more)
         kb.back()
-        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hides >= 1)
+        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hideRequests >= 1)
         assertTrue("the tool buttons are back", emoji in names(bar) && more in names(bar))
         kb.tap(bar, tr("هوش مصنوعی میرزا", "Mirza AI"))
         kb.back()
-        assertTrue("the keyboard asked to hide again: ${kb.service.hideCallers}", kb.service.hides >= 2)
+        assertTrue("the keyboard asked to hide again: ${kb.service.hideCallers}", kb.service.hideRequests >= 2)
         assertTrue("the tool buttons are back", emoji in names(bar) && more in names(bar))
     }
 
     @Test
     fun `ظ۲ back with nothing open asks the system to hide the keyboard`() {
         kb.back()
-        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hides >= 1)
+        assertTrue("the keyboard asked to hide: ${kb.service.hideCallers}", kb.service.hideRequests >= 1)
     }
 
     // ---- پ۲: the toggle at the start edge of the bar shows the tools over the suggestions ----
@@ -182,5 +182,62 @@ class MirzaPanelsAndBarTest {
     @Test
     fun `پ۲ an empty field has no toggle and all five buttons`() {
         assertEquals(setOf(clip, emoji, more, tr("هوش مصنوعی میرزا", "Mirza AI"), mic), names(kb.topBar.view))
+    }
+
+    /**
+     * Review of PR #74 (blocker): the framework sends BACK to the keyboard while a field is bound, even with the keyboard
+     * dismissed. Then the keyboard must not take it: the app gets its own back.
+     */
+    @Test
+    fun `ظ۲ with the keyboard hidden, back is not consumed and no hide is asked`() {
+        assertTrue("shown at the start", kb.service.isInputViewShown)
+        kb.service.hideWindow() // the keyboard hides itself, as its close key does
+        assertFalse("hidden now", kb.service.isInputViewShown)
+        assertFalse("the app gets back", kb.back())
+        assertEquals("no hide asked again", 0, kb.service.hideRequests)
+    }
+
+    /** Review of PR #74 (should-fix): a hide is asked of the system (requestHideSelf), not forced on the window. */
+    @Test
+    fun `ظ۲ back asks the system to hide the keyboard, once, with a page open`() {
+        sizeKeysFrame()
+        kb.tap(kb.topBar.view, clip)
+        assertTrue(kb.back())
+        assertEquals("one request, from the back key", 1, kb.service.hideRequests)
+    }
+
+    /**
+     * Review of PR #74 (nit 4): suggestions that arrive while a page is open (here a typed word, as after a paste from the
+     * page) keep the bar on the tools, so the open page's button stays visible and the page stays open.
+     */
+    @Test
+    fun `ک۱ suggestions that arrive while a page is open leave the bar on the tools and the page open`() {
+        sizeKeysFrame()
+        val bar = kb.topBar.view
+        kb.tap(bar, clip)
+        assertTrue("page open", kb.clipPanel.isShowing)
+        val table = MirzaNextWords.parse(File("src/main/assets/persian_nextwords.tsv").readText())
+        SuggestionsProvider.sMirzaPrebuiltNextWords = MirzaNextWords.Table(table)
+        kb.type("سلام")
+        kb.space()
+        assertTrue("page still open", kb.clipPanel.isShowing)
+        assertTrue("the open page's button stays in the bar", clip in names(bar))
+        assertFalse("no suggestion strip over the page's bar", toolsToggle in names(bar))
+    }
+
+    /**
+     * Review of PR #74 (nit 3): with the toggle on the tools, the tool buttons win over the clipboard chip row, so a copy
+     * made meanwhile does not hide the buttons the person asked for.
+     */
+    @Test
+    fun `پ۲ the tools the person asked for win over the clipboard chip`() {
+        val bar = kb.topBar.view
+        suggestingSentence()
+        kb.tap(bar, toolsToggle)
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "متن تازه برای چسباندن"))
+        kb.idle()
+        assertTrue("the tools stay", clip in names(bar) && emoji in names(bar))
+        assertTrue("no chip row", names(bar).none { it.startsWith(tr("چسباندن", "Paste")) })
     }
 }

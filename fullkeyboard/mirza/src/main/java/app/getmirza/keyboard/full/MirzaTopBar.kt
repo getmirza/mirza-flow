@@ -97,6 +97,8 @@ class MirzaTopBar(
     private var toolsOnPurpose = false
     /** The suggestions were showing at the last [sync] (null before the first one). */
     private var lastShowSuggestions: Boolean? = null
+    /** A page below the bar is open: the bar keeps the tools, even when suggestions arrive (the page's button stays). */
+    private var pageOpen = false
     /** The tool buttons that open a page below the bar (emoji, clipboard): tinted while their page is open. */
     private val pageButtons = mutableMapOf<ToolbarAction, ImageView>()
     private var showingOverflow = false
@@ -290,12 +292,14 @@ class MirzaTopBar(
      * is coloured, owner's look rule ظ۴) or closed (null).
      */
     fun setOpenPage(action: ToolbarAction?) {
+        pageOpen = action != null
         for ((a, button) in pageButtons) {
             button.background = if (a == action) GradientDrawable().apply {
                 cornerRadius = context.dp(14).toFloat()
                 setColor(palette.border)
             } else null
         }
+        sync()
     }
 
     /** «بیشتر» and the «میرزا» row close; the tool buttons show. */
@@ -391,7 +395,9 @@ class MirzaTopBar(
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
-        val showSuggestions = suggestionsAllowed && !toolsOnPurpose
+        val showSuggestions = suggestionsAllowed && !toolsOnPurpose && !pageOpen
+        // The tools the person asked for (or the open page's button) win over the chip and update rows.
+        val toolsWanted = pageOpen || (suggestionsAllowed && toolsOnPurpose)
         // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).
         if (showSuggestions != lastShowSuggestions) {
             lastShowSuggestions = showSuggestions
@@ -404,16 +410,27 @@ class MirzaTopBar(
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
+            toolsWanted -> primaryRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (suggestionsAllowed && !showingOverflow && !showingAi) View.VISIBLE else View.GONE
+        suggestionToggle.visibility = if (suggestionsAllowed && !showingOverflow && !showingAi && !pageOpen) View.VISIBLE else View.GONE
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (suggestionsAllowed) toggleSlotWidthPx else 0
-        for (row in listOfNotNull(primaryRow, overflowRow, aiRow, clipRow, updateRow)) {
-            (row.layoutParams as? FrameLayout.LayoutParams)?.let { if (it.leftMargin != start) { it.leftMargin = start; row.requestLayout() } }
+        startRoom(primaryRow, start)
+        startRoom(overflowRow, start)
+        startRoom(aiRow, start)
+        clipRow?.let { startRoom(it, start) }
+        updateRow?.let { startRoom(it, start) }
+    }
+
+    private fun startRoom(row: View, start: Int) {
+        val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.leftMargin != start) {
+            lp.leftMargin = start
+            row.requestLayout()
         }
     }
 

@@ -31,12 +31,12 @@ class KeyboardHarness {
         /** How often the engine or the keyboard asked the system to hide the keyboard (a back press does). */
         fun candidateView(): View? = inputViewContainer?.candidateView
         var hides = 0
-        /** The callers of each hide, for a failing test's message. */
+        /** The keyboard asked the system to hide itself (requestHideSelf), and where from, for a failing test's message. */
+        var hideRequests = 0
         val hideCallers = mutableListOf<String>()
-        override fun hideWindow() {
-            hides++
-            hideCallers += Throwable().stackTrace.drop(1).take(7).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-            super.hideWindow()
+        override fun requestHideSelf(flags: Int) {
+            hideRequests++
+            hideCallers += Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
         }
     }
 
@@ -223,13 +223,14 @@ class KeyboardHarness {
     /** The keys' container (the candidate strip is its top part), laid out by a test when it needs a size. */
     val askContainer: View get() = own("askContainerView")
 
-    /** Presses the phone's back key as the system sends it: down, then up. */
-    fun back() {
+    /** Presses the phone's back key as the system sends it: down, then up. Returns what the keyboard did with the down. */
+    fun back(): Boolean {
         val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)
         val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)
-        service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK, down)
+        val consumed = service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK, down)
         service.onKeyUp(android.view.KeyEvent.KEYCODE_BACK, up)
         idle()
+        return consumed
     }
 
     fun views(v: View): List<View> =

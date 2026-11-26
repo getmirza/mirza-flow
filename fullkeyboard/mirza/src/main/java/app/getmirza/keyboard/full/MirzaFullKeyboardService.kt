@@ -1057,11 +1057,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            // With the keyboard dismissed the framework still sends BACK while a field is bound: the app must get it.
+            // Not super: the framework's default answer consumes BACK even then (checked with the test harness).
+            if (!isInputViewShown) return false
             backPressHandled = true
             if (handleCloseRequest()) return true
             closePages()
             topBar?.closeRows()
-            hideWindow()
+            requestHideSelf(0)
             return true
         }
         return super.onKeyDown(keyCode, event)
