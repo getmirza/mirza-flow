@@ -154,7 +154,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
         // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
         // language is the one of the model that decoded this result, not the current choice (review A4-3).
-        PersianTidy.Words.install(this)
         voicePanel.offlineText = { text, language ->
             if (language != "fa") text else PersianTidy.tidy(text).also { lastOfflineTidy = it }.text
         }

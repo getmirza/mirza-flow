@@ -1,21 +1,19 @@
 package app.getmirza.keyboard.full
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Random
 
 /**
- * WP A4 (spec ب۲): [PersianTidy] with the keyboard's real word list, after the narrowing of 26 Nov (two reviews): only
- * «ي ك» → «ی ک» in plain words and the «می / نمی» join with certain evidence are left. Every input of reviews 1 and 2
- * is here with its exact expected text. Spec principle 3: changing a correct word is worse than leaving an error.
+ * WP A4 (spec ب۲): [PersianTidy] after the narrowing of 26 Nov (two reviews, then the orchestrator's decision to drop
+ * the «می / نمی» join too): only «ي ك» → «ی ک» in plain words is left. Every input of reviews 1 and 2 is here with its
+ * exact expected text. Spec principle 3: changing a correct word is worse than leaving an error.
  */
 class PersianTidyTest {
     private val z = "‌"
 
-    private fun tidy(s: String) = PersianTidy.tidy(s, WORDS)
+    private fun tidy(s: String) = PersianTidy.tidy(s)
 
     /** [input] becomes [expected]; a second pass changes nothing; every change restores to the input. */
     private fun tidies(input: String, expected: String) {
@@ -31,13 +29,13 @@ class PersianTidyTest {
         assertEquals("«$text»: no changes", emptyList<MirzaOwnWords.Change>(), r.changes)
     }
 
-    /** Each change is one word at its place, with no mark and no space but a join's; all put back give the original. */
+    /** Each change is one word at its place, with no mark and no space; all put back give the original. */
     private fun assertRestores(r: PersianTidy.Result) {
         var all = r.text
         for (c in r.changes.reversed()) {
             assertEquals("written at its place", c.written, r.text.substring(c.start, c.end))
             assertTrue("«${c.written}» is one word", c.written.all { it.isLetter() || it == '‌' })
-            assertTrue("«${c.typed}» is words only", c.typed.all { it.isLetter() || it == '‌' || it == ' ' })
+            assertTrue("«${c.typed}» is one word", c.typed.all { it.isLetter() || it == '‌' })
             assertTrue("a tidy record (V2 shape)", c.tidy)
             all = all.replaceRange(c.start, c.end, c.typed)
         }
@@ -54,33 +52,33 @@ class PersianTidyTest {
     }
 
     @Test
-    fun `mi and nemi join only a word that is in the list joined and not on its own`() {
-        tidies("می میرد", "می${z}میرد")
-        tidies("او نمی ومد خونه", "او نمی${z}ومد خونه")
-        tidies("می خندن.", "می${z}خندن.")
-        tidies("مي ميرد", "می${z}میرد")
-        tidies("می شده${z}است", "می${z}شده${z}است")
-        assertTrue(WORDS.joins("می", "میرد"))
+    fun `mi and nemi are never joined to the next word`() {
+        // The join rule was dropped (orchestrator, 26 Nov): the word list cannot tell a verb from «می» (wine) or «نمی»
+        // (moisture) before a word. These joined before the decision; now each stays as said, letters aside.
+        keeps("می میرد")
+        keeps("او نمی ومد خونه")
+        keeps("می خندن.")
+        tidies("مي ميرد", "می میرد")
+        keeps("می شده${z}است")
+        keeps("می میرد می میرد")
     }
 
     @Test
     fun `mi before a word that can stand alone is never joined`() {
-        // The second word is in the word list on its own, so «می» may be the noun (wine) or «نمی» moisture.
         keeps("می روم")
         keeps("نمی شود")
         keeps("او می خواست برود")
-        keeps("می خوای بیای؟") // «خوای» is in the list on its own (score 74)
+        keeps("می خوای بیای؟")
         keeps("این می ناب است") // review 2
         keeps("نت می دومین نت") // review 1
         keeps("نمی روی شیشه بود") // review 1
         keeps("جام می روی میز است")
         keeps("جام می را بده")
         keeps("این می است")
-        for (w in listOf("روم", "شود", "خواست", "خوای", "ناب", "دومین", "روی")) assertFalse(w, WORDS.joins("می", w) || WORDS.joins("نمی", w))
     }
 
     @Test
-    fun `mi joins only across one plain space to a plain word`() {
+    fun `mi stays apart across any gap and beside literal text`() {
         keeps("می  میرد")
         keeps("می\nمیرد")
         keeps("می، میرد")
@@ -90,12 +88,13 @@ class PersianTidyTest {
         keeps("می میرد2")
         keeps("می میرد@x")
         keeps("همی میرد")
-        tidies("می میرد می میرد", "می${z}میرد می${z}میرد")
     }
 
     @Test
-    fun `without the word list nothing is joined`() {
-        assertEquals("می میرد، کتاب", PersianTidy.tidy("می میرد، كتاب", null).text)
+    fun `the text keeps its length - no space is ever added or removed`() {
+        val r = tidy("مي ميرد، كتاب")
+        assertEquals("می میرد، کتاب", r.text)
+        assertEquals("مي ميرد، كتاب".length, r.text.length)
     }
 
     @Test
@@ -140,7 +139,7 @@ class PersianTidyTest {
         // Prose around a literal run is still tidied; the run is not.
         tidies("علي https://example.com/كتاب?q=1 كتاب", "علی https://example.com/كتاب?q=1 کتاب")
         tidies("شماره ٠٩١٢٣٤٥٦٧٨٩ است, علي", "شماره ٠٩١٢٣٤٥٦٧٨٩ است, علی")
-        tidies("او گفت «الْكَوْثَرَ» را می میرد", "او گفت «الْكَوْثَرَ» را می${z}میرد")
+        tidies("او گفت «الْكَوْثَرَ» را مي ميرد", "او گفت «الْكَوْثَرَ» را می میرد")
         tidies("نامه به علي@example.com رسید علي", "نامه به علي@example.com رسید علی")
         keeps("او گفت «می میرد علي ?»")
     }
@@ -210,25 +209,26 @@ class PersianTidyTest {
         // The reviewer's input is one run with a mark between letters: literal, no record at all.
         keeps("علي،كتاب")
         val r = tidy("علي، كتاب. مي ميرد؟ «علي» علي")
-        assertEquals("علی، کتاب. می${z}میرد؟ «علي» علی", r.text)
+        assertEquals("علی، کتاب. می میرد؟ «علي» علی", r.text)
         assertEquals("علي، كتاب. مي ميرد؟ «علي» علي", r.original)
         assertEquals(
             listOf(
                 MirzaOwnWords.Change("علي", "علی", 0, tidy = true),
                 MirzaOwnWords.Change("كتاب", "کتاب", 5, tidy = true),
-                MirzaOwnWords.Change("مي ميرد", "می${z}میرد", 11, tidy = true),
+                MirzaOwnWords.Change("مي", "می", 11, tidy = true),
+                MirzaOwnWords.Change("ميرد", "میرد", 14, tidy = true),
                 MirzaOwnWords.Change("علي", "علی", 26, tidy = true),
             ),
             r.changes,
         )
         // One word alone, then the whole result.
-        assertEquals("علی، كتاب. می${z}میرد؟ «علي» علی", r.restore(r.changes[1]))
-        assertEquals("علی، کتاب. مي ميرد؟ «علي» علی", r.restore(r.changes[2]))
+        assertEquals("علی، كتاب. می میرد؟ «علي» علی", r.restore(r.changes[1]))
+        assertEquals("علی، کتاب. مي میرد؟ «علي» علی", r.restore(r.changes[2]))
         assertRestores(r)
     }
 
     @Test
-    fun `a second pass changes nothing and only the two rules ever act, on 20000 seeded texts`() {
+    fun `a second pass changes nothing and only the letter rule ever acts, on 20000 seeded texts`() {
         val parts = listOf(
             "علي", "كتاب", "می", "نمی", "مي", "میرد", "ومد", "روم", "ناب", "ها", "ام", "خندن", "سلام", "«", "»", "\"", "'", "“", "”",
             "،", ".", "?", "؟", ",", ";", "@", "/", "//", "a", "B", "1", "۲", "٣", "َ", z, "_", "-", ":", "(", ")", "😀", "’",
@@ -240,12 +240,12 @@ class PersianTidyTest {
             val r = tidy(s)
             assertEquals("twice «$s»", r.text, tidy(r.text).text)
             assertRestores(r)
-            // Character by character: the same, or «ي ك» → «ی ک», or the one space of a «می / نمی» join.
+            // Character by character: the same, or «ي ك» → «ی ک». No space ever changes.
             assertEquals("length «$s»", s.length, r.text.length)
             for (i in s.indices) {
                 val a = s[i]
                 val b = r.text[i]
-                assertTrue("«$s» → «${r.text}» at $i", a == b || (a == 'ي' && b == 'ی') || (a == 'ك' && b == 'ک') || (a == ' ' && b == '‌'))
+                assertTrue("«$s» → «${r.text}» at $i", a == b || (a == 'ي' && b == 'ی') || (a == 'ك' && b == 'ک'))
             }
             // A run with anything but letters before its closing marks is written as said.
             val said = s.split(Regex("\\s+")).filter { run -> run.trimEnd { it in ".،؛؟!:,;?" }.any { !it.isLetter() && it != '‌' } }
@@ -258,8 +258,7 @@ class PersianTidyTest {
     fun `review 2 A4-6 - every row of the typing bench set has its exact output - none changes`() {
         // The bench set (typing_bench/testset.tsv: Tatoeba and UD PerDT sentences, normalised) is correct text. Before
         // the narrowing 13 rows changed (12 «می / نمی / های» joins, one «؛با» → «؛ با»). Now each of the 300 rows must
-        // come out exactly as it went in: the 11 rows with «می / نمی» + space (12 places) have a second word that is in
-        // the list on its own («رفتم», «کند», «شود», «گنجد»…), so they stay as written.
+        // come out exactly as it went in, the 11 rows with «می / نمی» + space (12 places) too: no rule joins words.
         assertEquals("sentences", 300, BENCH.size)
         val spaced = BENCH.filter { Regex("(^| )ن?می ").containsMatchIn(it) }
         assertEquals("rows with «می / نمی» and a space", 11, spaced.size)
@@ -270,14 +269,10 @@ class PersianTidyTest {
             assertEquals(row, r.text)
             assertEquals(emptyList<MirzaOwnWords.Change>(), r.changes)
         }
-        println("PersianTidy bench: ${BENCH.size} sentences, $changed changed; ${WORDS.size} verbs can join")
+        println("PersianTidy bench: ${BENCH.size} sentences, $changed changed")
     }
 
     companion object {
-        val WORDS: PersianTidy.Words by lazy {
-            PersianTidy.Words.parse(File(System.getProperty("user.dir")!!, "src/main/assets/persian_words.tsv").readText())
-        }
-
         val BENCH: List<String> by lazy {
             PersianTidyTest::class.java.classLoader!!.getResource("typing_bench/testset.tsv")!!.readText().lineSequence()
                 .filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t')[3] }.toList()

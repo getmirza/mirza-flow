@@ -34,8 +34,8 @@ class MirzaOfflineVoiceTidyTest {
     private val kb = KeyboardHarness()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val z = "‌"
-    private val spoken = "علي می میرد ?"
-    private val tidied get() = "علی می${z}میرد ?"
+    private val spoken = "علي می ميرد ?"
+    private val tidied = "علی می میرد ?"
     private val fa = TextOrigin(onDevice = true, model = OfflineModelInfo("test-fa", "fa"))
     private val en = TextOrigin(onDevice = true, model = OfflineModelInfo("test-en", "en"))
 
@@ -43,8 +43,6 @@ class MirzaOfflineVoiceTidyTest {
     fun setUp() {
         kb.start(emptyMap())
         kb.attachWindow() // the first open is the voice screen, where a dictation result comes in
-        val until = System.currentTimeMillis() + 20_000
-        while (PersianTidy.Words.installed == null && System.currentTimeMillis() < until) Thread.sleep(20)
     }
 
     @After
@@ -72,7 +70,7 @@ class MirzaOfflineVoiceTidyTest {
         assertEquals(tidied, record.text)
         // One record per changed word, in the shape of the word-level restore (V2, PR #81).
         assertEquals(
-            listOf(MirzaOwnWords.Change("علي", "علی", 0, tidy = true), MirzaOwnWords.Change("می میرد", "می${z}میرد", 4, tidy = true)),
+            listOf(MirzaOwnWords.Change("علي", "علی", 0, tidy = true), MirzaOwnWords.Change("ميرد", "میرد", 7, tidy = true)),
             record.changes,
         )
     }
