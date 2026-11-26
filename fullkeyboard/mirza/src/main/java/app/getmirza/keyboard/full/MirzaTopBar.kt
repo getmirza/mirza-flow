@@ -36,6 +36,8 @@ data class TopBarPalette(
             icon = 0xFFE8EAED.toInt(),
             accent = 0xFF84A9FF.toInt(),
         )
+        val HIGH_CONTRAST_LIGHT = LIGHT
+        val HIGH_CONTRAST_DARK = DARK
     }
 }
 
@@ -56,6 +58,8 @@ class MirzaTopBar(
     /** «بیشتر» is opening: the service may offer the digit conversion of the selection ([setDigitAction]). */
     private val onOverflowOpen: () -> Unit = {},
 ) {
+    /** The look the bar was made with (C3 tests: the high-contrast setting reaches the bar). */
+    internal val paletteForTests: TopBarPalette get() = palette
     /** OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). */
     enum class AiAction { OPEN, TIDY, RESTORE, SIGN_IN, CANCEL }
 
