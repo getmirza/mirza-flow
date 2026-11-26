@@ -128,7 +128,7 @@ class MirzaUserWordsActivity : Activity() {
                 minimumHeight = dp(48)
                 addView(text(word, MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(iconButton(Icon.TRASH, tr("حذف $word", "Delete $word"), MirzaTokens.textSecondary) {
-                    change { it.deleteWord(word) }
+                    change { it.deleteWord(word); MirzaForget.forgetFromSettings(applicationContext, locale, word) }
                 })
             })
         }
