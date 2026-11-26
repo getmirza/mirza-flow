@@ -173,6 +173,18 @@ class MirzaSpaceSlideTest {
         )
     }
 
+    /** A6 next to the language hold: the hold ends the space press, so the next taps have the touch areas again. */
+    @Test
+    fun `after a language-switch hold the touch areas do not count the space press as still held`() {
+        field("سلام", 4)
+        slideOnSpace(rest = 1500) // held still: the language switches
+        assertTrue("the hold switched to English: ${locale()}", locale().startsWith("en"))
+        assertTrue(
+            "no key is held after the hold",
+            MirzaTouchBias.shared.prepare() != com.anysoftkeyboard.keyboards.views.MirzaTouchAreas.HELD,
+        )
+    }
+
     /** Review 1, finding 2: a slow slide and a rest before the slide are not a hold. */
     @Test
     fun `a slow slide at 20 dp a second moves the cursor and never switches the language`() {

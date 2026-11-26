@@ -529,6 +529,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     ) {
         updateBar.onTyping()
         spaceSlide.forget()
+        // A6 next to the language hold (A7): the hold cancels the space press without a release; A6 counts it ended.
+        if (key?.primaryCode == KeyCodes.SPACE && primaryCode != KeyCodes.SPACE &&
+            primaryCode == AnyKeyboardViewBase.sMirzaSpaceLongPressCode
+        ) MirzaTouchBias.shared.pressUp()
         // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
         if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
