@@ -161,6 +161,18 @@ class MirzaSpaceSlideTest {
         assertEquals("سلام دوست", kb.field.value)
     }
 
+    /** A6 next to A7: the slide ends the space press, so the next tap right after a slide has the touch areas again. */
+    @Test
+    fun `after a slide the touch areas do not count the space press as still held`() {
+        field("سلام دوست", 9)
+        slideOnSpace(40, rest = 200)
+        assertTrue("the slide moved: ${cursor()}", cursor() < 9)
+        assertTrue(
+            "no key is held after the slide",
+            MirzaTouchBias.shared.prepare() != com.anysoftkeyboard.keyboards.views.MirzaTouchAreas.HELD,
+        )
+    }
+
     /** Review 1, finding 2: a slow slide and a rest before the slide are not a hold. */
     @Test
     fun `a slow slide at 20 dp a second moves the cursor and never switches the language`() {

@@ -156,6 +156,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaPacks.installTables()
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceSlide // A7: space-bar cursor slide
+        MirzaTouchBias.install(this) // A6: probability-sized touch areas
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -222,6 +223,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onAlphabetKeyboardSet(keyboard)
         val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
         MirzaTypoFix.persianActive = language == "fa"
+        MirzaTouchBias.shared.language = language
         if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
         if (language != currentLanguage) {
             currentLanguage = language
@@ -409,6 +411,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onStartInputView(restarting)
         closePages()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
+        MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(fieldDigits.field.kind, isPredictionOn())
+        MirzaTouchBias.shared.resetPresses()
+        touchWordStart = cursorAtStart
+        pushTouchContext()
         inputSession++
         lastWord.clear()
         clearOwnWords()
@@ -539,6 +545,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 return
             }
             KeyCodes.DELETE -> if (deleteWholeWord()) {
+                touchWordStart = false
+                pushTouchContext()
                 clip?.onTyping()
                 shots?.shots?.onTyping()
                 syncTopBarVisibility()
@@ -575,6 +583,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
             Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
+        // A6: a separator starts a word; a backspace leaves unknown what is before the cursor.
+        if (code > 0) touchWordStart = !MirzaOwnWords.isWordChar(code) else if (primaryCode == KeyCodes.DELETE) touchWordStart = false
+        pushTouchContext()
         // After the first backspace (an auto-correction undone, or a normal delete) the next ones delete letters.
         if (primaryCode == KeyCodes.DELETE) lastWord.clear()
         // A correction made by this key is bound to what is in the field now, or dropped (B1).
@@ -584,6 +595,25 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             recordOwnWord()
         }
         syncTopBarVisibility()
+    }
+
+    // ---- Probability-sized touch areas (A6, spec پ۴ج) ------------------------------------------------------------
+
+    /** The cursor follows a separator or the start of the field, so an empty word is the start of a word. */
+    private var touchWordStart = false
+
+    /** The letters before the cursor in the composed word, for the next touch (never read on the touch path). */
+    private fun pushTouchContext() =
+        MirzaTouchBias.shared.setContext(currentComposedWord.typedWord, currentComposedWord.cursorPosition(), touchWordStart)
+
+    override fun onPress(primaryCode: Int) {
+        MirzaTouchBias.shared.pressDown()
+        super.onPress(primaryCode)
+    }
+
+    override fun onRelease(primaryCode: Int) {
+        super.onRelease(primaryCode)
+        MirzaTouchBias.shared.pressUp()
     }
 
     // ---- My own word on the cursor (spec پ۴الف) ---------------------------------------------------------------------
@@ -778,6 +808,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             super.performRestartWordSuggestion(ic)
         } finally {
             ownWordRestarting = null
+            pushTouchContext()
         }
     }
 
@@ -864,6 +895,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         beforeKeyboardEdit(selectionNow())
         super.onText(key, text)
+        touchWordStart = false
+        pushTouchContext()
     }
 
     /** The first backspace after a swipe word or a picked word deletes the word and its automatic space at once. */
@@ -1081,6 +1114,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             reportOwnWords(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous)
             if (!ownWords.isEmpty) editConnection?.let { performRestartWordSuggestion(it) }
         },
+        pressCancelled = { MirzaTouchBias.shared.pressUp() }, // A6 counts the space press as ended
     )
 
     /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */
@@ -1109,6 +1143,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // the own-word records first, so no offer is made from a stale place.
         // The digit run goes on only through the echo of the digit itself: one character on, nothing selected (D-4).
         if (!ownEditSinceReport || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
+        if (!ownEditSinceReport) touchWordStart = false // A6: the app or a tap moved the cursor
         ownEditSinceReport = false
         // An open write of «مرتب کن» or a restore: the app's report may show it applied (final review).
         if (pendingWrite != null) finishPendingWrite(force = false)
@@ -1126,6 +1161,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
         if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
         cursorAtStart = atStart
+        if (atStart) touchWordStart = true
+        pushTouchContext()
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
         if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
             digitHandler.removeCallbacks(digitRefresh)

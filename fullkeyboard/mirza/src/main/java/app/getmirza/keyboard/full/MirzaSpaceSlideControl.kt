@@ -16,6 +16,8 @@ class MirzaSpaceSlideControl(
     private val selection: () -> Pair<Int, Int>,
     /** Runs the reads a slide put off, once, after the slide's last place is reported. */
     private val catchUp: () -> Unit,
+    /** The space press ended without its release (the slide cancelled it): what counts presses must know. */
+    private val pressCancelled: () -> Unit = {},
 ) : AnyKeyboardView.MirzaSpaceSlide {
     /** A slide is going on. */
     var active = false
@@ -27,6 +29,7 @@ class MirzaSpaceSlideControl(
     private var targetReported = false
 
     override fun onSpaceSlideStart() {
+        pressCancelled()
         active = true
         slide = null
         target = null
