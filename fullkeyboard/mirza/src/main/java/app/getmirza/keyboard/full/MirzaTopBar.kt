@@ -95,6 +95,8 @@ class MirzaTopBar(
     private var suggestionsAllowed = false
     /** The person asked for the tool buttons over the suggestions; the next typed letter gives the suggestions back. */
     private var toolsOnPurpose = false
+    /** The suggestions were showing at the last [sync] (null before the first one). */
+    private var lastShowSuggestions: Boolean? = null
     /** The tool buttons that open a page below the bar (emoji, clipboard): tinted while their page is open. */
     private val pageButtons = mutableMapOf<ToolbarAction, ImageView>()
     private var showingOverflow = false
@@ -390,8 +392,14 @@ class MirzaTopBar(
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
         val showSuggestions = suggestionsAllowed && !toolsOnPurpose
-        // Over the suggestions the bar is see-through; over every row it is the row's colour, also in the start gap.
-        view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
+        // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).
+        if (showSuggestions != lastShowSuggestions) {
+            lastShowSuggestions = showSuggestions
+            // Over the suggestions the bar is see-through; over every row it is the row's colour, also in the start gap.
+            view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
+            suggestionToggle.setImageResource(if (showSuggestions) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
+            suggestionToggle.contentDescription = if (showSuggestions) tr("ابزارها", "Tools") else tr("پیشنهادها", "Suggestions")
+        }
         when {
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
@@ -402,8 +410,6 @@ class MirzaTopBar(
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
         suggestionToggle.visibility = if (suggestionsAllowed && !showingOverflow && !showingAi) View.VISIBLE else View.GONE
-        suggestionToggle.setImageResource(if (showSuggestions) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
-        suggestionToggle.contentDescription = if (showSuggestions) tr("ابزارها", "Tools") else tr("پیشنهادها", "Suggestions")
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (suggestionsAllowed) toggleSlotWidthPx else 0
         for (row in listOfNotNull(primaryRow, overflowRow, aiRow, clipRow, updateRow)) {
