@@ -148,6 +148,11 @@ class AccountActivity : android.app.Activity() {
         setupText.text = missing.orEmpty()
     }
 
+    /** Each settings page's caption on the list, read again when the list shows (a page can change what it names). */
+    private val sectionCaptions = mutableListOf<Pair<SettingsSection, android.widget.TextView>>()
+
+    private fun refreshCaptions() = sectionCaptions.forEach { (section, view) -> view.text = section.caption }
+
     /** A row of the first settings page: the page's name, what is on it, and an arrow. */
     private fun sectionRow(section: SettingsSection) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -160,7 +165,7 @@ class AccountActivity : android.app.Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(8))
             addView(text(section.title, MirzaTokens.Type.body1))
-            addView(text(section.caption, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(text(section.caption, MirzaTokens.Type.caption, MirzaTokens.textSecondary).also { sectionCaptions += section to it })
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)))
     }
@@ -189,6 +194,7 @@ class AccountActivity : android.app.Activity() {
         root.removeAllViews()
         root.addView(mainPage, FrameLayout.LayoutParams(MATCH, MATCH))
         openSection = null
+        refreshCaptions()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToList)
     }
 
@@ -234,6 +240,7 @@ class AccountActivity : android.app.Activity() {
         settings.refresh()
         offline.refresh()
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
+        refreshCaptions()
         KeyboardSettingsExtras.onShown?.invoke(this)
     }
 

@@ -5,9 +5,18 @@ import android.view.View
 
 /**
  * One page of a two-level settings screen: a row on the first page ([title], [caption]) that opens [view], or runs
- * [open] instead (a page of its own, such as the dictation history).
+ * [open] instead (a page of its own, such as the dictation history). With [liveCaption] the caption is read each time
+ * it is shown, so it follows what the page changed (the languages that are on).
  */
-class SettingsSection(val title: String, val caption: String, val view: View?, val open: (() -> Unit)? = null)
+class SettingsSection(
+    val title: String,
+    private val fixedCaption: String,
+    val view: View?,
+    private val liveCaption: (() -> String)? = null,
+    val open: (() -> Unit)? = null,
+) {
+    val caption: String get() = liveCaption?.invoke() ?: fixedCaption
+}
 
 /**
  * Extra settings pages from the full keyboard app (app.getmirza.keyboard.full): languages, typing, keys, sound
