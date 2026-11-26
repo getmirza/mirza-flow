@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Mirza Persian symbols, page 1/2 (owner, 24 Nov, Samsung's Persian keyboard as the model): five rows like the
      letters with the number row, so the keyboard keeps one height and the keys one size. Persian punctuation
-     («، ؛ ؟»), Persian digits on page 1, English digits on page 2. -->
+     («، ؛ ؟ ٪», spec م۱), Persian digits on page 1, English digits on page 2. -->
 <Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:ask="http://schemas.android.com/apk/res-auto"
           android:keyWidth="10%p"
@@ -35,7 +35,7 @@
         <Key android:codes="64" android:keyLabel="\@"/>
         <Key android:codes="35" android:keyLabel="\#"/>
         <Key android:codes="65020" android:keyLabel="ریال"/>
-        <Key android:codes="37" android:keyLabel="%" android:popupCharacters="&#1642;"/>
+        <Key android:codes="1642" android:keyLabel="٪" android:popupCharacters="%"/>
         <Key android:codes="94" android:keyLabel="^"/>
         <Key android:codes="38" android:keyLabel="&amp;"/>
         <Key android:codes="42" android:keyLabel="*"/>
