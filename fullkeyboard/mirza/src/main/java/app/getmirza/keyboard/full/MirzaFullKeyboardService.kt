@@ -45,6 +45,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var frameMetricsOn = false
 
     private var voiceView: View? = null
+    /** A back key press this service took in [onKeyDown]; its key-up is consumed too. */
+    private var backPressHandled = false
     private var askShell: FrameLayout? = null
     private var topBar: MirzaTopBar? = null
     private var emojiPanel: MirzaEmojiPanel? = null
@@ -219,7 +221,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             palette = resolvePalette(),
             onEmoji = { beforeKeyboardEdit(selectionNow()); onText(null, it) },
             onDelete = { ownWordsEditAtCursor(); super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
-            onKeys = { emojiPanel?.hide() },
+            onKeys = ::closePages,
         )
         emojiPanel = emoji
         clipPanel?.detach() // the old page leaves the store's listeners (C5)
@@ -240,7 +242,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             // A rebuilt bar starts with the chip already offered, before the update row can claim the place (U-5).
             clipboard.chip.shown?.let { shown -> clipChip.bind(shown, chipChoice(shown, clipboard)); bar.showClip(true) }
-            MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = { clipPanel?.hide() })
+            MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = ::closePages)
         }
         clipPanel = clips
         updateBar.attach(bar, resolvePalette())
@@ -248,7 +250,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         askContainerView = askContainer
         askContainer.candidateView?.apply {
             setEvenDistribution(true)
-            setPadding(0, 0, bar.micSlotWidthPx, 0)
+            // The start-edge toggle and the mic take their room from the strip (owner, 26 Nov).
+            setPadding(bar.toggleSlotWidthPx, 0, bar.micSlotWidthPx, 0)
         }
         applyFont(currentLanguage)
         hideAskStripActions(askContainer)
@@ -332,8 +335,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         voicePanel.onStartInputView(restarting)
-        emojiPanel?.hide()
-        clipPanel?.hide()
+        closePages()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
         inputSession++
         lastWord.clear()
@@ -371,7 +373,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         clearOwnWords()
         clip?.onFinishInput()
-        clipPanel?.hide()
+        closePages()
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
         digitOffer = null
@@ -432,6 +434,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         updateBar.onTyping()
+        if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
         digitUndo = null
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
         when (primaryCode) {
@@ -995,8 +998,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun switchToVoice() {
         // Close emoji / utility overlay if open before switching back to voice.
-        emojiPanel?.hide()
-        clipPanel?.hide()
+        closePages()
         handleCloseRequest()
         beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
 
@@ -1021,12 +1023,68 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun handleToolbarAction(action: ToolbarAction) {
         when (action) {
-            ToolbarAction.EMOJI -> askContainerView?.let { clipPanel?.hide(); emojiPanel?.show(it.height, it.bottomPadding) }
+            ToolbarAction.EMOJI -> togglePage(ToolbarAction.EMOJI)
             // Mirza's page, not the engine's dialog: that one showed nothing after a restart (owner, 25 Nov).
-            ToolbarAction.CLIPBOARD -> askContainerView?.let { readPasteTarget(); emojiPanel?.hide(); clipPanel?.show(it.height, it.bottomPadding) }
+            ToolbarAction.CLIPBOARD -> togglePage(ToolbarAction.CLIPBOARD)
             ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
             ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
+    }
+
+    /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
+    private fun closePages() {
+        emojiPanel?.hide()
+        clipPanel?.hide()
+        topBar?.setOpenPage(null)
+    }
+
+    /**
+     * The emoji and clipboard buttons open their page below the bar and close it on a second tap. The bar stays as it
+     * is, so the button that opened the page is where it was (owner, 26 Nov).
+     */
+    private fun togglePage(action: ToolbarAction) {
+        val container = askContainerView ?: return
+        val wasOpen = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
+        closePages()
+        if (wasOpen) return
+        // The page takes the keys' frame under the strip: the bar is above it.
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        if (action == ToolbarAction.EMOJI) {
+            emojiPanel?.show(height, container.bottomPadding)
+        } else {
+            readPasteTarget()
+            clipPanel?.show(height, container.bottomPadding)
+        }
+        val opened = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
+        topBar?.setOpenPage(if (opened) action else null)
+    }
+
+    /**
+     * The back key (owner, 26 Nov: "when we press back, the keyboard must close"). The engine's own popups close first.
+     * Otherwise the keyboard hides, also with a Mirza page or row open; those reset, so the next open shows the keys.
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            // With the keyboard dismissed the framework still sends BACK while a field is bound: the app must get it.
+            // Not super: the framework's default answer consumes BACK even then (checked with the test harness).
+            if (!isInputViewShown) return false
+            backPressHandled = true
+            if (handleCloseRequest()) return true
+            closePages()
+            topBar?.closeRows()
+            requestHideSelf(0)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** The key-up of a back press handled above is consumed too: the system must not hide the keyboard a second time. */
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && backPressHandled) {
+            backPressHandled = false
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private fun handleOverflowAction(action: OverflowAction) {

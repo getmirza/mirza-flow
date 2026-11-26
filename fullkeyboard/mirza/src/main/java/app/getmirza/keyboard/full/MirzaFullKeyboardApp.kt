@@ -27,6 +27,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         MirzaNumberRow.load(this)
+        MirzaSpaceLanguage.load(this)
         MirzaHalfSpace.install(this)
         MirzaTypoFix.install(this)
         MirzaNextWords.install(this)

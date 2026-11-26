@@ -135,7 +135,7 @@ class MirzaClipboardPanel(
     private fun render() {
         val all = items()
         if (filter != null && all.none { it.kind == filter }) filter = null
-        shownItems = MirzaClipHistory.filter(all, filter)
+        shownItems = MirzaClipHistory.pinnedFirst(MirzaClipHistory.filter(all, filter))
         renderFilters(all)
         list.removeAllViews()
         for (item in shownItems) list.addView(row(item))
@@ -174,13 +174,20 @@ class MirzaClipboardPanel(
     private fun row(item: ClipItem): View {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(palette.border, filled = false)
+            // A pinned card has the accent border, so the pinned ones stand out at the top (owner, 26 Nov).
+            background = rounded(if (item.pinned) palette.accent else palette.border, filled = false)
             setPadding(context.dp(10), context.dp(8), context.dp(6), context.dp(8))
             isClickable = true
             tag = item.id
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 paste(item.text, "page")
+            }
+            // Owner, 26 Nov: pin inside the card. A long press pins or unpins it; the pin icon does the same.
+            setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                togglePin(item)
+                true
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = context.dp(6)

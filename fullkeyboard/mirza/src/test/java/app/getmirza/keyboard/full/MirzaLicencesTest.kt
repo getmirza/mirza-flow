@@ -29,10 +29,32 @@ class MirzaLicencesTest {
         val required = MirzaLicences.LEIPZIG_CORPORA + listOf(
             "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",
             "https://creativecommons.org/licenses/by/4.0/", "https://wortschatz.uni-leipzig.de", "word frequencies",
-            "AnySoftKeyboard", "Apache License 2.0", "Noto Sans Arabic", "Open Font License",
+            "AnySoftKeyboard", "Apache License 2.0", "Unicode License v3", "Unicode, Inc.", "MASC", "Attribution 3.0", "Tanzil Project", "OpenSubtitles", "Noto Sans Arabic", "Open Font License",
         )
         for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()
         for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
+    }
+
+    @Test
+    fun everyShippedDataFileHasALicenceEntryAndATableRow() {
+        val root = File("..")
+        val shipped = buildList {
+            File(root, "mirza/src/main/assets").listFiles()!!.forEach { add("mirza/src/main/assets/${it.name}") }
+            for (lang in listOf("persian", "arabic", "english")) {
+                val pack = "addons/languages/$lang/pack"
+                for ((dir, ext) in listOf("dictionary" to ".gz", "src/main/res/raw" to ".dict", "src/main/res/xml" to "_autotext.xml", "dictionary/prebuilt" to ".xml")) {
+                    File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }
+                }
+            }
+            add("addons/languages/english/pack/dictionary/inputs")
+        }
+        assertTrue("no data files found", shipped.size > 15)
+        val fork = File(root, "MIRZA_FORK.md").readText()
+        for (f in shipped) {
+            assertTrue("no licence entry for $f", MirzaLicences.DATA_FILES.containsKey(f))
+            assertTrue("MIRZA_FORK.md table lacks $f", fork.contains(f.substringAfterLast('/')))
+        }
+        for (f in MirzaLicences.DATA_FILES.keys) assertTrue("listed but missing: $f", File(root, f).exists())
     }
 }
