@@ -7,6 +7,41 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Work package A7 (26 Nov 2026): swipe ranked by letter coverage
+
+The swipe decoder (`GestureTypingDetector`) matches the finger's path only at its turning points, so a letter the finger
+passes in a straight line counts for nothing and a more common word with another letter there wins («جلسه» became
+«محاسبه», «بر» «در», «کیبرد» «کاربرد»; all three now come out right). Added: the 15 best candidates are ranked again with, for each of their letters in
+order, how far the real path stays from that letter's key beyond 1.5 halves of the key's smaller side (a path through
+or next to the key costs nothing; a missed letter does not use up the path). Weight 8 per pixel
+(`MirzaSwipeRanking`, set by the service; the bench asserts the values). Work: letters × path points for 15 words,
+once per swipe, nothing on the key-press path.
+
+Sweep (exact top 1 / moved top 1 / moved top 3 on the Persian 200; monkeytype Persian and English exact top 1), weight:tolerance:
+0 (before): 88.0 / 76.2 / 83.5; 60.0; 78.3 · 1:1 90.5 / 76.5 / 84.0; 65.1; 80.8 · 4:1 90.5 / 77.0 / 83.8; 70.3; 82.3 ·
+4:1.5 90.5 / 79.2 / 85.2; 68.2; 81.3 · 8:1.5 (shipped) 90.5 / 79.3 / 85.3; 69.7; 81.8. A first version that took each
+letter's nearest point anywhere later in the path lost 4–10 points on the moved paths (a wobbly path matched a later
+pass and used up the rest of the word); taking the first point within reach fixed it.
+
+Same test set, words and seeds; "before" is `feature/full-keyboard` at 5d9c3fb, measured the same day.
+
+| Number | Before | After |
+|---|---|---|
+| Persian 200 swipe, exact path, top 1 / top 3 | 88.0 / 94.5 | **90.5** / 94.5 (9 of 10: the A7 target) |
+| Persian 200 swipe, moved 0.25 key width, top 1 / top 3 | 76.2 / 83.5 | 79.3 / 85.3 |
+| Monkeytype Persian (196), exact top 1 / top 3 | 60.0 / 75.9 | 69.7 / 83.1 |
+| Monkeytype Persian, moved, top 1 / top 3 | 46.7 / 64.8 | 57.3 / 73.3 |
+| Monkeytype Persian_1k, exact top 1 / top 3 | 67.7 / 83.8 | 74.2 / 87.9 |
+| Monkeytype English (200), exact top 1 / top 3 | 78.3 / 85.4 | 81.8 / 88.4 |
+| Monkeytype English, moved, top 1 / top 3 | 64.8 / 75.3 | 71.2 / 79.8 |
+| Monkeytype English_1k, exact top 1 / top 3 | 75.8 / 86.3 | 81.1 / 89.2 |
+| Tap typing: suggestions, keystrokes, typos, English | | same (every line identical) |
+
+Floors raised (`TypingQualityBenchTest`): Persian 200 exact top 1 87 → 90, moved top 3 82 → 84, new moved top 1 78;
+monkeytype Persian exact top 1 58 → 68, English 77 → 80.
+Still missed on the exact path (19 of 200): the «می‌…» verbs against «می‌دونم» forms (same corners), «باشه» → «باشی»,
+«بله» → «به», start-key misses («وی» → «ولی»). Not measured: a real finger (the owner's phone, human gate).
+
 ## Work package A6 (26 Nov 2026, after review 1): probability-sized touch areas (spec پ۴ج)
 
 Test: `TouchReplayBenchTest` (reports in `mirza/build/typing-bench/touch-replay*.txt`). Each letter of the bench

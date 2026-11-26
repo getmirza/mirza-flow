@@ -4,6 +4,7 @@ import android.content.Context
 import app.getmirza.keyboard.full.MirzaHalfSpace
 import app.getmirza.keyboard.full.MirzaNextWords
 import app.getmirza.keyboard.full.MirzaSuggestionsPolicy
+import app.getmirza.keyboard.full.MirzaSwipeRanking
 import app.getmirza.keyboard.full.MirzaTypoFix
 import app.getmirza.keyboard.full.MirzaTypoFixKeys
 import com.anysoftkeyboard.dictionaries.Dictionary
@@ -72,6 +73,7 @@ object PersianTypingBench {
             keyboard.loadKeyboard(PHONE)
             TestRxSchedulers.drainAllTasks()
             keys = BenchKeyDetector(keyboard)
+            MirzaSwipeRanking.install() // the swipe ranking as MirzaFullKeyboardService.onCreate sets it
 
             // The dictionaries the keyboard service picks for this layout; only the native library loading differs.
             val builders = AnyApplication.getExternalDictionaryFactory(context).getBuildersForKeyboard(keyboard).map { builder ->

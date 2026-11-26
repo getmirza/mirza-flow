@@ -57,7 +57,7 @@
             android:title="@string/swipe_right_action" />
 
         <androidx.preference.ListPreference
-            android:defaultValue="@string/swipe_action_value_next_symbols"
+            android:defaultValue="@string/settings_default_swipe_left_space_bar_action"
             android:dialogTitle="@string/swipe_left_space_bar_action_title"
             android:entries="@array/swipe_action_types_names"
             android:entryValues="@array/swipe_action_types_values"
@@ -66,7 +66,7 @@
             android:title="@string/swipe_left_space_bar_action" />
 
         <androidx.preference.ListPreference
-            android:defaultValue="@string/swipe_action_value_next_alphabet"
+            android:defaultValue="@string/settings_default_swipe_right_space_bar_action"
             android:dialogTitle="@string/swipe_right_space_bar_action_title"
             android:entries="@array/swipe_action_types_names"
             android:entryValues="@array/swipe_action_types_values"
