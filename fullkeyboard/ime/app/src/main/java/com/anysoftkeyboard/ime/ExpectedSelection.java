@@ -34,10 +34,17 @@ final class ExpectedSelection {
   private int mFirst = 0;
   private int mCount = 0;
 
+  // How many edits were ever kept: the edit at place i of the ring is number mPushed - mCount + i.
+  private long mPushed = 0;
+
   // True: where the cursor is, is a guess (the field did not say, or an edit was made whose result
-  // only the app knows). The edits after it are right in their distance from each other, and the
-  // first report that matches none of them says where they really are.
+  // only the app knows). The edits from number mGuessFrom on are right in their distance from each
+  // other, and the first report that matches no waiting edit says where they really are. The edits
+  // before that number are known places.
   private boolean mGuess = true;
+  private long mGuessFrom = 0;
+  // The edits before this number were in the field when it was last read (onRead).
+  private long mReadBelow = 0;
   private int mSelStart = 0;
   private int mSelEnd = 0;
   private int mComposingStart = -1;
@@ -47,6 +54,7 @@ final class ExpectedSelection {
   void reset(int selStart, int selEnd) {
     mCount = 0;
     mGuess = selStart < 0 || selEnd < 0;
+    mGuessFrom = mPushed;
     mSelStart = mGuess ? 0 : Math.min(selStart, selEnd);
     mSelEnd = mGuess ? 0 : Math.max(selStart, selEnd);
     mComposingStart = mComposingEnd = -1;
@@ -56,6 +64,11 @@ final class ExpectedSelection {
   boolean hasPending() {
     dropOld(SystemClock.uptimeMillis());
     return mCount > 0;
+  }
+
+  /** The place in the ring of the first guessed edit that still waits; mCount when none does. */
+  private int firstGuessed() {
+    return (int) Math.max(0, Math.min(mCount, mGuessFrom - (mPushed - mCount)));
   }
 
   /**
@@ -76,18 +89,24 @@ final class ExpectedSelection {
     for (int i = 0; i < mCount; i++) {
       final int at = (mFirst + i) % CAPACITY;
       if (mStarts[at] == newSelStart && mEnds[at] == newSelEnd) {
+        // A match with a guessed edit: the guess was right. With an edit before it: still a guess.
+        if (mGuess && i >= firstGuessed()) mGuess = false;
         done(i + 1);
-        mGuess = false;
         return mCount > 0;
       }
     }
     final boolean moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd;
-    if (mGuess && mCount > 0 && moved && newSelStart == newSelEnd && mStarts[mFirst] == mEnds[mFirst]) {
-      // The first report after the guess is the oldest waiting edit's: now every place is known.
-      shift(newSelStart - mStarts[mFirst]);
-      done(1);
-      mGuess = false;
-      return mCount > 0;
+    final int guessed = firstGuessed();
+    if (mGuess && guessed < mCount && moved && newSelStart == newSelEnd) {
+      final int at = (mFirst + guessed) % CAPACITY;
+      if (mStarts[at] == mEnds[at]) {
+        // The first report that matches nothing is the first guessed edit's: now every place
+        // after it is known.
+        shift(guessed, newSelStart - mStarts[at]);
+        done(guessed + 1);
+        mGuess = false;
+        return mCount > 0;
+      }
     }
     // Only the composing region changed: nothing moved, the waiting edits still wait.
     if (!moved && !(mGuess && mCount == 0)) return false;
@@ -100,13 +119,38 @@ final class ExpectedSelection {
     return false;
   }
 
+  /**
+   * The field was read and its selection is this, after every edit made so far (the app answers a
+   * read after the edits sent before it). True: the field is where the edits lead; the reports of
+   * those edits are on their way now or never come ({@link #dropRead} drops what is left of them).
+   * False: something else moved the cursor; nothing waits any more.
+   */
+  boolean onRead(int selStart, int selEnd) {
+    if (mGuess && selStart == selEnd && mSelStart == mSelEnd) {
+      shift(firstGuessed(), selStart - mSelStart);
+      mGuess = false;
+    }
+    if (mGuess || selStart != mSelStart || selEnd != mSelEnd) {
+      forget();
+      return false;
+    }
+    mReadBelow = mPushed;
+    return true;
+  }
+
+  /** The edits that were in the field at the last read and still wait are never reported. */
+  void dropRead() {
+    while (mCount > 0 && mPushed - mCount < mReadBelow) done(1);
+  }
+
   private void done(int edits) {
     mFirst = (mFirst + edits) % CAPACITY;
     mCount -= edits;
   }
 
-  private void shift(int by) {
-    for (int i = 0; i < mCount; i++) {
+  /** The waiting edits from place [from] of the ring on, and the cursor now, are [by] further on. */
+  private void shift(int from, int by) {
+    for (int i = from; i < mCount; i++) {
       final int at = (mFirst + i) % CAPACITY;
       mStarts[at] += by;
       mEnds[at] += by;
@@ -133,6 +177,7 @@ final class ExpectedSelection {
     mEnds[at] = mSelEnd;
     mTimes[at] = SystemClock.uptimeMillis();
     mCount++;
+    mPushed++;
   }
 
   /**
@@ -140,6 +185,7 @@ final class ExpectedSelection {
    * it still wait for their reports; its own report says where the cursor is after it.
    */
   private void unknown() {
+    if (!mGuess) mGuessFrom = mPushed;
     mGuess = true;
     mComposingStart = mComposingEnd = -1;
     moved(mSelEnd, mSelEnd);
@@ -152,6 +198,7 @@ final class ExpectedSelection {
   void forget() {
     mGuess = true;
     mCount = 0;
+    mGuessFrom = mPushed;
   }
 
   /** The keyboard names the place itself: the guess and the edits that waited on it end. */

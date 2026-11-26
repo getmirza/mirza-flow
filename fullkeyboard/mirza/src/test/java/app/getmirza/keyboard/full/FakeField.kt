@@ -114,6 +114,20 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     /** The app never sends the reports it held: it tells only the newest state, as a busy app does. */
     fun dropHeldReports() { holdReports = false; held.clear() }
 
+    /** The app sends one report for all the edits it held: the newest state only (as a Compose field may). */
+    fun releaseNewestOnly() { holdReports = false; held.lastOrNull()?.let { main.post(it) }; held.clear() }
+
+    /** What the app pastes when the keyboard asks it to paste (null: nothing happens). */
+    var pasteText: String? = null
+    override fun performContextMenuAction(id: Int): Boolean {
+        val pasted = pasteText
+        if (id == android.R.id.paste && pasted != null) {
+            text.replace(selStart, selEnd, pasted)
+            move(selStart + pasted.length)
+        }
+        return true
+    }
+
     /** Reports the app has not sent yet (with [holdReports]). */
     val heldReports: Int get() = held.size
 
