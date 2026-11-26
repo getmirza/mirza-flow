@@ -110,6 +110,28 @@ class MirzaSpellCheckTest {
         assertEquals(emptyList<String>(), marked().map { it.first })
     }
 
+    /** Review of #97: correct words the lists cannot hold in full (plurals, comparatives, compounds, verb forms). */
+    @Test
+    fun `م۷ plurals, comparatives, half-space compounds and verb forms of listed words are never underlined`() {
+        val words = listOf("معصیت‌ها", "نادانها", "لپ‌هایش", "ساکت‌ترین", "خوش‌محضر", "تشریف‌فرمایی", "بی‌نزاکتی", "گذاردیم")
+        val fixer = MirzaTypoFix.fixer!!
+        for (word in words) assertTrue("$word is not suspect", !MirzaSpellCheck.suspect(word, fixer) { false })
+        for (word in listOf("کتابر", "زژزژ", "زژزژ‌ها", "ماشیینها", "پزرگترین")) assertTrue("$word is suspect", MirzaSpellCheck.suspect(word, fixer) { false })
+        write(*words.toTypedArray())
+        assertEquals(kb.field.value, emptyList<String>(), marked().map { it.first })
+    }
+
+    @Test
+    fun `م۷ nothing is underlined in a person-name field`() {
+        kb.open(EditorInfo().apply {
+            packageName = "com.android.contacts"
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PERSON_NAME
+        })
+        write("زژزژ")
+        assertEquals("زژزژ ", kb.field.value)
+        assertEquals(emptyList<String>(), marked().map { it.first })
+    }
+
     @Test
     fun `م۷ the word is checked once when it ends, never on a key press`() {
         val before = MirzaSpellCheck.checks

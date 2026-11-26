@@ -427,9 +427,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitOffer = null
         digitUndo = null
         MirzaClipVariants.digitHook = pasteDigits
-        val lettersBefore = currentAlphabetKeyboard?.keyboardId
         super.onStartInputView(attribute, restarting)
-        if (!restarting) internetLetters(attribute, lettersBefore)
         stopLearningInSensitiveField()
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
@@ -463,17 +461,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         refreshDigitRow()
         syncModeVisibility()
-    }
-
-    private val fieldLanguage = MirzaFieldLanguage()
-
-    /** Spec پ۹: English letters in web-address and e-mail fields; the person's language again in the next field. */
-    private fun internetLetters(attribute: EditorInfo, before: String?) {
-        if (!isInAlphabetKeyboardMode) return // a number pad: the next field with letters decides
-        val enabled = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id }
-        val english = MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID.takeIf { it in enabled }
-        val target = fieldLanguage.onField(fieldDigits.field.kind, before, currentAlphabetKeyboard?.keyboardId, english) ?: return
-        if (target in enabled) keyboardSwitcher.nextAlphabetKeyboard(attribute, target)
     }
 
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
@@ -1171,6 +1158,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Spec م۷: a Persian word no list knows, ended as typed, gets the misspelled mark; not in private or sensitive fields. */
     private fun spellChecked(word: CharSequence): CharSequence {
         if (privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || !MirzaTypoFix.persianActive) return word
+        // A name field: names are in no list.
+        val type = currentInputEditorInfo?.inputType ?: 0
+        if (type and EditorInfo.TYPE_MASK_VARIATION == EditorInfo.TYPE_TEXT_VARIATION_PERSON_NAME) return word
         val typed = word.toString()
         val fixer = MirzaTypoFix.fixer
         if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
@@ -1217,7 +1207,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val layout = currentAlphabetKeyboard?.keyboardId
         if (layout != MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID && layout != MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID) return emptyList()
         val word = MirzaWrongLanguage.offer(typed) ?: return emptyList()
-        if (suggest.isValidWord(typed)) return emptyList() // a word the person's dictionary knows is meant as typed
+        // A word the person's dictionary or the Persian lists know (the real-word table too) is meant as typed.
+        if (suggest.isValidWord(typed) || MirzaTypoFix.fixer?.listed(typed.toString()) == true) return emptyList()
         return listOf(MirzaSavedTexts.Offer(word, word, sensitive = false))
     }
 

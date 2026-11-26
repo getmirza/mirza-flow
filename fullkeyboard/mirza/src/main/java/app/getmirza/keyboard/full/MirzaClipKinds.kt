@@ -37,8 +37,9 @@ object MirzaClipClassifier {
             if (email.matches(text)) return ClipKind.EMAIL
             if (url.matches(text)) return ClipKind.URL
         }
-        if (MirzaAddress.isAddress(text)) return ClipKind.ADDRESS
+        // A message with a code and an address is a code (the chip, the one-time-code offer, «فقط کد»).
         if (codeIn(text) != null) return ClipKind.CODE
+        if (MirzaAddress.isAddress(text)) return ClipKind.ADDRESS
         return ClipKind.TEXT
     }
 

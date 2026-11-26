@@ -11,8 +11,9 @@ import java.util.Locale
  * Spec م۷: the Persian spell check. When a word ends (space or a mark) and is written as typed, a Persian word that no
  * list knows — the shipped list, the real-word table ([PersianTypoFixer.listed]) and the person's dictionary
  * ([suspect]'s `known`) — gets Android's misspelled-word mark ([mark]): the app draws the underline, and a tap on the
- * word shows the bar's suggestions. A known word with a personal ending or a verb prefix is not marked (Persian builds
- * these freely). The check runs at the separator, with the same word-length bound as the engine's dictionary.
+ * word shows the bar's suggestions. A known word with a personal ending or a verb prefix, and a word built from listed
+ * words ([PersianTypoFixer.looksBuilt]: plural, comparative and «ی» endings, half-space compounds), is not marked
+ * (Persian builds these freely). The check runs at the separator, with the same word-length bound as the engine's dictionary.
  */
 object MirzaSpellCheck {
     private const val MIN_LENGTH = 2
@@ -28,7 +29,7 @@ object MirzaSpellCheck {
     fun suspect(word: String, fixer: PersianTypoFixer?, known: (String) -> Boolean): Boolean {
         checks++
         if (fixer == null || word.length !in MIN_LENGTH..MAX_LENGTH || !fixer.isPersianWord(word)) return false
-        return !fixer.listed(word) && !fixer.looksInflected(word) && !known(word)
+        return !fixer.listed(word) && !fixer.looksInflected(word) && !fixer.looksBuilt(word) && !known(word)
     }
 
     /** [word] with the misspelled mark and up to [MAX_SUGGESTIONS] of [suggestions]. */

@@ -115,6 +115,19 @@ class MirzaWrongLanguageTest {
         }
     }
 
+    /** Review of #97: «یشه» is in the real-word table and its keys spell «day»; a real Persian word is meant as typed. */
+    @Test
+    fun `پ۱۳ a persian word of the real-word table gets no english offer`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("the table would answer it", "day", table["یشه"])
+        switchTo("fa")
+        MirzaTypoFix.install(context)
+        kb.waitFor("dictionaries") { MirzaTypoFix.fixer != null && MirzaTypoFix.realWords != null }
+        assertTrue("a real word the main list lacks", MirzaTypoFix.fixer!!.listed("یشه") && !MirzaTypoFix.fixer!!.known("یشه"))
+        kb.type("یشه")
+        assertFalse("no english offer: ${kb.service.strip()}", "day" in kb.service.strip())
+    }
+
     @Test
     fun `پ۱۳ nothing is offered in private mode`() {
         switchTo("en")

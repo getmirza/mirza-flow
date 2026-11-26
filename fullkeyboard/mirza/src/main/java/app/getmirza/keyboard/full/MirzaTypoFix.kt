@@ -330,6 +330,29 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         return false
     }
 
+    /**
+     * Spec م۷: a word built from listed words, which no list can hold in full: a listed word with a plural,
+     * comparative, «ی», personal or verb ending («معصیت‌ها», «ساکت‌ترین», «گذاردیم»), a half-space compound whose
+     * parts are all listed («خوش‌محضر», «بی‌نزاکتی»), or «نا» before a listed word. Only for the spell-check
+     * underline: wider than [looksInflected], which also stops space from fixing a word. A fixed number of binary
+     * searches per word.
+     */
+    fun looksBuilt(word: String): Boolean {
+        if (compound(word)) return true
+        for (ending in SPELL_ENDINGS) {
+            if (!word.endsWith(ending)) continue
+            val stem = word.substring(0, word.length - ending.length).trimEnd(PersianLexicon.ZWNJ)
+            if (stem.count { it != PersianLexicon.ZWNJ } >= 2 && (listed(stem) || compound(stem))) return true
+        }
+        return word.length >= 5 && word.startsWith("نا") && listed(word.substring(2))
+    }
+
+    private fun compound(word: String): Boolean {
+        if (PersianLexicon.ZWNJ !in word) return false
+        val parts = word.split(PersianLexicon.ZWNJ).filter { it.isNotEmpty() }
+        return parts.size > 1 && parts.all { it.length >= 2 && listed(it) }
+    }
+
     /** A known word common enough to be a real stem (rare list entries are often corpus noise: «سلا», «عزیر»). */
     private fun commonWord(word: String): Boolean {
         val i = lexicon.find(word)
@@ -424,6 +447,15 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         /** Personal endings and verb prefixes written joined to a known word ([looksInflected]). */
         val SUFFIXES = listOf("مان", "تان", "شان", "ام", "ات", "اش", "م", "ت", "ش")
         val PREFIXES = listOf("ب", "ن")
+
+        /** Endings a listed word may carry without the spell-check underline ([looksBuilt], spec م۷). */
+        val SPELL_ENDINGS = listOf(
+            "ها", "های", "هایی", "هایش", "هایم", "هایت", "هایمان", "هایتان", "هایشان",
+            "هاش", "هام", "هات", "هامون", "هاتون", "هاشون",
+            "تر", "ترین", "تری", "ی", "ای", "یی", "ان", "ات",
+            "م", "ت", "ش", "مان", "تان", "شان", "ام", "اش", "مون", "تون", "شون",
+            "یم", "ید", "ند", "اند", "ایم", "اید",
+        )
 
         /** A stem must score at least this (about the 25,000 most common words). */
         const val MIN_STEM_SCORE = 50

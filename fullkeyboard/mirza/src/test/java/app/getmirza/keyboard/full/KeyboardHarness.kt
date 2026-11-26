@@ -126,13 +126,6 @@ class KeyboardHarness {
         MirzaClipVariants.digitHook = null
     }
 
-    /** Focus a new editor, with a non-restarting input session. */
-    fun focus(info: EditorInfo) {
-        field = FakeField(service)
-        im.startInput(field, info)
-        settle()
-    }
-
     /** The same field opens again as another kind of field (a phone field, a password field, another app). */
     fun open(info: EditorInfo) {
         im.restartInput(field, info)

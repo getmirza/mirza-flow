@@ -56,6 +56,23 @@ class MirzaClipAddressTest {
         assertEquals(ClipKind.EMAIL, MirzaClipClassifier.classify("ali.rezaei@example.ir"))
     }
 
+    /** Review of #97: the code chip, the one-time-code offer and «فقط کد» need the code kind. */
+    @Test
+    fun `ک۲ a message with a code and an address stays a code`() {
+        val text = "کد تحویل: ۴۸۲۱۵۳\nتهران، خیابان آزادی، کوچه ۵، پلاک ۱۲"
+        assertEquals(ClipKind.CODE, MirzaClipClassifier.classify(text))
+        assertEquals("482153", MirzaClipClassifier.codeIn(text))
+    }
+
+    @Test
+    fun `ک۱ search gives at most fifty results`() {
+        val items = (1L..80L).map { ClipItem(it, "یادداشت $it", ClipKind.TEXT, 0) }
+        val found = MirzaClipSearch.filter(MirzaClipSearch.index(items), "یادداشت")
+        assertEquals(MirzaClipSearch.MAX_RESULTS, found.size)
+        assertEquals(50, MirzaClipSearch.MAX_RESULTS)
+        assertEquals("the first ones, in the page's order", (1L..50L).toList(), found.map { it.id })
+    }
+
     @Test
     fun `ک۱ search matches text items in one plain form and never an image`() {
         val items = listOf(

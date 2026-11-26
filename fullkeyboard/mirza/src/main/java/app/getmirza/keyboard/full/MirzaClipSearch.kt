@@ -54,8 +54,12 @@ object MirzaClipSearch {
 
     fun filter(index: List<Pair<ClipItem, String>>, query: CharSequence): List<ClipItem> {
         val normalized = plain(query)
-        return index.mapNotNull { (item, text) -> item.takeIf { normalized in text } }
+        return index.asSequence().filter { (_, text) -> normalized in text }.map { it.first }.take(MAX_RESULTS).toList()
     }
+
+    /** The strip shows at most this many results. */
+    const val MAX_RESULTS = 50
+    val SPACES = Regex("\\s+")
 }
 
 /**
@@ -193,7 +197,7 @@ class MirzaClipSearchBar(
         if (results.isEmpty()) { resultRow.addView(none, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)); return }
         for (item in results) resultRow.addView(
             TextView(context).apply {
-                text = item.text.trim().replace(Regex("\\s+"), " ")
+                text = item.text.trim().replace(MirzaClipSearch.SPACES, " ")
                 textSize = 13f
                 maxLines = 1
                 maxWidth = context.dp(180)
