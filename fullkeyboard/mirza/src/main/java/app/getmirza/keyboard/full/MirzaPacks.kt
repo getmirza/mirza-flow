@@ -526,6 +526,7 @@ object MirzaPacks {
         MirzaPackKind.DICTIONARY to MirzaTypoFix::install,
         MirzaPackKind.HALF_SPACE to MirzaHalfSpace::install,
         MirzaPackKind.NEXT_WORDS to MirzaNextWords::install,
+        MirzaPackKind.IRANIAN_TEXTS to MirzaIranianTexts::install,
     )
 
     val settings: MirzaPackPolicy.Settings get() = store?.settings ?: MirzaPackPolicy.Settings.DEFAULTS
@@ -647,6 +648,7 @@ object MirzaPacks {
                 MirzaPackKind.DICTIONARY -> PersianLexicon.parse(text).size > 0
                 MirzaPackKind.HALF_SPACE -> MirzaHalfSpace.parse(text).isNotEmpty()
                 MirzaPackKind.NEXT_WORDS -> MirzaNextWords.Compact.parse(text).rows > 0
+                MirzaPackKind.IRANIAN_TEXTS -> MirzaIranianTexts.parse(text) != null
                 else -> false
             }
         }.getOrDefault(false)

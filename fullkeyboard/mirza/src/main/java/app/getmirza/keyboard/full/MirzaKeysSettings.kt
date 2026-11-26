@@ -257,6 +257,10 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("سابقهٔ کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {
             MirzaClipStore.setHistoryOn(activity, it)
         })
+        // Spec ه۳: the occasion's chip (Nowruz, Yalda…) on its own day only; the person can switch it off.
+        addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آمادهٔ نوروز، یلدا و… فقط در روز خودش، بالای کیبرد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {
+            MirzaOccasions.set(activity, it)
+        })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

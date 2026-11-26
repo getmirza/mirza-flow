@@ -30,7 +30,9 @@ enum class MirzaPackKind(
     EMOJI("emoji", "emoji.tsv", 1),
     STICKERS("stickers", "", 0),
     THEMES("themes", "", 0),
-    VOICE_COMMANDS("voice_commands", "", 0);
+    VOICE_COMMANDS("voice_commands", "", 0),
+    // Occasions, verses and courtesy phrases (spec ه۳, ه۵; WP I3). Built-in today: about 14 KB, 125 lines.
+    IRANIAN_TEXTS("iranian_texts", MirzaIranianTexts.ASSET, 1, 256L shl 10, 4_000, 4_000, 4_000, 2L shl 20);
 
     /** A reader takes this kind's packs today. */
     val readable get() = maxBytes > 0
@@ -162,6 +164,8 @@ object MirzaPackPolicy {
      */
     fun fits(kind: MirzaPackKind, text: String): Boolean {
         if (!kind.readable || text.length > kind.maxBytes) return false
+        // One record a line in its own format (MirzaIranianTexts.parse): good as a whole or refused.
+        if (kind == MirzaPackKind.IRANIAN_TEXTS) return text.lineSequence().count { it.isNotEmpty() } <= kind.maxRows && MirzaIranianTexts.parse(text) != null
         var rows = 0
         var words = 0
         var chars = 0L

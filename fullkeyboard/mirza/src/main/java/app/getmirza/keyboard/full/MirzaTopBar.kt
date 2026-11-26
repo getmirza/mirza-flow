@@ -165,6 +165,11 @@ class MirzaTopBar(
     private var updateRow: View? = null
     private var aiButton: View? = null
     private var showingUpdate = false
+    /** The occasion's chip row ([MirzaOccasionBar], spec ه۳): after the update chip, before the buttons. */
+    private var occasionRow: View? = null
+    private var showingOccasion = false
+    /** «شعر و پیام» in «بیشتر» (spec ه۵); not in a private or sensitive field. */
+    private var iranianTextsView: View? = null
     private var incognitoActive = false
     private var incognitoView: TextView? = null
     /** «عدد لاتین» / «عدد فارسی» in «بیشتر», only while the selected text has digits (spec ع۴). */
@@ -222,6 +227,7 @@ class MirzaTopBar(
                 onOverflowAction(action)
             }
             if (action == OverflowAction.INCOGNITO) incognitoView = btn
+            if (action == OverflowAction.IRANIAN_TEXTS) iranianTextsView = btn
             overflowContent.addView(
                 btn,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -437,6 +443,23 @@ class MirzaTopBar(
         sync()
     }
 
+    fun setOccasionRow(row: View) {
+        occasionRow?.let { view.removeView(it) }
+        occasionRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showOccasion(show: Boolean) {
+        if (showingOccasion == show) return
+        showingOccasion = show
+        sync()
+    }
+
+    fun setIranianTextsAvailable(available: Boolean) {
+        iranianTextsView?.visibility = if (available) View.VISIBLE else View.GONE
+    }
+
     fun showToolbar() {
         suggestionsAllowed = false
         toolsOnPurpose = false
@@ -573,6 +596,7 @@ class MirzaTopBar(
         aiRow.visibility = View.GONE
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
+        occasionRow?.visibility = View.GONE
         symbolRow.visibility = View.GONE
         // On a symbols page its row stands where the suggestions would (spec م۲).
         val togglable = suggestionsAllowed || symbolsOpen
@@ -606,6 +630,7 @@ class MirzaTopBar(
             symbolsOpen -> symbolRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
+            showingOccasion && occasionRow != null -> occasionRow?.visibility = View.VISIBLE
             else -> primaryRow.visibility = View.VISIBLE
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
@@ -618,6 +643,7 @@ class MirzaTopBar(
         startRoom(aiRow, start)
         clipRow?.let { startRoom(it, start) }
         updateRow?.let { startRoom(it, start) }
+        occasionRow?.let { startRoom(it, start) }
     }
 
     private fun startRoom(row: View, start: Int) {
@@ -684,6 +710,7 @@ class MirzaTopBar(
         OverflowAction.REDO -> tr("دوباره", "Redo")
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
         OverflowAction.TEXT_SELECT -> tr("انتخاب", "Select")
+        OverflowAction.IRANIAN_TEXTS -> tr("شعر و پیام", "Verses")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
         OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }

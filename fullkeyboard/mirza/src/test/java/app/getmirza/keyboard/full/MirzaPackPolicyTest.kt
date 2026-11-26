@@ -58,10 +58,10 @@ class MirzaPackPolicyTest {
     @Test
     fun `every pack kind of the spec has an id, and the wired tables ship a built-in copy`() {
         assertEquals(
-            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands"),
+            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts"),
             MirzaPackKind.entries.map { it.id },
         )
-        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
+        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
     }
 
     @Test
@@ -103,7 +103,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `only the kinds with a reader today take packs, each up to its own size`() {
         val readable = MirzaPackKind.entries.filter { it.readable }
-        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS), readable)
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS), readable)
         for (k in MirzaPackKind.entries - readable) {
             val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
             assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))

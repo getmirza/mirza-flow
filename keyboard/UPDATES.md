@@ -196,9 +196,10 @@ Data the keyboard reads is updated apart from the app. The app always ships a bu
 | `half_space` | `assets/persian_halfspace.tsv` | `MirzaHalfSpace` | 1 |
 | `next_words` | `assets/persian_nextwords.tsv` | `MirzaNextWords` | 1 |
 | `emoji` | `assets/emoji.tsv` | not yet (`MirzaEmojiPanel` still reads the asset) | 1 |
+| `iranian_texts` | `assets/iranian_texts.tsv` | `MirzaIranianTexts` (occasions, verses, courtesy phrases: spec ه۳, ه۵; `keyboard/IRANIAN_CONTENT.md`) | 1 |
 | `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
 
-Only `dictionary`, `half_space` and `next_words` download anything (review 1, finding 1); the other kinds are skipped
+Only `dictionary`, `half_space`, `next_words` and `iranian_texts` download anything (review 1, finding 1); the other kinds are skipped
 until their reader exists. Limits per pack (`MirzaPackKind`), checked before and while a table is built:
 
 | Kind | Bytes | Lines | Words in all | Different words | Parsed table (estimate) | Line rule |
@@ -206,11 +207,12 @@ until their reader exists. Limits per pack (`MirzaPackKind`), checked before and
 | `dictionary` | 4 MiB | 240,000 | 240,000 | 240,000 | 8 MiB | `word<TAB>score` (0–255), sorted by the word without half-spaces |
 | `half_space` | 1 MiB | 20,000 | 40,000 | 40,000 | 6 MiB | `typed<TAB>spelling`; the spelling is the typed word with only half-spaces or spaces added |
 | `next_words` | 6 MiB | 150,000 | 700,000 | 200,000 | 12 MiB | `word<TAB>next next ...`, at most 16 next words |
+| `iranian_texts` | 256 KiB | 4,000 | — | — | — | one record a line (`occasion`, `date`, `message`, `verse`, `phrase`; see the file's head); good as a whole (`MirzaIranianTexts.parse`) |
 
 Every word is at most 48 letters. The next-word table is kept compact (`MirzaNextWords.Compact`: every different word
 once in one char array, the lines as word numbers): today's built-in table takes about 3 MB instead of about 10 MB, and
 its reader stops at the limits above, so a parsed table never takes more than 12 MiB (review 2, finding 6). With at
-most 3 files a kind (a new one in use, the confirmed one before it, one waiting) the packs take at most 33 MiB on the
+most 3 files a kind (a new one in use, the confirmed one before it, one waiting) the packs take at most 34 MiB on the
 phone.
 
 Each reader gets its text from `MirzaPacks.load(context, kind) { text -> ... }` at the line where it opened the asset
