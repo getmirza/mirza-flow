@@ -98,4 +98,58 @@ class MirzaPackPolicyTest {
         assertEquals(listOf(MirzaPackConfig.BETA_SETTINGS, MirzaPackConfig.STABLE_SETTINGS), beta.settings)
         assertEquals(listOf(MirzaPackConfig.STABLE_MANIFEST, MirzaPackConfig.BETA_MANIFEST), beta.manifests.map { it.first })
     }
+
+    // Review 1, finding 1: only kinds with a reader take packs, and every pack fits its kind before a table is built.
+    @Test
+    fun `only the kinds with a reader today take packs, each up to its own size`() {
+        val readable = MirzaPackKind.entries.filter { it.readable }
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS), readable)
+        for (k in MirzaPackKind.entries - readable) {
+            val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
+            assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))
+        }
+        val big = entry(2).copy(sizeBytes = MirzaPackKind.DICTIONARY.maxBytes + 1)
+        assertEquals(Decision.UNTRUSTED, MirzaPackPolicy.decide(big, 19, 1, emptyList(), null))
+        // Review 1, finding 3: what the packs can take on the phone at most, over all kinds.
+        val total = readable.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
+        assertTrue("$total", total <= 64L shl 20)
+    }
+
+    @Test
+    fun `a half-space pack may only add half-spaces to the typed word`() {
+        val k = MirzaPackKind.HALF_SPACE
+        assertTrue(MirzaPackPolicy.fits(k, "میروم\tمی‌روم\nکتابها\tکتاب‌ها\n"))
+        assertFalse("another word", MirzaPackPolicy.fits(k, "سلام\tخداحافظ\n"))
+        assertFalse("a letter changed", MirzaPackPolicy.fits(k, "میروم\tمی‌رود\n"))
+        assertFalse("no change", MirzaPackPolicy.fits(k, "میروم\tمیروم\n"))
+        assertFalse("three fields", MirzaPackPolicy.fits(k, "میروم\tمی‌روم\tx\n"))
+        assertFalse("too many lines", MirzaPackPolicy.fits(k, "ab\ta\u200cb\n".repeat(k.maxRows + 1)))
+        assertFalse("empty", MirzaPackPolicy.fits(k, "\n\n"))
+    }
+
+    @Test
+    fun `a next-word pack cannot grow far beyond its size, a dictionary pack must be sorted`() {
+        val n = MirzaPackKind.NEXT_WORDS
+        assertTrue(MirzaPackPolicy.fits(n, "سلام\tخوبی علیکم\n"))
+        assertFalse("too many next words", MirzaPackPolicy.fits(n, "a\t" + (1..MirzaPackPolicy.MAX_NEXT + 1).joinToString(" ") { "w$it" } + "\n"))
+        assertFalse("too many words in all", MirzaPackPolicy.fits(n, (0..n.maxWords / 9).joinToString("") { "w$it\ta b c d e f g h\n" }))
+        assertFalse("a word too long", MirzaPackPolicy.fits(n, "a\t" + "b".repeat(MirzaPackPolicy.MAX_WORD + 1) + "\n"))
+        val d = MirzaPackKind.DICTIONARY
+        assertTrue(MirzaPackPolicy.fits(d, "الف\t20\nب\t30\n"))
+        assertFalse("not sorted", MirzaPackPolicy.fits(d, "ب\t30\nالف\t20\n"))
+        assertFalse("a score out of range", MirzaPackPolicy.fits(d, "ب\t300\n"))
+        assertFalse("no reader", MirzaPackPolicy.fits(MirzaPackKind.EMOJI, "😀\tsmile\n"))
+    }
+
+    // Review 1, finding 5.
+    @Test
+    fun `the server's update pause ends by itself after 7 days`() {
+        val day = 24 * 60 * 60 * 1000L
+        assertTrue(MirzaPackPolicy.updateLookPaused(updateCheck = false, receivedAt = 10 * day, now = 16 * day))
+        assertFalse(MirzaPackPolicy.updateLookPaused(false, 10 * day, 17 * day))
+        assertFalse("a clock set back", MirzaPackPolicy.updateLookPaused(false, 10 * day, 9 * day))
+        assertFalse("never received", MirzaPackPolicy.updateLookPaused(false, 0, day))
+        assertFalse(MirzaPackPolicy.updateLookPaused(true, 10 * day, 11 * day))
+        assertTrue(MirzaPackPolicy.FORCED_LOOK_MS <= day)
+    }
 }

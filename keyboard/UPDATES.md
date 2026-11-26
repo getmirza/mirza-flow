@@ -194,6 +194,18 @@ Data the keyboard reads is updated apart from the app. The app always ships a bu
 | `emoji` | `assets/emoji.tsv` | not yet (`MirzaEmojiPanel` still reads the asset) | 1 |
 | `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
 
+Only `dictionary`, `half_space` and `next_words` download anything (review 1, finding 1); the other kinds are skipped
+until their reader exists. Limits per pack (about 3x today's built-in table; `MirzaPackKind`):
+
+| Kind | Bytes | Lines | Words in all | Line rule |
+|---|---|---|---|---|
+| `dictionary` | 4 MiB | 240,000 | 240,000 | `word<TAB>score` (0–255), sorted by the word without half-spaces |
+| `half_space` | 1 MiB | 20,000 | 40,000 | `typed<TAB>spelling`; the spelling is the typed word with only half-spaces or spaces added |
+| `next_words` | 8 MiB | 200,000 | 900,000 | `word<TAB>next next ...`, at most 16 next words |
+
+Every word is at most 48 letters. With at most 3 files a kind (in use, the confirmed one before it, one waiting) the
+packs take at most 39 MiB on the phone.
+
 The readers take the file from `MirzaPacks.open(context, kind)` at the line where they opened the asset before; the
 suggestion engine itself is unchanged. AnySoftKeyboard's own binary dictionary (the add-on pack) is not a pack yet.
 
@@ -206,15 +218,30 @@ uses it like this:
    a size up to 16 MB, and be newer than what the phone has (the built-in copy, the one in use, the one waiting). A pack
    whose `min_version_code` is above the running app is skipped (`full_pack_skipped reason=needs_app`) and the app's own
    update look runs (a store build's chip then opens the store page). The download follows no redirect and stops one
-   byte past the listed size. Size, SHA-256 and the table's own reader (strict UTF-8, at least one entry) must agree,
+   byte past the listed size. Size, SHA-256, the kind's limits above and the table's own reader (strict UTF-8, at
+   least one entry) must agree before any table is built from it,
    else the pack is refused for good (`full_pack_failed reason=size_mismatch|sha_mismatch|corrupt`); a new version is
    news again.
-3. **Switch.** A checked pack waits. At the next keyboard open it becomes the one in use and its table is read again on
-   the packs thread (never on a key press); the one before is kept. The switch writes a crash marker first.
-4. **Rollback.** The marker is cleared when the keyboard closes normally. A new process that still finds it (the
-   keyboard died with the new pack) goes back to the previous pack, or the built-in copy, and refuses the new one
-   (`full_pack_rolled_back reason=crash`). A pack file whose SHA-256 no longer matches on the phone goes the same way
-   (`reason=damaged`). An app update that ships a newer built-in copy wins over an older pack.
+3. **Switch.** A checked pack waits. At the next keyboard open it becomes the one in use and its table is read again
+   (never on a key press); the last confirmed one is kept as the rollback target (a pack switched to and never
+   confirmed is replaced, not kept). The switch writes a crash marker and a new switch number (`gen`) first.
+4. **Confirm.** The marker is cleared only when that switch's tables finished loading and a keyboard session closed
+   normally after that (review 1, finding 2). A quick close while the tables still load, or a table that fails to
+   load, confirms nothing.
+5. **Rollback.** A new process that still finds the marker asks Android how the last one ended (ApplicationExitInfo,
+   Android 11+). A crash or a freeze: back to the confirmed pack, or the built-in copy, and the new one is refused
+   (`full_pack_rolled_back reason=crash`). Any other end (force stop, low memory) or an Android that does not say: the
+   pack is tried again, at most 3 starts in all, then refused (`reason=unconfirmed`). A pack file whose SHA-256 no
+   longer matches on the phone goes the same way (`reason=damaged`). An app update that ships a newer built-in copy
+   wins over an older pack.
+6. **Taken back.** When every manifest answered with a good document, a pack newer than the newest version it lists for
+   its kind (or of a kind it no longer lists) is refused and dropped, and the confirmed one before it, or the built-in
+   copy, is read again (`reason=revoked`, review 1, finding 4). A broken manifest takes nothing back.
+
+One packs thread does the switches, settings changes, take-backs and the reloads they cause, one at a time. Each table
+load takes a number first and its table goes live only while no newer load of that kind began, so a slow load of a
+pack switched off never lands after the built-in table. The state is saved before any file is deleted; at each start
+files the state does not name (a process killed in between) are deleted.
 
 On the phone: `files/packs/state.properties` (written to a temporary file, then renamed) and
 `files/packs/<kind>/<version>-<sha256>.pack`. Events carry the kind, version and a short reason, never content, and
@@ -256,11 +283,13 @@ kinds with no table have no reader.
 | Key | Default | Meaning |
 |---|---|---|
 | `switches.packs` | true | false: the built-in copies are used again at once and no pack is downloaded (a kill switch for a bad pack). |
-| `switches.update_check` | true | false: no background app-update look (section 3); «بررسی به‌روزرسانی» still works. |
+| `switches.update_check` | true | false: the background app-update look (section 3) pauses, for at most 7 days from when that document came; a forced update is still looked for once a day; «بررسی به‌روزرسانی» still works (review 1, finding 5). |
 | `numbers.check_hours` | 6 (1–168) | Hours between background looks for packs and settings. |
 
-Settings are read on any network (they are small). A document with another `format`, a known key of the wrong type or
-a number out of range is refused as a whole (`full_settings_rejected`): the last good one stays; before any good one,
+Settings are read on any network (they are small). A document with another `format`, a `switches` or `numbers` that
+is not an object, a known key of the wrong type or a number out of range is refused as a whole
+(`full_settings_rejected`): the last good one stays, and a test build goes on to the public document when the beta
+one is refused; before any good one,
 the defaults above. The last good document is kept in `files/packs/settings.json`. Unknown keys are ignored, so a newer
 server never breaks an older app. A new key gets its default in `MirzaPackPolicy.SETTINGS` before any code reads it.
 Tuning numbers for typing (for example the auto-correct threshold) are not read yet: the suggestion engine is owned by
@@ -295,7 +324,8 @@ Publishing steps (only after the owner's «مستقر کن»):
 5. `chmod 644` both files. Check that `https://getmirza.ir/app/keyboard-full/packs/manifest.json` answers with the
    new entry and the file's SHA-256 matches.
 6. Roll back a bad pack: set `switches.packs` to false in `settings.json` (phones go back to the built-in copies at
-   their next settings look), then restore `manifest.json.bak`. A phone never goes down to a lower version by itself.
+   their next settings look), then restore `manifest.json.bak`: phones drop every pack newer than the manifest lists
+   (section 7, step 6) and the switch can go back to true. A phone goes down to a lower version only this way.
 7. Settings: back up `settings.json`, write the new one, check it with `jq` and against section 8 before it goes live.
 
 Emulator test (debug builds): serve a folder holding `packs/manifest.json`, the pack files and `settings.json` with

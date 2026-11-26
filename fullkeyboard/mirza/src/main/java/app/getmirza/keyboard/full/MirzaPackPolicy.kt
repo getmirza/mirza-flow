@@ -4,16 +4,25 @@ package app.getmirza.keyboard.full
  * The kinds of content pack (spec ر۱, work package U2): data the keyboard reads, updated apart from the app.
  * [asset] is the built-in copy the app always ships ("" = no built-in copy and no reader yet); [builtin] is that
  * copy's pack version: a pack is used only when it is newer, so an app update that ships newer tables wins.
+ * [maxBytes], [maxRows] and [maxWords] bound one pack of the kind (review 1, finding 1: about 3x today's built-in
+ * table); a kind with [maxBytes] 0 has no reader that takes packs today and downloads nothing.
  */
-enum class MirzaPackKind(val id: String, val asset: String, val builtin: Int) {
-    DICTIONARY("dictionary", MirzaTypoFix.ASSET, 1),
-    HALF_SPACE("half_space", MirzaHalfSpace.ASSET, 1),
-    NEXT_WORDS("next_words", MirzaNextWords.ASSET, 1),
+enum class MirzaPackKind(val id: String, val asset: String, val builtin: Int, val maxBytes: Long = 0, val maxRows: Int = 0, val maxWords: Int = 0) {
+    // Built-in today: 1.35 MB, 78,664 words.
+    DICTIONARY("dictionary", MirzaTypoFix.ASSET, 1, 4L shl 20, 240_000, 240_000),
+    // Built-in today: 164 KB, 4,694 pairs.
+    HALF_SPACE("half_space", MirzaHalfSpace.ASSET, 1, 1L shl 20, 20_000, 40_000),
+    // Built-in today: 2.6 MB, 63,697 words, 229,281 next words (at most 5 a word).
+    NEXT_WORDS("next_words", MirzaNextWords.ASSET, 1, 8L shl 20, 200_000, 900_000),
     LETTERS("letters", "", 0),
+    // The emoji panel still reads its asset: no pack until it reads them.
     EMOJI("emoji", "emoji.tsv", 1),
     STICKERS("stickers", "", 0),
     THEMES("themes", "", 0),
     VOICE_COMMANDS("voice_commands", "", 0);
+
+    /** A reader takes this kind's packs today. */
+    val readable get() = maxBytes > 0
 
     companion object {
         fun of(id: String): MirzaPackKind? = entries.firstOrNull { it.id == id }
@@ -69,8 +78,20 @@ data class MirzaPackConfig(
 
 /** The pack and remote-settings decisions (spec ر۱, ر۲), apart from Android and the network: MirzaPackPolicyTest. */
 object MirzaPackPolicy {
-    /** The largest pack downloaded (today's largest table, the next words, is 2.6 MB). */
+    /** No pack is larger than this, whatever its kind (the per-kind limit is [MirzaPackKind.maxBytes]). */
     const val MAX_PACK_BYTES = 16L * 1024 * 1024
+    /** The longest word in a table (today's longest is 17 letters). */
+    const val MAX_WORD = 48
+    /** The next words kept after one word (the engine shows 3 to 5). */
+    const val MAX_NEXT = 16
+    /** Files a kind keeps at most: in use, the confirmed one before it, and one waiting. */
+    const val FILES_PER_KIND = 3
+    /** A start that ends with no healthy session and no known crash: the pack is tried this many starts, then refused. */
+    const val MAX_TRIAL_STARTS = 3
+    /** A server's pause of the background update look ends by itself after this long (review 1, finding 5). */
+    const val PAUSE_MAX_MS = 7L * 24 * 60 * 60 * 1000
+    /** The background look for a forced update while the server pauses update looks. */
+    const val FORCED_LOOK_MS = 24L * 60 * 60 * 1000
     /** The largest manifest or settings document read; a longer answer counts as no answer. */
     const val MAX_DOC_BYTES = 64 * 1024
     /** The only manifest format this app reads; another one is ignored as a whole. */
@@ -86,13 +107,15 @@ object MirzaPackPolicy {
     fun trusted(url: String, debugOrigin: String?): Boolean =
         MirzaUpdatePolicy.trustedFile(url, debugOrigin, PACK_FOLDERS, packName)
 
-    enum class Decision { DOWNLOAD, HAVE, NEEDS_APP, REFUSED, UNTRUSTED }
+    enum class Decision { DOWNLOAD, HAVE, NEEDS_APP, REFUSED, UNTRUSTED, NO_READER }
 
     /**
      * What to do with one manifest entry. [have] is the newest version on the phone for its kind (built-in, in use or
      * waiting for the next open). A pack that needs a newer app is skipped, never half-used.
      */
     fun decide(e: MirzaPackEntry, running: Int, have: Int, refused: Collection<String>, debugOrigin: String?): Decision = when {
+        !e.kind.readable -> Decision.NO_READER
+        e.sizeBytes > e.kind.maxBytes -> Decision.UNTRUSTED
         !trusted(e.url, debugOrigin) || !sha.matches(e.sha256) || e.sizeBytes !in 1..MAX_PACK_BYTES || e.version <= 0 -> Decision.UNTRUSTED
         e.version <= have -> Decision.HAVE
         e.key in refused -> Decision.REFUSED
@@ -105,6 +128,58 @@ object MirzaPackPolicy {
         entries.groupBy { it.kind }.mapValues { (_, list) ->
             list.maxWith(compareBy<MirzaPackEntry>({ it.version }, { if (it.channel == MirzaUpdateFeed.STABLE) 1 else 0 }))
         }
+
+    /**
+     * A pack's text fits its kind before any table is built from it (review 1, finding 1): at most [MirzaPackKind.maxRows]
+     * lines and [MirzaPackKind.maxWords] words, words up to [MAX_WORD] letters; dictionary lines "word<TAB>score" sorted
+     * as the typo fixer searches them; half-space lines "typed<TAB>spelling" where the spelling is the typed word with
+     * only half-spaces or spaces added; next-word lines "word<TAB>next next ..." with at most [MAX_NEXT] next words.
+     */
+    fun fits(kind: MirzaPackKind, text: String): Boolean {
+        if (!kind.readable || text.length > kind.maxBytes) return false
+        var rows = 0
+        var words = 0
+        var last: String? = null
+        fun word(w: String) = w.isNotEmpty() && w.length <= MAX_WORD && w.none { it == '\t' || it == '\r' || Character.isISOControl(it) }
+        for (line in text.lineSequence()) {
+            if (line.isEmpty()) continue
+            if (++rows > kind.maxRows) return false
+            val parts = line.split('\t')
+            if (parts.size != 2 || !word(parts[0])) return false
+            when (kind) {
+                MirzaPackKind.DICTIONARY -> {
+                    if (parts[1].trim().toIntOrNull()?.takeIf { it in 0..255 } == null) return false
+                    val plain = parts[0].replace("\u200c", "")
+                    if (last != null && last > plain) return false
+                    last = plain
+                    words++
+                }
+                MirzaPackKind.HALF_SPACE -> {
+                    val (typed, spelling) = parts
+                    if (!word(spelling) || spelling == typed || bare(spelling) != bare(typed)) return false
+                    words += 2
+                }
+                MirzaPackKind.NEXT_WORDS -> {
+                    val next = parts[1].split(' ').filter { it.isNotEmpty() }
+                    if (next.isEmpty() || next.size > MAX_NEXT || !next.all(::word)) return false
+                    words += 1 + next.size
+                }
+                else -> return false
+            }
+            if (words > kind.maxWords) return false
+        }
+        return rows > 0
+    }
+
+    private fun bare(w: String) = w.replace("\u200c", "").replace(" ", "")
+
+    /**
+     * The background app-update look (U1) is paused when the server's last good settings say `update_check` false and
+     * they arrived less than [PAUSE_MAX_MS] ago (a clock set back ends the pause). A pause never stops the look for
+     * a forced update ([FORCED_LOOK_MS], review 1, finding 5).
+     */
+    fun updateLookPaused(updateCheck: Boolean, receivedAt: Long, now: Long): Boolean =
+        !updateCheck && receivedAt > 0 && now >= receivedAt && now - receivedAt < PAUSE_MAX_MS
 
     /** Background look for packs and settings at keyboard open: at most every [hours]; a clock set back allows one. */
     fun checkDue(now: Long, lastTry: Long, hours: Int): Boolean =
@@ -123,7 +198,10 @@ object MirzaPackPolicy {
     val SETTINGS: List<Setting> = listOf(
         /** Content packs on or off: off means the built-in copies are used and nothing is downloaded (a kill switch). */
         Setting.Switch("packs", true),
-        /** The app's background update look (U1) on or off; «بررسی به‌روزرسانی» in the settings page always works. */
+        /**
+         * The app's background update look (U1) on or off; «بررسی به‌روزرسانی» in the settings page always works, a
+         * forced update is still looked for once a day, and off ends by itself after 7 days ([updateLookPaused]).
+         */
         Setting.Switch("update_check", true),
         /** Hours between background looks for packs and settings. */
         Setting.Number("check_hours", 6, 1, 168),

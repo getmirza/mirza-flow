@@ -154,13 +154,22 @@ class MirzaUpdater(
 
     /** At keyboard open: a background look when it is due (never before the first unlock: this object exists only then). */
     fun maybeCheck() {
-        // The server can stop the background look (U3, remote setting update_check); the settings page's check stays.
-        if (!MirzaPacks.remote.current.switch("update_check")) return
-        if (MirzaUpdatePolicy.checkDue(clock(), prefs.getLong(K_LAST_TRY, 0), unlocked = true)) check(manual = false)
+        // The server can pause the background look (U3, update_check), for at most 7 days; the settings page's check
+        // stays, and a forced update is still looked for once a day (review 1, finding 5).
+        val now = clock()
+        val last = prefs.getLong(K_LAST_TRY, 0)
+        if (!MirzaPacks.remote.updateLookPaused(now)) {
+            if (MirzaUpdatePolicy.checkDue(now, last, unlocked = true)) check(manual = false)
+        } else if (last <= 0 || now < last || now - last >= MirzaPackPolicy.FORCED_LOOK_MS) {
+            check(manual = false, forcedOnly = true)
+        }
     }
 
-    /** Reads the lists ([manual]: «بررسی به‌روزرسانی»); [onAnswer] runs on the main thread. */
-    fun check(manual: Boolean, onAnswer: (Answer, MirzaUpdateFeed?) -> Unit = { _, _ -> }) {
+    /**
+     * Reads the lists ([manual]: «بررسی به‌روزرسانی»; [forcedOnly]: only a forced update is taken in, the kept offer
+     * stays as it is); [onAnswer] runs on the main thread.
+     */
+    fun check(manual: Boolean, forcedOnly: Boolean = false, onAnswer: (Answer, MirzaUpdateFeed?) -> Unit = { _, _ -> }) {
         prefs.edit().putLong(K_LAST_TRY, clock()).apply()
         io.execute {
             var reached = false
@@ -172,11 +181,12 @@ class MirzaUpdater(
             // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
             val refused = refused()
             val found = MirzaUpdatePolicy.pick(feeds.map { f -> f?.takeIf { key(it) !in refused } }, running, device().sdk, config.debugOrigin)
+                ?.takeIf { !forcedOnly || it.forced }
             // Files and preferences are written here, on the update thread, never on the keyboard's (U-6).
             when {
                 found != null -> adopt(found)
                 // The site answered and offers nothing newer: a version taken back is not installed.
-                reached && prefs.getInt(O_CODE, 0) > 0 -> { clearOffer(); changed() }
+                !forcedOnly && reached && prefs.getInt(O_CODE, 0) > 0 -> { clearOffer(); changed() }
             }
             main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found), found) }
         }

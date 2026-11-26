@@ -24,9 +24,11 @@ object MirzaTypoFix {
     /** Reads the word scores off the main thread. */
     fun install(context: Context) {
         val app = context.applicationContext
+        // A newer load (a pack switched or switched off meanwhile) wins over this one (MirzaPacks.publish).
+        val load = MirzaPacks.beginLoad(MirzaPackKind.DICTIONARY)
         Thread({
             val lexicon = runCatching { MirzaPacks.open(app, MirzaPackKind.DICTIONARY).bufferedReader().use { PersianLexicon.parse(it.readText()) } }.getOrNull()
-            if (lexicon != null) fixer = PersianTypoFixer(lexicon).also { it.setKeys(keys) }
+            MirzaPacks.publish(MirzaPackKind.DICTIONARY, load, lexicon != null) { fixer = PersianTypoFixer(lexicon!!).also { it.setKeys(keys) } }
         }, "mirza-typofix").start()
     }
 

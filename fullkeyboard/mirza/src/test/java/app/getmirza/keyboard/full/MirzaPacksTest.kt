@@ -53,10 +53,13 @@ class MirzaPacksTest {
         MirzaPacks.resetForTests()
     }
 
-    private fun store(running: Int = 19) = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report)
+    /** How the last process ended, as Android 11+ tells the next one (ApplicationExitInfo). */
+    private var exit = MirzaPackStore.Exit.UNKNOWN
+
+    private fun store(running: Int = 19) = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report) { exit }
 
     private fun sync(store: MirzaPackStore, running: Int = 19) =
-        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), store, OkHttpClient(), running, MirzaPacks::report) { needsApp++ }
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), store, OkHttpClient(), running, MirzaPacks::report, onNeedsApp = { needsApp++ })
 
     private val halfSpacePack = "زززها\tززز‌ها\n".toByteArray()
 
@@ -130,7 +133,8 @@ class MirzaPacksTest {
     fun `a crash after the switch rolls back to the previous pack at the next start`() {
         var s = store()
         val v2 = "زززها\tززز‌ها\n".toByteArray()
-        val v3 = "زززها\tززز‌های\n".toByteArray()
+        // (A half-space pack may only add half-spaces: version 3 adds a pair.)
+        val v3 = "زززها\tززز‌ها\nمیروم\tمی‌روم\n".toByteArray()
         site.publish(MirzaPackKind.HALF_SPACE, 2, v2)
         sync(s).syncPacks()
         s.switchPending()
@@ -139,7 +143,8 @@ class MirzaPacksTest {
         sync(s).syncPacks()
         assertEquals(listOf(MirzaPackKind.HALF_SPACE), s.switchPending())
         assertArrayEquals(v3, s.read(MirzaPackKind.HALF_SPACE))
-        // The process dies before the keyboard closed with version 3 (no confirm): a new process, a new store.
+        // The process crashes before the keyboard closed with version 3 (no confirm): a new process, a new store.
+        exit = MirzaPackStore.Exit.CRASH
         s = store()
         assertArrayEquals("back to the previous pack", v2, s.read(MirzaPackKind.HALF_SPACE))
         assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.ROLLED_BACK) && "version=3" in it && "reason=crash" in it })
@@ -155,6 +160,7 @@ class MirzaPacksTest {
         site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
         sync(s).syncPacks()
         s.switchPending()
+        exit = MirzaPackStore.Exit.CRASH
         s = store()
         assertNull(s.read(MirzaPackKind.HALF_SPACE))
         MirzaPacks.useForTests(context, s)
@@ -226,13 +232,18 @@ class MirzaPacksTest {
         site.settings = """{"format":1,"switches":{"update_check":false}}"""
         val s = store()
         val r = MirzaRemoteSettings(File(root, "settings.json"), MirzaPacks::report)
-        assertTrue(r.accept(sync(s).fetchSettings()))
+        assertEquals(true, sync(s).fetchSettings(r::accept))
         assertFalse(r.current.switch("update_check"))
         site.settingsStatus = 302
-        assertNull("a redirect is no answer", sync(s).fetchSettings())
+        assertNull("a redirect is no answer", sync(s).fetchSettings(r::accept))
+        // Review 1, finding 7: the redirect's target is never asked.
+        assertEquals(0, site.elsewhereRequests)
         site.settingsStatus = 200
         site.settings = "x".repeat(MirzaPackPolicy.MAX_DOC_BYTES + 1)
-        assertNull("too long", sync(s).fetchSettings())
+        assertNull("too long", sync(s).fetchSettings(r::accept))
+        site.chunked = true
+        assertNull("too long, with no length given", sync(s).fetchSettings(r::accept))
+        assertFalse(r.current.switch("update_check"))
     }
 
     @Test
@@ -254,6 +265,7 @@ class MirzaPacksTest {
     fun `the server's update_check off stops the background update look, the default keeps it`() {
         UpdateTestServer().use { updates ->
             updates.publish(18)
+            var now = System.currentTimeMillis()
             MirzaUpdater.clearForTests(context)
             val u = MirzaUpdater(
                 context = context,
@@ -261,15 +273,261 @@ class MirzaPacksTest {
                 running = 17, runningName = "1.0.17", http = OkHttpClient(), io = java.util.concurrent.Executor { it.run() },
                 main = { _, block -> block() }, scheduleDownload = { _, _ -> },
                 device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
-                installer = { _, _, _, _ -> null },
+                installer = { _, _, _, _ -> null }, clock = { now },
             )
             MirzaPacks.useForTests(context, store())
             assertTrue(MirzaPacks.remote.accept("""{"format":1,"switches":{"update_check":false}}"""))
+            now = System.currentTimeMillis()
             u.maybeCheck()
-            assertEquals(0, updates.listRequests)
+            // Review 1, finding 5: only the look for a forced update runs; the normal version 18 is not taken in.
+            assertEquals(1, updates.listRequests)
+            assertNull(u.offer)
             assertTrue(MirzaPacks.remote.accept("""{"format":1}"""))
+            now += MirzaUpdatePolicy.CHECK_EVERY_MS
+            u.maybeCheck()
+            assertEquals(2, updates.listRequests)
+            assertEquals(18, u.offer?.versionCode)
+            MirzaUpdater.clearForTests(context)
+        }
+    }
+
+    // ---- Review 1 (PR #79) ----
+
+    @Test
+    fun `the shipped tables fit their kinds' pack limits`() {
+        for (k in MirzaPackKind.entries.filter { it.readable }) assertTrue(k.id, MirzaPacks.valid(k, builtin(k)))
+    }
+
+    @Test
+    fun `finding 1 - a half-space pack that rewrites a word into another one is refused`() {
+        val s = store()
+        site.publish(MirzaPackKind.HALF_SPACE, 2, "سلام\tخداحافظ\n".toByteArray())
+        assertEquals(0, sync(s).syncPacks())
+        assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.FAILED) && "reason=corrupt" in it })
+        assertTrue(s.switchPending().isEmpty())
+    }
+
+    @Test
+    fun `finding 1 - kinds with no reader download nothing`() {
+        val s = store()
+        site.publish(MirzaPackKind.EMOJI, 2, "😀\tsmile\n".toByteArray())
+        site.publish(MirzaPackKind.THEMES, 1, "x".toByteArray())
+        assertEquals(0, sync(s).syncPacks())
+        assertEquals(0, site.packRequests)
+    }
+
+    @Test
+    fun `finding 2 - a quick close while the tables load confirms nothing, a close after they loaded does`() {
+        val s = store()
+        val loads = mutableListOf<Int>()
+        MirzaPacks.useForTests(context, s, mapOf(MirzaPackKind.HALF_SPACE to { _ -> loads += MirzaPacks.beginLoad(MirzaPackKind.HALF_SPACE) }))
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync(s).syncPacks()
+        MirzaPacks.onKeyboardOpen()
+        MirzaPacks.onKeyboardClose()
+        MirzaPacks.drainForTests()
+        assertEquals(1, loads.size)
+        assertTrue("closed before the table loaded: not confirmed", s.hasTrial())
+        assertTrue(MirzaPacks.publish(MirzaPackKind.HALF_SPACE, loads[0]) {})
+        MirzaPacks.drainForTests()
+        assertTrue("loaded, but no session closed after that", s.hasTrial())
+        MirzaPacks.onKeyboardOpen()
+        MirzaPacks.onKeyboardClose()
+        MirzaPacks.drainForTests()
+        assertFalse(s.hasTrial())
+    }
+
+    @Test
+    fun `finding 2 - a table that fails to load confirms nothing`() {
+        val s = store()
+        val loads = mutableListOf<Int>()
+        MirzaPacks.useForTests(context, s, mapOf(MirzaPackKind.HALF_SPACE to { _ -> loads += MirzaPacks.beginLoad(MirzaPackKind.HALF_SPACE) }))
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync(s).syncPacks()
+        MirzaPacks.onKeyboardOpen()
+        MirzaPacks.drainForTests()
+        assertFalse(MirzaPacks.publish(MirzaPackKind.HALF_SPACE, loads[0], ok = false) {})
+        MirzaPacks.onKeyboardClose()
+        MirzaPacks.drainForTests()
+        assertTrue(s.hasTrial())
+    }
+
+    @Test
+    fun `finding 2 - a normal kill keeps a healthy pack for a few starts, a crash rolls it back at once`() {
+        var s = store()
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync(s).syncPacks()
+        s.switchPending()
+        // Force stop or low memory, twice: the pack is tried again.
+        exit = MirzaPackStore.Exit.OTHER
+        repeat(MirzaPackPolicy.MAX_TRIAL_STARTS - 1) {
+            s = store()
+            assertArrayEquals("start ${it + 1}", halfSpacePack, s.read(MirzaPackKind.HALF_SPACE))
+        }
+        // A healthy session confirms it: later kills no longer count.
+        s.confirm()
+        repeat(MirzaPackPolicy.MAX_TRIAL_STARTS + 1) { s = store(); assertArrayEquals(halfSpacePack, s.read(MirzaPackKind.HALF_SPACE)) }
+        assertFalse(events.toString(), events.any { it.startsWith(MirzaPackPolicy.ROLLED_BACK) })
+        // Unknown ends with no healthy session: refused after MAX_TRIAL_STARTS starts.
+        site.publish(MirzaPackKind.HALF_SPACE, 3, "زززها\tززز‌ها\nمیروم\tمی‌روم\n".toByteArray())
+        sync(s).syncPacks()
+        s.switchPending()
+        exit = MirzaPackStore.Exit.UNKNOWN
+        repeat(MirzaPackPolicy.MAX_TRIAL_STARTS) { s = store(); s.read(MirzaPackKind.HALF_SPACE) }
+        assertArrayEquals("back to the confirmed version 2", halfSpacePack, s.read(MirzaPackKind.HALF_SPACE))
+        assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.ROLLED_BACK) && "version=3" in it && "reason=unconfirmed" in it })
+    }
+
+    @Test
+    fun `finding 2 - the rollback target is the last confirmed pack, not one never confirmed`() {
+        var s = store()
+        val v2 = halfSpacePack
+        site.publish(MirzaPackKind.HALF_SPACE, 2, v2)
+        sync(s).syncPacks(); s.switchPending(); s.confirm()
+        site.publish(MirzaPackKind.HALF_SPACE, 3, "زززها\tززز‌ها\nمیروم\tمی‌روم\n".toByteArray())
+        sync(s).syncPacks(); s.switchPending() // version 3: never confirmed
+        site.publish(MirzaPackKind.HALF_SPACE, 4, "زززها\tززز‌ها\nکتابها\tکتاب‌ها\n".toByteArray())
+        sync(s).syncPacks(); s.switchPending()
+        val old = s.generation - 1
+        s.confirm(old)
+        assertTrue("an earlier switch's session confirms no later one", s.hasTrial())
+        exit = MirzaPackStore.Exit.CRASH
+        s = store()
+        assertArrayEquals(v2, s.read(MirzaPackKind.HALF_SPACE))
+        assertEquals("only the pack in use and nothing else on disk", 1, File(root, "half_space").listFiles()!!.size)
+    }
+
+    @Test
+    fun `finding 3 - files a killed process left behind are removed at the next start, the ones in use stay`() {
+        var s = store()
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync(s).syncPacks(); s.switchPending(); s.confirm()
+        val dir = File(root, "half_space")
+        val kept = dir.listFiles()!!.toSet()
+        File(dir, "9-${"c".repeat(64)}.pack").writeText("left")
+        File(dir, "3-x.pack.tmp").writeText("half")
+        File(root, "emoji").apply { mkdirs() }.resolve("2-x.pack").writeText("old kind")
+        File(root, "state.tmp").writeText("half")
+        s = store()
+        assertArrayEquals(halfSpacePack, s.read(MirzaPackKind.HALF_SPACE))
+        assertEquals(kept, dir.listFiles()!!.toSet())
+        assertFalse(File(root, "emoji/2-x.pack").exists())
+        assertFalse(File(root, "state.tmp").exists())
+    }
+
+    @Test
+    fun `finding 4 - a load of a pack switched off meanwhile never lands after the built-in table`() {
+        val s = store()
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync(s).syncPacks(); s.switchPending()
+        MirzaPacks.useForTests(context, s)
+        // A slow load of the pack is under way...
+        val slow = MirzaPacks.beginLoad(MirzaPackKind.HALF_SPACE)
+        val slowTable = MirzaHalfSpace.parse(String(MirzaPacks.open(context, MirzaPackKind.HALF_SPACE).readBytes()))
+        // ...when the server's kill switch arrives: the built-in table is read again (the real loader).
+        AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter = null
+        assertTrue(MirzaPacks.applySettings(context, """{"format":1,"switches":{"packs":false}}"""))
+        val rewriter = waitFor { AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter }
+        var landed = false
+        assertFalse("the stale load is dropped", MirzaPacks.publish(MirzaPackKind.HALF_SPACE, slow) { landed = true })
+        assertFalse(landed)
+        assertTrue(slowTable.containsKey("زززها"))
+        val list = mutableListOf<CharSequence>("زززها")
+        rewriter.rewrite("زززها", list, 0, true)
+        assertFalse("the pack's pair is gone", list.any { it.toString() == "ززز‌ها" })
+    }
+
+    @Test
+    fun `finding 4 - a pack the site takes back is dropped, the confirmed one before it comes back`() {
+        var s = store()
+        val revoked = mutableListOf<MirzaPackKind>()
+        fun sync2() = MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report, {}) { revoked += it }
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync2().syncPacks(); s.switchPending(); s.confirm()
+        val v3 = "زززها\tززز‌ها\nمیروم\tمی‌روم\n".toByteArray()
+        site.publish(MirzaPackKind.HALF_SPACE, 3, v3)
+        sync2().syncPacks(); s.switchPending(); s.confirm()
+        // A broken manifest takes nothing back.
+        site.manifest = """{"format":1,"packs":"x"}"""
+        sync2().syncPacks()
+        assertArrayEquals(v3, s.read(MirzaPackKind.HALF_SPACE))
+        // The owner restores the manifest that lists version 2.
+        site.manifest = null
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack)
+        sync2().syncPacks()
+        assertEquals(listOf(MirzaPackKind.HALF_SPACE), revoked)
+        assertArrayEquals(halfSpacePack, s.read(MirzaPackKind.HALF_SPACE))
+        assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.ROLLED_BACK) && "version=3" in it && "reason=revoked" in it })
+        // The manifest lists none: the built-in copy.
+        site.unpublish(MirzaPackKind.HALF_SPACE)
+        sync2().syncPacks()
+        assertNull(s.read(MirzaPackKind.HALF_SPACE))
+        // Taken back for good, also after a new start.
+        s = store()
+        assertNull(s.read(MirzaPackKind.HALF_SPACE))
+    }
+
+    @Test
+    fun `finding 6 - settings with a container of the wrong type are refused, the next document is read`() {
+        val r = MirzaRemoteSettings(File(root, "settings.json"), MirzaPacks::report)
+        assertTrue(r.accept("""{"format":1,"switches":{"packs":false}}"""))
+        assertFalse("switches as a list", r.accept("""{"format":1,"switches":[true]}"""))
+        assertFalse("numbers as text", r.accept("""{"format":1,"numbers":"6"}"""))
+        assertFalse("switches null", r.accept("""{"format":1,"switches":null}"""))
+        assertFalse(r.current.switch("packs"))
+        // A bad beta document does not hide a good public one.
+        site.betaSettings = """{"format":1,"switches":[]}"""
+        site.settings = """{"format":1,"numbers":{"check_hours":24}}"""
+        val s = store()
+        val beta = MirzaPackSync(site.betaConfig, s, OkHttpClient(), 19, MirzaPacks::report, onNeedsApp = {})
+        assertEquals(true, beta.fetchSettings(r::accept))
+        assertEquals(24, r.current.number("check_hours"))
+    }
+
+    @Test
+    fun `finding 7 - a pack answer longer than listed and sent with no length is cut and refused`() {
+        val s = store()
+        site.chunked = true
+        site.publish(MirzaPackKind.HALF_SPACE, 2, halfSpacePack + "میروم\tمی‌روم\n".repeat(5_000).toByteArray(), size = halfSpacePack.size.toLong())
+        assertEquals(0, sync(s).syncPacks())
+        assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.FAILED) && "reason=size_mismatch" in it })
+    }
+
+    @Test
+    fun `finding 5 - a pause still finds a forced update once a day, and ends by itself after 7 days`() {
+        UpdateTestServer().use { updates ->
+            var now = 100L * 24 * 60 * 60 * 1000
+            MirzaUpdater.clearForTests(context)
+            val u = MirzaUpdater(
+                context = context,
+                config = MirzaUpdateConfig.build(debug = true, channel = "stable", store = "", inAppUpdate = true, testUrl = updates.listUrl),
+                running = 17, runningName = "1.0.17", http = OkHttpClient(), io = java.util.concurrent.Executor { it.run() },
+                main = { _, block -> block() }, scheduleDownload = { _, _ -> },
+                device = { MirzaUpdatePolicy.Device(36, 36, true, true, null, context.packageName, false) },
+                installer = { _, _, _, _ -> null }, clock = { now },
+            )
+            MirzaPacks.useForTests(context, store())
+            val settingsFile = File(context.filesDir, "packs-test/settings.json")
+            assertTrue(MirzaPacks.remote.accept("""{"format":1,"switches":{"update_check":false}}"""))
+            settingsFile.setLastModified(now)
+            MirzaPacks.remote.load()
+            // Paused: a normal update is not taken in.
+            updates.publish(18)
             u.maybeCheck()
             assertEquals(1, updates.listRequests)
+            assertNull(u.offer)
+            // A forced one is, at the next daily look (not earlier).
+            updates.publish(19, forced = true)
+            now += 5 * 60 * 60 * 1000
+            u.maybeCheck()
+            assertEquals(1, updates.listRequests)
+            now += MirzaPackPolicy.FORCED_LOOK_MS
+            u.maybeCheck()
+            assertEquals(2, updates.listRequests)
+            assertEquals(19, u.offer?.versionCode)
+            // Seven days on, the cached pause is over: the normal look is back.
+            now += MirzaPackPolicy.PAUSE_MAX_MS
+            assertFalse(MirzaPacks.remote.updateLookPaused(now))
             MirzaUpdater.clearForTests(context)
         }
     }
@@ -292,26 +550,49 @@ class PackTestServer : Closeable {
     private val entries = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile var settings = """{"format":1}"""
     @Volatile var settingsStatus = 200
+    /** The beta settings file (`beta-settings.json`, read before the public one in [betaConfig]). */
+    @Volatile var betaSettings = """{"format":1}"""
     @Volatile var packRequests = 0
+    /** Requests to where the redirect points: a client that follows no redirect never comes. */
+    @Volatile var elsewhereRequests = 0
+    /** Answers with no length (chunked), so only the client's own cap stops a long one. */
+    @Volatile var chunked = false
+    /** The manifest as the site serves it, instead of the published entries. */
+    @Volatile var manifest: String? = null
     val base get() = "http://127.0.0.1:${server.address.port}/"
+
+    /** A beta build's order: the beta settings first, then the public ones. */
+    val betaConfig get() = MirzaPackConfig(listOf("${base}packs/manifest.json" to MirzaUpdateFeed.TEST), listOf("${base}beta-settings.json", "${base}settings.json"), base.trimEnd('/'))
+
+    private fun send(ex: com.sun.net.httpserver.HttpExchange, status: Int, body: ByteArray) {
+        ex.sendResponseHeaders(status, if (chunked) 0 else body.size.toLong())
+        ex.responseBody.use { it.write(body) }
+    }
 
     init {
         server.createContext("/packs/") { ex ->
             val name = ex.requestURI.path.removePrefix("/packs/")
-            val body = if (name == "manifest.json") """{"format":1,"packs":[${entries.values.joinToString(",")}]}""".toByteArray()
+            val body = if (name == "manifest.json") (manifest ?: """{"format":1,"packs":[${entries.values.joinToString(",")}]}""").toByteArray()
             else files[name]?.also { packRequests++ }
             if (body == null) { ex.sendResponseHeaders(404, -1); ex.close(); return@createContext }
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
+            send(ex, 200, body)
         }
         server.createContext("/settings.json") { ex ->
-            val body = settings.toByteArray()
-            if (settingsStatus == 302) ex.responseHeaders.add("Location", "/elsewhere.json")
-            ex.sendResponseHeaders(settingsStatus, if (settingsStatus == 302) -1 else body.size.toLong())
-            if (settingsStatus != 302) ex.responseBody.use { it.write(body) } else ex.close()
+            if (settingsStatus == 302) {
+                ex.responseHeaders.add("Location", "/elsewhere.json")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            } else send(ex, settingsStatus, settings.toByteArray())
+        }
+        server.createContext("/beta-settings.json") { ex -> send(ex, 200, betaSettings.toByteArray()) }
+        server.createContext("/elsewhere.json") { ex ->
+            elsewhereRequests++
+            send(ex, 200, """{"format":1,"switches":{"packs":false}}""".toByteArray())
         }
         server.start()
     }
+
+    fun unpublish(kind: MirzaPackKind) { entries.remove(kind.id) }
 
     fun publish(kind: MirzaPackKind, version: Int, bytes: ByteArray, sha256: String? = null, size: Long? = null, minVersionCode: Int = 0) {
         val name = "${kind.id}-$version.tsv"

@@ -16,9 +16,11 @@ object MirzaNextWords {
     /** Reads the table (off the main thread) and plugs it into the keyboard engine. */
     fun install(context: Context) {
         val app = context.applicationContext
+        // A newer load (a pack switched or switched off meanwhile) wins over this one (MirzaPacks.publish).
+        val load = MirzaPacks.beginLoad(MirzaPackKind.NEXT_WORDS)
         Thread({
-            val table = runCatching { MirzaPacks.open(app, MirzaPackKind.NEXT_WORDS).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyMap())
-            SuggestionsProvider.sMirzaPrebuiltNextWords = Table(table)
+            val table = runCatching { MirzaPacks.open(app, MirzaPackKind.NEXT_WORDS).bufferedReader().use { parse(it.readText()) } }.getOrNull()
+            MirzaPacks.publish(MirzaPackKind.NEXT_WORDS, load, table != null) { SuggestionsProvider.sMirzaPrebuiltNextWords = Table(table!!) }
         }, "mirza-nextwords").start()
     }
 
