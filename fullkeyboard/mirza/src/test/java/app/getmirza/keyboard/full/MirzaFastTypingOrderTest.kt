@@ -45,11 +45,13 @@ class MirzaFastTypingOrderTest {
      * next key). The app sends them in order.
      */
     private fun typeFast(text: String, lag: (Int) -> Int = { lags[it % lags.size] }) {
+        field.pasteText = "خوبی "
+
         field.holdReports = true
         val due = ArrayList<Pair<Int, Int>>() // the key after which to send, how many reports
         text.forEachIndexed { i, c ->
             val heldBefore = field.heldReports
-            kb.press(when (c) { ' ' -> KeyCodes.SPACE; '⌫' -> KeyCodes.DELETE; else -> c.code }, waitForApp = false)
+            if (c == '⎘') kb.service.appPaste() else kb.press(when (c) { ' ' -> KeyCodes.SPACE; '⌫' -> KeyCodes.DELETE; else -> c.code }, waitForApp = false)
             due += (i + lag(i)) to (field.heldReports - heldBefore)
             // In order: a report waits for every report before it.
             var send = 0
@@ -227,4 +229,66 @@ class MirzaFastTypingOrderTest {
         kb.idle(500)
         assertEquals("سلایم", field.value)
     }
+
+    // ---- Review 2 of PR 101 ----
+
+    @Test
+    fun `A - one report for a corrected word, then a tap inside it - the next letter is written at the tap`() {
+        start()
+        kb.type("من"); kb.space()
+        field.holdReports = true
+        "سلا⌫ا".forEach { kb.press(if (it == '⌫') KeyCodes.DELETE else it.code, waitForApp = false); kb.idle(100) }
+        field.releaseNewestOnly()
+        kb.idle(1000) // a tap comes a second after the last letter, inside the 1.5 s an edit waits by itself
+        assertEquals("من سلا", field.value)
+        field.setSelection(5, 5) // between «ل» and «ا»
+        kb.idle(500)
+        kb.press('م'.code)
+        kb.idle(500)
+        assertEquals("من سلما", field.value)
+    }
+
+    @Test
+    fun `B - letters typed right after the app's own paste keep their place`() {
+        for (late in 1..3) {
+            start()
+            typeFast("من ⎘سلاا⌫م خوبی ") { late }
+            assertEquals("reports $late keys late", "من خوبی سلام خوبی ", field.value)
+            kb.stop()
+        }
+    }
+
+    /** [keys] with reports 1, 2 and 3 keys late and with every start of the mixed pattern: the text of reports in time. */
+    private fun everyLateness(keys: String, expected: String, before: () -> Unit = {}) {
+        fun run(what: String, lag: (Int) -> Int) {
+            start()
+            before()
+            typeFast(keys, lag)
+            assertEquals(what, expected, field.value)
+            kb.stop()
+        }
+        run("reports in time") { 0 }
+        for (late in 1..3) run("reports $late keys late") { late }
+        for (from in lags.indices) run("mixed lateness from $from") { lags[(it + from) % lags.size] }
+    }
+
+    @Test
+    fun `C - a backspace in the first word and the next word typed on - every lateness`() =
+        everyLateness("سا⌫ال سیمی⌫ من ", "سال سیم من ")
+
+    @Test
+    fun `C - backspaces over a space into the word before, then typing on - every lateness`() =
+        everyLateness("سیم ⌫⌫م سلام ", "سیم سلام ")
+
+    @Test
+    fun `C - a backspace into a word restarts its suggestions while the next word is typed - every lateness`() =
+        everyLateness("خوبی ⌫ مسلمل⌫ من ", "خوبی مسلم من ")
+
+    @Test
+    fun `C - a field that opens with text and does not say its cursor - a fast backspace stays in place`() =
+        everyLateness("سلاا⌫م منن⌫ ", "خوبی سال سلام من ") {
+            field.commitText("خوبی سال ", 1)
+            kb.idle(500)
+            kb.reopen() // the field opens again and does not say where its cursor is
+        }
 }

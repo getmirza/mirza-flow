@@ -88,6 +88,16 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   @Nullable private InputConnection mEditConnectionTarget;
   @Nullable private InputConnection mEditConnection;
   private boolean mOwnSelectionReport = false;
+  // After a report that left own edits waiting: if no other report comes, the field is read once
+  // (off the key path) and the edits it already holds stop waiting a moment later. The wait is
+  // longer than a busy app's pause between two reports (the fast-typing tests: 300 ms), and far
+  // shorter than the 1.5 s an edit waits by itself.
+  private static final long OWN_EDITS_READ_DELAY = 700;
+  private static final long OWN_EDITS_DROP_DELAY = 100;
+  private final android.os.Handler mOwnEditsHandler =
+      new android.os.Handler(android.os.Looper.getMainLooper());
+  private final Runnable mReadForOwnEdits = this::readForOwnEdits;
+  private final Runnable mDropReadOwnEdits = this::dropReadOwnEdits;
 
   protected final ModifierKeyState mShiftKeyState =
       new ModifierKeyState(true /*supports locked state*/);
@@ -213,6 +223,50 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
    */
   protected void noteOwnComposingRegion(int start, int end) {
     mExpectedSelection.onComposingRegion(start, end);
+  }
+
+  /**
+   * Mirza (spec س۲, review 2 A): an app may send one report for several edits. The edits it did
+   * not report would wait, and a tap on a place one of them passed would be taken for its late
+   * report. So when a report leaves own edits waiting and no other report follows, the selection
+   * is read once.
+   */
+  private void readForOwnEdits() {
+    if (!mExpectedSelection.hasPending()) return;
+    final int[] selection = readSelection();
+    if (selection == null) return; // no answer: the waiting edits end by their age
+    if (mExpectedSelection.onRead(selection[0], selection[1])) {
+      // The app holds every edit; a report it sent for them is in the queue by now.
+      mOwnEditsHandler.postDelayed(mDropReadOwnEdits, OWN_EDITS_DROP_DELAY);
+    } else {
+      forgetUnreportedOwnEdits();
+    }
+  }
+
+  private void dropReadOwnEdits() {
+    mExpectedSelection.dropRead();
+    if (!mExpectedSelection.hasPending()) forgetUnreportedOwnEdits();
+  }
+
+  @Nullable
+  private int[] readSelection() {
+    final InputConnection ic = getCurrentInputConnection();
+    if (ic == null) return null;
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+      final android.view.inputmethod.SurroundingText around = ic.getSurroundingText(0, 0, 0);
+      if (around != null && around.getOffset() >= 0) {
+        return new int[] {
+          around.getOffset() + around.getSelectionStart(),
+          around.getOffset() + around.getSelectionEnd()
+        };
+      }
+    }
+    final ExtractedText extracted = ic.getExtractedText(EXTRACTED_TEXT_REQUEST, 0);
+    if (extracted == null) return null;
+    return new int[] {
+      extracted.startOffset + extracted.selectionStart,
+      extracted.startOffset + extracted.selectionEnd
+    };
   }
 
   /** Mirza (spec س۲): the keyboard's own edits still wait for the app's selection report. */
@@ -568,6 +622,8 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   @CallSuper
   public void onFinishInput() {
     super.onFinishInput();
+    mOwnEditsHandler.removeCallbacks(mReadForOwnEdits);
+    mOwnEditsHandler.removeCallbacks(mDropReadOwnEdits);
     mInputSessionDisposables.clear();
     mGlobalCursorPositionDangerous = 0;
     mGlobalSelectionStartPositionDangerous = 0;
@@ -621,6 +677,11 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
     mOwnSelectionReport =
         mExpectedSelection.onReport(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+    mOwnEditsHandler.removeCallbacks(mReadForOwnEdits);
+    mOwnEditsHandler.removeCallbacks(mDropReadOwnEdits);
+    if (mExpectedSelection.hasPending()) {
+      mOwnEditsHandler.postDelayed(mReadForOwnEdits, OWN_EDITS_READ_DELAY);
+    }
     mGlobalCursorPositionDangerous = newSelEnd;
     mGlobalSelectionStartPositionDangerous = newSelStart;
     mGlobalCandidateStartPositionDangerous = candidatesStart;

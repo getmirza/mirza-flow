@@ -42,6 +42,8 @@ class KeyboardHarness {
         }
         /** One edit of the keyboard's own that is not a key (as a paste, a saved text, a restore write it). */
         fun ownEdit(text: String) { editConnection?.commitText(text, 1) }
+        /** The keyboard asks the app to paste: what is written and where, only the app knows. */
+        fun appPaste() { editConnection?.performContextMenuAction(android.R.id.paste) }
         /** How often the engine restarted suggestions on the word at the cursor. */
         var restarts = 0
         override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
