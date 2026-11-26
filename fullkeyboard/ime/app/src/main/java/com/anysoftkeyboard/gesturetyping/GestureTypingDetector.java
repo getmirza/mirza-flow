@@ -66,10 +66,10 @@ public class GestureTypingDetector {
 
   /**
    * Mirza (A7, spec پ۶): weight of the letter-coverage check, per pixel. The corner match above sees only the turning
-   * points of the finger's path, so a letter the finger passes straight through («ک» in «می‌کنم») counts for nothing
-   * and a more common word with another letter there wins («می‌دونم»). The best candidates are ranked again with,
-   * for each of their letters in order, the distance from that letter's key to the nearest point of the real path
-   * after the previous letter. 0 turns it off. Set from the app (benched value in keyboard/TYPING_BENCH.md).
+   * points of the finger's path, so a letter the finger passes straight through counts for nothing and a more common
+   * word with another letter there wins (bench: «جلسه» became «محاسبه», «بر» «در»). The best candidates are ranked
+   * again with, for each of their letters in order, how far the real path stays from that letter's key (see
+   * coverageDistance). 0 turns it off. Set from the app (benched value in keyboard/TYPING_BENCH.md).
    */
   public static volatile double sMirzaCoverageFactor = 0;
 

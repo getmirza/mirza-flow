@@ -155,6 +155,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onCreate()
         MirzaPacks.installTables()
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceSlide // A7: space-bar cursor slide
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -191,6 +192,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         digitHandler.removeCallbacks(digitRefresh)
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
@@ -520,6 +522,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         updateBar.onTyping()
+        spaceSlide.forget()
         // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
         if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
@@ -770,7 +773,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         mixedBeforeRead = false
         words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
-        ownWordRestarting = ownWordAtCursor()
+        ownWordRestarting = if (spaceSlide.active) null else ownWordAtCursor() // A7: read once after a slide
         try {
             super.performRestartWordSuggestion(ic)
         } finally {
@@ -1070,6 +1073,30 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    /** A7: the space-bar slide's cursor work; its deferred reads run once at the end ([reportOwnWords] and the offer). */
+    private val spaceSlide = MirzaSpaceSlideControl(
+        connection = { currentInputConnection },
+        selection = { mGlobalSelectionStartPositionDangerous to mGlobalCursorPositionDangerous },
+        catchUp = {
+            reportOwnWords(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous)
+            if (!ownWords.isEmpty) editConnection?.let { performRestartWordSuggestion(it) }
+        },
+    )
+
+    /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */
+    private fun reportOwnWords(newSelStart: Int, newSelEnd: Int) {
+        if (!ownWords.isEmpty) {
+            // After the keyboard's own edit at or past the verified text the text up to the cursor is enough (the usual
+            // typing); anything else reads the whole field.
+            val prefixEnough = ownWords.hasPending && newSelStart == newSelEnd && newSelEnd >= ownWords.verifiedLength
+            ownWords.onReport(if (prefixEnough) ownWordsTextBefore() else ownWordsText())
+            if (ownWords.isEmpty) ownWordOffer = null
+            if (ownWords.isEmpty) ownWordRefused("dropped at a report (prefix=$prefixEnough)")
+        } else {
+            ownWords.onReport(null)
+        }
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -1087,17 +1114,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (pendingWrite != null) finishPendingWrite(force = false)
         pendingDeleted = 0
         pendingRegion = Int.MAX_VALUE
-        // One read of the field, only while there are own-word records (R1): no time window, the text decides.
-        if (!ownWords.isEmpty) {
-            // After the keyboard's own edit at or past the verified text the text up to the cursor is enough (the usual
-            // typing); anything else reads the whole field.
-            val prefixEnough = ownWords.hasPending && newSelStart == newSelEnd && newSelEnd >= ownWords.verifiedLength
-            ownWords.onReport(if (prefixEnough) ownWordsTextBefore() else ownWordsText())
-            if (ownWords.isEmpty) ownWordOffer = null
-            if (ownWords.isEmpty) ownWordRefused("dropped at a report (prefix=$prefixEnough)")
-        } else {
-            ownWords.onReport(null)
-        }
+        // A7 (review 1, finding 4): a space-bar slide's own cursor moves are read once, after its last place.
+        if (!spaceSlide.deferReads(newSelStart)) reportOwnWords(newSelStart, newSelEnd)
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
         voicePanel.onSelectionReported(newSelStart, newSelEnd) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)

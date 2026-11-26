@@ -10,8 +10,8 @@ The bench fails only on its regression floors (the swipe numbers, in `TypingQual
 ## Work package A7 (26 Nov 2026): swipe ranked by letter coverage
 
 The swipe decoder (`GestureTypingDetector`) matches the finger's path only at its turning points, so a letter the finger
-passes in a straight line counts for nothing and a more common word with another letter there wins («می‌کنم» became
-«می‌دونم», «جلسه» «محاسبه», «بر» «در»). Added: the 15 best candidates are ranked again with, for each of their letters in
+passes in a straight line counts for nothing and a more common word with another letter there wins («جلسه» became
+«محاسبه», «بر» «در», «کیبرد» «کاربرد»; all three now come out right). Added: the 15 best candidates are ranked again with, for each of their letters in
 order, how far the real path stays from that letter's key beyond 1.5 halves of the key's smaller side (a path through
 or next to the key costs nothing; a missed letter does not use up the path). Weight 8 per pixel
 (`MirzaSwipeRanking`, set by the service; the bench asserts the values). Work: letters × path points for 15 words,
