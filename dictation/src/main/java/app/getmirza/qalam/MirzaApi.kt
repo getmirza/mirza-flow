@@ -67,7 +67,9 @@ class MirzaApi(private val prefs: Prefs) {
     /**
      * Blocking. Returns (cleaned text, promptic uid). [timeoutMs] > 0 bounds the whole request, a sign-in renewal
      * before it included: each call gets only the time left. [onCall] gets every call (renewal, cleanup) before it is
-     * sent, so the keyboard can cancel it (spec ب۶). The defaults keep the voice keyboard's behaviour.
+     * sent, so the keyboard can cancel it (spec ب۶). The defaults keep the voice keyboard's behaviour. [style] asks
+     * for a rewrite instead of the cleanup (V4: `formal`, `friendly`, `shorter`, `register`, `english`, `bullets`;
+     * keyboard/VOICE_PANEL.md); null sends none, as before.
      */
     fun cleanup(
         text: String,
@@ -75,11 +77,13 @@ class MirzaApi(private val prefs: Prefs) {
         mode: String = "speed",
         timeoutMs: Long = 0,
         onCall: (okhttp3.Call) -> Unit = {},
+        style: String? = null,
     ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
+            if (style != null) put("style", style)
         }
         val deadline = Deadline(timeoutMs)
         fun bounded(call: okhttp3.Call) {
@@ -95,7 +99,11 @@ class MirzaApi(private val prefs: Prefs) {
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
-            return out.getString("text") to out.getString("uid")
+            val result = out.getString("text")
+            if (style != null && (out.optString("style") != style || out.optString("raw_text") != text || result.isBlank())) {
+                throw ApiException(502, tr("بازنویسی انجام نشد", "Rewrite failed"))
+            }
+            return result to out.getString("uid")
         }
     }
 

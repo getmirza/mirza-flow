@@ -104,6 +104,14 @@ class VoicePanel(
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
+    /** The full keyboard reviews an English translation of this transcript before writing either version. */
+    var reviewEnglishTranscript: ((String) -> Unit)? = null
+
+    private var englishOn = false
+    private var englishButton: TextView? = null
+    @Volatile private var englishRecordSession: Int? = null
+    private fun englishActive() = englishOn && !keepsNothing()
+
     /**
      * Words the person typed, most useful first, sent to the speech recogniser as hints (spec ص۸). Read on a worker
      * thread; null (the voice keyboard) sends none.
@@ -234,7 +242,8 @@ class VoicePanel(
                 override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
                     val terms = if (hintsDropped) emptyList() else hintTerms()
                     lastSessionHints = terms.isNotEmpty()
-                    return DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId, termsAtSend(terms))
+                    val languages = if (englishRecordSession != null) listOf("fa") else detectDeviceLanguageHints(this@VoicePanel)
+                    return DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, termsAtSend(terms))
                 }
 
                 override fun hintsSent() = lastSessionHints
@@ -259,9 +268,18 @@ class VoicePanel(
                 override fun timing(data: Map<String, Any?>) = sendTiming(data)
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
-                override fun commit(text: String) = insertDictation(text)
+                override fun commit(text: String) = commit(text, TextOrigin.SERVER)
 
                 override fun commit(text: String, origin: TextOrigin) {
+                    val session = englishRecordSession
+                    englishRecordSession = null
+                    if (session != null) {
+                        if (session != editorSession) return
+                        if (englishActive() && !attemptProtected()) {
+                            reviewEnglishTranscript?.invoke(text)
+                            return
+                        }
+                    }
                     if (!origin.onDevice) return insertDictation(text)
                     insertDictation(offlineText(text, origin.modelLanguage))
                     offlineWritten()
@@ -281,7 +299,7 @@ class VoicePanel(
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
                 }
             },
-            cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
+            cleanupEnabled = { englishRecordSession == null && prefs.cleanupEnabled && !DictationEngines.lastWasOffline },
             onState = ::render,
             spoolStore = DictationRecovery.spoolStore(this),
             // Speech that did not become text now: sent again by itself once there is internet.
@@ -323,11 +341,12 @@ class VoicePanel(
      * The command a finished dictation's raw text is, or null. A dictation whose live text is in the field is text: a
      * command never has anything of its own in the field to clear away (review 3, finding 1; see [showLiveInField]).
      */
-    private fun commandFor(text: String): VoiceCommand? = if (voiceCommands && !liveInField) VoiceCommands.match(text) else null
+    private fun commandFor(text: String): VoiceCommand? = if (voiceCommands && !liveInField && englishRecordSession == null) VoiceCommands.match(text) else null
 
     /** A recording starts: its command belongs to the input session of this moment. */
     private fun markRecordStart() {
         recordSession = editorSession
+        englishRecordSession = editorSession.takeIf { englishActive() }
     }
 
     /**
@@ -373,6 +392,12 @@ class VoicePanel(
     fun privacyChanged() {
         // A dictation that is recording now becomes protected: the audio it already put on the disk goes.
         if (ready && keepsNothing()) controller.protect()
+        // Private mode or a sensitive field: no English mode, and it stays off after (V4).
+        if (keepsNothing() && englishOn) {
+            englishOn = false
+            if (ready) render(controller.state)
+        }
+        showEnglish()
         val off = noHintsNow()
         if (off) privacyEpoch++
         hintsOff = off
@@ -560,6 +585,8 @@ class VoicePanel(
     /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
     private fun leaveField() {
         editorSession++
+        englishOn = false
+        showEnglish()
         hintsOff = true // until the next field is known ([privacyChanged] at its start)
         if (voiceCommands) commands.fieldChanged()
     }
@@ -829,6 +856,15 @@ class VoicePanel(
         }
         add(languageButton!!)
         showLanguage()
+        englishButton = TextView(context).apply {
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(theme.keyText)
+            asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) }
+        }
+        add(englishButton!!)
+        showEnglish()
         add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
         add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
         add(toolIcon(R.drawable.sol_wave, tr("دیکته‌های اخیر", "Recent dictations"), KeyboardTools.Panel.RECENT))
@@ -971,6 +1007,42 @@ class VoicePanel(
         if (sensitive || clip.itemCount == 0) return
         clips = KeyboardTools.pushClip(clips, clip.getItemAt(0).text?.toString())
         if (openPanel == KeyboardTools.Panel.CLIPBOARD) showPanel(openPanel)
+    }
+
+    private fun showEnglish() {
+        val button = englishButton ?: return
+        val offered = reviewEnglishTranscript != null && !keepsNothing()
+        button.visibility = if (offered) View.VISIBLE else View.GONE
+        if (!offered) return
+        button.background = if (englishOn) rounded(theme.key, 12) else null
+        button.isSelected = englishOn
+        if (button.text.isNullOrEmpty() || (ready && api.auth.isSignedIn && button.contentDescription != ENGLISH_TOOL)) {
+            button.text = "فا→EN"
+            button.contentDescription = ENGLISH_TOOL
+            button.setOnClickListener { setEnglish(!englishOn) }
+        }
+    }
+
+    private fun setEnglish(on: Boolean) {
+        if (reviewEnglishTranscript == null || keepsNothing()) return
+        if (controller.state != DictationState.Idle && controller.state !is DictationState.Failed) return
+        if (on && !api.auth.isSignedIn) {
+            statusView?.showTail(tr("برای این کار وارد حساب شوید", "Sign in to use this feature"), STATUS_LINES)
+            englishButton?.apply {
+                text = tr("ورود", "Sign in")
+                contentDescription = text
+                setOnClickListener { openSettings() }
+            }
+            return
+        }
+        if (on && !OfflineEngine.isOnline(this)) {
+            statusView?.showTail(tr("این کار اینترنت می‌خواهد", "This needs an internet connection"), STATUS_LINES)
+            return
+        }
+        englishOn = on
+        showEnglish()
+        showPanel(null)
+        render(DictationState.Idle)
     }
 
     private fun languageName(language: String) = when (language) {
@@ -1128,7 +1200,7 @@ class VoicePanel(
 
     /** Live text in the field itself ([AppIdentity.liveTextInField]); removed again when the dictation ends without text. */
     private fun showLiveInField(state: DictationState) {
-        if (!AppIdentity.liveTextInField) return
+        if (!AppIdentity.liveTextInField || englishRecordSession != null) return
         val ic = currentInputConnection ?: return
         val live = when (state) {
             is DictationState.Recording -> state.live
@@ -1152,7 +1224,8 @@ class VoicePanel(
         showLiveInField(state)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         val (label, recording) = when (state) {
-            DictationState.Idle -> "" to false
+            // The English mode says it is on, so the person never gets English by surprise (V4).
+            DictationState.Idle -> (if (englishActive()) ENGLISH_ON else "") to false
             DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
             is DictationState.Recording -> state.live.ifEmpty { listeningLabel(DictationEngines.lastWasOffline) } to true
             is DictationState.AsyncRecording -> state.message to true
@@ -1255,6 +1328,8 @@ class VoicePanel(
         /** Learned or forgotten words remembered for replay over a read that was running meanwhile. */
         private const val MAX_HINT_EDITS = 64
         private const val SELECTION_HINT_CHARS = 1_000
+        private val ENGLISH_TOOL: String get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
+        private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(

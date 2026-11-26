@@ -254,6 +254,7 @@ class KeyboardHarness {
     val keysView: View get() = own("askShell")
     val emojiPanel: MirzaEmojiPanel get() = own("emojiPanel")
     val clipPanel: MirzaClipboardPanel get() = own("clipPanel")
+    val rewritePanel: MirzaRewritePanel get() = own("rewritePanel")
     /** The keys' container (the candidate strip is its top part), laid out by a test when it needs a size. */
     val askContainer: View get() = own("askContainerView")
 
