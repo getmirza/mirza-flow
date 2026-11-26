@@ -95,6 +95,12 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
    * key's own behaviour. Set by the Mirza app from its settings.
    */
   public static volatile int sMirzaSpaceLongPressCode = 0;
+
+  /**
+   * Mirza: the key font size setting, a factor on the theme's letter and label size. Read when a theme is set on a
+   * view (not while drawing); the key height does not depend on it. Set by the Mirza app from its settings.
+   */
+  public static volatile float sMirzaKeyTextScale = 1f;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -690,7 +696,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     } else if (localAttrId == com.anysoftkeyboard.api.R.attr.keyTextSize) {
       mKeyTextSize = remoteTypedArray.getDimensionPixelSize(remoteTypedArrayIndex, -1);
       if (mKeyTextSize == -1) return false;
-      mKeyTextSize = mKeyTextSize * mKeysHeightFactor;
+      mKeyTextSize = mKeyTextSize * mKeysHeightFactor * sMirzaKeyTextScale;
       Logger.d(TAG, "AnySoftKeyboardTheme_keyTextSize " + mKeyTextSize);
     } else if (localAttrId == com.anysoftkeyboard.api.R.attr.keyTextColor) {
       ColorStateList keyTextColor = remoteTypedArray.getColorStateList(remoteTypedArrayIndex);
@@ -704,7 +710,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     } else if (localAttrId == com.anysoftkeyboard.api.R.attr.labelTextSize) {
       mLabelTextSize = remoteTypedArray.getDimensionPixelSize(remoteTypedArrayIndex, -1);
       if (mLabelTextSize == -1) return false;
-      mLabelTextSize *= mKeysHeightFactor;
+      mLabelTextSize *= mKeysHeightFactor * sMirzaKeyTextScale;
     } else if (localAttrId == com.anysoftkeyboard.api.R.attr.keyboardNameTextSize) {
       mKeyboardNameTextSize = remoteTypedArray.getDimensionPixelSize(remoteTypedArrayIndex, -1);
       if (mKeyboardNameTextSize == -1) return false;

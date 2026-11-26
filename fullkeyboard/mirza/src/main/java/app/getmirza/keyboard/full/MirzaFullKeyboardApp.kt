@@ -70,12 +70,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         sp.edit().putBoolean(PREF_DEFAULTS_APPLIED, true).apply()
     }
 
-    /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance. */
-    fun syncSystemTheme() {
-        val isDark = isDarkLook(this)
-        val themeId = if (isDark) THEME_MIRZA_DARK else THEME_MIRZA_LIGHT
-        getKeyboardThemeFactory(this).setAddOnEnabled(themeId, true)
-    }
+    /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance and the high-contrast setting. */
+    fun syncSystemTheme() = MirzaLook.apply(this)
 
     companion object {
         /** The voice panel's «ظاهر کیبرد» setting (phone / light / dark), so keys, bar and voice panel always match. */

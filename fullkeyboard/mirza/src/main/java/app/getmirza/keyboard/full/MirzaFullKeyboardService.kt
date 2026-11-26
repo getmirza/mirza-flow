@@ -58,6 +58,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var clipboardReady = false
     private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
     private var clipPanel: MirzaClipboardPanel? = null
+    /** Screenshots, image send and crop (spec ک۵–ک۷, B4); like the clipboard, only after the first unlock. */
+    private val shotFeature by lazy {
+        MirzaShotFeature(
+            this,
+            MirzaShots(this, blocked = { privateNow() || !MirzaShots.allows(fieldDigits.field.kind) }, source = shotSource(), io = shotIo()),
+            closePages = ::closePages,
+            frame = { askContainerView?.let { (it.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0) to it.bottomPadding } },
+            showClip = { topBar?.showClip(it) },
+            session = { inputSession },
+        )
+    }
+    private val shots: MirzaShotFeature? get() = if (clipboardReady) shotFeature else null
+    /** The phone's image library and the worker that reads it; tests give fakes (KeyboardHarness). */
+    internal open fun shotSource(): ShotSource = MediaStoreShotSource(this)
+    internal open fun shotIo(): java.util.concurrent.Executor = MirzaShots.defaultIo
     /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
     private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
@@ -160,6 +175,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         endEditorSession()
         clipPanel?.detach()
         clip?.stop()
+        shots?.shots?.stop()
         voicePanel.onDestroy()
         super.onDestroy()
     }
@@ -193,6 +209,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
         topBar?.setSymbols(null)
         MirzaSymbolStore.save()
+        keyAccess?.pageShown(MirzaKeyNames.language(language))
     }
 
     /** A symbols page opened (spec م۲): the bar shows the person's most-used symbols, not on the number pads. */
@@ -200,6 +217,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onSymbolsKeyboardSet(keyboard)
         val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
         topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
+        keyAccess?.pageShown(MirzaKeyNames.symbols())
     }
 
     /**
@@ -212,8 +230,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    /** The keys as the screen reader sees them (ا۵); told when another page is set. */
+    private var keyAccess: MirzaKeyAccessibility? = null
+
+    /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
+    private var builtLook: String? = null
+
     override fun onCreateInputView(): View {
+        builtLook = MirzaLook.key(this)
+        MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
+        keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
 
         val bar = MirzaTopBar(
@@ -246,15 +273,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 // The field's digit shape (ع۳): the same clip, its digits converted at the tap.
                 onPasteConverted = { clipboard.takeChip()?.let { text -> pasteClip(chipDigitShape?.let { Digits.to(text, it) } ?: text) } },
             )
-            bar.setClipRow(clipChip.view)
+            bar.setClipRow(shotFeature.chipRow(resolvePalette(), clipChip.view) { clipboard.chip.shown != null })
             clipboard.onChipChanged = { shown ->
                 shown?.let { clipChip.bind(it, chipChoice(it, clipboard)) }
-                topBar?.showClip(shown != null)
+                shotFeature.syncChips()
             }
             // A rebuilt bar starts with the chip already offered, before the update row can claim the place (U-5).
             clipboard.chip.shown?.let { shown -> clipChip.bind(shown, chipChoice(shown, clipboard)); bar.showClip(true) }
-            MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = ::closePages)
+            MirzaClipboardPanel(this, resolvePalette(), clipboard, onPaste = ::pasteClip, onKeys = ::closePages, shots = shotFeature.shots, onShot = shotFeature::onAction)
         }
+        val crop = shots?.createCropPanel(resolvePalette())
         clipPanel = clips
         updateBar.attach(bar, resolvePalette())
 
@@ -301,6 +329,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM),
             )
             clips?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
+            crop?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
         }
         askShell = shell
 
@@ -335,6 +364,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
+        // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
+        if (builtLook != null && builtLook != MirzaLook.key(this)) {
+            MirzaLook.apply(this)
+            setInputView(onCreateInputView())
+        }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         digitRunOpen = false
@@ -356,6 +390,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // A password field: no «میرزا» row, nothing of it goes to a server (D-5).
         topBar?.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
         clip?.onStartInput(attribute)
+        shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         MirzaPacks.onKeyboardOpen()
@@ -392,6 +427,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         clearOwnWords()
         clip?.onFinishInput()
+        shots?.shots?.onFinishInput()
         closePages()
         MirzaSymbolStore.save()
         digitHandler.removeCallbacks(digitRefresh)
@@ -471,6 +507,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             KeyCodes.DELETE -> if (deleteWholeWord()) {
                 clip?.onTyping()
+                shots?.shots?.onTyping()
                 syncTopBarVisibility()
                 return
             }
@@ -478,6 +515,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
         clip?.onTyping()
+        shots?.shots?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
         val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) {
@@ -1102,6 +1140,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun closePages() {
         emojiPanel?.hide()
         clipPanel?.hide()
+        shots?.closeCrop()
         topBar?.setOpenPage(null)
     }
 
@@ -1290,6 +1329,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
+        shots?.onPrivateMode(on)
         // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
         if (on && (!ownWords.isEmpty || ownWordOffer != null)) {
             clearOwnWords()
@@ -1346,8 +1386,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         runCatching { startActivity(intent) }
     }
 
-    private fun resolvePalette(): TopBarPalette =
-        if (MirzaFullKeyboardApp.isDarkLook(this)) TopBarPalette.DARK else TopBarPalette.LIGHT
+    private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)
 
     private fun hideAskStripActions(container: KeyboardViewContainerView?) {
         if (container == null) return

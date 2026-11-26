@@ -2,10 +2,16 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
     <color name="mirza_dark_surface">#1A1C1E</color>
     <color name="mirza_light_surface">#E8EAED</color>
+    <color name="mirza_hc_black">#000000</color>
+    <color name="mirza_hc_white">#FFFFFF</color>
     <string name="mirza_dark_theme_name">میرزا تیره</string>
     <string name="mirza_dark_theme_description">Mirza modern dark keyboard theme</string>
     <string name="mirza_light_theme_name">میرزا روشن</string>
     <string name="mirza_light_theme_description">Mirza modern light keyboard theme</string>
+    <string name="mirza_high_contrast_dark_theme_name">میرزا کنتراست بالا تیره</string>
+    <string name="mirza_high_contrast_dark_theme_description">Mirza high-contrast dark keyboard theme</string>
+    <string name="mirza_high_contrast_light_theme_name">میرزا کنتراست بالا روشن</string>
+    <string name="mirza_high_contrast_light_theme_description">Mirza high-contrast light keyboard theme</string>
 
     <style name="MirzaGestureTrailTheme">
         <item name="gestureTrailStartColor">#DD3366FF</item>
@@ -71,9 +77,10 @@
         <item name="keyPreviewBackground">@drawable/mirza_dark_popup_bg</item>
         <item name="keyTextColor">#FFFFFF</item>
         <item name="keyPreviewTextColor">#FFFFFF</item>
-        <!-- Key-corner hints (spec م۴): #BDC1C6 on the #3C4043 key is 5.8:1, readable at 9sp (#9AA0A6 was 4.0:1). -->
+        <!-- Key-corner hints (spec م۴) and the space bar's language name (C3, WCAG AA): #BDC1C6 on the #3C4043 key
+             is 5.8:1, readable at 9sp (#9AA0A6 was 4.0:1). -->
         <item name="hintTextColor">#BDC1C6</item>
-        <item name="keyboardNameTextColor">#9AA0A6</item>
+        <item name="keyboardNameTextColor">#BDC1C6</item>
         <item name="symbolColorScheme">white</item>
 
         <item name="suggestionBackgroundImage">@color/mirza_dark_surface</item>
@@ -115,5 +122,40 @@
         <item name="keyTextStyle">normal</item>
         <item name="shadowRadius">0px</item>
         <item name="keyTextColor">#202124</item>
+    </style>
+
+    <!-- High contrast (spec م۸, ا۵): white on black and black on white, each key with a 1dp edge (WCAG 1.4.11). -->
+    <style name="MirzaHighContrastDarkTheme" parent="MirzaDarkTheme">
+        <item name="android:background">@color/mirza_hc_black</item>
+        <item name="keyBackground">@drawable/mirza_hc_dark_btn_key</item>
+        <item name="keyTextColor">#FFFFFF</item>
+        <item name="hintTextColor">#E8EAED</item>
+        <item name="keyboardNameTextColor">#FFFFFF</item>
+        <item name="suggestionBackgroundImage">@color/mirza_hc_black</item>
+        <item name="suggestionRecommendedTextColor">#FFFFFF</item>
+        <item name="suggestionNormalTextColor">#FFFFFF</item>
+        <item name="suggestionOthersTextColor">#E8EAED</item>
+    </style>
+
+    <style name="MirzaHighContrastDarkPopup" parent="MirzaDarkPopup">
+        <item name="keyBackground">@drawable/mirza_hc_dark_key_pressed</item>
+    </style>
+
+    <style name="MirzaHighContrastLightTheme" parent="MirzaLightTheme">
+        <item name="android:background">@color/mirza_hc_white</item>
+        <item name="keyBackground">@drawable/mirza_hc_light_btn_key</item>
+        <item name="keyPreviewBackground">@drawable/mirza_hc_light_popup_bg</item>
+        <item name="keyTextColor">#000000</item>
+        <item name="hintTextColor">#3C4043</item>
+        <item name="keyboardNameTextColor">#000000</item>
+        <item name="suggestionBackgroundImage">@color/mirza_hc_white</item>
+        <item name="suggestionRecommendedTextColor">#000000</item>
+        <item name="suggestionNormalTextColor">#000000</item>
+        <item name="suggestionOthersTextColor">#3C4043</item>
+    </style>
+
+    <style name="MirzaHighContrastLightPopup" parent="MirzaLightPopup">
+        <item name="android:background">@drawable/mirza_hc_light_popup_bg</item>
+        <item name="keyBackground">@drawable/mirza_hc_light_key_normal</item>
     </style>
 </resources>

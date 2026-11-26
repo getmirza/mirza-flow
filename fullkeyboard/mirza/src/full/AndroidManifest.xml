@@ -14,6 +14,13 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
     <!-- The app's own install parts (UPDATE_PACKAGES_WITHOUT_USER_ACTION, MirzaUpdateReceiver) are in
          src/selfUpdate/AndroidManifest.xml, added to every build except the store builds (U3, build.gradle). -->
+    <!-- Screenshots in the clipboard (spec ک۵, MirzaShots): asked only at first use, from the clipboard page
+         (MirzaImageAccessActivity). Without it the clipboard works and no image code runs. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 14+: declared so Android offers «selected photos only» as its own choice (not a grant that lapses);
+         the keyboard counts it as no access and does not ask again (MirzaImageAccess.isPartial). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
         android:name="app.getmirza.keyboard.full.MirzaFullKeyboardApp"
@@ -55,6 +62,13 @@
         <!-- The update's permission explanation, install start and «تازه‌ها», over whatever is open (MirzaUpdateActivity). -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaUpdateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Image access at first use, with a plain explanation, over whatever is open (spec ک۵). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaImageAccessActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
