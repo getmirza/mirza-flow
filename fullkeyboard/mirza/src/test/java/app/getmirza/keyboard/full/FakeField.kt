@@ -39,6 +39,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
     var failReplace = false
+    /** The app answers InputConnection.replaceText with true and changes nothing (Chrome on Android 15, emulator). */
+    var ignoreReplaceText = false
     /** The app refuses InputConnection.replaceText (returns false and changes nothing). */
     var failReplaceText = false
     /** The app refuses setSelection (returns false and changes nothing). */
@@ -47,6 +49,44 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var selectionShift = 0
     /** The app refuses commitText (returns false and changes nothing). */
     var failCommit = false
+    /** The app shares its text only from this offset on (a slice of a long text, ExtractedText.startOffset > 0). */
+    var extractedFrom = 0
+    /** The app shares only its first this many characters in the extracted and surrounding text (a clipped read). */
+    var readLimit = Int.MAX_VALUE
+    /** How often the keyboard read the extracted text. */
+    var extractedReads = 0
+    /**
+     * Edits made inside a batch are queued and applied only when the batch closes, and reads answer the text as it was
+     * (as Compose's text fields do, V2 review 2 A). Each queued edit reports success.
+     */
+    var deferEdits = false
+    private val queued = mutableListOf<() -> Unit>()
+    /**
+     * With [deferEdits]: a batch's edits are applied only after one more read once it closed, and that read still
+     * answers the old text (an older Compose field with value/onValueChange applies them on a later frame).
+     */
+    var applyAfterRead = false
+    private val late = mutableListOf<() -> Unit>()
+
+    /** Applies the edits held back by [applyAfterRead], after the read that returned [answer]. */
+    private fun <T> afterRead(answer: T): T {
+        if (late.isNotEmpty()) {
+            val ops = late.toList(); late.clear()
+            val (s0, e0) = selStart to selEnd
+            batch = 1; ops.forEach { it() }; batch = 0
+            report(s0, e0)
+        }
+        return answer
+    }
+    /** Characters of the surrounding text after the cursor the app shares at most (a clipped Android 12+ read). */
+    var surroundingAfterLimit = Int.MAX_VALUE
+    /** The app writes a no-break space for each space it is given (a WebView field that normalises its text). */
+    var nbspSpaces = false
+
+    private fun edit(op: () -> Boolean): Boolean {
+        if (deferEdits && batch > 0) { queued += { op() }; return true }
+        return op()
+    }
     /** The app refuses setComposingText (returns false and changes nothing). */
     var failComposingText = false
     /**
@@ -117,7 +157,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     val beforeReads = HashMap<Int, Int>()
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
         beforeReads[n] = (beforeReads[n] ?: 0) + 1
-        return if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart)
+        return afterRead(if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart))
     }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
     override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(selStart, selEnd)
@@ -126,29 +166,37 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
         if (nullReplies || nullSelection) return null
         val from = maxOf(0, selStart - beforeLength)
-        val to = minOf(text.length, selEnd + afterLength)
+        val to = minOf(text.length, selEnd + minOf(afterLength, surroundingAfterLimit), maxOf(readLimit, selEnd))
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
     override fun getCursorCapsMode(reqModes: Int): Int = 0
 
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = if (nullReplies || nullSelection) null else ExtractedText().apply {
-        text = SpannableString(this@FakeField.text)
-        startOffset = 0
-        selectionStart = selStart
-        selectionEnd = selEnd
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+        extractedReads++
+        if (nullReplies || nullSelection) return null
+        val from = extractedFrom.coerceIn(0, text.length)
+        return afterRead(ExtractedText().apply {
+            text = SpannableString(this@FakeField.text.subSequence(from, maxOf(from, minOf(this@FakeField.text.length, readLimit, from + (request?.hintMaxChars?.takeIf { it > 0 } ?: Int.MAX_VALUE)))))
+            startOffset = from
+            selectionStart = selStart - from
+            selectionEnd = selEnd - from
+        })
     }
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-        if (failComposingText) return false
-        put(text, true, newCursorPosition); return true
+    private fun normal(t: CharSequence): CharSequence = if (nbspSpaces) t.toString().replace(' ', '\u00A0') else t
+
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = edit {
+        if (failComposingText) false else { put(normal(text), true, newCursorPosition); true }
     }
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-        if (failCommit) return false
-        put(text, false, newCursorPosition); return true
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = edit {
+        if (failCommit) false else { put(normal(text), false, newCursorPosition); true }
     }
 
     /** As a text view does it: exactly [start]–[end] is replaced, wherever the selection is. */
-    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean {
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean =
+        if (ignoreReplaceText) true else edit { doReplaceText(start, end, normal(text), newCursorPosition) }
+
+    private fun doReplaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int): Boolean {
         if (failReplaceText || start < 0 || end > this.text.length || start > end) return false
         this.text.removeSpan(composing)
         this.text.replace(start, end, text)
@@ -158,7 +206,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     }
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = true
 
-    override fun setComposingRegion(start: Int, end: Int): Boolean {
+    override fun setComposingRegion(start: Int, end: Int): Boolean = edit { doSetComposingRegion(start, end) }
+
+    private fun doSetComposingRegion(start: Int, end: Int): Boolean {
         if (failReplace) return false
         text.removeSpan(composing)
         text.setSpan(composing, start.coerceIn(0, text.length), end.coerceIn(0, text.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -166,9 +216,11 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    override fun finishComposingText(): Boolean { text.removeSpan(composing); move(selStart, selEnd); return true }
+    override fun finishComposingText(): Boolean = edit { text.removeSpan(composing); move(selStart, selEnd); true }
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = edit { doDelete(beforeLength, afterLength) }
+
+    private fun doDelete(beforeLength: Int, afterLength: Int): Boolean {
         if (failDeletes) return false
         val start = maxOf(0, selStart - beforeLength)
         text.delete(selEnd, minOf(text.length, selEnd + afterLength))
@@ -177,9 +229,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    override fun setSelection(start: Int, end: Int): Boolean {
-        if (failSelection) return false
-        move((start + selectionShift).coerceIn(0, text.length), (end + selectionShift).coerceIn(0, text.length)); return true
+    override fun setSelection(start: Int, end: Int): Boolean = edit {
+        if (failSelection) false
+        else { move((start + selectionShift).coerceIn(0, text.length), (end + selectionShift).coerceIn(0, text.length)); true }
     }
 
     override fun beginBatchEdit(): Boolean {
@@ -190,7 +242,13 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     override fun endBatchEdit(): Boolean {
         if (batch == 0) return true
-        if (--batch == 0) batchStart?.let { report(it[0], it[1]) }
+        if (--batch == 0) {
+            // One report with the final state, as Compose sends it once the queued edits are applied.
+            val ops = queued.toList(); queued.clear()
+            if (applyAfterRead) { late += ops; return true }
+            batch = 1; ops.forEach { it() }; batch = 0
+            batchStart?.let { report(it[0], it[1]) }
+        }
         return true
     }
 

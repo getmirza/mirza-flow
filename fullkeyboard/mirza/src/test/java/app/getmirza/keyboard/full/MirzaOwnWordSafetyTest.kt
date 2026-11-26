@@ -341,7 +341,11 @@ class MirzaOwnWordSafetyTest {
             kb.tap(bar, tr("مرتب کن", "Tidy"))
             kb.waitFor("the tidy text") { shadowOf(android.os.Looper.getMainLooper()).idle(); field.value == tidy }
             val ownWords = MirzaFullKeyboardService::class.java.getDeclaredField("ownWords").apply { isAccessible = true }.get(kb.service) as MirzaOwnWords
-            assertTrue("the tidy text is written again: no record", ownWords.isEmpty)
+            // V2 (spec principle 3, owner: after the cleanup each changed word is restorable alone): the tidy text is
+            // written again, so no typed correction is kept; the only records are the tidy's own word changes.
+            @Suppress("UNCHECKED_CAST")
+            val records = MirzaOwnWords::class.java.getDeclaredField("changes").apply { isAccessible = true }.get(ownWords) as List<MirzaOwnWords.Change>
+            assertTrue("the tidy text is written again: no typed record: $records", records.all { it.tidy && it.typed != "تهارن" })
             kb.tap(bar, tr("برگردان", "Undo"))
             assertEquals(typed, field.value)
             assertNothingOffered("تهارن", 2)
