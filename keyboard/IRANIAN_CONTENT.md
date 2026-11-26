@@ -1,53 +1,85 @@
-# Iranian texts in the full keyboard: reviewer note (spec ه۳, ه۵; WP I3)
+# Iranian texts in the full keyboard
 
-Reader: the owner, before any release. Every text the keyboard can write from this feature is in one file:
-`fullkeyboard/mirza/src/main/assets/iranian_texts.tsv` (the built-in copy of the `iranian_texts` content pack,
-`keyboard/UPDATES.md` §7). A later pack can change or add texts without an app update; it must pass the same checks
-(`MirzaIranianTexts.parse`: every line well formed, texts at most 280 characters, every verse with its source and two
-hemistichs, every occasion with a message, every lunar occasion with its days).
+Owner review for spec rows ه۳ and ه۵. The app ships these texts in
+[`iranian_texts.tsv`](../fullkeyboard/mirza/src/main/assets/iranian_texts.tsv),
+the built-in copy of the [content pack](UPDATES.md#7-content-packs-u2-spec-ر۱).
 
-## What the person sees
+The occasion chip appears when the keyboard opens on a matching day. The first key hides it for the session.
+The close button dismisses it for the day. Settings › تایپ › مناسبت‌ها hides the chip and the occasion tab.
+For verses and courtesy phrases, open بیشتر › شعر و پیام. Tap a category, then tap the text to insert it.
+The keyboard shows the verse source beneath the text. A multiline field gets a line break between hemistichs.
+Private and sensitive fields hide these entries. Insertion is local and starts only after a tap.
 
-- **Occasion chip (ه۳).** On an occasion's day only, when the keyboard opens, the top bar shows the occasion's name
-  and «پیام‌ها» (after the clipboard and update chips). The first key hides it; «بستن» hides it for the rest of that
-  day. «پیام‌ها» opens the page on that day's messages; a tap writes one. Settings › تایپ › «مناسبت‌ها» switches it
-  off.
-- **«شعر و پیام» page (ه۵).** Only on request: «بیشتر» › «شعر و پیام». Tabs: today's occasion (on its day), «شعر»
-  (categories: عشق و دوستی، امید، پند، دلتنگی), «تعارف» (سپاس، احوال‌پرسی، پوزش، تبریک، دعوت، خداحافظی، همدردی). A
-  tap writes the text at the cursor and the keys come back. A verse is written on two lines in a field that takes
-  lines, otherwise as one line with « / »; its source shows under it and is not written.
-- **Never:** nothing is offered while typing, nothing in private mode or a sensitive field (password, code, card,
-  IBAN, phone, e-mail: no chip and no «شعر و پیام»), and nothing is sent anywhere (no usage event, no text in a report).
+## Occasion dates and messages
 
-## Decisions taken for the owner to check
+Recurring dates use the existing Jalali calendar and the device's local day. Chaharshanbe Suri is shown on the
+Tuesday before the last Wednesday of the Jalali year. The lunar dates below were transcribed as Jalali days
+from published annual calendars. The first day of Eid al-Fitr is used. Future lunar dates require a new pack.
 
-1. **Which occasions.** Iranian: نوروز (1–4 Farvardin), سیزده‌بدر, چهارشنبه‌سوری (the Tuesday evening before the last
-   Wednesday of the year), شب یلدا (30 Azar), روز معلم (12 Ordibehesht), and the days of سعدی, فردوسی/زبان فارسی,
-   مولانا, حافظ. Religious, celebrations only: روز مادر (ولادت حضرت فاطمه), روز پدر (ولادت امام علی), مبعث, میلاد امام
-   حسین, نیمهٔ شعبان, میلاد امام حسن, عید فطر, میلاد امام رضا, عید قربان, عید غدیر, میلاد پیامبر. **Left out:**
-   mourning days (no "congratulations" chip on them), the other Imams' births, national and political days, Mehregan
-   and Sepandarmazgan (their dates differ between calendars). Each can be added by a pack.
-2. **Lunar days are a table, not computed.** 1405 is from the official calendar (as published on pasoon.ir and
-   checked: every lunar month comes out 29 or 30 days). **1406 is provisional:** the official 1406 calendar was not
-   found on 26 Nov 2026; the days are from bahesab.ir. rahbordemoaser.ir differs by one day on three of them (میلاد
-   امام رضا 30 not 29 Farvardin, روز مادر 29 not 28 Aban, میلاد امام حسن 23 not 22 Bahman). **Action:** when the
-   official 1406 calendar is out, publish an `iranian_texts` pack with its days (needs «مستقر کن»).
-3. **Tone of the messages.** Written for this feature: short, warm, plain, in written Persian that reads well in a chat
-   («دستت درد نکند»، not «دستت درد نکنه»). No religious or political stance beyond naming the occasion; the religious
-   messages are plain «… مبارک!» lines. The owner may prefer the spoken form: say so and the file changes.
-4. **Verses.** Only classical poets whose work is public domain: حافظ، سعدی، مولانا، فردوسی، خیام. Each line names
-   the poet and the work; ghazal numbers are given only for the two that are certain (Hafez 1 and 3). **Please check
-   each verse against a critical edition** (for example ganjoor.net) before release; the text was written from
-   memory and checked only by reading. Notes:
-   - «میازار موری که دانه‌کش است» is Ferdowsi's verse as quoted by Saadi in the Bustan; the source says so.
-   - Khayyam's quatrains have a long-debated attribution; two lines that are widely printed under his name were chosen.
-   - «بسی رنج بردم…/عجم زنده کردم» was left out: its place in the Shahnameh is disputed.
-   - Baba Taher was left out: no couplet whose standard spelling is certain.
-5. **Courtesy phrases (تعارف).** Common phrases, written by the agent, neutral; the «همدردی» group is short
-   condolence and get-well lines.
+The 1405 dates follow the [University of Tehran Calendar Center's official calendar (PDF mirror)](https://www.avazehgostar.com/file/pdf/calendar_1405).
+For 1406, the University lists the [revised official calendar](https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1406-Edited.pdf/5544e23e-f7e7-50f7-4cbf-48ece1c607a2?t=1794908705458).
+The dates were checked against the accessible year-specific entries linked below.
 
-## Sources
+| Occasion | Jalali day | Ready messages |
+|---|---|---|
+| نوروز | 01/01–01/04 | نوروزتان پیروز! سال نو مبارک؛ سالی پر از شادی و تندرستی داشته باشید.<br>عید شما مبارک! سال تازه پر از خبرهای خوب باشد.<br>سال نو مبارک! هر روزتان نوروز، نوروزتان پیروز.<br>عیدت مبارک! امسال کلی خنده و روزهای خوب داشته باشی. |
+| سیزده‌بدر | 01/13 | سیزده‌بدر خوش بگذرد! یک روز سبز و شاد داشته باشید.<br>روز طبیعت مبارک! کنار عزیزانتان به شادی بگذرد. |
+| روز سعدی | 02/01 | روز سعدی گرامی! بهانه‌ای خوب برای دوباره خواندن گلستان. |
+| روز معلم | 02/12 | روز معلم مبارک! ممنون برای هر چیزی که یادم دادید.<br>روزتان مبارک، استاد عزیز. زحمت‌هایتان هیچ‌وقت فراموش نمی‌شود. |
+| روز فردوسی و زبان فارسی | 02/25 | روز فردوسی و پاسداشت زبان فارسی گرامی باد. |
+| روز مولانا | 07/08 | روز مولانا گرامی! امروز چند بیتی از مثنوی بخوانیم. |
+| روز حافظ | 07/20 | روز حافظ گرامی؛ امروز یک فال حافظ حسابی می‌چسبد! |
+| شب یلدا | 09/30 | شب یلدا مبارک! دلتان گرم و سفره‌تان پربرکت.<br>یلدایتان شیرین؛ به اندازهٔ یک دقیقهٔ بیشتر کنار هم بودن.<br>یلدا مبارک! بلندترین شب سال پر از خنده و قصه باشد. |
+| چهارشنبه‌سوری | Tuesday before the last Wednesday | چهارشنبه‌سوری مبارک! امشب کنار هم به شادی بگذرد.<br>چهارشنبه‌سوری خوش بگذرد؛ شاد باشید و مراقب خودتان. |
+| روز مادر | 1405/09/09، [1406/08/29](https://digipostal.ir/calendar/1406/mothers-day) | روز مادر مبارک! دنیا با تو قشنگ‌تر است.<br>مادر عزیزم، روزت مبارک. دستت را می‌بوسم.<br>روز زن و روز مادر مبارک! همیشه سالم و شاد باشید. |
+| روز پدر | 1405/10/02، [1406/09/21](https://digipostal.ir/calendar/1406/fathers-day) | روز پدر مبارک! پشتم به تو گرم است.<br>پدر عزیزم، روزت مبارک. سایه‌ات همیشه بالای سرمان باشد.<br>روز پدر مبارک! ممنون برای همهٔ زحمت‌هایت. |
+| عید مبعث | 1405/10/16، [1406/10/05](https://digipostal.ir/calendar/1406/eid-mabath) | عید مبعث مبارک!<br>عید مبعث بر شما و خانواده مبارک باد. |
+| میلاد امام حسین | 1405/10/22، [1406/10/11](https://digipostal.ir/calendar/1406/imam-hossein-birthday) | میلاد امام حسین مبارک! |
+| نیمهٔ شعبان | 1405/11/04، [1406/10/23](https://digipostal.ir/calendar/1406/imam-zaman-birthday) | نیمهٔ شعبان مبارک!<br>جشن نیمهٔ شعبان بر شما و خانواده مبارک. |
+| میلاد امام حسن | 1405/12/03، [1406/11/23](https://digipostal.ir/calendar/1406/imam-hassan-birthday) | میلاد امام حسن مبارک! |
+| عید فطر | 1405/01/01، 1405/12/19، [1406/12/08](https://digipostal.ir/calendar/1406/eid-fitr) | عید فطر مبارک!<br>عید فطرتان مبارک؛ روزهای خوبی پیش رو داشته باشید. |
+| میلاد امام رضا | 1405/02/09، [1406/01/30](https://digipostal.ir/calendar/1406/imam-reza-birthday) | میلاد امام رضا مبارک! |
+| عید قربان | 1405/03/06، [1406/02/27](https://digipostal.ir/calendar/1406/eid-adha) | عید قربان مبارک!<br>عید قربان بر شما و خانواده مبارک باد. |
+| عید غدیر | 1405/03/14، [1406/03/04](https://digipostal.ir/calendar/1406/eid-ghadir) | عید غدیر مبارک!<br>عید غدیر بر شما و خانواده مبارک باد. |
+| میلاد پیامبر | 1405/06/08، [1406/05/29](https://digipostal.ir/calendar/1406/milad-rasool-akram) | میلاد پیامبر مبارک! |
 
-- Official 1405 calendar, as listed: https://www.pasoon.ir/years/1405
-- 1406 (provisional): https://www.bahesab.ir/time/1406/ and, for the differences, https://rahbordemoaser.ir (news 324819)
-- Verses: the poets' divans and the Shahnameh (public domain); to check: https://ganjoor.net
+## Verses
+
+The selections use public-domain classical poetry. The sources link to the exact Ganjoor editions used for
+wording. Khayyam's entries use the traditional attributions in that collection. Saadi quotes Ferdowsi in the
+couplet about the ant.
+
+| Category | Text | Source |
+|---|---|---|
+| عشق و دوستی | اگر آن ترک شیرازی به دست آرد دل ما را / به خال هندویش بخشم سمرقند و بخارا را | [حافظ، دیوان، غزل ۳](https://ganjoor.net/hafez/ghazal/sh3) |
+| عشق و دوستی | درخت دوستی بنشان که کام دل به بار آرد / نهال دشمنی برکن که رنج بی‌شمار آرد | [حافظ، دیوان، غزل ۱۱۵](https://ganjoor.net/hafez/ghazal/sh115) |
+| عشق و دوستی | آسایش دو گیتی تفسیر این دو حرف است / با دوستان مروت، با دشمنان مدارا | [حافظ، دیوان، غزل ۵](https://ganjoor.net/hafez/ghazal/sh5) |
+| عشق و دوستی | من از آن روز که در بند توام آزادم / پادشاهم که به دست تو اسیر افتادم | [سعدی، غزل ۳۷۱](https://ganjoor.net/saadi/divan/ghazals/sh371) |
+| عشق و دوستی | ای ساربان، آهسته رو کآرام جانم می‌رود / وآن دل که با خود داشتم با دل‌ستانم می‌رود | [سعدی، غزل ۲۶۸](https://ganjoor.net/saadi/divan/ghazals/sh268) |
+| عشق و دوستی | دوست آن دانم که گیرد دست دوست / در پریشان‌حالی و درماندگی | [سعدی، گلستان، باب اول، حکایت ۱۶](https://ganjoor.net/saadi/golestan/gbab1/sh16) |
+| عشق و دوستی | مرده بدم زنده شدم، گریه بدم خنده شدم / دولت عشق آمد و من دولت پاینده شدم | [مولانا، دیوان شمس، غزل ۱۳۹۳](https://ganjoor.net/moulavi/shams/ghazalsh/sh1393) |
+| امید | یوسف گم‌گشته بازآید به کنعان غم مخور / کلبهٔ احزان شود روزی گلستان غم مخور | [حافظ، دیوان، غزل ۲۵۵](https://ganjoor.net/hafez/ghazal/sh255) |
+| امید | الا یا ایها الساقی ادر کاسا و ناولها / که عشق آسان نمود اول ولی افتاد مشکل‌ها | [حافظ، دیوان، غزل ۱](https://ganjoor.net/hafez/ghazal/sh1) |
+| امید | این قافلهٔ عمر عجب می‌گذرد / دریاب دمی که با طرب می‌گذرد | [خیام، رباعی ۶۶](https://ganjoor.net/khayyam/robaee/sh66) |
+| امید | از دی که گذشت هیچ از او یاد مکن / فردا که نیامده‌ست فریاد مکن | [خیام، رباعی ۱۳۶](https://ganjoor.net/khayyam/robaee/sh136) |
+| پند | بنی‌آدم اعضای یکدیگرند / که در آفرینش ز یک گوهرند | [سعدی، گلستان، باب اول، حکایت ۱۰](https://ganjoor.net/saadi/golestan/gbab1/sh10) |
+| پند | چو عضوی به درد آورد روزگار / دگر عضوها را نماند قرار | [سعدی، گلستان، باب اول، حکایت ۱۰](https://ganjoor.net/saadi/golestan/gbab1/sh10) |
+| پند | توانا بود هر که دانا بود / ز دانش دل پیر برنا بود | [فردوسی، شاهنامه، آغاز کتاب](https://ganjoor.net/ferdousi/shahname/aghaz/sh1) |
+| پند | به نام خداوند جان و خرد / کز این برتر اندیشه بر نگذرد | [فردوسی، شاهنامه، آغاز کتاب](https://ganjoor.net/ferdousi/shahname/aghaz/sh1) |
+| پند | میازار موری که دانه‌کش است / که جان دارد و جان شیرین خوش است | [سعدی، بوستان، باب دوم، بخش ۱۴ (به نقل از فردوسی)](https://ganjoor.net/saadi/boostan/bab2/sh14) |
+| دلتنگی | بشنو این نی چون شکایت می‌کند / از جدایی‌ها حکایت می‌کند | [مولانا، مثنوی، دفتر اول](https://ganjoor.net/moulavi/masnavi/daftar1/sh1) |
+| دلتنگی | هر کسی کو دور ماند از اصل خویش / باز جوید روزگار وصل خویش | [مولانا، مثنوی، دفتر اول](https://ganjoor.net/moulavi/masnavi/daftar1/sh1) |
+| دلتنگی | شب عاشقان بی‌دل چه شبی دراز باشد / تو بیا کز اول شب درِ صبح باز باشد | [سعدی، غزل ۱۹۴](https://ganjoor.net/saadi/divan/ghazals/sh194) |
+| دلتنگی | به صحرا بنگرم صحرا ته وینم / به دریا بنگرم دریا ته وینم | [باباطاهر، دوبیتی ۱۶۲](https://ganjoor.net/babataher/2beytiha/sh162) |
+
+## Courtesy phrases
+
+| Category | Text |
+|---|---|
+| سپاس | دستت درد نکند، خیلی لطف کردی.<br>ممنونم، شرمنده‌ام کردی.<br>خیلی ممنون، زحمت کشیدی.<br>از لطف شما سپاسگزارم. |
+| احوال‌پرسی | سلام، خوبی؟ حالت چطور است؟<br>سلام، وقتتان بخیر.<br>چه خبر؟ دلمان برایت تنگ شده.<br>امیدوارم حالتان خوب باشد. |
+| پوزش | ببخشید که دیر جواب دادم.<br>شرمنده، نشد بیایم.<br>بابت این پیش‌آمد عذر می‌خواهم. |
+| تبریک | تبریک می‌گویم، خیلی خوشحال شدم!<br>تولدت مبارک! سال خوبی پیش رو داشته باشی.<br>قدمش مبارک باشد!<br>مبارک است! به خوشی و شادی. |
+| دعوت | قدمتان روی چشم.<br>خوشحال می‌شویم تشریف بیاورید.<br>منتظرتان هستیم. |
+| خداحافظی | خدانگهدار، مراقب خودت باش.<br>فعلاً، به امید دیدار.<br>شب خوش، خوب بخوابی. |
+| همدردی | غم آخرتان باشد.<br>در غمتان شریکم.<br>بلا دور باشد، زود خوب شو. |

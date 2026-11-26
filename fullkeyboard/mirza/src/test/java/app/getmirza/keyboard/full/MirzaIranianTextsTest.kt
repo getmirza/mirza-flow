@@ -105,14 +105,28 @@ class MirzaIranianTextsTest {
     }
 
     @Test
+    fun `ه۳ the chip appears when the pack finishes loading in an open keyboard`() {
+        val builtin = MirzaIranianTexts.loaded
+        MirzaIranianTexts.loaded = null
+        openKeysOn(yalda)
+        assertFalse(chipShows("شب یلدا"))
+        MirzaIranianTexts.loaded = builtin
+        kb.settle()
+        assertTrue(chipShows("شب یلدا"))
+    }
+
+    @Test
     fun `ه۳ a hijri occasion comes from the year table - mother's day on 9 azar 1405, not on 9 azar 1406`() {
         assertEquals(MirzaJalali.Date(1405, 9, 9), MirzaJalali.of(LocalDate.of(2026, 11, 30)))
         openKeysOn(LocalDate.of(2026, 11, 30))
         assertTrue(names().toString(), chipShows("روز مادر"))
         kb.stop()
-        // 9 Azar 1406: the lunar day has moved (28 Aban 1406 in the table).
+        // 9 Azar 1406: the lunar day has moved to 29 Aban.
         openKeysOn(LocalDate.of(2027, 11, 30))
         assertFalse(chipShows("روز مادر"))
+        kb.stop()
+        openKeysOn(LocalDate.of(2027, 11, 20))
+        assertTrue(names().toString(), chipShows("روز مادر"))
     }
 
     @Test
@@ -144,6 +158,34 @@ class MirzaIranianTextsTest {
         assertFalse("private mode", chipShows("شب یلدا"))
         kb.tap(bar(), tr("بیشتر", "More"))
         assertFalse(names().toString(), tr("شعر و پیام", "Verses") in names())
+    }
+
+    @Test
+    fun `ه۳ turning occasions off also hides the occasion tab on its day`() {
+        MirzaOccasions.set(context, false)
+        openKeysOn(yalda)
+        kb.tap(bar(), tr("بیشتر", "More"))
+        kb.tap(bar(), tr("شعر و پیام", "Verses"))
+        assertTrue(pageOpen())
+        assertFalse(kb.views(kb.keysView).any { kb.name(it) == "شب یلدا" && kb.shown(it, kb.keysView) })
+    }
+
+    @Test
+    fun `ه۵ switching to private mode closes the open page and removes the menu item immediately`() {
+        openKeysOn(yalda)
+        kb.tap(bar(), MirzaOccasionChipView.MESSAGES)
+        assertTrue(pageOpen())
+        kb.service.privateMode(true)
+        assertFalse(pageOpen())
+        assertFalse(chipShows("شب یلدا"))
+        kb.tap(bar(), tr("بیشتر", "More"))
+        assertFalse(tr("شعر و پیام", "Verses") in names())
+        assertEquals("", kb.field.value)
+
+        kb.tap(bar(), tr("بستن", "Close"))
+        kb.service.privateMode(false)
+        kb.tap(bar(), tr("بیشتر", "More"))
+        assertTrue(tr("شعر و پیام", "Verses") in names())
     }
 
     @Test
@@ -180,7 +222,7 @@ class MirzaIranianTextsTest {
         assertTrue(pageOpen())
         tapPage("پند")
         val verse = "بنی‌آدم اعضای یکدیگرند / که در آفرینش ز یک گوهرند"
-        assertTrue("the source shows under the verse", kb.views(kb.keysView).any { (it as? TextView)?.text?.toString() == "سعدی، گلستان، باب اول" && kb.shown(it, kb.keysView) })
+        assertTrue("the source shows under the verse", kb.views(kb.keysView).any { (it as? TextView)?.text?.toString() == "سعدی، گلستان، باب اول، حکایت ۱۰" && kb.shown(it, kb.keysView) })
         tapPage(verse)
         assertEquals("one line field: the verse as one line, without its source", verse, kb.field.value)
         assertFalse(pageOpen())
@@ -250,12 +292,13 @@ class MirzaIranianTextsTest {
 
     @Test
     fun `ه۵ every verse names a classical public-domain poet and its work, and has two hemistichs`() {
-        val poets = listOf("حافظ", "سعدی", "مولانا", "فردوسی", "خیام", "باباطاهر", "نظامی")
+        val poets = setOf("حافظ", "سعدی", "مولانا", "فردوسی", "خیام", "باباطاهر")
         assertTrue(texts.verses.size >= 15)
         for (v in texts.verses) {
             assertTrue(v.text, poets.any { v.source.startsWith(it + "،") })
             assertEquals(v.text, 2, v.text.split(MirzaIranianTexts.VERSE_BREAK).size)
         }
+        assertEquals(poets, texts.verses.map { it.source.substringBefore("،") }.toSet())
         assertEquals(texts.verses.size, texts.verses.map { it.text }.toSet().size)
         assertTrue(texts.phraseCategories.size >= 5 && texts.phrases.size >= 15)
     }
@@ -272,6 +315,7 @@ class MirzaIranianTextsTest {
         assertFalse("an occasion with no message", MirzaPacks.valid(k, "occasion\tyalda\tشب یلدا\tj:09/30\n".toByteArray()))
         assertFalse("a hijri occasion with no day", MirzaPacks.valid(k, "occasion\tfitr\tعید فطر\ttable\nmessage\tfitr\tعید فطر مبارک!\n".toByteArray()))
         assertFalse("a verse with no source", MirzaPacks.valid(k, "verse\tپند\tیک / دو\n".toByteArray()))
+        assertFalse("a verse from an unlisted poet", MirzaPacks.valid(k, "verse\tپند\tیک / دو\tشاعر معاصر، دیوان\n"))
         assertFalse("an unknown record", MirzaPacks.valid(k, good + "sticker\tx\ty\n"))
         assertFalse("a day that does not exist", MirzaPacks.valid(k, good + "occasion\tx\tx\ttable\ndate\tx\t1405/09/31\nmessage\tx\tx\n"))
         assertFalse("a text too long", MirzaPacks.valid(k, good + "phrase\tسپاس\t" + "ب".repeat(MirzaIranianTexts.MAX_TEXT + 1) + "\n"))

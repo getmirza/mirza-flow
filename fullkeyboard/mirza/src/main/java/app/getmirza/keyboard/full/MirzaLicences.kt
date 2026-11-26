@@ -57,12 +57,17 @@ object MirzaLicences {
 
     val FONT = "Arabic keys: Noto Sans Arabic by the Noto Project, SIL Open Font License 1.1, https://openfontlicense.org"
 
+    private const val IRANIAN_TEXTS = "Iranian texts (iranian_texts.tsv): original Mirza messages and courtesy phrases, " +
+        "published calendar dates, and public-domain classical verses transcribed from Ganjoor (https://ganjoor.net). " +
+        "The source is shown beside each verse."
+
     /**
      * Every data file the app ships, relative to fullkeyboard/, and the notice that covers it. MirzaLicencesTest checks
      * that each shipped data file is here and in the table of MIRZA_FORK.md.
      */
     val DATA_FILES: Map<String, String> = mapOf(
         "mirza/src/main/assets/emoji.tsv" to "UNICODE",
+        "mirza/src/main/assets/iranian_texts.tsv" to "IRANIAN_TEXTS",
         "mirza/src/main/assets/persian_halfspace.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
@@ -94,7 +99,7 @@ object MirzaLicences {
     )
 
     private fun view(activity: Activity): View = activity.card {
-        for (notice in listOf(LEIPZIG, ENGLISH, ARABIC, UNICODE, ENGINE, FONT)) {
+        for (notice in listOf(LEIPZIG, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
             addView(activity.text(notice, MirzaTokens.Type.body2).apply {
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START

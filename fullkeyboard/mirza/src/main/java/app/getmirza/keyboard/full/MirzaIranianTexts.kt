@@ -2,6 +2,8 @@ package app.getmirza.keyboard.full
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -16,6 +18,7 @@ import app.getmirza.qalam.dp
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Iranian occasions with ready messages (spec ه۳) and verses and courtesy phrases (spec ه۵), WP I3. The text comes
@@ -67,9 +70,20 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
         private val monthDay = Regex("^(\\d{2})/(\\d{2})$")
         private val date = Regex("^(\\d{4})/(\\d{2})/(\\d{2})$")
         private val id = Regex("^[a-z0-9_]{1,32}$")
+        private val poets = setOf("حافظ", "سعدی", "مولانا", "فردوسی", "خیام", "باباطاهر")
 
         /** The texts in use (null until read: no chip and an empty page). */
         @Volatile var loaded: MirzaIranianTexts? = null
+            set(value) {
+                field = value
+                listeners.forEach { it() }
+            }
+
+        private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+        internal fun addListener(listener: () -> Unit) { listeners.add(listener) }
+
+        internal fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
 
         /** Today, as the phone's clock says; tests set another day. */
         @Volatile var today: () -> LocalDate = { LocalDate.now() }
@@ -115,6 +129,11 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
                     }
                     "verse" -> {
                         if (f.size != 4 || f[2].split(VERSE_BREAK).size != 2) return null
+                        val (poet, work) = f[3].split('،', limit = 2).let {
+                            if (it.size != 2) return null
+                            it
+                        }
+                        if (poet !in poets || work.isBlank()) return null
                         verses += Verse(f[1], f[2], f[3])
                     }
                     "phrase" -> {
@@ -179,6 +198,10 @@ class MirzaOccasionBar(private val context: Context, private val onMessages: () 
     private var row: MirzaOccasionChipView? = null
     private var blocked = false
     private var typing = false
+    private var open = false
+    private val main = Handler(Looper.getMainLooper())
+    private val refreshAfterLoad = Runnable { if (open) refresh() }
+    private val onLoad: () -> Unit = { main.post(refreshAfterLoad) }
 
     fun attach(bar: MirzaTopBar, palette: TopBarPalette) {
         this.bar = bar
@@ -191,19 +214,32 @@ class MirzaOccasionBar(private val context: Context, private val onMessages: () 
 
     /** The keyboard opened; [blocked]: a private or sensitive field. */
     fun onOpen(blocked: Boolean) {
+        open = true
         this.blocked = blocked
         typing = false
+        MirzaIranianTexts.addListener(onLoad)
         refresh()
+    }
+
+    fun onClose() {
+        open = false
+        MirzaIranianTexts.removeListener(onLoad)
+        main.removeCallbacks(refreshAfterLoad)
     }
 
     fun onTyping() {
         if (typing) return
         typing = true
-        refresh()
+        bar?.showOccasion(false)
+    }
+
+    fun onPrivacyChanged(blocked: Boolean) {
+        this.blocked = blocked
+        if (open) refresh()
     }
 
     private fun refresh() {
-        val o = if (typing) null else MirzaOccasions.chip(
+        val o = if (!open || typing || blocked) null else MirzaOccasions.chip(
             MirzaIranianTexts.loaded, MirzaIranianTexts.today(), MirzaOccasions.isOn(context), MirzaOccasions.closedDay(context), blocked,
         )
         o?.let { row?.bind(it) }
@@ -322,7 +358,11 @@ class MirzaIranianTextsPanel(
         view.visibility = View.GONE
     }
 
-    private fun todays() = MirzaIranianTexts.loaded?.on(MirzaIranianTexts.today()).orEmpty()
+    private fun todays() = if (MirzaOccasions.isOn(context)) {
+        MirzaIranianTexts.loaded?.on(MirzaIranianTexts.today()).orEmpty()
+    } else {
+        emptyList()
+    }
 
     private var category: String? = null
 

@@ -408,6 +408,7 @@ class MirzaTopBar(
     }
 
     fun showOccasion(show: Boolean) {
+        if (showingOccasion == show) return
         showingOccasion = show
         sync()
     }

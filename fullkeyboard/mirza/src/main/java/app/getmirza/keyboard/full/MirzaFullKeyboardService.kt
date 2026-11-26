@@ -204,6 +204,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         digitHandler.removeCallbacks(digitRefresh)
+        occasionBar.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
         clipPanel?.detach()
@@ -441,8 +442,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
-        occasionBar.onOpen(blocked = iranianTextsBlocked())
-        topBar?.setIranianTextsAvailable(!iranianTextsBlocked())
+        occasionBar.onOpen(blocked = keepsNothing())
+        topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
@@ -489,6 +490,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo = null
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         updateBar.onClose()
+        occasionBar.onClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)
@@ -1460,14 +1462,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
-    /** Spec ه۳, ه۵: nothing of these in a private or sensitive field (a password, a code, a card, a phone, an e-mail). */
-    private fun iranianTextsBlocked() = privateNow() || fieldDigits.field.sensitive
-
     /** The «شعر و پیام» page below the bar, on today's occasion when the chip opened it. */
     private fun openIranianTexts(occasion: Boolean) {
         val container = askContainerView ?: return
         closePages()
-        if (iranianTextsBlocked()) return
+        if (keepsNothing()) return
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
         iranianPanel?.show(height, container.bottomPadding, occasion)
         topBar?.setOpenPage(ToolbarAction.MORE)
@@ -1476,9 +1475,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A tap on a text: written at the cursor like an emoji, and the keys come back. Nothing is sent or kept. */
     private fun writeIranianText(text: String) {
         closePages()
-        if (iranianTextsBlocked()) return
+        if (keepsNothing()) return
         val multiLine = (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
-        beforeKeyboardEdit(selectionNow())
         onText(null, MirzaIranianTexts.toWrite(text, multiLine))
     }
 
@@ -1735,7 +1733,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
-        if (on != was) privacyBoundary()
+        if (on != was) {
+            privacyBoundary()
+            topBar?.setIranianTextsAvailable(!keepsNothing())
+            occasionBar.onPrivacyChanged(keepsNothing())
+            if (keepsNothing() && iranianPanel?.isShowing == true) closePages()
+        }
         if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
