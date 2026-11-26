@@ -15,7 +15,9 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 
 // Store builds (-Pstore=bazaar or -Pstore=myket, like the voice keyboard's bazaar and myket builds): the store updates
 // the app, so it never installs itself and its update chip opens the store page (MirzaUpdates, keyboard/UPDATES.md).
-// The store builds' own manifests and scripts are work package U3.
+// U3: a store build adds src/store/AndroidManifest.xml (no install permissions, no installer receivers) instead of
+// src/selfUpdate/AndroidManifest.xml (the silent-install permission and the installer's receiver).
+// The stores' payment screens (the voice keyboard's bazaar and myket source sets) are not part of the full keyboard yet.
 def store = providers.gradleProperty('store').getOrElse('')
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
@@ -138,6 +140,10 @@ dependencies {
 androidComponents {
     onVariants(selector().withBuildType('debug')) { variant ->
         variant.sources.manifests.addStaticManifestFile('src/debugUpdates/AndroidManifest.xml')
+    }
+    // U3: the site and test builds install their own updates (src/selfUpdate); a store build never does (src/store).
+    onVariants(selector().all()) { variant ->
+        variant.sources.manifests.addStaticManifestFile(store ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
     }
     onVariants(selector().withBuildType('release')) { variant ->
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {

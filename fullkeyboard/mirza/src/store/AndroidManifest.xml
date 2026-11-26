@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Store builds of the full keyboard (-Pstore=bazaar or -Pstore=myket, spec ر۴, work package U3): the store updates the
+  app, so the app never installs itself. Like the voice keyboard's store builds (../keyboard/src/bazaar), remove the
+  install permission and the voice keyboard's installer receiver; the full keyboard's own install parts
+  (src/selfUpdate) are not added to a store build. The update chip opens the store page (MirzaUpdateBar); content
+  packs and remote settings (MirzaPacks) work as in the site build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <receiver android:name="app.getmirza.qalam.UpdateReceiver" tools:node="remove" />
+    </application>
+</manifest>

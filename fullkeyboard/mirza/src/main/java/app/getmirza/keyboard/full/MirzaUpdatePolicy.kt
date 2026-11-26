@@ -88,15 +88,18 @@ object MirzaUpdatePolicy {
      * a path already in normal form inside a release folder ([RELEASE_FOLDERS]) naming one .apk file. A debug build's
      * test address: the same rules on its own origin, any folder.
      */
-    fun trusted(url: String, debugOrigin: String?): Boolean {
+    fun trusted(url: String, debugOrigin: String?): Boolean = trustedFile(url, debugOrigin, RELEASE_FOLDERS, apkName)
+
+    /** [trusted]'s rules for any file of the site: one file named by [name] right inside one of [folders] (U2 packs too). */
+    fun trustedFile(url: String, debugOrigin: String?, folders: List<String>, name: Regex): Boolean {
         val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
         val path = uri.rawPath ?: return false
         if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null || uri.isOpaque) return false
         if ('%' in path || "//" in path || path.split('/').any { it == "." || it == ".." }) return false
-        if (!apkName.matches(path.substringAfterLast('/'))) return false
+        if (!name.matches(path.substringAfterLast('/'))) return false
         if (debugOrigin != null && url.startsWith("$debugOrigin/")) return true
         return uri.scheme == "https" && uri.rawAuthority == "getmirza.ir" && uri.host == "getmirza.ir" && uri.port == -1 &&
-            RELEASE_FOLDERS.any { path.startsWith(it) && '/' !in path.removePrefix(it) }
+            folders.any { path.startsWith(it) && '/' !in path.removePrefix(it) }
     }
 
     /** A list entry the keyboard may act on now: [pick]'s rules, also for an offer kept from an earlier run (U-2). */
