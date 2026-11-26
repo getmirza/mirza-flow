@@ -175,14 +175,28 @@ class DictationControllerTest {
         assertEquals(listOf("نقطه"), ports.committed)
     }
 
+    // Review 3, finding 4 (26 Nov): the recogniser's end does not make a partial final. This test expected a command
+    // here until review 3; a partial followed by the end, with no final transcript, is text.
     @Test
-    fun `the same words with the recogniser's end are a command`() {
+    fun `a partial followed by the recogniser's end, with no final, is text, never a command`() {
         withCommands()
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Partial("خط بعد"))
         controller.release()
         speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `the same words as a final transcript, after the person's stop, are a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
         assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
         assertTrue(ports.committed.isEmpty())
     }
