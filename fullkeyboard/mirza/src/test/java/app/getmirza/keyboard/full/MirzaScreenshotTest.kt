@@ -62,7 +62,8 @@ class MirzaScreenshotTest {
         var watching = 0
         override fun newest(): Shot? { calls++; return shot }
         override fun open(shot: Shot): InputStream { calls++; return ByteArrayInputStream(picture) }
-        override fun thumbnail(shot: Shot, px: Int): Bitmap? { calls++; return null }
+        var thumb: Bitmap? = null
+        override fun thumbnail(shot: Shot, px: Int): Bitmap? { calls++; return thumb }
         override fun watch(onChange: () -> Unit): () -> Unit { calls++; watching++; return { watching-- } }
     }
 
@@ -158,7 +159,7 @@ class MirzaScreenshotTest {
         assertNull("android is not asked before the person's tap", shadowOf(activity).lastRequestedPermission)
         views(dialog.window!!.decorView).filterIsInstance<TextView>().first { it.text == "اجازه می‌دهم" }.performClick()
         idle()
-        assertEquals(MirzaImageAccess.permission, shadowOf(activity).lastRequestedPermission.requestedPermissions.single())
+        assertEquals(MirzaImageAccess.permission, shadowOf(activity).lastRequestedPermission.requestedPermissions.first())
         // Android's «اجازه نمی‌دهم»: remembered.
         activity.onRequestPermissionsResult(41, arrayOf(MirzaImageAccess.permission), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
         assertTrue(MirzaImageAccess.declined(context))
@@ -279,8 +280,10 @@ class MirzaScreenshotTest {
     /** An app's field that records what the keyboard commits. */
     private class ImageField(private val accept: Boolean) : android.view.inputmethod.BaseInputConnection(View(ApplicationProvider.getApplicationContext()), false) {
         val committed = mutableListOf<InputContentInfo>()
+        var flags = 0
         override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: android.os.Bundle?): Boolean {
             committed += inputContentInfo
+            this.flags = flags
             return accept
         }
     }
@@ -394,6 +397,119 @@ class MirzaScreenshotTest {
         assertEquals(0.25f, box.top, 0.01f)
         assertEquals(1f, box.right, 0f)
         assertEquals(1f, box.bottom, 0f)
+    }
+
+    // ---- review 1: grants and files, partial photo access, large and rotated pictures ----
+
+    @Test
+    fun `ک۶ image commit gives the field only the commit's own read grant, no lasting one`() {
+        val recording = GrantRecorder(context)
+        val grants = recording.grants
+        val ic = ImageField(accept = true)
+        assertEquals(MirzaImageSend.Result.COMMITTED, MirzaImageSend.send(recording, field("image/*"), ic, uri) { true })
+        assertTrue("the read grant goes with the commit", ic.flags and androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION != 0)
+        assertTrue("no grant that outlives the field: $grants", grants.isEmpty())
+    }
+
+    @Test
+    fun `ک۶ a sent picture is deleted after an hour, and old ones go when the keyboard closes`() {
+        grant()
+        val shots = shots(FakeSource(fresh()))
+        var sent: Uri? = null
+        shots.prepare(fresh(), CropBox.FULL) { sent = it }
+        idle()
+        val file = File(context.filesDir, "media/" + sent!!.lastPathSegment)
+        assertTrue(file.exists())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaCrop.KEEP_MS))
+        assertFalse("deleted after an hour", file.exists())
+
+        // Left from an earlier run (the process ended before its delete): swept when the keyboard closes.
+        val media = File(context.filesDir, "media").apply { mkdirs() }
+        val old = File(media, "mirza-shot-1-1.png").apply { writeText("x"); setLastModified(System.currentTimeMillis() - MirzaCrop.KEEP_MS - 60_000) }
+        val recent = File(media, "mirza-shot-2-2.png").apply { writeText("x") }
+        val other = File(media, "sticker.png").apply { writeText("x"); setLastModified(System.currentTimeMillis() - MirzaCrop.KEEP_MS - 60_000) }
+        shots.onFinishInput()
+        idle()
+        assertFalse(old.exists())
+        assertTrue("a picture just sent stays", recent.exists())
+        assertTrue("other files stay", other.exists())
+    }
+
+    @Test
+    fun `ک۵ partial photo access counts as no access and the page does not ask again`() {
+        // Android 14: «فقط عکس‌های انتخاب‌شده» grants only READ_MEDIA_VISUAL_USER_SELECTED.
+        shadowOf(context).grantPermissions(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        val source = FakeSource(fresh())
+        val shots = shots(source)
+        shots.onStartInput(); idle()
+        assertEquals(0, source.calls)
+        assertEquals("not offered again", MirzaShots.PageRow.None, shots.pageRow())
+    }
+
+    @Test
+    fun `ک۵ android asks for full or selected photo access, and selected-only is remembered as declined`() {
+        val activity = org.robolectric.Robolectric.buildActivity(MirzaImageAccessActivity::class.java).setup().get()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        views(dialog.window!!.decorView).filterIsInstance<TextView>().first { it.text == "اجازه می‌دهم" }.performClick()
+        idle()
+        assertEquals(
+            listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+            shadowOf(activity).lastRequestedPermission.requestedPermissions.toList(),
+        )
+        activity.onRequestPermissionsResult(
+            41,
+            arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+            intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED, android.content.pm.PackageManager.PERMISSION_GRANTED),
+        )
+        assertTrue(MirzaImageAccess.declined(context))
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun `ک۷ an uncropped png is sent as the same bytes`() {
+        grant()
+        val source = FakeSource(fresh(), png(40, 80))
+        var sent: Uri? = null
+        shots(source).prepare(fresh(), CropBox.FULL) { sent = it }
+        idle()
+        assertTrue(File(context.filesDir, "media/" + sent!!.lastPathSegment).readBytes().contentEquals(source.picture))
+    }
+
+    @Test
+    fun `ک۷ a very large picture is made smaller before it is decoded whole`() {
+        // Robolectric's region decoder gives a blank picture of the asked size: the size is checked here, the pixels of
+        // a region decode only on a phone (keyboard/progress/B4.md).
+        val source = FakeSource(fresh(), png(40, 80))
+        val file = MirzaCrop.writeForSending(context, source, fresh(), CropBox(0f, 0f, 1f, 0.5f), maxPixels = 800)!!
+        val out = BitmapFactory.decodeFile(file.path)
+        assertTrue("${out.width}×${out.height}", out.width * out.height <= 800)
+        assertEquals("the shape stays", out.width, out.height)
+    }
+
+    @Test
+    fun `ک۷ a picture turned by its exif orientation is sent and cropped as it is seen`() {
+        // A 40×80 photo, red on top: its EXIF says «turn 90° clockwise», so it is seen 80×40, red on the right.
+        val tmp = File.createTempFile("rot", ".jpg").apply { deleteOnExit() }
+        val raw = Bitmap.createBitmap(40, 80, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 80) for (x in 0 until 40) raw.setPixel(x, y, if (y < 40) Color.RED else Color.BLUE)
+        tmp.outputStream().use { raw.compress(Bitmap.CompressFormat.JPEG, 100, it) }
+        android.media.ExifInterface(tmp.path).apply { setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); saveAttributes() }
+        val source = FakeSource(fresh(), tmp.readBytes())
+
+        val whole = BitmapFactory.decodeFile(MirzaCrop.writeForSending(context, source, fresh(), CropBox.FULL)!!.path)
+        assertEquals(80 to 40, whole.width to whole.height)
+        assertTrue("red on the right", Color.red(whole.getPixel(70, 20)) > 200 && Color.blue(whole.getPixel(70, 20)) < 60)
+        assertTrue("blue on the left", Color.blue(whole.getPixel(10, 20)) > 200 && Color.red(whole.getPixel(10, 20)) < 60)
+
+        val left = BitmapFactory.decodeFile(MirzaCrop.writeForSending(context, source, fresh(), CropBox(0f, 0f, 0.5f, 1f))!!.path)
+        assertEquals(40 to 40, left.width to left.height)
+        assertTrue("only the blue half", Color.blue(left.getPixel(5, 20)) > 200 && Color.blue(left.getPixel(35, 20)) > 200)
+    }
+
+    /** A context that records every lasting URI grant. */
+    private class GrantRecorder(base: Context) : android.content.ContextWrapper(base) {
+        val grants = mutableListOf<String>()
+        override fun grantUriPermission(toPackage: String, uri: Uri, modeFlags: Int) { grants += toPackage }
     }
 
     companion object {

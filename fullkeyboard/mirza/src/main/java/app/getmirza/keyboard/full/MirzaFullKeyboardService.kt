@@ -62,13 +62,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val shotFeature by lazy {
         MirzaShotFeature(
             this,
-            MirzaShots(this, blocked = { privateNow() || fieldDigits.field.kind == FieldKind.PASSWORD }),
+            MirzaShots(this, blocked = { privateNow() || !MirzaShots.allows(fieldDigits.field.kind) }, source = shotSource(), io = shotIo()),
             closePages = ::closePages,
             frame = { askContainerView?.let { (it.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0) to it.bottomPadding } },
             showClip = { topBar?.showClip(it) },
+            session = { inputSession },
         )
     }
     private val shots: MirzaShotFeature? get() = if (clipboardReady) shotFeature else null
+    /** The phone's image library and the worker that reads it; tests give fakes (KeyboardHarness). */
+    internal open fun shotSource(): ShotSource = MediaStoreShotSource(this)
+    internal open fun shotIo(): java.util.concurrent.Executor = MirzaShots.defaultIo
     /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
     private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
@@ -1233,7 +1237,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val on = privateNow()
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
-        shots?.shots?.onPrivateMode(on)
+        shots?.onPrivateMode(on)
         // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
         if (on && (!ownWords.isEmpty || ownWordOffer != null)) {
             clearOwnWords()

@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import java.io.InputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -42,6 +43,17 @@ object MirzaImageAccess {
         get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
 
     fun isGranted(context: Context): Boolean = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    /** What the keyboard asks Android for; on Android 14+ also «selected photos only», so Android offers that choice. */
+    val requested: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 34) arrayOf(permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else arrayOf(permission)
+
+    /**
+     * Android 14+ «selected photos only»: new screenshots are never among them, so it counts as no access; the page
+     * does not offer access again (the explanation said once what full access is for).
+     */
+    fun isPartial(context: Context): Boolean = Build.VERSION.SDK_INT >= 34 && !isGranted(context) &&
+        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
 
     fun declined(context: Context): Boolean = prefs(context).getBoolean(DECLINED, false)
     fun setDeclined(context: Context, declined: Boolean) { prefs(context).edit().putBoolean(DECLINED, declined).apply() }
@@ -94,14 +106,14 @@ class MirzaShotChip(var doneId: Long = -1) {
 /**
  * Screenshots in the keyboard (spec ک۵): the newest one on the clipboard page and, when it is fresh, as a chip in the
  * top bar. All MediaStore work runs on [io]; the key-press path only reads [chip]'s field ([onTyping]).
- * [blocked]: private mode or a sensitive field (password). [granted]: image access.
+ * [blocked]: private mode or a field other than plain text or an address ([allows]). [granted]: image access.
  */
 class MirzaShots(
     private val context: Context,
     private val blocked: () -> Boolean,
     private val granted: () -> Boolean = { MirzaImageAccess.isGranted(context) },
-    val source: ShotSource = testSource ?: MediaStoreShotSource(context),
-    private val io: Executor = testIo ?: defaultIo,
+    val source: ShotSource = MediaStoreShotSource(context),
+    private val io: Executor = defaultIo,
     private val main: Handler = Handler(Looper.getMainLooper()),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -131,6 +143,14 @@ class MirzaShots(
     private val expire = Runnable { if (chip.onTick(now()) == null) onChipChanged(null) else scheduleExpiry() }
     private val refreshSoon = Runnable { refresh() }
 
+    /** Private mode or a sensitive field now: nothing of the phone's images shows. */
+    val isBlocked: Boolean get() = blocked()
+    /** The keyboard is open in a field. */
+    val isOpen: Boolean get() = open
+
+    // Sent pictures left by an earlier run (the process ended before their delete).
+    init { io.execute { runCatching { MirzaCrop.sweep(context) } } }
+
     /** The keyboard opened in a field: with access, read the newest screenshot and watch for new ones. */
     fun onStartInput() {
         open = true
@@ -144,6 +164,7 @@ class MirzaShots(
         generation++
         stopWatching()
         dropChip()
+        io.execute { runCatching { MirzaCrop.sweep(context) } }
     }
 
     /** A key was pressed: one field read when no chip shows (constant time, spec س). */
@@ -152,7 +173,8 @@ class MirzaShots(
         dropChip()
     }
 
-    fun onPrivateMode(on: Boolean) { if (on) { dropChip(); newest = null } }
+    /** Private mode on: the chip goes, and a page that shows the newest screenshot draws again without it. */
+    fun onPrivateMode(on: Boolean) { if (on) { dropChip(); newest = null; onNewest() } }
 
     fun dismissChip() = dropChip()
 
@@ -176,7 +198,7 @@ class MirzaShots(
 
     fun pageRow(): PageRow = when {
         blocked() -> PageRow.None
-        !granted() -> if (MirzaImageAccess.declined(context)) PageRow.None else PageRow.Ask
+        !granted() -> if (MirzaImageAccess.declined(context) || MirzaImageAccess.isPartial(context)) PageRow.None else PageRow.Ask
         else -> newest?.takeIf { now() - it.takenAt in -MirzaShotChip.CLOCK_SLACK_MS until CARD_MS }?.let { PageRow.Newest(it) } ?: PageRow.None
     }
 
@@ -189,12 +211,22 @@ class MirzaShots(
         }
     }
 
-    /** Crops [shot] to [box] and writes it for sending, on [io]; [done] gets the file's address, or null. */
+    /**
+     * Crops [shot] to [box] and writes it for sending, on [io] at normal priority (the person waits for it); [done]
+     * gets the file's address, or null. The file is deleted after [MirzaCrop.KEEP_MS].
+     */
     fun prepare(shot: Shot, box: CropBox, done: (Uri?) -> Unit) {
         if (!granted()) return done(null)
         io.execute {
-            val uri = runCatching { MirzaCrop.writeForSending(context, source, shot, box) }
-                .onFailure { android.util.Log.w("MirzaShots", "prepare: ${it.javaClass.simpleName}") }.getOrNull()
+            val thread = Thread.currentThread()
+            val priority = thread.priority
+            thread.priority = Thread.NORM_PRIORITY
+            val file = try {
+                runCatching { MirzaCrop.writeForSending(context, source, shot, box) }
+                    .onFailure { android.util.Log.w("MirzaShots", "prepare: ${it.javaClass.simpleName}") }.getOrNull()
+            } finally { thread.priority = priority }
+            val uri = file?.let { runCatching { FileProvider.getUriForFile(context, context.packageName, it) }.getOrNull() }
+            if (file != null) main.postDelayed({ io.execute { file.delete() } }, MirzaCrop.KEEP_MS)
             main.post { done(uri) }
         }
     }
@@ -229,10 +261,10 @@ class MirzaShots(
         /** The page shows the newest screenshot of the last day. */
         const val CARD_MS = 24 * 60 * 60 * 1000L
         private const val WATCH_DELAY_MS = 600L
-        /** Tests of the real service: a fake image library and a worker that runs at once. */
-        @androidx.annotation.VisibleForTesting var testSource: ShotSource? = null
-        @androidx.annotation.VisibleForTesting var testIo: Executor? = null
-        private val defaultIo: Executor by lazy {
+        /** Screenshots show only in ordinary text fields and address fields: none in password, code, card, phone, number or e-mail fields. */
+        fun allows(kind: FieldKind): Boolean = kind == FieldKind.TEXT || kind == FieldKind.URL
+
+        internal val defaultIo: Executor by lazy {
             Executors.newSingleThreadExecutor { Thread(it, "mirza-shots").apply { priority = Thread.MIN_PRIORITY } }
         }
     }

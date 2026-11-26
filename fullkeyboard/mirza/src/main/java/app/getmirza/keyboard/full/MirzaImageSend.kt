@@ -40,8 +40,7 @@ object MirzaImageSend {
     ): Result {
         if (info != null && ic != null && accepts(info, mime)) {
             val content = InputContentInfoCompat(uri, ClipDescription(tr("عکس صفحه", "Screenshot"), arrayOf(mime)), null)
-            // As the engine's image insert does: the field's app may read the file (also before Android 7.1).
-            runCatching { context.grantUriPermission(info.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            // The read grant goes with the commit and ends with it (Android 7.1+; the keyboard needs 8): no lasting grant.
             val done = runCatching {
                 InputConnectionCompat.commitContent(ic, info, content, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
             }.getOrDefault(false)

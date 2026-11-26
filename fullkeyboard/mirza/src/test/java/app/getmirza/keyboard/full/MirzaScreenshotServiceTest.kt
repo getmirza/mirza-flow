@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,6 +40,10 @@ class MirzaScreenshotServiceTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val source = MirzaScreenshotTest.FakeSource(null)
     private var nextId = 100L
+    /** The image worker waits: the test decides when a read or a send finishes. */
+    private var holdIo = false
+    private val held = ArrayDeque<Runnable>()
+    private fun finishIo() { holdIo = false; while (held.isNotEmpty()) held.removeFirst().run(); kb.settle() }
 
     private val sendChip get() = tr("فرستادن عکس صفحه", "Send screenshot")
     private val clipButton get() = tr("کلیپ‌بورد", "Clipboard")
@@ -50,8 +55,8 @@ class MirzaScreenshotServiceTest {
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() }
         if (granted) shadowOf(context as android.app.Application).grantPermissions(MirzaImageAccess.permission)
         else shadowOf(context as android.app.Application).denyPermissions(MirzaImageAccess.permission)
-        MirzaShots.testSource = source
-        MirzaShots.testIo = java.util.concurrent.Executor { it.run() }
+        KeyboardHarness.shotSource = source
+        KeyboardHarness.shotIo = java.util.concurrent.Executor { if (holdIo) held += it else it.run() }
         kb.start()
         MirzaImageAccess.setChipDone(context, -1)
         MirzaImageAccess.setDeclined(context, false)
@@ -61,8 +66,8 @@ class MirzaScreenshotServiceTest {
     @After
     fun tearDown() {
         kb.stop()
-        MirzaShots.testSource = null
-        MirzaShots.testIo = null
+        KeyboardHarness.shotSource = null
+        KeyboardHarness.shotIo = null
     }
 
     private fun chipShown() = kb.buttons(kb.topBar.view).any { kb.name(it) == sendChip }
@@ -147,6 +152,145 @@ class MirzaScreenshotServiceTest {
         assertFalse(chipShown())
         kb.tap(kb.topBar.view, clipButton)
         assertTrue(pageViews().none { it.tag == MirzaShotCard.TAG || it.tag == MirzaShotCard.TAG_ASK })
+    }
+
+    // ---- review 1: field changes during a load or a send; sensitive kinds ----
+
+    private val decor get() = kb.service.window.window!!.decorView
+    private fun cropShown() = kb.views(decor).any { it is MirzaCropPanel.CropView && kb.shown(it, decor) }
+    private fun password() = EditorInfo().apply { packageName = "com.example.bank"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+    private fun chat() = EditorInfo().apply {
+        packageName = "org.telegram.messenger"
+        fieldId = 7
+        inputType = InputType.TYPE_CLASS_TEXT
+        EditorInfoCompat.setContentMimeTypes(this, arrayOf("image/*"))
+    }
+
+    private fun chipThenCrop() {
+        source.thumb = android.graphics.Bitmap.createBitmap(40, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        newScreenshot()
+        kb.reopen()
+        kb.settle()
+        assertTrue(chipShown())
+    }
+
+    @Test
+    fun `ک۷ the crop page opens from the chip, and private mode closes it`() {
+        start(granted = true)
+        chipThenCrop()
+        kb.tap(kb.topBar.view, tr("بریدن و فرستادن", "Crop and send"))
+        kb.settle()
+        assertTrue("the crop page shows", cropShown())
+        kb.service.privateMode(true)
+        kb.settle()
+        assertFalse("private mode closes the crop page", cropShown())
+    }
+
+    @Test
+    fun `ک۷ a picture that loads after the field turned into a password field never opens the crop page`() {
+        start(granted = true)
+        chipThenCrop()
+        holdIo = true
+        kb.tap(kb.topBar.view, tr("بریدن و فرستادن", "Crop and send"))
+        kb.open(password())
+        finishIo()
+        assertFalse(cropShown())
+    }
+
+    @Test
+    fun `ک۷ a picture that loads after another field opened never opens the crop page`() {
+        start(granted = true)
+        chipThenCrop()
+        holdIo = true
+        kb.tap(kb.topBar.view, tr("بریدن و فرستادن", "Crop and send"))
+        kb.reopen()
+        finishIo()
+        assertFalse(cropShown())
+    }
+
+    @Test
+    fun `ک۵ private mode turned on with the clipboard page open removes the screenshot card`() {
+        start(granted = true)
+        newScreenshot()
+        kb.reopen()
+        kb.settle()
+        kb.tap(kb.topBar.view, tr("بستن", "Close"))
+        kb.tap(kb.topBar.view, clipButton)
+        assertTrue("the card shows", pageViews().any { it.tag == MirzaShotCard.TAG })
+        kb.service.privateMode(true)
+        kb.settle()
+        assertTrue("no card in private mode", pageViews().none { it.tag == MirzaShotCard.TAG })
+    }
+
+    @Test
+    fun `ک۶ a send that finishes after another chat of the same app opened commits nothing there`() {
+        start(granted = true)
+        val chatA = ImageField()
+        newScreenshot()
+        kb.im.restartInput(chatA, chat())
+        kb.settle()
+        assertTrue(chipShown())
+        holdIo = true
+        kb.tap(kb.topBar.view, sendChip)
+        val chatB = ImageField()
+        kb.im.restartInput(chatB, chat()) // the same app and field id: another chat
+        finishIo()
+        assertTrue("nothing in chat A", chatA.committed.isEmpty())
+        assertTrue("nothing in chat B", chatB.committed.isEmpty())
+        val chooser = shadowOf(kb.service).nextStartedActivity ?: shadowOf(context as android.app.Application).nextStartedActivity
+        assertEquals("the share sheet lets the person choose", Intent.ACTION_CHOOSER, chooser?.action)
+    }
+
+    @Test
+    fun `ک۶ a send that finishes after the keyboard closed commits nothing and opens no share sheet`() {
+        start(granted = true)
+        val chatA = ImageField()
+        newScreenshot()
+        kb.im.restartInput(chatA, chat())
+        kb.settle()
+        holdIo = true
+        kb.tap(kb.topBar.view, sendChip)
+        kb.service.onFinishInputView(true)
+        finishIo()
+        assertTrue(chatA.committed.isEmpty())
+        assertNull(shadowOf(kb.service).nextStartedActivity ?: shadowOf(context as android.app.Application).nextStartedActivity)
+    }
+
+    /** In a field of [info]: no chip and no read of the phone's images. */
+    private fun assertNoShots(info: EditorInfo) {
+        start(granted = true)
+        newScreenshot()
+        val before = source.calls
+        kb.open(info)
+        kb.settle()
+        assertFalse("no chip", chipShown())
+        assertEquals("no read of the image library", before, source.calls)
+    }
+
+    private fun field(type: Int, hint: String? = null) = EditorInfo().apply { packageName = "com.example.form"; inputType = type; hintText = hint }
+
+    @Test
+    fun `ک۵ a phone number field shows no screenshot`() = assertNoShots(field(InputType.TYPE_CLASS_PHONE))
+
+    @Test
+    fun `ک۵ a number field shows no screenshot`() = assertNoShots(field(InputType.TYPE_CLASS_NUMBER))
+
+    @Test
+    fun `ک۵ a one-time code field shows no screenshot`() = assertNoShots(field(InputType.TYPE_CLASS_NUMBER, "کد تایید"))
+
+    @Test
+    fun `ک۵ a card number field shows no screenshot`() = assertNoShots(field(InputType.TYPE_CLASS_NUMBER, "شماره کارت"))
+
+    @Test
+    fun `ک۵ an e-mail field shows no screenshot`() = assertNoShots(field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+
+    @Test
+    fun `ک۵ an address field shows the screenshot chip`() {
+        start(granted = true)
+        newScreenshot()
+        kb.open(field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI))
+        kb.settle()
+        assertTrue(chipShown())
     }
 
     /** A messenger's field that takes images and records them. */

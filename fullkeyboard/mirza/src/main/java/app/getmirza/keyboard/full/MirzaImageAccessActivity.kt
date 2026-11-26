@@ -8,6 +8,7 @@ import android.os.Bundle
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.Snack
 import app.getmirza.qalam.tr
 
 /**
@@ -31,7 +32,7 @@ class MirzaImageAccessActivity : Activity() {
                 DialogButton(tr("نه، ممنون", "No, thanks")) { answer(false) },
                 DialogButton(tr("اجازه می‌دهم", "Allow"), DialogButton.Style.PRIMARY) {
                     asking = true
-                    requestPermissions(arrayOf(MirzaImageAccess.permission), REQUEST)
+                    requestPermissions(MirzaImageAccess.requested, REQUEST)
                 },
             ),
         )
@@ -41,7 +42,14 @@ class MirzaImageAccessActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (requestCode != REQUEST) return
-        answer(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        fun granted(name: String) = permissions.indexOf(name).let { it >= 0 && grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED }
+        val full = granted(MirzaImageAccess.permission)
+        // «Selected photos only» (Android 14+): new screenshots never show; said once, then not asked again.
+        if (!full && granted(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)) Snack.show(
+            applicationContext,
+            tr("برای نمایش عکس صفحهٔ تازه، دسترسی به همهٔ عکس‌ها لازم است. می‌توانید آن را در تنظیمات اندروید بدهید.", "To show new screenshots, Mirza needs access to all photos. You can allow it in Android's settings."),
+        )
+        answer(full)
     }
 
     private fun answer(granted: Boolean) {

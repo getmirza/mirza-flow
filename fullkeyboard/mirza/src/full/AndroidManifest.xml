@@ -18,6 +18,9 @@
     <!-- Screenshots in the clipboard (spec ک۵, MirzaShots): asked only at first use, from the clipboard page
          (MirzaImageAccessActivity). Without it the clipboard works and no image code runs. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 14+: declared so Android offers «selected photos only» as its own choice (not a grant that lapses);
+         the keyboard counts it as no access and does not ask again (MirzaImageAccess.isPartial). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
