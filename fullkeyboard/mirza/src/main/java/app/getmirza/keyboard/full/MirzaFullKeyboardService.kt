@@ -219,6 +219,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
         topBar?.setSymbols(null)
         MirzaSymbolStore.save()
+        keyAccess?.pageShown(MirzaKeyNames.language(language))
     }
 
     /** A symbols page opened (spec م۲): the bar shows the person's most-used symbols, not on the number pads. */
@@ -226,6 +227,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onSymbolsKeyboardSet(keyboard)
         val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
         topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
+        keyAccess?.pageShown(MirzaKeyNames.symbols())
     }
 
     /**
@@ -238,8 +240,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    /** The keys as the screen reader sees them (ا۵); told when another page is set. */
+    private var keyAccess: MirzaKeyAccessibility? = null
+
+    /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
+    private var builtLook: String? = null
+
     override fun onCreateInputView(): View {
+        builtLook = MirzaLook.key(this)
+        MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
+        keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
 
         val bar = MirzaTopBar(
@@ -363,6 +374,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
+        // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
+        if (builtLook != null && builtLook != MirzaLook.key(this)) {
+            MirzaLook.apply(this)
+            setInputView(onCreateInputView())
+        }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         digitRunOpen = false
@@ -1380,8 +1396,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         runCatching { startActivity(intent) }
     }
 
-    private fun resolvePalette(): TopBarPalette =
-        if (MirzaFullKeyboardApp.isDarkLook(this)) TopBarPalette.DARK else TopBarPalette.LIGHT
+    private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)
 
     private fun hideAskStripActions(container: KeyboardViewContainerView?) {
         if (container == null) return

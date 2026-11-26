@@ -18,6 +18,25 @@
         nameResId="@string/mirza_light_theme_name"
         popupThemeRes="@style/MirzaLightPopup"
         themeRes="@style/MirzaLightTheme" />
+    <!-- Mirza high contrast (spec م۸, ا۵): chosen by the Mirza app's «کنتراست بالا» setting, not listed on its own. -->
+    <KeyboardTheme
+        id="f4b8c1d0-6a9e-4b3a-9d21-100000000003"
+        description="@string/mirza_high_contrast_dark_theme_description"
+        gestureTrailThemeRes="@style/MirzaGestureTrailTheme"
+        iconsThemeRes="@style/MirzaDarkKeyIconTheme"
+        index="0"
+        nameResId="@string/mirza_high_contrast_dark_theme_name"
+        popupThemeRes="@style/MirzaHighContrastDarkPopup"
+        themeRes="@style/MirzaHighContrastDarkTheme" />
+    <KeyboardTheme
+        id="f4b8c1d0-6a9e-4b3a-9d21-100000000004"
+        description="@string/mirza_high_contrast_light_theme_description"
+        gestureTrailThemeRes="@style/MirzaGestureTrailTheme"
+        iconsThemeRes="@style/MirzaLightKeyIconTheme"
+        index="0"
+        nameResId="@string/mirza_high_contrast_light_theme_name"
+        popupThemeRes="@style/MirzaHighContrastLightPopup"
+        themeRes="@style/MirzaHighContrastLightTheme" />
     <KeyboardTheme
         description="@string/yochees_dark_keyboard_theme_description"
         iconsThemeRes="@style/YocheesDarkKeyIconTheme"
