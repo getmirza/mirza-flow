@@ -181,8 +181,8 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
 ## 7. Content packs (U2, spec ر۱)
 
 Code: `MirzaPackPolicy.kt` (kinds, manifest entry, decisions, plain Kotlin), `MirzaPacks.kt` (`MirzaPackStore` on disk,
-`MirzaPackSync` download, `MirzaRemoteSettings`, `MirzaPacks` hooks, `MirzaPackWorker`). Tests: `MirzaPackPolicyTest`,
-`MirzaPacksTest`.
+and the settings in it, `MirzaPackSync` download, `MirzaPacks` hooks, `MirzaPackWorker`), `MirzaNextWords.Compact`.
+Tests: `MirzaPackPolicyTest`, `MirzaPacksTest`.
 
 Data the keyboard reads is updated apart from the app. The app always ships a built-in copy and works without any pack.
 
@@ -195,57 +195,73 @@ Data the keyboard reads is updated apart from the app. The app always ships a bu
 | `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
 
 Only `dictionary`, `half_space` and `next_words` download anything (review 1, finding 1); the other kinds are skipped
-until their reader exists. Limits per pack (about 3x today's built-in table; `MirzaPackKind`):
+until their reader exists. Limits per pack (`MirzaPackKind`), checked before and while a table is built:
 
-| Kind | Bytes | Lines | Words in all | Line rule |
-|---|---|---|---|---|
-| `dictionary` | 4 MiB | 240,000 | 240,000 | `word<TAB>score` (0–255), sorted by the word without half-spaces |
-| `half_space` | 1 MiB | 20,000 | 40,000 | `typed<TAB>spelling`; the spelling is the typed word with only half-spaces or spaces added |
-| `next_words` | 8 MiB | 200,000 | 900,000 | `word<TAB>next next ...`, at most 16 next words |
+| Kind | Bytes | Lines | Words in all | Different words | Parsed table (estimate) | Line rule |
+|---|---|---|---|---|---|---|
+| `dictionary` | 4 MiB | 240,000 | 240,000 | 240,000 | 8 MiB | `word<TAB>score` (0–255), sorted by the word without half-spaces |
+| `half_space` | 1 MiB | 20,000 | 40,000 | 40,000 | 6 MiB | `typed<TAB>spelling`; the spelling is the typed word with only half-spaces or spaces added |
+| `next_words` | 6 MiB | 150,000 | 700,000 | 200,000 | 12 MiB | `word<TAB>next next ...`, at most 16 next words |
 
-Every word is at most 48 letters. With at most 3 files a kind (in use, the confirmed one before it, one waiting) the
-packs take at most 39 MiB on the phone.
+Every word is at most 48 letters. The next-word table is kept compact (`MirzaNextWords.Compact`: every different word
+once in one char array, the lines as word numbers): today's built-in table takes about 3 MB instead of about 10 MB, and
+its reader stops at the limits above, so a parsed table never takes more than 12 MiB (review 2, finding 6). With at
+most 3 files a kind (a new one in use, the confirmed one before it, one waiting) the packs take at most 33 MiB on the
+phone.
 
-The readers take the file from `MirzaPacks.open(context, kind)` at the line where they opened the asset before; the
-suggestion engine itself is unchanged. AnySoftKeyboard's own binary dictionary (the add-on pack) is not a pack yet.
+Each reader gets its text from `MirzaPacks.load(context, kind) { text -> ... }` at the line where it opened the asset
+before; the suggestion engine itself is unchanged. AnySoftKeyboard's own binary dictionary (the add-on pack) is not a
+pack yet.
 
-A pack is one file in the table's own format (UTF-8 text, the same lines as the asset). The app downloads, checks and
-uses it like this:
+A pack is one file in the table's own format (UTF-8 text, the same lines as the asset). **A pack is used only from the
+app's next start: the tables are read once per process and nothing is switched while the keyboard runs** (decision of
+26 Nov after two reviews of PR #79: no live switch, so no stale loads and no session bookkeeping).
 
-1. **Look.** At keyboard open, at most every `check_hours` (remote setting, default 6), never before the first unlock.
-   Packs only on an unmetered network (WorkManager `UNMETERED`); there is no "use mobile data" choice yet.
-2. **Check.** The manifest entry must pass the APK's address rules (section 1) in a `packs/` folder, have a SHA-256 and
-   a size up to 16 MB, and be newer than what the phone has (the built-in copy, the one in use, the one waiting). A pack
-   whose `min_version_code` is above the running app is skipped (`full_pack_skipped reason=needs_app`) and the app's own
-   update look runs (a store build's chip then opens the store page). The download follows no redirect and stops one
-   byte past the listed size. Size, SHA-256, the kind's limits above and the table's own reader (strict UTF-8, at
-   least one entry) must agree before any table is built from it,
-   else the pack is refused for good (`full_pack_failed reason=size_mismatch|sha_mismatch|corrupt`); a new version is
-   news again.
-3. **Switch.** A checked pack waits. At the next keyboard open it becomes the one in use and its table is read again
-   (never on a key press); the last confirmed one is kept as the rollback target (a pack switched to and never
-   confirmed is replaced, not kept). The switch writes a crash marker and a new switch number (`gen`) first.
-4. **Confirm.** The marker is cleared only when that switch's tables finished loading and a keyboard session closed
-   normally after that (review 1, finding 2). A quick close while the tables still load, or a table that fails to
-   load, confirms nothing.
-5. **Rollback.** A new process that still finds the marker asks Android how the last one ended (ApplicationExitInfo,
-   Android 11+). A crash or a freeze: back to the confirmed pack, or the built-in copy, and the new one is refused
-   (`full_pack_rolled_back reason=crash`). Any other end (force stop, low memory) or an Android that does not say: the
-   pack is tried again, at most 3 starts in all, then refused (`reason=unconfirmed`). A pack file whose SHA-256 no
-   longer matches on the phone goes the same way (`reason=damaged`). An app update that ships a newer built-in copy
-   wins over an older pack.
-6. **Taken back.** When every manifest answered with a good document, a pack newer than the newest version it lists for
-   its kind (or of a kind it no longer lists) is refused and dropped, and the confirmed one before it, or the built-in
-   copy, is read again (`reason=revoked`, review 1, finding 4). A broken manifest takes nothing back.
+1. **Look.** When an input view is shown, at most every `check_hours` (remote setting, default 6), never before the
+   first unlock. Settings and manifests are read on any network; pack files only on an unmetered network (WorkManager
+   `UNMETERED`); there is no "use mobile data" choice yet.
+2. **Check.** The manifest must be good as a whole: `format` 1 and every entry an object with `name`, `version` (a whole
+   number from 1), `url`, `size_bytes` (from 1), `sha256` (64 lowercase hex characters) and, when present,
+   `min_version_code` (a whole number). One bad entry refuses the whole manifest: nothing is downloaded or taken back
+   on its word (review 2, finding 3). An entry must then pass the APK's address rules (section 1) in a `packs/`
+   folder, fit its kind's size, and be newer than what the phone has (the built-in copy, the one in use, the one
+   waiting). A pack whose `min_version_code` is above the running app is skipped (`full_pack_skipped
+   reason=needs_app`) and the app's own update look runs (a store build's chip then opens the store page). The
+   download follows no redirect, stops one byte past the listed size and never waits for the answer's end. Then, on
+   the download's own thread: size, SHA-256, strict UTF-8, the kind's limits and line rules, and the table's own
+   reader builds a table from it that is thrown away. Any failure refuses the pack for good (`full_pack_failed
+   reason=size_mismatch|sha_mismatch|corrupt`); a new version is news again. A good pack is written to its file, then
+   named `pending` in the state.
+3. **Start.** At the app's next start, before any table is read (off the main thread; the readers wait for it), the
+   pending pack becomes the one in use (`full_pack_switched`). A pack in use that no start has confirmed yet is a
+   trial: this start is counted in the state before the pack is read.
+4. **Confirm.** A trial is confirmed when its table finished loading in this process and an input view was shown, in
+   either order. From then on it is the way back for later packs.
+5. **Rollback.** A trial that was started 2 times and never confirmed is dropped at the next start, before it is read:
+   back to the confirmed pack, or the built-in copy, and the dropped one is refused (`full_pack_rolled_back
+   reason=unconfirmed`). So a pack that crashes the keyboard is read 2 times at most. Android is not asked how the
+   process ended (ApplicationExitInfo is not used): two starts in a row that end before any input view is shown, for
+   example two restarts of the phone with no typing in between, also drop a healthy pack; the phone then stays on the
+   confirmed pack until a newer version comes. A pack whose reader fails at a start (`reason=unreadable`) is dropped
+   at once and the built-in copy is read in that same start. A pack file whose SHA-256 no longer matches on the phone
+   (`reason=damaged`) is dropped the same way but not refused: it is downloaded again. An app update that ships a
+   newer built-in copy wins over an older pack.
+6. **Taken back.** When every manifest answered with a good document, a pack newer than the newest version it lists
+   for its kind (or of a kind it no longer lists) leaves the state and is refused (`reason=revoked`, review 1,
+   finding 4), also while packs are switched off (review 2, finding 3). The listed version is then downloaded again
+   if the phone does not have it. A broken manifest, or one that did not answer, takes nothing back. **A table that
+   is already read stays until the app's next start**: taking a pack back, like the kill switch, works from the next
+   start, not at once.
 
-One packs thread does the switches, settings changes, take-backs and the reloads they cause, one at a time. Each table
-load takes a number first and its table goes live only while no newer load of that kind began, so a slow load of a
-pack switched off never lands after the built-in table. The state is saved before any file is deleted; at each start
-files the state does not name (a process killed in between) are deleted.
-
-On the phone: `files/packs/state.properties` (written to a temporary file, then renamed) and
-`files/packs/<kind>/<version>-<sha256>.pack`. Events carry the kind, version and a short reason, never content, and
-none in private mode.
+State on the phone: the one file `files/packs/state.properties` (pack state and the last good settings) and
+`files/packs/<kind>/<version>-<sha256>.pack`. Every change of the state (a start, a pack kept, a take-back, a
+confirmation, settings) runs on the one packs thread, one at a time, as: copy the state, change the copy, write it
+whole (temporary file, fsync, rename); only after that is a file the new state no longer names deleted. A change that
+cannot be written changes nothing: a start that cannot be counted reads only confirmed packs, a download or a settings
+document that cannot be kept is not used, and no file is deleted. Files no state names (a process killed between a
+file and its state) are deleted at a start, but only from a state that was read; when the state file cannot be read,
+the built-in copies are used and nothing is changed, downloaded or deleted until it can (review 2, finding 5). Events
+carry the kind, version and a short reason, never content, and none in private mode.
 
 Manifest (`packs/manifest.json`):
 
@@ -265,8 +281,9 @@ Manifest (`packs/manifest.json`):
 }
 ```
 
-A manifest with another `format` is ignored; an unknown `name` is ignored. Test builds (`-PupdateChannel=beta`) read
-the beta manifest too; per kind the higher version wins, the public one on a tie.
+A manifest with another `format` or with a bad entry is ignored as a whole; an entry with an unknown `name` (a kind of
+a newer server) is left out. Test builds (`-PupdateChannel=beta`) read the beta manifest too; per kind the higher
+version wins, the public one on a tie; packs are taken back only when both manifests answered.
 
 Not done: a signature on the manifest (the plan says "signed"; today the trust is https to getmirza.ir with no redirect
 plus the SHA-256, like the APK list; a signature needs a key the owner holds: owner decision). The emoji panel and the
@@ -282,16 +299,17 @@ kinds with no table have no reader.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `switches.packs` | true | false: the built-in copies are used again at once and no pack is downloaded (a kill switch for a bad pack). |
-| `switches.update_check` | true | false: the background app-update look (section 3) pauses, for at most 7 days from when that document came; a forced update is still looked for once a day; «بررسی به‌روزرسانی» still works (review 1, finding 5). |
+| `switches.packs` | true | false: no pack is downloaded and, from the app's next start, the built-in copies are used (a kill switch for a bad pack; the tables a running keyboard already read stay until that start). The manifest is still read, so packs can be taken back while it is off. Back to true: the packs the phone kept are read again from the next start. |
+| `switches.update_check` | true | false: the background app-update look (section 3) pauses for 7 days from the first document that said so (reading the same answer again does not move the end; a document that says true ends it, and a later false starts a new 7 days); a forced update is still looked for once a day, in every list, and a kept forced offer is dropped when every list answered and none forces a version any more; «بررسی به‌روزرسانی» still works (reviews 1 and 2). |
 | `numbers.check_hours` | 6 (1–168) | Hours between background looks for packs and settings. |
 
 Settings are read on any network (they are small). A document with another `format`, a `switches` or `numbers` that
 is not an object, a known key of the wrong type or a number out of range is refused as a whole
 (`full_settings_rejected`): the last good one stays, and a test build goes on to the public document when the beta
-one is refused; before any good one,
-the defaults above. The last good document is kept in `files/packs/settings.json`. Unknown keys are ignored, so a newer
-server never breaks an older app. A new key gets its default in `MirzaPackPolicy.SETTINGS` before any code reads it.
+one is refused; before any good one, the defaults above. The values of the last good document are kept in the packs
+state file (`files/packs/state.properties`, section 7). Until that file was looked at after a start, the app's
+background update look waits, so a pause is never missed. Unknown keys are ignored, so a newer server never breaks an
+older app. A new key gets its default in `MirzaPackPolicy.SETTINGS` before any code reads it.
 Tuning numbers for typing (for example the auto-correct threshold) are not read yet: the suggestion engine is owned by
 work package Q until it merges.
 
@@ -323,12 +341,22 @@ Publishing steps (only after the owner's «مستقر کن»):
    `min_version_code` = the lowest app `versionCode` whose reader understands the file.
 5. `chmod 644` both files. Check that `https://getmirza.ir/app/keyboard-full/packs/manifest.json` answers with the
    new entry and the file's SHA-256 matches.
-6. Roll back a bad pack: set `switches.packs` to false in `settings.json` (phones go back to the built-in copies at
-   their next settings look), then restore `manifest.json.bak`: phones drop every pack newer than the manifest lists
-   (section 7, step 6) and the switch can go back to true. A phone goes down to a lower version only this way.
+6. Roll back a bad pack. A pack that stops the keyboard from coming up needs no step: each phone drops it by itself
+   after 2 starts (section 7, step 5). For a pack that is wrong but does not crash:
+   1. Restore `manifest.json.bak` (or remove the bad entry). Result: at its next look (any network, at most
+      `check_hours` later) each phone drops every pack newer than the manifest lists and downloads the listed one.
+   2. Optional, to stop downloads meanwhile: set `switches.packs` to false in `settings.json`; set it back to true
+      after step 1. Phones read the manifest while it is false, and at each look before the settings, so a phone that
+      sees true again has dropped the bad pack first (unless the manifest did not answer it at that look).
+   3. Both steps work from each phone's next start of the app, not at once: a keyboard that is running keeps the
+      table it read (it restarts with the phone, an app update, or when Android ends it). There is no way today to
+      take a table out of a running keyboard.
+   A phone goes down to a lower version only this way. Never publish another content under a version that was
+   listed before: a version taken back is refused on the phones that had it.
 7. Settings: back up `settings.json`, write the new one, check it with `jq` and against section 8 before it goes live.
 
 Emulator test (debug builds): serve a folder holding `packs/manifest.json`, the pack files and `settings.json` with
 `python3 -m http.server 8765`, then
 `adb shell run-as app.getmirza.keyboard.full sh -c 'echo http://10.0.2.2:8765/ > files/packs_test_url'` and force-stop
-the app. Remove the file after the test.
+the app. Open the keyboard (the look), wait for the download on Wi-Fi, force-stop again: the pack is used from that
+next start. Remove the file after the test.
