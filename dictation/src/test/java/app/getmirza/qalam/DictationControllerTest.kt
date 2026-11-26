@@ -568,6 +568,84 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `a result decoded on the phone carries its model language`() {
+        cleanupOn = false // the keyboard skips the server cleanup for a dictation on the phone
+        ports.onDeviceLanguage = "en"
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("Ref AB١٢"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("Ref AB١٢"), ports.committed)
+        assertEquals(listOf(TextOrigin(onDevice = true, model = OfflineModelInfo("test-en", "en"))), ports.origins)
+    }
+
+    @Test
+    fun `live text of a phone link that names no model is not the phone model's`() {
+        // Review 2 A4-3: the model was reloaded during the dictation, so the link's decodes ran on more than one model
+        // and the link names none ([RealtimeSession.model] is null). Nothing may then treat the text as Persian.
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onDeviceModelKnown = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("Ref AB١٢, علي?"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("Ref AB١٢, علي?"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `the phone model failed and the server sent the whole audio - the result is the server's`() {
+        // Review A4-3: the offline link fails, the batch fallback goes to the server; its text must not be treated
+        // as text of the phone model (it would be rewritten by the offline rules).
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
+        controller.press()
+        ports.frameSink!!(byteArrayOf(1, 2, 3), 3)
+        repeat(3) { ports.listener!!.onFailure(RuntimeException("model")) }
+        controller.release()
+        ports.asyncDone!!(Result.success("می روم"))
+
+        assertEquals(listOf("می روم"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `after a phone link fails, live text of the server retry is the server's`() {
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
+        controller.press()
+        ports.onDeviceLanguage = null // the retry goes to the server
+        ports.listener!!.onFailure(RuntimeException("model"))
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("می روم"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("می روم"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `text cleaned by the server is the server's even after a phone dictation`() {
+        ports.onDeviceLanguage = "fa"
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("می روم"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        ports.cleanupDone!!(Result.success("می‌روم."))
+
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
     fun `auth error during retry is not retried`() {
         controller.press()
         ports.listener!!.onFailure(ApiException(401, "unauthorized"))
@@ -1037,6 +1115,12 @@ internal class FakePorts : DictationPorts {
     var cleanupArgs: Pair<String, String?>? = null
     var cleanupDone: ((Result<String>) -> Unit)? = null
     val committed = mutableListOf<String>()
+    /** Where each committed text was decoded, as the controller reports it (review A4-3). */
+    val origins = mutableListOf<TextOrigin>()
+    /** When set, the next opened links run on the phone with a model in this language. */
+    var onDeviceLanguage: String? = null
+    /** False: the next opened phone links name no model (their decodes ran on more than one). */
+    var onDeviceModelKnown = true
     var asyncAudio: ByteArray? = null
     var asyncDone: ((Result<String>) -> Unit)? = null
     val sessionAttempts = mutableListOf<String>()
@@ -1053,10 +1137,13 @@ internal class FakePorts : DictationPorts {
         this.listener = listener
         session = FakeSession()
         val s = session
-        val onPhone = onDevice
+        val language = onDeviceLanguage
+        val known = onDeviceModelKnown
+        val onPhone = onDevice || language != null
         return object : RealtimeSession() {
             override val onDevice: Boolean get() = onPhone
             override val finishGraceMs: Long get() = if (onPhone) 20_000 else 1500
+            override val model: OfflineModelInfo? get() = language?.takeIf { known }?.let { OfflineModelInfo("test-$it", it) }
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
@@ -1081,8 +1168,11 @@ internal class FakePorts : DictationPorts {
         cleanupDone = done
     }
 
-    override fun commit(text: String) {
+    override fun commit(text: String) = commit(text, TextOrigin.SERVER)
+
+    override fun commit(text: String, origin: TextOrigin) {
         committed.add(text)
+        origins.add(origin)
     }
 
     val commands = mutableListOf<VoiceCommand>()

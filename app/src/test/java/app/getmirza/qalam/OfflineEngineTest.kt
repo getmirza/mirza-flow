@@ -147,6 +147,75 @@ class OfflineSessionTest {
         session.end()
     }
 
+    /**
+     * A controlled engine for the reload race (review 2 A4-3): like the real one it has a "current" model that
+     * anything may switch at any time, and it answers each decode with the model that ran it.
+     */
+    private class ReloadingDecoder(vararg models: OfflineModelInfo) : OfflineDecoder {
+        private val runs = models.toList()
+        private var n = 0
+        /** What the engine has loaded when nobody is decoding: the model the session started on. */
+        @Volatile var current: OfflineModelInfo = runs.first()
+        var afterDecode: () -> Unit = {}
+        override fun prepare() {}
+        override fun decode(samples: FloatArray) = decodeTagged(samples).text
+        override fun decodeTagged(samples: FloatArray): Decoded {
+            val ran = runs[minOf(n++, runs.lastIndex)]
+            current = ran // reloaded for this decode
+            return Decoded(if (ran.language == "en") "Ref AB١٢, علي?" else "سلام علي", ran).also { afterDecode() }
+        }
+    }
+
+    private val fa = OfflineModelInfo("fa-small", "fa")
+    private val en = OfflineModelInfo("en-small", "en")
+
+    private fun phrase(session: OfflineSession) = (tone(800) + silence(900)).let { session.sendAudio(it, it.size) }
+
+    @Test fun `review 2 A4-3 - a decode on a reloaded model is tagged with the model that ran it, not the one loaded before or after`() {
+        // The session starts on the Persian model; its one decode runs on the English model; right after the decode
+        // the Persian model is loaded again. The engine's state says "fa" before and after; the decode says "en".
+        val rec = Recorder()
+        val decoder = ReloadingDecoder(en)
+        decoder.current = fa
+        decoder.afterDecode = { decoder.current = fa }
+        val session = OfflineSession(decoder, rec)
+        assertEquals("open", rec.next())
+        assertEquals(null, session.model)
+        phrase(session)
+        assertEquals(ServerMessage.Final("Ref AB١٢, علي? "), rec.next())
+        assertEquals(fa, decoder.current)
+        assertEquals(en, session.model)
+        session.end()
+    }
+
+    @Test fun `review 2 A4-3 - decodes on two models leave the session with no model, for good`() {
+        val rec = Recorder()
+        val session = OfflineSession(ReloadingDecoder(fa, en, fa, fa), rec)
+        assertEquals("open", rec.next())
+        phrase(session)
+        assertEquals(ServerMessage.Final("سلام علي "), rec.next())
+        assertEquals(fa, session.model)
+        phrase(session)
+        assertEquals(ServerMessage.Final("Ref AB١٢, علي? "), rec.next())
+        assertEquals(null, session.model)
+        phrase(session)
+        phrase(session)
+        assertEquals(ServerMessage.Final("سلام علي "), rec.next())
+        assertEquals(ServerMessage.Final("سلام علي "), rec.next())
+        assertEquals(null, session.model)
+        session.end()
+    }
+
+    @Test fun `a decoder that cannot name its model gives a session with no model`() {
+        val rec = Recorder()
+        val session = OfflineSession(FakeDecoder(), rec)
+        assertEquals("open", rec.next())
+        phrase(session)
+        assertEquals(ServerMessage.Final("سلام "), rec.next())
+        assertEquals(null, session.model)
+        session.end()
+    }
+
     @Test fun `numbers in the output become digits`() {
         val rec = Recorder()
         val session = OfflineSession(FakeDecoder(text = { "صد و بیست" }), rec)

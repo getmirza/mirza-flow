@@ -59,7 +59,8 @@ test fail without their fix.
 2. The fence ends only at a real separator (`!MirzaOwnWords.isWordChar(code)`): not at a half-space or a vowel mark.
 3. Orchestrator decision (reversible): `DictationPorts.onPhoneByChoice()` (= `prefs.useOfflineModel`). Chosen on-phone
    or protected: no spool, no recovery. On the phone only because offline or signed out, and not protected: spool
-   and recovery as before. No on-phone attempt sends its audio while the person waits.
+   and recovery as before, and the server fallback inside the attempt as before (`staysOnPhone()` is false). Two
+   tests of PR #78 describe that fallback; they now set `onPhoneChosen = false`.
 4. Labels «پسورد», «رمزعبور», «کدتایید», «کلمه‌ی عبور».
 5. `guardAt` is null unless a record is at or before the copy time.
 

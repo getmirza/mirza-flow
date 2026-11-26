@@ -14,6 +14,14 @@ object MirzaHalfSpace {
 
     @Volatile private var corrections: Map<String, String> = emptyMap()
 
+    /**
+     * D1b review 1, F2: joined forms that are words of their own as well as their half-space form («میدانی» field /
+     * «می‌دانی» you know). The half-space form is offered in the bar; space keeps what was typed. Hand-reviewed, the
+     * same list as BAR_ONLY in the Persian pack's dictionary/tools/halfspace.py (which also deleted the pairs whose
+     * half-space form is not a word, such as «میلادی» -> «می‌لادی»).
+     */
+    val BAR_ONLY = setOf("میدانی", "میمونی", "آنهای")
+
     /** Reads the pairs (off the main thread) and plugs the rewriter into the keyboard engine. */
     fun install(context: Context) {
         val app = context.applicationContext
@@ -24,7 +32,8 @@ object MirzaHalfSpace {
                     val target = corrections[typed.toString()]
                     // No half-space pair: Persian typo fixing (MirzaTypoFix, work package D1).
                     if (target == null) MirzaTypoFix.rewrite(typed, list, highlighted, autoCorrect)
-                    else rewrite(target, typed, list, highlighted, autoCorrect)
+                    // A joined form that is also a word («میدانی»): the half-space form is offered, space keeps it (D1-R2).
+                    else rewrite(target, typed, list, highlighted, autoCorrect && typed.toString() !in BAR_ONLY)
                 }
         }, "mirza-halfspace").start()
     }

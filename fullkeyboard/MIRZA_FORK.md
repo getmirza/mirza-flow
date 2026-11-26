@@ -7,7 +7,14 @@ Persian word data (work package D1, 25 Nov 2026; rebuild with `addons/languages/
 - Word list `addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml` (81,965 words after wave 2a removed 47 misspellings; the engine builds
   `persian_words_1.dict` and `persian_words_2.dict`, 1.07 MB together, from it; 0.60 MB before), the half-space map
   `mirza/src/main/assets/persian_halfspace.tsv`, the typo-fix table `mirza/src/main/assets/persian_words.tsv` and the
-  next-word table `mirza/src/main/assets/persian_nextwords.tsv`.
+  next-word table `mirza/src/main/assets/persian_nextwords.tsv`. D1b (26 Nov 2026): the real-word table
+  `mirza/src/main/assets/persian_realwords.tsv` (`dictionary/tools/realwords.py`: 56,060 words of the same four corpora,
+  seen at least 10 times, that the typo-fix table lacks, with their corpus score; 1.0 MB) — space keeps such a word
+  unless its fix is far more common (`PersianTypoFixer.MAX_REAL_WORD_GAP` = 120). The gap is on the score scale of the
+  shipped `persian_words.tsv`: a downloaded dictionary pack with another score scale shifts the comparison, so such a
+  pack must keep the scale (or the gap be re-measured). D1b review 1: hand-reviewed lists `realwords_keep.tsv` (real
+  words marked "always keep", score 255) and `realwords_drop.tsv` (corpus typos left out), and the reviewed «…ی» pairs
+  in `halfspace.py`.
 - Sources, all from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der
   Wissenschaften zu Leipzig; InfAI), https://wortschatz.uni-leipzig.de. Licence: CC BY 4.0. Checked on 25 Nov 2026 at
   https://wortschatz.uni-leipzig.de/en/usage: "The text corpora offered for download are made available under the
@@ -38,7 +45,7 @@ screen follow this table (`MirzaLicencesTest`).
 | File | Source and version | Licence | Commercial redistribution | Notice needed |
 |---|---|---|---|---|
 | `emoji.tsv` | Unicode `emoji-test.txt` 15.1 (`mirza/tools/emoji.py`) | Unicode License v3 | yes | Copyright line and permission notice (screen: UNICODE) |
-| `persian_halfspace.tsv`, `persian_words.tsv`, `persian_nextwords.tsv`, `PersianPrebuild.xml`, `persian_words_1.dict`, `persian_words_2.dict` | Leipzig Corpora Collection, corpora listed above, plus Mirza hand lists | CC BY 4.0 (downloads page) | yes | Attribution, citation, licence link (screen: LEIPZIG) |
+| `persian_halfspace.tsv`, `persian_words.tsv`, `persian_nextwords.tsv`, `persian_realwords.tsv`, `PersianPrebuild.xml`, `persian_words_1.dict`, `persian_words_2.dict` | Leipzig Corpora Collection, corpora listed above, plus Mirza hand lists | CC BY 4.0 (downloads page) | yes | Attribution, citation, licence link (screen: LEIPZIG) |
 | `lulua.combined.gz`, `arabic_words_1.dict`, `arabic_words_2.dict`, `arabic_words_3.dict` | lulua word list (PromyLOPh/lulua), 2019 (`date=1572789457`, version 1). lulua's page names OpenSubtitles 2018, the UN Parallel Corpus v1.0 and the Tanzil Quran text as its corpora | The AnySoftKeyboard copy is Apache 2.0, but the data comes from third-party corpora: OpenSubtitles subtitles have unclear copyright; the UN corpus has its own terms; Tanzil text is CC BY 3.0, verbatim use only | **unknown** (OpenSubtitles, UN); Tanzil word counts: probably yes | Tanzil Project name and link, OpenSubtitles and UN source naming (screen: ARABIC) |
 | `en_wordlist.combined.gz`, `english_words_1.dict`, `english_words_2.dict` | AnySoftKeyboard English list, header `version=54, date=1414726273` (AOSP-style list) and the frequency inputs below | Apache 2.0 as published by AnySoftKeyboard; the origin of the 2014 base list is not documented in the repo | **unknown** | Apache notice, MASC and Wikipedia notices (screen: ENGLISH) |
 | `inputs` (English: 144 text files such as `110CYL067.txt`, `sw2014-ms98-a-trans.txt`, Wikipedia pages) | MASC of the Open American National Corpus and Wikipedia pages (`LICENSE_for_en_wikipedia.txt`) | MASC: CC BY 3.0 US (anc.org/data/masc, "for any purpose"); the site footer says "All rights reserved". Wikipedia: CC BY-SA 3.0 | MASC: probably yes; **unknown** for the footer conflict and for ShareAlike on Wikipedia pages | Attribution (screen: ENGLISH). Build input only: the app ships words and counts, not this text |

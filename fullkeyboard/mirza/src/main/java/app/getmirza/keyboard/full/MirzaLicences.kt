@@ -21,7 +21,7 @@ object MirzaLicences {
     )
 
     val LEIPZIG = """
-        Persian word list, typo-fix table, half-space map and next-word table: derived from the Leipzig Corpora
+        Persian word list, typo-fix table, real-word table, half-space map and next-word table: derived from the Leipzig Corpora
         Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig;
         InfAI). Corpora: ${LEIPZIG_CORPORA.joinToString(", ")}.
         What was derived: word frequencies and word-pair counts only, turned into scores; the app holds no corpus
@@ -66,6 +66,7 @@ object MirzaLicences {
         "mirza/src/main/assets/persian_halfspace.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
+        "mirza/src/main/assets/persian_realwords.tsv" to "LEIPZIG",
         "addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_1.dict" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_2.dict" to "LEIPZIG",

@@ -249,7 +249,7 @@ class DictationSpoolTest {
         assertEquals(1, kept)
     }
 
-    @Test fun `such an attempt still does not send its audio while the person waits`() {
+    @Test fun `such an attempt goes to the server when its engine gives no text, as before`() {
         protectedController { false }
         ports.onDevice = true
         ports.onPhoneChosen = false
@@ -257,11 +257,25 @@ class DictationSpoolTest {
         ports.listener!!.onOpen()
         repeat(10) { speakFrame() }
         controller.release()
-        repeat(3) { ports.runDelayed() }
-        assertEquals(null, ports.asyncAudio)
+        ports.listener!!.onClosed()
+        assertEquals(32_000, ports.asyncAudio?.size)
+        ports.asyncDone!!(Result.failure(java.io.IOException("offline")))
         assertTrue(controller.state is DictationState.Failed)
         assertEquals("kept for the later try", 1, files().size)
         assertEquals(1, kept)
+    }
+
+    @Test fun `a protected attempt on the phone that the person did not choose is not sent to the server`() {
+        protectedController { true }
+        ports.onDevice = true
+        ports.onPhoneChosen = false
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(10) { speakFrame() }
+        controller.release()
+        ports.listener!!.onClosed()
+        assertEquals(null, ports.asyncAudio)
+        assertTrue(files().isEmpty())
     }
 
     @Test fun `a protected attempt on the phone that the person did not choose keeps nothing`() {
