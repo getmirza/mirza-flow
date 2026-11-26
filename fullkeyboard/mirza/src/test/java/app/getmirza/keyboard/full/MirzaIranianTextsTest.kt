@@ -240,17 +240,21 @@ class MirzaIranianTextsTest {
         for (c in listOf('\u202A', '\u202E', '\u2066', '\u2069')) assertNull("U+" + c.code.toString(16), MirzaIranianTexts.parse(head + "a" + c + "b\ndate\tx\t1405/12/29\n"))
     }
 
-    private fun openAndForget() = MirzaOccasionBar(context) {}.onOpen(blocked = false)
+    /** Opens a bar and drops it (a destroyed service); returns only a weak reference to it. */
+    private fun openAndForget(): java.lang.ref.WeakReference<MirzaOccasionBar> {
+        val bar = MirzaOccasionBar(context) {}
+        bar.onOpen(blocked = false)
+        return java.lang.ref.WeakReference(bar)
+    }
 
     @Test
     fun `a keyboard that was never closed is not kept alive by the pack loader`() {
         val before = MirzaIranianTexts.listenerCount()
-        openAndForget() // opened, never closed (a destroyed service)
+        val bar = openAndForget() // opened, never closed (a destroyed service)
         assertEquals(before + 1, MirzaIranianTexts.listenerCount())
-        var gone = false
-        // <= before: other bars from earlier tests may be collected in the same GC, which is fine; up to 5 s on a loaded host.
-        repeat(100) { if (!gone) { System.gc(); Thread.sleep(50); gone = MirzaIranianTexts.listenerCount() <= before } }
-        assertTrue("the static listener set holds nothing strongly", gone)
+        // The forgotten bar itself must be collected: exact, and tolerant of other bars collected in the same GC.
+        repeat(100) { if (bar.get() != null) { System.gc(); Thread.sleep(50) } } // up to 5 s on a loaded host
+        assertNull("the static listener set holds nothing strongly", bar.get())
     }
 
     @Test
