@@ -301,6 +301,157 @@ class MirzaTrustTest {
         assertFalse(MirzaWordReports.isOn(context))
     }
 
+    // ---- C2 review 1 ----
+
+    private val clipboardManager get() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+    /** The voice panel's own old history (prefs "mirza_clipboard"): the full keyboard must never write it. */
+    private fun voiceClipHistory(): String = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).getString("items", "").orEmpty()
+
+    /** Finding 1: the voice panel's clipboard listener is off in the full keyboard; the keys' store is the one history. */
+    @Test
+    fun `C2r1-1 the voice panel keeps no clipboard copy of its own, in private mode or not`() {
+        kb.service.privateMode(true)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("", "رمز خصوصی ۱۲۳"))
+        kb.idle()
+        kb.service.privateMode(false)
+        kb.tap(kb.topBar.view, tr("حالت صوتی", "Voice mode"))
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("", "کپی عادی"))
+        kb.idle()
+        kb.closeAndOpen()
+        assertFalse("voice history: ${voiceClipHistory()}", voiceClipHistory().contains("رمز خصوصی"))
+        assertFalse("voice history: ${voiceClipHistory()}", voiceClipHistory().contains("کپی عادی"))
+        assertTrue("the keys' store keeps the ordinary copy", MirzaClipStore.get(context).visible().any { it.text == "کپی عادی" })
+        assertTrue("and not the private one", MirzaClipStore.get(context).visible().none { it.text.contains("رمز خصوصی") })
+    }
+
+    /** Finding 1: a copy made while a code field has the input session, with the keys hidden, is not kept. */
+    @Test
+    fun `C2r1-1 a copy made while a code field has the session, keys hidden, is not kept`() {
+        kb.service.onFinishInputView(true)
+        kb.service.onStartInput(kb.textField().apply { hintText = "کد تایید" }, false)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("", "۴۸۲۹۱۷"))
+        kb.idle()
+        kb.service.onStartInput(kb.textField().apply { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "شماره شبا" }, false)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("", "IR120170000000123456789012"))
+        kb.idle()
+        kb.service.onStartInput(kb.textField(), false)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("", "یادداشت عادی"))
+        kb.idle()
+        val kept = MirzaClipStore.get(context).visible().map { it.text }
+        assertTrue("kept: $kept", "۴۸۲۹۱۷" !in kept && kept.none { it.startsWith("IR12") })
+        assertTrue("an ordinary field's copy is kept: $kept", "یادداشت عادی" in kept)
+    }
+
+    /** Finding 2: a plain text field labelled only «Code» or «کد» is a code field (private); «کد تخفیف» stays text. */
+    @Test
+    fun `C2r1-2 a text field labelled only Code is private`() {
+        for (label in listOf("Code", "کد", "PIN", "Code:")) {
+            open { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = label }
+            assertTrue(label, kb.service.isPrivateNow())
+        }
+        open { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "کد تخفیف" }
+        assertFalse("a discount code field stays ordinary", kb.service.isPrivateNow())
+    }
+
+    /** Finding 2: card, IBAN, e-mail and phone fields have no «میرزا» row, so nothing of them can go to «مرتب کن». */
+    @Test
+    fun `C2r1-2 iban, card, e-mail and phone fields offer no «مرتب کن»`() {
+        val fields = listOf<EditorInfo.() -> Unit>(
+            { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "شماره شبا" },
+            { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "شماره کارت" },
+            { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS },
+            { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "شماره موبایل" },
+        )
+        for ((i, info) in fields.withIndex()) {
+            open(info)
+            val ai = kb.views(kb.topBar.view).firstOrNull { kb.name(it) == tr("هوش مصنوعی میرزا", "Mirza AI") }
+            assertTrue("field $i: the «میرزا» row is offered", ai == null || ai.visibility != View.VISIBLE)
+        }
+        open { }
+        val ai = kb.views(kb.topBar.view).first { kb.name(it) == tr("هوش مصنوعی میرزا", "Mirza AI") }
+        assertEquals("an ordinary field again", View.VISIBLE, ai.visibility)
+    }
+
+    /** Finding 2: a text field named as a card or an IBAN predicts nothing and learns nothing; the paste chip stays. */
+    @Test
+    fun `C2r1-2 card and iban text fields predict and learn nothing`() {
+        for (hint in listOf("شماره کارت", "شماره شبا")) {
+            open { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = hint }
+            if (!kb.service.keysShown()) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+            assertFalse("$hint: not private mode (the paste chip stays, ع۳)", kb.service.isPrivateNow())
+            kb.type("سلم")
+            assertEquals("$hint: no suggestions", emptyList<String>(), kb.service.strip())
+            kb.service.pickSuggestionManually(0, "میرزاگرامی")
+            kb.idle()
+            assertFalse("$hint: learned", kb.service.knows("میرزاگرامی"))
+        }
+        open { }
+        kb.type("سلم")
+        assertTrue("an ordinary field suggests again", kb.service.strip().isNotEmpty())
+    }
+
+    /** Finding 3: a word typed across a change of private mode is never learnt or reported; the text does not change. */
+    @Test
+    fun `C2r1-3 a word that crosses the private boundary is neither learnt nor reported`() {
+        kb.type("میرزاگ")
+        kb.service.privateMode(true)
+        kb.type("رامی")
+        kb.service.privateMode(false)
+        assertEquals("the text on screen stays", "میرزاگرامی", field.value)
+        kb.service.pickSuggestionManually(0, "میرزاگرامی") // the typed word, if the bar still offered it
+        kb.idle()
+        kb.type("ن")
+        kb.space()
+        assertFalse(kb.service.knows("میرزاگرامی"))
+        assertFalse(kb.service.knows("رامی"))
+        assertEquals("nothing reported", emptyList<String>(), words())
+        typeCorrection()
+        assertEquals("a word typed after the boundary is reported", 1, words().size)
+    }
+
+    /** Finding 5: «نه، ممنون» on the disclosure, then the settings switch: reports stay off until «موافقم». */
+    @Test
+    fun `C2r1-5 after «نه، ممنون» the settings switch cannot turn reports on without «موافقم»`() {
+        val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
+        kb.views(screen.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()
+        val page = privacyPage()
+        kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }.performClick()
+        assertFalse(MirzaWordReports.isOn(context))
+        assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
+    }
+
+    /** Finding 7: dictation in private mode or into a hint-only code field is not listed in Recent Dictations. */
+    @Test
+    fun `C2r1-7 voice in private mode or a code field keeps no Recent Dictation and sends no timing`() {
+        val voice = kb.service.voicePanel
+        fun recent() = app.getmirza.qalam.RecentDictations.list(context)
+        kb.service.privateMode(true)
+        voice.keepInRecent("دیکتهٔ خصوصی")
+        assertFalse("private mode: no timing", voice.usageAllowed())
+        kb.service.privateMode(false)
+        open { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "کد تایید" }
+        voice.keepInRecent("۴۸۲۹۱۷")
+        assertFalse("a code field: no timing", voice.usageAllowed())
+        open { inputType = EditorInfo.TYPE_CLASS_TEXT; hintText = "شماره شبا" }
+        voice.keepInRecent("IR12")
+        assertEquals("nothing listed: ${recent()}", emptyList<String>(), recent())
+        open { }
+        assertTrue("an ordinary field: timing allowed", voice.usageAllowed())
+        MirzaPrivacy.installUsageGate()
+        MirzaPrivacy.setUsage(context, false)
+        assertFalse("the usage switch off: no timing", voice.usageAllowed())
+        voice.keepInRecent("دیکتهٔ عادی")
+        assertEquals(listOf("دیکتهٔ عادی"), recent())
+    }
+
+    /** Finding 7, ب۷: the voice panel says where the speech goes while it listens. */
+    @Test
+    fun `C2r1-7 the voice panel says on the phone or with the server`() {
+        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(true).endsWith(MirzaPrivacy.Where.PHONE.label))
+        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(false).endsWith(MirzaPrivacy.Where.SERVER.label))
+    }
+
     // ---- helpers ----
 
     private fun privacyPage(): View =

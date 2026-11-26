@@ -34,6 +34,13 @@ class MirzaLastWord {
     var typed = ""
         private set
 
+    /**
+     * CORRECTED: the keys typed [typed] (no paste, no word the cursor was put on), as the word reporter knew when the
+     * correction was made. A restore may be reported only with it (C2 review 1, finding 4).
+     */
+    var typedFromKeys = false
+        private set
+
     /** CORRECTED: the word space wrote, before it is bound to the field ([bindCorrection]). */
     private var correction = ""
 
@@ -67,11 +74,12 @@ class MirzaLastWord {
     }
 
     /** Space or punctuation is writing [written] in place of the [typed] word; [bindCorrection] follows. */
-    fun corrected(typed: String, written: String) {
+    fun corrected(typed: String, written: String, fromKeys: Boolean = false) {
         clear()
         if (typed.isEmpty() || typed == written) return
         origin = Origin.CORRECTED
         this.typed = typed
+        typedFromKeys = fromKeys
         correction = written
     }
 
@@ -86,8 +94,11 @@ class MirzaLastWord {
         val written = before.subSequence(before.length - length, before.length).toString()
         if (!written.startsWith(correction)) return clear()
         val t = typed
+        val keys = typedFromKeys
         set(Origin.CORRECTED, written, session, snap)
+        if (origin != Origin.CORRECTED) return
         typed = t
+        typedFromKeys = keys
     }
 
     /** True when [snap] shows the field exactly as the keyboard left it: no selection, cursor at [end], [text] before it. */
@@ -125,6 +136,7 @@ class MirzaLastWord {
         origin = Origin.NONE
         text = ""
         typed = ""
+        typedFromKeys = false
         correction = ""
         end = -1
         session = -1

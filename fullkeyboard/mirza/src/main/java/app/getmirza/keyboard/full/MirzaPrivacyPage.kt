@@ -42,7 +42,13 @@ object MirzaPrivacyPage {
         if (MirzaWordReports.shown) {
             addView(ToggleRow(activity, WORDS, tr("واژهٔ تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
                 isChecked = MirzaWordReports.isOn(activity)
-                onChange = { MirzaWordReports.setOn(activity, it) }
+                // On opens the disclosure; only its «موافقم» turns reports on (C2 review 1, finding 5).
+                onChange = { on ->
+                    if (on) isChecked = false
+                    MirzaWordReports.switchTapped(activity, on)
+                }
+                // Back from the disclosure: the switch shows the answer given there.
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = MirzaWordReports.isOn(activity) }
             })
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL

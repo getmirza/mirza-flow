@@ -90,6 +90,18 @@ class VoicePanel(
      * end its own records of what the person typed (review R4); the voice keyboard leaves it empty.
      */
     var beforeWrite: () -> Unit = {}
+
+    /**
+     * The host keyboard's privacy decision (C2 review 1, finding 7): true while nothing may be kept or sent, private
+     * mode or a sensitive field. The full keyboard sets its own; the voice keyboard uses the field's flags.
+     */
+    var isPrivate: (() -> Boolean)? = null
+
+    /**
+     * The host keyboard's clipboard history (finding 1): when set, the panel keeps no history of its own and lists
+     * these. The full keyboard sets it before [onCreate], so its one store and its privacy gate are the only writer.
+     */
+    var keysClipboard: (() -> List<String>)? = null
     private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
@@ -159,14 +171,11 @@ class VoicePanel(
                     io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
-                override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
+                override fun timing(data: Map<String, Any?>) = sendTiming(data)
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
                 override fun commit(text: String) {
-                    val field = currentInputEditorInfo
-                    if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
-                        RecentDictations.add(this@VoicePanel, text)
-                    }
+                    keepInRecent(text)
                     val ic = currentInputConnection
                     if (liveInField && ic != null) {
                         // Replaces the live text already in the field with the final (cleaned) text.
@@ -197,12 +206,29 @@ class VoicePanel(
             // Speech that did not become text now: sent again by itself once there is internet.
             onAudioKept = { DictationRecoveryWorker.enqueue(this) },
         )
-        runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
+        if (keysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
+        else clips = emptyList() // copies an older build kept here without the keys' privacy gate go
+    }
+
+    /** True while nothing may be kept or sent (finding 7): the host's decision, else the field's own flags. */
+    fun keepsNothing(): Boolean = isPrivate?.invoke() ?: inPrivateField()
+
+    /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] (finding 7). */
+    fun keepInRecent(text: String) {
+        if (!keepsNothing()) RecentDictations.add(this, text)
+    }
+
+    /** Usage events of the voice panel: only with the usage switch on and never while [keepsNothing] (finding 7). */
+    fun usageAllowed(): Boolean = Monitoring.usageAllowed() && !keepsNothing()
+
+    /** The dictation timing record, a usage event: gated by [usageAllowed]. */
+    fun sendTiming(data: Map<String, Any?>) {
+        if (usageAllowed()) api.logTelemetry("dictation_timing", data)
     }
 
     fun onDestroy() {
         if (ready) {
-            runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
+            if (keysClipboard == null) runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
             controller.cancel()
         }
         io.shutdownNow()
@@ -218,7 +244,7 @@ class VoicePanel(
         if (DirectBoot.locked(this)) return
         if (!ready) { setUp(); rebuild() }
         showLanguage()
-        readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
+        if (keysClipboard == null) readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
 
     /**
@@ -556,6 +582,9 @@ class VoicePanel(
             // A password field never shows copied texts: before Android 13 a copied password is not marked (review, 21 Nov).
             KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
                 textList(emptyList(), tr("در خانهٔ رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
+            } else if (keysClipboard != null) {
+                // The keys' one history (finding 1): its page manages it; nothing of it is kept here.
+                textList(keysClipboard?.invoke().orEmpty(), tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
             } else {
                 textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet.")).apply {
                     if (clips.isNotEmpty()) addView(listRow(tr("پاک کردن فهرست کپی‌ها", "Clear copied texts")) {
@@ -665,7 +694,7 @@ class VoicePanel(
         }
         // The engine loads the new language's model on the next dictation; nothing is loaded now.
         OfflineModels.setLanguage(this, language)
-        api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
+        if (usageAllowed()) api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
         showLanguage()
         showPanel(null)
         statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
@@ -814,7 +843,7 @@ class VoicePanel(
         val (label, recording) = when (state) {
             DictationState.Idle -> "" to false
             DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
-            is DictationState.Recording -> state.live.ifEmpty { tr("در حال شنیدن…", "Listening…") } to true
+            is DictationState.Recording -> state.live.ifEmpty { listeningLabel(DictationEngines.lastWasOffline) } to true
             is DictationState.AsyncRecording -> state.message to true
             is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") } to false
             DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
@@ -874,6 +903,10 @@ class VoicePanel(
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** «در حال شنیدن…» with where the speech goes (spec ب۷; finding 7): on the phone, or to the server. */
+        fun listeningLabel(offline: Boolean): String =
+            tr("در حال شنیدن…", "Listening…") + " · " + if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
+
         /**
          * The voice stage's height: its content's, or the larger exact height a parent gives it. The full keyboard's
          * fixed frame gives the keys' height, so the microphone sits in the middle (owner, 24 Nov; spec ظ۳). The voice

@@ -41,7 +41,7 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
  */
 open class MirzaFullKeyboardService : SoftKeyboard() {
     private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
-    private lateinit var voicePanel: VoicePanel
+    internal lateinit var voicePanel: VoicePanel
     private var frameMetricsOn = false
 
     private var voiceView: View? = null
@@ -141,6 +141,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onShowKeys = { switchToKeys() },
             rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
         )
+        hookVoicePrivacy()
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
@@ -216,7 +217,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onOverflowOpen = ::offerDigitConversion,
         )
         topBar = bar
-        bar.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
+        bar.setAiAvailable(!fieldDigits.field.kind.sensitive)
         val emoji = MirzaEmojiPanel(
             context = this,
             palette = resolvePalette(),
@@ -332,6 +333,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo = null
         MirzaClipVariants.digitHook = pasteDigits
         super.onStartInputView(attribute, restarting)
+        stopLearningInSensitiveField()
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
@@ -344,8 +346,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         words?.notFromKeys()
         topBar?.showToolbar()
         topBar?.setIncognito(privateNow())
-        // A password field: no «میرزا» row, nothing of it goes to a server (D-5).
-        topBar?.setAiAvailable(fieldDigits.field.kind != FieldKind.PASSWORD)
+        // A sensitive field (a password, a code, a card or IBAN, a phone, an e-mail): no «میرزا» row, nothing of it goes
+        // to a server (D-5; C2 review 1, finding 2).
+        topBar?.setAiAvailable(!fieldDigits.field.kind.sensitive)
         clip?.onStartInput(attribute)
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
@@ -471,7 +474,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
-        if (code > 0 && currentComposedWord.typedWord.isEmpty() && Character.isLetter(code)) words?.wordFromKeys()
+        if (code > 0) wordStartsFromKeys(code)
         handlingKey = true
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
@@ -499,7 +502,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun recordOwnWord() {
         if (lastWord.origin != MirzaLastWord.Origin.CORRECTED || lastWord.end < 0 || privateNow()) return
         val written = lastWord.text.dropLast(1) // the separator after the word
-        ownWords.record(lastWord.typed, written, lastWord.end - lastWord.text.length, inputSession)
+        ownWords.record(lastWord.typed, written, lastWord.end - lastWord.text.length, inputSession, lastWord.typedFromKeys)
         // The field up to the cursor as the keyboard knows it now: every later report is compared with it (R1).
         ownWords.measured(ownWordsTextBefore())
     }
@@ -681,7 +684,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         restoredStore.restored(change.typed)
         learn(change.typed)
         // The record holds only words the keys typed and the keyboard corrected, so this one may be reported.
-        words?.reportRestore(change.typed, change.written.trim(), fieldDigits.field.kind, privateNow())
+        words?.reportRestore(change.typed, change.written.trim(), change.fromKeys, fieldDigits.field.kind, privateNow())
     }
 
     // ---- Backspace after a word written in one action (spec پ۴, پ۴ب) -------------------------------------------------
@@ -774,7 +777,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
         super.commitWordToInput(wordToCommit, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
-        if (handlingKey) lastWord.corrected(typedWord.toString(), wordToCommit.toString())
+        if (handlingKey) lastWord.corrected(typedWord.toString(), wordToCommit.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
         if (handlingKey && wordToCommit.toString() != typedWord.toString()) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), wordToCommit.toString(), wordToCommit.toString())
     }
 
@@ -794,6 +797,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val restoring = length > 0
         val typed = lastWord.typed
         val written = lastWord.text
+        val typedFromKeys = lastWord.typedFromKeys
         val correctedAt = if (restoring && lastWord.end >= 0) lastWord.end - lastWord.text.length else -1
         revertEnd = snap?.selEnd ?: -1
         try {
@@ -807,7 +811,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Not in private mode (also on in password fields): nothing is learned there.
         if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) {
             restoredStore.restored(typed)
-            words?.reportRestore(typed, written.trim(), fieldDigits.field.kind, privateNow()) // the record holds the space too
+            words?.reportRestore(typed, written.trim(), typedFromKeys, fieldDigits.field.kind, privateNow()) // the record holds the space too
             // D2: restored twice, so the person insists on it: never corrected again, and learned.
             if (!restoredWords.mayCorrect(typed)) learn(typed)
         }
@@ -815,7 +819,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
     private fun learn(word: String) {
-        if (privateNow() || suggest.isValidWord(word)) return
+        if (keepsNothing() || privacyFence || suggest.isValidWord(word)) return
         addWordToDictionary(word)
     }
 
@@ -1170,7 +1174,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             MirzaTopBar.AiAction.TIDY -> {
                 // Private mode is checked here, before the field is read (spec ا۱).
-                val gate = serverAction.start(privateNow(), api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return
+                val gate = serverAction.start(keepsNothing(), api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return
                 if (gate.outcome != ServerActionState.Outcome.RUNNING) {
                     reportAi(gate.outcome, 0, 0)
                     return showServerRow(gate)
@@ -1221,9 +1225,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Private mode on, by the user or by the field (password, no-learning): a running request stops (spec ا۱). */
     override fun setIncognito(enable: Boolean, byUser: Boolean) {
+        val was = privateNow()
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
+        if (on != was) privacyBoundary()
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
         // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
@@ -1256,7 +1262,57 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val words: WordReporter? get() = MirzaWordReports.reporter
 
     private fun reportWord(kind: WordReporter.Kind, typed: String, suggested: String, chosen: String) {
+        if (privacyFence) return
         words?.report(kind, typed, suggested, chosen, fieldDigits.field.kind, privateNow())
+    }
+
+    // ---- One privacy decision for every sink (C2 review 1, findings 1, 2, 3, 7) -------------------------------------
+
+    /** Private mode, or a sensitive field ([FieldKind.sensitive]): nothing is learnt, kept or sent. */
+    private fun keepsNothing(): Boolean = privateNow() || fieldDigits.field.kind.sensitive
+
+    /**
+     * Voice follows the keys (findings 1, 7): the same privacy decision for Recent Dictations and the voice timing, and
+     * the keys' clipboard is the only clipboard history (the voice panel's own writer stays off).
+     */
+    private fun hookVoicePrivacy() {
+        voicePanel.isPrivate = ::keepsNothing
+        voicePanel.keysClipboard = { clip?.store?.visible()?.map { it.text }.orEmpty() }
+    }
+
+    /**
+     * A sensitive field the engine would predict in (a text field named as a card, an IBAN or a code; an e-mail
+     * field): prediction and the engine's learning stay off for this input session (finding 2). Private mode is left
+     * to passwords and codes, so the paste chip still offers a copied number here (ع۳).
+     */
+    private fun stopLearningInSensitiveField() {
+        privacyFence = false
+        if (fieldDigits.field.kind.sensitive && isPredictionOn()) abortCorrectionAndResetPredictionState(true)
+    }
+
+    /**
+     * True from a change of private mode until the next separator (finding 3): a word typed across the change has a
+     * private part, so it is neither learnt nor reported, and its correction cannot be reported on a restore.
+     */
+    private var privacyFence = false
+
+    /** Private mode changed while the field is open (finding 3). */
+    private fun privacyBoundary() {
+        // The word being typed ends here, as written: the text on screen does not change. The next-word context goes.
+        if (!currentComposedWord.isEmpty) abortCorrectionAndResetPredictionState(false) else suggest.resetNextWordSentence()
+        lastWord.clear()
+        clearOwnWords()
+        words?.notFromKeys()
+        privacyFence = true
+    }
+
+    /** Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. */
+    private fun wordStartsFromKeys(code: Int) {
+        if (!Character.isLetter(code)) {
+            privacyFence = false
+            return
+        }
+        if (currentComposedWord.isEmpty && !privacyFence) words?.wordFromKeys()
     }
 
     private fun showServerRow(row: ServerActionState.Row) {

@@ -36,6 +36,10 @@ object MirzaWordReports {
     private const val PREF_ASKED = "mirza_word_reports_asked"
     private const val PREF_ID = "mirza_word_report_id"
     private const val PREF_DELETE_ASKED = "mirza_word_reports_delete_asked_at"
+    /** Report ids whose delete request the server has not taken yet (C2 review 1, finding 6). */
+    private const val PREF_DELETE_PENDING = "mirza_word_reports_delete_pending"
+    /** A failed delete request is tried again after this long while the app runs, and at every start. */
+    private const val RETRY_MINUTES = 15L
 
     /** The disclosure and the switch show: a build with a server address, or a debug build (for review on the emulator). */
     val shown: Boolean get() = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL.isNotEmpty() || app.getmirza.keyboard.BuildConfig.DEBUG
@@ -50,12 +54,32 @@ object MirzaWordReports {
 
     fun install(context: Context) {
         val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-        val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
+        val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
         val json = "application/json; charset=utf-8".toMediaType()
-        reporter = WordReporter(app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL, io, { url, body ->
-            http.newCall(Request.Builder().url(url).post(body.toRequestBody(json)).build()).execute().use { it.isSuccessful }
-        }).also { sync(context, it) }
+        val appContext = context.applicationContext
+        // The events call in flight, so «نه» can stop it (finding 5); a delete request is never cancelled.
+        val eventsCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>()
+        reporter = WordReporter(
+            app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL,
+            io,
+            { url, body ->
+                val call = http.newCall(Request.Builder().url(url).post(body.toRequestBody(json)).build())
+                val events = !url.endsWith("/delete")
+                if (events) eventsCall.set(call)
+                try { call.execute().use { it.isSuccessful } } finally { if (events) eventsCall.compareAndSet(call, null) }
+            },
+            cancel = { eventsCall.getAndSet(null)?.cancel() },
+            deletions = pendingDeletions(appContext),
+            saveDeletions = { prefs(appContext).edit().putStringSet(PREF_DELETE_PENDING, it).apply() },
+            retryLater = { task -> io.schedule(task, RETRY_MINUTES, TimeUnit.MINUTES) },
+        ).also {
+            sync(context, it)
+            it.flush() // delete requests left from the last run go now, without waiting for typing
+        }
     }
+
+    /** Delete requests saved by the last run and not yet taken by the server. */
+    fun pendingDeletions(context: Context): Set<String> = prefs(context).getStringSet(PREF_DELETE_PENDING, null).orEmpty().toSet()
 
     private fun sync(context: Context, r: WordReporter? = reporter) {
         r ?: return
@@ -68,8 +92,17 @@ object MirzaWordReports {
         return p.getString(PREF_ID, null) ?: UUID.randomUUID().toString().also { p.edit().putString(PREF_ID, it).apply() }
     }
 
-    /** «موافقم» on the first-run screen, or the switch in settings. */
-    fun setOn(context: Context, on: Boolean) {
+    /**
+     * The settings switch (finding 5): off turns reports off at once; on never does by itself, it opens the disclosure,
+     * and only its «موافقم» turns reports on.
+     */
+    fun switchTapped(activity: Activity, on: Boolean) {
+        if (on) activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java))
+        else setOn(activity, false)
+    }
+
+    /** The disclosure's answer: «موافقم» (on) or «نه، ممنون» / back (off). The only way reports turn on. */
+    internal fun setOn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(PREF_ON, on).putBoolean(PREF_ASKED, true).apply()
         sync(context)
     }

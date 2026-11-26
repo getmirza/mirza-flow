@@ -108,16 +108,28 @@ class WordReporterTest {
     fun `a restore of the keyboard's own correction keeps every exclusion but the cursor's`() {
         val r = reporter()
         r.notFromKeys()
-        assertFalse(r.reportRestore("تهارن", "تهران", FieldKind.PASSWORD, false))
-        assertFalse(r.reportRestore("تهارن", "تهران", FieldKind.ONE_TIME_CODE, false))
-        assertFalse(r.reportRestore("تهارن", "تهران", FieldKind.TEXT, true))
-        assertFalse(r.reportRestore("6037", "تهران", FieldKind.TEXT, false))
+        assertFalse(r.reportRestore("تهارن", "تهران", true, FieldKind.PASSWORD, false))
+        assertFalse(r.reportRestore("تهارن", "تهران", true, FieldKind.ONE_TIME_CODE, false))
+        assertFalse(r.reportRestore("تهارن", "تهران", true, FieldKind.TEXT, true))
+        assertFalse(r.reportRestore("6037", "تهران", true, FieldKind.TEXT, false))
         r.consented = false
-        assertFalse(r.reportRestore("تهارن", "تهران", FieldKind.TEXT, false))
+        assertFalse(r.reportRestore("تهارن", "تهران", true, FieldKind.TEXT, false))
         r.consented = true
-        assertTrue(r.reportRestore("تهارن", "تهران", FieldKind.TEXT, false))
+        assertTrue(r.reportRestore("تهارن", "تهران", true, FieldKind.TEXT, false))
         runBackground()
         assertTrue(events().single().second.contains("\"kind\":\"restore\",\"typed\":\"تهارن\",\"suggested\":\"تهران\",\"chosen\":\"تهارن\""))
+    }
+
+    /** C2 review 1, finding 4: a restore needs the record's own provenance; a correction of pasted text is not sent. */
+    @Test
+    fun `C2r1-4 a restore of a correction the keys did not type is refused on both paths`() {
+        val r = reporter()
+        assertFalse("not typed by the keys", r.reportRestore("تهارن", "تهران", false, FieldKind.TEXT, false))
+        r.wordFromKeys()
+        assertFalse("the reporter's state now does not stand in for the record", r.reportRestore("تهارن", "تهران", false, FieldKind.TEXT, false))
+        runBackground()
+        assertTrue(sent.isEmpty())
+        assertTrue("with the record's provenance it goes", r.reportRestore("تهارن", "تهران", true, FieldKind.TEXT, false))
     }
 
     @Test
@@ -241,6 +253,108 @@ class WordReporterTest {
         assertEquals("""{"report_id":"r-1"}""", sent[0].second)
         assertTrue(sent[1].second.startsWith("""{"report_id":"r-2","""))
         assertTrue(r.deletionSent)
+    }
+
+    // ---- C2 review 1, finding 5: consent binds every batch ----
+
+    /** An upload that waits on [gate]; [results] says what each call answers. */
+    private class HeldUpload(val results: ArrayDeque<Boolean>) {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val bodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val cancels = java.util.concurrent.atomic.AtomicInteger()
+        fun upload(url: String, body: String): Boolean {
+            bodies += "$url $body"
+            started.countDown()
+            gate.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            return synchronized(results) { results.removeFirstOrNull() ?: true }
+        }
+    }
+
+    @Test
+    fun `C2r1-5 opting out while a batch is in flight cancels the call and nothing of it comes back`() {
+        val held = HeldUpload(ArrayDeque(listOf(false)))
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val r = WordReporter(ENDPOINT, pool, held::upload, 1, cancel = { held.cancels.incrementAndGet() }).apply { consented = true; reportId = "r"; wordFromKeys() }
+            assertTrue(r.correction())
+            assertTrue("the call is in flight", held.started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.consented = false
+            assertEquals("the call in flight is cancelled", 1, held.cancels.get())
+            held.gate.countDown() // the call ends (failed: cancelled)
+            pool.shutdown()
+            pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("the failed batch is not put back", 0, r.pending)
+            r.consented = true
+            r.flush()
+            assertEquals("nothing of the old consent is sent", 1, held.bodies.size)
+        } finally {
+            held.gate.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `C2r1-5 a failed batch is not put back after a quick off and on`() {
+        val held = HeldUpload(ArrayDeque(listOf(false)))
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val r = WordReporter(ENDPOINT, pool, held::upload, 1).apply { consented = true; reportId = "r"; wordFromKeys() }
+            assertTrue(r.correction())
+            assertTrue(held.started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.consented = false
+            r.consented = true // a new «موافقم» while the old batch is still in flight
+            held.gate.countDown()
+            pool.shutdown()
+            pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("the old generation's batch stays out", 0, r.pending)
+        } finally {
+            held.gate.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    /** The batch was kept under one consent and the sender runs after «نه» and a new «موافقم»: it never goes. */
+    @Test
+    fun `C2r1-5 a batch kept before «نه» is not sent under a later «موافقم»`() {
+        val r = reporter(batch = 1)
+        assertTrue(r.correction()) // the send task waits in [tasks]
+        r.consented = false
+        r.consented = true
+        runBackground()
+        assertTrue("sent $sent", events().isEmpty())
+        assertTrue(r.correction())
+        runBackground()
+        assertEquals("a report of the new consent goes", 1, events().size)
+    }
+
+    // ---- C2 review 1, finding 6: delete requests survive a restart ----
+
+    @Test
+    fun `C2r1-6 delete requests wait on disk until the server takes them, also across a restart and with reports off`() {
+        var saved: Set<String> = emptySet()
+        var retries = 0
+        online = false
+        val first = WordReporter(ENDPOINT, { tasks.addLast(it) }, { url, body -> if (online) { sent += url to body; true } else false },
+            saveDeletions = { saved = it }, retryLater = { retries++ })
+        first.requestDeletion("old-1")
+        runBackground()
+        first.requestDeletion("old-2")
+        runBackground()
+        assertEquals("a second request does not overwrite the first", setOf("old-1", "old-2"), saved)
+        assertTrue("a failed request is tried again by itself", retries >= 1)
+        assertFalse(first.deletionSent)
+
+        // The process ends; the next start reads the saved ids. Reports stay off: deletion does not need them.
+        online = true
+        val next = WordReporter(ENDPOINT, { tasks.addLast(it) }, { url, body -> if (online) { sent += url to body; true } else false },
+            deletions = saved, saveDeletions = { saved = it })
+        assertFalse(next.consented)
+        next.flush()
+        runBackground()
+        assertEquals(listOf("""{"report_id":"old-1"}""", """{"report_id":"old-2"}"""), sent.filter { it.first == "$ENDPOINT/delete" }.map { it.second })
+        assertEquals("nothing waits after the server took them", emptySet<String>(), saved)
+        assertTrue(next.deletionSent)
     }
 
     @Test

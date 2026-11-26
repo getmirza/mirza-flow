@@ -1,7 +1,17 @@
 package app.getmirza.keyboard.full
 
 /** What a text field is for (spec پ۹, ع۱, ع۲), as far as the app tells the keyboard. */
-enum class FieldKind { PASSWORD, PHONE, NUMBER, ONE_TIME_CODE, CARD, URL, EMAIL, TEXT }
+enum class FieldKind {
+    PASSWORD, PHONE, NUMBER, ONE_TIME_CODE, CARD, URL, EMAIL, TEXT;
+
+    /**
+     * The one sensitive-field rule (spec ا۱, ا۶; C2 review 1, findings 1, 2, 7): a password, a one-time code, a card or
+     * IBAN, a phone number or an e-mail address. Every sink reads this one answer: no prediction and no learning, no
+     * clipboard history, no «مرتب کن», no word reports, no Recent Dictations and no voice timing. Private mode itself
+     * turns on only for a password or a code ([MirzaPrivacy.fieldAsksPrivate]): elsewhere the paste chip stays (ع۳).
+     */
+    val sensitive: Boolean get() = this == PASSWORD || this == ONE_TIME_CODE || this == CARD || this == PHONE || this == EMAIL
+}
 
 /**
  * The field the keyboard writes into, read from what the app declares (Android's EditorInfo: input type class and
@@ -90,6 +100,9 @@ data class FieldContext(
         private val amountHint = words("مبلغ", "amount")
         // A field the app declares numeric: the short words are names too.
         private val codeWord = words("کد", "رمز", "code", "pin", "otp")
+        // A plain text field whose whole label is a code's name («Code», «کد», «PIN»): a code field (C2 review 1,
+        // finding 2). Only the whole label: «کد تخفیف» or "promo code" stay text (D-2).
+        private val bareCodeLabel = Regex("(?:کد|رمز|code|pin|otp|passcode)")
         private val cardWord = words("کارت", "card")
         private val persianLocales = setOf("fa", "ar", "ur", "ps", "ckb", "ku")
 
@@ -117,7 +130,7 @@ data class FieldContext(
                     TYPE_TEXT_VARIATION_URI -> FieldKind.URL
                     TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldKind.EMAIL
                     else -> when {
-                        codeHint.containsMatchIn(hintText) -> FieldKind.ONE_TIME_CODE
+                        codeHint.containsMatchIn(hintText) || bareCodeLabel.matches(hintText.trim().trimEnd(':', '*', '：').trim()) -> FieldKind.ONE_TIME_CODE
                         cardHint.containsMatchIn(hintText) -> FieldKind.CARD
                         phoneHint.containsMatchIn(hintText) -> FieldKind.PHONE
                         amountHint.containsMatchIn(hintText) -> FieldKind.NUMBER

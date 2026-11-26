@@ -30,7 +30,7 @@ object MirzaPrivacy {
     /** The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server). */
     fun lines(wordReports: Boolean): List<Line> = listOfNotNull(
         Line("تایپ، پیشنهاد واژه و اصلاح خودکار", Where.PHONE, "واژه‌هایی که کیبرد یاد می‌گیرد فقط روی همین گوشی می‌ماند."),
-        Line("کلیپ‌بورد", Where.PHONE, "فقط روی همین گوشی؛ رمز و چیزی که در حالت خصوصی کپی شود نگه داشته نمی‌شود."),
+        Line("کلیپ‌بورد", Where.PHONE, "فقط روی همین گوشی؛ چیزی که در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل، یا در حالت خصوصی کپی شود نگه داشته نمی‌شود."),
         Line("گفتن با میکروفون بدون اینترنت", Where.PHONE, "صدا از گوشی بیرون نمی‌رود."),
         Line("گفتن با میکروفون با اینترنت", Where.SERVER, "صدا برای نوشتن به سرور میرزا می‌رود؛ فقط وقتی خودتان میکروفون را بزنید."),
         Line("«مرتب کن»", Where.SERVER, "متن همین کادر برای مرتب شدن به سرور میرزا می‌رود؛ فقط وقتی خودتان بزنید."),

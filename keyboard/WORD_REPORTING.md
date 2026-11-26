@@ -39,7 +39,9 @@ or one-time-code field, an incognito tab); a pasted word or a word the cursor wa
 with the switch off; whole sentences or the field's text.
 
 `POST {WORD_REPORT_URL}/delete`, body `{"report_id": "…"}`: delete every event stored under that id. The app sends it
-from «درخواست پاک شدن داده‌هایم» (settings → حریم خصوصی), before any new events; offline it waits and is retried.
+from «درخواست پاک شدن داده‌هایم» (settings → حریم خصوصی), before any new events, also with word reports off. Every
+requested id is saved on the phone until the server answers 2xx (two requests keep both ids); offline it is retried
+at every app start and every 15 minutes while the app runs, so the server must treat a repeated delete as success.
 
 Answers: `2xx` = taken; anything else or no answer = the app keeps the events (up to the cap) and tries later.
 The server must accept the same batch twice without harm (an answer lost on the way makes the app send it again):

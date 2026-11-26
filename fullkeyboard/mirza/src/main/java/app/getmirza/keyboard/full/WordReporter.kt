@@ -15,6 +15,15 @@ import java.util.concurrent.Executor
  *
  * [report] runs on the typing thread: a few checks and one append to memory. Sending is on [io], in batches of
  * [batch]; offline, at most [cap] reports wait (the oldest go first). Contract with the server: keyboard/WORD_REPORTING.md.
+ *
+ * Consent (C2 review 1, finding 5): every change of [consented] starts a new generation. A report belongs to the
+ * generation it was kept in; a batch is sent only while that generation is still the current one and on, it is
+ * checked again just before the call, a call in flight is cancelled ([cancel]) when the person says no, and a failed
+ * batch goes back only into its own generation. So nothing kept before «نه» is ever sent, even after a quick off/on.
+ *
+ * Deletion (finding 6): every requested report id waits in [deletions] and is saved ([saveDeletions]) until the server
+ * took it; a failed request is tried again by itself ([retryLater]), not only when the person types. A delete request
+ * goes with the word switch off too.
  * Plain Kotlin, so JVM tests cover it (WordReporterTest); the app's wiring is [MirzaWordReports].
  */
 class WordReporter(
@@ -25,7 +34,17 @@ class WordReporter(
     private val batch: Int = BATCH,
     private val cap: Int = CAP,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Cancels the events call in flight (never a delete request); runs when the person turns reports off. */
+    private val cancel: () -> Unit = {},
+    /** Delete requests not yet taken by the server, from the last run (saved by [saveDeletions]). */
+    deletions: Collection<String> = emptyList(),
+    /** Saves the delete requests that still wait; called on every change, from any thread. */
+    private val saveDeletions: (Set<String>) -> Unit = {},
+    /** Runs [send] again later after a failed delete request (the app waits some minutes); no-op in tests. */
+    private val retryLater: (Runnable) -> Unit = {},
 ) {
+    private val lock = Any()
+
     enum class Kind(val wire: String) {
         /** Space or a sign wrote the keyboard's correction: suggested = chosen = the correction. */
         AUTO_CORRECT("auto_correct"),
@@ -35,14 +54,22 @@ class WordReporter(
         RESTORE("restore"),
     }
 
-    private class Event(val kind: Kind, val typed: String, val suggested: String, val chosen: String, val at: Long)
+    private class Event(val kind: Kind, val typed: String, val suggested: String, val chosen: String, val at: Long, val generation: Int)
 
-    /** The person said «موافقم» and the switch is on. Off drops what waits. */
+    /** The person said «موافقم» and the switch is on. Every change starts a new generation; off drops what waits. */
     @Volatile var consented = false
         set(value) {
-            field = value
-            if (!value) clear()
+            synchronized(lock) {
+                if (field == value) return
+                field = value
+                generation++
+                if (!value) queue.clear()
+            }
+            if (!value) runCatching { cancel() }
         }
+
+    /** The consent generation (guarded by [lock]). */
+    private var generation = 0
 
     /** A random id of this installation for word reports only: not the account, not the usage events' id. */
     @Volatile var reportId = ""
@@ -51,10 +78,12 @@ class WordReporter(
     @Volatile var deletionSent = false
         private set
 
-    private val lock = Any()
     private val queue = ArrayDeque<Event>()
     private var sending = false
-    private var deletion: String? = null
+    private val deletes = LinkedHashSet<String>(deletions.filter { it.isNotBlank() })
+
+    /** Delete requests waiting for the server. */
+    val pendingDeletions: Set<String> get() = synchronized(lock) { deletes.toSet() }
 
     /** Touched on the typing thread only. */
     private var fromKeys = false
@@ -67,6 +96,9 @@ class WordReporter(
     /** A new word starts from a letter key. */
     fun wordFromKeys() { fromKeys = true }
 
+    /** The word being typed came from the keys; a correction made now records it ([reportRestore]). Typing thread. */
+    val typingFromKeys: Boolean get() = fromKeys
+
     /** Text the keys did not type: a paste, clipboard content, a word the cursor was put on, a new field. */
     fun notFromKeys() { fromKeys = false }
 
@@ -75,19 +107,21 @@ class WordReporter(
         fromKeys && keep(kind, typed, suggested, chosen, field, privateMode)
 
     /**
-     * The person took back a correction the keyboard itself recorded (backspace, or the typed word in the bar): the
-     * record proves the keys typed the word, wherever the cursor went since. Every other exclusion holds.
+     * The person took back a correction the keyboard itself recorded (backspace, or the typed word in the bar).
+     * [typedFromKeys] is the record's own provenance, taken when the correction was made ([typingFromKeys]): the
+     * cursor may have moved since, so only the record can say the keys typed the word. Every other exclusion holds.
      */
-    fun reportRestore(typed: String, corrected: String, field: FieldKind, privateMode: Boolean): Boolean =
-        keep(Kind.RESTORE, typed, corrected, typed, field, privateMode)
+    fun reportRestore(typed: String, corrected: String, typedFromKeys: Boolean, field: FieldKind, privateMode: Boolean): Boolean =
+        typedFromKeys && keep(Kind.RESTORE, typed, corrected, typed, field, privateMode)
 
     private fun keep(kind: Kind, typed: String, suggested: String, chosen: String, field: FieldKind, privateMode: Boolean): Boolean {
         if (!active || privateMode || field != FieldKind.TEXT) return false
         if (!isWord(typed) || !isWord(suggested) || !isWord(chosen)) return false
         val start: Boolean
         synchronized(lock) {
+            if (!consented) return false
             if (queue.size >= cap) queue.removeFirst()
-            queue.addLast(Event(kind, typed, suggested, chosen, now()))
+            queue.addLast(Event(kind, typed, suggested, chosen, now(), generation))
             start = queue.size >= batch && !sending
             if (start) sending = true
         }
@@ -99,7 +133,7 @@ class WordReporter(
     fun flush() {
         if (endpoint.isBlank()) return
         val start = synchronized(lock) {
-            val any = (queue.isNotEmpty() && consented) || deletion != null
+            val any = (queue.isNotEmpty() && consented) || deletes.isNotEmpty()
             (any && !sending).also { if (it) sending = true }
         }
         if (start) io.execute(::send)
@@ -115,30 +149,39 @@ class WordReporter(
     fun requestDeletion(id: String) {
         clear()
         if (endpoint.isBlank() || id.isBlank()) return
-        synchronized(lock) { deletion = id }
+        val waiting = synchronized(lock) { deletes.add(id); deletes.toSet() }
+        saveDeletions(waiting)
         deletionSent = false
         flush()
     }
 
-    /** On [io]: the delete request first, then batches until the queue is empty or a send fails (offline). */
+    /** On [io]: the delete requests first, then batches until the queue is empty or a send fails (offline). */
     private fun send() {
         try {
-            val delete = synchronized(lock) { deletion }
-            if (delete != null) {
-                if (!safeUpload("$endpoint/delete", "{\"report_id\":\"${json(delete)}\"}")) return
-                synchronized(lock) { if (deletion == delete) deletion = null }
-                deletionSent = true
+            for (delete in synchronized(lock) { deletes.toList() }) {
+                if (!safeUpload("$endpoint/delete", "{\"report_id\":\"${json(delete)}\"}")) {
+                    retryLater(Runnable { flush() })
+                    return
+                }
+                val waiting = synchronized(lock) { deletes.remove(delete); deletes.toSet() }
+                saveDeletions(waiting)
+                if (waiting.isEmpty()) deletionSent = true
             }
             while (true) {
-                val events = synchronized(lock) {
+                val (gen, events) = synchronized(lock) {
                     if (!consented) queue.clear()
-                    List(minOf(batch, queue.size)) { queue.removeFirst() }
+                    // Only the current generation's reports: older ones were kept under a consent since taken back.
+                    while (queue.isNotEmpty() && queue.first().generation != generation) queue.removeFirst()
+                    generation to List(minOf(batch, queue.size)) { queue.removeFirst() }.filter { it.generation == generation }
                 }
                 if (events.isEmpty()) return
-                if (!safeUpload("$endpoint/events", body(reportId, events))) {
-                    // Offline or refused: put them back in front, keeping only the newest [cap].
+                val id = reportId
+                // Checked again just before the call: «نه» may have come after the batch was taken.
+                if (!stillCurrent(gen)) return
+                if (!safeUpload("$endpoint/events", body(id, events))) {
+                    // Offline or refused: back in front, keeping only the newest [cap], and only into its own generation.
                     synchronized(lock) {
-                        if (consented) for (e in events.asReversed()) if (queue.size < cap) queue.addFirst(e)
+                        if (consented && generation == gen) for (e in events.asReversed()) if (queue.size < cap) queue.addFirst(e)
                     }
                     return
                 }
@@ -147,6 +190,8 @@ class WordReporter(
             synchronized(lock) { sending = false }
         }
     }
+
+    private fun stillCurrent(gen: Int) = synchronized(lock) { consented && generation == gen }
 
     private fun safeUpload(url: String, body: String) = runCatching { upload(url, body) }.getOrDefault(false)
 
