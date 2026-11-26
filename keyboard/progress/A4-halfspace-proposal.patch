@@ -1,0 +1,36 @@
+diff --git a/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml b/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
+index 90b1a20..47e8598 100644
+--- a/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
++++ b/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
+@@ -9,8 +9,8 @@
+      -->
+     <Keyboard nameResId="@string/persian_qwerty" iconResId="@drawable/ic_status_persian" layoutResId="@xml/persian_qwerty"
+             landscapeResId="@xml/persian_qwerty"
+-            id="57fe6e29-f514-4ae8-a268-88fe2c1d8332" defaultDictionaryLocale="fa" description="Persian QWERTY" index="1" />
++            id="57fe6e29-f514-4ae8-a268-88fe2c1d8332" defaultDictionaryLocale="fa" additionalIsLetterExceptions="&#x200C;" description="Persian QWERTY" index="1" />
+     <Keyboard nameResId="@string/persian_qwerty_compact" iconResId="@drawable/ic_status_persian" layoutResId="@xml/persian_qwerty_compact"
+             landscapeResId="@xml/persian_qwerty_compact"
+-            id="777b856e-2b9a-4c81-8df8-268d4f131d6e" defaultDictionaryLocale="fa" description="Persian QWERTY compact for smaller screens" index="2" />
++            id="777b856e-2b9a-4c81-8df8-268d4f131d6e" defaultDictionaryLocale="fa" additionalIsLetterExceptions="&#x200C;" description="Persian QWERTY compact for smaller screens" index="2" />
+ </Keyboards>
+diff --git a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
+index 9d0fe76..c0cd8b0 100644
+--- a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
++++ b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
+@@ -337,8 +337,14 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
+         if (!isPersianWord(t)) return indexOf(picked)
+         val typedFirst = list.isNotEmpty() && list[0].toString() == t
+         // Known to the engine (main or user dictionary): it highlights the typed word itself.
+-        if ((autoCorrect && highlighted == 0 && typedFirst) || known(t)) return indexOf(picked)
+-        val fix = best(t)
++        if ((autoCorrect && highlighted == 0 && typedFirst) || known(t)) {
++            // A4: a known word that also begins a half-space word («کتابه» → «کتاب‌ها»): offered after it, never written.
++            completion(t)?.word?.takeIf { w -> PersianLexicon.ZWNJ in w && list.none { it.toString() == w } }
++                ?.let { list.add(minOf(if (typedFirst) 1 else 0, list.size), it) }
++            return indexOf(picked)
++        }
++        // A4: never take away a half-space the person typed («کتاب‌ه» is not «کتابه»).
++        val fix = best(t)?.takeUnless { PersianLexicon.ZWNJ in t && PersianLexicon.ZWNJ !in it.word }
+         val more = completion(t)?.takeIf { it.word != fix?.word }
+         // Unfinished, not misspelt: the letters begin a word at least as common as the fix («میخو» is the start of
+         // «می‌خوام», not a typo of «مینو»). That word comes first and space writes the typed letters.

@@ -142,6 +142,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
         voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
+        // A4: offline voice text skips the server cleanup; Mirza's Persian writing rules tidy it (Persian model only).
+        voicePanel.offlineText = { if (app.getmirza.qalam.OfflineModels.language(this) == "fa") PersianTidy.tidy(it) else it }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
