@@ -42,6 +42,12 @@ interface DictationPorts {
      */
     fun runCommand(command: VoiceCommand) {}
 
+    /**
+     * The person chose dictation on the phone (the setting). False: the phone's engine is used only because the phone
+     * is offline or signed out; then an unprotected attempt keeps its audio for the later try, as an online one does.
+     */
+    fun onPhoneByChoice(): Boolean = true
+
     /** True when the link just opened carried typed-word hints (spec ص۸). */
     fun hintsSent(): Boolean = false
 
@@ -105,11 +111,16 @@ class DictationController(
     var attemptProtected = false
         private set
 
-    /** This attempt began on the phone's own engine: its audio never goes to the server, now or later. */
+    /** This attempt began on the phone's own engine: its audio does not go to the server while the person waits. */
     private var onPhoneAttempt = false
 
+    /** [onPhoneAttempt] by the person's own choice ([DictationPorts.onPhoneByChoice]): no later try by the server either. */
+    private var onPhoneChosen = false
+
     /** Audio of this attempt may wait on the phone for a later try by the server ([DictationRecovery]). */
-    private fun mayKeepAudio() = !attemptProtected && !onPhoneAttempt
+    private fun mayKeepAudio() = !attemptProtected && !onPhoneChosen
+
+    private fun onPhoneFailed() = tr("دیکتهٔ داخل گوشی انجام نشد. دوباره بگو.", "On-phone dictation failed. Please say it again.")
 
     /**
      * Privacy turned on while this attempt runs (private mode, or the field became a sensitive one): from here it is
@@ -243,6 +254,7 @@ class DictationController(
             // Privacy and the engine are known before the first frame: only an ordinary attempt with the server
             // keeps its audio on the disk.
             onPhoneAttempt = session?.onDevice == true
+            onPhoneChosen = onPhoneAttempt && ports.onPhoneByChoice()
             if (mayKeepAudio()) spool = runCatching { spoolStore?.open(operationId) }.getOrNull()
         }
 
@@ -279,6 +291,9 @@ class DictationController(
      * the recording goes as one file, which a slow link carries far better than a live stream.
      */
     private fun stopBeforeLink() {
+        // The phone's engine already has the audio and decodes it once its model is loaded: it is told the audio is
+        // complete and gets its own wait ([RealtimeSession.finishGraceMs]), not the two seconds of a network link.
+        if (onPhoneAttempt) return finish()
         releasedWhileConnecting = true
         markReleased()
         ports.stopMic()
@@ -495,7 +510,7 @@ class DictationController(
                 false
             }
         }
-        if (left) return fail(tr("دیکتهٔ داخل گوشی انجام نشد. دوباره بگو.", "On-phone dictation failed. Please say it again."))
+        if (left) return fail(onPhoneFailed())
         if (state is DictationState.Recording) set(DictationState.Recording(""))
     }
 
@@ -596,7 +611,8 @@ class DictationController(
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
         if (onPhoneAttempt) {
-            // No silent change from the phone to the server: the attempt ends with the text it has.
+            // No silent change from the phone to the server: the attempt ends with the text it has, or says it failed.
+            if (!hasText()) return fail(onPhoneFailed())
             session?.cancel()
             return onFinished(null, completed = false)
         }

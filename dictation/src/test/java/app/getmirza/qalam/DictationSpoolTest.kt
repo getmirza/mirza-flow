@@ -201,6 +201,80 @@ class DictationSpoolTest {
         assertEquals(null, ports.asyncAudio)
     }
 
+    /** PR #87 review, 1: the engine on the phone loads for some seconds; a short dictation let go before that is not lost. */
+    @Test fun `an attempt on the phone released before its engine is ready waits for the engine and its text is written`() {
+        protectedController { false }
+        ports.onDevice = true
+        controller.press()
+        repeat(10) { speakFrame() }
+        controller.release()
+        assertTrue("the engine is told the audio is complete", ports.session.ended)
+        assertFalse("no give-up after two seconds: ${ports.delays}", DictationController.OPEN_AFTER_RELEASE_MS in ports.delays)
+        assertTrue("the wait is the engine's own: ${ports.delays}", ports.delays.any { it >= 20_000 })
+        // Three seconds later the model is loaded; the engine decodes what it was given.
+        ports.listener!!.onOpen()
+        ports.listener!!.onMessage(ServerMessage.Final("سلام"))
+        ports.listener!!.onMessage(ServerMessage.Finished(null))
+        assertEquals(listOf("سلام"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+        assertEquals(null, ports.asyncAudio)
+    }
+
+    @Test fun `an attempt on the phone that ends with no text says the on-phone dictation failed, not that nothing was heard`() {
+        for (end in listOf<() -> Unit>({ repeat(3) { ports.runDelayed() } }, { ports.listener!!.onClosed() })) {
+            ports = FakePorts()
+            protectedController { false }
+            ports.onDevice = true
+            controller.press()
+            ports.listener!!.onOpen()
+            repeat(10) { speakFrame() }
+            controller.release()
+            end()
+            val message = (controller.state as DictationState.Failed).message
+            assertTrue(message, message.contains("داخل گوشی") || message.contains("On-phone"))
+        }
+    }
+
+    // ---- On the phone only because the phone was offline or signed out: recovery as before (orchestrator decision) ----
+
+    @Test fun `an attempt on the phone that the person did not choose keeps its audio for the later try`() {
+        protectedController { false }
+        ports.onDevice = true
+        ports.onPhoneChosen = false
+        controller.press()
+        repeat(10) { speakFrame() }
+        assertEquals(1, files().size)
+        controller.cancel()
+        assertEquals(1, files().size)
+        assertEquals(1, kept)
+    }
+
+    @Test fun `such an attempt still does not send its audio while the person waits`() {
+        protectedController { false }
+        ports.onDevice = true
+        ports.onPhoneChosen = false
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(10) { speakFrame() }
+        controller.release()
+        repeat(3) { ports.runDelayed() }
+        assertEquals(null, ports.asyncAudio)
+        assertTrue(controller.state is DictationState.Failed)
+        assertEquals("kept for the later try", 1, files().size)
+        assertEquals(1, kept)
+    }
+
+    @Test fun `a protected attempt on the phone that the person did not choose keeps nothing`() {
+        protectedController { true }
+        ports.onDevice = true
+        ports.onPhoneChosen = false
+        controller.press()
+        repeat(10) { speakFrame() }
+        controller.cancel()
+        assertTrue(files().isEmpty())
+        assertEquals(0, kept)
+    }
+
     @Test fun `an attempt on the phone whose engine fails does not go on with the server`() {
         protectedController { false }
         ports.onDevice = true

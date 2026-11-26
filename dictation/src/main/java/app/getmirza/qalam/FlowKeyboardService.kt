@@ -260,6 +260,8 @@ class VoicePanel(
                     main.postDelayed(block, delayMs)
                 }
 
+                override fun onPhoneByChoice() = prefs.useOfflineModel
+
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
                 }

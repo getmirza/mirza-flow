@@ -159,7 +159,7 @@ class FieldContextTest {
     @Test
     fun `a plain text field labelled as a password is a password field`() {
         for (hint in listOf("Password", "password", "Enter your password", "New password", "Confirm password", "Password (min 8 characters)",
-            "رمز عبور", "رمز عبور خود را وارد کنید", "گذرواژه", "کلمه عبور", "کلمهٔ عبور", "تکرار رمز عبور", "رمز ورود", "Passphrase")) {
+            "رمز عبور", "رمز عبور خود را وارد کنید", "گذرواژه", "کلمه عبور", "کلمهٔ عبور", "تکرار رمز عبور", "رمز ورود", "Passphrase", "پسورد", "رمزعبور", "کلمه‌ی عبور", "کلمهٔ عبور", "پسورد خود را وارد کنید")) {
             assertEquals(hint, FieldKind.PASSWORD, text(hint).kind)
         }
     }
@@ -175,7 +175,7 @@ class FieldContextTest {
     fun `a plain text field labelled as a code or a PIN is a one-time-code field`() {
         for (hint in listOf("Verification PIN", "Verification code", "Enter verification code", "6-digit verification code", "PIN code", "Security code",
             "Confirmation code", "One-time password", "one time code", "رمز", "کد تأیید", "کد تایید", "کد تائید", "كد تأييد", "کد تأیید را وارد کنید",
-            "لطفاً کد تأیید را وارد کنید", "کد یک‌بار مصرف", "کد یکبار مصرف", "رمز یک بار مصرف", "کد فعال‌سازی", "کد ورود")) {
+            "لطفاً کد تأیید را وارد کنید", "کد یک‌بار مصرف", "کد یکبار مصرف", "رمز یک بار مصرف", "کد فعال‌سازی", "کد ورود", "کدتایید", "کدتأیید")) {
             assertEquals(hint, FieldKind.ONE_TIME_CODE, text(hint).kind)
         }
     }

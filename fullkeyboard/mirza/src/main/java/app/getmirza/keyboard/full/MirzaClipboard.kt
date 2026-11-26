@@ -107,10 +107,11 @@ class MirzaClipboard(
      * moment after the app shows it, so a change just after the copy counts too. Null: nothing is known of that time.
      */
     private fun guardAt(at: Long): Guard? {
+        // Known only when a record is at or before the copy time; a later record alone says nothing of that moment.
         var guard: Guard? = null
         for ((time, next) in guardLog) {
             if (time <= at) guard = next
-            else if (time <= at + GUARD_SLACK_MS) guard = maxOf(guard ?: next, next)
+            else if (guard != null && time <= at + GUARD_SLACK_MS) guard = maxOf(guard, next)
         }
         return guard
     }

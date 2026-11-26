@@ -168,6 +168,18 @@ class MirzaClipboardTimingTest {
         assertTrue(clipboard.pinSystemClip())
     }
 
+    /** A record made just after the copy does not make the copy's own moment known. */
+    @Test
+    fun `C2c-2 a copy from just before the first thing the keyboard knows is not saved by itself`() {
+        val clipboard = clipboard()
+        copy("کمی پیش از شروع", at = clock - 500)
+        clipboard.onInputSession(textField) // the first record, half a second after the copy
+        clock += 100
+        clipboard.systemClipChanged()
+        assertEquals(emptyList<String>(), saved())
+        assertNotNull(clipboard.shownSystemClip())
+    }
+
     @Test
     fun `C2c-7 no clipboard usage event in a card, IBAN, phone, e-mail or code field`() {
         val clipboard = clipboard()

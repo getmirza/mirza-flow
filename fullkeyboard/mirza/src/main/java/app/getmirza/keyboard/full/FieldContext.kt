@@ -114,8 +114,8 @@ data class FieldContext(
 
         // ---- A plain text field known by its label (C2 review 2, finding 3) ----
         // Labels are compared in one plain form ([plain]): Persian letters for the Arabic ones, no half-space, no marks.
-        private val passwordNames = listOf("password", "passphrase", "رمز عبور", "گذرواژه", "کلمه عبور", "رمز ورود", "رمز جدید", "رمز فعلی", "رمز قبلی", "تکرار رمز")
-        private val codeNames = listOf("کد تایید", "کد یکبار مصرف", "کد یک بار مصرف", "کد یکبار", "کد پیامکی", "کد پیامک", "رمز یکبار مصرف", "رمز یک بار مصرف",
+        private val passwordNames = listOf("password", "passphrase", "رمز عبور", "رمزعبور", "پسورد", "گذرواژه", "کلمه عبور", "کلمهی عبور", "رمز ورود", "رمز جدید", "رمز فعلی", "رمز قبلی", "تکرار رمز")
+        private val codeNames = listOf("کد تایید", "کدتایید", "کد یکبار مصرف", "کد یک بار مصرف", "کد یکبار", "کد پیامکی", "کد پیامک", "رمز یکبار مصرف", "رمز یک بار مصرف",
             "رمز یکبار", "رمز پویا", "رمز دوم", "کد فعالسازی", "کد ورود", "کد امنیتی", "otp", "verification code", "verification pin", "one time code",
             "one time password", "one time pin", "sms code", "login code", "pin code", "security code", "confirmation code", "authentication code", "auth code", "2fa code")
         private val emailNames = listOf("email address", "e mail address", "email", "e mail", "ایمیل", "پست الکترونیک", "پست الکترونیکی", "رایانامه")

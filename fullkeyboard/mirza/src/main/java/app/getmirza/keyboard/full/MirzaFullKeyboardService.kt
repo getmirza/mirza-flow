@@ -541,8 +541,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
             handlingKey = false
-            // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5).
-            if (code > 0 && !Character.isLetter(code)) privacyFence = false
+            // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
+            // half-space or a vowel mark is part of the word: the fence goes on.
+            if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
         }
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {

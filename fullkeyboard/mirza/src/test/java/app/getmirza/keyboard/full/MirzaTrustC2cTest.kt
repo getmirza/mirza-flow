@@ -361,6 +361,24 @@ class MirzaTrustC2cTest {
         assertTrue("the next word is in the open", kb.service.mayLearnNow())
     }
 
+    /** PR #87 review, 2: a half-space is part of the word, so the fence does not end at it. */
+    @Test
+    fun `C2c-5 a half-space inside a word typed across the private boundary does not end the fence`() {
+        kb.service.privateMode(true)
+        kb.type("می")
+        kb.service.privateMode(false)
+        kb.service.learnAsks.clear()
+        kb.press(0x200C)
+        kb.type("روم")
+        assertFalse("after the half-space the word is still inside the fence", kb.service.mayLearnNow())
+        kb.space()
+        assertTrue("the engine asked: ${kb.service.learnAsks}", kb.service.learnAsks.isNotEmpty() && kb.service.learnAsks.none { it })
+        assertFalse(kb.service.knows("می\u200cروم"))
+        assertEquals("nothing reported", emptyList<String>(), words())
+        kb.type("سلام")
+        assertTrue("the next word is in the open", kb.service.mayLearnNow())
+    }
+
     // ---- Findings 6 and 7: what is read after the first unlock ----
 
     private fun lock(locked: Boolean) {

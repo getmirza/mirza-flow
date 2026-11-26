@@ -52,6 +52,17 @@ test fail without their fix.
   sends its audio to the server when the engine gives no text, and its audio is not kept for the later send.
 - `MirzaPrivacy.usageOn` is false until `loadUsage` ran. A test that installs the usage gate must call `loadUsage`.
 
+## Review of PR #87 (26 Nov)
+
+1. An on-phone attempt let go before its engine is ready calls `finish()` (the engine gets `end()` and its own
+   `finishGraceMs`), not the 2 s give-up. On-phone paths that end with no text fail with «دیکتهٔ داخل گوشی انجام نشد».
+2. The fence ends only at a real separator (`!MirzaOwnWords.isWordChar(code)`): not at a half-space or a vowel mark.
+3. Orchestrator decision (reversible): `DictationPorts.onPhoneByChoice()` (= `prefs.useOfflineModel`). Chosen on-phone
+   or protected: no spool, no recovery. On the phone only because offline or signed out, and not protected: spool
+   and recovery as before. No on-phone attempt sends its audio while the person waits.
+4. Labels «پسورد», «رمزعبور», «کدتایید», «کلمه‌ی عبور».
+5. `guardAt` is null unless a record is at or before the copy time.
+
 ## Left
 
 See the PR description.

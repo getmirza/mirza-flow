@@ -1027,6 +1027,9 @@ internal class FakePorts : DictationPorts {
     var openCount = 0
     /** The engine the next link runs on: the phone's own, or the server. */
     var onDevice = false
+    /** The person chose dictation on the phone (the setting), as against the phone being offline or signed out. */
+    var onPhoneChosen = true
+    override fun onPhoneByChoice() = onPhoneChosen
     var micOn = false
     var micAvailable = true
     var frameSink: ((ByteArray, Int) -> Unit)? = null
@@ -1053,6 +1056,7 @@ internal class FakePorts : DictationPorts {
         val onPhone = onDevice
         return object : RealtimeSession() {
             override val onDevice: Boolean get() = onPhone
+            override val finishGraceMs: Long get() = if (onPhone) 20_000 else 1500
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
