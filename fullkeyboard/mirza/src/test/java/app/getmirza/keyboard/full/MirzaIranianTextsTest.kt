@@ -206,6 +206,41 @@ class MirzaIranianTextsTest {
     }
 
     @Test
+    fun `ه۳ a restart in the same field after typing keeps the chip away, a swiped word and a voice insert hide it too`() {
+        openKeysOn(yalda)
+        assertTrue(chipShows("شب یلدا"))
+        kb.type("س")
+        kb.service.onStartInputView(kb.textField(), true) // the field restarts (a sent message)
+        kb.settle()
+        assertFalse("typed today, a restart does not bring it back", chipShows("شب یلدا"))
+        kb.closeAndOpen()
+        assertTrue(chipShows("شب یلدا"))
+        kb.swipeReady()
+        kb.swipe("سلام")
+        assertFalse("a swiped word hides it", chipShows("شب یلدا"))
+        kb.closeAndOpen()
+        assertTrue(chipShows("شب یلدا"))
+        kb.service.voicePanel.beforeWrite() // dictated text goes in
+        assertFalse("a voice insert hides it", chipShows("شب یلدا"))
+    }
+
+    @Test
+    fun `ه۳ in 1407 after the table no hijri occasion chip appears, and a fixed one still does`() {
+        openKeysOn(LocalDate.of(2028, 5, 1)) // 12 Ordibehesht 1407
+        for (d in 0L until 365L) assertTrue(texts.on(LocalDate.of(2028, 3, 21).plusDays(d)).none { it.rule == MirzaIranianTexts.Rule.Table })
+        assertFalse(chipShows("عید فطر"))
+        assertTrue(texts.on(LocalDate.of(2028, 12, 20)).any { it.id == "yalda" })
+    }
+
+    @Test
+    fun `a pack with a direction override or Esfand 30 of a common year is refused, half-spaces stay`() {
+        val head = "occasion\tx\tx\ttable\nmessage\tx\t"
+        assertNotNull(MirzaIranianTexts.parse(head + "می\u200cخواهم\ndate\tx\t1403/12/30\n"))
+        assertNull("1405 is a common year", MirzaIranianTexts.parse(head + "ok\ndate\tx\t1405/12/30\n"))
+        for (c in listOf('\u202A', '\u202E', '\u2066', '\u2069')) assertNull("U+" + c.code.toString(16), MirzaIranianTexts.parse(head + "a" + c + "b\ndate\tx\t1405/12/29\n"))
+    }
+
+    @Test
     fun `ه۵ nothing is offered by itself - «بیشتر» opens the page, a category, a tap writes the verse and the page closes`() {
         // A day with no occasion: the bar shows its buttons only, and typing offers no verse.
         openKeysOn(LocalDate.of(2026, 12, 1))

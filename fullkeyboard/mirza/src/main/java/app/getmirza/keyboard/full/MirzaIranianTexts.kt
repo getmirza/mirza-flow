@@ -70,6 +70,7 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
         private val monthDay = Regex("^(\\d{2})/(\\d{2})$")
         private val date = Regex("^(\\d{4})/(\\d{2})/(\\d{2})$")
         private val id = Regex("^[a-z0-9_]{1,32}$")
+        private val LEAP = setOf(1, 5, 9, 13, 17, 22, 26, 30) // the 33-year cycle, as MirzaJalali counts
         private val poets = setOf("حافظ", "سعدی", "مولانا", "فردوسی", "خیام", "باباطاهر")
 
         /** The texts in use (null until read: no chip and an empty page). */
@@ -106,7 +107,8 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
             val messages = HashMap<String, MutableList<String>>()
             val verses = ArrayList<Verse>()
             val phrases = ArrayList<Phrase>()
-            fun ok(s: String) = s.isNotBlank() && s == s.trim() && s.length <= MAX_TEXT && s.none { Character.isISOControl(it) }
+            fun ok(s: String) = s.isNotBlank() && s == s.trim() && s.length <= MAX_TEXT &&
+                s.none { Character.isISOControl(it) || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
             for (line in text.lineSequence()) {
                 if (line.isEmpty() || line.startsWith("#")) continue
                 val f = line.split('\t')
@@ -121,6 +123,7 @@ class MirzaIranianTexts(val occasions: List<Occasion>, val verses: List<Verse>, 
                         val m = date.find(f[2]) ?: return null
                         val (y, mo, d) = m.destructured.toList().map(String::toInt)
                         if (mo !in 1..12 || d !in 1..(if (mo <= 6) 31 else 30)) return null
+                        if (mo == 12 && d == 30 && y % 33 !in LEAP) return null // Esfand 30 only in a leap year
                         days.getOrPut(f[1]) { HashSet() } += MirzaJalali.Date(y, mo, d)
                     }
                     "message" -> {
@@ -213,10 +216,10 @@ class MirzaOccasionBar(private val context: Context, private val onMessages: () 
     }
 
     /** The keyboard opened; [blocked]: a private or sensitive field. */
-    fun onOpen(blocked: Boolean) {
+    fun onOpen(blocked: Boolean, restarting: Boolean = false) {
         open = true
         this.blocked = blocked
-        typing = false
+        if (!restarting) typing = false // a restart in the same field (after a sent message) keeps «typed today»
         MirzaIranianTexts.addListener(onLoad)
         refresh()
     }

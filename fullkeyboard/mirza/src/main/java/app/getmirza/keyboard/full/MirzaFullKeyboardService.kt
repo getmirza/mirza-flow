@@ -173,7 +173,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         hookVoicePrivacy()
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
-        voicePanel.beforeWrite = { beforeKeyboardEdit(null) }
+        voicePanel.beforeWrite = { occasionBar.onTyping(); beforeKeyboardEdit(null) }
         // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
         // language is the one of the model that decoded this result, not the current choice (review A4-3).
         voicePanel.offlineText = { text, language ->
@@ -442,7 +442,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
-        occasionBar.onOpen(blocked = keepsNothing())
+        occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) {
@@ -943,6 +943,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
+        if (written) occasionBar.onTyping()
         if (written && ic != null) {
             val word = currentComposedWord.typedWord.toString()
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
