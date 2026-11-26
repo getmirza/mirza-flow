@@ -363,6 +363,133 @@ class WordReporterTest {
         assertTrue(next.deletionSent)
     }
 
+    // ---- C2 review 2, findings 4 and 6: consent, the report id and delete requests under concurrency ----
+
+    /**
+     * «نه» comes after the reporter's last check and before the network call exists, so there is no call to cancel:
+     * the uploader asks [WordReporter.eventsWanted] once its call is registered, and the batch does not go.
+     */
+    @Test
+    fun `C2c-4 «نه» between the last check and the call leaves a batch that is no longer wanted`() {
+        val wanted = mutableListOf<Boolean>()
+        var optOut = false
+        lateinit var r: WordReporter
+        r = WordReporter(ENDPOINT, { tasks.addLast(it) }, { _, _ ->
+            if (optOut) r.consented = false // the person's «نه», on another thread, just now
+            wanted += r.eventsWanted()
+            wanted.last()
+        }, 1).apply { consented = true; reportId = "r"; wordFromKeys() }
+        assertTrue(r.correction())
+        runBackground()
+        assertEquals("with consent the batch is wanted", listOf(true), wanted)
+        assertTrue(r.correction())
+        optOut = true
+        runBackground()
+        assertEquals(listOf(true, false), wanted)
+        assertFalse("nothing is wanted when no call is in flight", r.eventsWanted())
+        assertEquals(0, r.pending)
+    }
+
+    /** The real uploader on a real local server: a batch that is no longer wanted when its call is registered never reaches the server. */
+    @Test
+    fun `C2c-4 the uploader stops an events call that is no longer wanted, and never a delete request`() {
+        val got = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            got += ex.requestURI.path + " " + ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, -1)
+            ex.close()
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            var wanted = true
+            val uploader = WordUploader(okhttp3.OkHttpClient()) { wanted }
+            assertTrue(uploader.upload("$base/events", "{\"n\":1}"))
+            wanted = false
+            assertFalse(runCatching { uploader.upload("$base/events", "{\"n\":2}") }.getOrDefault(false))
+            assertTrue("a delete request goes whatever the switch says", uploader.upload("$base/delete", "{\"report_id\":\"x\"}"))
+            assertEquals(listOf("/events {\"n\":1}", "/delete {\"report_id\":\"x\"}"), got.toList())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    /** A delete request takes the old id out of use in one step: a batch in flight is not put back, and later reports carry the new id. */
+    @Test
+    fun `C2c-4 a delete request ends the old report id for every batch, in flight or waiting`() {
+        val held = HeldUpload(ArrayDeque(listOf(false, true, true)))
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val r = WordReporter(ENDPOINT, pool, held::upload, 1, cancel = { held.cancels.incrementAndGet() }).apply { consented = true; reportId = "old"; wordFromKeys() }
+            assertTrue(r.correction())
+            assertTrue(held.started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(r.correction()) // waits behind the call in flight
+            r.requestDeletion("old", next = "new")
+            assertEquals("the call in flight is cancelled", 1, held.cancels.get())
+            assertEquals("new", r.reportId)
+            assertEquals("what waited is dropped", 0, r.pending)
+            held.gate.countDown() // the cancelled call ends as failed
+            r.wordFromKeys()
+            assertTrue(r.correction(typed = "تهارن", chosen = "تهران"))
+            pool.shutdown()
+            assertTrue(pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS))
+            val after = held.bodies.drop(1)
+            assertEquals("the delete request goes by itself, as soon as the call in flight ends: $after", "$ENDPOINT/delete {\"report_id\":\"old\"}", after.first())
+            val events = after.filter { it.startsWith("$ENDPOINT/events") }
+            assertEquals("only the report made after the request: $events", 1, events.size)
+            assertTrue(events[0], events[0].contains("\"report_id\":\"new\"") && events[0].contains("تهارن") && !events[0].contains("سلم"))
+        } finally {
+            held.gate.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    /** The server's answer to one delete request is saved late, after a second request was saved: the second stays on disk. */
+    @Test
+    fun `C2c-6 a late acknowledgement does not overwrite a newer delete request on disk`() {
+        val saved = java.util.concurrent.atomic.AtomicReference<Set<String>>(emptySet())
+        val inAck = java.util.concurrent.CountDownLatch(1)
+        val letAckSave = java.util.concurrent.CountDownLatch(1)
+        var saves = 0
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val r = WordReporter(ENDPOINT, pool, { _, _ -> true }, saveDeletions = { ids ->
+            val ack = synchronized(saved) { ++saves == 2 } // 1: the request "a"; 2: the server took "a"
+            if (ack) { inAck.countDown(); letAckSave.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+            saved.set(ids)
+        })
+        try {
+            r.requestDeletion("a")
+            assertTrue(inAck.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val second = Thread { r.requestDeletion("b") }.apply { start() }
+            second.join(300) // the second request arrives while the acknowledgement of the first is being saved
+            letAckSave.countDown()
+            second.join(5000)
+            assertTrue("the second request is on disk until the server takes it: ${saved.get()}", "b" in saved.get() || "b" !in r.pendingDeletions)
+            assertEquals("disk and memory agree", r.pendingDeletions, saved.get())
+        } finally {
+            letAckSave.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    /** The keyboard started before the first unlock: the ids saved by the last run are read after it and join the list. */
+    @Test
+    fun `C2c-6 delete requests read after the first unlock join the ones that wait`() {
+        var saved: Set<String> = emptySet()
+        online = false
+        val r = WordReporter(ENDPOINT, { tasks.addLast(it) }, { url, body -> if (online) { sent += url to body; true } else false }, saveDeletions = { saved = it })
+        r.requestDeletion("made-while-locked")
+        runBackground()
+        r.addDeletions(setOf("from-disk"))
+        assertEquals(setOf("made-while-locked", "from-disk"), saved)
+        online = true
+        r.flush()
+        runBackground()
+        assertEquals(setOf("""{"report_id":"made-while-locked"}""", """{"report_id":"from-disk"}"""), sent.filter { it.first == "$ENDPOINT/delete" }.map { it.second }.toSet())
+        assertEquals(emptySet<String>(), saved)
+    }
+
     @Test
     fun `quotes and backslashes cannot break the body`() {
         assertEquals("""a\"b\\c\u000a""", WordReporter.json("a\"b\\c\n"))

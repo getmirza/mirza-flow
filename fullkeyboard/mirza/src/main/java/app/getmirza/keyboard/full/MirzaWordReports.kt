@@ -49,33 +49,35 @@ object MirzaWordReports {
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context)
 
+    /** The server address the reporter was started with ("" in this build). */
+    private var endpoint = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL
+
     fun isOn(context: Context) = prefs(context).getBoolean(PREF_ON, false)
     fun wasAsked(context: Context) = prefs(context).getBoolean(PREF_ASKED, false)
 
-    /** Called once when the app starts; reads only its own settings, no pack table (MirzaPacksTest, review 3). */
-    fun start(context: Context) {
+    /**
+     * Called once when the app starts; reads only its own settings, no pack table (MirzaPacksTest, review 3). Before
+     * the first unlock after a restart the settings cannot be read: until then the reporter has no consent and no id,
+     * and the choice, the id and the waiting delete requests are read right after the unlock (C2 review 2, finding 6).
+     */
+    fun start(context: Context, endpoint: String = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL) {
         val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
-        val json = "application/json; charset=utf-8".toMediaType()
         val appContext = context.applicationContext
-        // The events call in flight, so «نه» can stop it (finding 5); a delete request is never cancelled.
-        val eventsCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>()
-        reporter = WordReporter(
-            app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL,
+        val uploader = WordUploader(http) { reporter?.eventsWanted() == true }
+        this.endpoint = endpoint
+        val made = WordReporter(
+            endpoint,
             io,
-            { url, body ->
-                val call = http.newCall(Request.Builder().url(url).post(body.toRequestBody(json)).build())
-                val events = !url.endsWith("/delete")
-                if (events) eventsCall.set(call)
-                try { call.execute().use { it.isSuccessful } } finally { if (events) eventsCall.compareAndSet(call, null) }
-            },
-            cancel = { eventsCall.getAndSet(null)?.cancel() },
-            deletions = pendingDeletions(appContext),
+            uploader::upload,
+            cancel = uploader::cancel,
             saveDeletions = { prefs(appContext).edit().putStringSet(PREF_DELETE_PENDING, it).apply() },
             retryLater = { task -> io.schedule(task, RETRY_MINUTES, TimeUnit.MINUTES) },
-        ).also {
-            sync(context, it)
-            it.flush() // delete requests left from the last run go now, without waiting for typing
+        )
+        reporter = made
+        app.getmirza.qalam.DirectBoot.whenUnlocked(appContext) {
+            made.addDeletions(pendingDeletions(appContext)) // left from the last run: they go now, without waiting for typing
+            sync(appContext, made)
         }
     }
 
@@ -114,8 +116,12 @@ object MirzaWordReports {
      */
     fun requestDeletion(context: Context) {
         val old = reportId(context)
-        prefs(context).edit().putBoolean(PREF_ON, false).remove(PREF_ID).putLong(PREF_DELETE_ASKED, System.currentTimeMillis()).apply()
-        reporter?.requestDeletion(old)
+        val next = UUID.randomUUID().toString()
+        // One write: the switch, the new id and the waiting request are on disk together (C2 review 2, findings 4, 6).
+        val waiting = if (endpoint.isEmpty()) pendingDeletions(context) else pendingDeletions(context) + old
+        prefs(context).edit().putBoolean(PREF_ON, false).putString(PREF_ID, next).putStringSet(PREF_DELETE_PENDING, waiting)
+            .putLong(PREF_DELETE_ASKED, System.currentTimeMillis()).apply()
+        reporter?.requestDeletion(old, next)
         sync(context)
     }
 
@@ -136,6 +142,29 @@ object MirzaWordReports {
     )
     const val AGREE = "موافقم"
     const val DECLINE = "نه، ممنون"
+}
+
+/**
+ * The network of [WordReporter]: one POST per call. The events call in flight is kept so «نه» can stop it; a delete
+ * request is never cancelled. [eventsWanted] is asked once the events call can be cancelled: a «نه» that came between
+ * the reporter's last check and that moment found no call to stop, so the call is stopped here (C2 review 2, finding 4).
+ */
+internal class WordUploader(private val http: OkHttpClient, private val eventsWanted: () -> Boolean) {
+    private val json = "application/json; charset=utf-8".toMediaType()
+    private val eventsCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>()
+
+    /** True when the server took [body]. A stopped call throws; [WordReporter] reads that as not taken. */
+    fun upload(url: String, body: String): Boolean {
+        val call = http.newCall(Request.Builder().url(url).post(body.toRequestBody(json)).build())
+        val events = !url.endsWith("/delete")
+        if (events) {
+            eventsCall.set(call)
+            if (!eventsWanted()) call.cancel()
+        }
+        try { return call.execute().use { it.isSuccessful } } finally { if (events) eventsCall.compareAndSet(call, null) }
+    }
+
+    fun cancel() { eventsCall.getAndSet(null)?.cancel() }
 }
 
 /** The first-run disclosure (spec ا۶ (2)): one short page, «موافقم» turns word reports on, «نه، ممنون» leaves them off. */

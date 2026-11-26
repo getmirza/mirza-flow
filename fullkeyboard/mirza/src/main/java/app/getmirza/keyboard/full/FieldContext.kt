@@ -91,7 +91,8 @@ data class FieldContext(
         /** A whole word or phrase of [words] (Persian or English): no letter joined on either side (D-2). */
         private fun words(vararg words: String) = Regex("(?<![\\p{L}\\p{Mn}\u200c])(?:" + words.joinToString("|") + ")(?![\\p{L}\\p{Mn}\u200c])")
 
-        // Plain text fields: only names of a one-time code, card, phone or amount field (D-2: no bare «code», «card»).
+        // Numeric fields: names of a one-time code. Plain text fields: only names of a card, phone or amount field
+        // (D-2: no bare «code», «card»); a code, a password and an e-mail are known by the whole label ([names]).
         private val codeHint = words("کد تایید", "کد تأیید", "کد یکبار", "کد یک‌بار", "کد پیامکی", "کد پیامک", "رمز یکبار", "رمز یک‌بار", "رمز پویا", "رمز دوم",
             "otp", "verification code", "one[- ]time (?:code|password|pin)", "sms code", "login code")
         // IBAN («شبا») fields are card fields: Latin digits, and no word ever leaves them (spec ا۶, C2b).
@@ -107,6 +108,53 @@ data class FieldContext(
         // finding 2). Only the whole label: «کد تخفیف» or "promo code" stay text (D-2).
         private val bareCodeLabel = Regex("(?:کد|رمز|code|pin|otp|passcode)")
         private val cardWord = words("کارت", "card")
+        // A numeric field with «کد» in its name that is no secret: a discount, a postal or a country code (C2 review 2).
+        private val notACode = words("تخفیف", "پستی", "معرف", "هدیه", "دعوت", "کشور", "promo", "promotion", "discount", "coupon", "voucher", "gift",
+            "zip", "postal", "post", "country", "area", "referral", "invite", "invitation")
+
+        // ---- A plain text field known by its label (C2 review 2, finding 3) ----
+        // Labels are compared in one plain form ([plain]): Persian letters for the Arabic ones, no half-space, no marks.
+        private val passwordNames = listOf("password", "passphrase", "رمز عبور", "گذرواژه", "کلمه عبور", "رمز ورود", "رمز جدید", "رمز فعلی", "رمز قبلی", "تکرار رمز")
+        private val codeNames = listOf("کد تایید", "کد یکبار مصرف", "کد یک بار مصرف", "کد یکبار", "کد پیامکی", "کد پیامک", "رمز یکبار مصرف", "رمز یک بار مصرف",
+            "رمز یکبار", "رمز پویا", "رمز دوم", "کد فعالسازی", "کد ورود", "کد امنیتی", "otp", "verification code", "verification pin", "one time code",
+            "one time password", "one time pin", "sms code", "login code", "pin code", "security code", "confirmation code", "authentication code", "auth code", "2fa code")
+        private val emailNames = listOf("email address", "e mail address", "email", "e mail", "ایمیل", "پست الکترونیک", "پست الکترونیکی", "رایانامه")
+        // Words that may stand before the name in a label ("Enter your new password", «لطفاً تکرار رمز عبور»).
+        private val before = setOf("enter", "your", "the", "a", "an", "new", "current", "old", "confirm", "repeat", "re", "retype", "type", "please",
+            "input", "account", "login", "sms", "digit", "digits", "لطفا", "وارد", "کنید", "تکرار", "تایید", "ورود")
+        // Words that may stand around «e-mail» in a label ("Your email address", «ایمیل خود را وارد کنید»).
+        private val aroundEmail = before + setOf("address", "here", "work", "personal", "required", "optional", "id", "نشانی", "ادرس", "خود", "را",
+            "شما", "الزامی", "اختیاری")
+
+        /** [hintText] in one plain form: letters and digits, single spaces; «ي ك أ ئ» as «ی ک ا ی»; no half-space or marks. */
+        internal fun plain(hintText: String): String {
+            val out = StringBuilder(hintText.length)
+            for (c in hintText) when {
+                c == 'ي' || c == 'ى' || c == 'ئ' -> out.append('ی')
+                c == 'ك' -> out.append('ک')
+                c == 'أ' || c == 'إ' || c == 'آ' -> out.append('ا')
+                c == 'ؤ' -> out.append('و')
+                c == 'ة' || c == 'ۀ' -> out.append('ه')
+                c == '\u200c' || c == 'ـ' || Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
+                Character.isLetterOrDigit(c) -> out.append(c)
+                else -> out.append(' ')
+            }
+            return out.toString().trim().replace(Regex(" +"), " ")
+        }
+
+        /**
+         * [label] (in [plain] form) is the name of a field of [names]: one of them as whole words, with only [lead]
+         * words (or a number) before it. With [tail], what follows must be such words too. So "Enter your password" and
+         * «کد تأیید را وارد کنید» are names, and "Discuss verification code" or "Email subject" are not.
+         */
+        private fun names(label: String, names: List<String>, lead: Set<String>, tail: Set<String>? = null): Boolean {
+            val padded = " $label "
+            fun fits(part: String, allowed: Set<String>) = part.split(' ').all { it.isEmpty() || it in allowed || it.all(Char::isDigit) }
+            return names.any { name ->
+                val at = padded.indexOf(" $name ")
+                at >= 0 && fits(padded.substring(0, at), lead) && (tail == null || fits(padded.substring(at + name.length + 2), tail))
+            }
+        }
         private val persianLocales = setOf("fa", "ar", "ur", "ps", "ckb", "ku")
 
         fun of(
@@ -118,26 +166,31 @@ data class FieldContext(
         ): FieldContext {
             val variation = inputType and TYPE_MASK_VARIATION
             val hintText = hint?.toString()?.takeIf { it.length <= MAX_HINT }?.let { Digits.toLatin(it).lowercase() }.orEmpty()
+            val codeWordHint = codeWord.containsMatchIn(hintText) && !notACode.containsMatchIn(hintText)
             val kind = when (inputType and TYPE_MASK_CLASS) {
                 TYPE_CLASS_NUMBER -> when {
                     variation == TYPE_NUMBER_VARIATION_PASSWORD -> FieldKind.PASSWORD
-                    codeHint.containsMatchIn(hintText) || codeWord.containsMatchIn(hintText) -> FieldKind.ONE_TIME_CODE
+                    codeHint.containsMatchIn(hintText) || codeWordHint -> FieldKind.ONE_TIME_CODE
                     cardHint.containsMatchIn(hintText) || cardWord.containsMatchIn(hintText) -> FieldKind.CARD
                     phoneHint.containsMatchIn(hintText) -> FieldKind.PHONE
                     else -> FieldKind.NUMBER
                 }
-                TYPE_CLASS_PHONE -> if (codeHint.containsMatchIn(hintText) || codeWord.containsMatchIn(hintText)) FieldKind.ONE_TIME_CODE else FieldKind.PHONE
+                TYPE_CLASS_PHONE -> if (codeHint.containsMatchIn(hintText) || codeWordHint) FieldKind.ONE_TIME_CODE else FieldKind.PHONE
                 TYPE_CLASS_DATETIME -> FieldKind.NUMBER
                 TYPE_CLASS_TEXT -> when (variation) {
                     TYPE_TEXT_VARIATION_PASSWORD, TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, TYPE_TEXT_VARIATION_WEB_PASSWORD -> FieldKind.PASSWORD
                     TYPE_TEXT_VARIATION_URI -> FieldKind.URL
                     TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldKind.EMAIL
-                    else -> when {
-                        codeHint.containsMatchIn(hintText) || bareCodeLabel.matches(hintText.trim().trimEnd(':', '*', '：').trim()) -> FieldKind.ONE_TIME_CODE
+                    else -> plain(hintText).let { label ->
+                      when {
+                        names(label, passwordNames, before) -> FieldKind.PASSWORD
+                        names(label, codeNames, before) || bareCodeLabel.matches(label) -> FieldKind.ONE_TIME_CODE
                         cardHint.containsMatchIn(hintText) -> FieldKind.CARD
                         phoneHint.containsMatchIn(hintText) -> FieldKind.PHONE
+                        names(label, emailNames, aroundEmail, tail = aroundEmail) -> FieldKind.EMAIL
                         amountHint.containsMatchIn(hintText) -> FieldKind.NUMBER
                         else -> FieldKind.TEXT
+                      }
                     }
                 }
                 else -> FieldKind.TEXT

@@ -152,4 +152,57 @@ class FieldContextTest {
             assertFalse(hint, FieldContext.of(0x1, hint = hint).sensitive)
         }
     }
+    // ---- C2 review 2, finding 3: a plain text field is known by its label ----
+
+    private fun text(hint: String) = FieldContext.of(0x1, hint = hint)
+
+    @Test
+    fun `a plain text field labelled as a password is a password field`() {
+        for (hint in listOf("Password", "password", "Enter your password", "New password", "Confirm password", "Password (min 8 characters)",
+            "رمز عبور", "رمز عبور خود را وارد کنید", "گذرواژه", "کلمه عبور", "کلمهٔ عبور", "تکرار رمز عبور", "رمز ورود", "Passphrase")) {
+            assertEquals(hint, FieldKind.PASSWORD, text(hint).kind)
+        }
+    }
+
+    @Test
+    fun `a plain text field labelled as an e-mail address is an e-mail field`() {
+        for (hint in listOf("Email address", "Email", "E-mail", "Your email", "Enter your email address", "ایمیل", "ايميل", "نشانی ایمیل", "ایمیل خود را وارد کنید", "پست الکترونیک", "رایانامه")) {
+            assertEquals(hint, FieldKind.EMAIL, text(hint).kind)
+        }
+    }
+
+    @Test
+    fun `a plain text field labelled as a code or a PIN is a one-time-code field`() {
+        for (hint in listOf("Verification PIN", "Verification code", "Enter verification code", "6-digit verification code", "PIN code", "Security code",
+            "Confirmation code", "One-time password", "one time code", "رمز", "کد تأیید", "کد تایید", "کد تائید", "كد تأييد", "کد تأیید را وارد کنید",
+            "لطفاً کد تأیید را وارد کنید", "کد یک‌بار مصرف", "کد یکبار مصرف", "رمز یک بار مصرف", "کد فعال‌سازی", "کد ورود")) {
+            assertEquals(hint, FieldKind.ONE_TIME_CODE, text(hint).kind)
+        }
+    }
+
+    @Test
+    fun `every such field is sensitive`() {
+        for (hint in listOf("Email address", "Password", "Verification PIN", "رمز", "ایمیل", "کد تأیید")) assertTrue(hint, text(hint).sensitive)
+    }
+
+    @Test
+    fun `ordinary text fields whose label only mentions such a word stay ordinary`() {
+        for (hint in listOf("Discuss verification code", "Discuss password policy", "Compose email", "Email subject", "Email body", "Write an email to the team",
+            "کد تخفیف", "Promo code", "Postal code", "کد پستی", "پیام", "Message", "Search", "جستجو", "موضوع ایمیل", "متن ایمیل", "Forgot password? Tell us more",
+            "Reply about the security code", "دربارهٔ رمز عبور بنویسید", "Pin this note", "Spin code", "emailer", "passwords list")) {
+            assertEquals(hint, FieldKind.TEXT, text(hint).kind)
+        }
+    }
+
+    @Test
+    fun `a numeric field named as a discount or postal code is a number field, a code field stays a code field`() {
+        for (hint in listOf("کد تخفیف", "کد پستی", "Promo code", "Discount code", "ZIP code", "Postal code", "Coupon code", "کد معرف")) {
+            assertEquals(hint, FieldKind.NUMBER, FieldContext.of(0x2, hint = hint).kind)
+        }
+        for (hint in listOf("کد", "کد تأیید", "Code", "PIN", "کد ۵ رقمی", "رمز")) {
+            assertEquals(hint, FieldKind.ONE_TIME_CODE, FieldContext.of(0x2, hint = hint).kind)
+        }
+        assertEquals(FieldKind.ONE_TIME_CODE, FieldContext.of(0x3, hint = "Code").kind)
+        assertEquals(FieldKind.PHONE, FieldContext.of(0x3, hint = "Country code").kind)
+    }
 }

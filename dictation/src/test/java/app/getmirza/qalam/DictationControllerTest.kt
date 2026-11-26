@@ -1025,6 +1025,8 @@ internal class FakePorts : DictationPorts {
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0
+    /** The engine the next link runs on: the phone's own, or the server. */
+    var onDevice = false
     var micOn = false
     var micAvailable = true
     var frameSink: ((ByteArray, Int) -> Unit)? = null
@@ -1048,7 +1050,9 @@ internal class FakePorts : DictationPorts {
         this.listener = listener
         session = FakeSession()
         val s = session
+        val onPhone = onDevice
         return object : RealtimeSession() {
+            override val onDevice: Boolean get() = onPhone
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }

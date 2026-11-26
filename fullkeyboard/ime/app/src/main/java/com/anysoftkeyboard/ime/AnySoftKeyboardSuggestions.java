@@ -1957,9 +1957,18 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     }
   }
 
+  /**
+   * Mirza (C2 review 2, finding 5): asked before the engine learns the word just typed or picked. False leaves the
+   * word out of the auto dictionary (a word with a part typed in private mode).
+   */
+  protected boolean mayLearnTypedWord() {
+    return true;
+  }
+
   private void checkAddToDictionaryWithAutoDictionary(
       CharSequence newWord, Suggest.AdditionType type) {
     mJustAutoAddedWord = false;
+    if (!mayLearnTypedWord()) return;
 
     // unfortunately, has to do it on the main-thread (because we checking mJustAutoAddedWord)
     if (mSuggest.tryToLearnNewWord(newWord, type)) {

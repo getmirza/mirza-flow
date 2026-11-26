@@ -12,6 +12,18 @@ public abstract class AnySoftKeyboardIncognito extends AnySoftKeyboardWithGestur
   private static final int NUMBER_INCOGNITO_TYPE =
       EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD;
 
+  /**
+   * Mirza (C2 review 2, finding 2): the field's private mode holds from the start of the input session, before the
+   * keys show and also when they never show (a hardware keyboard, a copy made while the keys are hidden).
+   */
+  @Override
+  public void onStartInput(EditorInfo info, boolean restarting) {
+    super.onStartInput(info, restarting);
+
+    mFieldRequiresIncognito = fieldRequiresIncognito(info) || fieldAsksPrivate(info);
+    setIncognito(mUserEnabledIncognito, false);
+  }
+
   @Override
   public void onStartInputView(EditorInfo info, boolean restarting) {
     super.onStartInputView(info, restarting);
