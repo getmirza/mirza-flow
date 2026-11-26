@@ -39,7 +39,7 @@ include CMakeFiles/rules.ninja
 #############################################
 # Logical path to working directory; prefix for absolute paths.
 
-cmake_ninja_workdir = /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/
+cmake_ninja_workdir = /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/
 # =============================================================================
 # Object build statements for SHARED_LIBRARY target anysoftkey_jni
 
@@ -49,21 +49,21 @@ cmake_ninja_workdir = /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/j
 
 build cmake_object_order_depends_target_anysoftkey_jni: phony || CMakeFiles/anysoftkey_jni.dir
 
-build CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp.o: CXX_COMPILER__anysoftkey_jni_RelWithDebInfo /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp || cmake_object_order_depends_target_anysoftkey_jni
+build CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp.o: CXX_COMPILER__anysoftkey_jni_RelWithDebInfo /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp || cmake_object_order_depends_target_anysoftkey_jni
   DEFINES = -Danysoftkey_jni_EXPORTS
   DEP_FILE = CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp.o.d
   FLAGS = -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O2 -g -DNDEBUG -fPIC
-  INCLUDES = -I/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/include
+  INCLUDES = -I/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/include
   OBJECT_DIR = CMakeFiles/anysoftkey_jni.dir
   OBJECT_FILE_DIR = CMakeFiles/anysoftkey_jni.dir/src/main/jni/source
   TARGET_COMPILE_PDB = CMakeFiles/anysoftkey_jni.dir/
   TARGET_PDB = ../../../../build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86_64/libanysoftkey_jni.pdb
 
-build CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/dictionary.cpp.o: CXX_COMPILER__anysoftkey_jni_RelWithDebInfo /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/source/dictionary.cpp || cmake_object_order_depends_target_anysoftkey_jni
+build CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/dictionary.cpp.o: CXX_COMPILER__anysoftkey_jni_RelWithDebInfo /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/source/dictionary.cpp || cmake_object_order_depends_target_anysoftkey_jni
   DEFINES = -Danysoftkey_jni_EXPORTS
   DEP_FILE = CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/dictionary.cpp.o.d
   FLAGS = -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -O2 -g -DNDEBUG -fPIC
-  INCLUDES = -I/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/include
+  INCLUDES = -I/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/src/main/jni/include
   OBJECT_DIR = CMakeFiles/anysoftkey_jni.dir
   OBJECT_FILE_DIR = CMakeFiles/anysoftkey_jni.dir/src/main/jni/source
   TARGET_COMPILE_PDB = CMakeFiles/anysoftkey_jni.dir/
@@ -95,7 +95,7 @@ build ../../../../build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86_64/lib
 # Utility command for edit_cache
 
 build CMakeFiles/edit_cache.util: CUSTOM_COMMAND
-  COMMAND = cd /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64 && /opt/android-sdk/cmake/3.22.1/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
+  COMMAND = cd /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64 && /opt/android-sdk/cmake/3.22.1/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
   DESC = No interactive CMake dialog available...
   restat = 1
 
@@ -106,7 +106,7 @@ build edit_cache: phony CMakeFiles/edit_cache.util
 # Utility command for rebuild_cache
 
 build CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND
-  COMMAND = cd /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64 && /opt/android-sdk/cmake/3.22.1/bin/cmake --regenerate-during-build -S/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1 -B/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64
+  COMMAND = cd /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64 && /opt/android-sdk/cmake/3.22.1/bin/cmake --regenerate-during-build -S/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1 -B/home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64
   DESC = Running CMake to regenerate build system...
   pool = console
   restat = 1
@@ -126,7 +126,7 @@ build libanysoftkey_jni.so: phony ../../../../build/intermediates/cxx/RelWithDeb
 # =============================================================================
 
 #############################################
-# Folder: /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64
+# Folder: /home/mahdi/wt/fk-b5/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64
 
 build all: phony ../../../../build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86_64/libanysoftkey_jni.so
 
