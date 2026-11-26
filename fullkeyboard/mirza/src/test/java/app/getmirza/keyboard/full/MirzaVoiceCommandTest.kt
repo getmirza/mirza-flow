@@ -45,7 +45,7 @@ class MirzaVoiceCommandTest {
         kb.idle()
     }
 
-    private fun wait(seconds: Long) {
+    private fun pass(seconds: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
         kb.idle()
     }
@@ -83,10 +83,10 @@ class MirzaVoiceCommandTest {
         dictate("بفرست")
         assertTrue("not at once", field.editorActions.isEmpty())
         kb.tap(kb.voiceView, undoName)
-        wait(4)
+        pass(4)
         assertTrue("stopped", field.editorActions.isEmpty())
         dictate("بفرست")
-        wait(4)
+        pass(4)
         assertEquals(listOf(EditorInfo.IME_ACTION_SEND), field.editorActions)
         assertFalse("the button is the microphone again", kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
     }
@@ -96,7 +96,10 @@ class MirzaVoiceCommandTest {
         kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
         kb.putOnScreen()
         repeat(4) { kb.type("میرزاگرام"); kb.space() }
+        com.anysoftkeyboard.rx.TestRxSchedulers.drainAllTasks()
         kb.idle()
+        assertTrue("the keyboard learned the word", kb.service.knows("میرزاگرام"))
+        com.anysoftkeyboard.rx.TestRxSchedulers.drainAllTasks()
         val words = typedWords(kb.service)
         assertTrue("learned word in $words", "میرزاگرام" in words)
 
