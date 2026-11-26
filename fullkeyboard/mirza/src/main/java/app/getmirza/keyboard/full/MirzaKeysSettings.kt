@@ -19,7 +19,9 @@ import app.getmirza.qalam.IconView
 import app.getmirza.qalam.Icon
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
+import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
@@ -60,6 +62,31 @@ object MirzaRequestedLanguages {
 
     /** The event's properties: only the language code. */
     fun props(code: String): Map<String, Any?> = mapOf("language" to code)
+}
+
+/**
+ * A long press on the space bar switches to the next language, as on Samsung (owner, 26 Nov). On by default; off keeps the
+ * space bar's own long press (the Persian half-space). The engine reads [AnyKeyboardViewBase.sMirzaSpaceLongPressCode].
+ */
+object MirzaSpaceLanguage {
+    private const val PREF = "mirza_space_language"
+
+    fun isOn(context: Context): Boolean = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, true)
+
+    /** Reads the saved value into the engine at start-up. */
+    fun load(context: Context) {
+        AnyKeyboardViewBase.sMirzaSpaceLongPressCode = codeFor(isOn(context))
+    }
+
+    fun set(context: Context, on: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
+        AnyKeyboardViewBase.sMirzaSpaceLongPressCode = codeFor(on)
+    }
+
+    /** The key code the engine sends on a space long press now (0 = the key keeps its own long press). */
+    fun currentLongPressCode(): Int = AnyKeyboardViewBase.sMirzaSpaceLongPressCode
+
+    private fun codeFor(on: Boolean) = if (on) KeyCodes.MODE_ALPHABET else 0
 }
 
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
@@ -128,6 +155,10 @@ object MirzaKeysSettings {
             }
             addView(row)
         }
+
+        addView(toggle(activity, tr("تغییر زبان با نگه داشتن فاصله", "Switch language by holding space"), tr("مثل سامسونگ: نگه داشتن کلید فاصله، زبان بعدی", "As on Samsung: hold the space bar for the next language"), MirzaSpaceLanguage.isOn(activity)) {
+            MirzaSpaceLanguage.set(activity, it)
+        })
 
         addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
         for ((code, name) in MirzaRequestedLanguages.ALL) {

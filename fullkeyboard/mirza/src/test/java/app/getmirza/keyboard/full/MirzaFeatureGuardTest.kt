@@ -159,7 +159,8 @@ class MirzaFeatureGuardTest {
         kb.space()
         assertEquals("strip: ${kb.service.strip()}", 3, kb.service.strip().size)
         val bar = kb.topBar.view
-        assertEquals("only the microphone over the suggestions", listOf(tr("حالت صوتی", "Voice mode")), kb.buttons(bar).map(kb::name))
+        // Owner, 26 Nov: a toggle at the bar's start edge gives the tools while typing; the microphone stays reachable.
+        assertEquals("over the suggestions: the toggle to the tools and the microphone", setOf(tr("حالت صوتی", "Voice mode"), tr("ابزارها", "Tools")), kb.buttons(bar).map(kb::name).toSet())
         repeat(5) { kb.backspace() }
         assertEquals("", kb.field.value)
         assertEquals("the buttons are back", 5, kb.buttons(bar).size)

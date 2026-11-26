@@ -50,9 +50,37 @@ class MirzaLookAuditTest {
         }
         val mic = File("src/main/res/drawable/mirza_mic_line.xml").readText()
         assertFalse("the bar's microphone is an outline, not filled (not 'fat')", mic.contains("android:fillColor=\"#FF000000\""))
-        for (look in listOf("light", "dark")) for (icon in listOf("backspace", "globe", "return", "shift")) {
+        for (look in listOf("light", "dark")) for (icon in listOf("backspace", "globe", "shift")) {
             assertTrue("$look $icon", File("$theme/mirza_${look}_ic_$icon.xml").readText().contains("Solar icon set"))
         }
+    }
+
+    /**
+     * Owner, 26 Nov («دیگه ایکون اینتر رو دوست ندارم. چرا این ایکون؟ مگه ما آیکون‌پک نداریم؟»): the enter key shows the
+     * standard return arrow (Material Symbols keyboard_return, Apache 2.0), in the colours and size the Solar glyph had.
+     */
+    @Test
+    fun `the enter key shows the standard return arrow in both looks`() {
+        val arrow = "M19 7v4H5.83l3.58-3.59L8 6l-6 6 6 6 1.41-1.41L5.83 13H21V7z"
+        for (look in listOf("light", "dark")) {
+            val xml = File("$theme/mirza_${look}_ic_return.xml").readText()
+            assertTrue("$look: return arrow path", xml.contains("android:pathData=\"$arrow\""))
+            assertFalse("$look: not the Solar glyph", xml.contains("Solar icon set"))
+            assertTrue("$look: licence noted", xml.contains("Apache License 2.0") && xml.contains("Material Symbols"))
+            assertTrue("$look: 24dp box as before", xml.contains("android:width=\"24dp\"") && xml.contains("android:viewportWidth=\"24\""))
+        }
+        assertTrue("light keeps the colour of the old glyph", File("$theme/mirza_light_ic_return.xml").readText().contains("android:tint=\"#FF202124\""))
+    }
+
+    /**
+     * Owner, 26 Nov («ایموجی یک چشم داره»): the emoji face has two eyes. Both eyes are holes in the face, so the
+     * path must fill by even-odd; with the default non-zero rule one eye is filled.
+     */
+    @Test
+    fun `the emoji icon has two eyes`() {
+        val xml = File("src/main/res/drawable/sol_emoji.xml").readText()
+        assertTrue("even-odd fill: ${xml.takeLast(200)}", Regex("<path[^>]*android:fillType=\"evenOdd\"").containsMatchIn(xml))
+        assertEquals("one path: the face with its two eyes and smile", 1, Regex("<path ").findAll(xml).count())
     }
 
     /** ظ۶: every row of Mirza's Persian, Arabic and symbol layouts has the same height (no short or fixed rows). */
