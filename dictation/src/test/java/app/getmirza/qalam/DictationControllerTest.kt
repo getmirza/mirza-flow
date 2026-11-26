@@ -76,9 +76,13 @@ class DictationControllerTest {
         assertTrue(controller.state is DictationState.Failed)
     }
 
+    private fun withCommands() {
+        controller = DictationController(ports, { true }, { states.add(it) }, matchCommand = VoiceCommands::match)
+    }
+
     @Test
-    fun `a voice command goes to the field as said, without the server cleanup`() {
-        controller = DictationController(ports, { true }, { states.add(it) }, isCommand = { VoiceCommands.match(it) != null })
+    fun `a voice command runs from the finished raw text, without the server cleanup`() {
+        withCommands()
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Final("خط بعد."))
@@ -86,8 +90,100 @@ class DictationControllerTest {
         speak(ServerMessage.Finished("tr1"))
 
         assertEquals(null, ports.cleanupArgs)
-        assertEquals(listOf("خط بعد."), ports.committed)
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue("a command writes no text", ports.committed.isEmpty())
         assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `a command from the whole-audio path runs too, before any cleanup`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("بفرست"))
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf(VoiceCommand.SEND), ports.commands)
+    }
+
+    // Review 1, finding 2 (26 Nov; decision 2): only a completed raw result can be a command.
+    @Test
+    fun `a partial result delivered on a server error is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("بفرست")) // the person was saying «بفرست برای علی»
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("بفرست"), ports.committed)
+    }
+
+    @Test
+    fun `cleanup output that reads as a command is text`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("بفرستش برای مامان"))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+        ports.cleanupDone!!(Result.success("بفرست"))
+        assertTrue(ports.commands.isEmpty())
+        assertEquals(listOf("بفرست"), ports.committed)
+    }
+
+    @Test
+    fun `the batch path after a failed link writes the partial text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        speak(ServerMessage.Partial("بفرست"))
+        controller.release()
+        ports.runDelayed()
+        ports.runDelayed()
+        ports.asyncDone?.invoke(Result.failure(java.io.IOException("down")))
+        assertTrue(ports.commands.isEmpty())
+    }
+
+    // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.
+    @Test
+    fun `a session refused while hints were sent is tried once again without hints`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(3_200), 3_200)
+        val first = ports.openCount
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("hints dropped once", 1, ports.hintsDropped)
+        assertEquals("a new link", first + 1, ports.openCount)
+        assertTrue("the recorded audio is sent again", ports.session.frames > 0)
+        assertTrue(controller.state is DictationState.Recording)
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("only once", 1, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
+    }
+
+    @Test
+    fun `a session refused after letting go, with hints, sends the whole audio without them`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(1, ports.hintsDropped)
+        assertTrue("whole audio sent", ports.asyncAudio != null)
+    }
+
+    @Test
+    fun `a session error with no hints fails as before`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(0, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
     }
 
     @Test
@@ -877,6 +973,14 @@ internal class FakePorts : DictationPorts {
     override fun commit(text: String) {
         committed.add(text)
     }
+
+    val commands = mutableListOf<VoiceCommand>()
+    override fun runCommand(command: VoiceCommand) { commands.add(command) }
+
+    var hintsOn = false
+    var hintsDropped = 0
+    override fun hintsSent() = hintsOn
+    override fun dropHints() { hintsOn = false; hintsDropped++ }
 
     override fun post(block: () -> Unit) = block()
 

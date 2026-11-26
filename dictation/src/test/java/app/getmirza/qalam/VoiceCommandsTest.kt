@@ -48,6 +48,27 @@ class VoiceCommandsTest {
     @Test
     fun `arabic letters, vowel marks and half-spaces spell the same command`() {
         assertEquals(VoiceCommand.DELETE_SENTENCE, VoiceCommands.match("جمله‌ي آخر را پاك كن"))
-        assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("  خطِ بعد ؟ "))
+        assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("  خطِ بعد. "))
+    }
+
+    // Review 1, finding 2 (26 Nov): only the full stop the recogniser adds by itself is allowed around a command.
+    @Test
+    fun `quotes, a question mark or other punctuation around a command make it text`() {
+        assertNull(VoiceCommands.match("«بفرست»"))
+        assertNull(VoiceCommands.match("بفرست؟"))
+        assertNull(VoiceCommands.match("  خطِ بعد ؟ "))
+        assertNull(VoiceCommands.match("«جمله‌ی آخر را پاك كن.»"))
+        assertNull(VoiceCommands.match("\"نقطه\""))
+        assertNull(VoiceCommands.match("بفرست!"))
+        assertEquals(VoiceCommand.SEND, VoiceCommands.match("بفرست."))
+        assertEquals(VoiceCommand.SEND, VoiceCommands.match("بفرست ."))
+    }
+
+    @Test
+    fun `a half-space inside a word does not split it`() {
+        assertEquals(VoiceCommand.SEND, VoiceCommands.match("ب‌فرست"))
+        assertNull("«پاک‌کن» is the eraser", VoiceCommands.match("پاک‌کن"))
+        assertNull(VoiceCommands.match("خط‌بعد"))
+        assertEquals(VoiceCommand.DELETE_SENTENCE, VoiceCommands.match("جمله‌ی آخر را پاک کن"))
     }
 }

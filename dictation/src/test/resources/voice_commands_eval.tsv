@@ -109,12 +109,22 @@ normal	-	دیروز رفتم بانک
 normal	-	این آهنگ رو گوش کن
 normal	-	خیلی خسته‌ام
 normal	-	رسیدی خبرم کن
+# Review 1 (26 Nov): punctuation the recogniser does not add by itself, quotes, and a half-space inside a word make text (VOICE_COMMANDS.md rule 2).
+normal	-	ویرگول،
+normal	-	بفرست!
+normal	-	پاک‌کن
+normal	-	خط‌بعد
+normal	-	«بفرست»
+normal	-	بفرست؟
+normal	-	«جمله‌ی آخر را پاك كن.»
+normal	-	"خط بعد"
+normal	-	نقطه؟
+normal	-	برگردون؟
 command	PERIOD	نقطه
 command	PERIOD	نقطه.
 command	PERIOD	نقطه بذار
 command	PERIOD	نقطه بگذار.
 command	COMMA	ویرگول
-command	COMMA	ویرگول،
 command	COMMA	کاما
 command	COMMA	ویرگول بذار
 command	QUESTION	علامت سؤال
@@ -127,7 +137,6 @@ command	NEW_LINE	خط جدید
 command	NEW_LINE	برو خط بعد
 command	NEW_LINE	برو خط بعدی.
 command	DELETE_SENTENCE	پاک کن
-command	DELETE_SENTENCE	پاک‌کن
 command	DELETE_SENTENCE	پاکش کن
 command	DELETE_SENTENCE	جملهٔ آخر را پاک کن
 command	DELETE_SENTENCE	جمله‌ی آخر را پاک کن.
@@ -138,10 +147,9 @@ command	SEND	بفرست
 command	SEND	بفرست.
 command	SEND	بفرستش
 command	SEND	ارسال کن
-command	SEND	بفرست!
 command	UNDO	برگردون
 command	UNDO	برگردان
 command	UNDO	برگردونش
 command	UNDO	برگردون.
 command	PERIOD	نقطه
-command	NEW_LINE	خط‌بعد
+command	SEND	ب‌فرست

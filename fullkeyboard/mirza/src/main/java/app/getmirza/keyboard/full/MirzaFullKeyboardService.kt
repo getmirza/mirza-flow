@@ -146,6 +146,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.voiceCommands = true
         voicePanel.privateNow = ::privateNow
         voicePanel.typedWords = { typedWords(applicationContext) }
+        voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
         DirectBoot.whenUnlocked(this) {
             restoredStore.load()
@@ -803,6 +804,20 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    /** Every word the personal dictionary gains is a voice hint for the next dictation (spec ص۸, review 1). */
+    override fun addWordToDictionary(word: String) {
+        super.addWordToDictionary(word)
+        if (!privateNow()) voicePanel.wordLearned(word)
+    }
+
+    override fun removeFromUserDictionary(wordToRemove: String) {
+        super.removeFromUserDictionary(wordToRemove)
+        voicePanel.wordForgotten(wordToRemove)
+    }
+
+    /** A plain-text one-time-code field is private too (review 1, finding 5): one rule for learning and hints. */
+    override fun fieldAsksPrivate(info: EditorInfo?): Boolean = fieldDigits.field.kind == FieldKind.ONE_TIME_CODE
+
     /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
     private fun learn(word: String) {
         if (privateNow() || suggest.isValidWord(word)) return
@@ -869,6 +884,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
         if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
         cursorAtStart = atStart
+        voicePanel.onFieldChanged() // an offered «send» goes when the draft changed (V5, review 1)
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
         if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
             digitHandler.removeCallbacks(digitRefresh)

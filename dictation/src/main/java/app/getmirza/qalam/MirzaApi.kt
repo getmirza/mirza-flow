@@ -327,12 +327,15 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(Request.Builder().url(url).get().build()).execute().use { if (it.isSuccessful) it.body?.bytes() else null }
     }.getOrNull()
 
-    /** Blocking. How many words the person saved in their dictation vocabulary on the server (see [VoiceHints]). */
-    fun vocabularySize(): Int =
+    /**
+     * Blocking. The words the person saved in their dictation vocabulary on the server (see [VoiceHints]); null when
+     * the answer has no list of words, so the room left is unknown.
+     */
+    fun vocabularyTerms(): List<String>? =
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
             val body = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, body))
-            JSONObject(body).optJSONArray("terms")?.length() ?: 0
+            VoiceHints.serverTerms(body)
         }
 
     /** Blocking. Confirms the session works against ai-toolkit. */

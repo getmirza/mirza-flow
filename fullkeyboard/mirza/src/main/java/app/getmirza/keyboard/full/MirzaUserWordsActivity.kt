@@ -95,6 +95,7 @@ class MirzaUserWordsActivity : Activity() {
     private fun change(edit: (ListingUserDictionary) -> Unit) {
         io.execute {
             dictionary?.let(edit)
+            UserWords.version.incrementAndGet() // the voice panel reads the words again (spec ص۸)
             reload()
         }
         refresh()
@@ -192,6 +193,9 @@ object UserWords {
     fun isValid(word: String) = word.isNotBlank() && word.none { it.isWhitespace() } && word.length <= 48
 
     fun sorted(words: List<String>) = words.distinct().sorted()
+
+    /** Goes up each time the words page changes the dictionary: the voice hints read the words again (spec ص۸). */
+    val version = java.util.concurrent.atomic.AtomicInteger()
 }
 
 /**

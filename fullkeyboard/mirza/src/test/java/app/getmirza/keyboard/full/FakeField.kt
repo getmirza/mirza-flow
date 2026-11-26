@@ -196,9 +196,18 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         return true
     }
 
-    /** The editor actions the keyboard asked for (send, go, done), in order. */
+    /** The editor actions the keyboard asked for (send, go, done), in order, whether the editor took them or not. */
     val editorActions = mutableListOf<Int>()
-    override fun performEditorAction(editorAction: Int): Boolean { editorActions += editorAction; return super.performEditorAction(editorAction) }
+    /** The editor actions the editor took: [refuseActions] off. */
+    val acceptedActions = mutableListOf<Int>()
+    /** The editor refuses every editor action (returns false), as a dead or busy editor does. */
+    var refuseActions = false
+    override fun performEditorAction(editorAction: Int): Boolean {
+        editorActions += editorAction
+        if (refuseActions) return false
+        acceptedActions += editorAction
+        return super.performEditorAction(editorAction)
+    }
 
     override fun clearMetaKeyStates(states: Int): Boolean = true
     override fun requestCursorUpdates(cursorUpdateMode: Int): Boolean = false
