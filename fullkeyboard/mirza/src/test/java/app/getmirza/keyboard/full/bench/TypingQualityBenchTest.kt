@@ -1,10 +1,13 @@
 package app.getmirza.keyboard.full.bench
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import app.getmirza.keyboard.full.MirzaFullKeyboardApp
 import app.getmirza.keyboard.full.bench.PersianTypingBench.TypingScore
 import app.getmirza.keyboard.full.bench.PersianTypingBench.pct
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.gesturetyping.GestureTypingDetector
 import com.anysoftkeyboard.saywhat.PublicNotice
 import com.anysoftkeyboard.test.SharedPrefsHelper
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -111,9 +114,12 @@ class TypingQualityBenchTest {
             appendLine("  turning points moved by 0.25 key width (3 seeds)".padEnd(66) + pct(j1, jn).padStart(7) + pct(j3, jn).padStart(9))
             appendLine("  exact-path misses (word→written): " + clean.misses.joinToString(" "))
         }
-        println(report)
+        // English and the monkeytype sets come after the Persian numbers, which do not change.
+        val numbers = linkedMapOf<String, Double>()
+        val full = report + englishAndMonkeytype(context, lib!!, engine, detector, common, moduleDir, numbers)
+        println(full)
         File(moduleDir, "build/typing-bench").mkdirs()
-        File(moduleDir, "build/typing-bench/report.txt").writeText(report)
+        File(moduleDir, "build/typing-bench/report.txt").writeText(full)
         // Details for diagnosis (not part of the numbers): unknown test words with their count, and every typo that
         // space did not fix (kind, word, typed, space wrote, strip).
         File(moduleDir, "build/typing-bench/unknown-words.tsv").writeText(unknown.joinToString("\n") { "${it.value}\t${it.key}" })
@@ -123,5 +129,142 @@ class TypingQualityBenchTest {
         val all = byRegister.getValue("all")
         assertTrue("no suggestion ever matched: the bench is broken", all.hit.sum() > 0)
         assertTrue("no swipe matched: the bench is broken", clean.top1 > 0)
+        // Regression floors (keyboard/TYPING_BENCH.md, after the swipe frequency factor of 1.5 dp and the case rule).
+        // The bench is deterministic: a floor sits about a point under the measured value.
+        assertTrue("the app's swipe frequency factor is the benched 1.5 dp",
+            Math.abs(engine.context.resources.getDimension(engine.context.resources.getIdentifier("gesture_typing_frequency_factor", "dimen", engine.context.packageName)) - 1.5) < 1e-6)
+        fun floor(name: String, value: Double, minimum: Double) =
+            assertTrue("$name is ${"%.1f".format(value)}%, below the floor ${minimum}%", value >= minimum)
+        floor("Persian 200 swipe, exact path, top 1", 100.0 * clean.top1 / clean.words, 87.0)
+        floor("Persian 200 swipe, moved 0.25 key width, top 3", 100.0 * jitter.sumOf { it.top3 } / jitter.sumOf { it.words }, 82.0)
+        floor("monkeytype persian swipe, exact path, top 1", numbers.getValue("persian exact top 1"), 58.0)
+        floor("monkeytype english swipe, exact path, top 1", numbers.getValue("english exact top 1"), 77.0)
+    }
+
+    private fun StringBuilder.metric(label: String, vararg values: String) =
+        appendLine(label.padEnd(48) + values.joinToString("") { it.padStart(11) })
+
+    /**
+     * English (the full keyboard's English layout and dictionary, Tatoeba English sentences) and the four monkeytype
+     * lists, each typed as one running text: the next-word state follows the list order, which is random for
+     * monkeytype. Monkeytype's lists are not in the repository; without the fetched files this part says so.
+     */
+    private fun englishAndMonkeytype(
+        context: Context,
+        nativeLib: File,
+        persianEngine: PersianTypingBench.Engine,
+        persianSwipe: GestureTypingDetector,
+        persianCommon: List<String>,
+        moduleDir: File,
+        numbers: MutableMap<String, Double>,
+    ): String {
+        val out = StringBuilder()
+        val english = PersianTypingBench.Engine(context, nativeLib, MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, persian = false)
+        english.activate()
+        val enText = javaClass.classLoader!!.getResourceAsStream("typing_bench/testset_en.tsv")!!.readBytes()
+        val enSentences = PersianTypingBench.testSet(String(enText, Charsets.UTF_8), PersianTypingBench.WORD_EN)
+        val en = TypingScore()
+        for (sentence in enSentences) en += PersianTypingBench.typeSentence(english, sentence)
+        val enTypos = PersianTypingBench.typos(english, PersianTypingBench.typoSet(english, enSentences))
+
+        out.appendLine()
+        out.appendLine("English (Tatoeba English, ${enSentences.size} sentences, lower-cased): suggestions and keystrokes  value")
+        out.metric("  words", en.words.toString())
+        out.metric("  before typing (word after a word)", PersianTypingBench.pct(en.hit[0], en.shown[0]))
+        for (k in 1..PersianTypingBench.MAX_PREFIX) {
+            out.metric("  after $k letter" + if (k > 1) "s" else "", PersianTypingBench.pct(en.hit[k], en.shown[k]))
+        }
+        out.metric("Keystrokes saved", PersianTypingBench.pct(en.tapsByHand - en.tapsWithKeyboard, en.tapsByHand))
+        out.metric("Words in the dictionary", PersianTypingBench.pct(en.inDictionary, en.words))
+        out.metric("Space after the full word writes it", PersianTypingBench.pct(en.spaceWritesWord, en.words))
+        out.metric("Space changes a correctly typed word", PersianTypingBench.pct(en.spaceChangesCorrectWord, en.typedIsWord))
+        out.appendLine("English typos (one per word, seeded)     count  corrected  in the 3  left  wrong word")
+        for ((kind, t) in enTypos) {
+            out.appendLine(
+                "  ${kind.padEnd(50)}" + t.count.toString().padStart(6) + PersianTypingBench.pct(t.corrected, t.count).padStart(11) +
+                    PersianTypingBench.pct(t.inStrip, t.count).padStart(10) + PersianTypingBench.pct(t.leftAsTyped, t.count).padStart(6) +
+                    PersianTypingBench.pct(t.wrongWord, t.count).padStart(12),
+            )
+        }
+
+        val lists = MonkeytypeSets.load(File(moduleDir, "build/typing-bench/monkeytype"))
+        if (lists == null) {
+            out.appendLine()
+            out.appendLine("Monkeytype word lists: not fetched (scripts/typing_bench/fetch_monkeytype.py), skipped.")
+            return out.toString()
+        }
+        val swipeMisses = StringBuilder()
+        val letterMisses = StringBuilder()
+        val swipeDetails = StringBuilder()
+        val englishSwipe = PersianTypingBench.gestureDetector(english)
+        val columns = lists.map { (name, raw) ->
+            val engine = if (name.startsWith("english")) english else persianEngine
+            engine.activate()
+            val words = MonkeytypeSets.typeable(raw, engine)
+            val misses = mutableListOf<String>()
+            val score = PersianTypingBench.typeSentence(engine, PersianTypingBench.Sentence(0, "monkeytype", listOf(words)), null, misses)
+            misses.forEach { letterMisses.appendLine("$name\t$it") }
+            val swipeWords = words.filter { it.length >= 2 }
+            val detector = if (engine === english) englishSwipe else persianSwipe
+            val details = mutableListOf<String>()
+            val clean = PersianTypingBench.swipe(engine, detector, swipeWords, 0.0, 0, details)
+            details.forEach { swipeDetails.appendLine("$name\t$it") }
+            numbers["$name exact top 1"] = 100.0 * clean.top1 / clean.words
+            val jitter = (1..3L).map { PersianTypingBench.swipe(engine, detector, swipeWords, 0.25, it) }
+            swipeMisses.appendLine("$name\t" + clean.misses.joinToString(" "))
+            listOf(
+                raw.size.toString() + "→" + words.size,
+                PersianTypingBench.pct(score.inDictionary, score.words),
+                PersianTypingBench.pct(score.hit[0], score.shown[0]),
+            ) + (1..PersianTypingBench.MAX_PREFIX).map { PersianTypingBench.pct(score.hit[it], score.shown[it]) } + listOf(
+                PersianTypingBench.pct(score.tapsByHand - score.tapsWithKeyboard, score.tapsByHand),
+                PersianTypingBench.pct(score.spaceWritesWord, score.words),
+                swipeWords.size.toString(),
+                PersianTypingBench.pct(clean.top1, clean.words),
+                PersianTypingBench.pct(clean.top3, clean.words),
+                PersianTypingBench.pct(jitter.sumOf { it.top1 }, jitter.sumOf { it.words }),
+                PersianTypingBench.pct(jitter.sumOf { it.top3 }, jitter.sumOf { it.words }),
+            )
+        }
+        File(moduleDir, "build/typing-bench/monkeytype-swipe-misses.tsv").writeText(swipeMisses.toString())
+        out.appendLine()
+        out.appendLine("Swipe frequency factor (sweep; the app uses 1.5 dp, was 2.5): exact path top 1 / top 3")
+        out.appendLine("  factor      Persian 200 exact   Persian 200 jittered   persian mt   english mt   english_1k")
+        val mtEnglish = lists.getValue("english").let { MonkeytypeSets.typeable(it, english) }.filter { it.length >= 2 }
+        val mtEnglish1k = lists.getValue("english_1k").let { MonkeytypeSets.typeable(it, english) }.filter { it.length >= 2 }
+        val mtPersian = lists.getValue("persian").let { MonkeytypeSets.typeable(it, persianEngine) }.filter { it.length >= 2 }
+        val persian200 = persianCommon
+        for (factor in listOf(0.0, 0.5, 1.0, 1.5, 2.5, 4.0)) {
+            val pd = PersianTypingBench.gestureDetector(persianEngine, factor)
+            val ed = PersianTypingBench.gestureDetector(english, factor)
+            fun pair(engine: PersianTypingBench.Engine, det: GestureTypingDetector, words: List<String>, jitter: Double = 0.0): String {
+                val r = if (jitter == 0.0) listOf(PersianTypingBench.swipe(engine, det, words, 0.0, 0))
+                    else (1..3L).map { PersianTypingBench.swipe(engine, det, words, jitter, it) }
+                val n = r.sumOf { it.words }
+                return PersianTypingBench.pct(r.sumOf { it.top1 }, n) + " / " + PersianTypingBench.pct(r.sumOf { it.top3 }, n)
+            }
+            out.appendLine("  %-10s".format(factor) + pair(persianEngine, pd, persian200).padStart(20) +
+                pair(persianEngine, pd, persian200, 0.25).padStart(22) + pair(persianEngine, pd, mtPersian).padStart(15) +
+                pair(english, ed, mtEnglish).padStart(13) + pair(english, ed, mtEnglish1k).padStart(13))
+        }
+        File(moduleDir, "build/typing-bench/monkeytype-letter-misses.tsv").writeText(letterMisses.toString())
+        File(moduleDir, "build/typing-bench/monkeytype-swipe-details.tsv").writeText(swipeDetails.toString())
+
+        out.appendLine()
+        out.appendLine("Monkeytype word lists (GPL-3.0, bench only; words typed in list order)".padEnd(48) + lists.keys.joinToString("") { it.padStart(11) })
+        out.metric("  words (typed, of the list)", *columns.map { it[0] }.toTypedArray())
+        out.metric("  in the dictionary", *columns.map { it[1] }.toTypedArray())
+        out.metric("  before typing (word after a word)", *columns.map { it[2] }.toTypedArray())
+        for (k in 1..PersianTypingBench.MAX_PREFIX) {
+            out.metric("  after $k letter" + if (k > 1) "s" else "", *columns.map { it[2 + k] }.toTypedArray())
+        }
+        out.metric("Keystrokes saved", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 1] }.toTypedArray())
+        out.metric("Space after the full word writes it", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 2] }.toTypedArray())
+        out.metric("Swipe: words of 2+ letters", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 3] }.toTypedArray())
+        out.metric("  exact path: top 1", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 4] }.toTypedArray())
+        out.metric("  exact path: top 3", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 5] }.toTypedArray())
+        out.metric("  moved 0.25 key width: top 1", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 6] }.toTypedArray())
+        out.metric("  moved 0.25 key width: top 3", *columns.map { it[2 + PersianTypingBench.MAX_PREFIX + 7] }.toTypedArray())
+        return out.toString()
     }
 }

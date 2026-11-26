@@ -3,9 +3,64 @@
 One repeatable number for Persian suggestion and swipe quality (spec پ۵, پ۶; the base for ب۳ and پ۴ج).
 It runs on the JVM with the unit tests (no emulator, no phone) and gives the same numbers on every run.
 
-Rerun (from `fullkeyboard/`, on uln): `scripts/typing_bench.sh` — prints the report below (also written to
+Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_bench/fetch_monkeytype.py` once): `scripts/typing_bench.sh` — prints the report below (also written to
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench measures only; it never fails because a number got worse. Compare against the baseline by hand.
+
+## Work package Q (26 Nov 2026): English, monkeytype lists, swipe and case
+
+Added to the bench: an English set (Tatoeba English, 150 conversational sentences, `testset_en.tsv`, built by
+`scripts/typing_bench/build_english_testset.py`) run on the full keyboard's English layout and dictionary, and the four
+monkeytype lists (`english`, `english_1k`, `persian`, `persian_1k`; GPL-3.0; fetched with
+`scripts/typing_bench/fetch_monkeytype.py` at a pinned commit into `mirza/build/typing-bench/monkeytype/`). The
+monkeytype lists are NOT in the repository or in the app. Each list is typed as one running text in list order, so
+"before typing" and next word are meaningless there (the lists are random). Also written: `monkeytype-letter-misses.tsv`
+(what the strip showed, with each word's dictionary score) and `monkeytype-swipe-details.tsv` (the three top candidates
+with scores), both in `build/typing-bench/`.
+
+Persian suggestion, typo and keystroke numbers did not change (same as the wave 2a table below). Changes:
+1. **Swipe frequency factor 2.5 → 1.5 dp** (`mirza/src/main/res/values/mirza_dictionary_defaults.xml`). The score is the
+   path distance minus factor × frequency, so a common word beat a rarer word with the exact path (monkeytype Persian:
+   «خار» (score 77) lost to «از» (246), «گریزان» (63) to «میزان» (164)). Sweep (report section "Swipe frequency factor"):
+   1.0 gives the best monkeytype Persian numbers but costs 5.5 points of top 3 on the 200 Persian words; 1.5 keeps the
+   200 list within 2 points and gains on monkeytype.
+2. **Case duplicates take no place in the strip** (`MirzaSuggestionsPolicy.trim`): typing «i» showed «i», «I», «in»;
+   now «i», «in», «is». English after 1 letter 23.5% → 25.0% (Tatoeba set).
+
+| Number | Before | After | Note |
+|---|---|---|---|
+| Persian 200 swipe, exact top 1 / top 3 | 89.0 / 95.0 | 88.0 / 94.5 | −1.0 / −0.5 |
+| Persian 200 swipe, moved 0.25 key width, top 1 / top 3 | 74.5 / 85.7 | 76.2 / 83.5 | +1.7 / −2.2 |
+| Persian suggestions, keystrokes, typos | (unchanged) | (unchanged) | same as wave 2a |
+| Monkeytype Persian (196): swipe exact top 1 / top 3 | 44.1 / 67.7 | 60.0 / 75.9 | +15.9 / +8.2 |
+| Monkeytype Persian: swipe moved, top 1 / top 3 | 32.1 / 52.5 | 46.7 / 64.8 | +14.6 / +12.3 |
+| Monkeytype Persian_1k (998): swipe exact top 1 / top 3 | 54.3 / 75.9 | 67.6 / 83.7 | +13.3 / +7.8 |
+| Monkeytype Persian (196): after 1 / 2 / 3 / 4 letters | 7.2 / 17.2 / 49.7 / 67.4 | same | not changed |
+| Monkeytype English (200): swipe exact top 1 / top 3 | 78.3 / 86.9 | 78.3 / 85.4 | top 3 −1.5 |
+| Monkeytype English: swipe moved, top 1 / top 3 | 65.7 / 78.5 | 64.8 / 75.3 | −0.9 / −3.2 (cost of 1.5) |
+| Monkeytype English_1k: swipe exact top 1 / top 3 | 71.3 / 86.6 | 75.8 / 86.3 | +4.5 / −0.3 |
+| Monkeytype English (200): after 1 / 2 / 3 / 4 letters | 13.1 / 36.7 / 65.1 / 78.6 | 13.1 / 40.0 / 66.4 / 80.0 | 2–4 letters up (case rule) |
+| Monkeytype English_1k: after 1 / 2 / 3 / 4 letters | 3.9 / 14.7 / 47.1 / 69.7 | 4.0 / 16.1 / 48.9 / 71.8 | up |
+| Monkeytype keystrokes saved (english / english_1k / persian / persian_1k) | 28.7 / 24.3 / 21.7 / 24.9 | 29.3 / 25.0 / 21.7 / 24.9 | |
+| English (Tatoeba): after 1 / 2 / 3 / 4 letters | 23.5 / 28.9 / 45.2 / 47.2 | 25.0 / 29.5 / 46.3 / 47.8 | |
+| English (Tatoeba): keystrokes saved | 24.3% | 24.8% | |
+
+Not changed, not yet fixed (evidence in the diagnostic files):
+- **English frequency order.** The English list is old (2014). It scores «be» 173 below «by» 194, «have» 178 below
+  «his» 190, «they» 174 below «the» 222 and «to» 215. After one letter the strip is the typed letter plus two
+  completions, so common words lose (`monkeytype-letter-misses.tsv`). Tried: a linear fit of the dictionary score on
+  Tatoeba counts (test sentences excluded). It did not put «be» above «by» (the fit gives «be» 169), so it was not
+  shipped. Needs a rank-based source with a checked licence.
+- **Persian rare words.** monkeytype Persian_1k is literary («شهرک» 124, «گریزان» 63, «پشتکار» 75) and the common words
+  around it score 200–250; after one letter 956 of 1000 are missed. Our corpora (news, forums, Wikipedia) do not rank
+  literary words. Needs a Persian frequency source with literary text and a checked licence.
+- **Auto-correct on correct English words:** space changes 8.1% of correctly typed Tatoeba words (0.5% on the
+  monkeytype lists). English has no typo guard (MirzaTypoFix is Persian only). Doubled letters are never corrected in
+  English (0%).
+- **Typed letters take a strip place** (product question, not changed): after one letter only two completions show.
+- **English next word:** no English next-word data (0.8% before typing); Persian table only.
+
+Load: on uln the bench took 1–25 minutes at load 40–500 (the English swipe builds a 165,000-word detector each time).
 
 ## Baseline (25 Nov 2026, wave 2a review fixes, full keyboard 1.0.15-alpha16)
 
