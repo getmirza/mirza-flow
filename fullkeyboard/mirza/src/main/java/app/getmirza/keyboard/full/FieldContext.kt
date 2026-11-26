@@ -94,6 +94,7 @@ data class FieldContext(
         // Plain text fields: only names of a one-time code, card, phone or amount field (D-2: no bare «code», «card»).
         private val codeHint = words("کد تایید", "کد تأیید", "کد یکبار", "کد یک‌بار", "کد پیامکی", "کد پیامک", "رمز یکبار", "رمز یک‌بار", "رمز پویا", "رمز دوم",
             "otp", "verification code", "one[- ]time (?:code|password|pin)", "sms code", "login code")
+        // IBAN («شبا») fields are card fields: Latin digits, and no word ever leaves them (spec ا۶, C2b).
         private val cardHint = words("شماره کارت", "card number")
         private val phoneHint = words("شماره موبایل", "شماره تلفن", "شماره همراه", "شماره تماس", "تلفن همراه", "موبایل", "تلفن", "phone", "phone number", "mobile", "mobile number")
         private val amountHint = words("مبلغ", "amount")
@@ -102,6 +103,9 @@ data class FieldContext(
         private val ibanPlaceholder = Regex("^ir[\\d\\s.…_x*-]*$")
         // A field the app declares numeric: the short words are names too.
         private val codeWord = words("کد", "رمز", "code", "pin", "otp")
+        // A plain text field whose whole label is a code's name («Code», «کد», «PIN»): a code field (C2 review 1,
+        // finding 2). Only the whole label: «کد تخفیف» or "promo code" stay text (D-2).
+        private val bareCodeLabel = Regex("(?:کد|رمز|code|pin|otp|passcode)")
         private val cardWord = words("کارت", "card")
         private val persianLocales = setOf("fa", "ar", "ur", "ps", "ckb", "ku")
 
@@ -129,7 +133,7 @@ data class FieldContext(
                     TYPE_TEXT_VARIATION_URI -> FieldKind.URL
                     TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldKind.EMAIL
                     else -> when {
-                        codeHint.containsMatchIn(hintText) -> FieldKind.ONE_TIME_CODE
+                        codeHint.containsMatchIn(hintText) || bareCodeLabel.matches(hintText.trim().trimEnd(':', '*', '：').trim()) -> FieldKind.ONE_TIME_CODE
                         cardHint.containsMatchIn(hintText) -> FieldKind.CARD
                         phoneHint.containsMatchIn(hintText) -> FieldKind.PHONE
                         amountHint.containsMatchIn(hintText) -> FieldKind.NUMBER

@@ -55,6 +55,12 @@ class FieldContextTest {
         Row("English hint locale", 0x1, FieldKind.TEXT, DigitShape.LATIN, locales = listOf("en-US")),
         Row("Persian hint locale", 0x1, FieldKind.TEXT, DigitShape.PERSIAN, locales = listOf("fa-IR")),
         Row("no input class (a terminal)", 0x0, FieldKind.TEXT, DigitShape.PERSIAN),
+        // C2 review 1, finding 2: a plain text field labelled only as a code is a code field; a discount code is not (D-2).
+        Row("plain text labelled Code", 0x1, FieldKind.ONE_TIME_CODE, DigitShape.LATIN, hint = "Code"),
+        Row("plain text labelled کد", 0x1, FieldKind.ONE_TIME_CODE, DigitShape.LATIN, hint = "کد"),
+        Row("plain text labelled PIN:", 0x1, FieldKind.ONE_TIME_CODE, DigitShape.LATIN, hint = "PIN:"),
+        Row("discount code stays text", 0x1, FieldKind.TEXT, DigitShape.PERSIAN, hint = "کد تخفیف"),
+        Row("promo code stays text", 0x1, FieldKind.TEXT, DigitShape.PERSIAN, hint = "Promo code"),
         Row("a long hint is a sentence, not a field name", 0x1, FieldKind.TEXT, DigitShape.PERSIAN, hint = "این‌جا بنویسید؛ مثلاً شماره کارت یا هر چیز دیگری که لازم است"),
     )
 
