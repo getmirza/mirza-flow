@@ -1,6 +1,6 @@
 # Updates of the Mirza full keyboard (`app.getmirza.keyboard.full`)
 
-Work package U1 (spec rows ر۳–ر۷). Code: `fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/`
+Work packages U1 (spec rows ر۳–ر۷), U2 (ر۱, content packs: section 7) and U3 (ر۲, ر۴: sections 8, 9 and the store row below). Code: `fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/`
 `MirzaUpdatePolicy.kt` (decisions, plain Kotlin), `MirzaUpdates.kt` (updater, install session, worker, receiver),
 `MirzaUpdateBar.kt` (the top bar's chip), `MirzaUpdateActivity.kt` (permission, install start, «تازه‌ها»).
 Tests: `MirzaUpdatePolicyTest`, `MirzaUpdatesTest`, `MirzaUpdateChipTest` (lines in `keyboard/SPEC_TESTS.md`).
@@ -17,7 +17,7 @@ The full keyboard reads only its own lists, beside the voice keyboard's (`app/be
 |---|---|---|
 | Site build (`updateChannel` stable, default) | `https://getmirza.ir/app/keyboard-full/latest.json` | `https://getmirza.ir/app/keyboard-full/mirza-keyboard-full-<versionName>.apk` |
 | Test build (`-PupdateChannel=beta`) | the line above, then `https://getmirza.ir/app/beta/keyboard-full/latest.json`; the higher `version_code` wins, the public list on a tie | `https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-full-<versionName>.apk` |
-| Store build (`-Pstore=bazaar` or `-Pstore=myket`, U3) | the site list; the chip opens the store page; it never downloads or installs | — |
+| Store build (`-Pstore=bazaar` or `-Pstore=myket`, U3) | the site list; the chip opens the store page; it never downloads or installs. The build adds `fullkeyboard/mirza/src/store/AndroidManifest.xml`: no `REQUEST_INSTALL_PACKAGES`, no `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, no installer receivers. Packs and remote settings (sections 7, 8) work as in the site build | — |
 | Debug build with a test address (emulator test, section 5) | only that address | only from that address's own origin |
 
 Only `https://getmirza.ir/app/keyboard-full/<file>.apk` and `https://getmirza.ir/app/beta/keyboard-full/<file>.apk`
@@ -177,3 +177,202 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
 6. Roll back: restore `latest.json.bak` (versions already installed stay; a lower `version_code` is never offered).
 
 `scripts/publish-release.sh` does not know the full keyboard yet; adding `--app keyboard-full` there is a later task.
+
+## 7. Content packs (U2, spec ر۱)
+
+Code: `MirzaPackPolicy.kt` (kinds, manifest entry, decisions, plain Kotlin), `MirzaPacks.kt` (`MirzaPackStore` on disk,
+and the settings in it, `MirzaPackSync` download, `MirzaPacks` hooks, `MirzaPackWorker`), `MirzaNextWords.Compact`.
+Tests: `MirzaPackPolicyTest`, `MirzaPacksTest`.
+
+Data the keyboard reads is updated apart from the app. The app always ships a built-in copy and works without any pack.
+
+| Kind (`name`) | Replaces | Read by | Built-in version |
+|---|---|---|---|
+| `dictionary` | `assets/persian_words.tsv` | `MirzaTypoFix` (the typo fixer's word list) | 1 |
+| `half_space` | `assets/persian_halfspace.tsv` | `MirzaHalfSpace` | 1 |
+| `next_words` | `assets/persian_nextwords.tsv` | `MirzaNextWords` | 1 |
+| `emoji` | `assets/emoji.tsv` | not yet (`MirzaEmojiPanel` still reads the asset) | 1 |
+| `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
+
+Only `dictionary`, `half_space` and `next_words` download anything (review 1, finding 1); the other kinds are skipped
+until their reader exists. Limits per pack (`MirzaPackKind`), checked before and while a table is built:
+
+| Kind | Bytes | Lines | Words in all | Different words | Parsed table (estimate) | Line rule |
+|---|---|---|---|---|---|---|
+| `dictionary` | 4 MiB | 240,000 | 240,000 | 240,000 | 8 MiB | `word<TAB>score` (0–255), sorted by the word without half-spaces |
+| `half_space` | 1 MiB | 20,000 | 40,000 | 40,000 | 6 MiB | `typed<TAB>spelling`; the spelling is the typed word with only half-spaces or spaces added |
+| `next_words` | 6 MiB | 150,000 | 700,000 | 200,000 | 12 MiB | `word<TAB>next next ...`, at most 16 next words |
+
+Every word is at most 48 letters. The next-word table is kept compact (`MirzaNextWords.Compact`: every different word
+once in one char array, the lines as word numbers): today's built-in table takes about 3 MB instead of about 10 MB, and
+its reader stops at the limits above, so a parsed table never takes more than 12 MiB (review 2, finding 6). With at
+most 3 files a kind (a new one in use, the confirmed one before it, one waiting) the packs take at most 33 MiB on the
+phone.
+
+Each reader gets its text from `MirzaPacks.load(context, kind) { text -> ... }` at the line where it opened the asset
+before; the suggestion engine itself is unchanged. AnySoftKeyboard's own binary dictionary (the add-on pack) is not a
+pack yet.
+
+A pack is one file in the table's own format (UTF-8 text, the same lines as the asset). **A pack is used only from the
+next start of the keyboard: the tables are read once per process, when the keyboard service starts, and no pack is
+switched in while the keyboard runs** (decision of 26 Nov after two reviews of PR #79: no live switch, so no stale
+loads and no session bookkeeping). The one change in a running keyboard goes the safe way only: a pack that is
+switched off or taken back is replaced by the built-in copy at once (step 6; review 3). A start of the app without
+the keyboard (a background look, an update download, the settings page) reads no pack and counts no start.
+
+1. **Look.** When an input view is shown, at most every `check_hours` (remote setting, default 6), never before the
+   first unlock. Settings and manifests are read on any network; pack files only on an unmetered network (WorkManager
+   `UNMETERED`); there is no "use mobile data" choice yet.
+2. **Check.** The manifest must be good as a whole: `format` 1 and every entry an object with `name`, `version` (a whole
+   number from 1), `url`, `size_bytes` (from 1), `sha256` (64 lowercase hex characters) and, when present,
+   `min_version_code` (a whole number). One bad entry refuses the whole manifest: nothing is downloaded or taken back
+   on its word (review 2, finding 3). An entry must then pass the APK's address rules (section 1) in a `packs/`
+   folder, fit its kind's size, and be newer than what the phone has (the built-in copy, the one in use, the one
+   waiting). A pack whose `min_version_code` is above the running app is skipped (`full_pack_skipped
+   reason=needs_app`) and the app's own update look runs (a store build's chip then opens the store page). The
+   download follows no redirect, stops one byte past the listed size and never waits for the answer's end. Then, on
+   the download's own thread: size, SHA-256, strict UTF-8, the kind's limits and line rules, and the table's own
+   reader builds a table from it that is thrown away. Any failure refuses the pack for good (`full_pack_failed
+   reason=size_mismatch|sha_mismatch|corrupt`); a new version is news again. A good pack is written to its file, then
+   named `pending` in the state.
+3. **Start.** At the next start of the keyboard service (`MirzaPacks.installTables` in its `onCreate`), before any
+   table is read (off the main thread; the readers wait for it), the
+   pending pack becomes the one in use (`full_pack_switched`). A pack in use that no start has confirmed yet is a
+   trial: this start is counted in the state before the pack is read.
+4. **Confirm.** A trial is confirmed when its table finished loading in this process and an input view was shown, in
+   either order. From then on it is the way back for later packs.
+5. **Rollback.** A trial that was started 2 times and never confirmed is dropped at the next start, before it is read:
+   back to the confirmed pack, or the built-in copy, and the dropped one is refused (`full_pack_rolled_back
+   reason=unconfirmed`). So a pack that crashes the keyboard is read 2 times at most. Only starts of the keyboard
+   service count. Android is not asked how the process ended (ApplicationExitInfo is not used): two keyboard starts
+   in a row that end before any input view is shown, for example two restarts of the phone with no typing in between,
+   also drop a healthy pack; the phone then stays on the confirmed pack until a newer version comes. A pack whose
+   reader fails at a start (`reason=unreadable`) is dropped at once and the built-in copy is read in that same start.
+   A pack file whose SHA-256 no longer matches on the phone (`reason=damaged`), or a phone that runs out of memory
+   while it builds the table (`reason=memory`), drops the pack the same way but does not refuse it: it is downloaded
+   again. An app update that ships a
+   newer built-in copy wins over an older pack.
+6. **Taken back.** When every manifest answered with a good document, a pack newer than the newest version it lists
+   for its kind (or of a kind it no longer lists) leaves the state and is refused (`reason=revoked`, review 1,
+   finding 4), also while packs are switched off (review 2, finding 3). The listed version is then downloaded again
+   if the phone does not have it. A broken manifest, or one that did not answer, takes nothing back. **A running
+   keyboard that read such a pack reads the built-in copy in its place at once** (the table's own lock, then the
+   built-in file; review 3, finding 1). This goes one way: the listed pack, or the packs after the switch is on
+   again, come at the next start of the keyboard.
+
+State on the phone: the one file `files/packs/state.properties` (pack state and the last good settings) and
+`files/packs/<kind>/<version>-<sha256>.pack`. Every change of the state (a start, a pack kept, a take-back, a
+confirmation, settings) runs on the one packs thread, one at a time, as: copy the state, change the copy, write it
+whole (temporary file, fsync, rename); only after that is a file the new state no longer names deleted. A change that
+cannot be written changes nothing: a start that cannot be counted reads only confirmed packs, a download or a settings
+document that cannot be kept is not used, and no file is deleted. Files no state names (a process killed between a
+file and its state) are deleted at a start, but only from a state that was read; when the state file cannot be read,
+the built-in copies are used and nothing is changed, downloaded or deleted until it can (review 2, finding 5). Events
+carry the kind, version and a short reason, never content, and none in private mode.
+
+Manifest (`packs/manifest.json`):
+
+```json
+{
+  "format": 1,
+  "packs": [
+    {
+      "name": "half_space",
+      "version": 2,
+      "url": "https://getmirza.ir/app/keyboard-full/packs/half_space-2.tsv",
+      "size_bytes": 163634,
+      "sha256": "<64 lowercase hex characters>",
+      "min_version_code": 19
+    }
+  ]
+}
+```
+
+A manifest with another `format` or with a bad entry is ignored as a whole; an entry with an unknown `name` (a kind of
+a newer server) is left out. Test builds (`-PupdateChannel=beta`) read the beta manifest too; per kind the higher
+version wins, the public one on a tie; packs are taken back only when both manifests answered.
+
+Not done: a signature on the manifest (the plan says "signed"; today the trust is https to getmirza.ir with no redirect
+plus the SHA-256, like the APK list; a signature needs a key the owner holds: owner decision). The emoji panel and the
+kinds with no table have no reader.
+
+## 8. Remote settings (U3, spec ر۲)
+
+`settings.json` (test builds read the beta one first, then the public one):
+
+```json
+{ "format": 1, "switches": { "packs": true, "update_check": true }, "numbers": { "check_hours": 6 } }
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `switches.packs` | true | false: no pack is downloaded, a running keyboard reads the built-in copies again at once, and every later start uses them (a kill switch for a bad pack). The manifest is still read, so packs can be taken back while it is off. Back to true: the packs the phone kept are read again from the next start of the keyboard, not before. |
+| `switches.update_check` | true | false: the background app-update look (section 3) pauses for 7 days from the first document that said so (reading the same answer again does not move the end; a document that says true ends it, and a later false starts a new 7 days); a forced update is still looked for once a day, in every list, and a kept forced offer is dropped when every list answered and none forces a version any more; «بررسی به‌روزرسانی» still works (reviews 1 and 2). |
+| `numbers.check_hours` | 6 (1–168) | Hours between background looks for packs and settings. |
+
+Settings are read on any network (they are small). A document with another `format`, a `switches` or `numbers` that
+is not an object, a known key of the wrong type or a number out of range is refused as a whole
+(`full_settings_rejected`): the last good one stays, and a test build goes on to the public document when the beta
+one is refused; before any good one, the defaults above. The values of the last good document are kept in the packs
+state file (`files/packs/state.properties`, section 7). Until that file was looked at after a start, the app's
+background update look waits, so a pause is never missed. Unknown keys are ignored, so a newer server never breaks an
+older app. A new key gets its default in `MirzaPackPolicy.SETTINGS` before any code reads it.
+Tuning numbers for typing (for example the auto-correct threshold) are not read yet: the suggestion engine is owned by
+work package Q until it merges.
+
+## 9. Server tree for packs and settings (not published)
+
+Nothing was copied to getmirza.ir. Served from `mirza-web/downloads/` at `/app/` (section 1):
+
+```
+mirza-web/downloads/keyboard-full/
+  settings.json
+  packs/
+    manifest.json
+    dictionary-<version>.tsv
+    half_space-<version>.tsv
+    next_words-<version>.tsv
+mirza-web/downloads/beta/keyboard-full/
+  settings.json
+  packs/manifest.json, <name>-<version>.tsv
+```
+
+Publishing steps (only after the owner's «مستقر کن»):
+
+1. Build the table with its own tool (`fullkeyboard/addons/languages/persian/pack/dictionary/tools/`). Check it with
+   the unit tests that read the shipped tables (`MirzaFullKeyboardRegressionTest`).
+2. Pick a version above the built-in one and above the version in the current manifest.
+3. Copy the file to `packs/<name>-<version>.tsv` (write to a temporary name, then rename). Never change a published
+   file: a new content is a new version.
+4. Publish one kind at a time. Back up `manifest.json` to `manifest.json.bak`. Write the new manifest to a temporary
+   file `manifest.json.new` with `jq` from the current one: change only this kind's entry (`sha256sum`,
+   `stat -c %s`, and `min_version_code` = the lowest app `versionCode` whose reader understands the file).
+5. Check `manifest.json.new` before it goes live. A kind that is missing from the manifest is taken back on every
+   phone, and one bad entry makes phones ignore the whole manifest:
+   1. `jq -e '.format == 1 and (.packs | type == "array")' manifest.json.new` prints `true`.
+   2. `jq -r '.packs[].name' manifest.json.new | sort` lists every kind that `manifest.json` lists, each once.
+   3. `jq -e '.packs | all(.version >= 1 and .size_bytes >= 1 and (.sha256 | test("^[0-9a-f]{64}$")) and (.url | type == "string"))' manifest.json.new`
+      prints `true`.
+   4. `diff <(jq -S . manifest.json) <(jq -S . manifest.json.new)` shows only this kind's entry.
+   Then `chmod 644` the pack file and `manifest.json.new`, and `mv manifest.json.new manifest.json` (one step, so no
+   phone reads a half-written file). Check that `https://getmirza.ir/app/keyboard-full/packs/manifest.json` answers
+   with the new entry and the file's SHA-256 matches. Wait for this kind's result before the next kind.
+6. Roll back a bad pack. A pack that stops the keyboard from coming up needs no step: each phone drops it by itself
+   after 2 keyboard starts (section 7, step 5). For a pack that is wrong but does not crash:
+   1. Restore `manifest.json.bak` with the same check and `mv` as in step 5 (or remove the bad entry's version by
+      listing the version before it). Result: at its next look (any network, at most `check_hours` later) each
+      phone drops every pack newer than the manifest lists, a running keyboard goes back to the built-in copy at
+      once, and the listed pack is downloaded for the next start.
+   2. Optional, to stop all packs meanwhile: set `switches.packs` to false in `settings.json`. Result: at its next
+      look each running keyboard reads the built-in copies at once. Set it back to true after step 1. Phones read
+      the manifest while it is false, and at each look before the settings, so a phone that sees true again has
+      dropped the bad pack first (unless the manifest did not answer it at that look).
+   A phone goes down to a lower version only this way. Never publish another content under a version that was
+   listed before: a version taken back is refused on the phones that had it.
+7. Settings: back up `settings.json`, write the new one, check it with `jq` and against section 8 before it goes live.
+
+Emulator test (debug builds): serve a folder holding `packs/manifest.json`, the pack files and `settings.json` with
+`python3 -m http.server 8765`, then
+`adb shell run-as app.getmirza.keyboard.full sh -c 'echo http://10.0.2.2:8765/ > files/packs_test_url'` and force-stop
+the app. Open the keyboard (the look), wait for the download on Wi-Fi, force-stop again: the pack is used from that
+next start. Remove the file after the test.

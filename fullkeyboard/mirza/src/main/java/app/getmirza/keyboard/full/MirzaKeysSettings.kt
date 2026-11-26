@@ -261,6 +261,23 @@ object MirzaKeysSettings {
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
+        // Spec پ۱۲: texts typed often (an address, an IBAN) behind a short word; kept on this phone only.
+        val saved = tr("متن‌های آماده", "Saved texts")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = saved
+            setOnClickListener { activity.startActivity(Intent(activity, MirzaSavedTextsActivity::class.java)) }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(saved, MirzaTokens.Type.body1))
+                addView(activity.text(tr("نشانی، شبا و… با یک واژهٔ کوتاه؛ «امروز» تاریخ امروز را می‌دهد", "Address, IBAN… behind a short word; «امروز» gives today's date"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
+        })
     }
 
     private fun header(activity: Activity, title: String) = activity.text(title, MirzaTokens.Type.subtitle2).apply {
