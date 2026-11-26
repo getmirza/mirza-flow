@@ -47,6 +47,14 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var selectionShift = 0
     /** The app refuses commitText (returns false and changes nothing). */
     var failCommit = false
+    /** The app refuses setComposingText (returns false and changes nothing). */
+    var failComposingText = false
+    /**
+     * The app reports its selection only when the selection or the composing region changed, as Android's own text
+     * view does: an edit that leaves the cursor where it was sends no report.
+     */
+    var dropUnchangedReports = false
+    private var lastReported: List<Int>? = null
     /** Runs when the keyboard opens a batch edit (an app that changes the selection meanwhile). */
     var onBeginBatch: (() -> Unit)? = null
 
@@ -80,6 +88,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         val (cs, ce) = composed().let { if (text.getSpanStart(composing) < 0) intArrayOf(-1, -1) else it }
         val ns = selStart
         val ne = selEnd
+        val now = listOf(ns, ne, cs, ce)
+        val unchanged = now == (lastReported ?: listOf(oldStart, oldEnd, cs, ce))
+        lastReported = now
+        if (dropUnchangedReports && unchanged) return
         val r = Runnable { ime.onUpdateSelection(oldStart, oldEnd, ns, ne, cs, ce) }
         if (holdReports) held += r else main.post(r)
     }
@@ -126,7 +138,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         selectionEnd = selEnd
     }
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { put(text, true, newCursorPosition); return true }
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+        if (failComposingText) return false
+        put(text, true, newCursorPosition); return true
+    }
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
         if (failCommit) return false
         put(text, false, newCursorPosition); return true

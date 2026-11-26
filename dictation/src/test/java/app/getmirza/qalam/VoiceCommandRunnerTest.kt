@@ -250,4 +250,40 @@ class VoiceCommandRunnerTest {
         r.undo()
         assertEquals("سلام. ", f.text)
     }
+
+    // Review 4, E: a mark never starts a line.
+    @Test
+    fun `a mark right after a line break does nothing`() {
+        for (text in listOf("سلام\n", "سلام\n  ")) {
+            for (command in listOf(VoiceCommand.PERIOD, VoiceCommand.COMMA, VoiceCommand.QUESTION)) {
+                val f = Field(text)
+                val r = runner(f)
+                r.run(command, 1)
+                assertEquals(command.name, text, f.text)
+                assertFalse(r.undoOpen)
+            }
+        }
+        val g = Field("سلام\n")
+        runner(g).run(VoiceCommand.NEW_LINE, 1)
+        assertEquals("an empty line can still be asked for", "سلام\n\n", g.text)
+    }
+
+    // Review 4, G: a new line after a space leaves the cursor where it was, so the editor sends no report for it.
+    @Test
+    fun `after an edit that leaves the cursor in place every report ends the undo`() {
+        val f = Field("سلام ")
+        val r = runner(f)
+        r.run(VoiceCommand.NEW_LINE, 1)
+        assertEquals("سلام\n", f.text)
+        r.selectionReported(5, 5) // not the command's own: none was due
+        assertFalse(r.undoOpen)
+        r.run(VoiceCommand.UNDO, 1)
+        assertEquals("سلام\n", f.text)
+
+        val g = Field("سلام ")
+        val s = runner(g)
+        s.run(VoiceCommand.NEW_LINE, 1)
+        s.run(VoiceCommand.UNDO, 1)
+        assertEquals("with no report the undo works", "سلام ", g.text)
+    }
 }

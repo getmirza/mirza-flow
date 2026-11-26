@@ -135,4 +135,15 @@ class FieldContextTest {
         for (field in ordinary) assertFalse("$field", field.sensitive)
         assertEquals("an IBAN field keeps its kind: digits behave as before", FieldKind.TEXT, FieldContext.of(0x1, hint = "شماره شبا").kind)
     }
+
+    // V5 review 4: more ways an app names an IBAN field.
+    @Test
+    fun `an IBAN field is known by its Persian forms and by an IR placeholder`() {
+        for (hint in listOf("شماره شبای مقصد", "شبا\u200cی مقصد", "شبای", "IR000…", "IR00 0000 0000", "IR", "ir-0000", "IR ۰۰۰۰")) {
+            assertTrue(hint, FieldContext.of(0x1, hint = hint).sensitive)
+        }
+        for (hint in listOf("شبانه", "ایران", "iran", "irregular", "IR code of the product")) {
+            assertFalse(hint, FieldContext.of(0x1, hint = hint).sensitive)
+        }
+    }
 }

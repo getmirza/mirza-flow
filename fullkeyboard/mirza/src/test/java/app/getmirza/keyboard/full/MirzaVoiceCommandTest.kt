@@ -490,4 +490,73 @@ class MirzaVoiceCommandTest {
         dictate("خط بعد")
         assertEquals("سلام خوبی\n", field.value)
     }
+
+    // Review 4, B (26 Nov): a word still being typed is finished before the voice panel takes over.
+    @Test
+    fun `a word typed without a space stays when a dictation follows`() {
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.putOnScreen()
+        kb.type("سلا")
+        assertEquals("سلا", field.value)
+        kb.service.onKey(com.anysoftkeyboard.api.KeyCodes.VOICE_INPUT, null, 0, null, true) // the microphone key
+        kb.idle()
+        assertEquals("the unfinished word is finished, not left composing", "", field.composingText)
+        panel.insertDictation(" خوبی")
+        kb.idle()
+        assertEquals("سلا خوبی", field.value)
+    }
+
+    // Review 4, C: on Android 13 and older a refused write must not leave a composing region behind.
+    @Test
+    @Config(sdk = [33])
+    fun `a refused command write on Android 13 leaves no composing region`() {
+        dictate("سلام خوبی ")
+        field.failComposingText = true
+        dictate("نقطه")
+        assertEquals("سلام خوبی ", field.value)
+        assertEquals("", field.composingText)
+        field.failComposingText = false
+        panel.insertDictation("بعد")
+        kb.idle()
+        assertEquals("the next text goes at the cursor, over nothing", "سلام خوبی بعد", field.value)
+    }
+
+    // Review 4, D: a newer read that fails still counts as newer.
+    @Test
+    fun `an older hint read does not publish after a newer read failed`() {
+        val queued = mutableListOf<Runnable>()
+        panel.background = { queued += it }
+        panel.savedVocabulary = { emptyList() }
+        panel.typedWords = { listOf("قدیمی", "فراموشی") }
+        panelField<Boolean>("localWordsRead").setBoolean(panel, false)
+        panelField<Long>("savedReadAt").setLong(panel, 0L)
+        switchEditor()
+        UserWords.version.incrementAndGet() // the words page removed «فراموشی»
+        panel.typedWords = { throw java.io.IOException("storage busy") }
+        switchEditor()
+        assertEquals("two reads queued", 2, queued.size)
+        queued[1].run() // the newer read fails
+        queued[0].run() // the older read ends last
+        assertFalse("the forgotten word stays out: ${hintTerms()}", "فراموشی" in hintTerms())
+    }
+
+    // Review 4, G: an edit that leaves the cursor where it was gets no report from the editor.
+    @Test
+    fun `a new line after a space keeps its undo with no report, and any report ends it`() {
+        field.dropUnchangedReports = true
+        dictate("سلام ")
+        dictate("خط بعد")
+        assertEquals("سلام\n", field.value)
+        assertTrue("undo offered", kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
+        kb.service.onUpdateSelection(5, 5, 5, 5, -1, -1) // not the command's own report: none was due
+        kb.idle()
+        assertFalse(kb.buttons(kb.voiceView).any { kb.name(it) == undoName })
+        dictate("برگردون")
+        assertEquals("سلام\n", field.value)
+
+        dictate("دوم ")
+        dictate("خط بعد")
+        kb.tap(kb.voiceView, undoName)
+        assertEquals("with no report at all the undo works", "سلام\nدوم ", field.value)
+    }
 }
