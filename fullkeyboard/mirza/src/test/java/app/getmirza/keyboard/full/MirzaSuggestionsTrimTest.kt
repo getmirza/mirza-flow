@@ -36,4 +36,10 @@ class MirzaSuggestionsTrimTest {
         // Space commits the highlighted word: when that word is the dropped twin, the kept word takes the highlight.
         assertEquals(listOf("i", "in", "is") to 0, trim(listOf("i", "I", "in", "is"), 1))
     }
+
+    @Test
+    fun twoEntriesWithTheSameTextBothKeepTheirPlace() {
+        // Two saved texts masked alike («••••9012») are different texts: each keeps its place (review of #85, finding 3).
+        assertEquals(listOf("••••9012", "••••9012", "x") to 0, trim(listOf("••••9012", "••••9012", "x"), 0))
+    }
 }
