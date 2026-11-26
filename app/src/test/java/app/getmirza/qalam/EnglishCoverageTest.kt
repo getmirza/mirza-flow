@@ -17,8 +17,8 @@ class EnglishCoverageTest {
     private val pair = Regex("tr\\(\\s*\"(?:[^\"\\\\\\n]|\\\\.)*\"\\s*,\\s*\"(?:[^\"\\\\\\n]|\\\\.)*\"\\s*\\)")
     private val neighbours = Regex("\"(?:[^\"\\\\\\n]|\\\\.)*[\\u0600-\\u06FF](?:[^\"\\\\\\n]|\\\\.)*\"\\s*,\\s*\"(?:[^\"\\\\\\n\\u0600-\\u06FF]|\\\\.)*\"")
 
-    /** Files that are about Persian itself (spoken numbers, Jalali months): all of their Persian is data. */
-    private val persianByNature = setOf("PersianItn.kt")
+    /** Files that are about Persian itself (spoken numbers, Jalali months, spoken voice commands): all of their Persian is data. */
+    private val persianByNature = setOf("PersianItn.kt", "VoiceCommands.kt", "VoiceCommandRunner.kt")
 
     @Test
     fun `a pair keeps the spaces at its ends, so joined pieces do not run together`() {

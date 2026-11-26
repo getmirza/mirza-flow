@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -90,6 +91,80 @@ class VoicePanel(
      * end its own records of what the person typed (review R4); the voice keyboard leaves it empty.
      */
     var beforeWrite: () -> Unit = {}
+
+    /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
+    var voiceCommands = false
+
+    /**
+     * Words the person typed, most useful first, sent to the speech recogniser as hints (spec ص۸). Read on a worker
+     * thread; null (the voice keyboard) sends none.
+     */
+    var typedWords: (() -> List<String>)? = null
+
+    /**
+     * The full keyboard's private mode as it applies to this field (spec ا۱): the person's switch, or a field that asks
+     * for it (a password, no-learning, a one-time code). The one rule for what the panel keeps or sends: no hints, no
+     * vocabulary read, no recent dictations while it is on (review 1, finding 5).
+     */
+    var privateNow: () -> Boolean = { false }
+
+    /**
+     * True in a field whose text must not shape what goes to a server: a password, a one-time code, a card, an IBAN, a
+     * phone or an e-mail field, as the full keyboard classifies fields (`FieldContext.sensitive`; review 3, finding 5).
+     * No hints are sent there.
+     */
+    var sensitiveField: () -> Boolean = { false }
+
+    /** Changes when the personal dictionary changed outside this keyboard (the words page): words are read again. */
+    var typedWordsVersion: () -> Int = { 0 }
+
+    /** The saved vocabulary on the server, null when unknown. Blocking; tests replace it. */
+    var savedVocabulary: () -> List<String>? = { if (api.auth.isSignedIn) api.vocabularyTerms() else null }
+
+    /** Where the hints are read; tests run it in place. */
+    var background: (Runnable) -> Unit = { io.execute(it) }
+
+    @Volatile private var hints: List<String> = emptyList()
+    @Volatile private var localWordsVersion = 0
+    @Volatile private var localWordsRead = false
+    @Volatile private var savedReadAt = 0L
+    /**
+     * True while no hint may be read or sent: private mode, a private or sensitive field, or no field. Set on the main
+     * thread at every privacy transition ([privacyChanged]); read by the worker and by the link as it opens.
+     */
+    @Volatile private var hintsOff = true
+    /** Goes up each time hints stop being allowed: hint work queued before it is dropped (review 3, finding 5). */
+    @Volatile private var privacyEpoch = 0
+    /** Guards the fields below: one publication at a time (review 2, finding 5). */
+    private val hintLock = Any()
+    private var localWords: List<String>? = null
+    private var savedTerms: List<String>? = null
+    /**
+     * Hint reads in the order they were queued, and the newest queued read of the dictionary and of the saved
+     * vocabulary. Only the newest publishes: an older read never does, also when the newer one failed (review 3,
+     * finding 6; review 4, D).
+     */
+    private var hintReads = 0
+    private var newestWordsRead = 0
+    private var newestSavedRead = 0
+    /** Hint reads queued or running now (tests wait for none). */
+    private val hintReadsOpen = java.util.concurrent.atomic.AtomicInteger()
+    /** Goes up with each word learned or forgotten here; a read started before it does not undo that change. */
+    private var hintGeneration = 0
+    /** Words learned (true) or forgotten (false) here, with the generation each made; replayed over a newer read. */
+    private val hintEdits = ArrayDeque<Triple<Int, String, Boolean>>()
+    /** The server refused this dictation's session with hints: the retry sends none (review 1, finding 6). */
+    private var hintsDropped = false
+    private var lastSessionHints = false
+
+    /** The input session: goes up at every input start or finish; a command and its undo stay in their own (review 1). */
+    private var editorSession = 0
+    /** The input session where the running dictation's recording began: its command writes only there (review 3, finding 2). */
+    private var recordSession = -1
+
+    private val commands by lazy {
+        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.state) })
+    }
     private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
@@ -141,8 +216,15 @@ class VoicePanel(
         api = MirzaApi(prefs)
         controller = DictationController(
             ports = object : DictationPorts {
-                override fun openSession(listener: RealtimeListener, attemptId: String) =
-                    DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId)
+                override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
+                    val terms = if (hintsDropped) emptyList() else hintTerms()
+                    lastSessionHints = terms.isNotEmpty()
+                    return DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, detectDeviceLanguageHints(this@VoicePanel), attemptId, termsAtSend(terms))
+                }
+
+                override fun hintsSent() = lastSessionHints
+                override fun dropHints() { hintsDropped = true }
+                override fun runCommand(command: VoiceCommand) = runVoiceCommand(command)
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -162,22 +244,7 @@ class VoicePanel(
                 override fun timing(data: Map<String, Any?>) = api.logTelemetry("dictation_timing", data)
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
-                override fun commit(text: String) {
-                    val field = currentInputEditorInfo
-                    if (field == null || !RecentDictations.isPrivateField(field.inputType, field.imeOptions)) {
-                        RecentDictations.add(this@VoicePanel, text)
-                    }
-                    val ic = currentInputConnection
-                    if (liveInField && ic != null) {
-                        // Replaces the live text already in the field with the final (cleaned) text.
-                        ic.setComposingText(text, 1)
-                        ic.finishComposingText()
-                        liveInField = false
-                    } else {
-                        ic?.commitText(text, 1)
-                    }
-                    FirstDictation.count(prefs, "keyboard")
-                }
+                override fun commit(text: String) = insertDictation(text)
 
                 override fun post(block: () -> Unit) {
                     main.post(block)
@@ -196,12 +263,200 @@ class VoicePanel(
             spoolStore = DictationRecovery.spoolStore(this),
             // Speech that did not become text now: sent again by itself once there is internet.
             onAudioKept = { DictationRecoveryWorker.enqueue(this) },
+            matchCommand = ::commandFor,
         )
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
     }
 
+    /**
+     * The command a finished dictation's raw text is, or null. A dictation whose live text is in the field is text: a
+     * command never has anything of its own in the field to clear away (review 3, finding 1; see [showLiveInField]).
+     */
+    private fun commandFor(text: String): VoiceCommand? = if (voiceCommands && !liveInField) VoiceCommands.match(text) else null
+
+    /** A recording starts: its command belongs to the input session of this moment. */
+    private fun markRecordStart() {
+        recordSession = editorSession
+    }
+
+    /**
+     * A finished dictation that is a voice command (spec ص۷; only from [DictationController], see [commandFor]). It is
+     * one checked range edit in the input session where the recording began ([VoiceCommandRunner]).
+     */
+    private fun runVoiceCommand(command: VoiceCommand) {
+        commands.run(command, recordSession)
+    }
+
+    /** The editor reported its selection: a change the last command did not make ends its undo (review 3, finding 3). */
+    fun onSelectionReported(start: Int, end: Int) {
+        if (ready && voiceCommands) commands.selectionReported(start, end)
+    }
+
+    /** Writes one dictation's text into the field: the dictation insert path. Never a command. */
+    fun insertDictation(text: String) {
+        if (voiceCommands) commands.textWritten()
+        if (!sensitive()) RecentDictations.add(this, text)
+        val ic = currentInputConnection
+        if (liveInField && ic != null) {
+            // Replaces the live text already in the field with the final (cleaned) text.
+            ic.setComposingText(text, 1)
+            ic.finishComposingText()
+            liveInField = false
+        } else {
+            ic?.commitText(text, 1)
+        }
+        FirstDictation.count(prefs, "keyboard")
+    }
+
+    /** Private mode or a private field: nothing from it is kept or sent (review 1, finding 5). */
+    private fun sensitive() = privateNow() || inPrivateField()
+
+    /** No hint is read or sent now: private mode, a private or sensitive field, or no field (review 3, finding 5). */
+    private fun noHintsNow() = currentInputEditorInfo == null || sensitive() || sensitiveField()
+
+    /**
+     * Private mode was switched, or a field starts. When that leaves no hints allowed, it is a privacy transition: hint
+     * work queued before it is dropped, and a link that opens after it sends no hints picked before it, also when
+     * hints are allowed again by then (review 3, finding 5). Main thread.
+     */
+    fun privacyChanged() {
+        val off = noHintsNow()
+        if (off) privacyEpoch++
+        hintsOff = off
+    }
+
+    /** The typed-word hints for the next dictation; none in private mode or a private or sensitive field. */
+    private fun hintTerms(): List<String> = if (noHintsNow()) emptyList() else hints
+
+    /**
+     * [picked] as the link sends it when it opens, on another thread and some time later: nothing when a privacy
+     * transition came in between.
+     */
+    private fun termsAtSend(picked: List<String>): () -> List<String> {
+        val epoch = privacyEpoch
+        return { if (hintsOff || epoch != privacyEpoch) emptyList() else picked }
+    }
+
+    /**
+     * Reads the typed words again when they changed, and the saved vocabulary at most every [HINTS_EVERY_MS], off the
+     * main thread. Nothing is read in private mode or a private field. A failed read leaves the saved vocabulary
+     * unknown, and then no hints are sent ([VoiceHints]); the dictation itself never waits for this.
+     */
+    private fun refreshHints() {
+        val words = typedWords ?: return
+        if (noHintsNow()) return
+        val now = System.currentTimeMillis()
+        val version = typedWordsVersion()
+        // A word learned before the first read does not count as the dictionary read.
+        val readLocal = !localWordsRead || version != localWordsVersion
+        val readSaved = now - savedReadAt >= HINTS_EVERY_MS
+        if (!readLocal && !readSaved) return
+        if (readSaved) savedReadAt = now
+        if (readLocal) localWordsVersion = version
+        val (startedAt, order) = synchronized(hintLock) {
+            val order = ++hintReads
+            if (readLocal) newestWordsRead = order
+            if (readSaved) newestSavedRead = order
+            hintGeneration to order
+        }
+        val epoch = privacyEpoch
+        // The source as it is now: a read never uses one that was set after it was queued.
+        val savedSource = savedVocabulary
+        // A privacy transition since this read was queued: nothing is read (or published), and the next refresh reads.
+        fun dropped(): Boolean {
+            if (!hintsOff && epoch == privacyEpoch) return false
+            if (readLocal) localWordsRead = false
+            if (readSaved) savedReadAt = 0L
+            return true
+        }
+        hintReadsOpen.incrementAndGet()
+        background(Runnable {
+            try {
+                if (dropped()) return@Runnable
+                val read = if (!readLocal) null else runCatching(words).onFailure { AppLog.d("hints", "typed words not read: ${it.javaClass.simpleName}") }
+                val saved = if (!readSaved || dropped()) null else runCatching(savedSource).onFailure { AppLog.d("hints", "saved vocabulary unknown: ${it.javaClass.simpleName}") }
+                if (dropped()) return@Runnable
+                synchronized(hintLock) {
+                    // Each read carries the dictionary version it was queued for ([version], in queue order). Only the
+                    // newest queued read publishes, so an older read that ends late cannot bring back a forgotten
+                    // word, also when the newer read failed (review 3, finding 6; review 4, D).
+                    if (read != null && order == newestWordsRead) {
+                        read.getOrNull()?.let { list ->
+                            // A word learned or forgotten while storage was read stays learned or forgotten (review 2, finding 5).
+                            localWords = hintEdits.filter { it.first > startedAt }.fold(list) { acc, (_, word, learned) -> applyHintEdit(acc, word, learned) }
+                        }
+                        localWordsRead = read.isSuccess
+                    }
+                    if (saved != null && order == newestSavedRead) savedTerms = saved.getOrNull()
+                    publishHints()
+                }
+            } finally {
+                hintReadsOpen.decrementAndGet()
+            }
+        })
+    }
+
+    /** The keyboard learned [word] (spec ص۸, review 1 finding 7): it is a hint for the very next dictation. */
+    fun wordLearned(word: String) = hintEdit(word, learned = true)
+
+    /** The keyboard removed [word] from the personal dictionary: it is no longer a hint. */
+    fun wordForgotten(word: String) = hintEdit(word, learned = false)
+
+    private fun hintEdit(word: String, learned: Boolean) {
+        if (typedWords == null) return
+        synchronized(hintLock) {
+            hintGeneration++
+            hintEdits.addLast(Triple(hintGeneration, word, learned))
+            while (hintEdits.size > MAX_HINT_EDITS) hintEdits.removeFirst()
+            localWords = if (learned) applyHintEdit(localWords.orEmpty(), word, true) else localWords?.let { applyHintEdit(it, word, false) }
+            publishHints()
+        }
+    }
+
+    private fun applyHintEdit(words: List<String>, word: String, learned: Boolean): List<String> =
+        if (learned) listOf(word) + words.filter { it != word } else words.filter { it != word }
+
+    /** Call under [hintLock]. */
+    private fun publishHints() {
+        hints = VoiceHints.pick(localWords.orEmpty(), savedTerms)
+    }
+
+    private fun commandField(): CommandField? {
+        val ic = currentInputConnection ?: return null
+        return object : CommandField {
+            override val session get() = editorSession
+            override fun selection(): Pair<Int, Int>? {
+                ic.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = SELECTION_HINT_CHARS }, 0)?.let { t ->
+                    if (t.selectionStart >= 0) return (t.startOffset + t.selectionStart) to (t.startOffset + t.selectionEnd)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    ic.getSurroundingText(0, 0, 0)?.let { t ->
+                        if (t.offset >= 0) return (t.offset + t.selectionStart) to (t.offset + t.selectionEnd)
+                    }
+                }
+                return null
+            }
+            override fun before(max: Int) = ic.getTextBeforeCursor(max, 0)?.toString()
+            override fun after(max: Int) = ic.getTextAfterCursor(max, 0)?.toString()
+            // A range edit, never one of the selection. Android 14+: the editor's own range replacement. Older: the
+            // range becomes the composing region and the text takes its place.
+            override fun replace(start: Int, end: Int, text: String): Boolean {
+                if (android.os.Build.VERSION.SDK_INT >= 34) return ic.replaceText(start, end, text, 1, null)
+                if (start >= end || !ic.setComposingRegion(start, end)) return false
+                // The region is closed again whatever the write answers: no composing region is left behind (review 4, C).
+                val written = ic.setComposingText(text, 1)
+                return ic.finishComposingText() && written
+            }
+            override fun <T> batch(block: () -> T): T {
+                ic.beginBatchEdit()
+                try { return block() } finally { ic.endBatchEdit() }
+            }
+        }
+    }
+
     fun onDestroy() {
         if (ready) {
+            leaveField()
             runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
             controller.cancel()
         }
@@ -211,12 +466,16 @@ class VoicePanel(
     fun onStartInputView(restarting: Boolean) {
         // A new field: Android has already settled any live text left in the old one.
         if (!restarting) liveInField = false
+        // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
+        if (ready) leaveField()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
         if (!ready) { setUp(); rebuild() }
+        privacyChanged()
+        refreshHints()
         showLanguage()
         readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
     }
@@ -232,8 +491,24 @@ class VoicePanel(
 
     fun onFinishInputView() {
         if (!ready) return
+        leaveField()
         showPanel(null)
         controller.cancel()
+    }
+
+    /**
+     * The input session started again or finished ([InputMethodService.onStartInput], `onFinishInput`), shown or not:
+     * a command's undo ends here, even when the editor and its text look the same (review 2, finding 2).
+     */
+    fun onInputRestarted() {
+        if (ready) leaveField()
+    }
+
+    /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
+    private fun leaveField() {
+        editorSession++
+        hintsOff = true // until the next field is known ([privacyChanged] at its start)
+        if (voiceCommands) commands.fieldChanged()
     }
 
     fun configureWindow(win: Window) {
@@ -379,6 +654,7 @@ class VoicePanel(
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (controller.cancelPending) { controller.undoCancel(); return@setOnClickListener }
+                if (voiceCommands && commands.undoOpen) { commands.undo(); return@setOnClickListener }
                 when (controller.state) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
@@ -758,6 +1034,8 @@ class VoicePanel(
                     when {
                         // Inside the three seconds after a cancel the button takes the cancel back (owner, 21 Nov).
                         controller.cancelPending -> { wasListening = true; controller.undoCancel() }
+                        // Inside the three seconds after a voice command the button takes it back (plan V5).
+                        voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
                         wasListening -> Unit
                         controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
                         else -> { wasListening = true; controller.cancelProcessing() } // finishing or cleaning: cancel
@@ -784,6 +1062,8 @@ class VoicePanel(
             render(DictationState.Failed(tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app")))
             return
         }
+        hintsDropped = false
+        markRecordStart()
         controller.press()
     }
 
@@ -804,6 +1084,10 @@ class VoicePanel(
             else -> return
         }
         if (live.isEmpty()) return
+        // Live text that is a command or the start of one stays in the panel: a dictation that ends as a command has
+        // put nothing in the field, so there is nothing of it to clear away there (review 3, finding 1). Once the words
+        // can no longer be a command they go into the field as before, and the dictation is text ([commandFor]).
+        if (voiceCommands && !liveInField && VoiceCommands.couldBe(live)) return
         ic.setComposingText(live, 1)
         liveInField = true
     }
@@ -820,8 +1104,10 @@ class VoicePanel(
             DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
             is DictationState.Failed -> state.message to false
         }
-        val undo = controller.cancelPending
-        statusView?.showTail(if (undo) UNDO_TEXT else label, STATUS_LINES)
+        val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
+        val undo = controller.cancelPending || commandUndo
+        val note = if (voiceCommands && state == DictationState.Idle) commands.note else null
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -830,7 +1116,7 @@ class VoicePanel(
             micButton?.apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PROCESSING_GREY) }
                 setImageResource(R.drawable.sol_undo)
-                contentDescription = UNDO_LABEL
+                contentDescription = if (commandUndo) COMMAND_UNDO_LABEL else UNDO_LABEL
             }
             return
         }
@@ -904,6 +1190,11 @@ class VoicePanel(
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
         private val UNDO_LABEL: String get() = tr("بازگرداندن دیکته", "Undo the cancel")
+        private val COMMAND_UNDO_LABEL: String get() = tr("برگرداندن فرمان", "Undo the command")
+        private const val HINTS_EVERY_MS = 10 * 60_000L
+        /** Learned or forgotten words remembered for replay over a read that was running meanwhile. */
+        private const val MAX_HINT_EDITS = 64
+        private const val SELECTION_HINT_CHARS = 1_000
         private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(

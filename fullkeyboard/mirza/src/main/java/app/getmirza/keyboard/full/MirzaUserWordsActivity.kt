@@ -95,6 +95,7 @@ class MirzaUserWordsActivity : Activity() {
     private fun change(edit: (ListingUserDictionary) -> Unit) {
         io.execute {
             dictionary?.let(edit)
+            UserWords.version.incrementAndGet() // the voice panel reads the words again (spec ص۸)
             reload()
         }
         refresh()
@@ -128,7 +129,7 @@ class MirzaUserWordsActivity : Activity() {
                 minimumHeight = dp(48)
                 addView(text(word, MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(iconButton(Icon.TRASH, tr("حذف $word", "Delete $word"), MirzaTokens.textSecondary) {
-                    change { it.deleteWord(word) }
+                    change { it.deleteWord(word); MirzaForget.forgetFromSettings(applicationContext, locale, word) }
                 })
             })
         }
@@ -152,18 +153,24 @@ class MirzaUserWordsActivity : Activity() {
  */
 class ListingUserDictionary(context: Context, locale: String) : UserDictionary(context, locale) {
     private val loaded = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val frequencies = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /** The words read from storage when the dictionary was loaded. */
     fun words(): List<String> = synchronized(loaded) { loaded.toList() }
 
+    /** [words], the most used first (spec ص۸: the hints sent to speech recognition). */
+    fun wordsByUse(): List<String> = words().distinct().sortedByDescending { frequencies[it] ?: 0 }
+
     private fun recording(listener: BTreeDictionary.WordReadListener) = BTreeDictionary.WordReadListener { word, frequency ->
         loaded += word
+        frequencies[word] = frequency
         listener.onWordRead(word, frequency)
     }
 
     override fun createAndroidUserDictionary(context: Context, locale: String) = object : AndroidUserDictionary(context, locale) {
         override fun readWordsFromActualStorage(listener: BTreeDictionary.WordReadListener) {
             loaded.clear()
+            frequencies.clear()
             super.readWordsFromActualStorage(recording(listener))
         }
     }
@@ -171,6 +178,7 @@ class ListingUserDictionary(context: Context, locale: String) : UserDictionary(c
     override fun createFallbackUserDictionary(context: Context, locale: String) = object : FallbackUserDictionary(context, locale) {
         override fun readWordsFromActualStorage(listener: BTreeDictionary.WordReadListener) {
             loaded.clear()
+            frequencies.clear()
             super.readWordsFromActualStorage(recording(listener))
         }
     }
@@ -185,4 +193,21 @@ object UserWords {
     fun isValid(word: String) = word.isNotBlank() && word.none { it.isWhitespace() } && word.length <= 48
 
     fun sorted(words: List<String>) = words.distinct().sorted()
+
+    /** Goes up each time the words page changes the dictionary: the voice hints read the words again (spec ص۸). */
+    val version = java.util.concurrent.atomic.AtomicInteger()
+}
+
+/**
+ * The personal dictionary's Persian, then English words, the most used first (spec ص۸). The engine learns a typed word
+ * only outside private mode and no-learning fields (MirzaBackspaceTest D2, X3). Reads storage: call off the main thread.
+ */
+fun typedWords(context: Context): List<String> = listOf("fa", "en").flatMap { locale ->
+    val dictionary = ListingUserDictionary(context, locale)
+    try {
+        dictionary.loadDictionary()
+        dictionary.wordsByUse()
+    } finally {
+        dictionary.close()
+    }
 }

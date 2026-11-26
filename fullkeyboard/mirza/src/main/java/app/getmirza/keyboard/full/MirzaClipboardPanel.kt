@@ -29,6 +29,9 @@ class MirzaClipboardPanel(
     private val clipboard: MirzaClipboard,
     private val onPaste: (String) -> Unit,
     private val onKeys: () -> Unit,
+    /** Screenshots (spec ک۵, B4): the newest one, or the first-use access offer, as a card at the top; null: none. */
+    private val shots: MirzaShots? = null,
+    private val onShot: (ShotAction, Shot?) -> Unit = { _, _ -> },
 ) {
     /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
     var shownItems: List<ClipItem> = emptyList()
@@ -36,6 +39,7 @@ class MirzaClipboardPanel(
     private var filter: ClipKind? = null
     private var confirming = false
     private val refresh = { if (isShowing) render() }
+    private val shotRow = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     private val filterRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -106,6 +110,8 @@ class MirzaClipboardPanel(
         confirming = false
         clipboard.store.addListener(refresh)
         clipboard.onSystemClipChanged = refresh
+        shots?.onNewest = refresh
+        shots?.refresh()
         render()
         scroll.scrollTo(0, 0)
         clipboard.report("open")
@@ -121,6 +127,7 @@ class MirzaClipboardPanel(
     fun detach() {
         clipboard.store.removeListener(refresh)
         if (clipboard.onSystemClipChanged === refresh) clipboard.onSystemClipChanged = {}
+        if (shots?.onNewest === refresh) shots.onNewest = {}
     }
 
     private fun items(): List<ClipItem> {
@@ -138,14 +145,27 @@ class MirzaClipboardPanel(
         shownItems = MirzaClipHistory.pinnedFirst(MirzaClipHistory.filter(all, filter))
         renderFilters(all)
         list.removeAllViews()
+        list.addView(shotRow)
+        renderShot()
         for (item in shownItems) list.addView(row(item))
         empty.text = when {
             all.isNotEmpty() -> ""
             !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
-        empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+        empty.visibility = if (all.isEmpty() && shotRow.childCount == 0) View.VISIBLE else View.GONE
         renderBottom(all.any { !it.pinned && it.id != SYSTEM_ID })
+    }
+
+    /** The screenshot card, or the access offer at first use; nothing in private mode or a password field. */
+    private fun renderShot() {
+        shotRow.removeAllViews()
+        val shots = shots ?: return
+        MirzaShotCard.build(context, palette, shots, shots.pageRow()) { action, shot ->
+            // «نه، ممنون»: remembered, and the page never asks again.
+            if (action == ShotAction.NOT_NOW) { MirzaImageAccess.setDeclined(context, true); render() }
+            onShot(action, shot)
+        }?.let(shotRow::addView)
     }
 
     private fun renderFilters(all: List<ClipItem>) {

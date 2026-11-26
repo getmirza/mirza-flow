@@ -21,6 +21,9 @@ import com.anysoftkeyboard.base.utils.Logger;
 import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.R;
 import io.reactivex.disposables.Disposable;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Stores new words temporarily until they are promoted to the user dictionary for longevity. Words
@@ -32,9 +35,38 @@ public class AutoDictionary extends SQLiteUserDictionaryBase {
   protected static final String TAG = "ASKAutoDict";
   private final Disposable mPrefDisposable;
   private int mLearnWordThreshold;
+  /**
+   * Typings still short of promotion, in memory only (D1-R1): a word is written to storage only when it is promoted.
+   * An unconfirmed token (a verification code typed in a plain field) therefore never reaches the disk. Bounded: the
+   * least recently typed entries are dropped.
+   *
+   * <p>Kept for the whole process by locale (review item 1): the dictionary object is closed and built again when the
+   * keyboard's field session ends, so per-instance counts would reset every time the field changes.
+   */
+  private static final int MAX_PENDING = 500;
+
+  private static final Object sPendingLock = new Object();
+  private static final Map<String, Map<String, Integer>> sPendingByLocale = new HashMap<>();
+  private final String mPendingLocale;
+
+  /** The pending counts of this locale; the caller holds [sPendingLock]. */
+  private Map<String, Integer> pending() {
+    return sPendingByLocale.computeIfAbsent(
+        mPendingLocale,
+        key ->
+            new LinkedHashMap<String, Integer>(16, 0.75f, true) {
+              @Override
+              protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+                return size() > MAX_PENDING;
+              }
+            });
+  }
 
   public AutoDictionary(Context context, String locale) {
     super("Auto", context, locale, null /* internal-only, no multi-instance or UI editor */);
+    mPendingLocale = locale;
+    // The file of earlier builds held unconfirmed words on disk (D1-R1); nothing reads it any more.
+    context.deleteDatabase("auto_dict_2.db");
     mPrefDisposable =
         AnyApplication.prefs(context)
             .getString(
@@ -48,7 +80,7 @@ public class AutoDictionary extends SQLiteUserDictionaryBase {
   @Override
   protected WordsSQLiteConnection createStorage(String locale) {
     /*I've renamed the db filename, since the previous one was in an incompatible format*/
-    return new WordsSQLiteConnection(mContext, "auto_dict_2.db", locale);
+    return new WordsSQLiteConnection(mContext, "auto_dict_3.db", locale);
   }
 
   @Override
@@ -66,20 +98,33 @@ public class AutoDictionary extends SQLiteUserDictionaryBase {
       // Don't add words if they're too long, too short, or user has decided not to learn
       // words:
       if (length < 2 || length > MAX_WORD_LENGTH || mLearnWordThreshold == -1) return false;
-      // ask can not be null! This should not happen (since the caller is ASK instance...)
-      int freq = getWordFrequency(word);
-
-      freq = freq < 0 ? frequencyDelta : freq + frequencyDelta;
-      if (freq >= mLearnWordThreshold) {
-        Logger.i(TAG, "Promoting the word '%s' to the user dictionary. It earned it.", word);
-        // no need for this word in this dictionary any longer
-        deleteWord(word);
-        return true;
-      } else {
-        // this means that the word was not promoted.
-        super.addWord(word, freq);
-        return false;
+      synchronized (sPendingLock) {
+        Map<String, Integer> pending = pending();
+        Integer previous = pending.get(word);
+        int freq = previous == null ? frequencyDelta : previous + frequencyDelta;
+        if (freq >= mLearnWordThreshold) {
+          // The word is promoted (the caller adds it to the user dictionary). The word itself is not logged.
+          Logger.i(TAG, "Promoting a word to the user dictionary. It earned it.");
+          pending.remove(word);
+          // no need for this word in this dictionary any longer
+          deleteWord(word);
+          return true;
+        } else {
+          // not promoted yet: kept in memory only (D1-R1)
+          pending.put(word, freq);
+          return false;
+        }
       }
+    }
+  }
+
+  /** Forgets [word] as pending learning: its next typings start again from zero (D1-R3). */
+  public void forgetWord(String word) {
+    synchronized (mResourceMonitor) {
+      synchronized (sPendingLock) {
+        pending().remove(word);
+      }
+      if (!isClosed()) deleteWord(word);
     }
   }
 

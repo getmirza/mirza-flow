@@ -62,4 +62,25 @@ public class AutoDictionaryTest {
     Assert.assertFalse(mAutoDictionary.isValidWord("unknown"));
     Assert.assertFalse(mAutoDictionary.isValidWord("word"));
   }
+
+  /** Typings of [word] until it is promoted, on the current instance (at most 100). */
+  private int typingsToPromote(String word) {
+    int typings = 0;
+    while (!mAutoDictionary.addWord(word, 2) && typings < 100) typings++;
+    return typings + 1;
+  }
+
+  /** Review item 1: learning counts are kept per locale for the whole process, not per instance. */
+  @Test
+  public void testLearningCountsSurviveCloseAndReopen() {
+    int needed = typingsToPromote("qwertzuiopx"); // control: a fresh word, never closed
+    String word = "asdfghjklyx";
+    mAutoDictionary.addWord(word, 2);
+    mAutoDictionary.addWord(word, 2);
+    mAutoDictionary.close();
+    mAutoDictionary = new AutoDictionary(getApplicationContext(), "en");
+    mAutoDictionary.loadDictionary();
+    TestRxSchedulers.drainAllTasks();
+    Assert.assertEquals(needed - 2, typingsToPromote(word));
+  }
 }
