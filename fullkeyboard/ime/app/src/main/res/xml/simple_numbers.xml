@@ -5,12 +5,12 @@
     android:keyHeight="@integer/key_normal_height"
     android:keyWidth="25%p"
     ask:showPreview="false">
+    <!-- Right-hand column, top to bottom: backspace, minus, plus, enter (owner, 26 Nov: backspace at the very top). -->
     <Row android:rowEdgeFlags="top">
         <Key android:codes="49" android:keyEdgeFlags="left"/>
         <Key android:codes="50"/>
         <Key android:codes="51"/>
-        <Key android:codes="44" android:keyWidth="12.5%p"/>
-        <Key android:codes="43" android:keyWidth="12.5%p" android:keyEdgeFlags="right"/>
+        <Key android:codes="@integer/key_code_delete" android:keyEdgeFlags="right" android:isRepeatable="true"/>
     </Row>
     <Row>
         <Key android:codes="52" android:keyEdgeFlags="left"/>
@@ -23,7 +23,7 @@
         <Key android:codes="55" android:keyEdgeFlags="left"/>
         <Key android:codes="56"/>
         <Key android:codes="57"/>
-        <Key android:codes="@integer/key_code_delete" android:keyEdgeFlags="right" android:isRepeatable="true"/>
+        <Key android:codes="43" android:keyEdgeFlags="right"/>
     </Row>
 
     <Row android:rowEdgeFlags="bottom">
