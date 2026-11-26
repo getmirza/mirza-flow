@@ -7,6 +7,15 @@ Change after review 2 (26 Nov, orchestrator decision; spec principle 3, "reliabi
 commands that write a mark and can always be taken back. «بفرست» (send) and «پاک کن» / «جملهٔ آخر را پاک کن» (delete)
 are removed from the code; said alone they are written as text. Their design waits for the owner in §4.
 
+Change after review 3 (26 Nov, orchestrator decision: a simpler design, not more guards). Four rules replace the
+earlier guards; each is one place in the code:
+1. A dictation that could be a command shows its live words in the panel only, never in the field (rule 7).
+2. A command needs a final transcript, nothing unresolved, and the person's own stop (rule 1).
+3. Every write of a command, and of its undo, is one checked range edit in the input session where the recording
+   began (rule 7).
+4. The undo ends at the first editor change the command did not make (rule 6).
+What was dropped instead of guarded: §5.
+
 ## 1. The commands (ص۷)
 
 The spec names «جملهٔ آخر را پاک کن», «خط بعد», «رسمی‌ترش کن», «بفرست». This release keeps «خط بعد», adds the three
@@ -18,7 +27,7 @@ punctuation marks and one undo command: five in all (the plan allows at most ten
 | Comma | «ویرگول»، «کاما» | writes «،» («,» after an English word) | same |
 | Question mark | «علامت سؤال» | writes «؟» («?» after an English word) | same |
 | New line | «خط بعد»، «خط جدید»، «برو خط بعد» | starts a new line | same |
-| Undo | «برگردون»، «برگردان» | takes back the last command, in the same input session, while the cursor and the text on both sides are as the command left them | — |
+| Undo | «برگردون»، «برگردان» | takes back the last command, in the same input session, while nothing else changed the field since | — |
 
 Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4); it will join the list then.
 
@@ -28,6 +37,10 @@ Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4
    server error, a slow link), never on the server cleanup's output (review 1, finding 2), and never when the link
    closed or the wait for the end ran out: that text may be the start of a longer sentence, so it is written as text
    only (review 2, finding 1). No server call for a command; a command skips the server cleanup.
+   Since review 3 (finding 4) three more things must hold, or the dictation is text: every word is final (`final`
+   messages only; a `partial` followed by `finished` is text, and so is a final with a partial after it); the person
+   stopped the recording (the record button); and the microphone did not fail during it (a recording cut short by a
+   call may hold half a sentence).
 2. A dictation is a command only when the whole dictation is one command phrase. Allowed around the phrase: spaces and
    one full stop at the end. Quotes, «؟ ? ! ، ,» or any other mark make the dictation text: the person said them, or
    the recogniser heard a sentence (review 1, decision 3). Inside the phrase, spelling is made uniform: Arabic «ي ك» as
@@ -42,16 +55,29 @@ Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4
    text per dictation; finding a command said alone after a pause needs the recogniser's pause marks (next step, below).
 5. Only the full keyboard runs commands. The voice keyboard (Qalam) and the bubble write every dictation as before.
 6. Every command can be taken back (plan V5): for 3 s the panel's main button is «برگرداندن فرمان»; «برگردون» works
-   later too. The undo is bound to the input session, the cursor where the command left it, and 32 characters of text
-   on each side; another field, the keyboard hidden, a moved cursor or changed text around it: nothing is undone
-   (review 1, finding 3). Every input start or finish (`onStartInput`, `onFinishInput`, `onStartInputView` even when
-   restarting) ends the undo, even when the editor and its text look the same: a chat app may reuse one text box for
+   later too. The undo is valid only until the next editor change the command did not make (review 3, finding 3): the
+   editor's first selection report with the cursor where the command left it is the command's own edit; every other
+   report (`onUpdateSelection`) ends the undo, also when the app wrote the draft again with the same text and cursor.
+   A text change that moves no cursor is seen at undo time: the input session, the cursor and 32 characters of text on
+   each side must be as the command left them (review 1, finding 3). Every input start or finish (`onStartInput`,
+   `onFinishInput`, `onStartInputView` even when restarting) ends the undo: a chat app may reuse one text box for
    another chat (review 2, finding 2). Undo never changes text written after it.
-7. With text selected, or when the field does not say where its selection is (a slow editor answers null), a command
-   does nothing and the selection stays; the live words of the dictation show only in the panel, not in the field
-   (review 1, decision 5; review 2, finding 3). This is checked again before each live update until the live text is
-   in the field.
+7. A command never touches selected text, and never writes into another draft (review 3, findings 1 and 2):
+   - Live words that are a command or the start of one («خط»، «خط بعد»، «برو») show in the panel only, never in the
+     field. So a dictation that ends as a command has nothing of its own in the field, and nothing is cleared out of
+     the field for it. Once the words can no longer be a command they go into the field as before, and that dictation
+     is text whatever its last words are.
+   - The write is one checked range edit (`VoiceCommandRunner.change`). Inside one batch edit the keyboard reads the
+     field again. It writes only when the input session is the one where the recording began (the number is taken when
+     the record button is pressed), the selection is a plain cursor, and the text before the cursor is known. With a
+     selection, no answer about the selection (a slow editor answers null), or another session: nothing is written.
+   - The edit replaces a range that ends at the cursor (the last character before the cursor and the spaces after
+     it), never "the selection": on Android 14+ with the editor's range replacement (`InputConnection.replaceText`), on
+     older Android by making that range the composing region and writing over it. The undo is the same edit backwards.
 8. Nothing runs on the key-press path: commands run only when a dictation finishes.
+
+9. Known limit: with no text before the cursor (an empty field, or only spaces) a command does nothing. A mark has no
+   word to follow there, and the range edit of rule 7 needs a character to hold on to.
 
 ### Measured (VoiceCommandsTest, eval set `dictation/src/test/resources/voice_commands_eval.tsv`)
 Synthetic sentences written for the test; no real user's speech or text.
@@ -74,10 +100,17 @@ The words the person typed go to the speech recogniser as hints, so a name typed
   decides it, the full keyboard's private mode as it applies to the field: the person's switch, a password field,
   IME_FLAG_NO_PERSONALIZED_LEARNING, or a one-time-code field (`FieldContext`, also a plain-text field with a hint such
   as "Verification code"). The same rule stops word learning and recent dictations there.
+- Not sent either in a sensitive field, as `FieldContext.sensitive` classifies it (review 3, finding 5): password,
+  one-time code, card, IBAN («شماره شبا»), phone, e-mail. Word learning and recent dictations stay as they were there.
+- A privacy transition (private mode on, or a private or sensitive field starts) cancels hint work: a queued read of
+  the dictionary or of the saved vocabulary reads nothing, and a link that is still opening sends no hints, because
+  the hints are read at the moment the link's first message is written, not when the link was asked for.
 - The typed words are read off the main thread when the voice panel opens and when the words page changed them. A word
   the keyboard learns is a hint for the very next dictation, at once (review 1, finding 7). A read that started before
   a word was learned or forgotten does not publish its older list over that change: one lock and a generation counter
-  order the publications, and the changes made during the read are applied again over it (review 2, finding 5). The saved vocabulary is read
+  order the publications, and the changes made during the read are applied again over it (review 2, finding 5). Every
+  read also carries the dictionary version it saw (the words page raises it); a read older than the last published one
+  is thrown away, so a slow old read cannot bring back a word the person removed (review 3, finding 6). The saved vocabulary is read
   at most every 10 minutes; a failure leaves it unknown, and then no hints are sent. A dictation never waits for this.
 
 ### Server contract (no server change in this WP)
@@ -144,4 +177,22 @@ The bar each must pass before it comes back (every review finding, with a test):
    findings 2 and 3).
 4. A real-speech test on the owner's phone: zero accidental sends or deletes in at least 100 normal dictations that use
    «بفرست» or «پاک» inside a sentence.
+
+## 5. Deferred after review 3: dropped rather than guarded
+
+Review 3 decision: a piece whose guard cannot be made reliable is dropped, not kept behind a risky path.
+1. A command after the dictation's live words were already written in the field. If the recogniser first writes
+   «خط بعدی را» (in the field as live text) and then ends with only «خط بعد», the dictation is written as text. To run
+   it as a command the keyboard would have to clear its live text out of the field, and that clearing is what erased a
+   newly selected word (review 3, finding 1). Needs: a live-text preview that never lives in the field (a floating
+   preview), for every dictation.
+2. A command from a `partial` + `finished` pair with no `final` (review 3, finding 4). If the recogniser really ends
+   short commands this way on some links, commands will be missed there; the owner's phone test (§3, step 3) shows it.
+   Needs: evidence from real sessions, then a server-side "all final" mark.
+3. A command after a microphone failure, or when the recording ended without the person's stop: always text.
+4. A new line, or a mark, with no text before the cursor (rule 9).
+5. A pending text result (not a command) that arrives after the composer restarted for another chat is still written
+   where the cursor is, as before this WP: review 3 finding 2 is fixed for commands only. Needs: its own decision for
+   every dictation, in the voice keyboard too (out of this WP's scope).
+6. The older-Android range edit (composing region) is tested on a fake field at Android 13 only, not on real apps.
 
