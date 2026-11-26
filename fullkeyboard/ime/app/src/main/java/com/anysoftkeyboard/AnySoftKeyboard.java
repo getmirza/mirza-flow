@@ -535,7 +535,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
         if (getKeyboardSwitcher().shouldPopupForLanguageSwitch()) {
           showLanguageSelectionDialog();
         } else {
-          nextKeyboard(getCurrentInputEditorInfo(), NextKeyboardType.Alphabet);
+          nextKeyboard(getCurrentInputEditorInfo(), NextKeyboardType.Language);
         }
         break;
       case KeyCodes.UTILITY_KEYBOARD:

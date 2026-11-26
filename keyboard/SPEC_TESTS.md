@@ -103,6 +103,15 @@ store on disk) are listed first. Keep the four columns and one row per spec id: 
 | م۸ | partly | `MirzaFeatureGuardTest.the keyboard height setting makes the keys taller and shorter`<br>`MirzaFullKeyboardRegressionTest.keys settings map to the keyboard engine's values` | height setting only; key font size and high contrast: C3 |
 | م۹ | partly | `MirzaFeatureGuardTest.the settings have the languages, typing, layout, sound and licences pages` | short settings; «آمار من» later |
 | م۱۰ | not built |  | V4 |
+| ن۱ | built | `MirzaLookAuditTest.the enter key shows the standard return arrow in both looks` | Material return arrow (Apache 2.0) in both looks; owner, 26 Nov |
+| ن۲ | built | `MirzaKeyLayoutTest.the language key has the same place and width on persian, english and arabic letters and on the symbols pages`<br>`MirzaKeyLayoutTest.a long press on the space bar switches to the next language, on by default`<br>`MirzaKeyLayoutTest.the space long press setting turns the switch off and keeps the engine's own long press`<br>`MirzaKeyLayoutTest.the space long press setting is in the languages page of the settings`<br>`MirzaKeyLayoutTest.the language key on a persian symbols page goes to the next language`<br>`MirzaKeyLayoutTest.a long press on space on a persian symbols page goes to the next language` | Setting «تغییر زبان با نگه داشتن فاصله» in Languages, on by default; the engine hook is AnyKeyboardViewBase.sMirzaSpaceLongPressCode |
+| ن۳ | partly | `MirzaKeyLayoutTest.every keyboard has the height of the persian letters`<br>`MirzaKeyLayoutTest.every key of every keyboard is as tall as the persian letter keys, at each keyboard height setting`<br>`MirzaKeyLayoutTest.the heights stay equal with the number row off`<br>`MirzaKeyLayoutTest.english symbols and the phone pad keep the letter key height with the number row off`<br>`MirzaKeyLayoutTest.the persian symbols have the same row positions as the persian letters` | Open (owner decides): with the number row off, Persian symbols keep their digit row, one row more than the letters, and are still scaled. English symbols have fewer rows and get their spare height between the rows (wider gaps, same key height). |
+| ن۴ | built | `MirzaLookAuditTest.the emoji icon has two eyes` | evenOdd fill on sol_emoji.xml |
+| ن۷ | built | `MirzaKeyLayoutTest.the number and phone pads have backspace at the top right and enter at the bottom right`<br>`MirzaKeyLayoutTest.the number pad keeps the persian digits of a persian field`<br>`MirzaKeyLayoutTest.the number pad keeps the comma on the long press of the period` | Comma: no longer its own key on the number pad; it is the long press of the period key |
+| ن۵ | not built |  | Not in PR #75 (clipboard panel). |
+| ن۶ | not built |  | Not in PR #75 (back button). |
+| ن۸ | not built |  | Not in PR #75 (dictionary and swipe). |
+| ن۹ | not built |  | Not in PR #75 (top bar button move). |
 
 ## Broken today
 
