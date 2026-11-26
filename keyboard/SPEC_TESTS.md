@@ -101,7 +101,7 @@ store on disk) are listed first. Keep the four columns and one row per spec id: 
 | م۶ | partly | `MirzaFeatureGuardTest.the «میرزا» row offers sign-in when signed out, refuses in private mode, and never loses the text` | the «میرزا» row has «مرتب کن» only; tone, English, bullets: V4 |
 | م۷ | not built |  | I4 |
 | م۸ | partly | `MirzaFeatureGuardTest.the keyboard height setting makes the keys taller and shorter`<br>`MirzaFullKeyboardRegressionTest.keys settings map to the keyboard engine's values` | height setting only; key font size and high contrast: C3 |
-| م۹ | partly | `MirzaFeatureGuardTest.the settings have the languages, typing, layout, sound and licences pages` | short settings; «آمار من» later |
+| م۹ | partly | `MirzaFeatureGuardTest.the settings have the languages, typing, layout, sound and licences pages`<br>`MirzaLicencesTest.everyShippedDataFileHasALicenceEntryAndATableRow`<br>`MirzaLicencesTest.theSettingsShowTheDictionaryAttribution` | short settings; «آمار من» later |
 | م۱۰ | not built |  | V4 |
 
 ## Broken today
