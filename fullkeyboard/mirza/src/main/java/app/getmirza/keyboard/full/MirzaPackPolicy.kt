@@ -4,16 +4,27 @@ package app.getmirza.keyboard.full
  * The kinds of content pack (spec ر۱, work package U2): data the keyboard reads, updated apart from the app.
  * [asset] is the built-in copy the app always ships ("" = no built-in copy and no reader yet); [builtin] is that
  * copy's pack version: a pack is used only when it is newer, so an app update that ships newer tables wins.
- * [maxBytes], [maxRows] and [maxWords] bound one pack of the kind (review 1, finding 1: about 3x today's built-in
- * table); a kind with [maxBytes] 0 has no reader that takes packs today and downloads nothing.
+ * One pack of a kind is bounded before and while its table is built (reviews 1 and 2): [maxBytes] of file, [maxRows]
+ * lines, [maxWords] words in all, [maxDistinct] different words and [maxMemory] bytes of parsed table as
+ * [MirzaPackPolicy.memory] estimates them. A kind with [maxBytes] 0 has no reader that takes packs today and
+ * downloads nothing.
  */
-enum class MirzaPackKind(val id: String, val asset: String, val builtin: Int, val maxBytes: Long = 0, val maxRows: Int = 0, val maxWords: Int = 0) {
+enum class MirzaPackKind(
+    val id: String,
+    val asset: String,
+    val builtin: Int,
+    val maxBytes: Long = 0,
+    val maxRows: Int = 0,
+    val maxWords: Int = 0,
+    val maxDistinct: Int = 0,
+    val maxMemory: Long = 0,
+) {
     // Built-in today: 1.35 MB, 78,664 words.
-    DICTIONARY("dictionary", MirzaTypoFix.ASSET, 1, 4L shl 20, 240_000, 240_000),
+    DICTIONARY("dictionary", MirzaTypoFix.ASSET, 1, 4L shl 20, 240_000, 240_000, 240_000, 8L shl 20),
     // Built-in today: 164 KB, 4,694 pairs.
-    HALF_SPACE("half_space", MirzaHalfSpace.ASSET, 1, 1L shl 20, 20_000, 40_000),
-    // Built-in today: 2.6 MB, 63,697 words, 229,281 next words (at most 5 a word).
-    NEXT_WORDS("next_words", MirzaNextWords.ASSET, 1, 8L shl 20, 200_000, 900_000),
+    HALF_SPACE("half_space", MirzaHalfSpace.ASSET, 1, 1L shl 20, 20_000, 40_000, 40_000, 6L shl 20),
+    // Built-in today: 2.6 MB, 63,697 lines, 64,272 different words, 229,281 next words; parsed about 3 MB.
+    NEXT_WORDS("next_words", MirzaNextWords.ASSET, 1, 6L shl 20, 150_000, 700_000, 200_000, 12L shl 20),
     LETTERS("letters", "", 0),
     // The emoji panel still reads its asset: no pack until it reads them.
     EMOJI("emoji", "emoji.tsv", 1),
@@ -84,10 +95,10 @@ object MirzaPackPolicy {
     const val MAX_WORD = 48
     /** The next words kept after one word (the engine shows 3 to 5). */
     const val MAX_NEXT = 16
-    /** Files a kind keeps at most: in use, the confirmed one before it, and one waiting. */
+    /** Files a kind keeps at most: a new one in use, the confirmed one before it, and one waiting. */
     const val FILES_PER_KIND = 3
-    /** A start that ends with no healthy session and no known crash: the pack is tried this many starts, then refused. */
-    const val MAX_TRIAL_STARTS = 3
+    /** A new pack that was started this many times and never confirmed is dropped at the next start. */
+    const val MAX_ATTEMPTS = 2
     /** A server's pause of the background update look ends by itself after this long (review 1, finding 5). */
     const val PAUSE_MAX_MS = 7L * 24 * 60 * 60 * 1000
     /** The background look for a forced update while the server pauses update looks. */
@@ -100,7 +111,7 @@ object MirzaPackPolicy {
     const val REFUSED_KEEP = 8
     val PACK_FOLDERS = listOf("/app/keyboard-full/packs/", "/app/beta/keyboard-full/packs/")
 
-    private val sha = Regex("^[0-9a-f]{64}$")
+    val sha = Regex("^[0-9a-f]{64}$")
     private val packName = Regex("^[A-Za-z0-9._-]+$")
 
     /** A pack file's address: the same rules as the APK's (U1, U-2), in a packs folder. */
@@ -130,15 +141,30 @@ object MirzaPackPolicy {
         }
 
     /**
+     * The bytes a kind's parsed table takes, from above: the dictionary as one char array with an offset and a score a
+     * word; the half-space pairs as a hash map of strings; the next words as [MirzaNextWords.Compact] (one char array
+     * of the [distinct] words, six numbers a word, one a line and one a next word).
+     */
+    fun memory(kind: MirzaPackKind, rows: Int, distinct: Int, chars: Long, words: Int): Long = when (kind) {
+        MirzaPackKind.DICTIONARY -> 2 * chars + 5L * rows
+        MirzaPackKind.HALF_SPACE -> 2 * chars + 160L * rows
+        MirzaPackKind.NEXT_WORDS -> 2 * chars + 24L * distinct + 4L * rows + 4L * words
+        else -> Long.MAX_VALUE
+    }
+
+    /**
      * A pack's text fits its kind before any table is built from it (review 1, finding 1): at most [MirzaPackKind.maxRows]
      * lines and [MirzaPackKind.maxWords] words, words up to [MAX_WORD] letters; dictionary lines "word<TAB>score" sorted
      * as the typo fixer searches them; half-space lines "typed<TAB>spelling" where the spelling is the typed word with
      * only half-spaces or spaces added; next-word lines "word<TAB>next next ..." with at most [MAX_NEXT] next words.
+     * The dictionary and the half-space table also stay under [MirzaPackKind.maxMemory]; the next-word reader counts
+     * its different words itself and stops at its limits ([MirzaNextWords.Compact.parse]).
      */
     fun fits(kind: MirzaPackKind, text: String): Boolean {
         if (!kind.readable || text.length > kind.maxBytes) return false
         var rows = 0
         var words = 0
+        var chars = 0L
         var last: String? = null
         fun word(w: String) = w.isNotEmpty() && w.length <= MAX_WORD && w.none { it == '\t' || it == '\r' || Character.isISOControl(it) }
         for (line in text.lineSequence()) {
@@ -153,11 +179,13 @@ object MirzaPackPolicy {
                     if (last != null && last > plain) return false
                     last = plain
                     words++
+                    chars += parts[0].length
                 }
                 MirzaPackKind.HALF_SPACE -> {
                     val (typed, spelling) = parts
                     if (!word(spelling) || spelling == typed || bare(spelling) != bare(typed)) return false
                     words += 2
+                    chars += typed.length + spelling.length
                 }
                 MirzaPackKind.NEXT_WORDS -> {
                     val next = parts[1].split(' ').filter { it.isNotEmpty() }
@@ -167,6 +195,7 @@ object MirzaPackPolicy {
                 else -> return false
             }
             if (words > kind.maxWords) return false
+            if (kind != MirzaPackKind.NEXT_WORDS && memory(kind, rows, words, chars, words) > kind.maxMemory) return false
         }
         return rows > 0
     }
@@ -175,8 +204,9 @@ object MirzaPackPolicy {
 
     /**
      * The background app-update look (U1) is paused when the server's last good settings say `update_check` false and
-     * they arrived less than [PAUSE_MAX_MS] ago (a clock set back ends the pause). A pause never stops the look for
-     * a forced update ([FORCED_LOOK_MS], review 1, finding 5).
+     * the first document that said so arrived less than [PAUSE_MAX_MS] ago ([receivedAt]: reading the same answer
+     * again does not move it; a clock set back ends the pause). A pause never stops the look for a forced update
+     * ([FORCED_LOOK_MS], review 1, finding 5).
      */
     fun updateLookPaused(updateCheck: Boolean, receivedAt: Long, now: Long): Boolean =
         !updateCheck && receivedAt > 0 && now >= receivedAt && now - receivedAt < PAUSE_MAX_MS
@@ -196,7 +226,7 @@ object MirzaPackPolicy {
      * keys the app does not know are ignored, so a newer server never breaks an older app.
      */
     val SETTINGS: List<Setting> = listOf(
-        /** Content packs on or off: off means the built-in copies are used and nothing is downloaded (a kill switch). */
+        /** Content packs on or off: off means nothing is downloaded and, from the app's next start, the built-in copies. */
         Setting.Switch("packs", true),
         /**
          * The app's background update look (U1) on or off; «بررسی به‌روزرسانی» in the settings page always works, a

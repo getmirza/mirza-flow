@@ -383,7 +383,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo = null
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         updateBar.onClose()
-        MirzaPacks.onKeyboardClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         super.onFinishInputView(finishingInput)

@@ -17,11 +17,8 @@ object MirzaHalfSpace {
     /** Reads the pairs (off the main thread) and plugs the rewriter into the keyboard engine. */
     fun install(context: Context) {
         val app = context.applicationContext
-        // A newer load (a pack switched or switched off meanwhile) wins over this one (MirzaPacks.publish).
-        val load = MirzaPacks.beginLoad(MirzaPackKind.HALF_SPACE)
         Thread({
-            val table = runCatching { MirzaPacks.open(app, MirzaPackKind.HALF_SPACE).bufferedReader().use { parse(it.readText()) } }.getOrNull()
-            MirzaPacks.publish(MirzaPackKind.HALF_SPACE, load, table != null) { corrections = table!! }
+            MirzaPacks.load(app, MirzaPackKind.HALF_SPACE) { text -> corrections = parse(text) }
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter =
                 AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
                     val target = corrections[typed.toString()]

@@ -18,318 +18,331 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Properties
-import java.util.concurrent.Executors
+import java.util.concurrent.Callable
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * The content packs on the phone (spec ر۱, keyboard/UPDATES.md section 7). Files: `<root>/<kind>/<version>-<sha>.pack`;
- * state: `<root>/state.properties`, written whole to a temporary file and renamed, always before a file is deleted.
- * Per kind: `active` (in use), `previous` (the last confirmed one, kept for a rollback), `pending` (checked, used from
- * the next keyboard open), `trial` (the crash marker: switched to, not yet confirmed), `tries` (starts with the trial
- * and no healthy session), `refused` (never downloaded again). `gen` counts the switches: only the generation that
- * was switched to can be confirmed ([confirm]). A new process that finds a `trial` asks [exitSince] how the last one
- * ended ([startUp]). Plain files only: JVM tests drive it on disk.
+ * The content packs and the remote settings on the phone (spec ر۱, ر۲; keyboard/UPDATES.md sections 7 and 8).
+ *
+ * A pack is used only from the app's next start: the tables are read once per process, so nothing is switched while
+ * the keyboard runs ([boot]). Files: `<root>/<kind>/<version>-<sha>.pack`. State: the one file
+ * `<root>/state.properties`, written whole (temporary file, fsync, rename); a file is deleted only after the state
+ * that no longer names it was written, and when the state cannot be read nothing is changed or deleted.
+ *
+ * Per kind: `pending` (checked, used from the next start), `active` (the one the next start reads), `confirmed` (the
+ * last one a start came up with: the way back), `attempts` (starts with an `active` that is not `confirmed` yet),
+ * `refused` (never downloaded again). Every change runs on the one packs thread. Plain files only: JVM tests drive
+ * it on disk.
  */
 class MirzaPackStore(
     private val root: File,
-    /** The pack's content can be read by its table's own reader (a wrong file with the right digest is refused). */
+    /** The pack's content can be read by its table's own reader, within the kind's limits. */
     private val validate: (MirzaPackKind, ByteArray) -> Boolean,
     private val report: (Pair<String, Map<String, Any?>>) -> Unit = {},
-    /** How the app's process ended since the given time: Android 11+ knows a crash (ApplicationExitInfo). */
-    private val exitSince: (Long) -> Exit = { Exit.UNKNOWN },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    enum class Accept { OK, SIZE, SHA, CORRUPT }
+    /** [SKIPPED]: checked, but not kept (the state could not be read or written, or the pack is no longer wanted). */
+    enum class Accept { OK, SIZE, SHA, CORRUPT, SKIPPED }
 
-    /** [CRASH]: a crash or a freeze; [OTHER]: ended otherwise (force stop, low memory); [UNKNOWN]: Android does not say. */
-    enum class Exit { CRASH, OTHER, UNKNOWN }
+    /** What this process reads, fixed at its start: per kind the pack in use; [trial]: the ones not confirmed yet. */
+    class Boot(val active: Map<MirzaPackKind, String>, val trial: Set<MirzaPackKind>)
+
+    private val io = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "mirza-packs").apply { isDaemon = true } }
+        .apply { allowCoreThreadTimeOut(true) }
+    private val onIo = ThreadLocal<Boolean>()
+
+    /** On the packs thread, one at a time; the caller waits (never the keyboard's thread: [post]). */
+    private fun <T> run(block: () -> T): T = if (onIo.get() == true) block() else io.submit(Callable { onIo.set(true); block() }).get()
+
+    /** On the packs thread, without waiting. */
+    fun post(block: () -> Unit) = io.execute { onIo.set(true); runCatching(block) }
 
     private val stateFile = File(root, "state.properties")
+    /** The state as it is on disk; null before the first read and while it cannot be read. */
     private var state: Properties? = null
-    private var started = false
+    private var boot: Boot? = null
+    /** Trial packs of this process that are not confirmed yet, the ones whose table loaded, and the first input view. */
+    private val unconfirmed = HashMap<MirzaPackKind, String>()
+    private val loaded = HashSet<MirzaPackKind>()
+    private var shown = false
 
-    private fun st(): Properties = state ?: Properties().also { p ->
-        runCatching { if (stateFile.isFile) stateFile.inputStream().use { p.load(it) } }
-        state = p
+    /** The remote settings: the last good document, or the safe defaults. */
+    @Volatile var settings: MirzaPackPolicy.Settings = MirzaPackPolicy.Settings.DEFAULTS
+        private set
+    /** When the first document that pauses the update look came (0: no pause). */
+    @Volatile private var pauseSince = 0L
+    /** The state was looked at ([boot]): [settings] are what the phone has. */
+    @Volatile var booted = false
+        private set
+
+    private fun state(): Properties? = state ?: runCatching {
+        Properties().also { p -> if (stateFile.exists()) stateFile.reader(Charsets.UTF_8).use(p::load) }
+    }.getOrNull()?.also { state = it; view(it) }
+
+    private fun view(p: Properties) {
+        val switches = HashMap<String, Any?>()
+        val numbers = HashMap<String, Any?>()
+        for (s in MirzaPackPolicy.SETTINGS) {
+            val v = p.getProperty(SETTING + s.key) ?: continue
+            if (s is MirzaPackPolicy.Setting.Switch) switches[s.key] = v.toBooleanStrictOrNull() else numbers[s.key] = v.toIntOrNull()
+        }
+        settings = MirzaPackPolicy.settings(MirzaPackPolicy.FORMAT, switches, numbers) ?: MirzaPackPolicy.Settings.DEFAULTS
+        pauseSince = p.getProperty(PAUSE_SINCE)?.toLongOrNull() ?: 0
     }
 
-    private fun save() {
-        root.mkdirs()
-        val tmp = File(root, "state.tmp")
-        FileOutputStream(tmp).use { st().store(it, null); it.fd.sync() }
-        if (!tmp.renameTo(stateFile)) throw IOException("state rename")
+    /**
+     * One change of the state: [change] edits a copy and names the files the new state no longer needs. The copy is
+     * written whole; only then is it the state and are those files deleted. False (and nothing changed) when the state
+     * cannot be read or written.
+     */
+    private fun change(change: (Properties) -> List<File>): Boolean {
+        val current = state() ?: return false
+        val next = current.clone() as Properties
+        val delete = change(next)
+        if (next == current) return true
+        val written = runCatching {
+            root.mkdirs()
+            val tmp = File(root, STATE_TMP)
+            FileOutputStream(tmp).use { out ->
+                val writer = out.writer(Charsets.UTF_8)
+                next.store(writer, null)
+                writer.flush()
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(stateFile)) throw IOException("state rename")
+        }.isSuccess
+        if (!written) return false
+        state = next
+        view(next)
+        delete.forEach { it.delete() }
+        return true
     }
 
-    /** Saves the state, then deletes [files] (a process killed in between leaves only an unreferenced file: [sweep]). */
-    private fun commit(files: List<File> = emptyList()) {
-        save()
-        files.forEach { it.delete() }
+    private fun Properties.ref(k: MirzaPackKind, what: String): String? = getProperty("${k.id}.$what")?.takeIf { it.isNotEmpty() }
+    private fun Properties.put(k: MirzaPackKind, what: String, v: String?) {
+        if (v == null) remove("${k.id}.$what") else setProperty("${k.id}.$what", v)
     }
-
-    private fun get(k: MirzaPackKind, what: String): String? = st().getProperty("${k.id}.$what")?.takeIf { it.isNotEmpty() }
-    private fun set(k: MirzaPackKind, what: String, v: String?) {
-        if (v == null) st().remove("${k.id}.$what") else st().setProperty("${k.id}.$what", v)
-    }
+    private fun Properties.refused(k: MirzaPackKind): List<String> = ref(k, REFUSED)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
     private fun version(ref: String?) = ref?.substringBefore(':')?.toIntOrNull() ?: 0
     private fun file(k: MirzaPackKind, ref: String) = File(File(root, k.id), "${ref.replace(':', '-')}.pack")
 
-    /** The switch generation in use; [confirm] takes it back. */
-    @get:Synchronized
-    val generation: Long get() = st().getProperty(GEN)?.toLongOrNull() ?: 0
+    /** [ref] leaves the state of [p]: the confirmed pack, or the built-in copy, is the one to read. Its file. */
+    private fun drop(p: Properties, k: MirzaPackKind, ref: String, refuse: Boolean = true): File {
+        val confirmed = p.ref(k, CONFIRMED)?.takeIf { it != ref }
+        p.put(k, CONFIRMED, confirmed)
+        if (p.ref(k, ACTIVE) == ref) { p.put(k, ACTIVE, confirmed); p.put(k, ATTEMPTS, null) }
+        if (p.ref(k, PENDING) == ref) p.put(k, PENDING, null)
+        if (refuse) p.put(k, REFUSED, (p.refused(k) - ref + ref).takeLast(MirzaPackPolicy.REFUSED_KEEP).joinToString(","))
+        return file(k, ref)
+    }
 
     /**
-     * Once per process, before any pack is read. A kind switched to and never confirmed: a crash rolls it back; any
-     * other end is tried again, at most [MirzaPackPolicy.MAX_TRIAL_STARTS] starts. Files no state names are deleted.
+     * Once per process, before any table is read (the readers wait for it, off the main thread). A waiting pack becomes
+     * the one in use. A pack in use that no start confirmed yet: this start is counted, written down before the pack
+     * is read; after [MirzaPackPolicy.MAX_ATTEMPTS] counted starts it is dropped and refused instead (a pack that
+     * crashes the keyboard is read twice at most). With the packs switched off, or a state that cannot be read: the
+     * built-in copies, and nothing changes. A start that cannot be written down reads only confirmed packs.
      */
-    @Synchronized
-    fun startUp() {
-        if (started) return
-        started = true
-        val trials = MirzaPackKind.entries.filter { get(it, TRIAL) != null }
-        if (trials.isNotEmpty()) {
-            val exit = runCatching { exitSince(st().getProperty(TRIAL_AT)?.toLongOrNull() ?: 0) }.getOrDefault(Exit.UNKNOWN)
-            for (k in trials) {
-                val tries = (get(k, TRIES)?.toIntOrNull() ?: 0) + 1
-                when {
-                    exit == Exit.CRASH -> rollBack(k, "crash")
-                    tries >= MirzaPackPolicy.MAX_TRIAL_STARTS -> rollBack(k, "unconfirmed")
-                    else -> set(k, TRIES, tries.toString())
+    fun boot(): Boot = run {
+        boot ?: runCatching { startUp() }.getOrDefault(Boot(emptyMap(), emptySet()))
+            .also { boot = it; unconfirmed += it.active.filterKeys(it.trial::contains); booted = true }
+    }
+
+    private fun startUp(): Boot {
+        val before = state() ?: return Boot(emptyMap(), emptySet())
+        if (!settings.switch("packs")) return Boot(emptyMap(), emptySet()).also { sweep() }
+        val events = ArrayList<Pair<String, Map<String, Any?>>>()
+        val saved = change { p ->
+            val delete = ArrayList<File>()
+            for (k in MirzaPackKind.entries) {
+                p.ref(k, PENDING)?.let { next ->
+                    // A pack no start confirmed is replaced, never kept as the way back.
+                    p.ref(k, ACTIVE)?.takeIf { it != next && it != p.ref(k, CONFIRMED) }?.let { delete += file(k, it) }
+                    p.put(k, ACTIVE, next)
+                    p.put(k, PENDING, null)
+                    p.put(k, ATTEMPTS, null)
+                    events += MirzaPackPolicy.event(MirzaPackPolicy.SWITCHED, k, version(next))
+                }
+                val active = p.ref(k, ACTIVE) ?: continue
+                if (version(active) <= k.builtin) {
+                    // An app update that ships a newer built-in copy wins over an older pack.
+                    listOfNotNull(active, p.ref(k, CONFIRMED)).distinct().forEach { delete += drop(p, k, it, refuse = false) }
+                } else if (active != p.ref(k, CONFIRMED)) {
+                    val attempts = p.ref(k, ATTEMPTS)?.toIntOrNull() ?: 0
+                    if (attempts >= MirzaPackPolicy.MAX_ATTEMPTS) {
+                        delete += drop(p, k, active)
+                        events += MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(active), "unconfirmed")
+                    } else p.put(k, ATTEMPTS, (attempts + 1).toString())
                 }
             }
-            runCatching { save() }
+            delete
         }
         sweep()
+        if (!saved) return Boot(MirzaPackKind.entries.mapNotNull { k -> before.ref(k, CONFIRMED)?.takeIf { version(it) > k.builtin }?.let { k to it } }.toMap(), emptySet())
+        events.forEach(report)
+        val now = state!!
+        val active = MirzaPackKind.entries.mapNotNull { k -> now.ref(k, ACTIVE)?.let { k to it } }.toMap()
+        return Boot(active, active.filter { (k, ref) -> ref != now.ref(k, CONFIRMED) }.keys)
     }
 
-    /** Pack files and temporary files no state names (a process killed between a write and its state). */
+    /** Pack files and temporary files the state (as read from disk) does not name: a process killed mid-way left them. */
     private fun sweep() {
+        val p = state ?: return
         for (k in MirzaPackKind.entries) {
-            val keep = listOf(ACTIVE, PREVIOUS, PENDING, TRIAL).mapNotNull { get(k, it) }.map { file(k, it).name }.toSet()
+            val keep = listOf(ACTIVE, CONFIRMED, PENDING).mapNotNull { p.ref(k, it) }.map { file(k, it).name }.toSet()
             File(root, k.id).listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
         }
-        File(root, "state.tmp").delete()
+        File(root, STATE_TMP).delete()
     }
 
-    /** Back to the previous (confirmed) pack, or the built-in copy; the bad one is refused for good. */
-    private fun rollBack(k: MirzaPackKind, reason: String) {
-        val bad = get(k, TRIAL) ?: get(k, ACTIVE) ?: return
-        drop(k, bad)
-        runCatching { commit(listOf(file(k, bad))) }
-        report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(bad), reason))
-    }
+    /** This process finished reading [k]'s table from the pack [ref]. */
+    fun loaded(k: MirzaPackKind, ref: String) = run { if (unconfirmed[k] == ref) { loaded += k; confirm() } }
 
-    private fun drop(k: MirzaPackKind, bad: String) {
-        val previous = get(k, PREVIOUS)?.takeIf { it != bad }
-        if (get(k, ACTIVE) == bad) set(k, ACTIVE, previous)
-        if (get(k, ACTIVE) == previous) set(k, PREVIOUS, null)
-        if (get(k, PENDING) == bad) set(k, PENDING, null)
-        set(k, TRIAL, null)
-        set(k, TRIES, null)
-        refuse(k, bad)
-    }
+    /** An input view was shown. A new pack whose table loaded and whose keyboard came up is the confirmed one now. */
+    fun shown() = run { shown = true; confirm() }
 
-    private fun refuse(k: MirzaPackKind, ref: String) {
-        val list = (refused(k) - ref + ref).takeLast(MirzaPackPolicy.REFUSED_KEEP)
-        set(k, REFUSED, list.joinToString(","))
-    }
-
-    @Synchronized fun refused(k: MirzaPackKind): List<String> = get(k, REFUSED)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-
-    /** The newest version of [k] on the phone: the built-in copy, the one in use, or the one waiting. */
-    @Synchronized
-    fun have(k: MirzaPackKind): Int = maxOf(k.builtin, version(get(k, ACTIVE)), version(get(k, PENDING)))
-
-    /**
-     * The site took packs back (review 1, finding 4): every pack of [k] newer than [listed] (the newest version the
-     * manifest names, 0 for none) is refused and dropped, and the confirmed one before it, or the built-in copy, comes
-     * back. True when the pack in use changed (its table is read again).
-     */
-    @Synchronized
-    fun revokeAbove(k: MirzaPackKind, listed: Int): Boolean {
-        startUp()
-        val active = get(k, ACTIVE)
-        val gone = listOfNotNull(get(k, PENDING), get(k, ACTIVE), get(k, PREVIOUS)).distinct().filter { version(it) > listed }
-        if (gone.isEmpty()) return false
-        for (ref in gone) {
-            if (get(k, PREVIOUS) == ref) set(k, PREVIOUS, null)
-            if (get(k, ACTIVE) == ref) { set(k, TRIAL, ref); drop(k, ref) } else if (get(k, PENDING) == ref) { set(k, PENDING, null); refuse(k, ref) }
+    private fun confirm() {
+        val good = unconfirmed.filterKeys { shown && it in loaded }
+        if (good.isEmpty()) return
+        val saved = change { p ->
+            val delete = ArrayList<File>()
+            for ((k, ref) in good) if (p.ref(k, ACTIVE) == ref) {
+                p.ref(k, CONFIRMED)?.takeIf { it != ref }?.let { delete += file(k, it) }
+                p.put(k, CONFIRMED, ref)
+                p.put(k, ATTEMPTS, null)
+            }
+            delete
         }
-        runCatching { commit(gone.map { file(k, it) }) }
-        for (ref in gone) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), "revoked"))
-        return get(k, ACTIVE) != active
+        // Not written: asked again at the next keyboard open.
+        if (saved) good.keys.forEach(unconfirmed::remove)
+    }
+
+    /** The bytes of [ref] when they still have its digest. Any thread; the state is not touched. */
+    fun read(k: MirzaPackKind, ref: String): ByteArray? =
+        runCatching { file(k, ref).readBytes() }.getOrNull()?.takeIf { sha256(it) == ref.substringAfter(':') }
+
+    /**
+     * The pack in use could not be used ([reason] `damaged`: its file changed on the phone; `unreadable`: its reader
+     * failed): from the next start the confirmed one before it, or the built-in copy. A damaged file is not the
+     * pack's fault, so it may be downloaded again.
+     */
+    fun drop(k: MirzaPackKind, ref: String, reason: String) = run {
+        val dropped = state()?.ref(k, ACTIVE) == ref && change { p -> listOf(drop(p, k, ref, refuse = reason != "damaged")) }
+        if (dropped) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), reason))
     }
 
     /**
-     * A downloaded pack, checked against its manifest entry and its reader, then kept for the next open. A pack with
-     * the wrong size, digest or content is refused for good (a new version is news again).
+     * The site took packs back: every pack newer than the newest version the manifests name for its kind ([listed];
+     * none: 0) leaves the state and is refused. The tables already read stay until the app's next start.
      */
-    @Synchronized
+    fun revoke(listed: Map<MirzaPackKind, Int>) = run {
+        val gone = ArrayList<Pair<MirzaPackKind, String>>()
+        val saved = change { p ->
+            for (k in MirzaPackKind.entries) {
+                listOfNotNull(p.ref(k, PENDING), p.ref(k, ACTIVE), p.ref(k, CONFIRMED)).distinct()
+                    .filter { version(it) > (listed[k] ?: 0) }.forEach { gone += k to it }
+            }
+            gone.map { (k, ref) -> drop(p, k, ref) }
+        }
+        if (saved) for ((k, ref) in gone) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), "revoked"))
+    }
+
+    fun refused(k: MirzaPackKind): List<String> = run { state()?.refused(k).orEmpty() }
+
+    /** The newest version of [k] on the phone: built-in, in use or waiting. A state that cannot be read wants nothing. */
+    fun have(k: MirzaPackKind): Int = run { state()?.let { have(it, k) } ?: Int.MAX_VALUE }
+
+    private fun have(p: Properties, k: MirzaPackKind) = maxOf(k.builtin, version(p.ref(k, ACTIVE)), version(p.ref(k, PENDING)))
+
+    /**
+     * A downloaded pack: checked on the caller's thread (size, SHA-256, then its own reader under the kind's limits,
+     * [validate]), then kept for the next start. A pack with the wrong size, digest or content is refused for good
+     * (a new version is news again).
+     */
     fun accept(e: MirzaPackEntry, bytes: ByteArray): Accept {
-        startUp()
         val verdict = when {
             !e.kind.readable || bytes.size.toLong() != e.sizeBytes -> Accept.SIZE
             sha256(bytes) != e.sha256 -> Accept.SHA
             !runCatching { validate(e.kind, bytes) }.getOrDefault(false) -> Accept.CORRUPT
             else -> Accept.OK
         }
-        if (verdict != Accept.OK) {
-            refuse(e.kind, e.key)
-            runCatching { save() }
-            val reason = when (verdict) { Accept.SIZE -> "size_mismatch"; Accept.SHA -> "sha_mismatch"; else -> "corrupt" }
-            report(MirzaPackPolicy.event(MirzaPackPolicy.FAILED, e.kind, e.version, reason))
-            return verdict
+        return run {
+            if (verdict != Accept.OK) {
+                change { p -> drop(p, e.kind, e.key); emptyList() }
+                val reason = when (verdict) { Accept.SIZE -> "size_mismatch"; Accept.SHA -> "sha_mismatch"; else -> "corrupt" }
+                report(MirzaPackPolicy.event(MirzaPackPolicy.FAILED, e.kind, e.version, reason))
+                return@run verdict
+            }
+            // The state may have changed while the pack was checked (taken back, or a newer one came).
+            val p = state() ?: return@run Accept.SKIPPED
+            if (e.version <= have(p, e.kind) || e.key in p.refused(e.kind)) return@run Accept.SKIPPED
+            val target = file(e.kind, e.key)
+            val written = runCatching {
+                target.parentFile?.mkdirs()
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+                if (!tmp.renameTo(target)) throw IOException("pack rename")
+            }.isSuccess
+            // A file the state does not name yet is removed by the next start's sweep.
+            if (!written || !change { s ->
+                    val old = s.ref(e.kind, PENDING)
+                    s.put(e.kind, PENDING, e.key)
+                    listOfNotNull(old?.takeIf { it != e.key }?.let { file(e.kind, it) })
+                }) return@run Accept.SKIPPED
+            report(MirzaPackPolicy.event(MirzaPackPolicy.READY, e.kind, e.version))
+            Accept.OK
         }
-        val target = file(e.kind, e.key)
-        target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
-        if (!tmp.renameTo(target)) throw IOException("pack rename")
-        val old = get(e.kind, PENDING)
-        set(e.kind, PENDING, e.key)
-        commit(listOfNotNull(old?.takeIf { it != e.key }?.let { file(e.kind, it) }))
-        report(MirzaPackPolicy.event(MirzaPackPolicy.READY, e.kind, e.version))
-        return Accept.OK
     }
 
-    /**
-     * At keyboard open: every waiting pack becomes the one in use and the crash marker is set (written before the
-     * tables are read). The rollback target stays the last confirmed pack: a pack switched to and not yet confirmed is
-     * replaced, never kept as the one to go back to. The kinds switched, whose tables are read again.
-     */
-    @Synchronized
-    fun switchPending(): List<MirzaPackKind> {
-        startUp()
-        val switched = MirzaPackKind.entries.filter { get(it, PENDING) != null }
-        if (switched.isEmpty()) return switched
-        val delete = ArrayList<File>()
-        for (k in switched) {
-            val next = get(k, PENDING)!!
-            val active = get(k, ACTIVE)
-            val confirmed = if (get(k, TRIAL) == null) active else get(k, PREVIOUS)
-            listOfNotNull(get(k, PREVIOUS), active).distinct().filter { it != confirmed && it != next }.forEach { delete += file(k, it) }
-            set(k, PREVIOUS, confirmed)
-            set(k, ACTIVE, next)
-            set(k, TRIAL, next)
-            set(k, TRIES, null)
-            set(k, PENDING, null)
+    /** A background look for packs and settings is due; when it is, the try is written down. */
+    fun lookDue(): Boolean = run {
+        val p = state() ?: return@run false
+        val now = clock()
+        MirzaPackPolicy.checkDue(now, p.getProperty(LAST_TRY)?.toLongOrNull() ?: 0, settings.number("check_hours")).also { due ->
+            if (due) change { it.setProperty(LAST_TRY, now.toString()); emptyList() }
         }
-        st().setProperty(GEN, (generation + 1).toString())
-        st().setProperty(TRIAL_AT, System.currentTimeMillis().toString())
-        commit(delete)
-        for (k in switched) report(MirzaPackPolicy.event(MirzaPackPolicy.SWITCHED, k, version(get(k, ACTIVE))))
-        return switched
     }
-
-    /**
-     * The switch [gen] loaded its tables and a keyboard session closed normally after that: its packs are the good ones
-     * now. A later switch's generation is not confirmed by an earlier one's session.
-     */
-    @Synchronized
-    fun confirm(gen: Long = generation) {
-        if (gen != generation) return
-        val trials = MirzaPackKind.entries.filter { get(it, TRIAL) != null }
-        if (trials.isEmpty()) return
-        trials.forEach { set(it, TRIAL, null); set(it, TRIES, null) }
-        runCatching { save() }
-    }
-
-    @Synchronized fun hasTrial(): Boolean = MirzaPackKind.entries.any { get(it, TRIAL) != null }
-
-    /** The pack in use for [k], checked against its digest, or null for the built-in copy. */
-    @Synchronized
-    fun read(k: MirzaPackKind): ByteArray? {
-        startUp()
-        repeat(2) {
-            val ref = get(k, ACTIVE) ?: return null
-            // An app update that ships a newer built-in copy wins over an older pack.
-            if (version(ref) <= k.builtin) return null
-            val bytes = runCatching { file(k, ref).readBytes() }.getOrNull()
-            if (bytes != null && sha256(bytes) == ref.substringAfter(':')) return bytes
-            set(k, TRIAL, ref)
-            rollBack(k, "damaged")
-        }
-        return null
-    }
-
-    @get:Synchronized @set:Synchronized
-    var lastTry: Long
-        get() = st().getProperty(LAST_TRY)?.toLongOrNull() ?: 0
-        set(v) { st().setProperty(LAST_TRY, v.toString()); runCatching { save() } }
 
     /** A pack that needs a newer app is reported once per build of it. */
-    @Synchronized
-    fun firstNeedsApp(e: MirzaPackEntry): Boolean {
-        if (get(e.kind, NEEDS_APP) == e.key) return false
-        set(e.kind, NEEDS_APP, e.key)
-        runCatching { save() }
-        return true
+    fun firstNeedsApp(e: MirzaPackEntry): Boolean = run {
+        state()?.ref(e.kind, NEEDS_APP) != e.key && change { it.put(e.kind, NEEDS_APP, e.key); emptyList() }
     }
 
-    companion object {
-        private const val ACTIVE = "active"
-        private const val PREVIOUS = "previous"
-        private const val PENDING = "pending"
-        private const val TRIAL = "trial"
-        private const val TRIES = "tries"
-        private const val REFUSED = "refused"
-        private const val NEEDS_APP = "needs_app"
-        private const val LAST_TRY = "last_try"
-        private const val GEN = "gen"
-        private const val TRIAL_AT = "trial_at"
-
-        fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-    }
-}
-
-/** The remote settings (spec ر۲): the last good document is kept on the phone; before any, the safe defaults. */
-class MirzaRemoteSettings(private val file: File, private val report: (Pair<String, Map<String, Any?>>) -> Unit = {}) {
-    @Volatile var current: MirzaPackPolicy.Settings = MirzaPackPolicy.Settings.DEFAULTS
-        private set
-    /** When [current] came from the site (0: never); a pause it holds ends by itself ([MirzaPackPolicy.updateLookPaused]). */
-    @Volatile var receivedAt: Long = 0
-        private set
-
-    /** At app start: a file of at most [MirzaPackPolicy.MAX_DOC_BYTES] (only accepted documents are written). */
-    fun load() {
-        val good = runCatching { file.takeIf { it.length() in 1..MirzaPackPolicy.MAX_DOC_BYTES.toLong() }?.let { parse(it.readText()) } }.getOrNull()
-        current = good ?: MirzaPackPolicy.Settings.DEFAULTS
-        receivedAt = if (good != null) file.lastModified() else 0
-    }
-
-    /** The server's pause of the background update look holds now. */
-    fun updateLookPaused(now: Long = System.currentTimeMillis()): Boolean =
-        MirzaPackPolicy.updateLookPaused(current.switch("update_check"), receivedAt, now)
-
-    /** A document from the site ([text] null: no answer). A good one is used and kept; a bad one changes nothing. */
-    @Synchronized
-    fun accept(text: String?): Boolean {
-        val parsed = text?.let { runCatching { parse(it) }.getOrNull() }
+    /**
+     * A settings document from the site ([text] null: no answer). A good one is kept and used; a bad one, or one that
+     * cannot be written down, changes nothing. A pause of the update look starts with the first document that asks
+     * for it and is not moved by reading the same answer again ([MirzaPackPolicy.updateLookPaused]).
+     */
+    fun acceptSettings(text: String?): Boolean {
+        val parsed = text?.let { runCatching { parseSettings(it) }.getOrNull() }
         if (parsed == null) {
             if (text != null) report(MirzaPackPolicy.event(MirzaPackPolicy.SETTINGS_REJECTED, null, null))
             return false
         }
-        runCatching {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) throw IOException("settings rename")
+        return run {
+            change { p ->
+                for (s in MirzaPackPolicy.SETTINGS) parsed.values[s.key].let { v -> if (v == null) p.remove(SETTING + s.key) else p.setProperty(SETTING + s.key, v.toString()) }
+                if (parsed.switch("update_check")) p.remove(PAUSE_SINCE) else if (p.getProperty(PAUSE_SINCE) == null) p.setProperty(PAUSE_SINCE, clock().toString())
+                emptyList()
+            }
         }
-        current = parsed
-        receivedAt = System.currentTimeMillis()
-        return true
     }
 
+    /** The server's pause of the background update look holds now. */
+    fun updateLookPaused(now: Long = clock()): Boolean = MirzaPackPolicy.updateLookPaused(settings.switch("update_check"), pauseSince, now)
+
     /** A present "switches" or "numbers" that is not an object refuses the document (review 1, finding 6). */
-    private fun parse(text: String): MirzaPackPolicy.Settings? {
+    private fun parseSettings(text: String): MirzaPackPolicy.Settings? {
         val json = JSONObject(text)
         fun map(name: String): Map<String, Any?>? {
             if (!json.has(name)) return emptyMap()
@@ -337,6 +350,21 @@ class MirzaRemoteSettings(private val file: File, private val report: (Pair<Stri
             return o.keys().asSequence().associateWith { o.get(it) }
         }
         return MirzaPackPolicy.settings(json.optInt("format", 0), map("switches") ?: return null, map("numbers") ?: return null)
+    }
+
+    companion object {
+        private const val ACTIVE = "active"
+        private const val CONFIRMED = "confirmed"
+        private const val PENDING = "pending"
+        private const val ATTEMPTS = "attempts"
+        private const val REFUSED = "refused"
+        private const val NEEDS_APP = "needs_app"
+        private const val LAST_TRY = "last_try"
+        private const val PAUSE_SINCE = "pause_since"
+        private const val SETTING = "setting."
+        private const val STATE_TMP = "state.tmp"
+
+        fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     }
 }
 
@@ -349,29 +377,28 @@ class MirzaPackSync(
     private val report: (Pair<String, Map<String, Any?>>) -> Unit,
     /** A pack needs a newer app: the app's own update look (U1; a store build's chip opens the store page). */
     private val onNeedsApp: () -> Unit,
-    /** The site took back the pack in use of these kinds ([MirzaPackStore.revokeAbove]): their tables are read again. */
-    private val onRevoked: (List<MirzaPackKind>) -> Unit = {},
 ) {
     /** No redirect is followed (as for the APK, U-2): the site serves its files itself. */
     private val docHttp = http.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(30, TimeUnit.SECONDS).build()
     private val packHttp = http.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(5, TimeUnit.MINUTES).build()
 
-    /** The newest packs made ready for the next open; -1 when no manifest answered (offline: the phone keeps what it has). */
-    fun syncPacks(): Int {
-        var answered = 0
-        val entries = config.manifests.flatMap { (url, channel) ->
-            val doc = fetch(docHttp, url, MirzaPackPolicy.MAX_DOC_BYTES.toLong(), longIsNull = true) ?: return@flatMap emptyList()
-            runCatching { parse(String(doc, Charsets.UTF_8), channel) }.getOrNull()?.also { answered++ }.orEmpty()
+    /**
+     * Reads the manifests. When every one answered with a good document, packs they no longer list are taken back,
+     * also while packs are switched off ([MirzaPackStore.revoke]). With [download] and the packs switch on, the newest
+     * packs are made ready for the next start. The packs made ready; -1 when no manifest answered (offline: the phone
+     * keeps what it has).
+     */
+    fun syncPacks(download: Boolean = true): Int {
+        val manifests = config.manifests.mapNotNull { (url, channel) ->
+            val doc = fetch(docHttp, url, MirzaPackPolicy.MAX_DOC_BYTES.toLong(), longIsNull = true) ?: return@mapNotNull null
+            runCatching { parse(String(doc, Charsets.UTF_8), channel) }.getOrNull()
         }
-        if (answered == 0) return -1
-        // Every manifest answered with a good document: a pack it no longer lists (or lists lower) is taken back.
-        if (answered == config.manifests.size) {
-            val newest = MirzaPackPolicy.newest(entries)
-            val revoked = MirzaPackKind.entries.filter { it.readable && store.revokeAbove(it, newest[it]?.version ?: 0) }
-            if (revoked.isNotEmpty()) onRevoked(revoked)
-        }
+        if (manifests.isEmpty()) return -1
+        val newest = MirzaPackPolicy.newest(manifests.flatten())
+        if (manifests.size == config.manifests.size) store.revoke(newest.mapValues { it.value.version })
+        if (!download || !store.settings.switch("packs")) return 0
         var ready = 0
-        for (e in MirzaPackPolicy.newest(entries).values) {
+        for (e in newest.values) {
             when (MirzaPackPolicy.decide(e, running, store.have(e.kind), store.refused(e.kind), config.debugOrigin)) {
                 MirzaPackPolicy.Decision.DOWNLOAD -> {
                     // One byte more than listed: a longer answer is refused, a shorter one is tried again later.
@@ -390,37 +417,48 @@ class MirzaPackSync(
     }
 
     /**
-     * The settings documents in order until [accept] takes one (review 1, finding 6: a bad beta document does not hide
-     * a good public one). Null when none answered, false when all that answered were refused.
+     * The settings documents in order until the store takes one (review 1, finding 6: a bad beta document does not
+     * hide a good public one). Null when none answered, false when all that answered were refused.
      */
-    fun fetchSettings(accept: (String) -> Boolean): Boolean? {
+    fun fetchSettings(): Boolean? {
         var answered = false
         for (url in config.settings) {
             val text = fetch(docHttp, url, MirzaPackPolicy.MAX_DOC_BYTES.toLong(), longIsNull = true)?.let { String(it, Charsets.UTF_8) } ?: continue
             answered = true
-            if (accept(text)) return true
+            if (store.acceptSettings(text)) return true
         }
         return if (answered) false else null
     }
 
-    /** One manifest's entries, or null when it is not a good document (then nothing is taken back). */
+    /**
+     * One manifest's entries, or null when it is not a good document: another format, or any entry that is not an
+     * object with a name, a version, an address, a size and a SHA-256 of the right types (review 2, finding 3: one
+     * bad entry refuses the whole manifest, so nothing is taken back on its word). A kind this app does not know is
+     * left out: a newer server does not break an older app.
+     */
     private fun parse(text: String, channel: String): List<MirzaPackEntry>? {
         val json = JSONObject(text)
-        if (json.optInt("format", 0) != MirzaPackPolicy.FORMAT) return null
+        if (json.opt("format") != MirzaPackPolicy.FORMAT) return null
         val packs = json.opt("packs") as? JSONArray ?: return null
-        return (0 until packs.length()).mapNotNull { i ->
-            val p = packs.optJSONObject(i) ?: return@mapNotNull null
-            val kind = MirzaPackKind.of(p.optString("name")) ?: return@mapNotNull null
-            MirzaPackEntry(
-                kind, p.optInt("version", 0), p.optString("url"), p.optLong("size_bytes", 0),
-                p.optString("sha256").trim().lowercase(), p.optInt("min_version_code", 0), channel,
-            )
+        val out = ArrayList<MirzaPackEntry>()
+        for (i in 0 until packs.length()) {
+            val p = packs.opt(i) as? JSONObject ?: return null
+            fun whole(name: String): Long? = when (val v = p.opt(name)) { is Int -> v.toLong(); is Long -> v; else -> null }
+            val name = (p.opt("name") as? String)?.takeIf { it.isNotEmpty() } ?: return null
+            val version = whole("version")?.takeIf { it in 1..Int.MAX_VALUE } ?: return null
+            val url = p.opt("url") as? String ?: return null
+            val size = whole("size_bytes")?.takeIf { it > 0 } ?: return null
+            val sha = (p.opt("sha256") as? String)?.takeIf { MirzaPackPolicy.sha.matches(it) } ?: return null
+            val min = (if (p.has("min_version_code")) whole("min_version_code") else 0L)?.takeIf { it in 0..Int.MAX_VALUE } ?: return null
+            val kind = MirzaPackKind.of(name) ?: continue
+            out += MirzaPackEntry(kind, version.toInt(), url, size, sha, min.toInt(), channel)
         }
+        return out
     }
 
     /**
      * At most [max] bytes; an answer that is not 200 (a redirect too) is null. A longer one is null when [longIsNull],
-     * else its first [max] + 1 bytes, so the size check refuses it.
+     * else its first [max] + 1 bytes, so the size check refuses it. The answer's end is never waited for.
      */
     private fun fetch(client: OkHttpClient, url: String, max: Long, longIsNull: Boolean): ByteArray? = runCatching {
         val sep = if ('?' in url) '&' else '?'
@@ -442,66 +480,60 @@ class MirzaPackSync(
 }
 
 /**
- * The app's packs and remote settings: the readers' one way to their files, and the hooks of the keyboard.
- * Switches, settings changes, revokes and the reloads they cause run one at a time on the packs thread ([io], review 1,
- * finding 4). A table loader takes a load number first ([beginLoad]) and publishes its table only while that number
- * is still the newest for its kind ([publish]): a slow load of a pack switched off never lands after the built-in one.
+ * The app's packs and remote settings: the table readers' one way to their text ([load]) and the keyboard's hooks.
+ * Nothing here runs on a key press.
  */
 object MirzaPacks {
     @Volatile private var store: MirzaPackStore? = null
     @Volatile private var sync: MirzaPackSync? = null
-    @Volatile var remote: MirzaRemoteSettings = MirzaRemoteSettings(File("/nonexistent/mirza-settings.json"))
-        private set
     private var app: Context? = null
-    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-packs").apply { priority = Thread.MIN_PRIORITY } }
-
-    private val lock = Any()
-    /** Per kind, the newest load number handed out. */
-    private val loads = HashMap<MirzaPackKind, Int>()
-    /** The switch generation waiting for its tables, and the kinds of it still loading (packs thread only). */
-    private var trialGen = -1L
-    private val trialLoading = HashSet<MirzaPackKind>()
+    /** Two reads of one table (a start before the first unlock, then [start]) never run at once. */
+    private val locks = MirzaPackKind.entries.associateWith { Any() }
 
     private const val SETTINGS_WORK = "full_remote_settings"
     private const val PACKS_WORK = "full_packs"
     /** Debug builds only: a file holding a test folder's address (packs/manifest.json and settings.json under it). */
     const val TEST_URL_FILE = "packs_test_url"
 
-    /** The tables this app reads again after a switch; the other kinds have no reader yet. */
-    private val builtinReload: Map<MirzaPackKind, (Context) -> Unit> = mapOf(
+    /** The tables that take packs; the other kinds have no reader yet. */
+    private val tables: Map<MirzaPackKind, (Context) -> Unit> = mapOf(
         MirzaPackKind.DICTIONARY to MirzaTypoFix::install,
         MirzaPackKind.HALF_SPACE to MirzaHalfSpace::install,
         MirzaPackKind.NEXT_WORDS to MirzaNextWords::install,
     )
-    private var reload: Map<MirzaPackKind, (Context) -> Unit> = builtinReload
 
-    /**
-     * The file a table reader opens: the pack in use when there is one and packs are on, else the app's built-in copy.
-     * Before the first unlock the app's storage is closed, so the built-in copy ([start] reads the packs again).
-     */
-    fun open(context: Context, kind: MirzaPackKind): InputStream {
-        val bytes = if (remote.current.switch("packs")) store?.let { s -> runCatching { s.read(kind) }.getOrNull() } else null
-        return bytes?.let(::ByteArrayInputStream) ?: context.assets.open(kind.asset)
+    val settings: MirzaPackPolicy.Settings get() = store?.settings ?: MirzaPackPolicy.Settings.DEFAULTS
+
+    /** The server pauses the app's background update look now; null while the settings are not read yet. */
+    fun updateLookPaused(now: Long): Boolean? {
+        val s = store ?: return false
+        return if (s.booted) s.updateLookPaused(now) else null
     }
 
-    /** A table loader starts: its number for [publish]. Called before the load reads its file. */
-    fun beginLoad(kind: MirzaPackKind): Int = synchronized(lock) { (loads.getOrElse(kind) { 0 } + 1).also { loads[kind] = it } }
-
     /**
-     * A table loader is done: [put] runs (and true is returned) only when no newer load of [kind] began since [load].
-     * [ok] false: the table could not be read, so the switch that asked for it is not confirmed.
+     * A table reader's one call, on its own thread: [build] gets the text of the pack this process uses for [kind],
+     * else of the app's built-in copy. A pack whose file changed on the phone, or whose [build] fails, is dropped and
+     * the built-in copy is read instead. Before the first unlock the app's storage is closed: the built-in copy, and
+     * [start] reads the tables again.
      */
-    fun publish(kind: MirzaPackKind, load: Int, ok: Boolean = true, put: () -> Unit): Boolean {
-        val current = synchronized(lock) {
-            if (loads.getOrElse(kind) { 0 } != load) return@synchronized false
-            if (ok) put()
-            true
+    fun load(context: Context, kind: MirzaPackKind, build: (String) -> Unit) {
+        synchronized(locks.getValue(kind)) {
+            val s = store
+            val ref = s?.let { runCatching { it.boot().active[kind] }.getOrNull() }
+            if (s != null && ref != null) {
+                val bytes = s.read(kind, ref)
+                val built = bytes != null && try { build(String(bytes, Charsets.UTF_8)); true } catch (t: Throwable) { false }
+                if (built) {
+                    runCatching { s.loaded(kind, ref) }
+                    return
+                }
+                runCatching { s.drop(kind, ref, if (bytes == null) "damaged" else "unreadable") }
+            }
+            runCatching { build(context.assets.open(kind.asset).bufferedReader().use { it.readText() }) }
         }
-        if (current && ok) io.execute { trialLoading -= kind }
-        return current && ok
     }
 
-    /** In the app's onCreate, before the tables are read; the packs only when the phone is unlocked. */
+    /** In the app's onCreate, before the tables are read; the packs only when the phone is unlocked. No file is read here. */
     fun init(application: Application) {
         app = application
         if (!DirectBoot.locked(application)) attach(application)
@@ -510,83 +542,37 @@ object MirzaPacks {
     /** After the first unlock ([MirzaFullKeyboardApp]): the network side; tables read while locked are read again. */
     fun start(application: Application) {
         val attachedNow = store == null
-        attach(application)
+        val s = attach(application)
         val testUrl = if (BuildConfig.DEBUG) runCatching { File(application.filesDir, TEST_URL_FILE).takeIf { it.isFile }?.readText() }.getOrNull() else null
         val config = MirzaPackConfig.build(BuildConfig.DEBUG, BuildConfig.UPDATE_CHANNEL, testUrl)
         val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
-        sync = MirzaPackSync(config, store!!, http, BuildConfig.VERSION_CODE, ::report, { MirzaUpdates.instance?.maybeCheck() }) { kinds ->
-            io.execute { kinds.forEach { reload[it]?.invoke(application) } }
-        }
-        // Read while the phone was locked: the built-in copies. Now the packs in use, if any.
-        if (attachedNow) io.execute { reload.filterKeys { k -> runCatching { store?.read(k) != null }.getOrDefault(false) }.values.forEach { it(application) } }
+        sync = MirzaPackSync(config, s, http, BuildConfig.VERSION_CODE, ::report) { MirzaUpdates.instance?.maybeCheck() }
+        // Read while the phone was locked: the built-in copies. Now the packs of this start, if any.
+        if (attachedNow) s.post { s.boot().active.keys.forEach { tables[it]?.invoke(application) } }
     }
 
-    private fun attach(context: Context) {
-        if (store != null) return
-        val root = File(context.filesDir, "packs")
-        // At most 64 KB (MirzaRemoteSettings.load); the tables are read after it on their own threads.
-        remote = MirzaRemoteSettings(File(root, "settings.json"), ::report).also { it.load() }
-        store = MirzaPackStore(root, ::valid, ::report) { since -> exitSince(context, since) }
-    }
+    private fun attach(context: Context): MirzaPackStore =
+        store ?: MirzaPackStore(File(context.filesDir, "packs"), ::valid, ::report).also { store = it }
 
-    /** Android 11+: did the app's process crash or freeze since [since]? Older Android does not say. */
-    private fun exitSince(context: Context, since: Long): MirzaPackStore.Exit {
-        if (android.os.Build.VERSION.SDK_INT < 30) return MirzaPackStore.Exit.UNKNOWN
-        val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return MirzaPackStore.Exit.UNKNOWN
-        val exits = am.getHistoricalProcessExitReasons(context.packageName, 0, 8).filter { it.timestamp >= since }
-        if (exits.isEmpty()) return MirzaPackStore.Exit.UNKNOWN
-        val crash = setOf(
-            android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
-            android.app.ApplicationExitInfo.REASON_ANR, android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
-        )
-        return if (exits.any { it.reason in crash }) MirzaPackStore.Exit.CRASH else MirzaPackStore.Exit.OTHER
-    }
-
-    /** Keyboard open (not the key path: the work is on the packs thread). Waiting packs switch now; a look when due. */
+    /** An input view was shown (not the key path: the work is on the packs thread). A look when one is due. */
     fun onKeyboardOpen() {
         val context = app ?: return
         val s = store ?: return
-        io.execute {
-            if (remote.current.switch("packs")) {
-                val switched = runCatching { s.switchPending() }.getOrNull().orEmpty()
-                if (switched.isNotEmpty()) {
-                    trialGen = s.generation
-                    trialLoading.clear()
-                    switched.filter { it in reload }.forEach { trialLoading += it; reload[it]!!.invoke(context) }
-                }
-            }
-            if (sync != null && MirzaPackPolicy.checkDue(System.currentTimeMillis(), s.lastTry, remote.current.number("check_hours"))) {
-                s.lastTry = System.currentTimeMillis()
-                enqueue(context)
-            }
+        s.post {
+            s.shown()
+            if (sync != null && s.lookDue()) enqueue(context)
         }
     }
 
     /**
-     * Keyboard close: a session that closes normally after the switched tables loaded confirms that switch
-     * ([MirzaPackStore.confirm]); a close while they still load confirms nothing (review 1, finding 2).
+     * From [MirzaPackWorker], on its thread. The settings look (any network) reads the manifests first and takes back
+     * what they no longer list, so a packs switch that comes back on never finds a pack the site took back.
      */
-    fun onKeyboardClose() {
-        val s = store ?: return
-        io.execute { if (trialGen >= 0 && trialLoading.isEmpty()) { runCatching { s.confirm(trialGen) }; trialGen = -1 } }
-    }
-
-    /** Packs only while the server's switch allows them. */
-    fun syncPacks(sync: MirzaPackSync): Int = if (remote.current.switch("packs")) sync.syncPacks() else 0
-
-    /** From [MirzaPackWorker]: the download on the worker's thread, the settings change on the packs thread. */
-    internal fun work(context: Context, packs: Boolean): Boolean {
+    internal fun work(packs: Boolean): Boolean {
         val s = sync ?: return true
-        if (packs) return syncPacks(s) >= 0
-        return s.fetchSettings { text -> io.submit<Boolean> { applySettings(context, text) }.get() } != null
-    }
-
-    /** A settings document, on the packs thread: a change of the packs switch reads every table again. */
-    internal fun applySettings(context: Context, text: String): Boolean {
-        val before = remote.current.switch("packs")
-        val ok = remote.accept(text)
-        if (ok && before != remote.current.switch("packs")) reload.values.forEach { it(context) }
-        return ok
+        if (packs) return s.syncPacks() >= 0
+        s.syncPacks(download = false)
+        return s.fetchSettings() != null
     }
 
     private fun enqueue(context: Context) {
@@ -596,14 +582,15 @@ object MirzaPacks {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
-        // Settings are a few hundred bytes: any network. Packs only on Wi-Fi (an unmetered network), spec ر۱.
+        // Settings and manifests are small: any network. Pack files only on Wi-Fi (an unmetered network), spec ر۱.
         wm.enqueueUniqueWork(SETTINGS_WORK, ExistingWorkPolicy.KEEP, request(false, NetworkType.CONNECTED))
-        if (remote.current.switch("packs")) wm.enqueueUniqueWork(PACKS_WORK, ExistingWorkPolicy.KEEP, request(true, NetworkType.UNMETERED))
+        if (settings.switch("packs")) wm.enqueueUniqueWork(PACKS_WORK, ExistingWorkPolicy.KEEP, request(true, NetworkType.UNMETERED))
     }
 
     /**
-     * The table's own reader accepts it: strict UTF-8, the kind's limits and line rules ([MirzaPackPolicy.fits]),
-     * then the reader itself finds at least one entry. Only kinds with a reader today.
+     * A downloaded pack is good: strict UTF-8, the kind's limits and line rules ([MirzaPackPolicy.fits]), then the
+     * table's own reader builds a table from it that is thrown away (the next-word reader stops at its own limits).
+     * Only kinds with a reader today.
      */
     fun valid(kind: MirzaPackKind, bytes: ByteArray): Boolean {
         if (!kind.readable || bytes.size > kind.maxBytes) return false
@@ -612,12 +599,14 @@ object MirzaPacks {
                 .decode(ByteBuffer.wrap(bytes)).toString()
         }.getOrNull() ?: return false
         if (!MirzaPackPolicy.fits(kind, text)) return false
-        return when (kind) {
-            MirzaPackKind.DICTIONARY -> PersianLexicon.parse(text).size > 0
-            MirzaPackKind.HALF_SPACE -> MirzaHalfSpace.parse(text).isNotEmpty()
-            MirzaPackKind.NEXT_WORDS -> MirzaNextWords.parse(text).isNotEmpty()
-            else -> false
-        }
+        return runCatching {
+            when (kind) {
+                MirzaPackKind.DICTIONARY -> PersianLexicon.parse(text).size > 0
+                MirzaPackKind.HALF_SPACE -> MirzaHalfSpace.parse(text).isNotEmpty()
+                MirzaPackKind.NEXT_WORDS -> MirzaNextWords.Compact.parse(text).rows > 0
+                else -> false
+            }
+        }.getOrDefault(false)
     }
 
     /** A usage event: no event in private mode (spec ا۱), never the pack's content. */
@@ -625,32 +614,22 @@ object MirzaPacks {
         if (!MirzaUpdates.keyboardPrivate) Monitoring.event(event.first, event.second)
     }
 
-    /** Waits until the packs thread did everything queued before (tests). */
-    internal fun drainForTests() = io.submit {}.get(20, TimeUnit.SECONDS)
-
-    internal fun useForTests(context: Context, s: MirzaPackStore, tables: Map<MirzaPackKind, (Context) -> Unit>? = null) {
+    internal fun useForTests(context: Context, s: MirzaPackStore) {
         app = context
         store = s
-        remote = MirzaRemoteSettings(File(context.filesDir, "packs-test/settings.json"), ::report)
-        if (tables != null) reload = tables
     }
 
     internal fun resetForTests() {
-        drainForTests()
         store = null
         sync = null
         app = null
-        reload = builtinReload
-        trialGen = -1
-        trialLoading.clear()
-        remote = MirzaRemoteSettings(File("/nonexistent/mirza-settings.json"))
     }
 }
 
-/** Downloads the settings (any network) or the packs (Wi-Fi only) in the background; goes on after the keyboard closes. */
+/** Reads the settings and manifests (any network) or downloads the packs (Wi-Fi only) in the background. */
 class MirzaPackWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val ok = runCatching { MirzaPacks.work(applicationContext, inputData.getBoolean(PACKS, false)) }.getOrDefault(false)
+        val ok = runCatching { MirzaPacks.work(inputData.getBoolean(PACKS, false)) }.getOrDefault(false)
         return when {
             ok -> Result.success()
             runAttemptCount < 3 -> Result.retry()
