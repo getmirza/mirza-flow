@@ -23,7 +23,12 @@ object MirzaSuggestionsPolicy {
         var safeHighlight = -1
         for ((index, word) in suggestions.withIndex()) {
             if (kept.size == MAX_VISIBLE_SUGGESTIONS) break
-            if (kept.any { it.toString().equals(word.toString(), ignoreCase = true) }) continue
+            val twin = kept.indexOfFirst { it.toString().equals(word.toString(), ignoreCase = true) }
+            // A highlighted twin hands the highlight to the word it duplicates, so Space still commits the engine's choice.
+            if (twin >= 0) {
+                if (index == highlightedIndex) safeHighlight = twin
+                continue
+            }
             if (index == highlightedIndex) safeHighlight = kept.size
             kept += word
         }

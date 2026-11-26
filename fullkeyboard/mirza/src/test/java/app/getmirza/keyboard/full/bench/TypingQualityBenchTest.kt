@@ -137,8 +137,9 @@ class TypingQualityBenchTest {
             assertTrue("$name is ${"%.1f".format(value)}%, below the floor ${minimum}%", value >= minimum)
         floor("Persian 200 swipe, exact path, top 1", 100.0 * clean.top1 / clean.words, 87.0)
         floor("Persian 200 swipe, moved 0.25 key width, top 3", 100.0 * jitter.sumOf { it.top3 } / jitter.sumOf { it.words }, 82.0)
-        floor("monkeytype persian swipe, exact path, top 1", numbers.getValue("persian exact top 1"), 58.0)
-        floor("monkeytype english swipe, exact path, top 1", numbers.getValue("english exact top 1"), 77.0)
+        // The monkeytype floors need the fetched lists (scripts/typing_bench/fetch_monkeytype.py); without them they are skipped.
+        numbers["persian exact top 1"]?.let { floor("monkeytype persian swipe, exact path, top 1", it, 58.0) }
+        numbers["english exact top 1"]?.let { floor("monkeytype english swipe, exact path, top 1", it, 77.0) }
     }
 
     private fun StringBuilder.metric(label: String, vararg values: String) =
@@ -227,6 +228,8 @@ class TypingQualityBenchTest {
             )
         }
         File(moduleDir, "build/typing-bench/monkeytype-swipe-misses.tsv").writeText(swipeMisses.toString())
+        // The six-factor sweep is slow (a detector per factor): only with TYPING_BENCH_SWEEP=1 (scripts/typing_bench.sh --sweep).
+        if (System.getenv("TYPING_BENCH_SWEEP") == "1") {
         out.appendLine()
         out.appendLine("Swipe frequency factor (sweep; the app uses 1.5 dp, was 2.5): exact path top 1 / top 3")
         out.appendLine("  factor      Persian 200 exact   Persian 200 jittered   persian mt   english mt   english_1k")
@@ -246,6 +249,7 @@ class TypingQualityBenchTest {
             out.appendLine("  %-10s".format(factor) + pair(persianEngine, pd, persian200).padStart(20) +
                 pair(persianEngine, pd, persian200, 0.25).padStart(22) + pair(persianEngine, pd, mtPersian).padStart(15) +
                 pair(english, ed, mtEnglish).padStart(13) + pair(english, ed, mtEnglish1k).padStart(13))
+        }
         }
         File(moduleDir, "build/typing-bench/monkeytype-letter-misses.tsv").writeText(letterMisses.toString())
         File(moduleDir, "build/typing-bench/monkeytype-swipe-details.tsv").writeText(swipeDetails.toString())

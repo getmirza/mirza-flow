@@ -5,7 +5,7 @@ It runs on the JVM with the unit tests (no emulator, no phone) and gives the sam
 
 Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_bench/fetch_monkeytype.py` once): `scripts/typing_bench.sh` — prints the report below (also written to
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
-The bench measures only; it never fails because a number got worse. Compare against the baseline by hand.
+The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
 ## Work package Q (26 Nov 2026): English, monkeytype lists, swipe and case
 
