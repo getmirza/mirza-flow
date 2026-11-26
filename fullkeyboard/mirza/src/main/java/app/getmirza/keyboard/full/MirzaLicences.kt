@@ -69,6 +69,8 @@ object MirzaLicences {
         "mirza/src/main/assets/persian_realwords.tsv" to "LEIPZIG",
         // Next-letter statistics (A6) from the three word lists below: no words, only letter-after-letter shares.
         "mirza/src/main/assets/touch_bias.tsv" to "LEIPZIG, ENGLISH, ARABIC",
+        // پ۱۳ «زبان را اشتباه گرفتم»: common Persian and English words with the other layout's keys (scripts/wronglang.py).
+        "mirza/src/main/assets/wrong_language.tsv" to "LEIPZIG, ENGLISH",
         "addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_1.dict" to "LEIPZIG",
         "addons/languages/persian/pack/src/main/res/raw/persian_words_2.dict" to "LEIPZIG",

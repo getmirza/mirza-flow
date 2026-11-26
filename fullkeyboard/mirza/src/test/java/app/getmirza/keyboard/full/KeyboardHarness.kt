@@ -49,6 +49,8 @@ class KeyboardHarness {
         fun mayLearnNow(): Boolean = super.mayLearnTypedWord()
         fun isPrivateNow() = suggest.isIncognitoMode
         fun knows(word: String) = suggest.isValidWord(word)
+        /** Puts [word] in the personal dictionary, as «افزودن به فرهنگ واژه» does. */
+        fun addUserWord(word: String) = addWordToDictionary(word)
         fun keysShown() = inputView?.isShown == true
         fun strip(): List<String> = inputViewContainer?.candidateView?.suggestions.orEmpty().map { it.toString() }
         /** How often the engine or the keyboard asked the system to hide the keyboard (a back press does). */
@@ -254,6 +256,7 @@ class KeyboardHarness {
     val keysView: View get() = own("askShell")
     val emojiPanel: MirzaEmojiPanel get() = own("emojiPanel")
     val clipPanel: MirzaClipboardPanel get() = own("clipPanel")
+    val clipSearch: MirzaClipSearchBar get() = own("clipSearch")
     /** The keys' container (the candidate strip is its top part), laid out by a test when it needs a size. */
     val askContainer: View get() = own("askContainerView")
 
