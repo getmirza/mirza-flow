@@ -10,6 +10,7 @@ import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -126,6 +127,40 @@ class MirzaOfflineVoiceTidyTest {
         }
         kb.idle(500)
         assertEquals("علي كتاب", kb.field.value)
+    }
+
+    private fun state(name: String): Any? =
+        MirzaFullKeyboardService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(kb.service)
+
+    /** Merge review of PR #78: one privacy rule for every sink; a sensitive field keeps nothing of the voice text. */
+    @Test
+    fun `offline voice text in an e-mail or an IBAN field leaves no own-word record and no whole restore`() {
+        val email = android.view.inputmethod.EditorInfo().apply {
+            packageName = "com.example.notes"
+            inputType = android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT or android.view.inputmethod.EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val iban = android.view.inputmethod.EditorInfo().apply {
+            packageName = "com.example.notes"
+            inputType = android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT
+            hintText = "شماره شبا"
+        }
+        for ((name, info) in listOf("e-mail" to email, "IBAN" to iban)) {
+            kb.open(info)
+            kb.field.appReplace("")
+            kb.idle()
+            assertFalse("$name: not private mode, only a sensitive field", kb.service.isPrivateNow())
+            deliver("علي", fa)
+            assertEquals("$name: the text is still written with the rule", "علی", kb.field.value)
+            assertTrue("$name: no own-word record", (state("ownWords") as MirzaOwnWords).isEmpty)
+            assertNull("$name: no «برگردان»", state("tidyUndo"))
+        }
+        // An ordinary field keeps both (the same dictation, so the check above is a real one).
+        kb.open(kb.textField())
+        kb.field.appReplace("")
+        kb.idle()
+        deliver("علي", fa)
+        assertFalse("ordinary field: record kept", (state("ownWords") as MirzaOwnWords).isEmpty)
+        assertTrue("ordinary field: «برگردان» kept", state("tidyUndo") != null)
     }
 
     @Test

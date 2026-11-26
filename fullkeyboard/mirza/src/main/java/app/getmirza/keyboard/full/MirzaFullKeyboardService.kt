@@ -1424,11 +1424,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Offline voice text the Persian rules changed was just written (A4): as after «مرتب کن», each changed word is
      * recorded as an own word (the cursor on it offers the model's word; one tap restores only that word) and
      * «برگردان» in the «میرزا» row puts the model's whole text back. Only when one read of the field shows the written
-     * text ending at the cursor; any doubt, or private mode: no records, the text stays as written.
+     * text ending at the cursor; any doubt, private mode or a sensitive field ([keepsNothing]): no records, the text
+     * stays as written.
      */
     private fun recordOfflineTidy() {
+        // One privacy rule for every sink: private mode or a sensitive field keeps nothing of the dictated text.
+        if (keepsNothing()) { lastOfflineTidy = null; return }
         val tidy = lastOfflineTidy?.takeIf { it.changes.isNotEmpty() } ?: return
-        if (privateNow()) return
         val f = wholeField() ?: return
         val start = f.selStart - tidy.text.length
         if (f.selStart != f.selEnd || start < 0 || !f.text.regionMatches(start, tidy.text, 0, tidy.text.length)) return
