@@ -129,6 +129,75 @@ class MirzaMixedScriptTest {
         assertEquals("مسل ", kb.field.value)
     }
 
+    /** Review of #89, 1: a word left as typed by this rule is not learned, so English correction keeps working. */
+    @Test
+    fun `پ۷ a latin word kept in persian text five times is not learned and english text still corrects it`() {
+        words("فایل")
+        english()
+        kb.service.learnAsks.clear()
+        repeat(5) { words("teh") }
+        assertTrue("the engine asked: ${kb.service.learnAsks}", kb.service.learnAsks.size >= 5 && kb.service.learnAsks.none { it })
+        assertFalse("learned", kb.service.knows("teh"))
+        kb.press('.'.code); kb.space()
+        words("hello", "teh")
+        assertTrue(kb.field.value, kb.field.value.endsWith("hello the "))
+    }
+
+    /** The engine counts the refused word as replaced, so it never offers it for learning; this keeps it so. */
+    @Test
+    fun `پ۷ a word refused by the other-script rule is not learned`() {
+        english()
+        repeat(5) { words("hello", "slm") }
+        assertFalse("learned", kb.service.knows("slm"))
+        assertTrue(kb.field.value, kb.field.value.endsWith("hello slm "))
+    }
+
+    /** Review of #89, 2: digits of both shapes, a half-space, an emoji and an address in the persian text before the word. */
+    @Test
+    fun `پ۷ persian text with digits, a half-space, an emoji and an address keeps the latin word`() {
+        kb.type("می"); kb.press(0x200C); kb.type("روم"); kb.space()
+        kb.type("۱۲"); kb.space()
+        english()
+        kb.type("34"); kb.space()
+        @Suppress("UNCHECKED_CAST")
+        val onEmoji = MirzaEmojiPanel::class.java.getDeclaredField("onEmoji").apply { isAccessible = true }.get(kb.emojiPanel) as (String) -> Unit
+        onEmoji("😀"); kb.idle()
+        kb.space()
+        kb.type("www"); kb.press('.'.code); kb.type("x"); kb.press('.'.code); kb.type("ir"); kb.space()
+        words("teh")
+        assertTrue(kb.field.value, kb.field.value.endsWith(" teh "))
+        assertTrue(kb.field.value, kb.field.value.startsWith("می\u200Cروم ۱۲ 34 😀"))
+    }
+
+    @Test
+    fun `پ۷ backspace right after a refused other-script word deletes one letter and nothing else`() {
+        english()
+        words("hello", "slm")
+        assertEquals("hello slm ", kb.field.value)
+        kb.backspace()
+        assertEquals("hello slm", kb.field.value)
+    }
+
+    @Test
+    fun `پ۷ in private mode the latin word in persian text is kept and nothing is learned`() {
+        kb.service.privateMode(true)
+        words("فایل")
+        english()
+        repeat(5) { words("teh") }
+        assertEquals("فایل teh teh teh teh teh ", kb.field.value)
+        assertFalse("learned", kb.service.knows("teh"))
+    }
+
+    @Test
+    fun `پ۷ after the cursor jumps to the start of the field an english word is corrected`() {
+        words("سلام")
+        kb.field.setSelection(0, 0); kb.idle(500)
+        english()
+        kb.type("teh"); kb.space()
+        assertTrue(kb.field.value, kb.field.value.startsWith("the "))
+        assertTrue(kb.field.value, kb.field.value.endsWith("سلام "))
+    }
+
     /** Typing speed (plan rule 8): the text before a word is read once per word, never once per key. */
     @Test
     fun `پ۷ the text before a word is read once per word, not per key`() {

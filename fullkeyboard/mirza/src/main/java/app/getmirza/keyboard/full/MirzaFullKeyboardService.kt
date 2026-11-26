@@ -562,6 +562,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
             handlingKey = false
+            mixedKeptAsTyped = false // asked inside the key only (spec پ۷)
             // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
             // half-space or a vowel mark is part of the word: the fence goes on.
             if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
@@ -919,7 +920,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
         // Spec پ۷: space or punctuation never writes a word of the other script in place of the typed one.
-        val written = if (handlingKey && !MirzaMixedScript.sameScript(typedWord, wordToCommit)) typedWord else wordToCommit
+        val crossScript = handlingKey && !MirzaMixedScript.sameScript(typedWord, wordToCommit)
+        val written = if (crossScript) typedWord else wordToCommit
+        mixedKeptAsTyped = crossScript || (handlingKey && written.toString() == typedWord.toString() && mixedHeld == typedWord.toString())
+        mixedHeld = null
         super.commitWordToInput(written, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
@@ -1035,8 +1039,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             mixedBefore = runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
                 .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null }
         }
-        return MirzaMixedScript.mayCorrect(word.typedWord, mixedBefore)
+        return MirzaMixedScript.mayCorrect(word.typedWord, mixedBefore).also { if (!it) mixedHeld = word.typedWord.toString() }
     }
+
+    /** The last word this rule left as typed, and whether the word just written is one (never learned: review of #89). */
+    private var mixedHeld: String? = null
+    private var mixedKeptAsTyped = false
 
     override fun setSuggestions(
         suggestions: List<CharSequence>,
@@ -1689,7 +1697,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * a sensitive field, nothing inside the fence, and no word the cursor took up again in a field where private mode
      * was on at some time: such a word may have been typed in private. Constant time.
      */
-    override fun mayLearnTypedWord(): Boolean = !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp)
+    override fun mayLearnTypedWord(): Boolean = !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp) && !mixedKeptAsTyped
 
     /**
      * Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. The fence ends
