@@ -18,6 +18,7 @@ Owner feedback of 26 Nov (spec section «ن», ن۱–ن۹, card https://trello.
 Wave 3 (started 26 Nov, independent of K, T, Q): C2+C2b, U2+U3, A4 (rules only; the key design waits for the owner's A/B decision), V2, V5, and the second review of D1.
 Then: A5, A6, A7, B4, B5, C3 after K, T, Q merge; F2 on the owner's phone numbers; V4 and V6 with their server endpoints and owner decisions; I1–I4 after the designer decision; M2, M3 after the benchmark gate.
 D1b (branch `feature/full-keyboard-d1b`, in review): D1-R2 (verified-word source so Space never changes a real word that is missing from the lexicon, e.g. «مسته», «رافق»; ambiguous half-space forms like «میدانی» stay in the bar) and the rest of D1-R3 (per-word delete in the native next-word store). D1-R5 still needs a low-end phone timing.
+Follow-ups recorded 26 Nov: V2 diff gives up at 500 edits (about 250 replaced words), so a 250–500 word text with more than half its words rewritten keeps no word records (fall back to the old table when n*m is small); D1b: about 5,000 kept real-word table entries are not hand-reviewed and the two review lists need a person's spot-check; digit conversion has no Chrome fallback and reports "written" when nothing changed; long-press characters are not exposed to the screen reader (ا۵ partly); voice «بفرست» / «پاک کن» deferred (VOICE_COMMANDS.md §4, owner decision).
 Open before any release: the review of D1b; the 97 broken engine tests (card https://trello.com/c/Lb7axHO1).
 
 ## 1. Rules for every WP
