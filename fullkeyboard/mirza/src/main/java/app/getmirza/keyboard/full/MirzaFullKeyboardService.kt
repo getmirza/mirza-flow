@@ -434,6 +434,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
         fieldDigits.start(attribute)
+        mixedBeforeRead = false
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
         voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
@@ -764,6 +765,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
+        mixedBeforeRead = false
         words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
         ownWordRestarting = ownWordAtCursor()
@@ -876,6 +878,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onGestureTypingInputDone(): Boolean {
         ownWordsEditAtCursor()
+        mixedBeforeRead = false
         val ic = editConnection
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
@@ -915,10 +918,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
-        super.commitWordToInput(wordToCommit, typedWord)
+        // Spec پ۷: space or punctuation never writes a word of the other script in place of the typed one.
+        val written = if (handlingKey && !MirzaMixedScript.sameScript(typedWord, wordToCommit)) typedWord else wordToCommit
+        super.commitWordToInput(written, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
-        if (handlingKey) lastWord.corrected(typedWord.toString(), wordToCommit.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
-        if (handlingKey && wordToCommit.toString() != typedWord.toString()) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), wordToCommit.toString(), wordToCommit.toString())
+        if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
+        if (handlingKey && written.toString() != typedWord.toString()) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
     }
 
     /**
@@ -1013,15 +1018,35 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun getRevertCursorPosition(): Int = revertEnd
 
-    override fun isAutoCorrect(): Boolean = super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord)
+    override fun isAutoCorrect(): Boolean =
+        super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
+
+    /** Spec پ۷ (A5): the text before the word being typed, read once per word (null: not read, or the app does not say). */
+    private var mixedBefore: CharSequence? = null
+    private var mixedBeforeRead = false
+
+    /** Space leaves a Latin word in a Persian sentence, an address and the like as typed (MirzaMixedScript). */
+    private fun mixedScriptMayCorrect(): Boolean {
+        val word = currentComposedWord
+        if (word.isEmpty) return true
+        if (!mixedBeforeRead) {
+            mixedBeforeRead = true
+            val at = word.cursorPosition()
+            mixedBefore = runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
+                .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null }
+        }
+        return MirzaMixedScript.mayCorrect(word.typedWord, mixedBefore)
+    }
 
     override fun setSuggestions(
         suggestions: List<CharSequence>,
         highlightedSuggestionIndex: Int,
     ) {
         val own = ownWordRestarting?.takeIf { suggestions.isNotEmpty() }
-        val (list, highlighted) = if (own == null) suggestions to highlightedSuggestionIndex
-            else MirzaOwnWords.offer(own.typed, suggestions, highlightedSuggestionIndex)
+        // Spec پ۷: the bar does not mark a word of the other script as the one space writes (commitWordToInput keeps it out).
+        val spaceAt = highlightedSuggestionIndex.takeIf { it < 0 || MirzaMixedScript.sameScript(currentComposedWord.typedWord, suggestions.getOrNull(it) ?: "") } ?: -1
+        val (list, highlighted) = if (own == null) suggestions to spaceAt
+            else MirzaOwnWords.offer(own.typed, suggestions, spaceAt)
         // Spec پ۱۲: a saved shortcut or «امروز» offers its text beside the typed word (one map read; not in a password field).
         val typedNow = currentComposedWord.typedWord
         savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty()
@@ -1673,6 +1698,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun wordStartsFromKeys(code: Int) {
         if (!Character.isLetter(code) || !currentComposedWord.isEmpty) return
         wordTakenUp = false
+        mixedBeforeRead = false
         if (!privacyFence) words?.wordFromKeys()
     }
 
