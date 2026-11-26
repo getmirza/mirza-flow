@@ -154,6 +154,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onCreate() {
         super.onCreate()
         MirzaPacks.installTables()
+        MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
