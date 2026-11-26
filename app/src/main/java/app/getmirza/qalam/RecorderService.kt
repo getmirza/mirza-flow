@@ -130,7 +130,7 @@ class RecorderService : Service() {
             Monitoring.event(
                 if (silenced) "mic_silenced" else "mic_back",
                 mapOf(
-                    "call" to CallState.active(this), "accessibility" to FlowAccessibilityService.isEnabled(this), "online" to RecorderHub.state.online,
+                    "call" to CallState.active(this), "online" to RecorderHub.state.online,
                     "android_silenced" to MicSilence.androidSilenced(this, session.micSessionId),
                     "importance" to MicSilence.importance(),
                 ),

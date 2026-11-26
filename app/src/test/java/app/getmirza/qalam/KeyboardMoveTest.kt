@@ -25,13 +25,14 @@ class KeyboardMoveTest {
         assertEquals("https://getmirza.ir/app/beta/keyboard/mirza-keyboard.apk", KeyboardMove.DOWNLOAD_URL)
     }
 
-    @Test fun `qalam declares no keyboard and no bubble, but keeps the access that records next to a meeting`() {
+    @Test fun `qalam declares no keyboard, no bubble and no accessibility service`() {
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.contains("android.view.InputMethod"))
         assertFalse(manifest.contains("FlowKeyboardService"))
         assertFalse(manifest.contains("FlowBubbleService"))
         assertFalse(manifest.contains("SYSTEM_ALERT_WINDOW"))
-        assertTrue(manifest.contains("android:name=\".FlowAccessibilityService\""))
+        assertFalse(manifest.contains("AccessibilityService"))
+        assertFalse(manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
         // Without it Android 11+ hides the keyboard app and the notice always offers the download.
         assertTrue(manifest.contains("<package android:name=\"${KeyboardMove.KEYBOARD_PACKAGE}\" />"))
     }
