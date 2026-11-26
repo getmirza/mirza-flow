@@ -641,6 +641,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   @Override
+  protected void onOwnEditsAllReported() {
+    mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
+  }
+
+  @Override
   protected void forgetUnreportedOwnEdits() {
     super.forgetUnreportedOwnEdits();
     mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;

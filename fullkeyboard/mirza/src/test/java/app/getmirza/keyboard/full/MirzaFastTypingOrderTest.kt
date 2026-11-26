@@ -249,7 +249,8 @@ class MirzaFastTypingOrderTest {
     }
 
     @Test
-    fun `B - letters typed right after the app's own paste keep their place`() {
+    // Not the guard of review 2 B (it passes without that fix): `ExpectedSelectionTest` in the engine module is.
+    fun `typing goes on in place after the app's own paste`() {
         for (late in 1..3) {
             start()
             typeFast("من ⎘سلاا⌫م خوبی ") { late }
@@ -291,4 +292,40 @@ class MirzaFastTypingOrderTest {
             kb.idle(500)
             kb.reopen() // the field opens again and does not say where its cursor is
         }
+
+    // ---- Review of PR 104 ----
+
+    /** «من » and «سلا⌫ا» reported once, then a second passes: the field was read and nothing waits any more. */
+    private fun readAndDropped() {
+        start()
+        kb.type("من"); kb.space()
+        field.holdReports = true
+        "سلا⌫ا".forEach { kb.press(if (it == '⌫') KeyCodes.DELETE else it.code, waitForApp = false); kb.idle(100) }
+        field.releaseNewestOnly()
+        kb.idle(1000)
+        assertEquals("من سلا", field.value)
+    }
+
+    /**
+     * The read told where the cursor is; that stays known (review of PR 104, 1). Two letters follow whose reports the
+     * app never sends. The app tells its composing word once more, so the engine's wait for one report is over. A tap
+     * is then a move, not the first letter's late report.
+     *
+     * With one waiting letter and no report in between, the tap is still lost: the engine takes the first report
+     * within 1.5 s of an edit for that edit's (so it was before PR 101 too; see keyboard/progress/S2.md).
+     */
+    @Test
+    fun `after the read, two letters whose reports never come and a tap elsewhere - the next letter is written at the tap`() {
+        readAndDropped()
+        field.holdReports = true
+        kb.press('م'.code, waitForApp = false); kb.idle(100)
+        kb.press('ی'.code, waitForApp = false); kb.idle(100)
+        field.dropHeldReports()
+        kb.service.onUpdateSelection(6, 6, 6, 6, 3, 5)
+        field.setSelection(3, 3) // a tap before the word
+        kb.idle(500)
+        kb.press('خ'.code)
+        kb.idle(500)
+        assertEquals("من خسلامی", field.value)
+    }
 }

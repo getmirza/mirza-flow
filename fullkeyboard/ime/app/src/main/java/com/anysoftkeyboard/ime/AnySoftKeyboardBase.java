@@ -71,6 +71,12 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   private final CompositeDisposable mServiceDisposables = new CompositeDisposable();
 
   private static final ExtractedTextRequest EXTRACTED_TEXT_REQUEST = new ExtractedTextRequest();
+  private static final ExtractedTextRequest SELECTION_ONLY_REQUEST = new ExtractedTextRequest();
+
+  static {
+    SELECTION_ONLY_REQUEST.hintMaxChars = 1;
+    SELECTION_ONLY_REQUEST.hintMaxLines = 1;
+  }
 
   private KeyboardViewContainerView mInputViewContainer;
   private InputViewBinder mInputView;
@@ -89,7 +95,8 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   @Nullable private InputConnection mEditConnection;
   private boolean mOwnSelectionReport = false;
   // After a report that left own edits waiting: if no other report comes, the field is read once
-  // (off the key path) and the edits it already holds stop waiting a moment later. The wait is
+  // and the edits it already holds stop waiting a moment later. The read is not inside a key
+  // press, but it runs on the main thread and waits for the app's answer. The wait is
   // longer than a busy app's pause between two reports (the fast-typing tests: 300 ms), and far
   // shorter than the 1.5 s an edit waits by itself.
   private static final long OWN_EDITS_READ_DELAY = 700;
@@ -245,8 +252,12 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
 
   private void dropReadOwnEdits() {
     mExpectedSelection.dropRead();
-    if (!mExpectedSelection.hasPending()) forgetUnreportedOwnEdits();
+    // The read told where the cursor is: that stays known. Only the engine's wait for a report ends.
+    if (!mExpectedSelection.hasPending()) onOwnEditsAllReported();
   }
+
+  /** Mirza (spec س۲): no own edit waits for a report any more, and the cursor's place is known. */
+  protected void onOwnEditsAllReported() {}
 
   @Nullable
   private int[] readSelection() {
@@ -261,7 +272,9 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
         };
       }
     }
-    final ExtractedText extracted = ic.getExtractedText(EXTRACTED_TEXT_REQUEST, 0);
+    // Before Android 12, or an app that does not say where its text starts: the selection comes
+    // with extracted text. One character is asked for; an app that ignores that copies its field.
+    final ExtractedText extracted = ic.getExtractedText(SELECTION_ONLY_REQUEST, 0);
     if (extracted == null) return null;
     return new int[] {
       extracted.startOffset + extracted.selectionStart,
