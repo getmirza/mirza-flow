@@ -43,6 +43,8 @@ jobs:
       # Feature guard (plan rule 4a): every built spec row names a test in keyboard/SPEC_TESTS.md, and that test exists.
       - name: Spec rows have tests
         run: fullkeyboard/scripts/spec_tests_check.sh
+      - name: Speed gate checks
+        run: python3 -B -m unittest discover -s fullkeyboard/scripts/speed
       - name: Full keyboard unit tests
         working-directory: fullkeyboard
         run: ./gradlew --no-daemon :mirza:testDebugUnitTest :ime:remote:testDebugUnitTest :ime:fileprovider:testDebugUnitTest

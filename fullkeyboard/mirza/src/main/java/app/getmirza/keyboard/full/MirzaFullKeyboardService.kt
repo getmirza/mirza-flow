@@ -366,7 +366,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         askShell = shell
 
-        val voice = voicePanel.createView()
+        // Speed (spec س۴): an empty frame holds the voice panel's place; the panel is built on the first show of voice.
+        val voice = FrameLayout(this)
         voiceView = voice
 
         val root = FrameLayout(this).apply {
@@ -414,6 +415,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         voicePanel.onStartInputView(restarting)
         closePages()
         cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
@@ -1343,8 +1345,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncModeVisibility()
     }
 
+    private fun ensureVoiceView() {
+        val holder = voiceView as? FrameLayout ?: return
+        if (holder.childCount > 0) return
+        holder.addView(voicePanel.createView(), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
     private fun syncModeVisibility() {
         val isVoice = modeController.mode == KeyboardMode.VOICE
+        if (isVoice) ensureVoiceView()
         voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
         askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
         syncTopBarVisibility()

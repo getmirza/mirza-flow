@@ -163,10 +163,11 @@ variant only); release builds have no such setting.
 
 Not done in U1. Nothing was copied to getmirza.ir and the web server was not changed. Steps for the publish step:
 
-1. On uln, from a clean checkout of the agreed ref: `cd fullkeyboard && ./gradlew :mirza:testDebugUnitTest :mirza:assembleRelease`
+1. On uln, from a clean checkout of the agreed ref: `cd fullkeyboard && ./gradlew :mirza:testDebugUnitTest :mirza:checkReleaseSpeed`
    (test builds add `-PupdateChannel=beta`). The release key is `~/.mirza/signing/qalam.properties`; check the signing
    certificate with `apksigner verify --print-certs` against the build people have installed (Android refuses an
-   update signed with another key).
+   update signed with another key). Continue only after the speed gate passes. Use the APK whose SHA-256 the gate
+   printed. See [SPEED.md](SPEED.md) for the emulator fixture and failure evidence.
 2. Folder: `mirza-web/downloads/keyboard-full/` (test builds: `mirza-web/downloads/beta/keyboard-full/`); create it once.
 3. Copy the APK there as `mirza-keyboard-full-<versionName>.apk` (write to a temporary name, then rename).
 4. Back up the current `latest.json` to `latest.json.bak`, then write the new one with `jq` from the APK:

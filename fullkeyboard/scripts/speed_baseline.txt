@@ -4,3 +4,11 @@
 key_reaction 97 291
 char_written 117 282
 suggestions 1 7
+# F2b: release c2aab171, same API 35 emulator, 26 Nov 2026. See keyboard/SPEED.md.
+# Emulator lifecycle samples are IME markers, not phone screen measurements.
+open_cold 33 33
+open_warm 16 33
+switch 10 18
+# Android gfxinfo deadline misses, in basis points (percentage × 100).
+typing_slow 9103
+swiping_slow 9477

@@ -154,3 +154,13 @@ androidComponents {
         }
     }
 }
+
+
+// Full keyboard publication on uln uses this task. It measures the exact signed APK just assembled.
+tasks.register('checkReleaseSpeed', Exec) {
+    group = 'verification'
+    description = 'Run the full keyboard speed gate on the release APK with qalam-emu.'
+    dependsOn 'assembleRelease'
+    commandLine rootProject.file('scripts/speed_check.sh'), '--release',
+            layout.buildDirectory.file('outputs/apk/release/mirza-release.apk').get().asFile
+}

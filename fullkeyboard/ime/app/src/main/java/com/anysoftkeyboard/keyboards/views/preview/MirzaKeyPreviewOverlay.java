@@ -7,19 +7,15 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
-import android.widget.PopupWindow;
+import android.view.ViewGroup;
 import com.anysoftkeyboard.keyboards.Keyboard;
-import com.anysoftkeyboard.base.utils.CompatUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Mirza (owner, 24 Nov: "the full keyboard is a bit slow"; spec س): the letter shown above a pressed key, drawn in
- * one transparent window that is opened once over the keys (and one key height above them) and never moved. A
- * press only redraws it. ASK's previews were a window per key, added (or moved) on every press: on the emulator
- * trace that window work was the biggest cost of a key press (about 100 ms, more than drawing the keys).
+ * Draws the key bubble over the IME content, using the existing window's decor. A separate
+ * transparent window adds a second surface and RenderThread synchronization to each preview frame.
  */
 public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   private static final long HIDE_DELAY_MS = 70;
@@ -28,9 +24,9 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Map<Keyboard.Key, Preview> mShown = new LinkedHashMap<>();
   private final int[] mParentInWindow = new int[2];
-  private final Rect mPadding = new Rect();
   private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private PopupWindow mWindow;
+  private final int[] mRootInWindow = new int[2];
+  private ViewGroup mRoot;
   private View mCanvasView;
   private PreviewPopupTheme mTheme;
   /** Where the overlay's top-left sits in the keyboard view's coordinates (it starts above the keys). */
@@ -68,7 +64,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
     if (theme.getPreviewKeyTextSize() <= 0) return;
     if (parent.getWidth() == 0 || parent.getWindowToken() == null) return;
     mTheme = theme;
-    ensureWindow(parent, key.height);
+    if (!ensureOverlay(parent, key.height)) return;
     mHandler.removeCallbacksAndMessages(key);
     Preview preview = mShown.get(key);
     if (preview == null) {
@@ -88,41 +84,35 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
     mCanvasView.invalidate();
   }
 
-  /** Opens the overlay once over [parent] plus room for a bubble above its top row; resizes it if the keys did. */
-  private void ensureWindow(View parent, int keyHeight) {
-    final int above = keyHeight + keyHeight / 4;
-    final int width = parent.getWidth();
-    final int height = parent.getHeight() + above;
-    parent.getLocationInWindow(mParentInWindow);
-    mTopInParent = -above;
-    if (mWindow == null) {
+  /** The decor covers the area above the keys too. Its overlay does not take touch or layout space. */
+  private boolean ensureOverlay(View parent, int keyHeight) {
+    if (!(parent.getRootView() instanceof ViewGroup)) return false;
+    final ViewGroup root = (ViewGroup) parent.getRootView();
+    if (mRoot != root) {
+      if (mRoot != null) mRoot.getOverlay().remove(mCanvasView);
+      mRoot = root;
       mCanvasView = new View(mContext) {
         @Override
         protected void onDraw(Canvas canvas) {
           drawPreviews(canvas);
         }
       };
-      mWindow = new PopupWindow(mCanvasView, width, height);
-      CompatUtils.setPopupUnattachedToDecor(mWindow);
-      mWindow.setClippingEnabled(false);
-      mWindow.setTouchable(false);
-      mWindow.setFocusable(false);
-      mWindow.setBackgroundDrawable(null);
-      mWindow.setAnimationStyle(0);
+      root.getOverlay().add(mCanvasView);
     }
-    final int x = mParentInWindow[0];
-    final int y = mParentInWindow[1] - above;
-    if (!mWindow.isShowing()) {
-      try {
-        mWindow.setWidth(width);
-        mWindow.setHeight(height);
-        mWindow.showAtLocation(parent, Gravity.NO_GRAVITY, x, y);
-      } catch (RuntimeException e) {
-        // the keyboard window is going away; nothing to show on
-      }
-    } else if (mWindow.getWidth() != width || mWindow.getHeight() != height) {
-      mWindow.update(x, y, width, height); // the keys changed size (symbols, height setting): rare
+
+    parent.getLocationInWindow(mParentInWindow);
+    root.getLocationInWindow(mRootInWindow);
+    final int above = keyHeight + keyHeight / 4;
+    mTopInParent = -above;
+    final int left = mParentInWindow[0] - mRootInWindow[0];
+    final int top = mParentInWindow[1] - mRootInWindow[1] - above;
+    final int right = left + parent.getWidth();
+    final int bottom = top + parent.getHeight() + above;
+    if (mCanvasView.getLeft() != left || mCanvasView.getTop() != top
+        || mCanvasView.getRight() != right || mCanvasView.getBottom() != bottom) {
+      mCanvasView.layout(left, top, right, bottom);
     }
+    return true;
   }
 
   private void drawPreviews(Canvas canvas) {
@@ -135,7 +125,6 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
       if (background != null) {
         background.setBounds(p.bounds);
         background.draw(canvas);
-        background.getPadding(mPadding);
       }
       if (p.icon != null) {
         final int w = Math.min(p.icon.getIntrinsicWidth(), p.bounds.width());
@@ -169,21 +158,15 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   public void cancelAllPreviews() {
     mHandler.removeCallbacksAndMessages(null);
     mShown.clear();
-    // Called on shift and keyboard changes too: the window stays (it hides with the keyboard window).
+    // Called on shift and keyboard changes too. The empty overlay stays attached to the decor.
     if (mCanvasView != null) mCanvasView.invalidate();
   }
 
   @Override
   public void destroy() {
     cancelAllPreviews();
-    if (mWindow != null && mWindow.isShowing()) {
-      try {
-        mWindow.dismiss();
-      } catch (IllegalArgumentException e) {
-        // the keyboard window is already gone
-      }
-    }
-    mWindow = null;
+    if (mRoot != null) mRoot.getOverlay().remove(mCanvasView);
+    mRoot = null;
     mCanvasView = null;
   }
 }

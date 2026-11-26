@@ -1,0 +1,89 @@
+# Full keyboard speed
+
+F2 covers spec rows س۱–س۸ and پ۱۱. The emulator runs Android 15 at 1080×1920 and 60 Hz with SwiftShader on `uln`. All emulator timings below use signed release APKs. The emulator is useful for detecting regressions under the same workload. The spec's device budgets are verified on physical phones.
+
+## Emulator measurements
+
+Before is the parent release `c2aab171`; after is this branch. All runs are from 26 November 2026, with `speed_check.sh --measure`. Each entry gives ms unless shown as a percentage. The host was busy with other builds during every run (load 17 to 40 on 20 cores), so read differences of a few ms as noise.
+
+| Row | Workload and measurement | Before (3 runs) | After (2 full runs) | Budget on phones |
+|---|---|---:|---:|---|
+| س۱ | Legacy 225 taps, touch event to IME draw callback, p50 / p95 | 84 / 197, 78 / 193, 80 / 199 | 47 / 171, 66 / 128 | <30 / <50 |
+| س۲ | Legacy workload, touch event to editor handoff, p50 / p95 | 88 / 194, 89 / 184, 88 / 195 | 28 / 117, 35 / 117 | <50 p50 to first displayed letter |
+| س۲ | 200 paced taps in 20 seconds, exact editor output | Failed: 7 letters out of place | **Failed: 2 and 1 letters out of place** | Zero dropped, reordered or extra characters |
+| س۳ | Legacy workload, computation and strip update, p50 / p95 | 1 / 3, 1 / 2, 1 / 4 | 1 / 3, 1 / 7 | <100 from tap to visible suggestions |
+| س۴ | First keys-mode show after app process restart, IME start-view to draw | 33 (one sample) | 23, 41 | <1,000 from first field tap after reboot |
+| س۴ | Five warm shows, IME start-view to draw, p50 / p95 | 16 / 33 (upper bound) | 13 / 16, 16 / 16 | <300 from field tap |
+| س۵ | Five switches each direction, mode change to IME draw, p50 / p95 | 10 / 18, 11 / 16, 7 / 16 | 11 / 17, 11 / 21 | <150 from tap |
+| س۶ | Typing, Android graphics deadline misses | 91.03%, 95.73% | 79.64%, 79.26% | <1% |
+| س۶ | Swiping, Android graphics deadline misses | 94.77%, 81.68% | 67.38%, 67.98% | <1% |
+| س۷ | Mirza, Gboard and Samsung side by side | Owner phone required | Owner phone required | Mirza at least as fast in س۱–س۴ |
+| س۸ | Release gate | Legacy timing script was optional | `:mirza:checkReleaseSpeed` (below) | Candidate fails on out-of-band metrics, missing samples or changed typed sequence |
+| پ۱۱ | End-to-end typing speed | See س۱–س۶ | See س۱–س۶ | All speed criteria above |
+
+What the numbers show:
+
+- **Press feedback in the keyboard's own window (س۱, س۲, س۶).** Key reaction p50 went from about 80 ms to 47–66 ms, the letter handoff p50 from about 88 ms to 28–35 ms, and typing frame misses from 91–96% to 79%. This is the only measured gain of this work.
+- **Voice panel built on its first show (س۴, س۵).** No measurable change: opens and switches are inside the noise. The open marker starts at start-view, so it does not include building the views. The gain, if any, is not shown by these numbers.
+- **The first sample after a new install is not usable.** Two runs right after `adb install` logged a first open of 62 and 219 ms. `open_cold` is one sample per run; expect it to be the noisiest row of the gate.
+- **No absolute budget is met on the emulator.** Software graphics make almost every frame late. Phone numbers are still needed (below).
+
+### Open defect: letters land out of place in fast typing (س۲)
+
+At 10 taps per second, a few letters are not written where they were typed. They end up at the end of the draft, the last displaced letter first: «سلام» became «سلم» and its «ا» was found after the last word. All 200 characters arrive, so nothing is dropped; the cursor is one place too far left after such a letter and the rest of the text is typed before it. This happens in the parent release too (7 letters in its run, 1 and 2 in the two runs of this branch) and on every run made, so the release gate fails on it today.
+
+Cause (hypothesis, not confirmed with a log): `AnySoftKeyboardSuggestions.onUpdateSelection` expects one cursor report per letter and forgets the expectation at the first report. When two letters are typed before the app's reports come back, a late report is taken as the user moving the cursor inside the word. That file is the suggestion engine, which F2 may not change (wave 3 rule 3). The fix belongs to the engine's owner; the gate's exact-text check is the test for it.
+
+The parent app emitted no separate open and switch samples. Its numbers come from the meter's summary line (six opens, ten switches); the 33 ms process-restart open was observed separately. Opening samples in the gate now record individual draws. The IME markers exclude any app start and graphics presentation time outside the marked interval. The existing keys marker can be replaced by an up event before the next draw. Character handoff precedes editor rendering. Suggestion processing time excludes its 80 ms scheduling delay and presentation. These distinctions matter when judging the absolute budgets.
+
+### Before trace
+
+`adb shell atrace --async_start -c -b 65536 gfx input view wm am sched binder_driver dalvik` while running the legacy workload against the parent release, then `adb shell atrace --async_stop -z`. The trace includes 225 DOWN and 225 UP dispatches. For PID 3572, nested trace sections had these durations. Totals overlap.
+
+| Slice | Count | p50 (ms) | p95 (ms) |
+|---|---:|---:|---:|
+| Main thread traversal | 383 | 84.06 | 167.26 |
+| Main thread draw of the key preview popup window | 312 | 25.50 | 102.63 |
+| Main thread draw of the IME window | 354 | 8.15 | 90.08 |
+| RenderThread eglSwapBuffersWithDamageKHR | 666 | 13.78 | 91.30 |
+| Main thread record view draw commands | 666 | 0.26 | 1.54 |
+| Main thread dispatch DOWN / UP | 225 each | 1.45 / 0.97 | 70.77 / 69.35 |
+
+The preview had its own transparent surface. The trace showed two surfaces synchronizing through the same RenderThread. The canvas that paints the bubble now draws in the IME decor. Opening directly in keys also defers building the hidden voice panel; an empty frame keeps its place. No after trace was taken.
+
+## Release procedure
+
+On `uln`, run from the candidate commit in the full keyboard Gradle project.
+
+```sh
+cd fullkeyboard
+./gradlew :mirza:testDebugUnitTest :mirza:checkReleaseSpeed
+```
+
+Use the release's Gradle properties, including `-PupdateChannel=beta` or `-Pstore` when applicable. The gate assembles the release, checks that the shared emulator is free, starts it through `qalam-emu`, installs that APK and prints its SHA-256. It stops any emulator session it started. Publishing uses that same APK only after the command exits successfully. See [UPDATES.md](UPDATES.md#6-publishing-later-only-after-the-owners-منتشر-کن).
+
+The emulator fixture is the unmodified Persian layout at the default height, number row on, portrait 1080×1920 on API 35. Keep it signed out with an unsent synthetic Messages draft to `7777`. The gate uses the existing 225-tap workload for comparable legacy metrics. It then injects «سلام » 40 times with 100 ms between scheduled starts and checks the complete draft text. It measures graphics deadlines separately for that burst and 15 repeated swipes through the shared Persian letter row. The first open follows an IME process stop. Five warm opens and five switches in each direction exercise the same field. The scripts use Python 3, Java 21 and the Android SDK platform 36 and build tools 36.1.0 on `uln`.
+
+The gate finds the two mode buttons by their accessibility names and waits for the keyboard's window, so it does not depend on fixed positions or pauses. The emulator has 6 GB; it was killed for memory once during six back-to-back runs with reinstalls, so run the gate in a fresh session. The full `:mirza:checkReleaseSpeed` path (start, install, gate, stop) has not been run end to end yet: every run on 26 November used `--measure` in a session that was already running.
+
+Timing tolerance is the larger of 30% or 10 ms as in the original check. Frame-rate tolerance is three percentage points. The three original baseline rows retain their published values. Existing baselines are not raised to pass a candidate. Failures and raw diagnostic logs go to `fullkeyboard/mirza/build/reports/speed/`. An unavailable fixture, insufficient sample count, wrong typed sequence or out-of-band measurement exits nonzero. An existing owned emulator session can be measured with `fullkeyboard/scripts/speed_check.sh --measure`. Use the gated Gradle task for publication.
+
+## Physical phones and comparison (س۱–س۷, پ۱۱)
+
+Run the same protocol on the owner's phone and a mid-range Android phone. On the owner's phone repeat it for Mirza, Samsung Keyboard and Gboard. Record phone model, OS build, keyboard version, screen refresh rate and temperature before each run. Use the same local notes editor, Persian keyboard, typing suggestions, orientation and refresh-rate setting. Disable battery saver. Switch the keyboard before each round and alternate the order across three rounds to reduce heat and cache effects. Use synthetic text.
+
+1. **Key reaction and displayed letters.** Mount a second phone filming at 240 fps with the finger and screen in view. In an empty note, tap 200 Persian letters in a fixed sequence. Count video frames from the first frame showing contact to the first frame showing key feedback, then to the first frame showing the new letter in the note. Convert each frame difference to ms using `difference × 1000 / camera_fps`. Sort the results. Read the median and the ceiling of `0.95 × count`. Use the interval between frames to report the timing resolution.
+2. **Fast typing integrity.** In a fresh note, use a 600 bpm metronome or an Android input runner that injects touch events at 100 ms intervals on the calibrated key centers. Type 40 repetitions of «سلام » and compare the whole note, including trailing spaces, with the expected 200 characters. If a human misses the cadence, keep that attempt separate and rerun at the specified rate.
+3. **Suggestions.** In the same video, type Persian words one letter at a time with at least 300 ms between taps. Count from contact to the first frame showing the updated suggestion strip. Use prefixes that change visible suggestions. Record all 200 results and their maximum. Check that the new editor character appears even if the suggestion update arrives later.
+4. **Open.** Set the keyboard to keys, reboot, unlock, launch the same note, then film the first tap on its field and first frame with usable keys. Repeat on three reboots per keyboard. For the warm measurement, dismiss the keyboard using Back and reopen it in the same field ten times without rebooting or force-stopping. Record each delay from field tap to first usable keys.
+5. **Mode switch.** With the note open, film ten Mirza keys-to-voice and ten voice-to-keys switches. Use no speech. Count from contact to the first frame with the new panel. Record the first keys-to-voice switch of each process separately, since it creates the view.
+6. **Slow frames.** With USB debugging connected, get the actual Mirza package using `adb shell ime list -s`. Reset its graphics statistics immediately before each workload, then collect them immediately after. Run the 200 taps and a 15-swipe run separately. Use `Janky frames / Total frames rendered` for Android deadline misses. Also collect `framestats` for the keyboard window to compute the 60 Hz slow-frame measure. Count valid frame rows with `FrameCompleted - IntendedVsync > 16,666,667 ns` and report the denominator. For another refresh rate record the frame interval and judge misses against the platform deadline.
+
+```sh
+adb shell dumpsys gfxinfo app.getmirza.keyboard.full reset
+# Run one workload, then capture:
+adb shell dumpsys gfxinfo app.getmirza.keyboard.full
+adb shell dumpsys gfxinfo app.getmirza.keyboard.full framestats
+```
+
+For the side-by-side decision, compare the same visible screen endpoints from steps 1–4 across all three keyboards. Samsung comparison requires a phone that offers Samsung Keyboard. Keep the videos and sample table with the build SHA. The emulator's software graphics and IME marker timings cannot satisfy this phone comparison.
