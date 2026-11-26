@@ -151,6 +151,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onCreate() {
         super.onCreate()
+        MirzaPacks.installTables()
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -380,6 +381,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        MirzaPacks.onKeyboardOpen()
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
