@@ -5,6 +5,23 @@ to English, or make a bulleted list. Tone, English and bullets use the selection
 when there is one and the whole field otherwise. The keyboard shows the result
 and the original before applying the person's choice.
 
+## The voice screen (owner, 27 Nov)
+
+Normal state, nothing else: «⋯» at the top right, the keyboard key at the top left, then settings, the microphone
+(microphone, stop or cancel by state) and delete. «⋯» shows the tools in the top line, between the two top keys:
+the spoken language (only with the model on the phone), «فارسی بگو، انگلیسی بنویس», «دیکته‌های اخیر» (the last five;
+a tap writes one), emoji and clipboard. With the tools a row of space and Enter shows at the bottom; under an open
+tools page it also has delete. The room of the top line and of that row is always kept, and the status keeps one
+height, so opening and closing «⋯» moves nothing.
+
+Status texts: «برای گفتن، میکروفون را بزن» before recording; «دارم می‌شنوم…» while recording, with «تبدیل صدا به متن:
+با سرور» or «داخل گوشی» under it until the first words come; «دارم متن را آماده می‌کنم…» while waiting. The first
+time the tools open, one sentence says what «فارسی بگو، انگلیسی بنویس» does.
+
+Back: the Back key and the Back gesture close the keyboard, with any page open. On the voice screen a swipe from the
+screen's edge is Back also over the keyboard. Over the keys Android keeps the edges for typing (Gboard has the same),
+so there the swipe starts above the keyboard.
+
 The voice tools include «فارسی بگو، انگلیسی بنویس». The current field keeps
 that choice until it closes. When dictation finishes, the keyboard sends the
 Persian transcript for translation and shows both texts. The person can write

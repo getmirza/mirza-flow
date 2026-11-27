@@ -54,8 +54,12 @@ adb shell am start -a android.intent.action.SENDTO -d sms:7777   # Messages, new
 adb shell input tap 500 1772                                       # the message field; the keyboard opens
 ```
 
-- The first open after an install is voice mode (big blue microphone). Tap the keyboard button at the top right,
-  `adb shell input tap 985 1014`, to get the keys. The keyboard then reopens in keys.
+- The first open after an install is voice mode (big blue microphone). Tap the keyboard key at the top left,
+  `adb shell input tap 115 1003`, to get the keys. The keyboard then reopens in keys. («⋯» is at the top right:
+  `adb shell input tap 965 1003`.)
+- Back gesture: `adb shell input swipe 0 1500 500 1500 200` (from the left edge, over the keyboard) and
+  `adb shell input swipe 0 600 500 600 200` (above it). `adb shell dumpsys input_method | grep -m1 mInputShown` says
+  whether the keyboard is still shown.
 - If "System UI isn't responding" shows (the server is busy), tap «انتظار» (wait): `adb shell input tap 750 1092`.
 - To empty the field: `adb shell input keycombination 113 29; adb shell input keyevent 67` (select all, delete).
 
