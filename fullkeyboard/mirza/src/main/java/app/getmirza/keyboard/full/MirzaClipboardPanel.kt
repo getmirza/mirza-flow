@@ -164,6 +164,8 @@ class MirzaClipboardPanel(
             MirzaShotCard.build(context, palette, shots, shotRow, onMenu = { confirming = false; selected.clear(); shotMenu = it; render() }) { action, shot ->
                 // «نه، ممنون»: remembered, and the page never asks again.
                 if (action == ShotAction.NOT_NOW) { MirzaImageAccess.setDeclined(context, true); render() }
+                // In select mode a tap selects; the screenshot is no history item, so it is not sent by mistake.
+                if (action == ShotAction.SEND && selected.isNotEmpty()) return@build
                 onShot(action, shot)
             }
         }

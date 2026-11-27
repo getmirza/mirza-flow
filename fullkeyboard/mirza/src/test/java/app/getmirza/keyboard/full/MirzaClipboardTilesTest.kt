@@ -262,6 +262,18 @@ class MirzaClipboardTilesTest {
     }
 
     @Test
+    fun `ک۵ in select mode a tap on the screenshot tile sends nothing (review O27F 1, nit 2)`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1", "b2")
+        val page = page(clipboard, shots())
+        tile(page, "a1").performLongClick()
+        val before = actions.size
+        tagged(page, MirzaShotCard.TAG).single().performClick()
+        assertEquals("no screenshot is sent while tiles are selected", before, actions.size)
+        assertTrue("the selection stays", tile(page, "a1").isSelected)
+    }
+
+    @Test
     fun `ک۵ the first-use access offer is one small tile, not a card as wide as the page`() {
         val page = page(clipboard("a1", "b2"), shots())
         val lines = tilesInReadingOrder(page)
