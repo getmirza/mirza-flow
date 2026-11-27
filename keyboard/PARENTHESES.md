@@ -1,8 +1,9 @@
 # Parentheses in Persian and English text
 
 Spec row پ۱۴ (owner, 27 Nov 2026: "Writing parentheses in Persian and English is a very bad experience in all
-keyboards. Put tests, build the good output, and deliver it."). Code: `MirzaParentheses.kt` and three hooks in
-`MirzaFullKeyboardService.kt` (`handleSeparator`, `markOpenedLine`, `deleteMarkedParenthesis`). Tests:
+keyboards. Put tests, build the good output, and deliver it."). Code: `MirzaParentheses.kt` and the hooks in
+`MirzaFullKeyboardService.kt` (`handleSeparator`, `markOpenedLine`, `deleteMarkedParenthesis`, `parenOpenedReport`,
+`filterGestureCandidates`). Tests:
 `ParenthesesTest` (the rules and the reading table), `MirzaParenthesesTest` (the same cases typed through the real
 keyboard), helper `BidiReading`.
 
@@ -59,19 +60,50 @@ cases 9–10 (the app's field, every keyboard).
    in its line, and the next character is a Latin letter (typed or swiped), a right-to-left mark (U+200F) is written
    before that parenthesis. Without it the Latin letter is the line's first letter and the whole line turns left to
    right. Nothing is written when a Persian letter follows, when a letter stands before the parenthesis in the line,
-   or when the parenthesis came from the English keys.
-4. **Backspace takes the mark with its parenthesis** in one press, so no invisible character is left behind. A mark
-   written before the keyboard closed is known again from the text the app hands over when the field opens.
+   or when the parenthesis came from the English keys. More exactly:
+   - A line starts after a paragraph end (Unicode class B: `\n`, `\r`, U+0085, U+2029). U+2028 breaks the line and
+     not the paragraph, so the word before it still gives the direction and no mark is written after it (test).
+   - Only for a letter the person types or swipes right after the parenthesis. The cursor moved away (a tap, the
+     app), a paste, dictated text, an emoji or a conversion ends the wait: no mark then, and none later.
+   - A swipe gets the mark only when it gives a word; a swipe that gives none writes nothing, and the letter typed
+     next still gets the mark.
+   - Not in a field without suggestions (the app asked for none, or the person turned them off): such a field
+     often holds a code, a user name or a search word, and a hidden character there does harm.
+   - Not where the app does not tell the place of the cursor: the mark could not be known again for rule 4.
+4. **Backspace takes the keyboard's own mark with its parenthesis** in one press, so no invisible character is left
+   behind. The keyboard remembers the place of each mark it wrote, for the input session it wrote it in
+   (`MirzaParentheses.OwnMarks`). A mark the person, a paste or the app wrote is never deleted with its
+   parenthesis: it goes as an ordinary character, one press each.
 5. No left-to-right mark (U+200E) is ever written.
+6. The edit that writes or deletes the mark is announced to the engine first (`markExpectingSelectionUpdate`), and
+   goes through the edit connection, so the app's late cursor reports of it are taken for the keyboard's own and
+   the Latin word that follows stays composed (tests with late reports; see "Checked" below for the emulator).
 
 Why this and not more: with paired brackets in the layout algorithm, every other case in the table is already right
 without a mark, and a mark that is not needed is a stray character in what the person copies or sends. The mark of
 rule 3 is the only one a test showed to be needed and mendable.
 
-Cost on the key path: one flag check per key. The field is read once when a Latin letter follows such a parenthesis,
-and once per backspace only in a field that holds a mark.
+Cost on the key path: one flag check per key and per cursor report. The field is read once when a Latin letter
+follows such a parenthesis (64 characters on Android 12+; the extracted text on Android 8–11, as the whole-word
+backspace reads it), and once per backspace only while the field holds a mark the keyboard wrote in this session.
 
 ## Limits (not done, and why)
+
+- **After the field opens again** (the keyboard closed and opened, another field and back, the app restarted the
+  input), the keyboard no longer knows its mark: the text may have changed meanwhile, and a mark found in a field has
+  no known author. Backspace then takes two presses there (the parenthesis, then the mark). The same on every
+  Android version; nothing is read from the field when it opens (tests).
+- **Text typed or deleted before a mark** moves it; the keyboard does not follow. That mark then also takes two presses.
+- **Pasted or dictated Latin text** right after an opening parenthesis at the start of a line gets no mark, so that
+  line turns left to right as before this change. Decision: the mark is written only for what the person types or
+  swipes; a paste or a dictation never gets a hidden character added (tests show none is written, then or after).
+- **A pair put around selected text** (the engine wraps a selection when a parenthesis key is pressed) gets no mark.
+- **A swiped word after a parenthesis has a space before it** («( they»): the swipe engine adds a space after any
+  character that is not a space, an apostrophe or a hyphen. This was so before this change and is not changed here
+  (the swipe engine belongs to another work package).
+- **A person who turned suggestions off** gets no mark anywhere (rule 3).
+- The mark is also written in a field the app fixed right to left or left to right, where it is not needed: the
+  keyboard cannot see the direction of the field. It is one invisible character in what is copied out.
 
 - **A field fixed left to right** (cases 9 and 10). A Latin word inside a Persian line is out of place there with or
   without parentheses («سلام Google خوبی» reads «خوبی Google سلام»), and a mark next to the parenthesis does not

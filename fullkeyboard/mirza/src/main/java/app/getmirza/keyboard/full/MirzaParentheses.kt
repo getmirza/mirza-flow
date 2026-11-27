@@ -3,7 +3,7 @@ package app.getmirza.keyboard.full
 /**
  * Parentheses in Persian text (spec پ۱۴; the cases and the reasons are in keyboard/PARENTHESES.md). Plain Kotlin, so
  * JVM tests cover it (ParenthesesTest); the service calls it for a parenthesis key, for the first Latin letter after
- * an opening parenthesis and for a backspace in a field that holds a mark.
+ * an opening parenthesis and for a backspace while the field holds a mark the keyboard wrote.
  */
 object MirzaParentheses {
     /** U+200F, the invisible right-to-left mark. */
@@ -30,8 +30,9 @@ object MirzaParentheses {
         if (before.isEmpty() || before.last() != '(') return false
         for (i in before.length - 2 downTo 0) {
             val c = before[i]
-            if (c == '\n') return true
             when (Character.getDirectionality(c)) {
+                // A paragraph end (\n, \r, U+0085, U+2029): the line starts here. U+2028 breaks the line, not the paragraph.
+                Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR -> return true
                 Character.DIRECTIONALITY_LEFT_TO_RIGHT,
                 Character.DIRECTIONALITY_RIGHT_TO_LEFT,
                 Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
@@ -48,4 +49,32 @@ object MirzaParentheses {
     /** A letter that is written left to right (Latin, Greek, Cyrillic). */
     fun isLeftToRightLetter(code: Int): Boolean =
         Character.isLetter(code) && Character.getDirectionality(code) == Character.DIRECTIONALITY_LEFT_TO_RIGHT
+
+    /**
+     * Where the keyboard itself wrote a mark, as places in the field, in one input session. A mark the person, a
+     * paste or the app wrote is not here: a backspace deletes that one as an ordinary character. Another session of
+     * the field (it opened again, or the app restarted the input) forgets them all: the text may have changed.
+     */
+    class OwnMarks {
+        private val places = ArrayList<Int>()
+        private var session = -1
+
+        /** The keyboard may have a mark in the field of [session]: only then a backspace reads the field. */
+        fun any(session: Int): Boolean = places.isNotEmpty() && session == this.session
+
+        fun wrote(at: Int, session: Int) {
+            if (session != this.session) places.clear()
+            this.session = session
+            if (places.size == KEPT) places.removeAt(0)
+            places.add(at)
+        }
+
+        /** The mark at [at] is the keyboard's own; it is forgotten, because the caller deletes it. */
+        fun take(at: Int, session: Int): Boolean {
+            if (session != this.session) places.clear()
+            return places.remove(at as Any)
+        }
+
+        private companion object { const val KEPT = 16 }
+    }
 }

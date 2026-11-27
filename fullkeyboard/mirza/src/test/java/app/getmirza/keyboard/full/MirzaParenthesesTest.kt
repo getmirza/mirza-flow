@@ -4,6 +4,7 @@ import android.view.inputmethod.EditorInfo
 import app.getmirza.keyboard.full.BidiReading.Field.FIRST_LETTER
 import app.getmirza.keyboard.full.BidiReading.Field.LEFT_TO_RIGHT
 import app.getmirza.keyboard.full.BidiReading.Field.RIGHT_TO_LEFT
+import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
@@ -194,11 +195,21 @@ class MirzaParenthesesTest {
 
     @Test
     fun `پ۱۴ a swiped latin word after the opening parenthesis gets the mark too`() {
-        open(); letters("en"); kb.swipeReady()
-        // The harness's swipe is refused on the English keys (its path is counted as too short), after the service was
-        // told that the swipe ended: the mark is written there, before the word.
-        runCatching { kb.swipe("they") }
-        assertTrue("«${kb.field.value}»", kb.field.value.startsWith("$rlm("))
+        open(); letters("en"); kb.settle(); kb.swipeReady()
+        kb.swipe("they")
+        val text = kb.field.value
+        assertTrue("the swipe wrote its word: «$text»", text.endsWith("they"))
+        assertTrue("one mark, before the parenthesis: «$text»", text.startsWith("$rlm(") && text.count { it == rlm } == 1)
+    }
+
+    /** Review 1, finding 2: the mark is written only once the swipe gave a word. */
+    @Test
+    fun `پ۱۴ a swipe that gives no word leaves no mark`() {
+        open(); letters("en"); kb.settle(); kb.swipeReady(emptyList())
+        assertFalse("the swipe finds no word", kb.swipe("they", mustWrite = false))
+        assertEquals("(", kb.field.value)
+        kb.type("h")
+        assertEquals("the letter typed next still gets the mark", "$rlm(h", kb.field.value)
     }
 
     @Test
@@ -296,5 +307,163 @@ class MirzaParenthesesTest {
         kb.idle()
         kb.backspace()
         assertEquals("$rlm(", kb.field.value)
+    }
+
+    // ---- only the keyboard's own marks, only for typed text (review 1) ----
+
+    @Test
+    fun `پ۱۴ a marked parenthesis from a paste loses only its parenthesis, the keyboard's own goes in one press`() {
+        kb.open(message())
+        open(); english("h")
+        assertEquals("$rlm(h", kb.field.value)
+        kb.field.pasteText = "\n$rlm("
+        kb.service.appPaste()
+        kb.idle()
+        assertEquals("$rlm(h\n$rlm(", kb.field.value)
+        kb.backspace()
+        assertEquals("the pasted mark is not the keyboard's", "$rlm(h\n$rlm", kb.field.value)
+        repeat(3) { kb.backspace() }
+        assertEquals("$rlm(", kb.field.value)
+        kb.backspace()
+        assertEquals("the keyboard's own mark goes with its parenthesis", "", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ a marked parenthesis the app put in the field loses only its parenthesis`() {
+        open(); english("h"); kb.backspace()
+        assertEquals("$rlm(", kb.field.value)
+        kb.field.appReplace("سلام\n$rlm(")
+        kb.idle()
+        kb.backspace()
+        assertEquals("سلام\n$rlm", kb.field.value)
+    }
+
+    /** Stated limit: after the field opens again the keyboard no longer knows the mark as its own. */
+    @Test
+    fun `پ۱۴ after the field opens again the keyboard's mark takes a second backspace`() = reopened()
+
+    /**
+     * Android 8 to 11 have no surrounding-text read; the keyboard then reads the extracted text. The harness cannot
+     * start the keyboard on Robolectric's Android 10 (no window), so the field here refuses the newer read instead.
+     */
+    @Test
+    fun `پ۱۴ the same where the field has no surrounding-text read, as before android 12`() {
+        kb.field.noSurroundingText = true
+        val extracted = kb.field.extractedReads
+        reopened()
+        assertTrue("the place of the mark came from the extracted text", kb.field.extractedReads > extracted)
+    }
+
+    private fun reopened() {
+        open(); english("h"); kb.backspace()
+        assertEquals("$rlm(", kb.field.value)
+        kb.backspace()
+        assertEquals("in the same session: one press", "", kb.field.value)
+        letters("fa"); open(); english("h"); kb.backspace()
+        assertEquals("$rlm(", kb.field.value)
+        kb.reopen()
+        kb.backspace()
+        assertEquals("$rlm", kb.field.value)
+        kb.backspace()
+        assertEquals("", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ no mark in a field that asks for no suggestions`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        letters("fa"); open(); english("hello")
+        assertEquals("(hello", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ no mark for another parenthesis the cursor was moved to`() {
+        kb.open(message())
+        kb.field.appReplace("(\n")
+        kb.idle()
+        letters("fa"); open()
+        assertEquals("(\n(", kb.field.value)
+        kb.field.setSelection(1, 1) // the person taps after the parenthesis of the first line
+        kb.idle()
+        english("h")
+        assertEquals("(h\n(", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ pasted latin text after the opening parenthesis gets no mark, and no stray one follows`() {
+        open()
+        kb.field.pasteText = "test"
+        kb.service.appPaste()
+        kb.idle()
+        english("s")
+        assertEquals("(tests", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ dictated text after the opening parenthesis gets no mark, and no stray one follows`() {
+        open()
+        kb.service.voicePanel.insertDictation("hello")
+        kb.idle()
+        english("s")
+        assertFalse("«${kb.field.value}»", kb.field.value.any { it == rlm })
+        assertTrue("«${kb.field.value}»", kb.field.value.startsWith("(") && kb.field.value.contains("hello"))
+    }
+
+    /** The engine puts a pair around selected text; the keyboard adds no mark to that pair (stated limit). */
+    @Test
+    fun `پ۱۴ an opening parenthesis typed over a selection wraps it, with no mark`() {
+        persian("سلام")
+        kb.field.setSelection(0, kb.field.value.length)
+        kb.idle()
+        open()
+        assertEquals("(سلام)", kb.field.value)
+        english("h")
+        assertFalse("«${kb.field.value}»", kb.field.value.any { it == rlm })
+    }
+
+    // ---- fast typing: the app's cursor reports come late (review 1, finding 3) ----
+
+    /** Types [text]; the reports of each key's edits arrive [lag] keys later, in order (as MirzaFastTypingOrderTest). */
+    private fun typeLate(text: String, lag: Int) {
+        val due = ArrayList<Pair<Int, Int>>()
+        text.forEachIndexed { i, c ->
+            val heldBefore = kb.field.heldReports
+            kb.press(if (c == '⌫') KeyCodes.DELETE else c.code, waitForApp = false)
+            due += (i + lag) to (kb.field.heldReports - heldBefore)
+            var send = 0
+            while (due.isNotEmpty() && due.first().first <= i) send += due.removeAt(0).second
+            kb.field.releaseOldest(send)
+            kb.idle(100)
+        }
+        kb.field.releaseReports()
+        kb.idle(2000)
+    }
+
+    @Test
+    fun `پ۱۴ with late cursor reports the latin word after the mark is still composed and suggested`() {
+        runCatching { kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard")) } // the first open is voice
+        kb.putOnScreen()
+        for (lag in 0..3) {
+            kb.field.appReplace("")
+            kb.reopen()
+            letters("fa")
+            kb.field.holdReports = true // the report of the parenthesis itself is late too
+            open(); letters("en")
+            typeLate("hello", lag)
+            assertEquals("lag $lag", "$rlm(hello", kb.field.value)
+            assertEquals("lag $lag: the word is still being composed", "hello", kb.field.composingText)
+            assertEquals("lag $lag", "hello", kb.service.typedNow())
+            assertTrue("lag $lag: suggested ${kb.service.strip()}", kb.service.strip().contains("hello"))
+            kb.space()
+            kb.type("the")
+            assertEquals("lag $lag", "$rlm(hello the", kb.field.value)
+        }
+    }
+
+    @Test
+    fun `پ۱۴ with late cursor reports backspace still takes the own mark in one press`() {
+        kb.field.holdReports = true
+        open(); letters("en")
+        typeLate("he⌫⌫⌫", 2)
+        assertEquals("", kb.field.value)
     }
 }

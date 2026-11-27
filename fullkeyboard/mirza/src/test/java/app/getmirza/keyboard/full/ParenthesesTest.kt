@@ -107,4 +107,34 @@ class ParenthesesTest {
         assertFalse(MirzaParentheses.endsWithMarked(rlm))
         assertFalse(MirzaParentheses.endsWithMarked(""))
     }
+
+    /** Review 1, finding 9: a line ends where the layout starts a new paragraph (class B: \n, \r, U+0085, U+2029). */
+    @Test
+    fun `پ۱۴ a line starts after every paragraph end, not after a line break inside a paragraph`() {
+        for (end in "\n\r\u0085\u2029") assertTrue("U+%04X".format(end.code), MirzaParentheses.opensLine("سلام$end("))
+        // U+2028 breaks the line and not the paragraph: the Persian word before it still gives the direction, so the
+        // parenthesis stays in a right-to-left stretch and the Latin word reads in its place without a mark.
+        val text = "سلام\u2028(hello) خوبی"
+        assertEquals(1, java.text.Bidi(text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).getLevelAt(5))
+        assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
+        assertFalse(MirzaParentheses.opensLine("سلام\u2028("))
+    }
+
+    @Test
+    fun `پ۱۴ only a mark the keyboard wrote in this session of the field is its own`() {
+        val marks = MirzaParentheses.OwnMarks()
+        assertFalse(marks.any(1))
+        marks.wrote(5, session = 1)
+        marks.wrote(40, session = 1)
+        assertTrue(marks.any(1))
+        assertFalse("another place", marks.take(6, session = 1))
+        assertFalse("another session of the field: nothing is known any more", marks.take(5, session = 2))
+        assertFalse(marks.any(1))
+        marks.wrote(5, session = 2)
+        assertTrue(marks.take(5, session = 2))
+        assertFalse("taken once", marks.take(5, session = 2))
+        repeat(100) { marks.wrote(it, session = 3) }
+        assertTrue("the newest are kept", marks.take(99, session = 3))
+        assertFalse("the oldest are forgotten", marks.take(0, session = 3))
+    }
 }
