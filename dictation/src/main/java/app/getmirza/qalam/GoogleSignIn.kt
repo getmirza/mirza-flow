@@ -51,6 +51,12 @@ object GoogleSignIn {
                 }
 
                 override fun onError(e: GetCredentialException) {
+                    if (e !is GetCredentialCancellationException) {
+                        // Google's own reason (e.g. "[28444] Developer console is not set up correctly"): no user content.
+                        val why = reason(e.type, e.errorMessage?.toString())
+                        Monitoring.event("sign_in_step", mapOf("provider" to "google", "step" to "chooser", "ok" to false, "error_code" to why))
+                        Report.problem("sign_in_google", "${e.type}: ${e.errorMessage}", e, mapOf("provider" to "google", "app" to AppIdentity.appId))
+                    }
                     when (e) {
                         is GetCredentialCancellationException -> onFailure(null)
                         is NoCredentialException -> onFailure(
@@ -61,6 +67,16 @@ object GoogleSignIn {
                 }
             },
         )
+    }
+
+    /**
+     * A short code for Google's refusal: the last part of the exception type, plus Google's number when the message
+     * has one. "android.credentials.GetCredentialException.TYPE_UNKNOWN" + "[28444] Developer console…" → "TYPE_UNKNOWN 28444".
+     */
+    fun reason(type: String, message: String?): String {
+        val kind = type.substringAfterLast('.').ifBlank { "unknown" }
+        val code = message?.let { Regex("""\b(\d{4,6})\b""").find(it)?.groupValues?.get(1) }
+        return if (code == null) kind else "$kind $code"
     }
 
     private fun failed() = tr("ورود با گوگل انجام نشد؛ دوباره امتحان کنید.", "Sign-in with Google failed; try again.")
