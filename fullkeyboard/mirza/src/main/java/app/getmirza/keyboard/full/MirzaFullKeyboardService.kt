@@ -550,6 +550,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
         fieldDigits.start(attribute)
         beforeWord.reset()
+        heldDelete.release() // a hold never goes on into another input session
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
         voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
@@ -557,6 +558,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onFinishInput() {
         discardRewrite()
+        heldDelete.release()
         voicePanel.onInputRestarted()
         super.onFinishInput()
     }
@@ -1047,19 +1049,44 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private val heldDelete = MirzaHeldDelete()
 
-    /** A held backspace in its word steps: the word before the cursor goes with the spaces after it. */
+    /**
+     * A held backspace in its word steps: the word before the cursor goes with the spaces after it. The strip stays
+     * empty while the hold goes on; when the finger lifts, the engine takes up the word at the cursor as after any
+     * backspace (its onRelease).
+     */
     private fun deleteHeldWord(): Boolean {
-        val ic = editConnection ?: return false
+        val ic = editConnection
         // No answer from the app, or a selection: an ordinary backspace.
-        val length = snapshot(MirzaHeldDelete.LOOK_BEHIND)?.takeIf { it.selStart == it.selEnd }?.let { MirzaHeldDelete.wordLength(it.before) } ?: 0
-        if (length == 0) return false
-        ic.beginBatchEdit()
-        abortCorrectionAndResetPredictionState(false)
-        val deleted = ic.deleteSurroundingText(length, 0)
-        ic.endBatchEdit()
+        val length = ic?.let(::heldWordBefore)?.let { MirzaHeldDelete.wordLength(it) } ?: 0
+        var deleted = false
+        if (ic != null && length > 0) {
+            ic.beginBatchEdit()
+            abortCorrectionAndResetPredictionState(false)
+            deleted = ic.deleteSurroundingText(length, 0)
+            ic.endBatchEdit()
+        }
         if (deleted && toneLearns()) tone.deleteWord() // K3
+        // The hold must not get slower than its letters were in a field that cannot do word steps.
+        if (!deleted) heldDelete.wordFailed()
         return deleted
     }
+
+    /**
+     * What a word step reads: at most [MirzaHeldDelete.LOOK_BEHIND] characters before the cursor, in one call, and
+     * never the whole field (before Android 12, and in apps without the newer read, a long field would cost every
+     * step). Null: no answer, or a selection.
+     */
+    private fun heldWordBefore(ic: android.view.inputmethod.InputConnection): CharSequence? = runCatching {
+        val st = if (android.os.Build.VERSION.SDK_INT >= 31) ic.getSurroundingText(MirzaHeldDelete.LOOK_BEHIND, 0, 0) else null
+        if (st != null) {
+            val a = st.selectionStart
+            if (a < 0 || a != st.selectionEnd || a > st.text.length) null else st.text.subSequence(0, a)
+        } else if (mGlobalSelectionStartPositionDangerous != mGlobalCursorPositionDangerous) {
+            null
+        } else {
+            ic.getTextBeforeCursor(MirzaHeldDelete.LOOK_BEHIND, 0)
+        }
+    }.getOrNull()
 
     override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean =
         clipSearch?.isOpen != true && super.onGestureTypingInputStart(x, y, key, eventTime)

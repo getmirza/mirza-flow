@@ -270,6 +270,72 @@ class MirzaHeldBackspaceTest {
         assertTrue("one character each: $steps", steps.all { it.length == 1 })
     }
 
+    // ---- 5. Fields that answer badly, and a release that never came (review 1) ----
+
+    @Test
+    fun `in a field that gives no text a held backspace keeps the letter speed`() {
+        val text = "$WORDS $WORDS $LETTERS"
+        fieldHas(text)
+        field.nullReplies = true
+        val changes = hold(2_000)
+        val steps = removed(text, changes)
+        assertTrue("more than the eight letters went: ${steps.size}", steps.size > 20)
+        assertTrue("one character each: $steps", steps.all { it.length == 1 })
+        // One word step is tried and fails; from then on the hold is as fast as its letters were.
+        val gaps = (10 until changes.size).map { changes[it].at - changes[it - 1].at }
+        assertTrue("letter speed after the failed word step: $gaps", gaps.all { it <= 66 })
+    }
+
+    @Test
+    fun `in a field that refuses the word delete a held backspace keeps the letter speed`() {
+        val text = "$WORDS $WORDS $LETTERS"
+        fieldHas(text)
+        field.failDeletes = true // the delete key itself still works (a key event)
+        val changes = hold(2_000)
+        val steps = removed(text, changes)
+        assertTrue("one character each: $steps", steps.all { it.length == 1 })
+        val gaps = (10 until changes.size).map { changes[it].at - changes[it - 1].at }
+        assertTrue("letter speed after the failed word step: $gaps", gaps.all { it <= 66 })
+    }
+
+    @Test
+    fun `a field without the android 12 read gets word steps from a short read, never the whole field`() {
+        val text = "$WORDS ".repeat(40) + LETTERS
+        fieldHas(text)
+        field.noSurroundingText = true
+        val whole = field.extractedReads
+        val steps = removed(text, hold(1_500))
+        assertEquals(listOf("ab", "world ", "hello "), steps.drop(8).take(3))
+        assertEquals("the whole field was not read", whole, field.extractedReads)
+        assertTrue("each word step read the look-behind only", (field.beforeReads[MirzaHeldDelete.LOOK_BEHIND] ?: 0) >= 3)
+    }
+
+    @Test
+    fun `a press whose release never came does not turn later delete keys into a hold`() {
+        val text = "$WORDS $WORDS"
+        fieldHas(text)
+        service.onPress(KeyCodes.DELETE)
+        key()
+        idle(1_500) // the touch was cancelled: no repeat, no release
+        // A screen reader's or a hardware keyboard's delete: the key alone, with no press.
+        repeat(12) { key(); idle(30) }
+        idle()
+        assertEquals(text.dropLast(13), field.value)
+    }
+
+    @Test
+    fun `another input session ends a hold whose release never came`() {
+        val text = "$WORDS $WORDS"
+        fieldHas(text)
+        service.onPress(KeyCodes.DELETE)
+        key()
+        im.restartInput(field, textField())
+        fieldHas(text)
+        repeat(12) { key(); idle(30) }
+        idle()
+        assertEquals(text.dropLast(12), field.value)
+    }
+
     // ---- 4. What one word step takes (the rule itself, on text) ----
 
     @Test
@@ -289,6 +355,34 @@ class MirzaHeldBackspaceTest {
         assertEquals("🇮🇷", step("🇮🇷🇮🇷"))
         // The read of the field is cut: a pair cut in half at its start stays whole in the field.
         assertEquals(2, MirzaHeldDelete.wordLength("\uDE00ab"))
+    }
+
+    @Test
+    fun `a word step leaves no invisible direction mark behind`() {
+        fun step(text: String) = text.dropLast(MirzaHeldDelete.wordLength(text))
+        // keyboard/PARENTHESES.md rule 4: the mark before a parenthesis goes with it (U+200F, U+200E, U+061C).
+        assertEquals("سلام\n", step("سلام\n\u200F( "))
+        assertEquals("سلام ", step("سلام \u200F("))
+        assertEquals("a ", step("a \u200E(  "))
+        assertEquals("a ", step("a \u061C!"))
+        // A mark left alone before the cursor, or in front of a word, goes with the word: no step that shows nothing.
+        assertEquals("", step("سلام \u200F"))
+        assertEquals("سلام ", step("سلام \u200Fhello "))
+        assertEquals("سلام\n\u200F(", step("سلام\n\u200F(abc"))
+    }
+
+    @Test
+    fun `an apostrophe or a hyphen inside a latin word is part of the word`() {
+        fun step(text: String) = text.dropLast(MirzaHeldDelete.wordLength(text))
+        assertEquals("say ", step("say don't "))
+        assertEquals("", step("it’s"))
+        assertEquals("a ", step("a well-known"))
+        // Only between two Latin letters: at an end of a word, or in Persian, the mark is a step of its own.
+        assertEquals("end", step("end'"))
+        assertEquals("a -", step("a -b"))
+        assertEquals("a '", step("a 'quoted"))
+        assertEquals("سلام-", step("سلام-دنیا"))
+        assertEquals("۱۲-", step("۱۲-۳۴"))
     }
 
     private companion object {

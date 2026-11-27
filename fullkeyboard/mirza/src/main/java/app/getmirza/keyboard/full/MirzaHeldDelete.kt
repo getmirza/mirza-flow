@@ -11,23 +11,29 @@ class MirzaHeldDelete {
     private var holding = false
     private var done = 0 // deletes in this hold, the one of the press included
     private var words = 0
+    private var lettersOnly = false
     private var lastDelete = 0L
     private var lastKey = 0L
 
     fun press(now: Long) {
-        holding = true; done = 0; words = 0; lastDelete = now; lastKey = now
+        holding = true; done = 0; words = 0; lettersOnly = false; lastDelete = now; lastKey = now
     }
 
+    /** The finger left the key, or the hold cannot go on (another input session). */
     fun release() { holding = false }
+
+    /** The word step just given could not be done (the field gives no text, or refused): letters for the rest of this hold. */
+    fun wordFailed() { lettersOnly = true }
 
     /** What the delete key does at [now]. Outside a hold (a tap, a key the screen reader sent): one letter. */
     fun step(now: Long, wordsAllowed: Boolean): Step {
-        // A hold whose release never came (the touch was cancelled): the repeats stopped long ago.
-        if (holding && done > 1 && now - lastKey > LOST_MS) holding = false
+        // A hold whose release never came (the touch was cancelled): the repeats stopped long ago. The longest wait
+        // inside a hold is the long-press delay before the first repeat (600 ms at most).
+        if (holding && now - lastKey > LOST_MS) holding = false
         lastKey = now
         if (!holding) return Step.LETTER
         if (done == 0) return letter(now)
-        val word = wordsAllowed && done >= LETTERS
+        val word = wordsAllowed && !lettersOnly && done >= LETTERS
         val wait = when {
             word -> if (words < SLOW_WORDS) WORD_SLOW_MS else WORD_MS
             done <= SLOW_LETTERS -> LETTER_SLOW_MS
@@ -61,18 +67,21 @@ class MirzaHeldDelete {
 
         /**
          * How many characters of [before] (the text before the cursor) one word step deletes: the spaces before the
-         * cursor and then one word (letters, digits, half-space, vowel marks), or one mark, line break or whole emoji.
+         * cursor and then one word (letters, digits, half-space, vowel marks; an apostrophe or a hyphen between two Latin
+         * letters), or one mark, line break or whole emoji. An invisible direction mark next to what goes, goes with
+         * it (keyboard/PARENTHESES.md rule 4: none is left behind).
          */
         fun wordLength(before: CharSequence): Int {
             var i = before.length
-            while (i > 0 && (before[i - 1] == ' ' || before[i - 1] == ' ' || before[i - 1] == '\t')) i--
+            while (i > 0 && (before[i - 1] == ' ' || before[i - 1] == ' ' || before[i - 1] == '\t' || isDirectionMark(before[i - 1]))) i--
             if (i == 0) return before.length
+            val end = i
             val last = Character.codePointBefore(before, i)
             // An emoji's variation mark counts as a mark of a word elsewhere; here it ends an emoji.
             if (!isEmojiExtension(last) && MirzaOwnWords.isWordChar(last)) {
                 while (i > 0) {
                     val cp = Character.codePointBefore(before, i)
-                    if (!MirzaOwnWords.isWordChar(cp)) break
+                    if (!MirzaOwnWords.isWordChar(cp) && !joinsLatin(before, i, end)) break
                     i -= Character.charCount(cp)
                 }
                 // The read was cut inside a pair: its second half stays, so the field keeps the pair whole.
@@ -80,8 +89,20 @@ class MirzaHeldDelete {
             } else {
                 i = clusterStart(before, i)
             }
+            while (i > 0 && isDirectionMark(before[i - 1])) i--
             return before.length - i
         }
+
+        /** U+200E, U+200F, U+061C: they show nothing and only set the direction of what is next to them. */
+        private fun isDirectionMark(c: Char) = c == '\u200E' || c == '\u200F' || c == '\u061C'
+
+        /** The character before [i] is an apostrophe or a hyphen between two Latin letters of the word that ends at [end]: «don't», «well-known». */
+        private fun joinsLatin(s: CharSequence, i: Int, end: Int): Boolean {
+            val c = s[i - 1]
+            return (c == '\'' || c == '\u2019' || c == '-') && i >= 2 && i < end && isLatinLetter(s[i - 2]) && isLatinLetter(s[i])
+        }
+
+        private fun isLatinLetter(c: Char) = Character.isLetter(c) && Character.UnicodeScript.of(c.code) == Character.UnicodeScript.LATIN
 
         /** Where the mark or emoji ending at [end] starts: skin tones, variation marks, joined emoji and flags whole. */
         private fun clusterStart(s: CharSequence, end: Int): Int {
