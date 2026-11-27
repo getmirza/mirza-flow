@@ -51,6 +51,82 @@ Gate with the fix (26 November, `:mirza:checkReleaseSpeed`, 3 runs): 1 run passe
 
 The parent app emitted no separate open and switch samples. Its numbers come from the meter's summary line (six opens, ten switches); the 33 ms process-restart open was observed separately. Opening samples in the gate now record individual draws. The IME markers exclude any app start and graphics presentation time outside the marked interval. The existing keys marker can be replaced by an up event before the next draw. Character handoff precedes editor rendering. Suggestion processing time excludes its 80 ms scheduling delay and presentation. These distinctions matter when judging the absolute budgets.
 
+### Fixed defect in the gate: Android unselected the keyboard after the stop (K2, 27 November)
+
+The gate stopped with "the keyboard did not open in the benchmark draft within 30 s" (27 November, after the
+parentheses work). Cause, found on the emulator: for the cold open the gate runs `am force-stop` on the keyboard
+and then `ime set`. About 0.1 s after the stop, Android selects another keyboard (Gboard) in place of the stopped
+one (measured three times of three: 96, 103 and 109 ms). An `ime set` that reached the emulator before that moment
+was lost. Gboard then opened in the draft, "a keyboard is shown" was true, and the gate waited for a Mirza process
+that never started. Whether the run failed was a race between two commands; it did not depend on the build. In a
+check with one tap and no second try, two opens of five failed, both with Gboard selected.
+
+Fix (`select_keyboard` in `speed_guard.py`): after the stop the gate waits for Android's change, selects the
+keyboard, and goes on only when it has stayed selected for a second. Checked on the emulator: stop, select and open
+six times, six opened. When the keyboard still does not open, the message now names the selected keyboard and says
+whether any keyboard is shown.
+
+The gate takes the keyboard from the build itself: it reads the APK's manifest (`aapt2 dump xmltree`, from the
+newest installed build-tools) and takes the one service that answers `android.view.InputMethod`, as app id and class
+name. No id and no class name is fixed in the script, so it followed the change from
+`app.getmirza.keyboard.full/.MirzaFullKeyboardService` to `app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService`
+(seen in the runs of 27 November below: "Keyboard under test: app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService").
+A build with no keyboard or with two stops the gate. `--measure` (no APK) measures the selected Mirza keyboard, or the
+only one installed.
+
+Gate with the fix, on the build before the one-keyboard change (app id `app.getmirza.keyboard.full`, base `aba6516b`;
+27 November 2026, `:mirza:checkReleaseSpeed`, one run in a fresh session, release APK SHA-256 `42f5d8aa…762435`): passed. This is the first release run that reached the
+comparison with the baseline. Tap pace: mean gap 100.08 ms, p95 jitter 18 ms. Host load about 13 to 25.
+
+| Measurement | p50 / p95 (ms) or share | Baseline limit |
+|---|---:|---|
+| key_reaction | 63 / 170 | inside |
+| char_written | 18 / 116 | inside |
+| suggestions | 1 / 4 | inside |
+| open_cold | 23 | inside |
+| open_warm | 9 / 16 | inside |
+| switch | 10 / 17 | inside |
+| typing_slow | 88.42% | inside |
+| swiping_slow | 75.00% | inside |
+| 10 taps a second | all 200 characters in order | exact |
+
+The run before the fix on the same day (base commit `aba6516b`) got past the open by chance and was refused by the
+tap injector's own pace check (p95 jitter 52 ms on a host at load 15 to 27): the fixture, not the keyboard.
+
+#### After the one-keyboard change (app id `app.getmirza.keyboard`): no valid run yet
+
+`:mirza:checkReleaseSpeed` was run nine times on the merged build (27 November 2026, 06:00 to 06:56 UTC, release APK
+SHA-256 `11332afd…2342290a`, each in its own session). None reached the comparison with the baseline, so the numbers
+of the table above are **not** re-recorded for the new id. No limit was changed. What stopped each run:
+
+| Run | Stopped by | Kind |
+|---|---|---|
+| 1 | another session stopped the Gradle daemons | host |
+| 2 | install refused: a newer test build (version code 38) was on the emulator; uninstalled (`EMULATOR_TESTING.md`) | fixture |
+| 3, 4 | "System UI isn't responding" dialog covered the draft after the boot; no keyboard could open | host load 40 to 54 |
+| 5, 6 | the keyboard was on the English keys (left so by a hand check in between; set back to Persian); the taps did not write the expected text | fixture |
+| 7 | install refused: another session had installed a differently signed build; uninstalled | fixture |
+| 8, 9 | the tap injector's own pace check: p95 jitter 48 ms and 63 ms (limit: the 10 taps a second must be kept) | host load 27 to 39 |
+
+In every run that installed, the gate printed "Keyboard under test: app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService",
+selected it and (runs 5, 6, 8 and 9) opened it. Changes from these runs: the failure message names the window in front; and
+when that window is Android's not-responding dialog for an app **other than the keyboard under test**, the gate answers
+«wait» and goes on (runs 8 and 9 passed the open this way). The keyboard's own dialog is never answered.
+
+Parts measured in runs 8 and 9 before the pace check refused them (not a gate result; the frame shares and the
+10 taps a second were not reached):
+
+| Measurement | Run 8, p50 / p95 (ms) | Run 9, p50 / p95 (ms) |
+|---|---:|---:|
+| key_reaction | 64 / 180 | 59 / 154 |
+| char_written | 65 / 169 | 57 / 146 |
+| suggestions | 1 / 5 | 1 / 5 |
+| open_cold | 73 | 53 |
+| open_warm | 18 / 46 | 13 / 16 |
+| switch | 5 / 36 | 10 / 50 |
+
+Next: run the gate once while no other Gradle build runs on `uln` (load under about 15), in a fresh session.
+
 ### Before trace
 
 `adb shell atrace --async_start -c -b 65536 gfx input view wm am sched binder_driver dalvik` while running the legacy workload against the parent release, then `adb shell atrace --async_stop -z`. The trace includes 225 DOWN and 225 UP dispatches. For PID 3572, nested trace sections had these durations. Totals overlap.
@@ -77,7 +153,7 @@ cd fullkeyboard
 
 Use the release's Gradle properties, including `-PupdateChannel=beta` or `-Pstore` when applicable. The gate assembles the release, checks that the shared emulator is free, starts it through `qalam-emu`, installs that APK and prints its SHA-256. It stops any emulator session it started. Publishing uses that same APK only after the command exits successfully. See [UPDATES.md](UPDATES.md#6-publishing-later-only-after-the-owners-منتشر-کن).
 
-The emulator fixture is the unmodified Persian layout at the default height, number row on, portrait 1080×1920 on API 35. Keep it signed out with an unsent synthetic Messages draft to `7777`. The gate uses the existing 225-tap workload for comparable legacy metrics. It then injects «سلام » 40 times with 100 ms between scheduled starts and checks the complete draft text. It measures graphics deadlines separately for that burst and 15 repeated swipes through the shared Persian letter row. The first open follows an IME process stop. Five warm opens and five switches in each direction exercise the same field. The scripts use Python 3, Java 21 and the Android SDK platform 36 and build tools 36.1.0 on `uln`.
+The emulator fixture is the unmodified Persian layout at the default height, number row on, portrait 1080×1920 on API 35. Keep it signed out with an unsent synthetic Messages draft to `7777`. The gate uses the existing 225-tap workload for comparable legacy metrics. It then injects «سلام » 40 times with 100 ms between scheduled starts and checks the complete draft text. It measures graphics deadlines separately for that burst and 15 repeated swipes through the shared Persian letter row. The first open follows an IME process stop. Five warm opens and five switches in each direction exercise the same field. The scripts use Python 3, Java 21 and the Android SDK platform 36 and the newest installed build tools on `uln`.
 
 The gate finds the two mode buttons by their accessibility names and waits for the keyboard's window, so it does not depend on fixed positions or pauses. It taps the draft field again when Messages was not ready for the first tap. The emulator stopped three times on 26 November after three or four back-to-back runs in one session (once killed for memory at its 6 GB limit), so run the gate in a fresh session, one run a session. The full `:mirza:checkReleaseSpeed` path was run once on the final build (26 November, 16:53 UTC): it built the release, started the emulator, installed the APK, printed its SHA-256, measured, refused the run because the 10 taps a second could not be kept (p95 jitter 61 ms), stopped the emulator and failed the Gradle task. That run is not a valid measurement: another agent changed the same emulator session by mistake while it ran. The comparison with the baseline has not been reached in a release run yet, and cannot be while the typed text is wrong (the text is checked first). All numbers above come from `--measure` runs.
 
@@ -95,10 +171,11 @@ Run the same protocol on the owner's phone and a mid-range Android phone. On the
 6. **Slow frames.** With USB debugging connected, get the actual Mirza package using `adb shell ime list -s`. Reset its graphics statistics immediately before each workload, then collect them immediately after. Run the 200 taps and a 15-swipe run separately. Use `Janky frames / Total frames rendered` for Android deadline misses. Also collect `framestats` for the keyboard window to compute the 60 Hz slow-frame measure. Count valid frame rows with `FrameCompleted - IntendedVsync > 16,666,667 ns` and report the denominator. For another refresh rate record the frame interval and judge misses against the platform deadline.
 
 ```sh
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full reset
+# APP = the part before «/» of the Mirza line in `adb shell ime list -s`
+adb shell dumpsys gfxinfo "$APP" reset
 # Run one workload, then capture:
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full framestats
+adb shell dumpsys gfxinfo "$APP"
+adb shell dumpsys gfxinfo "$APP" framestats
 ```
 
 For the side-by-side decision, compare the same visible screen endpoints from steps 1–4 across all three keyboards. Samsung comparison requires a phone that offers Samsung Keyboard. Keep the videos and sample table with the build SHA. The emulator's software graphics and IME marker timings cannot satisfy this phone comparison.

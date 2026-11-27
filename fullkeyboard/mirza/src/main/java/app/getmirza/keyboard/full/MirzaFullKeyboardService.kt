@@ -1201,6 +1201,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (parenOpened && candidates.isNotEmpty()) markOpenedLine(MirzaParentheses.isLeftToRightLetter(candidates[0].codePointAt(0)))
     }
 
+    /** پ۱۴ (K2): a swiped word right after an opening bracket gets no space before it («(they», not «( they»). */
+    override fun isGestureJoinedTo(codePointBefore: Int): Boolean = MirzaParentheses.opens(codePointBefore)
+
     override fun getRevertCursorPosition(): Int = revertEnd
 
     override fun isAutoCorrect(): Boolean =

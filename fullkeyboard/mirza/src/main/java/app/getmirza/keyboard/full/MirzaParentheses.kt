@@ -21,6 +21,17 @@ object MirzaParentheses {
     fun written(code: Int, rtlKeys: Boolean, kind: FieldKind): Int = if (rtlKeys && kind == FieldKind.TEXT) mirror(code) else code
 
     /**
+     * An opening bracket or opening quote, by the character's own Unicode class (open punctuation, initial quote):
+     * «( [ {», the guillemet U+00AB, the curly quotes, the Arabic ornate U+FD3F. Not by its drawn shape: the Persian
+     * keys already store U+0028 for the parenthesis a Persian writer opens with ([written]). A word swiped right
+     * after one is written against it, with no space.
+     */
+    fun opens(code: Int): Boolean = when (Character.getType(code).toByte()) {
+        Character.START_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION -> true
+        else -> false
+    }
+
+    /**
      * [before] (the text before the cursor) ends with an opening parenthesis that has no letter before it in its
      * line. A Latin letter typed now would be the line's first letter and turn the whole line left to right in a
      * field that follows its first letter; the mark before the parenthesis keeps the line right to left. False when

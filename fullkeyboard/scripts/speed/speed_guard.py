@@ -14,8 +14,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BASELINE = HERE.parent / "speed_baseline.txt"
 REPORTS = HERE.parent.parent / "mirza/build/reports/speed"
-PACKAGE = "app.getmirza.keyboard"
-IME = PACKAGE + "/app.getmirza.qalam.FlowKeyboardService"
+# The app id and the keyboard's id come from the build under test (main): the id is not fixed in this script.
+PACKAGE = None
+IME = None
 SERIAL = "emulator-5554"
 EDITOR = "com.google.android.apps.messaging:id/compose_message_text"
 FONT_AND_LAYOUT = "Persian keys, number row on, 1080×1920 portrait"
@@ -145,6 +146,111 @@ def find_button(name):
     return button_center(adb("exec-out", "uiautomator", "dump", "--windows", "/dev/tty"), name)
 
 
+def full_id(keyboard):
+    """`package/.Class`, as Android prints an id, in its long form `package/package.Class`."""
+    package, _, name = keyboard.partition("/")
+    return f"{package}/{package + name if name.startswith('.') else name}"
+
+
+def declared_keyboards(manifest):
+    """Ids of the keyboards an APK declares, from `aapt2 dump xmltree --file AndroidManifest.xml`: each service
+    that answers `android.view.InputMethod`. The class name is the build's, not this script's."""
+    package = re.search(r'^\s*A: package="([^"]+)"', manifest, re.M)
+    if not package:
+        raise ValueError("the APK's manifest names no app id")
+    found, service, depth = [], None, 0
+    for line in manifest.splitlines():
+        indent, text = len(line) - len(line.lstrip()), line.strip()
+        name = re.search(r'^A: \S*android:name\(0x01010003\)="([^"]+)"', text)
+        if text.startswith("E: "):
+            if indent <= depth:
+                service = None
+            if text.startswith("E: service "):
+                service, depth = "", indent
+        elif name and service == "":
+            service = name[1]
+        elif name and service and name[1] == "android.view.InputMethod":
+            found.append(full_id(f"{package[1]}/{service}"))
+    return found
+
+
+def keyboard_id(installed, declared, selected=None):
+    """The id, as Android prints it in `ime list -a -s`, of the keyboard to measure: the one the build under test
+    declares (`declared`, from its manifest), or, with no build (an already running session), the selected Mirza
+    keyboard, or the only Mirza keyboard installed."""
+    lines = installed.split()
+    if declared is not None:
+        ours = [line for line in lines if full_id(line) in declared]
+        if len(declared) != 1 or len(ours) != 1:
+            raise ValueError(f"expected one keyboard in the build and that one installed; the build declares "
+                             f"{declared or 'none'}, installed of these: {ours or 'none'}")
+        return ours[0]
+    ours = [line for line in lines if line.startswith("app.getmirza.")]
+    if selected in ours:
+        return selected
+    if len(ours) != 1:
+        raise ValueError(f"expected one Mirza keyboard, found: {ours or 'none'}; select the one to measure first")
+    return ours[0]
+
+
+def selected_keyboard():
+    return adb("shell", "settings", "get", "secure", "default_input_method").strip()
+
+
+def select_keyboard(selected=selected_keyboard, select=None, sleep=time.sleep, after_stop=False):
+    """Selects the keyboard and returns once Android keeps it selected.
+
+    After `am force-stop` of the selected keyboard, Android selects another keyboard about 0.1 s later (measured
+    27 Nov 2026, three of three). An `ime set` sent before that moment is lost: Gboard then opens in the draft, and
+    the gate waited 30 s for a Mirza process that never started. So after a stop, wait for that change first."""
+    select = select or (lambda: (adb("shell", "ime", "enable", IME), adb("shell", "ime", "set", IME)))
+    now = selected()
+    if after_stop:
+        for _ in range(10):
+            if now != IME:
+                break
+            sleep(0.2)
+            now = selected()
+    kept = 0
+    for _ in range(40):
+        if now == IME:
+            kept += 1
+            if kept == (4 if after_stop else 1):
+                return
+        else:
+            kept = 0
+            select()
+        sleep(0.25)
+        now = selected()
+    raise ValueError(f"Android does not keep the Mirza keyboard selected; it selected {now}")
+
+
+def front_window():
+    front = re.search(r"mCurrentFocus=(.*)", adb("shell", "dumpsys", "window"))
+    return front[1].strip() if front else "unknown"
+
+
+def stalled_other_app(front, package):
+    """True when the window in front is Android's "isn't responding" dialog for an app other than the keyboard
+    under test. On a busy host System UI gets one after the boot and it covers the draft (27 Nov 2026, twice). The
+    gate may answer "wait" to that one. The keyboard's own dialog is never answered: it is a result."""
+    stalled = re.search(r"Application Not Responding: ([\w.]+)", front)
+    return bool(stalled) and stalled[1] != package
+
+
+def wait_for_stalled_app():
+    if not stalled_other_app(front_window(), PACKAGE):
+        return
+    print("Android shows a not-responding dialog for another app; answering «wait»:", front_window(), flush=True)
+    for node in re.findall(r"<node\b[^>]*>", adb("exec-out", "uiautomator", "dump", "--windows", "/dev/tty")):
+        bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if 'resource-id="android:id/aerr_wait"' in node and bounds:
+            left, top, right, bottom = map(int, bounds.groups())
+            tap((left + right) // 2, (top + bottom) // 2)
+            time.sleep(2)
+            return
+
+
 def keyboard_pid():
     """Waits until the keyboard's process is up and its window is shown; a fixed sleep is too short on a busy host."""
     deadline = time.monotonic() + 30
@@ -158,9 +264,15 @@ def keyboard_pid():
             pass  # pidof found no process yet
         tries += 1
         if tries % 6 == 0:
+            wait_for_stalled_app()
             tap(*FIELD)  # Messages was not ready for the first tap
         time.sleep(0.5)
-    raise ValueError("the keyboard did not open in the benchmark draft within 30 s")
+    # Say what is on the screen instead: another keyboard, or no keyboard at all.
+    shown = "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+    # The window in front: on a busy host a "System UI isn't responding" dialog covered the draft (27 Nov 2026).
+    raise ValueError("the keyboard did not open in the benchmark draft within 30 s "
+                     f"(selected keyboard: {selected_keyboard()}; a keyboard is shown: {shown}; "
+                     f"window in front: {front_window()})")
 
 
 def open_draft():
@@ -175,10 +287,22 @@ def clear_draft():
     time.sleep(0.4)
 
 
+def android_sdk():
+    return Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/opt/android-sdk")
+
+
+def build_tool(name, sdk=None):
+    """The tool from the newest installed build-tools; no version is fixed here."""
+    folder = (sdk or android_sdk()) / "build-tools"
+    found = sorted(folder.glob(f"*/{name}"), key=lambda tool: [int(part) for part in re.findall(r"\d+", tool.parent.name)])
+    if not found:
+        raise ValueError(f"no {name} under {folder}; install the Android build-tools or set ANDROID_HOME")
+    return str(found[-1])
+
+
 def compile_driver(output):
-    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/opt/android-sdk")
-    android_jar = sdk / "platforms/android-36/android.jar"
-    d8 = sdk / "build-tools/36.1.0/d8"
+    android_jar = android_sdk() / "platforms/android-36/android.jar"
+    d8 = build_tool("d8")
     run("javac", "--release", "11", "-cp", str(android_jar), "-d", str(output), str(HERE / "SpeedInput.java"))
     run(str(d8), "--min-api", "35", "--lib", str(android_jar), "--output", str(output), str(output / "SpeedInput.class"))
     adb("push", str(output / "classes.dex"), "/data/local/tmp/mirza-speed-input.dex")
@@ -205,8 +329,7 @@ def measure(output):
         return capture(output, f"{workload}.gfxinfo", adb("shell", "dumpsys", "gfxinfo", PACKAGE))
 
     compile_driver(output)
-    adb("shell", "ime", "enable", IME)
-    adb("shell", "ime", "set", IME)
+    select_keyboard()
     adb("shell", "am", "force-stop", "com.google.android.apps.messaging")
     open_draft()
     keyboard_pid()
@@ -226,7 +349,7 @@ def measure(output):
     clear_draft()
     adb("shell", "input", "keyevent", "4")
     adb("shell", "am", "force-stop", PACKAGE)
-    adb("shell", "ime", "set", IME)
+    select_keyboard(after_stop=True)
     open_draft()
     pid = keyboard_pid()
     adb("shell", f"for i in 1 2 3 4 5; do input keyevent 4; sleep .5; input tap {FIELD[0]} {FIELD[1]}; sleep .7; done")
@@ -247,7 +370,13 @@ def measure(output):
     return collect_metrics(legacy, phases, typing_frames, swipe_frames), typed
 
 
+def apk_keyboards(apk):
+    """The keyboards the APK declares, so the gate follows the build when its app id or class name changes."""
+    return declared_keyboards(run(build_tool("aapt2"), "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk)))
+
+
 def main():
+    global PACKAGE, IME
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--release", type=Path, metavar="APK", help="start qalam-emu, install and gate this APK, then stop it")
@@ -276,10 +405,15 @@ def main():
             raise ValueError(f"configure {FONT_AND_LAYOUT}")
         if adb("shell", "getprop", "ro.build.version.sdk").strip() != "35":
             raise ValueError("speed fixture requires Android 15 / API 35")
+        declared = None
         if args.release:
             apk = args.release.resolve(strict=True)
+            declared = apk_keyboards(apk)
             adb("install", "-r", str(apk), timeout=120)
             print("Installed APK SHA-256:", hashlib.sha256(apk.read_bytes()).hexdigest())
+        IME = keyboard_id(adb("shell", "ime", "list", "-a", "-s"), declared, selected_keyboard())
+        PACKAGE = IME.split("/")[0]
+        print("Keyboard under test:", IME)
         log_level = adb("shell", "getprop", "log.tag.MirzaSpeed").strip()
         adb("shell", "setprop", "log.tag.MirzaSpeed", "DEBUG")
 

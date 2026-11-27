@@ -9,7 +9,10 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import app.getmirza.qalam.tr
+import com.anysoftkeyboard.addons.DefaultAddOn
 import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.AnyKeyboard
+import com.anysoftkeyboard.keyboards.AnyPopupKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.keyboards.views.OnKeyboardActionListener
@@ -78,15 +81,37 @@ object MirzaKeyNames {
 
     private fun punctuation(c: String): String? = when (c) {
         "." -> tr("نقطه", "Period")
-        "،", "," -> tr("ویرگول", "Comma")
-        "؛", ";" -> tr("نقطه‌ویرگول", "Semicolon")
-        "؟", "?" -> tr("علامت سؤال", "Question mark")
+        // The Persian and the Latin form stand in one long-press list: each has its own name.
+        "،" -> tr("ویرگول", "Persian comma")
+        "," -> tr("ویرگول انگلیسی", "Comma")
+        "؛" -> tr("نقطه‌ویرگول", "Persian semicolon")
+        ";" -> tr("نقطه‌ویرگول انگلیسی", "Semicolon")
+        "؟" -> tr("علامت سؤال", "Persian question mark")
+        "?" -> tr("علامت سؤال انگلیسی", "Question mark")
         "!" -> tr("علامت تعجب", "Exclamation mark")
         ":" -> tr("دونقطه", "Colon")
         "-" -> tr("خط تیره", "Dash")
         "_" -> tr("زیرخط", "Underscore")
         "﷼" -> tr("ریال", "Rial")
         "@" -> tr("اَت", "At")
+        "…" -> tr("سه‌نقطه", "Ellipsis")
+        "—" -> tr("خط کشیده", "Long dash")
+        "·" -> tr("نقطهٔ میانی", "Middle dot")
+        "«" -> tr("گیومهٔ باز", "Opening guillemet")
+        "»" -> tr("گیومهٔ بسته", "Closing guillemet")
+        "٪" -> tr("درصد", "Persian percent")
+        "%" -> tr("درصد انگلیسی", "Percent")
+        // A vowel mark alone has no sound for a voice.
+        "\u064E" -> tr("فتحه", "Fatha")
+        "\u0650" -> tr("کسره", "Kasra")
+        "\u064F" -> tr("ضمه", "Damma")
+        "\u064B" -> tr("تنوین فتحه", "Fathatan")
+        "\u064D" -> tr("تنوین کسره", "Kasratan")
+        "\u064C" -> tr("تنوین ضمه", "Dammatan")
+        "\u0651" -> tr("تشدید", "Shadda")
+        "\u0652" -> tr("سکون", "Sukun")
+        "\u0670" -> tr("الف کوچک", "Superscript alef")
+        "\u0654" -> tr("همزهٔ بالا", "Hamza above")
         // Spec پ۱۹: the signs of code and of math.
         "{" -> tr("آکولاد باز", "Left brace")
         "}" -> tr("آکولاد بسته", "Right brace")
@@ -105,7 +130,6 @@ object MirzaKeyNames {
         "`" -> tr("بک‌تیک", "Backtick")
         "#" -> tr("هش", "Hash")
         "$" -> tr("دلار", "Dollar")
-        "%" -> tr("درصد", "Percent")
         "'" -> tr("تک‌گیومه", "Apostrophe")
         "\"" -> tr("جفت‌گیومه", "Quote")
         "+" -> tr("به‌علاوه", "Plus")
@@ -123,11 +147,18 @@ object MirzaKeyNames {
         "°" -> tr("درجه", "Degree")
         else -> null
     }
+
+    /** The name of the action that writes a long-press character called [name]. */
+    fun write(name: String): String = tr("نوشتن $name", "Type $name")
 }
+
+/** Ids of the long-press actions of a key: this plus the item's place. Outside the system's own action ids. */
+private const val LONG_PRESS_ACTION = 0x4D5A0000
 
 /**
  * The keys as the screen reader sees them (spec ا۵): one virtual node per key with its name and place, touch
- * exploration over the keys, and a double tap (or lift, in TalkBack's typing mode) types the key. Only the screen
+ * exploration over the keys, and a double tap (or lift, in TalkBack's typing mode) types the key. The characters of
+ * a key's long press are actions of the key (TalkBack's actions menu); choosing one writes it. Only the screen
  * reader calls this; a normal touch never reaches it, so the typing path is unchanged.
  */
 class MirzaKeyAccessibility private constructor(
@@ -145,9 +176,12 @@ class MirzaKeyAccessibility private constructor(
     /** The engine's own rule (PointerTracker): a key is shifted when the keyboard is and the key has a shifted form. */
     private fun shifted(key: Keyboard.Key): Boolean = view.keyDetector.isKeyShifted(key)
 
+    /** Whether [key] is shifted now: a key of the page by the page's rule, a popup key by the popup's. */
+    private fun shiftedNow(key: Keyboard.Key): Boolean = if (key in keys()) shifted(key) else popupShifted(key)
+
     private fun nameOf(key: Keyboard.Key): String {
         val keyboard = view.keyboard
-        val shifted = shifted(key)
+        val shifted = shiftedNow(key)
         val text = if (shifted) key.shiftedText ?: key.shiftedTypedText else key.text ?: key.typedText
         // The shift key says the keyboard's state; the detector's rule is for keys that have a shifted form.
         val keyboardShifted = keyboard?.isShifted == true
@@ -186,6 +220,10 @@ class MirzaKeyAccessibility private constructor(
             info.isAccessibilityFocused = id == focused
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             info.addAction(if (id == focused) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
+            // The characters of the key's long press, each an action in the screen reader's actions menu.
+            longPress(key).forEachIndexed { i, item ->
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(LONG_PRESS_ACTION + i, MirzaKeyNames.write(nameOf(item))))
+            }
             return info
         }
 
@@ -207,16 +245,54 @@ class MirzaKeyAccessibility private constructor(
                     send(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                     true
                 }
-                else -> false
+                else -> {
+                    val item = longPress(key).getOrNull(action - LONG_PRESS_ACTION) ?: return false
+                    press(item)
+                    send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                    true
+                }
             }
         }
     }
+
+    /** The popup keys of a key's long press, built once per key and only when the screen reader asks. */
+    private val popups = java.util.WeakHashMap<Keyboard.Key, List<Keyboard.Key>>()
+
+    /**
+     * What a long press on [key] offers, in the popup's reading order: the keys of the same popup keyboard the
+     * engine builds for a finger (AnyKeyboardViewWithMiniKeyboard.createPopupKeyboardForKey). Empty when the long
+     * press is not a popup: a key with a long-press code, and the space bar while it switches the language.
+     */
+    private fun longPress(key: Keyboard.Key): List<Keyboard.Key> {
+        if (key.popupResId == 0) return emptyList()
+        if (((key as? AnyKeyboard.AnyKey)?.longPressCode ?: 0) != 0) return emptyList()
+        if (key.primaryCode == KeyCodes.SPACE && AnyKeyboardViewBase.sMirzaSpaceLongPressCode != 0) return emptyList()
+        return popups.getOrPut(key) {
+            val context = view.context.applicationContext
+            val own = DefaultAddOn(context, context)
+            val chars = key.popupCharacters
+            runCatching {
+                if (chars != null) {
+                    val built = AnyPopupKeyboard(own, context, chars, view.themedKeyboardDimens, "").keys
+                    // The popup lays its rows bottom-up; the screen reader gets the order the layout lists them in.
+                    chars.toString().codePoints().toArray().toList().mapNotNull { c -> built.firstOrNull { it.primaryCode == c } }
+                } else {
+                    val addOn = if (key.externalResourcePopupLayout) view.keyboard?.keyboardAddOn ?: own else own
+                    AnyPopupKeyboard(addOn, context, key.popupResId, view.themedKeyboardDimens, "", null, null).keys.toList()
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** The popup's own rule (its key detector): a popup key is shifted when the keyboard is and the key has a capital. */
+    private fun popupShifted(key: Keyboard.Key): Boolean =
+        view.keyboard?.isShifted == true && (key as? AnyKeyboard.AnyKey)?.isShiftCodesAlways == true
 
     override fun getAccessibilityNodeProvider(host: View): AccessibilityNodeProvider = provider
 
     /** The same calls a finger's tap makes (PointerTracker.detectAndSendKey). */
     private fun press(key: Keyboard.Key) {
-        val shifted = shifted(key)
+        val shifted = shiftedNow(key)
         val text = if (shifted) key.shiftedTypedText ?: key.shiftedText else key.typedText ?: key.text
         val code = key.getCodeAtIndex(0, shifted)
         listener.onPress(code)

@@ -13,3 +13,4 @@ out/
 *.aab
 signing.properties
 app/libs/
+__pycache__/
