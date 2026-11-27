@@ -229,8 +229,10 @@ class MirzaSpaceSlideTest {
     }
 
     /**
-     * Owner, 27 Nov: a hold on space is the key's own long press (in Persian it writes the half-space); a slide after
-     * it moves no cursor and switches nothing, with the setting off and on.
+     * Owner, 27 Nov: a hold on space is the key's own long press (in Persian it writes the half-space); with the
+     * setting off a slide after it moves no cursor and switches nothing. With the setting on the long press waits for
+     * the lift, so a slide after any hold switches the language and writes nothing (owner, 27 Nov: "we HOLD the space
+     * bar and move left and right").
      */
     @Test
     fun `holding space switches no language and a slide after the hold moves no cursor`() {
@@ -241,9 +243,9 @@ class MirzaSpaceSlideTest {
         assertEquals("the cursor is after it, the slide moved nothing", 3, cursor())
         MirzaSpaceLanguage.set(context, true)
         slideOnSpace(-60, rest = 1500)
-        assertTrue("nor with the language slide on: ${locale()}", persianLetters())
-        assertEquals("سل\u200C\u200Cام", kb.field.value)
-        assertEquals(4, cursor())
+        assertTrue("with the language slide on, the slide after the hold switches to the previous language: ${locale()}", locale().startsWith("ar"))
+        assertEquals("and the hold wrote nothing", "سل\u200Cام", kb.field.value)
+        assertEquals("no cursor move", 3, cursor())
     }
 
     /** Review 1, finding 3: past the start or end of the text nothing is sent, so no app can move to another field. */
