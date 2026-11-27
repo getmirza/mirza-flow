@@ -107,6 +107,15 @@ class VoicePanel(
     var voiceCommands = false
 
     /**
+     * The full keyboard's fixed bottom row (owner, 27 Nov): letters, space, delete, Enter. [enter] does what the keys'
+     * Enter does in this field; [enterIcon] is the picture the keys' Enter shows for it now (null: the plain arrow).
+     * Null (the voice keyboard): no row, and space and delete show only under an open tools page, as before.
+     */
+    class KeysRow(val enter: () -> Unit, val enterIcon: () -> Drawable?)
+    var keysRow: KeysRow? = null
+    private var enterKey: ImageView? = null
+
+    /**
      * The full keyboard reviews an English translation of this transcript before writing either version. False: the
      * review cannot show, and the transcript is written here as a normal dictation ([writeUnreviewed]).
      */
@@ -570,6 +579,7 @@ class VoicePanel(
         if (ready) leaveField()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
+        syncEnter()
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -647,12 +657,16 @@ class VoicePanel(
         theme = resolveTheme()
         if (DirectBoot.locked(this)) return lockedView()
         setUp()
+        val row = keysRow
+        // In the keys' frame (the full keyboard) the height is the keys': small margins leave the room to the content.
+        val topPad = if (row == null) 16 else FRAME_PAD_DP
+        val bottomPad = if (row == null) BOTTOM_PAD_DP else FRAME_PAD_DP
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = appLayoutDirection
             background = panelBackground()
-            setPadding(dp(20), dp(16), dp(20), dp(BOTTOM_PAD_DP))
+            setPadding(dp(20), dp(topPad), dp(20), dp(bottomPad))
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -663,7 +677,7 @@ class VoicePanel(
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
-            v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
+            v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
             insets
         }
 
@@ -676,7 +690,7 @@ class VoicePanel(
         root.addView(tools, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(TOOL_DP),
-        ).apply { bottomMargin = dp(8) })
+        ).apply { bottomMargin = dp(if (row == null) 8 else 4) })
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         // 1. Subtle status / live transcript line.
@@ -708,7 +722,7 @@ class VoicePanel(
             })
             addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
             // Full keyboard only: the keys, in the other corner (owner, 22 Nov: a keyboard icon on the voice screen).
-            onShowKeys?.let { showKeys ->
+            if (onShowKeys != null) {
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.sol_keyboard)
                     scaleType = ImageView.ScaleType.CENTER
@@ -718,10 +732,6 @@ class VoicePanel(
                     isFocusable = true
                     setOnClickListener {
                         it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        // Speech already said is kept: a running dictation ends and its text is still written.
-                        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
-                            controller.release()
-                        }
                         showKeys()
                     }
                 }, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.START))
@@ -783,8 +793,16 @@ class VoicePanel(
         // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.
         val stage = object : FrameLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 val exact = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+                // A fixed frame too short for the three status lines (a short keyboard with the tools bar open) shows
+                // fewer, so the microphone is never cut.
+                var lines = STATUS_LINES
+                while (true) {
+                    if (status.maxLines != lines) { status.minLines = lines; status.maxLines = lines }
+                    area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    if (!exact || lines == 1 || area.measuredHeight <= MeasureSpec.getSize(heightSpec)) break
+                    lines--
+                }
                 val height = stageHeight(exact, MeasureSpec.getSize(heightSpec), area.measuredHeight)
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
@@ -811,20 +829,56 @@ class VoicePanel(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+            visibility = if (row == null) View.GONE else View.VISIBLE
+            // The full keyboard's row: the letters at the left, Enter at the right, where the keys have them.
+            if (row != null) addView(sideButton(R.drawable.sol_keyboard, tr("حروف", "Letters")).apply {
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showKeys()
+                }
+            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
             addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply { rightMargin = dp(12) })
             addView(sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete))
+            if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
+                enterKey = this
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    row.enter()
+                }
+            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
         }
-        panelBackspace = bottom
+        panelBackspace = bottom.takeIf { row == null } // the full keyboard's row stays
+        syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(16) })
+        ).apply { topMargin = dp(if (row == null) 16 else FRAME_PAD_DP) })
 
         render(controller.state)
         keyboardRoot = root
         showPanel(openPanel)
         return root
+    }
+
+    /** To the keys (the full keyboard). Speech already said is kept: a running dictation ends and its text is still written. */
+    private fun showKeys() {
+        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
+            controller.release()
+        }
+        onShowKeys?.invoke()
+    }
+
+    /** The row's Enter shows the picture of the keys' Enter for the field now open (spec ن۱), or the plain arrow. */
+    private fun syncEnter() {
+        val key = enterKey ?: return
+        val icon = keysRow?.enterIcon?.invoke()
+        if (icon != null) {
+            key.clearColorFilter()
+            key.setImageDrawable(icon)
+        } else {
+            key.setImageResource(R.drawable.sol_enter)
+            key.setColorFilter(theme.keyText)
+        }
     }
 
     /**
@@ -1336,6 +1390,8 @@ class VoicePanel(
         // and never overlap or touch the Samsung keyboard navigation bar.
         private const val BOTTOM_PAD_DP = 56
         private const val KEY_H_DP = 48
+        /** The panel's top, bottom and row margins inside the full keyboard's fixed frame. */
+        private const val FRAME_PAD_DP = 8
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
         private const val EMOJI_COLUMNS = 8
