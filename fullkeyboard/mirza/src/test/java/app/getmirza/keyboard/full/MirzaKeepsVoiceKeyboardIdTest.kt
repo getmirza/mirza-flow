@@ -35,6 +35,15 @@ class MirzaKeepsVoiceKeyboardIdTest {
     }
 
     @Test
+    fun `the voice keyboard app keeps its own id too`() {
+        val voice = File("../../keyboard/src/main/AndroidManifest.xml").readText()
+        assertTrue(Regex("""<service\s+android:name="app\.getmirza\.qalam\.FlowKeyboardService"""").containsMatchIn(voice))
+        val stub = File("../../keyboard/src/voiceOnly/java/app/getmirza/qalam/FlowKeyboardService.kt").readText()
+        assertTrue("the voice app's FlowKeyboardService is the voice keyboard", stub.contains(": VoiceKeyboardService()"))
+        assertTrue("built only into the voice app", File("../../keyboard/build.gradle.kts").readText().contains("src/voiceOnly/java"))
+    }
+
+    @Test
     fun `qalam's keyboard keeps its id`() {
         val qalam = File("../../app/src/main/AndroidManifest.xml").readText()
         assertTrue(Regex("""<service\s+android:name="\.FlowKeyboardService"""").containsMatchIn(qalam))

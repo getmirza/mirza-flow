@@ -81,9 +81,6 @@
 
         <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
         <service
-            android:name="app.getmirza.qalam.VoiceKeyboardService"
-            tools:node="remove" />
-        <service
             android:name="com.menny.android.anysoftkeyboard.SoftKeyboard"
             tools:node="remove" />
         <activity
@@ -100,8 +97,10 @@
 
         <!-- The unified Mirza full keyboard (voice by default; switches to Persian/English/Arabic keys). -->
         <!-- Declared under the voice keyboard's class name so its id survives the update (MirzaKeepsVoiceKeyboardIdTest). -->
+        <!-- Replaces the voice keyboard's declaration of the same name (its own class is only in keyboard/src/voiceOnly). -->
         <service
             android:name="app.getmirza.qalam.FlowKeyboardService"
+            tools:node="replace"
             android:directBootAware="true"
             android:exported="true"
             android:label="@string/ime_name"

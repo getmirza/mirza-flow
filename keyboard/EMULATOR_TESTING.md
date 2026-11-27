@@ -41,8 +41,8 @@ adb install -r mirza/build/outputs/apk/debug/mirza-debug.apk   # expected: "Succ
 ## 3. Select the keyboard
 
 ```sh
-adb shell ime enable app.getmirza.keyboard.full/.MirzaFullKeyboardService
-adb shell ime set app.getmirza.keyboard.full/.MirzaFullKeyboardService
+adb shell ime enable app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService
+adb shell ime set app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService
 ```
 
 Expected: `selected for user #0`.
