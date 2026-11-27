@@ -2,7 +2,7 @@ package app.getmirza.qalam
 
 /**
  * The keyboard's top bar (owner, 21 Nov: "like the Samsung keyboard": settings, emoji, clipboard, and the last
- * five dictations). Plain data here; [FlowKeyboardService] draws it.
+ * five dictations). Plain data here; [VoiceKeyboardService] draws it.
  */
 object KeyboardTools {
     enum class Panel { EMOJI, CLIPBOARD, RECENT }

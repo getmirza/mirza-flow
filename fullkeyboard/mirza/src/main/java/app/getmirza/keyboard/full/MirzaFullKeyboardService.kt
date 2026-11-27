@@ -1505,7 +1505,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun getSettingsInputMethodId(): String =
-        ComponentName(application, MirzaFullKeyboardService::class.java).flattenToShortString()
+        ComponentName(application, app.getmirza.qalam.FlowKeyboardService::class.java).flattenToShortString()
 
     // ---- Mode switching & toolbar actions -------------------------------------------------------
 
