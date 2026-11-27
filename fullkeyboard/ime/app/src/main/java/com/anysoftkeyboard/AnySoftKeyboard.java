@@ -95,6 +95,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   private boolean mAutoCap;
   private boolean mKeyboardAutoCap;
+  private boolean mCapsLockWaits;
 
   private static boolean isBackWordDeleteCodePoint(int c) {
     return Character.isLetterOrDigit(c);
@@ -330,6 +331,9 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
   @Override
   public void onFinishInputView(boolean finishingInput) {
     super.onFinishInputView(finishingInput);
+    // Mirza: caps lock ends with the keyboard's visit to a field, as before (the next field set the keys again).
+    mCapsLockWaits = false;
+    mShiftKeyState.reset();
 
     getInputView().resetInputView();
     if (BuildConfig.DEBUG) {
@@ -767,9 +771,14 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
 
   @Override
   public void onAlphabetKeyboardSet(@NonNull AnyKeyboard keyboard) {
+    // Mirza: caps lock is the person's own choice. It stays on through the symbols page and a language change; over
+    // letters without capitals (Persian, Arabic) it waits, so their shifted page does not open by itself.
+    final boolean capsLock = mShiftKeyState.isLocked() || mCapsLockWaits;
     super.onAlphabetKeyboardSet(keyboard);
     setKeyboardFinalStuff();
     mKeyboardAutoCap = keyboard.autoCap;
+    mCapsLockWaits = capsLock && !mKeyboardAutoCap;
+    if (capsLock && mKeyboardAutoCap) mShiftKeyState.toggleLocked();
     // Mirza (owner, 27 Nov): the capital one language asked for must not come along to the next language (Persian
     // opened on its shifted page after English). The shift is worked out again for the keyboard now set.
     updateShiftStateNow();
