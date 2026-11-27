@@ -24,6 +24,8 @@ class MirzaEditPanel(
     private val onAction: (EditAction) -> Unit,
     private val onKeys: () -> Unit,
 ) {
+    private val buttons = HashMap<EditAction, View>()
+
     val view: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         // Left to right, so the left arrow is on the left in every language.
@@ -37,7 +39,9 @@ class MirzaEditPanel(
 
     val isShowing: Boolean get() = view.visibility == View.VISIBLE
 
-    fun show(height: Int, bottomInset: Int) {
+    /** [sensitive]: a password or another sensitive field; copy and cut are not offered there, their places stay empty. */
+    fun show(height: Int, bottomInset: Int, sensitive: Boolean) {
+        for (action in SENSITIVE_HIDDEN) buttons[action]?.visibility = if (sensitive) View.INVISIBLE else View.VISIBLE
         view.layoutParams = view.layoutParams?.apply { this.height = height }
         view.setPadding(context.dp(4), context.dp(4), context.dp(4), bottomInset + context.dp(4))
         view.visibility = View.VISIBLE
@@ -54,7 +58,7 @@ class MirzaEditPanel(
         orientation = LinearLayout.HORIZONTAL
         actions.forEachIndexed { i, action ->
             val button = when {
-                action != null -> button(label(action), name(action)) { onAction(action) }
+                action != null -> button(label(action), name(action)) { onAction(action) }.also { buttons[action] = it }
                 i == 0 -> button(KEYS, KEYS) { onKeys() }
                 else -> View(context)
             }
@@ -81,6 +85,9 @@ class MirzaEditPanel(
     }
 
     companion object {
+        /** What could put a password on the clipboard. */
+        val SENSITIVE_HIDDEN = setOf(EditAction.COPY, EditAction.CUT)
+
         val KEYS: String get() = tr("کیبرد", "Keys")
 
         /** What the button shows: a word, or an arrow for the cursor keys. */

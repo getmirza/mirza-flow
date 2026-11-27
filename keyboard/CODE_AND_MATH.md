@@ -19,8 +19,14 @@ benchmarks only: no code, icon or design is taken from them.
 - Buttons: select all, select word, copy, cut, paste, undo, redo, line start, line end, four arrows, «کیبرد».
 - Select all, copy, cut and paste are the app's own menu actions (`InputConnection.performContextMenuAction`). The app
   decides what they do, so rich text and images keep working, and the keyboard reads nothing.
-- Undo and redo are key events: Ctrl+Z and Ctrl+Shift+Z. Android has no undo call for a keyboard; an app that knows
-  these keys undoes its own way.
+- Undo and redo are key events: Ctrl+Z and Ctrl+Shift+Z, with the same meta bits as the code page's Ctrl
+  (`META_CTRL_ON|META_CTRL_LEFT_ON`, and `META_SHIFT_ON|META_SHIFT_LEFT_ON` for redo) on the key down and the key up.
+  Android has no undo call for a keyboard; an app that knows these keys undoes its own way.
+- In a sensitive field (`FieldContext.sensitive`: a password of every kind, also a visible, a web and a number
+  password; a one-time code, a card, an IBAN, a phone, an e-mail) the page has no copy and no cut: their places are
+  empty, and the service refuses the two actions there. Standard Android fields refuse them for passwords themselves;
+  web views and custom editors may not, and a copied password would reach the system clipboard. Select all, select
+  word, paste, undo, redo and the cursor keys stay. The app's own menu is not changed.
 - Select word reads at most 64 characters on each side of the cursor and selects the letters around it.
 - The page takes the place of the keys below the top bar. The keyboard keeps its height (owner's rule).
 - «انتخاب» used to open the engine's own small pop-up. That pop-up is not reachable from Mirza's bar any more.
@@ -32,8 +38,13 @@ benchmarks only: no code, icon or design is taken from them.
 - Every key writes what it shows, also from the Persian letters: code is left to right, so no parenthesis is swapped
   and no hidden direction mark is written.
 - Ctrl and Alt are one-shot: a tap arms one (the key shows «[Ctrl]»), a second tap disarms it, and the next key that a
-  PC keyboard has uses it and clears it. They stay armed while the person changes the page, the language or shift, so
-  "Ctrl, then «ABC», then c" sends Ctrl+C. Both can be armed together.
+  PC keyboard has uses it and clears it. Both can be armed together.
+- Where they live (K1 review 1): on the code page, and on the letters reached straight from it with «ABC» / «اب». The
+  code page has no letters, so "Ctrl, then «ABC», then c" is the only way to Ctrl+C. On those letters the top bar
+  shows «کلید بعدی با Ctrl» in place of the suggestions; a tap on it or on «✕» cancels. Everything else clears them:
+  another symbols page, another language, an opened page (emoji, clipboard, edit, voice), the closed keyboard, a new
+  field. So a shortcut is never sent by surprise from a place that does not show it.
+- A one-shot Shift on the letters makes it Ctrl+Shift+letter, as a PC keyboard does, and is used up by it.
 - The key event is the PC key of the character: `c` is KEYCODE_C; `{` is Shift+LEFT_BRACKET; a capital letter adds
   Shift. Meta state: `META_CTRL_ON`, `META_ALT_ON`, `META_SHIFT_ON` with their left-side bits.
 - With the Persian letters shown, the key is the one of the standard Persian PC keyboard (ISIRI 9147): «ز» is C, «ر» is
@@ -96,9 +107,12 @@ Screenshots (on uln, not in the repository): `/home/mahdi/wt/fk-k1-shots/`.
 
 - An app must handle key events with Ctrl or Alt. Most text fields know Ctrl+A, C, X, V, Z; terminal apps take all of
   them. An app that ignores them does nothing, and the keyboard cannot tell.
-- The armed mark is on the Ctrl and Alt keys only. On the letters nothing shows that Ctrl is waiting.
-- Persian letters outside the 26 letter keys of a PC keyboard («ک گ و ج چ» and others) have no key: with Ctrl armed
-  they clear it and are written.
+- While Ctrl or Alt waits on the letters, its row takes the top bar: the suggestions and the tools come back when it
+  is used or cancelled.
+- Ctrl with a Persian letter uses the 26 letter keys of the Persian PC keyboard. «ک گ چ ج و ئ ژ» are on other keys
+  there and have no mapping: with Ctrl armed they clear it and are written as letters. For a shortcut on those keys
+  use the English letters. Arabic-only letters are not mapped either.
+- In a sensitive field the edit page offers no copy and no cut (see above); this also covers phone and e-mail fields.
 - The code page has no digit row (five rows are full). Digits are on the letters' number row, Latin in code mode.
 - Terminal apps are known by package name only; a terminal the list does not name gets no offer (the switch on the
   code page still works there).

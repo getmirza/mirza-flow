@@ -298,9 +298,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     /** Every key-down event the keyboard sent, whole (key code and meta state: Ctrl, Alt, Shift). */
     val keyDowns = mutableListOf<KeyEvent>()
+    /** Every key-up event the keyboard sent, whole. */
+    val keyUps = mutableListOf<KeyEvent>()
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) keyDowns += event
+        if (event.action == KeyEvent.ACTION_UP) keyUps += event
         if (event.action != KeyEvent.ACTION_UP) return true
         sentKeys += event.keyCode
         when (event.keyCode) {

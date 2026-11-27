@@ -173,6 +173,7 @@ class MirzaTopBar(
     /** The code-mode row (spec پ۱۷): on the code page in place of the symbols, and as an offer in a terminal app. */
     private var codeRow: View? = null
     private var showingCode = false
+    private var codeOverSuggestions = false
     /** «شعر و پیام» in «بیشتر» (spec ه۵); not in a private or sensitive field. */
     private var iranianTextsView: View? = null
     private var incognitoActive = false
@@ -445,9 +446,11 @@ class MirzaTopBar(
         sync()
     }
 
-    fun showCode(show: Boolean) {
-        if (showingCode == show) return
+    /** [overSuggestions]: the row is a state the person must see (an armed Ctrl), so it stands in place of the suggestions too. */
+    fun showCode(show: Boolean, overSuggestions: Boolean = false) {
+        if (showingCode == show && codeOverSuggestions == overSuggestions) return
         showingCode = show
+        codeOverSuggestions = overSuggestions
         sync()
     }
 
@@ -627,7 +630,7 @@ class MirzaTopBar(
         // On a symbols page its row stands where the suggestions would (spec م۲).
         val togglable = suggestionsAllowed || symbolsOpen
         val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
-            !(showingAi && (comparing || rewriteRunning))
+            !(showingAi && (comparing || rewriteRunning)) && !(showingCode && codeOverSuggestions)
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
         val toolsWanted = pageOpen || (togglable && toolsOnPurpose)
         // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).

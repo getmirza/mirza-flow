@@ -76,7 +76,10 @@ object MirzaCodeKeys {
     }
 }
 
-/** Ctrl and Alt as one-shot keys: a tap arms one (a second tap disarms it), the next key event uses both and clears them. */
+/**
+ * Ctrl and Alt as one-shot keys: a tap arms one (a second tap disarms it), the next key event uses both and clears
+ * them. The service clears them at everything but the step from the code page straight to the letters.
+ */
 class MirzaModifiers {
     var ctrl = false
         private set
@@ -219,10 +222,25 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
         val text = name(on)
         switch.text = text
         switch.contentDescription = text
+        close.contentDescription = tr("نه، ممنون", "No, thanks")
         close.visibility = if (offer) View.VISIBLE else View.GONE
     }
 
+    /** Ctrl or Alt waits on the letters (spec پ۱۶): the row names it, and a tap on it or on «✕» cancels. */
+    fun bindArmed(ctrl: Boolean, alt: Boolean) {
+        switch.text = tr("کلید بعدی با ", "Next key with ") + listOfNotNull("Ctrl".takeIf { ctrl }, "Alt".takeIf { alt }).joinToString("+")
+        switch.contentDescription = armedName(ctrl, alt)
+        close.contentDescription = tr("لغو", "Cancel")
+        close.visibility = View.VISIBLE
+    }
+
     companion object {
+        /** What the screen reader says for the waiting Ctrl or Alt; the tap cancels. */
+        fun armedName(ctrl: Boolean, alt: Boolean): String {
+            val keys = listOfNotNull(tr("کنترل", "Control").takeIf { ctrl }, tr("آلت", "Alt").takeIf { alt }).joinToString(tr(" و ", " and "))
+            return keys + tr(" روشن است؛ لغو", " is on; cancel")
+        }
+
         fun name(on: Boolean): String =
             if (on) tr("حالت کد در این برنامه: روشن", "Code mode in this app: on") else tr("حالت کد در این برنامه: خاموش", "Code mode in this app: off")
     }

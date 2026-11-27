@@ -278,6 +278,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
         topBar?.setSymbols(null)
+        // پ۱۶: Ctrl and Alt stay only on the step from the code page straight to the letters; another language clears them.
+        if (!codePageOpen) disarm()
         setCodePage(false)
         MirzaSymbolStore.save()
         keyAccess?.pageShown(MirzaKeyNames.language(language))
@@ -289,6 +291,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
         topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
         val codePage = keyboard.keyboardId == com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_CODE_PAGE_ID
+        if (!codePage) disarm()
         setCodePage(codePage)
         if (codePage) showModifiers()
         keyAccess?.pageShown(if (codePage) tr("صفحهٔ کد", "Code page") else MirzaKeyNames.symbols())
@@ -330,7 +333,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onCodePage = { onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true) },
         )
         topBar = bar
-        codeChip = MirzaCodeChipView(this, resolvePalette(), onToggle = { chooseCodeMode(!codeChoice) }, onClose = { chooseCodeMode(false) })
+        codeChip = MirzaCodeChipView(
+            this,
+            resolvePalette(),
+            onToggle = { if (armedOnLetters) disarm() else chooseCodeMode(!codeChoice) },
+            onClose = { if (armedOnLetters) disarm() else chooseCodeMode(false) },
+        )
             .also { bar.setCodeRow(it.view) }
         syncCodeRow()
         bar.setRewritesOffered(!keepsNothing())
@@ -1595,6 +1603,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clipPanel?.hide()
         iranianPanel?.hide()
         editPanel?.hide()
+        disarm() // پ۱۶: a page opened or the keyboard closed
         shots?.closeCrop()
         topBar?.setOpenPage(null)
     }
@@ -2217,7 +2226,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val container = askContainerView ?: return
         closePages()
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
-        editPanel?.show(height, container.bottomPadding)
+        editPanel?.show(height, container.bottomPadding, fieldDigits.field.sensitive)
     }
 
     /**
@@ -2225,6 +2234,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Ctrl+Z and Ctrl+Shift+Z key events, so an app that knows them undoes its own way; the cursor keys are key events.
      */
     private fun handleEditAction(action: EditAction) {
+        // A password or another sensitive field: nothing of it goes to the clipboard through the keyboard.
+        if (action in MirzaEditPanel.SENSITIVE_HIDDEN && fieldDigits.field.sensitive) return
         val menu = when (action) {
             EditAction.SELECT_ALL -> android.R.id.selectAll
             EditAction.COPY -> android.R.id.copy
@@ -2241,10 +2252,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 editConnection?.performContextMenuAction(menu)
             }
             action == EditAction.SELECT_WORD -> selectWordAtCursor()
+            // The same Ctrl (and Shift) a key of the code page sends: both bits, on the key down and the key up.
+            action == EditAction.UNDO || action == EditAction.REDO -> {
+                clearOwnWords() // undo and redo change text anywhere
+                lastWord.clear()
+                abortCorrectionAndResetPredictionState(false)
+                val ctrl = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_Z, if (action == EditAction.REDO) ctrl or SHIFT_META else ctrl)
+                syncTopBarVisibility()
+            }
             else -> dispatchFunctionKey(
                 when (action) {
-                    EditAction.UNDO -> KeyCodes.UNDO
-                    EditAction.REDO -> KeyCodes.REDO
                     EditAction.LEFT -> KeyCodes.ARROW_LEFT
                     EditAction.RIGHT -> KeyCodes.ARROW_RIGHT
                     EditAction.UP -> KeyCodes.ARROW_UP
@@ -2290,17 +2308,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!modifiers.armed) return false
         val stroke = MirzaCodeKeys.stroke(primaryCode)
         if (stroke == null) {
-            // A page, language or shift key keeps Ctrl and Alt armed; a character no PC key types ends them.
-            if (primaryCode > 0 && modifiers.clear()) showModifiers()
+            // A shift key, or the key to the letters, keeps Ctrl and Alt armed; a character no PC key types ends them.
+            if (primaryCode > 0) disarm()
             return false
         }
         clearOwnWords()
         lastWord.clear()
         abortCorrectionAndResetPredictionState(false)
         val shift = stroke.shift || (primaryCode > 0 && Character.isLetter(primaryCode) && mShiftKeyState.isActive)
-        sendDownUpKeyEvents(stroke.keyCode, modifiers.meta or if (shift) android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON else 0)
-        modifiers.clear()
-        showModifiers()
+        sendDownUpKeyEvents(stroke.keyCode, modifiers.meta or if (shift) SHIFT_META else 0)
+        disarm()
         return true
     }
 
@@ -2321,6 +2338,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         if (changed) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
     }
+
+    /**
+     * Ctrl and Alt stop waiting (spec پ۱۶, K1 review 1): they live on the code page and on the letters reached straight
+     * from it, where the top bar shows them. Every other page, another language, an opened page (emoji, clipboard,
+     * edit, voice), the closed keyboard and a new field clear them, so a shortcut is never sent by surprise.
+     */
+    private fun disarm() {
+        if (!modifiers.clear()) return
+        showModifiers()
+        syncCodeRow()
+    }
+
+    private val armedOnLetters: Boolean get() = modifiers.armed && !codePageOpen
 
     /** A field opened: the person's choice for its app; a terminal app with no choice yet gets the offer. */
     private fun startCodeMode() {
@@ -2360,8 +2390,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The code-mode row shows on the code page (the person's switch) and as the offer in a terminal app. */
     private fun syncCodeRow() {
-        codeChip?.bind(codeChoice, offer = codeOffered && !codePageOpen)
-        topBar?.showCode(codePageOpen || codeOffered)
+        val armed = armedOnLetters
+        if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt) else codeChip?.bind(codeChoice, offer = codeOffered && !codePageOpen)
+        topBar?.showCode(codePageOpen || codeOffered || armed, overSuggestions = armed)
     }
 
     /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */
@@ -2427,6 +2458,7 @@ private const val OWN_WORDS_TEXT_LIMIT = 4_000
 private const val OWN_WORD_AROUND = 64
 
 /** Keys that delete at the cursor: like letters, they drop only the changed words at or after it (spec پ۴الف). */
+private const val SHIFT_META = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
 private val DELETE_KEYS = setOf(KeyCodes.DELETE, KeyCodes.DELETE_WORD, KeyCodes.FORWARD_DELETE)
 
 /** Keys that change no text: they keep the person's own words (spec پ۴الف). Every other function key drops them. */
