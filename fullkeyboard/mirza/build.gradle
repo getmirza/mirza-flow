@@ -19,6 +19,8 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 // src/selfUpdate/AndroidManifest.xml (the silent-install permission and the installer's receiver).
 // The stores' payment screens (the voice keyboard's bazaar and myket source sets) are not part of the full keyboard yet.
 def store = providers.gradleProperty('store').getOrElse('')
+// Next-word LM test build for the owner (-PlmTest=true): release-signed, own package, never installs updates.
+def lmTest = providers.gradleProperty('lmTest').getOrElse('false').toBoolean()
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
 android {
@@ -92,6 +94,12 @@ android {
             buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
         }
         release {
+            if (lmTest) {
+                applicationIdSuffix '.lmtest'
+                versionNameSuffix '-lmtest'
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+                ndk { abiFilters 'arm64-v8a' }
+            }
             minifyEnabled false
             if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
         }
@@ -159,7 +167,7 @@ androidComponents {
     }
     // U3: the site and test builds install their own updates (src/selfUpdate); a store build never does (src/store).
     onVariants(selector().all()) { variant ->
-        variant.sources.manifests.addStaticManifestFile(store ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
+        variant.sources.manifests.addStaticManifestFile(store || lmTest ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
     }
     onVariants(selector().withBuildType('release')) { variant ->
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
