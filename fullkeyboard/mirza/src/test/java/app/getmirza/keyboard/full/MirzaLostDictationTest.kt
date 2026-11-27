@@ -1,0 +1,375 @@
+package app.getmirza.keyboard.full
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.ApiException
+import app.getmirza.qalam.AppIdentity
+import app.getmirza.qalam.DictationEngines
+import app.getmirza.qalam.MicRecorder
+import app.getmirza.qalam.RealtimeListener
+import app.getmirza.qalam.RealtimeSession
+import app.getmirza.qalam.RecentDictations
+import app.getmirza.qalam.ServerMessage
+import app.getmirza.qalam.VoicePanel
+import app.getmirza.qalam.tr
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.time.Duration
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * P0 (owner, 27 Nov 2026, on 1.0.27: "a long dictation went into cleanup, came back, and almost nothing of it was
+ * left"). Spec principle 3: the person's words are never lost. A dictation of several minutes goes through the real
+ * keyboard: the panel's record button, its dictation controller and its ports, live text in the field, the cleanup
+ * call (a local stand-in server: normal, cut short, a summary, late, an error), then «مرتب کن», «برگردان» and the word
+ * restore. Only the link to the recogniser and the microphone are stand-ins. The field always ends with the whole raw
+ * text or the whole cleaned text, and «دیکته‌های اخیر» always has the whole raw text.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaLostDictationTest {
+    private val kb = KeyboardHarness()
+    private val field get() = kb.field
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private val panel: VoicePanel
+        get() = MirzaFullKeyboardService::class.java.getDeclaredField("voicePanel").apply { isAccessible = true }.get(kb.service) as VoicePanel
+    private lateinit var server: HttpServer
+    /** What the stand-in server answers for the next cleanup; null: an error (502). */
+    @Volatile private var answer: String? = ""
+    /** While set, the stand-in server holds its answer until the test opens it (the person acts meanwhile). */
+    @Volatile private var hold: java.util.concurrent.CountDownLatch? = null
+    private val cleanups = java.util.concurrent.atomic.AtomicInteger()
+    private var link: RealtimeListener? = null
+    private lateinit var audio: java.io.File
+    private var liveBefore = false
+
+    /** About 2,900 characters and 560 words: a dictation of several minutes. */
+    private val raw = (1..80).joinToString(" ") { "علي می خوام جملهٔ شمارهٔ $it رو بگم" }
+    private val cleaned = (1..80).joinToString(" ") { "علی می‌خوام جملهٔ شمارهٔ $it رو بگم." }
+    private val cut = cleaned.take(cleaned.length / 3)
+
+    @Before
+    fun setUp() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/dictation/cleanup") { ex ->
+            ex.requestBody.readBytes()
+            cleanups.incrementAndGet()
+            hold?.await(20, java.util.concurrent.TimeUnit.SECONDS)
+            val text = answer
+            val body = (if (text == null) JSONObject().put("detail", "cleanup failed") else JSONObject().put("text", text).put("uid", "t1")).toString().toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(if (text == null) 502 else 200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        kb.start()
+        kb.attachWindow() // the first open is the voice screen
+        val prefs = app.getmirza.qalam.Prefs(context)
+        prefs.apiBase = "http://127.0.0.1:${server.address.port}"
+        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+        prefs.accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        // The stand-ins: a link that says what the test says, and silence for a microphone.
+        panel.openLink = { listener, _, _, _ -> link = listener; Link() }
+        audio = java.io.File.createTempFile("mic", ".pcm").apply { writeBytes(ByteArray(3_200)) }
+        MicRecorder.testInput = audio
+        // An earlier test of this run may have left the on-phone engine as the last one: cleanup is skipped after it.
+        DictationEngines::class.java.getDeclaredField("lastWasOffline").apply { isAccessible = true }.setBoolean(null, false)
+        liveBefore = AppIdentity.liveTextInField
+        AppIdentity.liveTextInField = true // as in the keyboard app (KeyboardApp)
+        context.getSharedPreferences("mirza_recent_dictations", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        hold?.countDown()
+        AppIdentity.liveTextInField = liveBefore
+        MicRecorder.testInput = null
+        audio.delete()
+        kb.stop()
+        server.stop(0)
+    }
+
+    private class Link : RealtimeSession() {
+        override fun sendAudio(buffer: ByteArray, length: Int) = Unit
+        override fun queuedBytes(): Long = 0
+        override fun end() = Unit
+        override fun cancel() = Unit
+    }
+
+    private fun settle() {
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        kb.idle()
+    }
+
+    private val buttons get() = kb.buttons(kb.voiceView).map(kb::name)
+    private val startName = tr("شروع دیکته", "Start dictation")
+    private val stopName = tr("پایان دیکته", "Stop dictation")
+    private val cancelName = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
+    private val recent get() = RecentDictations.list(context)
+
+    /** The person taps the record button and speaks [text]: its words come over the link and show in the field. */
+    private fun speak(text: String = raw) {
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        settle()
+        val words = text.split(" ")
+        for (part in words.chunked(40)) {
+            val said = part.joinToString(" ")
+            link!!.onMessage(ServerMessage.Final(if (part.last() === words.last()) said else "$said "))
+            settle()
+        }
+        assertEquals("the live text is in the field", text, field.value)
+    }
+
+    /** The person taps the button again; the recogniser says it has all the audio, and the cleanup call goes out. */
+    private fun stop() {
+        kb.tap(kb.voiceView, stopName)
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        settle()
+    }
+
+    /** Waits until the dictation is over (the button offers a new one). */
+    private fun untilDone() = kb.waitFor("the end of the dictation") { settle(); startName in buttons }
+
+    private fun dictate(serverAnswer: String?) {
+        answer = serverAnswer
+        speak()
+        stop()
+        untilDone()
+        assertEquals("one cleanup call", 1, cleanups.get())
+    }
+
+    // ---- The dictation itself: live text, then the cleanup answer ----------------------------------------------------
+
+    @Test
+    fun `P0-1 a normal cleanup answer - the field has the whole cleaned text, recent dictations has the whole raw text`() {
+        dictate(cleaned)
+        assertEquals(cleaned, field.value)
+        assertTrue("the raw text is in recent dictations", raw in recent)
+    }
+
+    @Test
+    fun `P0-2 a cleanup answer cut short is not written - the field keeps the whole raw text`() {
+        dictate(cut)
+        assertEquals(raw, field.value)
+        assertTrue("the raw text is in recent dictations", raw in recent)
+    }
+
+    @Test
+    fun `P0-3 a cleanup answer that summarises is not written - the field keeps the whole raw text`() {
+        dictate("هشتاد جمله گفته شد.")
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-4 an empty cleanup answer is not written - the field keeps the whole raw text`() {
+        dictate(" ")
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-5 a cleanup error - the field has the whole raw text`() {
+        dictate(null)
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-6 a late cut answer after the person moved the cursor - the whole raw text stays`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cut
+        speak()
+        stop()
+        field.setSelection(0, 0) // the person looks at the start of the message while the cleanup runs
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertTrue("the whole raw text is in the field: ${field.value.length} of ${raw.length} characters", raw in field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-7 a late normal answer after the app closed the live text - nothing of the dictation is missing`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.finishComposingText() // a chat app that settles the composing text by itself
+        field.setSelection(0, 0)
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertTrue("the whole raw or cleaned text is in the field", raw in field.value || cleaned in field.value)
+        assertTrue(raw in recent)
+    }
+
+    // ---- A dictation that ends without its final text ----------------------------------------------------------------
+
+    @Test
+    fun `P0-8 the keyboard closes while the person speaks - the words already shown stay in the field and in recent dictations`() {
+        speak()
+        kb.service.onFinishInputView(true)
+        settle()
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-9 the keyboard closes while the cleanup runs - the words stay in the field and in recent dictations`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.service.onFinishInputView(true)
+        settle()
+        hold!!.countDown()
+        settle()
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-10 the dictation fails while the person speaks - the words already shown stay in the field and in recent dictations`() {
+        speak()
+        link!!.onFailure(ApiException(401, "signed out"))
+        settle()
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
+    @Test
+    fun `P0-11 a cancel that stands takes the words out of the field, and recent dictations still has them`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.tap(kb.voiceView, cancelName) // a tap on the button while «در حال پاک‌نویس…» shows
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(4)) // the three seconds to undo pass
+        settle()
+        assertEquals("the person cancelled: nothing of the dictation is written", "", field.value)
+        assertTrue("the raw text is in recent dictations", raw in recent)
+    }
+
+    // ---- «مرتب کن», «برگردان» and the word restore on the long text ---------------------------------------------------
+
+    private val bar get() = kb.topBar.view
+    private val names get() = kb.buttons(bar).map(kb::name)
+    private val ai = tr("هوش مصنوعی میرزا", "Mirza AI")
+    private val tidyName = tr("مرتب کن", "Tidy")
+    private val undo = tr("برگردان", "Undo")
+    private val use = tr("بگذار", "Use it")
+    private val no = tr("نه", "No")
+
+    /** The long dictation is in the field as raw text; the person goes to the keys and opens the «میرزا» row. */
+    private fun openRow() {
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.putOnScreen()
+        field.appReplace(raw, cursor = 0)
+        kb.idle(500)
+        kb.tap(bar, ai)
+    }
+
+    private fun cursorAt(offset: Int) {
+        field.setSelection(offset, offset)
+        kb.idle(500)
+    }
+
+    @Test
+    fun `P0-12 «مرتب کن» on the long text, then «برگردان» - the whole raw text is back`() {
+        openRow()
+        answer = cleaned
+        kb.tap(bar, tidyName)
+        kb.waitFor("the tidy text") { settle(); field.value != raw }
+        assertEquals(cleaned, field.value)
+        kb.idle(500)
+        kb.tap(bar, undo)
+        settle()
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `P0-13 «مرتب کن» on the long text, one word restored, then «برگردان» - the whole raw text is back`() {
+        openRow()
+        answer = cleaned
+        kb.tap(bar, tidyName)
+        kb.waitFor("the tidy text") { settle(); field.value != raw }
+        kb.idle(500)
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+        kb.pick("علي")
+        assertEquals("only that word changed", "علي" + cleaned.drop(3), field.value)
+        cursorAt(0)
+        kb.tap(bar, ai)
+        kb.tap(bar, undo)
+        settle()
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `P0-14 a «مرتب کن» answer cut short is never written by itself - it is offered, and «نه» keeps the text`() {
+        openRow()
+        answer = cut
+        kb.tap(bar, tidyName)
+        kb.waitFor("the offer") { settle(); use in names }
+        assertEquals("nothing written yet", raw, field.value)
+        assertTrue("the review page shows", kb.rewritePanel.isShowing)
+        kb.tap(bar, no)
+        settle()
+        assertEquals(raw, field.value)
+        assertFalse(kb.rewritePanel.isShowing)
+    }
+
+    @Test
+    fun `P0-15 the person takes the short answer with «بگذار», and «برگردان» gives the whole raw text back`() {
+        openRow()
+        answer = cut
+        kb.tap(bar, tidyName)
+        kb.waitFor("the offer") { settle(); use in names }
+        kb.tap(bar, use)
+        kb.waitFor("the short text") { settle(); field.value == cut }
+        kb.idle(500)
+        kb.tap(bar, undo)
+        settle()
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `P0-16 the app reports a shorter text than it holds - «مرتب کن» and «برگردان» never remove the part they did not read`() {
+        openRow()
+        val seen = raw.indexOf(" علي", 1_000) // the app shares only this much of its text
+        field.readLimit = seen
+        answer = cleaned.take(cleaned.indexOf(" علی", 1_000))
+        kb.tap(bar, tidyName)
+        kb.waitFor("the tidy text") { settle(); field.value != raw }
+        kb.idle(500)
+        assertTrue("the part the app did not share is untouched", field.value.endsWith(raw.substring(seen)))
+        val tidied = field.value
+        field.readLimit = seen / 2 // now it shares even less: «برگردان» cannot be sure of the field
+        if (undo in names) kb.tap(bar, undo)
+        settle()
+        assertEquals("nothing removed", tidied, field.value)
+    }
+}

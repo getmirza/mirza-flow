@@ -1973,6 +1973,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 showServerRow(row)
             } else if (answer.first.trim() == text.trim()) {
                 topBar?.setAiState("متن مرتب بود", false)
+            } else if (!app.getmirza.qalam.KeptWords.enough(text, answer.first)) {
+                // The answer dropped much of the text (cut short, or a summary): shown beside the person's text, and
+                // written only if they choose it (owner, 27 Nov 2026: a long dictation was almost all lost).
+                offerRewrite(MirzaRewrite.TIDY, source, session, null, answer.first, answer.second, row.copy(message = SHORT_ANSWER))
             } else {
                 writeAiEdit(source, text, answer.first, answer.second, "مرتب شد")
             }
@@ -2497,6 +2501,8 @@ private const val WRITE_WAIT_MS = 500L
 
 /** A write the app took but changed, so the keyboard cannot tell exactly what is there now (V2 review 2 B). */
 private const val WRITTEN_CHECK = "متن نوشته شد؛ آن را نگاه کنید"
+/** Beside a «مرتب کن» answer that is offered, not written: it holds much less than the person's text. */
+private const val SHORT_ANSWER = "کوتاه‌تر از متن شما"
 
 /** The longest field the own-word check reads whole (R1); a longer one drops the records at its next report. */
 private const val OWN_WORDS_TEXT_LIMIT = 4_000

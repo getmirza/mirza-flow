@@ -160,6 +160,10 @@ class VoicePanel(
     /** The saved vocabulary on the server, null when unknown. Blocking; tests replace it. */
     var savedVocabulary: () -> List<String>? = { if (api.auth.isSignedIn) api.vocabularyTerms() else null }
 
+    /** Opens a dictation's link to the recogniser; tests replace it (no network). */
+    var openLink: (listener: RealtimeListener, languages: List<String>, attemptId: String, terms: () -> List<String>) -> RealtimeSession =
+        { listener, languages, attemptId, terms -> DictationEngines.open(this, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, terms) }
+
     /** Where the hints are read; tests run it in place. */
     var background: (Runnable) -> Unit = { io.execute(it) }
 
@@ -265,12 +269,14 @@ class VoicePanel(
                     val terms = if (hintsDropped) emptyList() else hintTerms()
                     lastSessionHints = terms.isNotEmpty()
                     val languages = if (englishRecordSession != null) listOf("fa") else detectDeviceLanguageHints(this@VoicePanel)
-                    return DictationEngines.open(this@VoicePanel, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, termsAtSend(terms))
+                    return openLink(listener, languages, attemptId, termsAtSend(terms))
                 }
 
                 override fun hintsSent() = lastSessionHints
                 override fun dropHints() { hintsDropped = true }
                 override fun runCommand(command: VoiceCommand) = runVoiceCommand(command)
+                // The raw text is listed before any rewrite of it: whatever the cleanup answers, it can be found again.
+                override fun heard(raw: String) = keepInRecent(raw)
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
                     val recorder = MicRecorder(onError = onError, onFrame = onFrame)
@@ -607,6 +613,8 @@ class VoicePanel(
     fun onFinishInputView() {
         stopDeleting()
         if (!ready) return
+        // The keyboard closed while a dictation ran: the words already shown stay. Not after the person's own cancel.
+        if (!controller.cancelPending) keepLive(ims.currentInputConnection)
         leaveField()
         showPanel(null)
         controller.cancel()
@@ -1330,8 +1338,21 @@ class VoicePanel(
 
     /** True while live text of the current dictation sits in the field as composing text. */
     private var liveInField = false
+    /** The live text last put in the field. */
+    private var liveText = ""
 
-    /** Live text in the field itself ([AppIdentity.liveTextInField]); removed again when the dictation ends without text. */
+    /**
+     * The dictation ended without its final text (it failed, or the keyboard closed): the live text stays in the field
+     * as it is, and Recent Dictations lists it (owner, 27 Nov 2026; spec principle 3). It was taken out before.
+     */
+    private fun keepLive(ic: android.view.inputmethod.InputConnection?) {
+        if (!liveInField) return
+        liveInField = false
+        ic?.finishComposingText()
+        keepInRecent(liveText)
+    }
+
+    /** Live text in the field itself ([AppIdentity.liveTextInField]); taken out again only by the person's own cancel. */
     private fun showLiveInField(state: DictationState) {
         if (!AppIdentity.liveTextInField || englishRecordSession != null) return
         val ic = currentInputConnection ?: return
@@ -1339,7 +1360,10 @@ class VoicePanel(
             is DictationState.Recording -> state.live
             is DictationState.Finishing -> state.live
             DictationState.Idle, is DictationState.Failed -> {
-                if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
+                // A failure keeps the words already shown ([keepLive]); a cancel takes them out (the controller hands
+                // them to Recent Dictations).
+                if (state is DictationState.Failed && !controller.cancelPending) keepLive(ic)
+                else if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
                 return
             }
             else -> return
@@ -1351,6 +1375,7 @@ class VoicePanel(
         if (voiceCommands && !liveInField && VoiceCommands.couldBe(live)) return
         ic.setComposingText(live, 1)
         liveInField = true
+        liveText = live
     }
 
     private fun render(state: DictationState) {

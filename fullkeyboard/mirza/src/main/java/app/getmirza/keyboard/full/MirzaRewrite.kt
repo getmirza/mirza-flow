@@ -23,6 +23,11 @@ enum class MirzaRewrite(
     BULLETS("bullets", "فهرست", true),
     /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
     OWN("own", "مثل خودم", true),
+    /**
+     * «مرتب کن» itself, only when its answer dropped much of the text ([app.getmirza.qalam.KeptWords]): then it is a
+     * proposal like the others, never written by itself (owner, 27 Nov 2026). No chip, and never sent as a style.
+     */
+    TIDY("tidy", "مرتب کن", true),
     ;
 
     companion object {

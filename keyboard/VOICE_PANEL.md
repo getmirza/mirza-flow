@@ -17,6 +17,16 @@ rewrites also use the V2 word-level restore when it can align the changes.
 Translation restores the Persian as a whole. A stale proposal cannot write
 into a changed field.
 
+## A dictation's words are never lost (P0, 27 Nov 2026)
+
+- A cleanup answer takes the live text's place only when it still holds the words: not blank, and at least 60% of the
+  words of a text of 20 words or more (`KeptWords`). Else the whole raw text is written and the panel says so.
+- The raw text is in «دیکته‌های اخیر» before cleanup starts. The cleaned text is listed above it once written.
+- A dictation that fails, or a keyboard that closes, leaves the live text in the field and lists it. A cancel takes
+  it out of the field and still lists it.
+- A «مرتب کن» answer that dropped much of the text is shown beside the person's text and written only on «بگذار».
+- Nothing is listed in private mode or in a sensitive field, as before.
+
 ## Rewrite API
 
 `POST /dictation/cleanup` uses the existing cleanup authentication, caller
