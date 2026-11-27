@@ -59,6 +59,20 @@ screen follow this table (`MirzaLicencesTest`).
 Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
 redistributed as word frequencies. Both are left for the owner (see the pull request).
 
+## Next-word language model (test build only, 27 Nov 2026)
+
+Persian next words and completions can come from a small language model trained by Mirza (`MirzaNextWordLm`,
+`MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). It is a TEST model: it is shipped only
+in a test build made by hand and is **not for release until the licences of its training data are reviewed**. Its
+files are not in git: `scripts/nextword_lm_assets.sh` copies `nextword_lm.int8.onnx` (12.4 MB) and
+`nextword_lm_pieces.tsv` into `mirza/src/main/assets` before the build (both are in `.gitignore`); a build without
+them, and a phone that fails the speed gate (slowest 5% of model runs above 20 ms, measured once per install, logged
+as `MirzaNextWordLm`), uses the tables alone. The model runs on the phone, reads only the words before the cursor,
+sends nothing and learns nothing; it adds words to the strip and never changes what space writes. `MirzaLicences` and
+the data-file table above do not list it yet: add its row and its training sources before any release. Until then
+`MirzaLicencesTest.everyShippedDataFileHasALicenceEntryAndATableRow` fails in a checkout that holds the model's files:
+that is the release guard doing its work, not a broken test (a checkout from git has no such file and passes).
+
 Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
 

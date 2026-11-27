@@ -1001,7 +1001,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           "handleSeparator: next suggestions for '%s': %d items",
           wordToOutput,
           nextSuggestions.size());
-      setSuggestions(nextSuggestions, -1);
+      setNextWordSuggestions(nextSuggestions);
     }
   }
 
@@ -1430,6 +1430,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     }
   }
 
+  /**
+   * Mirza: the strip after a finished word (a separator, or a word picked from the strip). The full
+   * keyboard adds its language model's next words here (MirzaNextWordLm).
+   */
+  protected void setNextWordSuggestions(@NonNull List<? extends CharSequence> suggestions) {
+    setSuggestions(suggestions, -1);
+  }
+
   @NonNull
   protected Suggest getSuggest() {
     return mSuggest;
@@ -1768,8 +1776,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         } else {
           final CharSequence radicalCode =
               isRadicalInputMode() && !typedWord.isEmpty() ? typedWord.getTypedWord() : null;
-          setSuggestions(
-              mSuggest.getNextSuggestions(suggestion, mWord.isAllUpperCase(), radicalCode), -1);
+          setNextWordSuggestions(
+              mSuggest.getNextSuggestions(suggestion, mWord.isAllUpperCase(), radicalCode));
         }
       }
     } finally {

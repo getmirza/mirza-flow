@@ -185,6 +185,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaOneSystemEntry.start(this)
         super.onCreate()
         MirzaPacks.installTables()
+        MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
@@ -652,6 +653,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (held == MirzaHeldDelete.Step.SKIP) return
         updateBar.onTyping()
         occasionBar.onTyping()
+        lmAsk++ // a model answer on its way was for the text before this key
         spaceSlide.forget()
         // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
         if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
@@ -1122,6 +1124,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
+        lmAsk++ // a model answer on its way was for the text before this pick
         // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
         val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
         savedOffers = emptyList()
@@ -1395,6 +1398,56 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         suggestions: List<CharSequence>,
         highlightedSuggestionIndex: Int,
     ) {
+        val ask = ++lmAsk // a model answer still on its way was for the strip before this one
+        showSuggestions(suggestions, highlightedSuggestionIndex, emptyList())
+        askLm(ask, suggestions, highlightedSuggestionIndex)
+    }
+
+    // ---- Next words and completions from the language model (test build, MirzaNextWordLm) ---------------------------
+
+    /** Counts the strips the engine set: the model's answer is shown only on the strip it was asked for. */
+    @Volatile private var lmAsk = 0
+
+    /** Inside the engine's strip after a finished word (the next words). */
+    private var lmNextWords = false
+
+    override fun setNextWordSuggestions(suggestions: List<CharSequence>) {
+        lmNextWords = true
+        try { super.setNextWordSuggestions(suggestions) } finally { lmNextWords = false }
+    }
+
+    /**
+     * Asks the model for the strip just shown: Persian keys, an ordinary text field with suggestions on, not private.
+     * The words before the cursor are read and the model runs on [MirzaNextWordLm.worker]; the answer is shown when
+     * the strip and the typed word are still the same. Space writes what it wrote before: [MirzaNextWordLm.merge].
+     */
+    private fun askLm(ask: Int, suggestions: List<CharSequence>, highlighted: Int) {
+        val lm = MirzaNextWordLm.words ?: return
+        val typed = currentComposedWord.typedWord.toString()
+        if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
+        if (!MirzaTypoFix.persianActive || !isPredictionOn() || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return
+        if (ownWordRestarting != null || currentComposedWord.cursorPosition() != typed.length) return
+        val prefix = MirzaNextWordLm.prefix(typed) ?: return
+        val ic = currentInputConnection ?: return
+        val asked = MirzaNextWordLm.LOOK_BEHIND + typed.length
+        MirzaNextWordLm.worker.execute {
+            if (ask != lmAsk) return@execute // more keys came while this waited: only the last strip is answered
+            val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
+            val context = MirzaNextWordLm.context(before, typed, cut = before.length >= asked) ?: return@execute
+            val fixer = MirzaTypoFix.fixer
+            val words = runCatching { lm.words(context, prefix) }
+                .onFailure { android.util.Log.w("MirzaNextWordLm", "no answer: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
+                // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
+                .filter { it != typed && ('\u200c' !in typed || it.startsWith(typed)) && fixer?.isOffensive(it) != true }
+            if (words.isEmpty()) return@execute
+            mainHandler.post {
+                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed) showSuggestions(suggestions, highlighted, words)
+            }
+        }
+    }
+
+    /** The strip: the engine's [suggestions], and the language model's words [lmWords] for the same text once they are known. */
+    private fun showSuggestions(suggestions: List<CharSequence>, highlightedSuggestionIndex: Int, lmWords: List<String>) {
         val own = ownWordRestarting?.takeIf { suggestions.isNotEmpty() }
         // Spec پ۷: the bar does not mark a word of the other script as the one space writes (commitWordToInput keeps it out).
         val spaceAt = highlightedSuggestionIndex.takeIf { it < 0 || MirzaMixedScript.sameScript(currentComposedWord.typedWord, suggestions.getOrNull(it) ?: "") } ?: -1
@@ -1404,7 +1457,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val typedNow = currentComposedWord.typedWord
         savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty() + wrongLanguageOffer(typedNow)
         spellWords = if (!keepsNothing() && typedNow.isNotEmpty()) list else emptyList()
-        val merged = MirzaSavedTexts.merge(list, highlighted, savedOffers)
+        val merged = MirzaSavedTexts.merge(MirzaNextWordLm.merge(list, highlighted, typedNow, lmWords), highlighted, savedOffers)
         savedOffersAt = merged.offersAt
         val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
         ownWordOffer = own?.takeIf { trimmed.suggestions.any { s -> s.toString() == it.typed } }
