@@ -213,8 +213,8 @@ class KeyboardHarness {
         idle()
     }
 
-    /** A swipe through the keys of [word], as MirzaBackspaceTest does it. */
-    fun swipe(word: String) {
+    /** A swipe through the keys of [word], as MirzaBackspaceTest does it. True: the engine wrote a word. */
+    fun swipe(word: String, mustWrite: Boolean = true): Boolean {
         val keyboard = service.keys()
         fun key(c: Char): Keyboard.Key = keyboard.keys.first { it.primaryCode == c.code }
         var from = key(word[0])
@@ -231,9 +231,11 @@ class KeyboardHarness {
             from = to
         }
         idle(16)
-        assertTrue("swipe accepted", service.onGestureTypingInputDone())
+        val accepted = service.onGestureTypingInputDone()
+        if (mustWrite) assertTrue("swipe accepted", accepted)
         service.onRelease(from.primaryCode)
         idle()
+        return accepted
     }
 
     /** Gives the swipe decoder of the current keys the test word list. */

@@ -35,6 +35,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var nullReplies = false
     /** A slow editor: questions about the selection time out (null); text before and after the cursor still answer. */
     var nullSelection = false
+    /** The app has no surrounding-text read (null), as every field before Android 12: the extracted text still answers. */
+    var noSurroundingText = false
     /** The app refuses deleteSurroundingText (returns false and changes nothing). */
     var failDeletes = false
     /** The app refuses setComposingRegion (returns false and changes nothing). */
@@ -200,7 +202,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     /** One coherent answer, as an Android 12+ text field gives it. */
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
         reads++
-        if (nullReplies || nullSelection) return null
+        if (nullReplies || nullSelection || noSurroundingText) return null
         val from = maxOf(0, selStart - beforeLength)
         val to = minOf(text.length, selEnd + minOf(afterLength, surroundingAfterLimit), maxOf(readLimit, selEnd))
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)

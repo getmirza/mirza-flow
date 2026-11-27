@@ -465,6 +465,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         if (!restarting) privateInSession = false
+        parenOpened = false
         digitRunOpen = false
         digitOffer = null
         digitUndo = null
@@ -625,7 +626,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 openMirzaSettings()
                 return
             }
-            KeyCodes.DELETE -> if (deleteWholeWord()) {
+            KeyCodes.DELETE -> if (deleteWholeWord() || deleteMarkedParenthesis()) {
                 touchWordStart = false
                 pushTouchContext()
                 clip?.onTyping()
@@ -649,6 +650,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
+        if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
         handlingKey = true
@@ -804,6 +806,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitRunOpen = false
         lastWord.clear()
         mWordRevertLength = 0
+        parenOpened = false // پ۱۴: what follows the parenthesis was not typed
     }
 
     /** One checked read of the selection now, as a range; null when the app does not say. */
@@ -1150,9 +1153,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** D2: an offensive word (score 1 in the Persian list) is never written by a swipe; it stays typeable. */
     override fun filterGestureCandidates(candidates: MutableList<String>) {
-        val fixer = MirzaTypoFix.fixer ?: return
-        if (!MirzaTypoFix.persianActive) return
-        candidates.removeAll { fixer.isOffensive(it) }
+        val fixer = MirzaTypoFix.fixer
+        if (fixer != null && MirzaTypoFix.persianActive) candidates.removeAll { fixer.isOffensive(it) }
+        // پ۱۴: the swipe gives a word, and the engine writes the first one right after this.
+        // A swipe that gives no word writes no mark; the parenthesis still waits for its first letter.
+        if (parenOpened && candidates.isNotEmpty()) markOpenedLine(MirzaParentheses.isLeftToRightLetter(candidates[0].codePointAt(0)))
     }
 
     override fun getRevertCursorPosition(): Int = revertEnd
@@ -1172,8 +1177,64 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var inSeparator = false
 
     override fun handleSeparator(primaryCode: Int) {
+        // پ۱۴: the engine writes the other parenthesis on right-to-left letters, in every field. A password, an address,
+        // an e-mail or a code is not Persian text: there the key writes what it shows.
+        val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        val written = MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind)
         inSeparator = true
-        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+        try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
+        parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
+        parenOpenedAt = -1
+    }
+
+    // ---- Parentheses (spec پ۱۴, keyboard/PARENTHESES.md) -------------------------------------------------------------
+
+    /** The last character written is an opening parenthesis from right-to-left keys in a text field with suggestions. */
+    private var parenOpened = false
+
+    /** Where the app reported the cursor after that parenthesis (-1: not reported yet). */
+    private var parenOpenedAt = -1
+
+    /** The marks the keyboard wrote itself: only these go with their parenthesis on backspace. */
+    private val ownMarks = MirzaParentheses.OwnMarks()
+
+    /** The app reports the cursor: once it is not where the parenthesis left it, the next letter is not its first one. */
+    private fun parenOpenedReport(selStart: Int, selEnd: Int) {
+        if (isOwnSelectionReport) return // the late report of an edit before the parenthesis
+        if (selStart == selEnd && parenOpenedAt < 0) parenOpenedAt = selEnd
+        else if (selStart != selEnd || selEnd != parenOpenedAt) parenOpened = false
+    }
+
+    /**
+     * The first character after an opening parenthesis from the Persian keys. A Latin letter ([latin]) at the start of
+     * a line would turn the line left to right in a field that follows its first letter, and «(test) سلام» would
+     * show the Latin word at the left: the right-to-left mark goes before the parenthesis. One read of the field, only
+     * here; where the app does not tell the place of the cursor, no mark is written (it could not be known again).
+     */
+    private fun markOpenedLine(latin: Boolean) {
+        parenOpened = false
+        if (!latin) return
+        val ic = editConnection ?: return
+        val now = snapshot(MirzaParentheses.LOOK_BEHIND) ?: return
+        if (now.selStart != now.selEnd || !MirzaParentheses.opensLine(now.before)) return
+        markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
+        ic.beginBatchEdit()
+        if (ic.deleteSurroundingText(1, 0)) {
+            ic.commitText("${MirzaParentheses.RLM}(", 1)
+            ownMarks.wrote(now.selStart - 1, inputSession)
+        }
+        ic.endBatchEdit()
+    }
+
+    /** A backspace on a parenthesis with a mark the keyboard wrote takes both, so no invisible character is left behind. */
+    private fun deleteMarkedParenthesis(): Boolean {
+        if (!ownMarks.any(inputSession)) return false
+        val ic = editConnection ?: return false
+        val now = snapshot(2) ?: return false
+        if (now.selStart != now.selEnd || !MirzaParentheses.endsWithMarked(now.before)) return false
+        if (!ownMarks.take(now.selStart - 2, inputSession)) return false
+        markExpectingSelectionUpdate()
+        return ic.deleteSurroundingText(2, 0)
     }
 
     private fun startBeforeWordRead() {
@@ -1318,6 +1379,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
         voicePanel.onSelectionReported(newSelStart, newSelEnd) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
         val atStart = newSelStart <= 0 && newSelEnd <= 0
