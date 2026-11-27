@@ -193,6 +193,83 @@ class MirzaAccessibilityTest {
         assertTrue("symbols page has the back-to-letters key", keys().any { it.primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE })
     }
 
+    // ---- ا۵: the characters of a long press (K2) ----
+
+    /** The actions the screen reader offers on the key of [code] besides the standard ones: label to action id. */
+    private fun longPressActions(code: Int): Map<String, Int> =
+        node(keys().indexOfFirst { it.primaryCode == code }).actionList
+            .filter { it.label != null }
+            .associate { it.label.toString() to it.id }
+
+    private fun choose(code: Int, label: String) {
+        val id = longPressActions(code)[label] ?: error("no action «$label» on key $code: ${longPressActions(code).keys}")
+        assertTrue("action «$label»", keyView().accessibilityNodeProvider!!.performAction(keys().indexOfFirst { it.primaryCode == code }, id, null))
+        kb.idle()
+    }
+
+    @Test
+    fun `ا۵ the characters of a long press are named actions of the key for the screen reader`() {
+        assertEquals("«ا» offers its four forms", listOf("نوشتن آ", "نوشتن أ", "نوشتن إ", "نوشتن ء"), longPressActions('ا'.code).keys.toList())
+        assertEquals("«ه»", listOf("نوشتن ۀ", "نوشتن ة"), longPressActions('ه'.code).keys.toList())
+        // A bare vowel mark has no sound of its own for a voice: each one has a spoken name.
+        val marks = longPressActions('ک'.code).keys
+        for (name in listOf("نوشتن فتحه", "نوشتن کسره", "نوشتن ضمه", "نوشتن تشدید", "نوشتن سکون")) assertTrue("«ک» offers «$name»: $marks", name in marks)
+        assertTrue("a key without a long press offers nothing more: ${longPressActions('ب'.code)}", longPressActions('ب'.code).isEmpty())
+
+        // Every long-press character of every key on every page is offered, each under its own name.
+        fun assertAllOffered(page: String) {
+            for (key in keys()) {
+                val chars = key.popupCharacters?.toString().orEmpty()
+                val count = chars.codePointCount(0, chars.length)
+                val offered = node(keys().indexOf(key)).actionList.filter { it.label != null }
+                assertEquals("$page: key «${key.label}» offers each of «$chars»: ${offered.map { it.label }}", count, offered.size)
+                assertEquals("$page: key «${key.label}» names differ", count, offered.map { it.label.toString() }.toSet().size)
+                assertEquals("$page: key «${key.label}» action ids differ", count, offered.map { it.id }.toSet().size)
+                assertTrue("$page: key «${key.label}» has no blank name", offered.none { it.label.toString().removePrefix("نوشتن").isBlank() })
+            }
+        }
+        MirzaSpaceLanguage.set(context, true) // the space bar's long press is then the language, not a character
+        assertAllOffered("persian letters")
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertAllOffered("persian symbols 1")
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertAllOffered("persian symbols 2")
+    }
+
+    @Test
+    fun `ا۵ choosing a long-press action writes that character, and the capital on a shifted english key`() {
+        choose('ا'.code, "نوشتن آ")
+        choose('ک'.code, "نوشتن تشدید")
+        assertEquals("آّ", kb.field.value)
+
+        // The English «e» takes its long press from a popup keyboard file, not from a list of characters.
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue(locale().startsWith("en"))
+        AppLanguage.current = Lang.EN
+        assertTrue("«e» offers é: ${longPressActions('e'.code).keys}", "Type é" in longPressActions('e'.code).keys)
+        choose('e'.code, "Type é")
+        assertEquals("آّé", kb.field.value)
+        kb.press(KeyCodes.SHIFT)
+        assertTrue("shifted «e» offers É: ${longPressActions('e'.code).keys}", "Type É" in longPressActions('e'.code).keys)
+        choose('e'.code, "Type É")
+        assertEquals("آّéÉ", kb.field.value)
+    }
+
+    @Test
+    fun `ا۵ the space bar offers the half-space only while its long press is not the language switch`() {
+        try {
+            MirzaSpaceLanguage.set(context, false)
+            assertEquals(listOf("نوشتن نیم‌فاصله"), longPressActions(KeyCodes.SPACE).keys.toList())
+            kb.type("می")
+            choose(KeyCodes.SPACE, "نوشتن نیم‌فاصله")
+            assertEquals("می‌", kb.field.value)
+            MirzaSpaceLanguage.set(context, true)
+            assertTrue("the long press is the language switch: ${longPressActions(KeyCodes.SPACE)}", longPressActions(KeyCodes.SPACE).isEmpty())
+        } finally {
+            MirzaSpaceLanguage.set(context, true)
+        }
+    }
+
     /**
      * The accessibility events the key view sends up towards the window (where the screen reader gets them). A named
      * function, not a lambda in the test: a class inside a test with a Persian name breaks incremental compilation.

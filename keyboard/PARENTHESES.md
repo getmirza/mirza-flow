@@ -79,6 +79,15 @@ cases 9–10 (the app's field, every keyboard).
    goes through the edit connection, so the app's late cursor reports of it are taken for the keyboard's own and
    the Latin word that follows stays composed (tests with late reports; see "Checked" below for the emulator).
 
+7. **No space after an opening bracket** (work package K2). A swiped word right after an opening bracket or
+   opening quote is written against it: «(they», not «( they». The swipe engine put a space before a swiped word
+   after every character except a space, a new line, an apostrophe and a hyphen. "Opening" is the character's own
+   Unicode class (open punctuation and initial quote: «( [ {», the guillemet U+00AB, the curly quotes U+201C and
+   U+2018, the Arabic ornate U+FD3F), not its drawn shape: rule 1 already stores U+0028 for the parenthesis a
+   Persian writer opens with. After a closing bracket, a word or a comma the space stays. A word picked from the
+   bar after an opening bracket never had a space before it; a test now guards that. The mark of rule 3 is still
+   written for a swiped Latin word (`MirzaParentheses.opens`, hook `isGestureJoinedTo` in the swipe engine).
+
 Why this and not more: with paired brackets in the layout algorithm, every other case in the table is already right
 without a mark, and a mark that is not needed is a stray character in what the person copies or sends. The mark of
 rule 3 is the only one a test showed to be needed and mendable.
@@ -98,9 +107,6 @@ backspace reads it), and once per backspace only while the field holds a mark th
   line turns left to right as before this change. Decision: the mark is written only for what the person types or
   swipes; a paste or a dictation never gets a hidden character added (tests show none is written, then or after).
 - **A pair put around selected text** (the engine wraps a selection when a parenthesis key is pressed) gets no mark.
-- **A swiped word after a parenthesis has a space before it** («( they»): the swipe engine adds a space after any
-  character that is not a space, an apostrophe or a hyphen. This was so before this change and is not changed here
-  (the swipe engine belongs to another work package).
 - **A person who turned suggestions off** gets no mark anywhere (rule 3).
 - The mark is also written in a field the app fixed right to left or left to right, where it is not needed: the
   keyboard cannot see the direction of the field. It is one invisible character in what is copied out.
@@ -118,6 +124,8 @@ backspace reads it), and once per backspace only while the field holds a mark th
 - **A mark that stops being needed** (the Latin word is deleted and a Persian one typed in its place) stays; the line
   is right to left either way.
 - **Brackets «[ ] { } < >» and «« »»** are not part of this change. The engine does not mirror them on the Persian keys.
+  So a Persian writer who picks the square bracket by its drawn shape stores the closing character first, and a
+  word swiped after it gets its space (rule 7 goes by the character, not the shape).
 - The mark of rule 3 for an Arabic line follows the same rule (the engine's swap is for every right-to-left layout).
 - Gboard and Samsung were not checked on a phone.
 

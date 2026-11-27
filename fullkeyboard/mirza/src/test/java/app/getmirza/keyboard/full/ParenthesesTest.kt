@@ -137,4 +137,11 @@ class ParenthesesTest {
         assertTrue("the newest are kept", marks.take(99, session = 3))
         assertFalse("the oldest are forgotten", marks.take(0, session = 3))
     }
+
+    @Test
+    fun `پ۱۴ an opening bracket or quote is told by its own class, not by its shape`() {
+        for (c in "([{«“‘‹\uFD3F") assertTrue("«$c» opens", MirzaParentheses.opens(c.code))
+        // A closing bracket, and what stands before a word in ordinary text.
+        for (c in ")]}»”’›\uFD3E،,.:؛!؟-'\" aا۱1\n\u200C\u200F") assertFalse("«$c» does not open", MirzaParentheses.opens(c.code))
+    }
 }

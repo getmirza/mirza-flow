@@ -51,6 +51,44 @@ Gate with the fix (26 November, `:mirza:checkReleaseSpeed`, 3 runs): 1 run passe
 
 The parent app emitted no separate open and switch samples. Its numbers come from the meter's summary line (six opens, ten switches); the 33 ms process-restart open was observed separately. Opening samples in the gate now record individual draws. The IME markers exclude any app start and graphics presentation time outside the marked interval. The existing keys marker can be replaced by an up event before the next draw. Character handoff precedes editor rendering. Suggestion processing time excludes its 80 ms scheduling delay and presentation. These distinctions matter when judging the absolute budgets.
 
+### Fixed defect in the gate: Android unselected the keyboard after the stop (K2, 27 November)
+
+The gate stopped with "the keyboard did not open in the benchmark draft within 30 s" (27 November, after the
+parentheses work). Cause, found on the emulator: for the cold open the gate runs `am force-stop` on the keyboard
+and then `ime set`. About 0.1 s after the stop, Android selects another keyboard (Gboard) in place of the stopped
+one (measured three times of three: 96, 103 and 109 ms). An `ime set` that reached the emulator before that moment
+was lost. Gboard then opened in the draft, "a keyboard is shown" was true, and the gate waited for a Mirza process
+that never started. Whether the run failed was a race between two commands; it did not depend on the build. In a
+check with one tap and no second try, two opens of five failed, both with Gboard selected.
+
+Fix (`select_keyboard` in `speed_guard.py`): after the stop the gate waits for Android's change, selects the
+keyboard, and goes on only when it has stayed selected for a second. Checked on the emulator: stop, select and open
+six times, six opened. When the keyboard still does not open, the message now names the selected keyboard and says
+whether any keyboard is shown.
+
+The gate also takes the app id from the APK it installs (`aapt2 dump packagename`) and the keyboard's id from the
+emulator's own list, so it follows the build when the id changes from `app.getmirza.keyboard.full` to
+`app.getmirza.keyboard`. `--measure` (no APK) measures the selected Mirza full keyboard, or the only one installed.
+
+Gate with the fix (27 November 2026, `:mirza:checkReleaseSpeed`, one run in a fresh session, release APK SHA-256
+`42f5d8aa…762435` of branch `feature/full-keyboard-k2`): passed. This is the first release run that reached the
+comparison with the baseline. Tap pace: mean gap 100.08 ms, p95 jitter 18 ms. Host load about 13 to 25.
+
+| Measurement | p50 / p95 (ms) or share | Baseline limit |
+|---|---:|---|
+| key_reaction | 63 / 170 | inside |
+| char_written | 18 / 116 | inside |
+| suggestions | 1 / 4 | inside |
+| open_cold | 23 | inside |
+| open_warm | 9 / 16 | inside |
+| switch | 10 / 17 | inside |
+| typing_slow | 88.42% | inside |
+| swiping_slow | 75.00% | inside |
+| 10 taps a second | all 200 characters in order | exact |
+
+The run before the fix on the same day (base commit `aba6516b`) got past the open by chance and was refused by the
+tap injector's own pace check (p95 jitter 52 ms on a host at load 15 to 27): the fixture, not the keyboard.
+
 ### Before trace
 
 `adb shell atrace --async_start -c -b 65536 gfx input view wm am sched binder_driver dalvik` while running the legacy workload against the parent release, then `adb shell atrace --async_stop -z`. The trace includes 225 DOWN and 225 UP dispatches. For PID 3572, nested trace sections had these durations. Totals overlap.
@@ -95,10 +133,11 @@ Run the same protocol on the owner's phone and a mid-range Android phone. On the
 6. **Slow frames.** With USB debugging connected, get the actual Mirza package using `adb shell ime list -s`. Reset its graphics statistics immediately before each workload, then collect them immediately after. Run the 200 taps and a 15-swipe run separately. Use `Janky frames / Total frames rendered` for Android deadline misses. Also collect `framestats` for the keyboard window to compute the 60 Hz slow-frame measure. Count valid frame rows with `FrameCompleted - IntendedVsync > 16,666,667 ns` and report the denominator. For another refresh rate record the frame interval and judge misses against the platform deadline.
 
 ```sh
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full reset
+# APP = the part before «/» of the Mirza line in `adb shell ime list -s`
+adb shell dumpsys gfxinfo "$APP" reset
 # Run one workload, then capture:
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full
-adb shell dumpsys gfxinfo app.getmirza.keyboard.full framestats
+adb shell dumpsys gfxinfo "$APP"
+adb shell dumpsys gfxinfo "$APP" framestats
 ```
 
 For the side-by-side decision, compare the same visible screen endpoints from steps 1–4 across all three keyboards. Samsung comparison requires a phone that offers Samsung Keyboard. Keep the videos and sample table with the build SHA. The emulator's software graphics and IME marker timings cannot satisfy this phone comparison.

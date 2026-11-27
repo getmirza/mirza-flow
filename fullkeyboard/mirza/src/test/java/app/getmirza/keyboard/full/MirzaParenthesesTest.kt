@@ -212,6 +212,71 @@ class MirzaParenthesesTest {
         assertEquals("the letter typed next still gets the mark", "$rlm(h", kb.field.value)
     }
 
+    // ---- K2: a swiped or picked word right after an opening bracket ----
+
+    /** The swipe engine put a space before every swiped word that follows a character: «( they». None after an opening bracket. */
+    @Test
+    fun `پ۱۴ a swiped word right after an opening parenthesis has no space before it`() {
+        english("hello"); kb.space(); open(); kb.settle(); kb.swipeReady()
+        kb.swipe("they")
+        assertEquals("hello (they", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ a swiped persian word right after the opening parenthesis of the persian keys has no space before it`() {
+        persian("من"); kb.space(); open(); kb.settle(); kb.swipeReady()
+        kb.swipe("سلام")
+        assertEquals("من (سلام", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ a swiped latin word at the start of a persian line keeps its mark and gets no space`() {
+        open(); letters("en"); kb.settle(); kb.swipeReady()
+        kb.swipe("they")
+        assertEquals("$rlm(they", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ no space before a swiped word after the other opening brackets and quotes`() {
+        letters("en"); kb.settle(); kb.swipeReady()
+        // The square and curly brackets, the guillemet, the curly quote, and the Arabic ornate opening parenthesis.
+        for (opening in listOf("[", "{", "«", "“", "\uFD3F")) {
+            kb.service.ownEdit(opening); kb.idle()
+            kb.swipe("they")
+            assertTrue("after «$opening»: «${kb.field.value}»", kb.field.value.endsWith("${opening}they"))
+            kb.space()
+        }
+    }
+
+    @Test
+    fun `پ۱۴ a swiped word after a closing bracket, a word or a comma still gets its space`() {
+        letters("en"); kb.settle(); kb.swipeReady()
+        for (before in listOf(")", "]", "}", "»", "”", "hello", ",")) {
+            kb.service.ownEdit(before); kb.idle()
+            kb.swipe("they")
+            assertTrue("after «$before»: «${kb.field.value}»", kb.field.value.endsWith("$before they"))
+            kb.space()
+        }
+    }
+
+    @Test
+    fun `پ۱۴ a swiped word at the start of a new line has no space before it`() {
+        kb.open(message())
+        english("hello"); kb.press(KeyCodes.ENTER); kb.settle(); kb.swipeReady()
+        kb.swipe("they")
+        assertEquals("hello\nthey", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ a suggestion picked right after an opening parenthesis has no space before it`() {
+        english("hello"); kb.space(); open()
+        kb.type("th"); kb.pick("they")
+        assertEquals("the word typed after the parenthesis", "hello (they ", kb.field.value)
+        open(); kb.settle(); kb.swipeReady()
+        kb.swipe("they"); kb.pick("the")
+        assertEquals("another word chosen for the swiped one", "hello (they (the ", kb.field.value)
+    }
+
     @Test
     fun `پ۱۴ an english sentence with a persian word in parentheses`() {
         english("hello"); kb.space(); open(); persian("سلام"); letters("en"); close(); kb.space(); kb.type("they")

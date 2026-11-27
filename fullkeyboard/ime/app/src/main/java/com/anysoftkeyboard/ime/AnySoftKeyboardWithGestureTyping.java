@@ -528,7 +528,8 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
             int lastCodePoint = Character.codePointBefore(toLeft, toLeft.length());
             if (Character.isWhitespace(lastCodePoint)
                 || lastCodePoint == (int) '\''
-                || lastCodePoint == (int) '-') {
+                || lastCodePoint == (int) '-'
+                || isGestureJoinedTo(lastCodePoint)) {
               Logger.v(TAG, "Separator found, not adding a space.");
             } else {
               ic.commitText(new String(new int[] {KeyCodes.SPACE}, 0, 1), 1);
@@ -601,6 +602,14 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
    * the first one is composed.
    */
   protected void filterGestureCandidates(List<String> candidates) {}
+
+  /**
+   * Mirza hook: true when a swiped word is written right after this character with no space between them (an
+   * opening bracket). Called once per swipe, with the character before the cursor.
+   */
+  protected boolean isGestureJoinedTo(int codePointBefore) {
+    return false;
+  }
 
   private void confirmLastGesture(boolean withAutoSpace) {
     if (mJustPerformedGesture) {
