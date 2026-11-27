@@ -84,3 +84,17 @@ Limits known:
   live text stays in the field and the cleaned text is in «دیکته‌های اخیر».
 - An app that refuses `setComposingRegion`: the same.
 - Not checked on the emulator after review 1 (unit tests only).
+
+## Review 2 follow-ups (27 Nov) — branch `fix/full-keyboard-p0b`
+1. A final text that could not take the live text's place is no longer silent. The full keyboard's voice panel says
+   «متن مرتب‌شده نوشته نشد؛ در «دیکته‌های اخیر» هست» while idle, until the next recording starts
+   (`VoicePanel.notWrittenNote`, set in `insertDictation`). Three cases: the person changed the live text, the app
+   shares only part of a long text, the app refuses `setComposingRegion`. In private mode or a sensitive field the
+   text is not kept, so the line is only «متن مرتب‌شده نوشته نشد». The voice-only keyboard says nothing, as before.
+   Tests P0-22 to P0-26 and one in `VoiceOnlyKeyboardUnchangedTest`; P0-22 to P0-26 failed before the change.
+2. Tests only (the behaviour was there): a cancel that stands in private mode or a sensitive field keeps no audio and
+   lists nothing. `LostDictationTest` (3 tests, the controller) and P0-27, P0-28 (the real keyboard). They passed at
+   once; each fails when `mayKeepAudio` or the gate in `keepInRecent` is taken out (tried, then put back).
+3. `VoicePanel.onDestroy` keeps the live text like `onFinishInputView` (`keepLive`): P0-29, failed before.
+
+Not done: no emulator run (unit tests only). The on-phone choice (`onPhoneByChoice`) has no cancel test of its own.

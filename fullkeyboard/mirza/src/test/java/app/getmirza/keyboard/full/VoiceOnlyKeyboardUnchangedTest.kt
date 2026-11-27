@@ -67,6 +67,12 @@ class VoiceOnlyKeyboardUnchangedTest {
     }
 
     @Test
+    fun `the voice keyboard gets no line about a tidied text that was not written`() {
+        assertEquals(null, VoicePanel.notWrittenNote(fullKeyboard = false, kept = true))
+        assertEquals(null, VoicePanel.notWrittenNote(fullKeyboard = false, kept = false))
+    }
+
+    @Test
     fun `the voice keyboard's tools bar keeps its short english key and the recent dictations icon, and explains nothing`() {
         val root = panelView()
         named(root, tr("ابزارهای بیشتر", "More tools")).performClick()

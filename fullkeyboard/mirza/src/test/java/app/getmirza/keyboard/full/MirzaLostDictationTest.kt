@@ -279,6 +279,119 @@ class MirzaLostDictationTest {
         assertTrue(raw in recent)
     }
 
+    // P0 review 2, 2c and 3: a final text that was not written is said in the panel, never silent.
+
+    private val status: String
+        get() = kb.views(kb.voiceView).filterIsInstance<android.widget.TextView>()
+            .first { it.accessibilityLiveRegion == android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }.text.toString()
+    private val notWritten = tr("متن مرتب‌شده نوشته نشد؛ در «دیکته‌های اخیر» هست", "The tidied text was not written; it is in “Recent dictations”")
+
+    /** The cleanup answers [cleaned] after [meanwhile] happened in the field. */
+    private fun dictateWhile(meanwhile: () -> Unit) {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        meanwhile()
+        settle()
+        hold!!.countDown()
+        untilDone()
+    }
+
+    @Test
+    fun `P0-22 the person changed the live text - the panel says the tidied text was not written and where it is`() {
+        val edited = raw.replaceFirst("جملهٔ شمارهٔ 40 ", "")
+        dictateWhile { field.appReplace(edited) }
+        assertEquals(edited, field.value)
+        assertEquals(notWritten, status)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-23 the app shares only part of the long text - the panel says the tidied text was not written`() {
+        dictateWhile { field.readLimit = 1_000 }
+        assertEquals(raw, field.value)
+        assertEquals(notWritten, status)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-24 the app refuses the place of the final text - the panel says the tidied text was not written`() {
+        dictateWhile { field.failReplace = true }
+        assertEquals(raw, field.value)
+        assertEquals(notWritten, status)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-25 a written final text says nothing of the kind, and the next dictation clears the line`() {
+        dictateWhile { field.failReplace = true }
+        assertEquals(notWritten, status)
+        field.failReplace = false
+        field.appReplace("")
+        settle()
+        answer = "دیکتهٔ کوتاه بعدی."
+        speak("خب دیکتهٔ کوتاه بعدی")
+        assertFalse("the line goes when the next dictation starts", notWritten == status)
+        stop()
+        kb.waitFor("the end of the next dictation") { settle(); startName in buttons && field.value == answer }
+        assertEquals(tr("برای گفتن، میکروفون را بزن", "Tap the microphone to speak"), status)
+    }
+
+    @Test
+    fun `P0-26 in private mode the unwritten tidied text is nowhere, and the panel does not say it is in recent dictations`() {
+        kb.service.privateMode(true)
+        settle()
+        dictateWhile { field.failReplace = true }
+        assertEquals(raw, field.value)
+        assertEquals(tr("متن مرتب‌شده نوشته نشد", "The tidied text was not written"), status)
+        assertTrue("nothing is kept in private mode", recent.isEmpty())
+    }
+
+    // P0 review 2, 2b: a cancel that stands in private mode or a sensitive field keeps nothing on the phone.
+
+    private val spoolFiles get() = java.io.File(context.filesDir, "dictation-spool").listFiles().orEmpty().toList()
+
+    private fun cancelThatStands() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.tap(kb.voiceView, cancelName)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(4)) // the three seconds to undo pass
+        settle()
+        assertEquals("the person cancelled: nothing of the dictation is written", "", field.value)
+    }
+
+    @Test
+    fun `P0-27 a cancel that stands in private mode keeps no audio and lists nothing in recent dictations`() {
+        kb.service.privateMode(true)
+        settle()
+        cancelThatStands()
+        assertTrue("no audio on the phone: $spoolFiles", spoolFiles.isEmpty())
+        assertTrue("nothing in recent dictations", recent.isEmpty())
+    }
+
+    @Test
+    fun `P0-28 a cancel that stands in a sensitive field keeps no audio and lists nothing in recent dictations`() {
+        kb.open(kb.textField().apply { imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })
+        settle()
+        cancelThatStands()
+        assertTrue("no audio on the phone: $spoolFiles", spoolFiles.isEmpty())
+        assertTrue("nothing in recent dictations", recent.isEmpty())
+    }
+
+    // P0 review 2, 2b minor: the keyboard service ends while a dictation runs.
+
+    @Test
+    fun `P0-29 the keyboard service is destroyed while the person speaks - the words stay in the field and in recent dictations`() {
+        speak()
+        panel.onDestroy()
+        settle()
+        assertEquals(raw, field.value)
+        assertTrue(raw in recent)
+    }
+
     // P0 review 1, finding 2: the raw text stays findable after later dictations.
 
     @Test
