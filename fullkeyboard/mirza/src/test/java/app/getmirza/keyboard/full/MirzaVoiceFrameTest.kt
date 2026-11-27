@@ -334,7 +334,7 @@ class MirzaVoiceFrameTest {
         kb.idle()
         height()
         val message = status.text.toString()
-        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("را بزن و وارد شو.", "and sign in.")))
+        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("دکمهٔ تنظیمات را بزن.", "tap the settings button.")))
         val layout = status.layout
         assertTrue("the message does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
         assertEquals("its end is in view", layout.height - status.height, status.scrollY)

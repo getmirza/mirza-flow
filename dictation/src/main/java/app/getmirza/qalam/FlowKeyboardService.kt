@@ -775,7 +775,7 @@ class VoicePanel(
             }
         }
         area.addView(FrameLayout(this).apply {
-            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
             if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
@@ -783,7 +783,9 @@ class VoicePanel(
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+            // The full keyboard: the status keeps one height whatever it says, so no text moves the microphone under it
+            // (lines of some letters are taller than others; seen on the emulator, O27C). It still gives way first.
+            if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else status.lineHeight * STATUS_LINES + dp(STATUS_GAP_DP),
             if (row == null) 0f else 1f,
         ).apply { if (row == null) bottomMargin = dp(STATUS_GAP_DP) })
         statusView = status
@@ -1056,9 +1058,12 @@ class VoicePanel(
         // The first time the tools show with «فارسی بگو، انگلیسی بنویس» among them, one sentence says what it does.
         if (open && englishButton?.visibility == View.VISIBLE && !prefs.englishToolExplained) {
             prefs.englishToolExplained = true
+            status.setTextColor(theme.statusText)
             status.showTail(ENGLISH_HINT, STATUS_LINES)
         } else if (status.text.toString() == ENGLISH_HINT) {
-            status.showTail(if (englishActive()) ENGLISH_ON else statusText(DictationState.Idle, false), STATUS_LINES)
+            // The explanation goes with the tools: the status says again what the microphone does now.
+            val state = controller.state.takeUnless { it is DictationState.Failed } ?: DictationState.Idle
+            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline), STATUS_LINES)
         }
     }
 
@@ -1355,7 +1360,7 @@ class VoicePanel(
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            render(DictationState.Failed(tr("برای دیکته حساب میرزا لازم است: دکمهٔ تنظیمات (چرخ‌دنده) را بزن و وارد شو.", "Dictation needs a Mirza account: tap the settings button (the gear) and sign in.")))
+            render(DictationState.Failed(tr("برای دیکته وارد حساب میرزا شو: دکمهٔ تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button.")))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
