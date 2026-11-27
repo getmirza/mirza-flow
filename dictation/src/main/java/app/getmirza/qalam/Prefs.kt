@@ -34,6 +34,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
+    /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
+    var englishToolExplained: Boolean
+        get() = prefs.getBoolean("english_tool_explained", false)
+        set(value) = prefs.edit().putBoolean("english_tool_explained", value).apply()
+
     /** The server ended the session (a refused renewal): the next screen explains it once, then clears this. */
     var sessionEndedNotice: Boolean
         get() = prefs.getBoolean("session_ended_notice", false)

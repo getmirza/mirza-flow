@@ -370,7 +370,7 @@ class DictationController(
         releasedWhileConnecting = true
         markReleased()
         ports.stopMic()
-        set(DictationState.Finishing(tr("در حال اتصال…", "Connecting…")))
+        set(DictationState.Finishing(CONNECTING_AFTER_RELEASE))
         val gen = generation
         ports.postDelayed(OPEN_AFTER_RELEASE_MS) {
             if (gen == generation && !hasOpenedSession && state is DictationState.Finishing && !finishedViaAsync) {
@@ -713,7 +713,7 @@ class DictationController(
             discardSpool().also { fail(tr("صدایی ضبط نشد", "Nothing was recorded")) }
             return
         }
-        set(DictationState.Finishing(tr("در حال ارسال صدا…", "Sending audio…")))
+        set(DictationState.Finishing(SENDING_AUDIO))
         val op = operationId
         ports.transcribeAsync(audio, operationId) { result ->
             ports.post {
@@ -898,6 +898,10 @@ class DictationController(
     private fun errorText(error: Throwable): String = UserErrors.text(error)
 
     companion object {
+        /** Progress shown as the live text of [DictationState.Finishing] while no word has come yet. */
+        val CONNECTING_AFTER_RELEASE: String get() = tr("در حال اتصال…", "Connecting…")
+        val SENDING_AUDIO: String get() = tr("در حال ارسال صدا…", "Sending audio…")
+
         /** Connection failures allowed in total before the recording is sent for batch transcription. */
         const val MAX_RETRIES = 3
         const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
