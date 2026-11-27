@@ -227,7 +227,10 @@ class MirzaOwner27cTest {
         kb.tap(kb.voiceView, dots)
         layout()
         assertEquals("no «FA→EN» in the bar either", emptyList<String>(), cryptic())
-        assertTrue("the bar shows «$english» written out: ${shownTexts()}", english in shownTexts())
+        // O27C review 1: the whole name wrapped to two lines on a 360 dp phone. The bar shows «انگلیسی بنویس»; the
+        // button's name for the screen reader is the whole «فارسی بگو، انگلیسی بنویس».
+        assertTrue("the bar shows «$englishShort» written out: ${shownTexts()}", englishShort in shownTexts())
+        assertEquals("the button with the whole name shows it", englishShort, (button(english) as TextView).text.toString())
     }
 
     @Test
