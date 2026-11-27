@@ -32,6 +32,12 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:replace="android:name,android:allowBackup,android:fullBackupOnly,android:icon,android:label,android:roundIcon,android:theme">
+        <!-- onnxruntime-android (next-word model) ships a usage reporter that sends events to Microsoft. Nothing the
+             keyboard does may leave the phone without the owner's decision: the reporter is removed here and its
+             events are switched off in code (MirzaNextWordLm.load). -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
+
 
         <!-- Also accept OAuth / payment callbacks under app.getmirza.keyboard.full alongside app.getmirza.keyboard. -->
         <activity

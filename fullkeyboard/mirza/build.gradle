@@ -85,6 +85,12 @@ android {
         }
     }
     buildTypes {
+        // Language-model test build (feature/full-keyboard-nextword-lm): installs beside the real keyboard and never updates itself.
+        debug {
+            applicationIdSuffix '.lmtest'
+            versionNameSuffix '-lmtest'
+            buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+        }
         release {
             minifyEnabled false
             if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release

@@ -32,6 +32,10 @@ object MirzaNextWordLm {
 
     /** Starts of the model that may end without an answer (the process died while it loaded) before it stays off. */
     private const val MAX_TRIES = 2
+
+    /** Slow speed gates (each at a later keyboard start) before the model stays off for this install. */
+    private const val MAX_SLOW = 3
+    private const val GATE_DELAY_MS = 5_000L
     private const val TAG = "MirzaNextWordLm"
     private const val PREFS = "mirza_nextword_lm"
 
@@ -67,9 +71,10 @@ object MirzaNextWordLm {
     private fun load(app: Context) {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val install = "${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
-        val measured = prefs.getString("measured", null) == install
-        if (measured && !prefs.getBoolean("fast", false)) {
-            android.util.Log.i(TAG, "off for this install: too slow when measured (p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
+        val measured = prefs.getString("measured", null) == install && prefs.getBoolean("fast", false)
+        val slow = if (prefs.getString("slow_install", null) == install) prefs.getInt("slow", 0) else 0
+        if (slow >= MAX_SLOW) {
+            android.util.Log.i(TAG, "off for this install: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
             return
         }
         val tries = if (prefs.getString("tried", null) == install) prefs.getInt("tries", 0) else 0
@@ -81,14 +86,19 @@ object MirzaNextWordLm {
 
         val pieces = MirzaLmPieces.parse(app.assets.open(PIECES).bufferedReader().use { it.readText() })
         val env = OrtEnvironment.getEnvironment()
+        env.setTelemetry(false)                                            // nothing leaves the phone
         val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
         val session = env.createSession(app.assets.open(MODEL).use { it.readBytes() }, options)
         val lm = MirzaLmPredictor(pieces, env, session)
         if (!measured) {
+            // Measured once the keyboard has settled, after one run to warm up: a busy start is not the phone's speed.
+            Thread.sleep(GATE_DELAY_MS)
+            lm.benchmark()
             val speed = speed(lm.benchmark())
             val fast = speed.p95Ms <= MAX_P95_MS
-            prefs.edit().putString("measured", install).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat()).putFloat("mean_ms", speed.meanMs.toFloat()).apply()
-            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "off for this install"}, limit p95 $MAX_P95_MS ms): $speed")
+            prefs.edit().putString("measured", install).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
+                .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_install", install).putInt("slow", if (fast) 0 else slow + 1).apply()
+            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow ${slow + 1} of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
             if (!fast) return session.close()
         }
         prefs.edit().putInt("tries", 0).apply()
