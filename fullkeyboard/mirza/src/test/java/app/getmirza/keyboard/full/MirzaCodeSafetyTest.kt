@@ -155,6 +155,22 @@ class MirzaCodeSafetyTest {
         assertEquals("", kb.field.value)
     }
 
+    @Test
+    fun `پ۱۶ an armed Ctrl cannot be hidden by the tools toggle (K1 review 2)`() {
+        english()
+        kb.type("ab")
+        armCtrl()
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        val armed = MirzaCodeChipView.armedName(ctrl = true, alt = false)
+        assertTrue("the bar says Ctrl is waiting: ${barNames()}", barNames().contains(armed))
+        assertFalse(
+            "no toggle can hide it while armed: ${barNames()}",
+            barNames().any { it == tr("ابزارها", "Tools") || it == tr("پیشنهادها", "Suggestions") },
+        )
+        kb.tap(bar(), armed)
+        assertCtrlGone("after the tap on the bar")
+    }
+
     // ---- پ۱۶: a one-shot Shift is used up by Ctrl+letter ----
 
     @Test

@@ -650,11 +650,14 @@ class MirzaTopBar(
                 else -> tr("پیشنهادها", "Suggestions")
             }
         }
+        val armedRow = showingCode && codeOverSuggestions && codeRow != null
         if (!showingAi && (toneOpen || comparing)) aiClosed()
         when {
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
+            // An armed Ctrl or Alt must stay in sight (K1 review 2): it wins over the tools the person chose.
+            armedRow && !pageOpen -> codeRow?.visibility = View.VISIBLE
             toolsWanted -> primaryRow.visibility = View.VISIBLE
             showingCode && codeRow != null -> codeRow?.visibility = View.VISIBLE
             symbolsOpen -> symbolRow.visibility = View.VISIBLE
@@ -664,7 +667,7 @@ class MirzaTopBar(
             else -> primaryRow.visibility = View.VISIBLE
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen) View.VISIBLE else View.GONE
+        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow) View.VISIBLE else View.GONE
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (togglable) toggleSlotWidthPx else 0
         startRoom(primaryRow, start)
