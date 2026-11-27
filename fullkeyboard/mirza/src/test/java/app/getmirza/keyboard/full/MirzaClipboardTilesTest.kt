@@ -1,0 +1,355 @@
+package app.getmirza.keyboard.full
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Looper
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Owner, 27 Nov 2026 (two screenshots, ours 1.0.28 beside Samsung's clipboard page: «مقایسه کنید»). Our page left room
+ * for about one text card; Samsung's is one thin header and tiles. The page here is the real view tree on a real store
+ * on disk, laid out as on a 411 dp phone; the phone's image library is a fake that counts.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MirzaClipboardTilesTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val system = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    private lateinit var dir: File
+    private val started = mutableListOf<MirzaClipboard>()
+    private val pasted = mutableListOf<String>()
+    private val actions = mutableListOf<Pair<ShotAction, Shot?>>()
+    private var keys = 0
+    private val now = 1_800_000_000_000L
+    private val shot = Shot(7, "content://media/external/images/media/7", now - 10_000)
+
+    class FakeSource(private val shot: Shot?) : ShotSource {
+        override fun newest(): Shot? = shot
+        override fun open(shot: Shot): InputStream = ByteArrayInputStream(ByteArray(0))
+        override fun thumbnail(shot: Shot, px: Int): Bitmap? = Bitmap.createBitmap(40, 80, Bitmap.Config.ARGB_8888)
+        override fun watch(onChange: () -> Unit): () -> Unit = {}
+    }
+
+    @Before
+    fun setUp() {
+        dir = Files.createTempDirectory("cliptiles").toFile()
+        MirzaClipStore.setHistoryOn(context, true)
+        MirzaClipStore.setLastSeen(context, "")
+        MirzaImageAccess.setDeclined(context, false)
+        MirzaImageAccess.setChipDone(context, -1)
+        shadowOf(context).denyPermissions(MirzaImageAccess.permission)
+    }
+
+    @After
+    fun stopAll() = started.forEach { it.stop() }
+
+    private val textField = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+
+    private fun clipboard(vararg texts: String): MirzaClipboard {
+        val clipboard = MirzaClipboard(context, isPrivate = { false }, store = MirzaClipStore(File(dir, "history.txt"), { it.run() }, { it.run() }))
+        clipboard.start(); started += clipboard
+        for (t in texts) { system.setPrimaryClip(ClipData.newPlainText("", t)); clipboard.onStartInput(textField) }
+        system.clearPrimaryClip()
+        return clipboard
+    }
+
+    private fun shots() = MirzaShots(context, blocked = { false }, source = FakeSource(shot), io = { it.run() }, now = { now })
+
+    /** The page with a search strip, as the keyboard builds it, laid out [heightPx] tall. */
+    private fun page(clipboard: MirzaClipboard, shots: MirzaShots? = null, heightPx: Int = 508): MirzaClipboardPanel {
+        val search = MirzaClipSearchBar(context, TopBarPalette.LIGHT, onPick = {}, onClose = {})
+        val page = MirzaClipboardPanel(context, TopBarPalette.LIGHT, clipboard, onPaste = { pasted += it }, onKeys = { keys++ }, shots = shots, onShot = { a, s -> actions += a to s }, search = search)
+        page.view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
+        page.show(heightPx, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+        layout(page, heightPx)
+        return page
+    }
+
+    private fun layout(page: MirzaClipboardPanel, heightPx: Int = 508) {
+        val width = context.resources.displayMetrics.widthPixels
+        page.view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+        page.view.layout(0, 0, width, heightPx)
+    }
+
+    private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+    private fun shown(v: View, root: View): Boolean = v.visibility == View.VISIBLE && (v === root || shown(v.parent as View, root))
+    private fun visible(page: MirzaClipboardPanel) = views(page.view).filter { shown(it, page.view) }
+    private fun tagged(page: MirzaClipboardPanel, tag: Any) = visible(page).filter { it.tag == tag }
+    private fun tile(page: MirzaClipboardPanel, text: String) = tagged(page, page.shownItems.single { it.text == text }.id).single()
+    private fun texts(page: MirzaClipboardPanel) = visible(page).filterIsInstance<TextView>().map { it.text.toString() }
+    private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
+
+    /** Where [v] is in the page (left, top); the page is not in a window here. */
+    private fun at(v: View): IntArray {
+        val at = intArrayOf(0, 0)
+        var c: View? = v
+        while (c != null) {
+            at[0] += c.left - c.scrollX; at[1] += c.top - c.scrollY
+            c = c.parent as? View
+        }
+        return at
+    }
+
+    /** The tiles (text and picture) as the eye reads them: line by line, from the right. */
+    private fun tilesInReadingOrder(page: MirzaClipboardPanel): List<List<View>> =
+        visible(page).filter { it.tag is Long || it.tag == MirzaShotCard.TAG || it.tag == MirzaShotCard.TAG_ASK }
+            .groupBy { at(it)[1] }.toSortedMap().values.map { line -> line.sortedByDescending { at(it)[0] } }
+
+    @Test
+    fun `ن۵ one thin header with keyboard, title, search and trash, and no bottom row`() {
+        val page = page(clipboard("a1", "b2"))
+        val header = page.view.getChildAt(0) as ViewGroup
+        assertEquals("the header is the first thing on the page", "header", header.tag)
+        assertTrue("one thin row: ${header.height}", header.height <= dp(44))
+        val buttons = (0 until header.childCount).map { header.getChildAt(it) }.sortedByDescending { at(it)[0] }
+        assertEquals("from the right: keyboard, title, search, trash", listOf("keys", "title", "search", "clear"), buttons.map { it.tag })
+        assertEquals("کلیپ‌بورد", views(buttons[1]).filterIsInstance<TextView>().first().text.toString())
+        // No bottom row: nothing is under the tiles' area, and the old «اب» and text button are gone.
+        val last = page.view.getChildAt(page.view.childCount - 1)
+        assertTrue("the tiles' area is the last child", views(last).any { it.tag is Long })
+        assertEquals("the tiles' area reaches the page's bottom", page.view.height, last.bottom)
+        assertFalse(texts(page).toString(), texts(page).any { it == "اب" || it == "پاک کردن همه" })
+        // The keyboard icon goes back to the keys.
+        tagged(page, "keys").single().performClick()
+        assertEquals(1, keys)
+    }
+
+    @Test
+    fun `ن۵ three tiles on a line at 411 dp, from the right, pinned first, text up to five lines`() {
+        val clipboard = clipboard("a1", "b2", "c3", "d4", "متن بلند ".repeat(80))
+        clipboard.store.pin(clipboard.store.items.first { it.text == "b2" }.id, true)
+        val page = page(clipboard)
+        assertEquals(listOf("b2", "متن بلند ".repeat(80), "d4", "c3", "a1"), page.shownItems.map { it.text })
+        val lines = tilesInReadingOrder(page)
+        assertEquals("three on a line, then two", listOf(3, 2), lines.map { it.size })
+        assertEquals("the reading order is the page's order", page.shownItems.map { it.id as Any }, lines.flatten().map { it.tag })
+        val width = page.view.width
+        for (t in lines.flatten()) {
+            assertTrue("a tile is about a third of the page: ${t.width} of $width", t.width in (width * 3 / 10)..(width / 3))
+            assertTrue("square-ish and tall: ${t.width} x ${t.height}", t.height >= t.width * 3 / 4)
+        }
+        assertEquals("tiles on one line are the same height", lines[0].map { it.height }.toSet().size, 1)
+        assertTrue("the first tile is at the right edge", at(lines[0][0])[0] > width * 2 / 3 - dp(8))
+        val long = views(lines[0][1]).filterIsInstance<TextView>().single()
+        assertEquals(5, long.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, long.ellipsize)
+        assertTrue("five lines are drawn: ${long.lineCount}", long.lineCount == 5)
+        assertEquals("the pinned tile has one small pin mark", 1, views(lines[0][0]).count { it.tag == "pin" })
+        assertTrue("no other tile has it", lines.flatten().drop(1).none { t -> views(t).any { it.tag == "pin" } })
+    }
+
+    @Test
+    fun `ن۵ two tiles on a narrow phone, three on a phone, more on a wide screen`() {
+        for (w in listOf(280, 320, 339)) assertEquals("$w dp", 2, MirzaClipboardPanel.columnsFor(w))
+        for (w in listOf(340, 360, 393, 411, 480)) assertEquals("$w dp", 3, MirzaClipboardPanel.columnsFor(w))
+        assertTrue(MirzaClipboardPanel.columnsFor(891) > 3)
+        assertEquals(6, MirzaClipboardPanel.columnsFor(1280))
+    }
+
+    @Test
+    fun `ن۵ a tile has no pin or delete button of its own, and a tap pastes`() {
+        val page = page(clipboard("a1", "b2"))
+        for (item in page.shownItems) {
+            val tile = tagged(page, item.id).single()
+            assertTrue("nothing to tap inside a tile", views(tile).none { it !== tile && it.isClickable })
+        }
+        tile(page, "a1").performClick()
+        assertEquals(listOf("a1"), pasted)
+    }
+
+    @Test
+    fun `ک۱ a long press selects tiles, and the header pins and deletes the selected ones`() {
+        val clipboard = clipboard("a1", "b2", "c3", "d4")
+        val page = page(clipboard)
+        tile(page, "a1").performLongClick()
+        assertEquals("the header is the selection's now", listOf("select-close", "select-count", "select-pin", "select-delete"),
+            (page.view.getChildAt(0) as ViewGroup).let { h -> (0 until h.childCount).map { h.getChildAt(it).tag } })
+        assertTrue(tile(page, "a1").isSelected)
+        // In select mode a tap selects more, and pastes nothing.
+        tile(page, "c3").performClick()
+        assertEquals(emptyList<String>(), pasted)
+        assertEquals("۲ مورد", (tagged(page, "select-count").single() as TextView).text.toString())
+        tagged(page, "select-pin").single().performClick()
+        assertEquals(setOf("a1", "c3"), clipboard.store.items.filter { it.pinned }.map { it.text }.toSet())
+        assertEquals("pinned first", listOf("c3", "a1", "d4", "b2"), page.shownItems.map { it.text })
+        assertEquals("select mode ended", 1, tagged(page, "keys").size)
+        // Delete two; a tap on a selected tile takes it out of the selection first.
+        tile(page, "d4").performLongClick()
+        tile(page, "b2").performClick()
+        tile(page, "a1").performClick()
+        tile(page, "a1").performClick()
+        tagged(page, "select-delete").single().performClick()
+        assertEquals(listOf("c3", "a1"), page.shownItems.map { it.text })
+        assertEquals(listOf("c3", "a1"), clipboard.store.items.map { it.text })
+        // Unpin through the same button; the last deselect leaves select mode.
+        tile(page, "a1").performLongClick()
+        assertEquals("برداشتن سنجاق", tagged(page, "select-pin").single().contentDescription)
+        tagged(page, "select-pin").single().performClick()
+        assertFalse(clipboard.store.items.first { it.text == "a1" }.pinned)
+        tile(page, "a1").performLongClick()
+        tile(page, "a1").performClick()
+        assertEquals("nothing selected: the page's own header", 1, tagged(page, "keys").size)
+        assertEquals(emptyList<String>(), pasted)
+    }
+
+    @Test
+    fun `ک۱ delete all in the header asks first and keeps the pinned`() {
+        val clipboard = clipboard("a1", "b2", "c3")
+        clipboard.store.pin(clipboard.store.items.first { it.text == "a1" }.id, true)
+        val page = page(clipboard)
+        val trash = tagged(page, "clear").single()
+        assertEquals("پاک کردن همه", trash.contentDescription)
+        trash.performClick()
+        assertTrue(texts(page).contains("همه جز سنجاق‌شده‌ها پاک شود؟"))
+        assertEquals("nothing is deleted yet", 3, clipboard.store.items.size)
+        visible(page).filterIsInstance<TextView>().first { it.text == "نه" }.performClick()
+        assertEquals(3, page.shownItems.size)
+        tagged(page, "clear").single().performClick()
+        visible(page).filterIsInstance<TextView>().first { it.text == "پاک کن" }.performClick()
+        assertEquals(listOf("a1"), page.shownItems.map { it.text })
+        assertTrue("only pinned left: no trash", tagged(page, "clear").isEmpty())
+    }
+
+    @Test
+    fun `ک۵ the newest screenshot is the first tile, a picture, a tap sends it and a long press offers crop`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1", "b2", "c3")
+        clipboard.store.pin(clipboard.store.items.first { it.text == "a1" }.id, true)
+        val page = page(clipboard, shots())
+        val lines = tilesInReadingOrder(page)
+        val first = lines[0][0]
+        assertEquals("the screenshot is first, before the pinned", MirzaShotCard.TAG, first.tag)
+        assertEquals("a tile like the others", lines[0][1].width, first.width)
+        assertEquals(lines[0][1].height, first.height)
+        val picture = views(first).filterIsInstance<ImageView>().single { it.tag == "thumb" }
+        assertNotNull("the picture is drawn", picture.drawable)
+        assertEquals("the picture fills its tile", first.width, picture.width)
+        assertTrue("no buttons on the tile", views(first).none { it !== first && it.isClickable })
+        first.performClick()
+        assertEquals(ShotAction.SEND to shot, actions.last())
+        tagged(page, MirzaShotCard.TAG).single().performLongClick()
+        assertTrue(texts(page).contains("بریدن"))
+        tagged(page, "crop").single().performClick()
+        assertEquals(ShotAction.CROP to shot, actions.last())
+        assertEquals("the header is the page's again", 1, tagged(page, "keys").size)
+    }
+
+    @Test
+    fun `ک۵ the first-use access offer is one small tile, not a card as wide as the page`() {
+        val page = page(clipboard("a1", "b2"), shots())
+        val lines = tilesInReadingOrder(page)
+        assertEquals(MirzaShotCard.TAG_ASK, lines[0][0].tag)
+        assertEquals("the offer and two texts share one line", 3, lines[0].size)
+        assertEquals(lines[0][1].width, lines[0][0].width)
+        assertEquals(lines[0][1].height, lines[0][0].height)
+        tagged(page, "allow").single().performClick()
+        assertEquals(ShotAction.ALLOW to null, actions.last())
+        tagged(page, "not-now").single().performClick()
+        assertTrue(tagged(page, MirzaShotCard.TAG_ASK).isEmpty())
+    }
+
+    @Test
+    fun `ک۲ the kind filters and the other shapes take no row until asked for`() {
+        val page = page(clipboard("کد ورود شما 482913 است", "6037 9911 2345 6786", "سلام"))
+        fun extra() = views(page.view).single { it.tag == "extra" }
+        assertEquals("no row of chips by default", View.GONE, extra().visibility)
+        assertTrue(tagged(page, "variant").isEmpty())
+        val area = page.view.getChildAt(page.view.childCount - 1)
+        assertEquals("the tiles start right under the header", page.view.getChildAt(0).bottom, area.top)
+        // The title opens the kind filters.
+        tagged(page, "title").single().performClick()
+        visible(page).first { it.contentDescription == "کارت" && it.isClickable }.performClick()
+        assertEquals(listOf(ClipKind.CARD), page.shownItems.map { it.kind })
+        assertEquals("the title says which kind is shown", "کارت", views(tagged(page, "title").single()).filterIsInstance<TextView>().first().text.toString())
+        tagged(page, "title").single().performClick()
+        assertEquals("closed again, the filter stays", View.GONE, extra().visibility)
+        assertEquals(1, page.shownItems.size)
+        // One selected tile shows its other shapes.
+        tile(page, "6037 9911 2345 6786").performLongClick()
+        visible(page).first { it.tag == "variant" && (it as TextView).text == "بی‌فاصله" }.performClick()
+        assertEquals(listOf("6037991123456786"), pasted)
+        assertEquals("select mode ended", 1, tagged(page, "keys").size)
+    }
+
+    @Test
+    fun `ن۵ the page keeps the height it is given and many tiles scroll`() {
+        val page = page(clipboard(*(1..20).map { "متن شمارهٔ $it" }.toTypedArray()))
+        assertEquals(508, page.view.layoutParams.height)
+        assertEquals(508, page.view.height)
+        val scroll = views(page.view).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue("the tiles are taller than the page: ${scroll.getChildAt(0).height}", scroll.getChildAt(0).height > scroll.height)
+        assertTrue(scroll.canScrollVertically(1))
+        // Selecting and filtering never change the height.
+        tile(page, "متن شمارهٔ 20").performLongClick()
+        layout(page)
+        assertEquals(508, page.view.height)
+        assertTrue("at least six tiles are in view, as on Samsung's page", tilesInReadingOrder(page).flatten().count { at(it)[1] < page.view.height } >= 6)
+    }
+
+    @Test
+    fun `ا۵ every tile and header button has a persian name, and select mode is reachable without a long press`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("سلام دنیا", "6037 9911 2345 6786", "b2")
+        clipboard.store.pin(clipboard.store.items.first { it.text == "b2" }.id, true)
+        val page = page(clipboard, shots())
+        val persian = Regex("[\\u0600-\\u06FF]")
+        fun checkNames(state: String) {
+            val unnamed = visible(page).filter { it.isClickable && it !== page.view }
+                .filter { v -> (v.contentDescription ?: (v as? TextView)?.text).let { it == null || !persian.containsMatchIn(it) } }
+            assertTrue("$state: no name for ${unnamed.map { it.tag }}", unnamed.isEmpty())
+        }
+        checkNames("page")
+        assertEquals("سلام دنیا", tile(page, "سلام دنیا").contentDescription)
+        assertEquals("کارت: 6037 9911 2345 6786", tile(page, "6037 9911 2345 6786").contentDescription)
+        assertEquals("b2، سنجاق‌شده", tile(page, "b2").contentDescription)
+        assertEquals("فرستادن عکس صفحه", tagged(page, MirzaShotCard.TAG).single().contentDescription)
+        assertEquals(listOf("صفحه‌کلید", "جست‌وجو", "پاک کردن همه"), listOf("keys", "search", "clear").map { tagged(page, it).single().contentDescription })
+        // The screenshot's «بریدن» as a screen-reader action.
+        act(tagged(page, MirzaShotCard.TAG).single(), "بریدن")
+        assertEquals(ShotAction.CROP to shot, actions.last())
+        // «انتخاب» as a screen-reader action enters select mode.
+        act(tile(page, "سلام دنیا"), "انتخاب")
+        assertEquals(1, tagged(page, "select-pin").size)
+        assertEquals("سلام دنیا، انتخاب‌شده", tile(page, "سلام دنیا").contentDescription)
+        checkNames("select mode")
+        assertEquals(listOf("بستن انتخاب", "سنجاق", "پاک کردن"), listOf("select-close", "select-pin", "select-delete").map { tagged(page, it).single().contentDescription })
+        tagged(page, "select-close").single().performClick()
+        tagged(page, "clear").single().performClick()
+        checkNames("delete all")
+    }
+
+    /** Performs the screen reader's custom action named [label] on [v]. */
+    private fun act(v: View, label: String) {
+        val info = v.createAccessibilityNodeInfo()
+        val action = info.actionList.firstOrNull { it.label == label } ?: error("no action «$label» in ${info.actionList.map { it.label }}")
+        assertTrue(v.performAccessibilityAction(action.id, null))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+}
