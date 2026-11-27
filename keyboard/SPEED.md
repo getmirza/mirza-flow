@@ -182,3 +182,6 @@ For the side-by-side decision, compare the same visible screen endpoints from st
 
 ### 1.0.27-alpha39 release gate (27 Nov, 07:30 UTC, load 24)
 Keyboard under test `app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService`. First run stopped: the tap injector was killed on the emulator (exit 137), no number. Second run passed, all within the baseline allowances: key_reaction p50/p95 56/156 ms, char_written 36/151 ms, open_cold 43 ms, open_warm 18/29 ms, switch 9/21 ms, typing_slow 89.10%, swiping_slow 71.02%, 10 taps a second: all 200 characters in order.
+
+### 1.0.28-alpha40 release gate (27 Nov, 11:55 UTC, load 9)
+Passed on the first run, within the baseline allowances: key_reaction p50/p95 48/107 ms, char_written 13/100 ms, open_cold 29 ms, open_warm 14/36 ms, switch 11/27 ms, typing_slow 74.14%, swiping_slow 48.76%, 10 taps a second: all 200 characters in order.
