@@ -14,8 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BASELINE = HERE.parent / "speed_baseline.txt"
 REPORTS = HERE.parent.parent / "mirza/build/reports/speed"
-PACKAGE = "app.getmirza.keyboard.full"
-IME = PACKAGE + "/.MirzaFullKeyboardService"
+PACKAGE = "app.getmirza.keyboard"
+IME = PACKAGE + "/.full.MirzaFullKeyboardService"
 SERIAL = "emulator-5554"
 EDITOR = "com.google.android.apps.messaging:id/compose_message_text"
 FONT_AND_LAYOUT = "Persian keys, number row on, 1080×1920 portrait"

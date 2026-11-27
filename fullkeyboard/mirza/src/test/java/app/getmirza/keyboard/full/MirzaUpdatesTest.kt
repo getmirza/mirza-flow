@@ -166,7 +166,7 @@ class MirzaUpdatesTest {
         assertTrue("never while the keyboard shows", installer.allSessions.isEmpty())
         u.onKeyboardShown(false)
         assertEquals(1, installer.allSessions.size)
-        assertEquals("app.getmirza.keyboard.full", installer.allSessions.single().appPackageName)
+        assertEquals("app.getmirza.keyboard", installer.allSessions.single().appPackageName)
         assertTrue(events.toString(), events.any { it.startsWith("full_update_install_started") && "route=silent" in it })
     }
 
