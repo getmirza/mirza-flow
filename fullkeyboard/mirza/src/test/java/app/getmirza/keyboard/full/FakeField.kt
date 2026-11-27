@@ -121,7 +121,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     /** What the app pastes when the keyboard asks it to paste (null: nothing happens). */
     var pasteText: String? = null
+    /** Every menu action the keyboard asked the app for (select all, copy, cut, paste), in order. */
+    val menuActions = mutableListOf<Int>()
     override fun performContextMenuAction(id: Int): Boolean {
+        menuActions += id
         val pasted = pasteText
         if (id == android.R.id.paste && pasted != null) {
             text.replace(selStart, selEnd, pasted)
@@ -293,7 +296,11 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     /** Every key the keyboard sent as a key event (on release), in order; the cursor keys are the app's to apply. */
     val sentKeys = mutableListOf<Int>()
 
+    /** Every key-down event the keyboard sent, whole (key code and meta state: Ctrl, Alt, Shift). */
+    val keyDowns = mutableListOf<KeyEvent>()
+
     override fun sendKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) keyDowns += event
         if (event.action != KeyEvent.ACTION_UP) return true
         sentKeys += event.keyCode
         when (event.keyCode) {

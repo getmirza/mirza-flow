@@ -8,25 +8,25 @@
           android:keyHeight="@integer/key_normal_height">
     <Row>
         <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1"/>
-        <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2"/>
-        <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3"/>
+        <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2²"/>
+        <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3³"/>
         <Key android:codes="1780" android:keyLabel="۴" android:popupCharacters="4"/>
         <Key android:codes="1781" android:keyLabel="۵" android:popupCharacters="5"/>
         <Key android:codes="1782" android:keyLabel="۶" android:popupCharacters="6"/>
         <Key android:codes="1783" android:keyLabel="۷" android:popupCharacters="7"/>
-        <Key android:codes="1784" android:keyLabel="۸" android:popupCharacters="8"/>
+        <Key android:codes="1784" android:keyLabel="۸" android:popupCharacters="8∞"/>
         <Key android:codes="1785" android:keyLabel="۹" android:popupCharacters="9"/>
-        <Key android:codes="1776" android:keyLabel="۰" android:popupCharacters="0"/>
+        <Key android:codes="1776" android:keyLabel="۰" android:popupCharacters="0°"/>
     </Row>
     <Row>
-        <Key android:codes="43" android:keyLabel="+"/>
+        <Key android:codes="43" android:keyLabel="+" android:popupCharacters="±"/>
         <Key android:codes="215" android:keyLabel="×"/>
         <Key android:codes="247" android:keyLabel="÷"/>
-        <Key android:codes="61" android:keyLabel="="/>
-        <Key android:codes="47" android:keyLabel="/"/>
+        <Key android:codes="61" android:keyLabel="=" android:popupCharacters="≠"/>
+        <Key android:codes="47" android:keyLabel="/" android:popupCharacters="√÷"/>
         <Key android:codes="95" android:keyLabel="_"/>
-        <Key android:codes="60" android:keyLabel="&lt;"/>
-        <Key android:codes="62" android:keyLabel="&gt;"/>
+        <Key android:codes="60" android:keyLabel="&lt;" android:popupCharacters="≤"/>
+        <Key android:codes="62" android:keyLabel="&gt;" android:popupCharacters="≥"/>
         <Key android:codes="91" android:keyLabel="["/>
         <Key android:codes="93" android:keyLabel="]"/>
     </Row>
@@ -38,7 +38,7 @@
         <Key android:codes="1642" android:keyLabel="٪" android:popupCharacters="%"/>
         <Key android:codes="94" android:keyLabel="^"/>
         <Key android:codes="38" android:keyLabel="&amp;"/>
-        <Key android:codes="42" android:keyLabel="*"/>
+        <Key android:codes="42" android:keyLabel="*" android:popupCharacters="×"/>
         <Key android:codes="40" android:keyLabel="("/>
         <Key android:codes="41" android:keyLabel=")"/>
     </Row>

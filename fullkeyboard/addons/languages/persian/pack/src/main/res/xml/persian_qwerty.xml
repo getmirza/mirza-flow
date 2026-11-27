@@ -12,15 +12,15 @@
     <!-- Top number row: ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰ -->
     <Row android:rowEdgeFlags="top" android:keyWidth="10%p" android:keyHeight="@integer/key_normal_height" android:keyboardMode="@integer/mirza_row_mode_number_row">
         <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1!" android:keyEdgeFlags="left"/>
-        <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2\@"/>
-        <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3#"/>
+        <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2\@²"/>
+        <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3#³"/>
         <Key android:codes="1780" android:keyLabel="۴" android:popupCharacters="4$"/>
         <Key android:codes="1781" android:keyLabel="۵" android:popupCharacters="5٪%"/>
         <Key android:codes="1782" android:keyLabel="۶" android:popupCharacters="6^"/>
         <Key android:codes="1783" android:keyLabel="۷" android:popupCharacters="7&amp;"/>
-        <Key android:codes="1784" android:keyLabel="۸" android:popupCharacters="8*"/>
+        <Key android:codes="1784" android:keyLabel="۸" android:popupCharacters="8*∞"/>
         <Key android:codes="1785" android:keyLabel="۹" android:popupCharacters="9("/>
-        <Key android:codes="1776" android:keyLabel="۰" android:popupCharacters="0)" android:keyEdgeFlags="right"/>
+        <Key android:codes="1776" android:keyLabel="۰" android:popupCharacters="0)°" android:keyEdgeFlags="right"/>
     </Row>
 
     <!-- Row 1 (right to left: چ ج ح خ ه ع ف ق ث ص) -->
