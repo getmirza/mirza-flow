@@ -449,6 +449,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         if (!restarting) privateInSession = false
+        parenOpened = false
+        // پ۱۴: a mark already in the field (written before the keyboard closed) is known from what the app hands over at open.
+        parenMarks = (restarting && parenMarks) || (android.os.Build.VERSION.SDK_INT >= 30 &&
+            attribute.getInitialTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)?.contains(MirzaParentheses.RLM) == true)
         digitRunOpen = false
         digitOffer = null
         digitUndo = null
@@ -609,7 +613,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 openMirzaSettings()
                 return
             }
-            KeyCodes.DELETE -> if (deleteWholeWord()) {
+            KeyCodes.DELETE -> if (deleteWholeWord() || deleteMarkedParenthesis()) {
                 touchWordStart = false
                 pushTouchContext()
                 clip?.onTyping()
@@ -633,6 +637,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
+        if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
         handlingKey = true
@@ -989,6 +994,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ownWordsEditAtCursor()
         beforeWord.reset()
         val ic = editConnection
+        if (parenOpened) markOpenedLine(currentAlphabetKeyboard?.isLeftToRightLanguage == true) // پ۱۴
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
         if (written) occasionBar.onTyping()
@@ -1150,8 +1156,48 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var inSeparator = false
 
     override fun handleSeparator(primaryCode: Int) {
+        // پ۱۴: the engine writes the other parenthesis on right-to-left letters, in every field. A password, an address,
+        // an e-mail or a code is not Persian text: there the key writes what it shows.
+        val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        val written = MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind)
         inSeparator = true
-        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+        try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
+        parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT
+    }
+
+    // ---- Parentheses (spec پ۱۴, keyboard/PARENTHESES.md) -------------------------------------------------------------
+
+    /** The last character written is an opening parenthesis from right-to-left keys in a text field. */
+    private var parenOpened = false
+
+    /** This field may hold a right-to-left mark before a parenthesis: only then a backspace reads the field for it. */
+    private var parenMarks = false
+
+    /**
+     * The first character after an opening parenthesis from the Persian keys. A Latin letter ([latin]) at the start of
+     * a line would turn the line left to right in a field that follows its first letter, and «(test) سلام» would
+     * show the Latin word at the left: the right-to-left mark goes before the parenthesis. One read of the field, only here.
+     */
+    private fun markOpenedLine(latin: Boolean) {
+        parenOpened = false
+        if (!latin) return
+        val ic = editConnection ?: return
+        if (!MirzaParentheses.opensLine(ic.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0) ?: return)) return
+        ic.beginBatchEdit()
+        if (ic.deleteSurroundingText(1, 0)) {
+            ic.commitText("${MirzaParentheses.RLM}(", 1)
+            parenMarks = true
+        }
+        ic.endBatchEdit()
+    }
+
+    /** A backspace on a parenthesis that has a mark takes both, so no invisible character is left behind. */
+    private fun deleteMarkedParenthesis(): Boolean {
+        if (!parenMarks) return false
+        val ic = editConnection ?: return false
+        if (!MirzaParentheses.endsWithMarked(ic.getTextBeforeCursor(2, 0) ?: return false)) return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        return ic.deleteSurroundingText(2, 0)
     }
 
     private fun startBeforeWordRead() {
