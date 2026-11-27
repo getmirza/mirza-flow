@@ -119,4 +119,17 @@ backspace reads it), and once per backspace only while the field holds a mark th
   is right to left either way.
 - **Brackets «[ ] { } < >» and «« »»** are not part of this change. The engine does not mirror them on the Persian keys.
 - The mark of rule 3 for an Arabic line follows the same rule (the engine's swap is for every right-to-left layout).
-- Checked with the layout algorithm in unit tests, not on the emulator screen.
+- Gboard and Samsung were not checked on a phone.
+
+## Checked
+
+- Unit tests: the layout algorithm (`java.text.Bidi`) reads every case of the table; the same cases are typed through
+  the real keyboard service on a fake field, also with cursor reports that arrive 0 to 3 keys late.
+- The late-report tests pass with and without `markExpectingSelectionUpdate()`: in the tests the letter that follows
+  the mark announces its own edit in the same key press, and the edit connection already notes every edit. So the
+  tests guard the result, and the emulator check below is the evidence for rule 6.
+- Emulator (27 Nov 2026, `qalam-emu`, Android 15, Messages draft, release build of this branch): «(» on the Persian
+  symbols page, then "hello" on the English keys. The field held U+200F «(hello»; the log showed four late reports of
+  own edits (`MirzaOrder: late own report`); "hello" stayed underlined as the word being composed and the strip
+  showed «hello, Jello, yellow». Five backspaces left the mark and «(»; one more emptied the field. The whole line
+  «(hello) سلام» showed the Latin word at the right, as a Persian reader expects.

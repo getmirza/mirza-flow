@@ -31,3 +31,32 @@ Branch `feature/full-keyboard-paren`, from `feature/full-keyboard` at 39081bf. S
   another signature). The fix is `adb uninstall app.getmirza.keyboard.full` first (EMULATOR_TESTING.md §2); not done
   here because the emulator is shared and another agent's build is the one installed. Run the gate again when the
   emulator is free of that build. The change adds one flag check per key.
+
+## Review 1 (27 Nov 2026, `briefs/PAREN_REVIEW_1.md`): done
+
+- Finding 1: the keyboard remembers the place and the input session of each mark it wrote
+  (`MirzaParentheses.OwnMarks`); only those go with their parenthesis. Nothing is read when a field opens. The test
+  that asserted the old behaviour was changed in its own commit.
+- Finding 2: a swipe gets the mark in `filterGestureCandidates`, only when it gives a word. The harness can swipe on
+  the English keys after `kb.settle()` (the decoder of the new keys was not loaded yet); the swipe test is a real one.
+- Finding 3: `markExpectingSelectionUpdate()` before both edits; tests with late reports; seen on the emulator.
+- Minor: no mark without suggestions; the wait ends on a cursor move, a paste, dictated text, a field change; a line
+  starts after every paragraph end (class B). U+2028 is not one: the layout algorithm keeps the paragraph there
+  (test), so a mark after it would be stray. This differs from the review's list on purpose.
+- Limits added to `PARENTHESES.md`: reopened field (two presses, every Android version), text edited before a mark,
+  pasted or dictated Latin text, a pair around a selection, the space the swipe engine puts after «(».
+- A test "at sdk 29" could not be run: the harness cannot start the keyboard on Robolectric's Android 10 (window
+  token, then no keys). The pre-Android-12 read path is tested with a field that has no surrounding-text read.
+
+Counts: `ParenthesesTest` 9, `MirzaParenthesesTest` 32, all pass. `:mirza:testDebugUnitTest`: 982 tests, 0 failures,
+0 errors, 10 skipped (none in these two classes). `spec_tests_check.sh`: 0 problems.
+
+Emulator: see "Checked" in `PARENTHESES.md`. To install, the keyboard build that was on the emulator (another
+signature, installed 26 Nov) was uninstalled, as `EMULATOR_TESTING.md` §2 says; the emulator now holds the release
+build of this branch.
+
+Speed gate `:mirza:checkReleaseSpeed`, one run in a fresh emulator session (27 Nov): built, started the emulator,
+installed (APK SHA-256 61c498d7693b3556fb9c7d4585b77e0053b7dcccc2beee20446ae04681ac3b44), then stopped with
+`FAIL: the keyboard did not open in the benchmark draft within 30 s`. No numbers. Not looked into further (one run
+was asked). A guess, not checked: the "System UI isn't responding" dialog that this emulator showed right after boot
+in the session before (host load about 14) covered the draft field.
