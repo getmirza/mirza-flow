@@ -3091,7 +3091,6 @@
 ادمک	آدمک	NEAR_KEY	57	T	madda missing «آدمک»	K4
 ادمیان	آدمیان	NEAR_KEY	82	T	madda missing «آدمیان»	K4
 ادمیزاد	آدمیزاد	NEAR_KEY	65	T	madda missing «آدمیزاد»	K4
-ادولف	آدولف	NEAR_KEY	78	T	madda missing «آدولف»	K4
 اراسته	آراسته	NEAR_KEY	89	T	madda missing «آراسته»	K4
 ارامشی	آرامشی	NEAR_KEY	61	T	madda missing «آرامشی»	K4
 ارامگاه	آرامگاه	NEAR_KEY	98	T	madda missing «آرامگاه»	K4
@@ -3144,19 +3143,13 @@
 اقتدارگریان	اقتدارگرایان	MISSING	88	T	typo of «اقتدارگرایان»	K4
 اقتصادان	اقتصاددان	MISSING	93	T	typo of «اقتصاددان»	K4
 اقتصادانان	اقتصاددانان	MISSING	83	T	typo of «اقتصاددانان»	K4
-الاسکا	آلاسکا	NEAR_KEY	85	T	madda missing «آلاسکا»	K4
 الایش	آلایش	NEAR_KEY	61	T	madda missing «آلایش»	K4
-البرایت	آلبرایت	NEAR_KEY	61	T	madda missing «آلبرایت»	K4
-الترناتیو	آلترناتیو	NEAR_KEY	76	T	madda missing «آلترناتیو»	K4
-الزایمر	آلزایمر	NEAR_KEY	88	T	madda missing «آلزایمر»	K4
 السطان	السلطان	MISSING	56	T	typo of «السلطان»	K4
 السطنه	السلطنه	MISSING	66	T	typo of «السلطنه»	K4
 القران	القرآن	NEAR_KEY	52	T	madda missing «القرآن»	K4
 المسلین	المسلمین	MISSING	95	T	typo of «المسلمین»	K4
-الوارو	آلوارو	NEAR_KEY	53	T	madda missing «آلوارو»	K4
 الوچه	آلوچه	NEAR_KEY	62	T	madda missing «آلوچه»	K4
 الویت‌های	اولویت‌های	MISSING	91	T	typo of «اولویت‌های»	K4
-الگری	آلگری	NEAR_KEY	38	T	madda missing «آلگری»	K4
 امارها	آمارها	NEAR_KEY	100	T	madda missing «آمارها»	K4
 امبولانس	آمبولانس	NEAR_KEY	97	T	madda missing «آمبولانس»	K4
 اموختم	آموختم	NEAR_KEY	70	T	madda missing «آموختم»	K4
@@ -3164,7 +3157,6 @@
 اموختند	آموختند	NEAR_KEY	81	T	madda missing «آموختند»	K4
 اموزشگاه	آموزشگاه	NEAR_KEY	86	T	madda missing «آموزشگاه»	K4
 اموزنده	آموزنده	NEAR_KEY	78	T	madda missing «آموزنده»	K4
-امپول	آمپول	NEAR_KEY	65	T	madda missing «آمپول»	K4
 امیخته	آمیخته	NEAR_KEY	91	T	madda missing «آمیخته»	K4
 امیرالمونین	امیرالمومنین	MISSING	64	T	typo of «امیرالمومنین»	K4
 انانکه	آنانکه	NEAR_KEY	61	T	madda missing «آنانکه»	K4
@@ -3179,7 +3171,6 @@
 انچنانی	آنچنانی	NEAR_KEY	73	T	madda missing «آنچنانی»	K4
 انکس	آنکس	NEAR_KEY	54	T	madda missing «آنکس»	K4
 انگلا	آنگلا	NEAR_KEY	70	T	madda missing «آنگلا»	K4
-انگولا	آنگولا	NEAR_KEY	78	T	madda missing «آنگولا»	K4
 اهتراز	اهتزاز	NEAR_KEY	54	T	typo of «اهتزاز»	K4
 اهنگساز	آهنگساز	NEAR_KEY	99	T	madda missing «آهنگساز»	K4
 اهنگها	آهنگ‌ها	NEAR_KEY	91	T	madda missing «آهنگ‌ها»	K4
@@ -3191,17 +3182,11 @@
 اوازی	آوازی	NEAR_KEY	84	T	madda missing «آوازی»	K4
 اوردید	آوردید	NEAR_KEY	54	T	madda missing «آوردید»	K4
 اورید	آورید	NEAR_KEY	82	T	madda missing «آورید»	K4
-اولترافورد	اولدترافورد	MISSING	88	T	typo of «اولدترافورد»	K4
 اویخت	آویخت	NEAR_KEY	83	T	madda missing «آویخت»	K4
 اویخته	آویخته	NEAR_KEY	88	T	madda missing «آویخته»	K4
 اویز	آویز	NEAR_KEY	71	T	madda missing «آویز»	K4
 اویزان	آویزان	NEAR_KEY	92	T	madda missing «آویزان»	K4
 اویزون	آویزون	NEAR_KEY	53	T	madda missing «آویزون»	K4
-اپارتمان	آپارتمان	NEAR_KEY	97	T	madda missing «آپارتمان»	K4
-اپوزیسون	اپوزیسیون	MISSING	98	T	typo of «اپوزیسیون»	K4
-اکادمیک	آکادمیک	NEAR_KEY	86	T	madda missing «آکادمیک»	K4
-اکواریوم	آکواریوم	NEAR_KEY	63	T	madda missing «آکواریوم»	K4
-اکوستیک	آکوستیک	NEAR_KEY	63	T	madda missing «آکوستیک»	K4
 اگاهانه	آگاهانه	NEAR_KEY	93	T	madda missing «آگاهانه»	K4
 ایندگان	آیندگان	NEAR_KEY	96	T	madda missing «آیندگان»	K4
 بازداشگاه	بازداشتگاه	MISSING	89	T	typo of «بازداشتگاه»	K4
@@ -3273,7 +3258,6 @@
 نتوانستد	نتوانستند	MISSING	100	T	typo of «نتوانستند»	K4
 نماینگر	نمایانگر	MISSING	77	T	typo of «نمایانگر»	K4
 هارواد	هاروارد	MISSING	95	T	typo of «هاروارد»	K4
-هانتیگتون	هانتینگتون	MISSING	46	T	typo of «هانتینگتون»	K4
 هجدمین	هجدهمین	MISSING	82	T	typo of «هجدهمین»	K4
 هرانچه	هرآنچه	NEAR_KEY	70	T	madda missing «هرآنچه»	K4
 هفدمین	هفدهمین	MISSING	78	T	typo of «هفدهمین»	K4
@@ -3290,3 +3274,5 @@
 گردنبد	گردنبند	MISSING	74	T	typo of «گردنبند»	K4
 یاداشت‌های	یادداشت‌های	MISSING	69	T	typo of «یادداشت‌های»	K4
 یکپارچکی	یکپارچگی	NEAR_KEY	96	T	typo of «یکپارچگی»	K4
+مهربه	مهریه	NEAR_KEY	90	T	typo of «مهریه» (K4 review 1)	K4
+مهملی	مخملی	NEAR_KEY	81	T	typo of «مخملی» (K4 review 1)	K4

@@ -6275,11 +6275,9 @@
 مهدیا	مهدیه	NEAR_KEY	83	K	name (person, place or brand)	K4
 مهراز	مهراب	NEAR_KEY	47	K	name (person, place or brand)	K4
 مهرایی	مهرابی	NEAR_KEY	30	K	name (person, place or brand)	K4
-مهربه	مهریه	NEAR_KEY	90	K	real word	K4
 مهرجوئی	مهرجویی	NEAR_KEY	85	K	name (person, place or brand)	K4
 مهروزی	مهرورزی	MISSING	76	K	real word	K4
 مهسای	مهیای	NEAR_KEY	62	K	name (person, place or brand)	K4
-مهملی	مخملی	NEAR_KEY	81	K	real word	K4
 مهنوش	مهرنوش	MISSING	41	K	name (person, place or brand)	K4
 مهو	مهد	NEAR_KEY	90	K	unsure (kept)	K4
 مهیسا	ملیسا	NEAR_KEY	59	K	name (person, place or brand)	K4
@@ -7817,3 +7815,19 @@
 یگانه‌ی	یگان‌های	MISSING	79	K	built form (ezafe, indefinite, plural, comparative)	K4
 ییس	فیس	NEAR_KEY	95	K	unsure (kept)	K4
 ییلین	سیلین	NEAR_KEY	56	K	name (person, place or brand)	K4
+ادولف	آدولف	NEAR_KEY	78	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+الاسکا	آلاسکا	NEAR_KEY	85	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+البرایت	آلبرایت	NEAR_KEY	61	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+الترناتیو	آلترناتیو	NEAR_KEY	76	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+الزایمر	آلزایمر	NEAR_KEY	88	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+الوارو	آلوارو	NEAR_KEY	53	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+الگری	آلگری	NEAR_KEY	38	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+امپول	آمپول	NEAR_KEY	65	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+انگولا	آنگولا	NEAR_KEY	78	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اولترافورد	اولدترافورد	MISSING	88	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اپارتمان	آپارتمان	NEAR_KEY	97	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اپوزیسون	اپوزیسیون	MISSING	98	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اکادمیک	آکادمیک	NEAR_KEY	86	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اکواریوم	آکواریوم	NEAR_KEY	63	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+اکوستیک	آکوستیک	NEAR_KEY	63	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
+هانتیگتون	هانتینگتون	MISSING	46	K	unsure (kept): second accepted spelling of a name or loanword (K4 review 1)	K4
