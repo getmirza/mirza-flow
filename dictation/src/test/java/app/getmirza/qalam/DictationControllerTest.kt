@@ -1175,6 +1175,10 @@ internal class FakePorts : DictationPorts {
         origins.add(origin)
     }
 
+    /** Every raw text the controller handed over to be kept (Recent Dictations). */
+    val heard = mutableListOf<String>()
+    override fun heard(raw: String) { heard.add(raw) }
+
     val commands = mutableListOf<VoiceCommand>()
     override fun runCommand(command: VoiceCommand) { commands.add(command) }
 

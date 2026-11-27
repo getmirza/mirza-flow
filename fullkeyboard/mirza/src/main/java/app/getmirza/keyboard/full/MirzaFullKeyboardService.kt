@@ -2051,7 +2051,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             },
         ) { ended, answer ->
             val refused = notOnServer.get() && ended.outcome == ServerActionState.Outcome.SERVER_ERROR
-            val row = if (refused) ended.copy(message = ServerActionState.NOT_ON_SERVER) else ended
+            // An empty answer is a failure of the server, never text to offer: «بگذار» would erase the person's text.
+            val answer = answer?.takeIf { it.first.isNotBlank() }
+            val blank = answer == null && ended.outcome == ServerActionState.Outcome.SUCCESS
+            val row = when {
+                refused -> ended.copy(message = ServerActionState.NOT_ON_SERVER)
+                blank -> ServerActionState.emptyAnswer()
+                else -> ended
+            }
             rewriteRunning = false
             reportAi(row.outcome, text.length, SystemClock.uptimeMillis() - started, style)
             if (style != null) {
@@ -2060,6 +2067,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 showServerRow(row)
             } else if (answer.first.trim() == text.trim()) {
                 topBar?.setAiState("متن مرتب بود", false)
+            } else if (!app.getmirza.qalam.KeptWords.enough(text, answer.first)) {
+                // The answer dropped much of the text (cut short, or a summary): shown beside the person's text, and
+                // written only if they choose it (owner, 27 Nov 2026: a long dictation was almost all lost).
+                offerRewrite(MirzaRewrite.TIDY, source, session, null, answer.first, answer.second, row.copy(message = SHORT_ANSWER))
             } else {
                 writeAiEdit(source, text, answer.first, answer.second, "مرتب شد")
             }
@@ -2584,6 +2595,8 @@ private const val WRITE_WAIT_MS = 500L
 
 /** A write the app took but changed, so the keyboard cannot tell exactly what is there now (V2 review 2 B). */
 private const val WRITTEN_CHECK = "متن نوشته شد؛ آن را نگاه کنید"
+/** Beside a «مرتب کن» answer that is offered, not written: it holds much less than the person's text. */
+private const val SHORT_ANSWER = "کوتاه‌تر از متن شما"
 
 /** The longest field the own-word check reads whole (R1); a longer one drops the records at its next report. */
 private const val OWN_WORDS_TEXT_LIMIT = 4_000
