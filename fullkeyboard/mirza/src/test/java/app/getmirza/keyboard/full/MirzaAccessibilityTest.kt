@@ -202,10 +202,8 @@ class MirzaAccessibilityTest {
             .filter { it.label != null }
             .associate { it.label.toString() to it.id }
 
-    /** A long press that is a function (the language list, the space bar's language switch), not characters. */
-    private fun functionLongPress(key: Keyboard.Key): Boolean =
-        ((key as? AnyKeyboard.AnyKey)?.longPressCode ?: 0) != 0 ||
-            (key.primaryCode == KeyCodes.SPACE && AnyKeyboardViewBase.sMirzaSpaceLongPressCode != 0)
+    /** A long press that is a function (the language list), not characters. */
+    private fun functionLongPress(key: Keyboard.Key): Boolean = ((key as? AnyKeyboard.AnyKey)?.longPressCode ?: 0) != 0
 
     /** The number of keys in the popup keyboard file of [key]'s long press, counted in the file itself. */
     private fun popupFileKeys(key: Keyboard.Key): Int {
@@ -240,7 +238,8 @@ class MirzaAccessibilityTest {
                 // The engine's popup shows a finger at most three rows of five (AnyPopupKeyboard). The English «.» listed
                 // 16 and its last one, «&», was shown to nobody (K2 review 2); its «,» went, as the row has a comma key.
                 assertTrue("$page: key «${key.label}» lists more than a popup shows: «$chars»", chars.codePointCount(0, chars.length) <= 15)
-                val count = if (functionLongPress(key)) 0 else if (chars.isNotEmpty()) minOf(15, chars.codePointCount(0, chars.length)) else popupFileKeys(key)
+                val characters = if (functionLongPress(key)) 0 else if (chars.isNotEmpty()) minOf(15, chars.codePointCount(0, chars.length)) else popupFileKeys(key)
+                val count = characters + if (key.primaryCode == KeyCodes.SPACE) 1 else 0
                 val offered = node(keys().indexOf(key)).actionList.filter { it.label != null }
                 assertEquals("$page: key «${key.label}» offers each of «$chars»: ${offered.map { it.label }}", count, offered.size)
                 assertEquals("$page: key «${key.label}» names differ", count, offered.map { it.label.toString() }.toSet().size)
@@ -248,7 +247,7 @@ class MirzaAccessibilityTest {
                 assertTrue("$page: key «${key.label}» has no blank name", offered.none { it.label.toString().removePrefix("نوشتن").isBlank() })
             }
         }
-        MirzaSpaceLanguage.set(context, true) // the space bar's long press is then the language, not a character
+        MirzaSpaceLanguage.set(context, true) // the space bar then has one more action, «زبان بعدی» (owner, 27 Nov)
         assertAllOffered("persian letters")
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertAllOffered("persian symbols 1")
@@ -287,15 +286,20 @@ class MirzaAccessibilityTest {
     }
 
     @Test
-    fun `ا۵ the space bar offers the half-space only while its long press is not the language switch`() {
+    fun `ا۵ the space bar offers the half-space, and the next language while its slide switches the language`() {
         try {
             MirzaSpaceLanguage.set(context, false)
             assertEquals(listOf("نوشتن نیم‌فاصله"), longPressActions(KeyCodes.SPACE).keys.toList())
             kb.type("می")
             choose(KeyCodes.SPACE, "نوشتن نیم‌فاصله")
             assertEquals("می‌", kb.field.value)
+            // Owner, 27 Nov: the long press is the key's own again; a screen reader cannot slide, so it gets an action.
             MirzaSpaceLanguage.set(context, true)
-            assertTrue("the long press is the language switch: ${longPressActions(KeyCodes.SPACE)}", longPressActions(KeyCodes.SPACE).isEmpty())
+            assertEquals(listOf("نوشتن نیم‌فاصله", "زبان بعدی"), longPressActions(KeyCodes.SPACE).keys.toList())
+            choose(KeyCodes.SPACE, "نوشتن نیم‌فاصله")
+            assertEquals("می‌‌", kb.field.value)
+            choose(KeyCodes.SPACE, "زبان بعدی")
+            assertTrue("the action gives English: ${locale()}", locale().startsWith("en"))
         } finally {
             MirzaSpaceLanguage.set(context, true)
         }

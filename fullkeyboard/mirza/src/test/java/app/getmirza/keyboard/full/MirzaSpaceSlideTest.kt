@@ -22,7 +22,9 @@ import java.time.Duration
  * پ۸ (plan WP A7; PERSIAN_WEAKNESSES ۷; review 1): a slide on the space bar moves the cursor as on Gboard, one place per
  * 10 dp of the finger's way, in the finger's direction on the screen, and stops at the start and end of the line. The
  * slide starts once the finger is 16 dp sideways and the touch is 150 ms old, so a quick tap, even a sideways brush,
- * types its space. Holding space (600 ms) still switches language (PR #75); a sideways finger is never a hold.
+ * types its space. Owner, 27 Nov: the slide moves the cursor only while «عوض کردن زبان با فاصله» is off (on, it
+ * switches the language: [MirzaSpaceLanguageSlideTest]); holding space no longer switches the language. The space
+ * bar's own long press comes after 600 ms; a sideways finger is never a hold.
  * Driven through the real keyboard view with touches on a fake field.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
@@ -38,7 +40,7 @@ class MirzaSpaceSlideTest {
 
     @Before
     fun setUp() {
-        MirzaSpaceLanguage.set(context, true)
+        MirzaSpaceLanguage.set(context, false) // owner, 27 Nov: the cursor slide is the setting-off behaviour
         kb.start(mapOf("تهارن" to "تهران"))
         kb.attachWindow()
     }
@@ -173,14 +175,28 @@ class MirzaSpaceSlideTest {
         )
     }
 
-    /** A6 next to the language hold: the hold ends the space press, so the next taps have the touch areas again. */
+    /** A6 next to a hold on space (owner, 27 Nov: the hold switches no language): the next taps have the touch areas. */
     @Test
-    fun `after a language-switch hold the touch areas do not count the space press as still held`() {
+    fun `after a hold on space the language is the same and the touch areas do not count the press as still held`() {
         field("سلام", 4)
-        slideOnSpace(rest = 1500) // held still: the language switches
-        assertTrue("the hold switched to English: ${locale()}", locale().startsWith("en"))
+        MirzaSpaceLanguage.set(context, true)
+        slideOnSpace(rest = 1500) // held still
+        assertTrue("the hold switched nothing: ${locale()}", persianLetters())
         assertTrue(
             "no key is held after the hold",
+            MirzaTouchBias.shared.prepare() != com.anysoftkeyboard.keyboards.views.MirzaTouchAreas.HELD,
+        )
+        // The same for a letter's long press (the popup takes the press; no release comes for the letter).
+        val letter = kb.service.keys().keys.first { it.primaryCode == 'ا'.code }
+        val x = Keyboard.Key.getCenterX(letter).toFloat()
+        val y = Keyboard.Key.getCenterY(letter).toFloat()
+        val down = now()
+        touch(down, down, MotionEvent.ACTION_DOWN, x to y)
+        pause(1500)
+        touch(down, now(), MotionEvent.ACTION_UP, x to y)
+        kb.idle()
+        assertTrue(
+            "no key is held after a letter's long press",
             MirzaTouchBias.shared.prepare() != com.anysoftkeyboard.keyboards.views.MirzaTouchAreas.HELD,
         )
     }
@@ -212,13 +228,22 @@ class MirzaSpaceSlideTest {
         assertEquals("سلام", kb.field.value)
     }
 
+    /**
+     * Owner, 27 Nov: a hold on space is the key's own long press (in Persian it writes the half-space); a slide after
+     * it moves no cursor and switches nothing, with the setting off and on.
+     */
     @Test
-    fun `holding space switches the language and a slide after the hold moves no cursor`() {
+    fun `holding space switches no language and a slide after the hold moves no cursor`() {
         field("سلام", 2)
         slideOnSpace(-60, rest = 1500)
-        assertTrue("the hold switched to English: ${locale()}", locale().startsWith("en"))
-        assertEquals("no cursor move after the hold", 2, cursor())
-        assertEquals("سلام", kb.field.value)
+        assertTrue("the hold switched nothing: ${locale()}", persianLetters())
+        assertEquals("the key's own long press wrote the half-space", "سل\u200Cام", kb.field.value)
+        assertEquals("the cursor is after it, the slide moved nothing", 3, cursor())
+        MirzaSpaceLanguage.set(context, true)
+        slideOnSpace(-60, rest = 1500)
+        assertTrue("nor with the language slide on: ${locale()}", persianLetters())
+        assertEquals("سل\u200C\u200Cام", kb.field.value)
+        assertEquals(4, cursor())
     }
 
     /** Review 1, finding 3: past the start or end of the text nothing is sent, so no app can move to another field. */

@@ -101,7 +101,8 @@ class MirzaKeyLayoutTest {
         assertTrue("the language key is about a tenth wide: $width", width in 0.07..0.10)
     }
 
-    // ---- Long press on space (owner, 26 Nov: "like Samsung, holding space should switch language; in settings") ----
+    // ---- Space and the language (owner, 26 Nov: "like Samsung"; 27 Nov: "You did not build language switching with
+    // space correctly. Samsung's way: we hold the space bar and move left and right.") ----
 
     private fun longPress(key: Keyboard.Key) {
         kb.attachWindow()
@@ -118,32 +119,35 @@ class MirzaKeyLayoutTest {
 
     private fun spaceKey() = keys().first { it.primaryCode == KeyCodes.SPACE }
 
+    /** [MirzaSpaceLanguageSlideTest] has the slide itself; here the default and the long press that no longer switches. */
     @Test
-    fun `a long press on the space bar switches to the next language, on by default`() {
+    fun `the space language setting is on by default and a long press on the space bar switches no language`() {
         assertTrue("the setting is on by default", MirzaSpaceLanguage.isOn(context))
-        assertEquals("the hook sends the language key", KeyCodes.MODE_ALPHABET, MirzaSpaceLanguage.currentLongPressCode())
+        assertTrue("and read into memory", MirzaSpaceLanguage.on)
         assertTrue("Persian first: ${locale()}", locale().startsWith("fa"))
         longPress(spaceKey())
-        assertTrue("long press on space gives English: ${locale()}", locale().startsWith("en"))
+        assertTrue("a long press on space keeps Persian: ${locale()}", locale().startsWith("fa"))
         longPress(spaceKey())
-        assertTrue("and then Arabic: ${locale()}", locale().startsWith("ar"))
+        assertTrue("again: ${locale()}", locale().startsWith("fa"))
     }
 
     @Test
-    fun `the space long press setting turns the switch off and keeps the engine's own long press`() {
+    fun `the space language setting is kept when turned off and a long press still switches nothing`() {
         MirzaSpaceLanguage.set(context, false)
         kb.settle()
-        assertEquals("the hook is off", 0, MirzaSpaceLanguage.currentLongPressCode())
+        assertTrue("off in memory", !MirzaSpaceLanguage.on)
         assertTrue("the setting reads off after a restart", !MirzaSpaceLanguage.isOn(context))
+        MirzaSpaceLanguage.load(context)
+        assertTrue("and loads as off", !MirzaSpaceLanguage.on)
         longPress(spaceKey())
         assertTrue("no language change: ${locale()}", locale().startsWith("fa"))
         MirzaSpaceLanguage.set(context, true)
-        assertEquals(KeyCodes.MODE_ALPHABET, MirzaSpaceLanguage.currentLongPressCode())
+        assertTrue(MirzaSpaceLanguage.on)
     }
 
     @Test
-    fun `the space long press setting is in the languages page of the settings`() {
-        val title = tr("تغییر زبان با نگه داشتن فاصله", "Switch language by holding space")
+    fun `the space language setting is in the languages page of the settings`() {
+        val title = tr("عوض کردن زبان با فاصله", "Switch language with space")
         val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[0].view!!
         assertTrue("the languages page has «$title»", kb.views(page).any { (it as? TextView)?.text == title })
     }
@@ -362,12 +366,13 @@ class MirzaKeyLayoutTest {
         assertTrue("from the symbols page the next language is English: ${locale()}", locale().startsWith("en"))
     }
 
+    /** Owner, 27 Nov: the slide switches (MirzaSpaceLanguageSlideTest has the symbols page); the long press does not. */
     @Test
-    fun `a long press on space on a persian symbols page goes to the next language`() {
+    fun `a long press on space on a persian symbols page switches no language`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
         longPress(spaceKey())
-        assertTrue("long press on space from the symbols page gives English: ${locale()}", locale().startsWith("en"))
+        assertTrue("still the Persian symbols page: ${locale()}", keys().any { it.primaryCode == 0x6F1 })
     }
 
     /** Review (PR #75): the comma stays reachable on the number pad, on the long press of the period. */
