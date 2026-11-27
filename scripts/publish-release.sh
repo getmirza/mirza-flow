@@ -100,3 +100,10 @@ mv "$DEST/.latest.json.tmp" "$DEST/latest.json"
 chmod 644 "$DEST"/*.apk "$DEST/latest.json"
 echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/$prefix.apk)"
 cat "$DEST/latest.json"
+
+# A public Qalam release also gets its page on the site (owner, 27 Nov). A failure here does not undo the release:
+# it is reported, and `scripts/site-release-post.py CHANGELOG.md` can be run again.
+if [ "$channel" = stable ] && [ "$module" = app ]; then
+  post=scripts/site-release-post.py; [ -f "$post" ] || post="$repo/scripts/site-release-post.py"
+  python3 -I "$post" "$notes_file" || echo "WARNING: the site page was not published; run scripts/site-release-post.py $notes_file" >&2
+fi
