@@ -293,7 +293,7 @@ class MirzaKeyLayoutTest {
         try {
             MirzaOneSystemEntry.start(context)
             assertEquals("the app start clears this keyboard's entries", listOf(MirzaOneSystemEntry.imeId(context)), cleared)
-            assertTrue(cleared.single().startsWith(context.packageName + "/") && cleared.single().endsWith("MirzaFullKeyboardService"))
+            assertEquals("the declared keyboard id", "app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService", cleared.single())
             cleared.clear()
             kb.stop()
             kb.start()
