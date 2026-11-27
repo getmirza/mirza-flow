@@ -59,6 +59,21 @@ class MirzaNumberPadTest {
         assertEquals("no «phone» on the space key", "", view().getSpaceKeyNameForTests().toString())
     }
 
+    /**
+     * The phone pad's digits were small old pictures, blurred and grey when scaled up (emulator, 27 Nov). They are text
+     * now, sharp in every theme, like the number pad's.
+     */
+    @Test
+    fun `the phone pad digits are sharp text, not pictures`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+        val digits = kb.service.keys().keys.filter { it.primaryCode in '0'.code..'9'.code }
+        assertEquals("ten digit keys", 10, digits.size)
+        for (key in digits) {
+            assertEquals("${key.primaryCode.toChar()} has no picture", null, key.icon)
+            assertEquals("${key.primaryCode.toChar()} is written", key.primaryCode.toChar().toString(), key.label?.toString())
+        }
+    }
+
     @Test
     fun `a text field still shows the language on the space key`() {
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
