@@ -185,3 +185,6 @@ Keyboard under test `app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardServic
 
 ### 1.0.28-alpha40 release gate (27 Nov, 11:55 UTC, load 9)
 Passed on the first run, within the baseline allowances: key_reaction p50/p95 48/107 ms, char_written 13/100 ms, open_cold 29 ms, open_warm 14/36 ms, switch 11/27 ms, typing_slow 74.14%, swiping_slow 48.76%, 10 taps a second: all 200 characters in order.
+
+### 1.0.29-alpha41 release gate (27 Nov, 14:20 UTC)
+Passed: key_reaction p50/p95 47/159 ms, char_written 55/146 ms, open_cold 48 ms, open_warm 23/26 ms, switch 10/21 ms, typing_slow 88.13%, swiping_slow 87.50%, 10 taps a second: all 200 characters in order (tap pace mean 100.00 ms, p95 jitter 19 ms). Busy host; inside the baseline allowances.
