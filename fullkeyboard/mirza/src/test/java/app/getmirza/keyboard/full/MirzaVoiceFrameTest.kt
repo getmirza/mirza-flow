@@ -25,6 +25,12 @@ import org.robolectric.annotation.Config
  * 1. "When I swipe the first word, the suggestion bar does not come."
  * 2. "The height still changes in voice mode, with bar and without bar." (rule of 24 Nov: one fixed height)
  * 3. "The buttons I said are not added (Enter, ...)": the voice screen's fixed bottom row.
+ *
+ * Owner, 27 Nov, second message (O27C): "Space and Enter (the bottom row) are NOT in the normal state. They appear only
+ * in the detailed state, after «⋯» is opened. The keyboard key is in the normal state, not in the bottom row", and the
+ * normal state has backspace. The tests of report 3 follow that: the row is checked with «⋯» open; its room is kept
+ * while it is hidden, so the height and place checks of report 2 hold in every state. [MirzaOwner27cTest] has the
+ * tests of the second message itself.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(
@@ -78,6 +84,10 @@ class MirzaVoiceFrameTest {
         return top..(top + view.height)
     }
 
+    /** The view of the voice screen with this name, shown or not (the row of space and Enter keeps its room hidden). */
+    private fun rowKey(name: String): View =
+        kb.views(kb.voiceView).lastOrNull { it.isClickable && kb.name(it) == name } ?: error("no «$name» in the voice screen")
+
     /** The button of the voice screen with this name. */
     private fun voiceButton(name: String): View =
         kb.buttons(kb.voiceView).lastOrNull { kb.name(it) == name } ?: error("no «$name» on the voice screen: ${kb.buttons(kb.voiceView).map(kb::name)}")
@@ -130,26 +140,30 @@ class MirzaVoiceFrameTest {
 
     /** Every state of the voice screen in the field now open; each must have [keys], the height of the keys. */
     private fun assertVoiceStates(keys: Int, where: String) {
-        fun same(state: String) {
+        fun same(state: String, open: Boolean) {
             assertEquals("$where, voice $state: the height of the keys", keys, height())
             assertEquals("$where, voice $state: the voice screen fills the frame", keys, kb.voiceView.height)
-            // Nothing of the voice screen is cut: the microphone and the bottom row are inside it.
+            // Nothing of the voice screen is cut: the microphone, the top keys and (with «⋯» open) the row are inside it.
             val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
-            for (view in listOf(mic, voiceButton(enter), voiceButton(keyboard))) {
+            val shown = listOf(mic, voiceButton(keyboard), voiceButton(moreTools), voiceButton(delete)) +
+                if (open) listOf(voiceButton(space), voiceButton(enter)) else emptyList()
+            for (view in shown) {
                 val at = span(view)
                 assertTrue("$where, voice $state: «${kb.name(view)}» at $at is inside 0..$keys", at.first >= 0 && at.last <= keys && view.height > 0)
             }
-            assertTrue("$where, voice $state: the microphone is above the bottom row", span(mic).last <= span(voiceButton(enter)).first)
+            // The row's room is kept while it is hidden: the microphone is above it in every state.
+            assertTrue("$where, voice $state: the row's room is inside the frame", span(rowKey(enter)).last <= keys)
+            assertTrue("$where, voice $state: the microphone is above the bottom row", span(mic).last <= span(rowKey(enter)).first)
         }
-        same("as it opens")
+        same("as it opens", open = false)
         kb.tap(kb.voiceView, moreTools)
-        same("with the tools bar")
+        same("with the tools bar", open = true)
         kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
         assertEquals("$where, voice with a tools page: the height of the keys", keys, height())
         assertTrue("$where: the bottom row stays under a tools page", span(voiceButton(enter)).last <= keys)
         kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
         kb.tap(kb.voiceView, moreTools)
-        same("with the tools bar closed again")
+        same("with the tools bar closed again", open = false)
     }
 
     @Test
@@ -262,28 +276,39 @@ class MirzaVoiceFrameTest {
             kb.tap(kb.topBar.view, voiceMode)
             systemBar(48)
             val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
-            fun row(state: String) {
+            fun row(state: String, names: List<String>) {
                 assertEquals("$where, $state: the height of the keys", keys, height(width, most))
-                for (name in listOf(keyboard, space, delete, enter)) {
+                for (name in names) {
                     val key = voiceButton(name)
                     val at = span(key)
                     assertEquals("$where, $state: «$name» keeps its 48 dp", 48, key.height)
                     assertTrue("$where, $state: «$name» at $at is whole and above the system bar (frame $keys)", at.first >= 0 && at.last <= keys - 48)
                 }
             }
+            /** The two top keys keep their size, and the row's room stays above the system bar while it is hidden. */
+            fun frame(state: String) {
+                assertEquals("$where, $state: the height of the keys", keys, height(width, most))
+                for (name in listOf(keyboard, moreTools)) {
+                    val key = voiceButton(name)
+                    val at = span(key)
+                    assertEquals("$where, $state: «$name» keeps its 40 dp", 40, key.height)
+                    assertTrue("$where, $state: «$name» at $at is whole, at the top", at.first >= 0 && at.last <= span(mic).first)
+                }
+                assertTrue("$where, $state: the row's room is above the system bar", span(rowKey(enter)).last <= keys - 48)
+            }
             fun middle(state: String) {
                 val at = drawn(mic)
-                val rowTop = span(voiceButton(enter)).first
+                val rowTop = span(rowKey(enter)).first
                 assertTrue("$where, $state: the microphone at $at is whole, above the row at $rowTop", at.start >= 0f && at.endInclusive <= rowTop)
                 assertTrue("$where, $state: the microphone can still be hit: $at", at.endInclusive - at.start >= 32f)
                 val text = drawn(status())
                 assertTrue("$where, $state: the status at $text (height ${status().height}, line ${status().lineHeight}) has room for a line, above the row at $rowTop", text.start >= 0f && text.endInclusive <= rowTop && status().height >= status().lineHeight)
             }
-            row("as it opens"); middle("as it opens")
+            frame("as it opens"); middle("as it opens")
             kb.tap(kb.voiceView, moreTools)
-            row("with the tools bar"); middle("with the tools bar")
+            frame("with the tools bar"); row("with the tools bar", listOf(space, enter)); middle("with the tools bar")
             kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
-            row("with a tools page")
+            row("with a tools page", listOf(space, delete, enter))
             kb.stop()
         }
     }
@@ -309,7 +334,7 @@ class MirzaVoiceFrameTest {
         kb.idle()
         height()
         val message = status.text.toString()
-        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("وارد حساب میرزا شوید", "with the settings button")))
+        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("را بزن و وارد شو.", "and sign in.")))
         val layout = status.layout
         assertTrue("the message does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
         assertEquals("its end is in view", layout.height - status.height, status.scrollY)
@@ -353,31 +378,43 @@ class MirzaVoiceFrameTest {
     }
 
     @Test
-    fun `the voice screen has a fixed row - letters, space, delete and enter - also under a tools page`() {
+    fun `with the three dots open the voice screen has a row of space and enter, and delete joins it under a tools page`() {
         kb.start()
+        kb.tap(kb.voiceView, moreTools)
         height()
-        val names = listOf(keyboard, space, delete, enter)
+        val names = listOf(space, enter)
         val row = names.map(::voiceButton)
         assertEquals("one row: ${row.map(::span)}", 1, row.map { span(it).first }.toSet().size)
         assertTrue("under the microphone", span(voiceButton(tr("شروع دیکته", "Start dictation"))).last <= span(row[0]).first)
-        kb.tap(kb.voiceView, moreTools)
         kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
         height()
         assertEquals("the same row under a tools page", row, names.map(::voiceButton))
+        // The page covers the delete beside the microphone: the row has one.
+        assertEquals("delete is in the row under a page", span(row[0]).first, span(voiceButton(delete)).first)
     }
 
     @Test
-    fun `the full keyboard's voice screen has one keyboard key and one delete, both in the row`() {
-        // Owner, 27 Nov: the bottom row replaces the keyboard icon of the status corner and the round delete beside
-        // the microphone.
+    fun `the full keyboard's voice screen has one keyboard key, at the top, and one delete, beside the microphone`() {
+        // Owner, 27 Nov, second message: the keyboard key is at the top of the normal state, not in the bottom row, and
+        // the normal state has backspace.
         kb.start()
         height()
-        val names = kb.buttons(kb.voiceView).map(kb::name)
-        assertEquals("one way to the keys: $names", 1, names.count { it == keyboard })
-        assertEquals("one delete: $names", 1, names.count { it == delete })
-        val rowTop = span(voiceButton(enter)).first
-        assertEquals("the keyboard key is in the row", rowTop, span(voiceButton(keyboard)).first)
-        assertEquals("delete is in the row", rowTop, span(voiceButton(delete)).first)
+        fun check(state: String) {
+            val names = kb.buttons(kb.voiceView).map(kb::name)
+            assertEquals("$state: one way to the keys: $names", 1, names.count { it == keyboard })
+            assertEquals("$state: one delete: $names", 1, names.count { it == delete })
+        }
+        check("normal")
+        val micSpan = span(voiceButton(tr("شروع دیکته", "Start dictation")))
+        assertTrue("the keyboard key is above the microphone", span(voiceButton(keyboard)).last <= micSpan.first)
+        val deleteSpan = span(voiceButton(delete))
+        assertTrue("delete is beside the microphone", deleteSpan.first >= micSpan.first && deleteSpan.last <= micSpan.last)
+        kb.tap(kb.voiceView, moreTools)
+        check("with the tools")
+        kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
+        check("with a tools page")
+        kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
+        kb.tap(kb.voiceView, moreTools)
         // The microphone stays in the middle of the screen's width.
         val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
         var left = mic.left
@@ -389,6 +426,7 @@ class MirzaVoiceFrameTest {
     @Test
     fun `space and enter on the voice screen write, and enter does the field's action`() {
         kb.start()
+        kb.tap(kb.voiceView, moreTools) // space and Enter show with «⋯» open (owner, 27 Nov, second message)
         kb.field.commitText("سلام", 1)
         kb.idle()
         kb.tap(kb.voiceView, space)
@@ -420,6 +458,7 @@ class MirzaVoiceFrameTest {
         val seen = mutableSetOf<List<Int>>()
         for (action in listOf(EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_GO)) {
             kb.start()
+            kb.tap(kb.voiceView, moreTools) // Enter shows with «⋯» open (owner, 27 Nov, second message)
             kb.open(field(action))
             // What the keys' Enter draws in this field: its icon in the state the engine gave it.
             val keys = kb.service.keys().keys.first { it.primaryCode == KeyCodes.ENTER }.icon ?: error("action $action: the keys' enter has no icon")
@@ -435,7 +474,7 @@ class MirzaVoiceFrameTest {
     }
 
     @Test
-    fun `delete on the voice screen's row deletes one letter and goes on while held`() {
+    fun `delete on the voice screen deletes one letter and goes on while held`() {
         kb.start()
         kb.field.commitText("سلام دنیا", 1)
         kb.idle()
@@ -446,7 +485,10 @@ class MirzaVoiceFrameTest {
             key.dispatchTouchEvent(e)
             e.recycle()
         }
-        assertEquals("in the bottom row", span(voiceButton(enter)).first, span(key).first)
+        height()
+        // Owner, 27 Nov, second message: backspace is in the normal state, beside the microphone.
+        val micSpan = span(voiceButton(tr("شروع دیکته", "Start dictation")))
+        assertTrue("beside the microphone", span(key).first >= micSpan.first && span(key).last <= micSpan.last)
         touch(android.view.MotionEvent.ACTION_DOWN)
         touch(android.view.MotionEvent.ACTION_UP)
         kb.idle()
@@ -513,6 +555,7 @@ class MirzaVoiceFrameTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun `enter on the open voice screen follows the field when its action changes`() {
         kb.start()
+        kb.tap(kb.voiceView, moreTools) // Enter shows with «⋯» open (owner, 27 Nov, second message)
         fun keysPicture() = picture((kb.service.keys().keys.first { it.primaryCode == KeyCodes.ENTER }.icon ?: error("the keys' enter has no icon")).current)
         fun voicePicture() = picture((voiceButton(enter) as android.widget.ImageView).drawable)
         // The same field starts again with another action while the voice screen stays open (restarting).
