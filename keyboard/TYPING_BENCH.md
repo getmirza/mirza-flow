@@ -130,6 +130,24 @@ The 0.3-point drop in typo fixes is the price of the 740 always-kept words (benc
 now left as typed; the fix is in the bar). Not reviewed by hand: about 5,000 newly kept words with a missing letter or a
 near key less than 100 points below their fix.
 
+### K4 (27 Nov 2026): the rest of the real-word table hand-reviewed
+
+The 5,020 newly kept words of `persian_realwords.tsv` that no one had read (D1b review 1, last paragraph) were reviewed:
+213 typos left out of the table (Space fixes them again), 4,807 marked "always keep" (`keyboard/reviews/REALWORDS_REVIEW.md`).
+"Before" is `feature/full-keyboard` at aba6516b, measured the same day on the same bench.
+
+| Number | Before | After |
+|---|---|---|
+| Space changes a correctly typed word | 0.2% | 0.2% |
+| Typos corrected by space (all kinds) | 62.3% | 62.3% |
+| … neighbour key / missing / doubled / swapped | 66.7 / 23.5 / 82.7 / 61.2% | 66.7 / 23.5 / 82.7 / 61.2% |
+| Typo: space writes another wrong word | 6.6% | 6.6% |
+| Typo: right word among the 3 | 73.5% | 73.5% |
+| Every other line of the report | | identical |
+
+None of the 213 dropped typos is among the bench's 5,948 seeded typos, so the numbers do not move. Real-word audit after
+the rebuild: 0 unreviewed kept words; Space writes the near word for all 213.
+
 ## Work package Q (26 Nov 2026): English, monkeytype lists, swipe and case
 
 Added to the bench: an English set (Tatoeba English, 150 conversational sentences, `testset_en.tsv`, built by
