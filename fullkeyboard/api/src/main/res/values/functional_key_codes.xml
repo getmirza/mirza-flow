@@ -64,4 +64,8 @@
 
     <integer name="key_code_delete_word">-7</integer>
     <integer name="key_code_forward_delete">-8</integer>
+    <!-- Mirza (spec پ۱۶): the code page's own key, and one-shot Ctrl and Alt kept by Mirza's service. -->
+    <integer name="mirza_key_code_code_page">-210</integer>
+    <integer name="mirza_key_code_ctrl">-211</integer>
+    <integer name="mirza_key_code_alt">-212</integer>
 </resources>

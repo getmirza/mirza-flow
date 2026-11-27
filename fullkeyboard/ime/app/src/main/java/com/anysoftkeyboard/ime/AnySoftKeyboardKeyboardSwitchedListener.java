@@ -223,6 +223,7 @@ public abstract class AnySoftKeyboardKeyboardSwitchedListener extends AnySoftKey
     if (primaryCode == KeyCodes.SPACE) {
       // should we switch to alphabet keyboard?
       if (mSwitchKeyboardOnSpace
+          && !mirzaKeepsPageOnSpace()
           && !mInAlphabetKeyboardMode
           && mLastPrimaryInNonAlphabetKeyboard != 0
           && mLastPrimaryInNonAlphabetKeyboard != KeyCodes.SPACE) {
@@ -235,6 +236,11 @@ public abstract class AnySoftKeyboardKeyboardSwitchedListener extends AnySoftKey
     if (!mInAlphabetKeyboardMode && primaryCode > 0) {
       mLastPrimaryInNonAlphabetKeyboard = primaryCode;
     }
+  }
+
+  /** Mirza (spec پ۱۶): the code page stays open after a space; code is typed with spaces between its signs. */
+  protected boolean mirzaKeepsPageOnSpace() {
+    return false;
   }
 
   @Override

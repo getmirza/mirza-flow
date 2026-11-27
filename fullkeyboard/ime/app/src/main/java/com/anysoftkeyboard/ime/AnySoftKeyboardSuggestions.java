@@ -945,6 +945,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     if (ic != null) {
       if (isSpace) {
         if (mIsDoubleSpaceChangesToPeriod
+            && !mirzaPlainSeparators()
             && (SystemClock.uptimeMillis() - mLastSpaceTimeStamp) < mMultiTapTimeout) {
           // current text in the input-box should be something like "word "
           // the user pressed on space again. So we want to change the text in the
@@ -957,6 +958,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         }
       } else if (mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
           && (mSwapPunctuationAndSpace || newLine)
+          && !mirzaPlainSeparators()
           && isSpaceSwapCharacter(primaryCode)) {
         // current text in the input-box should be something like "word "
         // the user pressed a punctuation (say ","). So we want to change the text in the
@@ -1015,6 +1017,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mPromotedRadicalCandidate = null;
     mPromotedRadicalBuffer = null;
     return typedWord;
+  }
+
+  /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
+  protected boolean mirzaPlainSeparators() {
+    return false;
   }
 
   private boolean isSpaceSwapCharacter(int primaryCode) {

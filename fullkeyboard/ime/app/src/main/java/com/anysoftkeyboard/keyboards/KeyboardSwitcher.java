@@ -304,6 +304,7 @@ public class KeyboardSwitcher {
       mMirzaSymbolsLanguage = language;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
+      mSymbolsKeyboardsArray[MIRZA_CODE_INDEX] = null;
     }
     AnyKeyboard keyboard = mSymbolsKeyboardsArray[keyboardIndex];
 
@@ -313,7 +314,7 @@ public class KeyboardSwitcher {
             ? (persian ? R.xml.mirza_symbols_fa : R.xml.mirza_symbols_en)
             : keyboardIndex == SYMBOLS_KEYBOARD_ALT_INDEX
                 ? (persian ? R.xml.mirza_symbols_fa_alt : R.xml.mirza_symbols_en_alt)
-                : 0;
+                : keyboardIndex == MIRZA_CODE_INDEX ? R.xml.mirza_symbols_code : 0;
     if ((keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) && mirzaLayout != 0) {
       keyboard =
           createGenericKeyboard(
@@ -323,8 +324,10 @@ public class KeyboardSwitcher {
               mirzaLayout,
               // the space bar shows the language, like the letters (Samsung)
               language,
-              (persian ? "mirza_symbols_fa" : "mirza_symbols_en")
-                  + (keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX ? "" : "_alt"),
+              keyboardIndex == MIRZA_CODE_INDEX
+                  ? MIRZA_CODE_PAGE_ID
+                  : (persian ? "mirza_symbols_fa" : "mirza_symbols_en")
+                      + (keyboardIndex == SYMBOLS_KEYBOARD_REGULAR_INDEX ? "" : "_alt"),
               mKeyboardRowMode);
       mSymbolsKeyboardsArray[keyboardIndex] = keyboard;
       mLastSelectedSymbolsKeyboard = keyboardIndex;
@@ -775,6 +778,21 @@ public class KeyboardSwitcher {
     } else {
       return current;
     }
+  }
+
+  /** Mirza (spec پ۱۶): the code page takes the engine's third symbols place; its own key opens it. */
+  private static final int MIRZA_CODE_INDEX = SYMBOLS_KEYBOARD_ALT_NUMBERS_INDEX;
+
+  public static final String MIRZA_CODE_PAGE_ID = "mirza_symbols_code";
+
+  /** Mirza (spec پ۱۶): shows the code page. The page key on it goes back to the first symbols page. */
+  public void mirzaShowCodePage(EditorInfo currentEditorInfo) {
+    if (getLockedKeyboard(currentEditorInfo) != null) return;
+    mLastSelectedSymbolsKeyboard = MIRZA_CODE_INDEX;
+    mAlphabetMode = false;
+    AnyKeyboard current = getSymbolsKeyboard(MIRZA_CODE_INDEX);
+    current.setImeOptions(mContext.getResources(), currentEditorInfo);
+    mKeyboardSwitchedListener.onSymbolsKeyboardSet(current);
   }
 
   private AnyKeyboard nextSymbolsKeyboard(EditorInfo currentEditorInfo) {

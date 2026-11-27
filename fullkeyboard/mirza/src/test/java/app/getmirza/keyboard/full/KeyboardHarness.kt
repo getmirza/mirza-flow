@@ -98,6 +98,7 @@ class KeyboardHarness {
         MirzaDigitMemoryStore.resetForTests()
         // The restored-word list is one store per process (review 3): each test starts with its own, as before.
         MirzaRestoredWordsStore.resetForTests()
+        MirzaCodeModeStore.resetForTests() // the file on the phone stays: a new process reads it again
         service = Robolectric.buildService(Service::class.java).create().get()
         im = service.onCreateInputMethodInterface()
         im.createSession { session -> session.toggleSoftInput(InputMethod.SHOW_EXPLICIT, 0) }
@@ -270,6 +271,7 @@ class KeyboardHarness {
     val clipPanel: MirzaClipboardPanel get() = own("clipPanel")
     val rewritePanel: MirzaRewritePanel get() = own("rewritePanel")
     val clipSearch: MirzaClipSearchBar get() = own("clipSearch")
+    val editPanel: MirzaEditPanel get() = own("editPanel")
     /** The keys' container (the candidate strip is its top part), laid out by a test when it needs a size. */
     val askContainer: View get() = own("askContainerView")
 
