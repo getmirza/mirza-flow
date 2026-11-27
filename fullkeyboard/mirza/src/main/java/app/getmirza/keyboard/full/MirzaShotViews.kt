@@ -71,77 +71,72 @@ class MirzaShotChipView(context: Context, palette: TopBarPalette, private val on
 }
 
 /**
- * The screenshot card at the top of the clipboard page (spec ک۵): the newest screenshot with «فرستادن» and «بریدن»,
- * or, before image access was ever asked, one plain offer with «اجازه» and «نه، ممنون».
+ * The screenshot's tile, the first on the clipboard page (spec ک۵; owner, 27 Nov: a picture tile like the others, not a
+ * big card): the newest screenshot as a picture, a tap sends it and a long press offers «بریدن» ([onMenu]); or, before
+ * image access was ever asked, one small tile with «اجازه» and «نه».
  */
 object MirzaShotCard {
     const val TAG = "shot"
     const val TAG_ASK = "shot-ask"
 
-    fun build(context: Context, palette: TopBarPalette, shots: MirzaShots, row: MirzaShots.PageRow, onAction: (ShotAction, Shot?) -> Unit): View? = when (row) {
+    fun build(context: Context, palette: TopBarPalette, shots: MirzaShots, row: MirzaShots.PageRow, onMenu: (Shot) -> Unit, onAction: (ShotAction, Shot?) -> Unit): View? = when (row) {
         MirzaShots.PageRow.None -> null
-        MirzaShots.PageRow.Ask -> card(context, palette, TAG_ASK).apply {
+        MirzaShots.PageRow.Ask -> LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            tag = TAG_ASK
+            background = outline(context, palette)
+            setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
+            minimumHeight = context.dp(MirzaClipboardPanel.TILE_DP)
             addView(TextView(context).apply {
-                text = tr("عکس صفحهٔ تازه را هم این‌جا ببینید و با یک ضربه بفرستید.", "See your newest screenshot here too and send it with one tap.")
-                textSize = 13f
+                text = tr("عکس صفحهٔ تازه هم این‌جا بیاید؟", "Show your newest screenshot here too?")
+                textSize = 12f
                 setTextColor(palette.icon)
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(buttons(context, palette, listOf(
-                Triple(tr("اجازه", "Allow"), "allow") { onAction(ShotAction.ALLOW, null) },
-                Triple(tr("نه، ممنون", "No, thanks"), "not-now") { onAction(ShotAction.NOT_NOW, null) },
-            )))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                for ((label, name, tag, action) in listOf(
+                    Choice(tr("اجازه", "Allow"), tr("اجازهٔ دیدن عکس صفحه", "Allow screenshots"), "allow", ShotAction.ALLOW),
+                    Choice(tr("نه", "No"), tr("نه، ممنون", "No, thanks"), "not-now", ShotAction.NOT_NOW),
+                )) addView(TextView(context).apply {
+                    text = label
+                    contentDescription = name
+                    this.tag = tag
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setTextColor(palette.accent)
+                    background = outline(context, palette)
+                    isClickable = true
+                    setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onAction(action, null) }
+                }, LinearLayout.LayoutParams(0, context.dp(30), 1f).apply { if (tag == "not-now") marginStart = context.dp(6) })
+            })
         }
-        is MirzaShots.PageRow.Newest -> card(context, palette, TAG).apply {
+        is MirzaShots.PageRow.Newest -> android.widget.FrameLayout(context).apply {
             val shot = row.shot
+            tag = TAG
+            background = outline(context, palette)
+            clipToOutline = true
             isClickable = true
             contentDescription = tr("فرستادن عکس صفحه", "Send screenshot")
             setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onAction(ShotAction.SEND, shot) }
+            setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onMenu(shot); true }
+            // The screen reader's own way to «بریدن», without a long press.
+            androidx.core.view.ViewCompat.addAccessibilityAction(this, tr("بریدن", "Crop")) { _, _ -> onAction(ShotAction.CROP, shot); true }
             val picture = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(palette.border)
                 tag = "thumb"
             }
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                addView(picture, LinearLayout.LayoutParams(context.dp(64), context.dp(96)).apply { marginEnd = context.dp(10) })
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(TextView(context).apply { text = tr("عکس صفحهٔ تازه", "Newest screenshot"); textSize = 14f; setTextColor(palette.icon) })
-                    addView(buttons(context, palette, listOf(
-                        Triple(tr("فرستادن", "Send"), "send") { onAction(ShotAction.SEND, shot) },
-                        Triple(tr("بریدن", "Crop"), "crop") { onAction(ShotAction.CROP, shot) },
-                    )))
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            })
-            shots.thumbnail(shot, context.dp(96)) { bitmap -> if (bitmap != null) picture.setImageBitmap(bitmap) }
+            addView(picture, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, context.dp(MirzaClipboardPanel.TILE_DP)))
+            shots.thumbnail(shot, context.dp(160)) { bitmap -> if (bitmap != null) picture.setImageBitmap(bitmap) }
         }
     }
 
-    private fun card(context: Context, palette: TopBarPalette, tag: String) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        this.tag = tag
-        background = GradientDrawable().apply { cornerRadius = context.dp(12).toFloat(); setStroke(context.dp(1), palette.border) }
-        setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(6) }
-    }
+    private data class Choice(val label: String, val name: String, val tag: String, val action: ShotAction)
 
-    private fun buttons(context: Context, palette: TopBarPalette, items: List<Triple<String, String, () -> Unit>>) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-        setPadding(0, context.dp(6), 0, 0)
-        for ((label, tag, action) in items) addView(TextView(context).apply {
-            text = label
-            this.tag = tag
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(palette.accent)
-            setPadding(context.dp(12), 0, context.dp(12), 0)
-            background = GradientDrawable().apply { cornerRadius = context.dp(12).toFloat(); setStroke(context.dp(1), palette.border) }
-            isClickable = true
-            setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); action() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(30)).apply { marginEnd = context.dp(6) })
-    }
+    private fun outline(context: Context, palette: TopBarPalette) =
+        GradientDrawable().apply { cornerRadius = context.dp(12).toFloat(); setStroke(context.dp(1), palette.border) }
 }
