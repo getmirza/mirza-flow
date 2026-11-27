@@ -338,6 +338,26 @@ class MirzaOwner27cTest {
         assertEquals("the tapped dictation is written", "دیکتهٔ شمارهٔ 6", kb.field.value)
     }
 
+    @Test
+    fun `«همهٔ دیکته‌ها» under the last five lists every kept dictation, so an older long one is still found (P0)`() {
+        (1..7).forEach { RecentDictations.add(context, "دیکتهٔ شمارهٔ $it") }
+        kb.start()
+        layout()
+        kb.tap(kb.voiceView, dots)
+        layout()
+        kb.tap(kb.voiceView, recent)
+        layout()
+        val all = tr("همهٔ دیکته‌ها", "All dictations")
+        assertTrue("«$all» under the five: ${shownTexts()}", all in shownTexts())
+        kb.tap(kb.voiceView, all)
+        layout()
+        val listed = shownTexts().filter { it.startsWith("دیکتهٔ شمارهٔ") }
+        assertEquals("every kept dictation, newest first", (7 downTo 1).map { "دیکتهٔ شمارهٔ $it" }, listed)
+        assertFalse("the row goes once all are shown", all in shownTexts())
+        kb.tap(kb.voiceView, "دیکتهٔ شمارهٔ 1")
+        assertEquals("the oldest is written", "دیکتهٔ شمارهٔ 1", kb.field.value)
+    }
+
     // ---- 6. Back ----
 
     @Test

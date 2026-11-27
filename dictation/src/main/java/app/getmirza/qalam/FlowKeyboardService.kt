@@ -233,6 +233,8 @@ class VoicePanel(
 
     // Top bar (owner, 21 Nov): a panel opens over the dictation area, which keeps its size so the keyboard never jumps.
     private var openPanel: KeyboardTools.Panel? = null
+    /** «همهٔ دیکته‌ها» was tapped: the recent panel lists every kept dictation, not only the last five. */
+    private var recentAll = false
     private var dictationArea: View? = null
     private var panelHost: FrameLayout? = null
     private val toolButtons = mutableMapOf<KeyboardTools.Panel, View>()
@@ -1136,6 +1138,7 @@ class VoicePanel(
 
     /** Opens [panel] over the dictation area, or closes the open one when null. */
     private fun showPanel(panel: KeyboardTools.Panel?) {
+        if (panel != KeyboardTools.Panel.RECENT) recentAll = false
         openPanel = panel
         toolButtons.forEach { (p, v) ->
             v.background = if (p == panel) rounded(theme.key, 12) else null
@@ -1163,11 +1166,22 @@ class VoicePanel(
                     })
                 }
             }
-            KeyboardTools.Panel.RECENT -> textList(
-                // Every dictation kept, each with its raw words: a long one is still found after later ones (P0, 27 Nov).
-                RecentDictations.list(this),
-                tr("هنوز دیکته‌ای نیست.", "No dictations yet."),
-            )
+            KeyboardTools.Panel.RECENT -> {
+                // The last five show (owner, 24 Nov); every kept dictation, each with its raw words, is one tap away, so a
+                // long one is still found after later ones (P0, 27 Nov).
+                val all = RecentDictations.list(this)
+                textList(
+                    if (recentAll) all else all.take(KeyboardTools.RECENT_ITEMS),
+                    tr("هنوز دیکته‌ای نیست.", "No dictations yet."),
+                ).apply {
+                    if (!recentAll && all.size > KeyboardTools.RECENT_ITEMS) {
+                        addView(listRow(tr("همهٔ دیکته‌ها", "All dictations")) {
+                            recentAll = true
+                            showPanel(KeyboardTools.Panel.RECENT)
+                        })
+                    }
+                }
+            }
         }
         host.addView(ScrollView(this).apply { addView(content) }, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
