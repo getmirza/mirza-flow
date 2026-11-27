@@ -236,6 +236,9 @@ class MirzaDigitFieldTest {
         clear()
         kb.tap(kb.topBar.view, tr("کلیپ‌بورد", "Clipboard"))
         val page = (MirzaFullKeyboardService::class.java.getDeclaredField("clipPanel").apply { isAccessible = true }.get(kb.service) as MirzaClipboardPanel).view
+        // Owner, 27 Nov («مقایسه کنید», beside Samsung's page): the shapes show for the one selected tile (a long press).
+        kb.views(page).first { it.tag is Long }.performLongClick()
+        kb.idle()
         val variants = kb.views(page).filter { it.tag == "variant" }.map { (it as TextView).text.toString() }
         assertEquals(listOf("0912…", "۰۹۱۲…"), variants.take(2))
         kb.views(page).first { it.tag == "variant" && (it as TextView).text == "۰۹۱۲…" }.performClick()
@@ -275,8 +278,12 @@ class MirzaDigitFieldTest {
         assertTrue("no chip in a password field (private)", chipChoices().isEmpty())
         kb.tap(kb.topBar.view, tr("کلیپ‌بورد", "Clipboard"))
         val page = (MirzaFullKeyboardService::class.java.getDeclaredField("clipPanel").apply { isAccessible = true }.get(kb.service) as MirzaClipboardPanel).view
+        // Owner, 27 Nov («مقایسه کنید»): the shapes would show for the selected tile; in a password field none do.
+        kb.views(page).first { it.tag is Long }.performLongClick()
+        kb.idle()
         val variants = kb.views(page).filter { it.tag == "variant" }.map { (it as TextView).text.toString() }
         assertFalse("no digit shapes: $variants", variants.any { it == "0912…" || it == "۰۹۱۲…" })
+        kb.views(page).first { it.tag == "select-close" }.performClick()
         kb.tap(page, tr("صفحه‌کلید", "Keyboard"))
         kb.field.appReplace("۱۲۳۴")
         kb.field.setSelection(0, 4)

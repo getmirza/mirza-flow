@@ -116,17 +116,20 @@ class MirzaClipboardPageTest {
         system.clearPrimaryClip()
         val page = page(clipboard)
         page.show(800, 0)
-        // Pin «a1».
+        // Owner, 27 Nov 2026 («مقایسه کنید», beside Samsung's page): no pin or delete icon on a tile; a long press
+        // selects it and the header pins or deletes. Pin «a1».
         val a = page.shownItems.first { it.text == "a1" }
-        tagged(tagged(page.view, a.id).single(), "pin").single().performClick()
+        tagged(page.view, a.id).single().performLongClick()
+        tagged(page.view, "select-pin").single().performClick()
         assertTrue(clipboard.store.items.first { it.text == "a1" }.pinned)
         // Delete «b2».
         val b = page.shownItems.first { it.text == "b2" }
-        tagged(tagged(page.view, b.id).single(), "delete").single().performClick()
+        tagged(page.view, b.id).single().performLongClick()
+        tagged(page.view, "select-delete").single().performClick()
         // Owner, 26 Nov 2026: pinned clips come first, so the pinned «a1» is above the newer «c3».
         assertEquals(listOf("a1", "c3"), page.shownItems.map { it.text })
-        // «پاک کردن همه» first asks.
-        views(page.view).filterIsInstance<TextView>().first { it.text == "پاک کردن همه" }.performClick()
+        // «پاک کردن همه» (owner, 27 Nov: the trash in the header, as on Samsung's page) first asks.
+        views(page.view).first { it.contentDescription == "پاک کردن همه" && it.isClickable }.performClick()
         assertTrue(texts(page.view).contains("همه جز سنجاق‌شده‌ها پاک شود؟"))
         assertEquals(2, page.shownItems.size)
         views(page.view).filterIsInstance<TextView>().first { it.text == "پاک کن" }.performClick()
@@ -144,10 +147,13 @@ class MirzaClipboardPageTest {
         val all = views(page.view)
         assertTrue(all.any { it.contentDescription == "کارت" })
         assertTrue(all.any { it.contentDescription == "کد" })
-        // Filter: cards only.
-        all.first { it.contentDescription == "کارت" && it.isClickable }.performClick()
+        // Filter: cards only. Owner, 27 Nov («مقایسه کنید», beside Samsung's page): the filters take no row by
+        // default; the title opens them.
+        tagged(page.view, "title").single().performClick()
+        views(page.view).first { it.contentDescription == "کارت" && it.isClickable }.performClick()
         assertEquals(listOf(ClipKind.CARD), page.shownItems.map { it.kind })
-        // The card's other shape: no spaces.
+        // The card's other shape: no spaces. The shapes show for the one selected tile (a long press).
+        tagged(page.view, page.shownItems.single().id).single().performLongClick()
         views(page.view).first { it.tag == "variant" && (it as TextView).text == "بی‌فاصله" }.performClick()
         assertEquals(listOf("6037991123456786"), pasted)
     }
@@ -205,7 +211,9 @@ class MirzaClipboardPageTest {
         val page = page(clipboard)
         page.show(800, 0)
         val item = page.shownItems.single()
-        tagged(tagged(page.view, item.id).single(), "delete").single().performClick()
+        // Owner, 27 Nov («مقایسه کنید»): delete is in the header for the selected tile.
+        tagged(page.view, item.id).single().performLongClick()
+        tagged(page.view, "select-delete").single().performClick()
         assertTrue(page.shownItems.isEmpty())
         assertFalse(system.hasPrimaryClip() && system.primaryClip!!.getItemAt(0).text?.isNotEmpty() == true)
     }

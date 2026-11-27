@@ -184,8 +184,11 @@ class MirzaScreenshotTest {
         val page = page(clipboard(), shots)
         page.show(800, 0)
         assertEquals(1, tagged(page.view, MirzaShotCard.TAG).size)
-        tagged(page.view, "send").single().performClick()
+        // Owner, 27 Nov («مقایسه کنید», beside Samsung's page): the screenshot is a picture tile; a tap sends it and
+        // a long press offers «بریدن».
+        tagged(page.view, MirzaShotCard.TAG).single().performClick()
         assertEquals(ShotAction.SEND to fresh(), actions.last())
+        tagged(page.view, MirzaShotCard.TAG).single().performLongClick()
         tagged(page.view, "crop").single().performClick()
         assertEquals(ShotAction.CROP to fresh(), actions.last())
 

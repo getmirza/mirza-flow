@@ -84,6 +84,33 @@ class MirzaPanelsAndBarTest {
         assertTrue("the buttons are back", clip in names(bar) && emoji in names(bar))
     }
 
+    /**
+     * Owner, 27 Nov («مقایسه کنید», our page beside Samsung's): through the real keyboard, a page full of tiles keeps
+     * the keys' height, and the keyboard icon in the page's header goes back to the keys.
+     */
+    @Test
+    fun `ن۵ the clipboard page full of tiles keeps the keys' height, and its keyboard icon goes back to the keys`() {
+        MirzaClipStore.setHistoryOn(context, true)
+        val store = MirzaClipStore.get(context)
+        val now = System.currentTimeMillis()
+        for (i in 1..12) store.add("متن شمارهٔ $i ".repeat(i), now + i, false)
+        kb.waitFor("saved") { store.items.size == 12 }
+        sizeKeysFrame()
+        kb.tap(kb.topBar.view, clip)
+        val page = kb.clipPanel.view
+        val expected = ((300 - 46) * context.resources.displayMetrics.density).toInt()
+        assertEquals("the keys' frame minus the strip, whatever is on the page", expected, page.layoutParams.height)
+        // The page is not in the harness's keys frame: it is laid out here at the height the keyboard gave it.
+        val w = context.resources.displayMetrics.widthPixels
+        page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(page.layoutParams.height, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, w, page.layoutParams.height)
+        assertEquals("all twelve are on the page", 12, kb.views(page).count { it.tag is Long })
+        assertTrue("and they scroll", kb.views(page).filterIsInstance<android.widget.ScrollView>().single().canScrollVertically(1))
+        kb.tap(page, tr("صفحه‌کلید", "Keyboard"))
+        assertFalse("the page is closed", kb.clipPanel.isShowing)
+        assertEquals("the keys are back", View.VISIBLE, kb.keysView.visibility)
+    }
+
     /** Owner, 26 Nov: the same rule for the emoji page. */
     @Test
     fun `ک۱ the emoji button stays in the bar while its page is open and closes the page on a second tap`() {

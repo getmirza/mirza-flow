@@ -134,6 +134,8 @@ class MirzaClipSearchTest {
         assertEquals(ClipKind.ADDRESS, item.kind)
         val card = kb.views(kb.clipPanel.view).single { it.tag == item.id }
         assertTrue("the card has the address icon", kb.views(card).any { it.contentDescription == tr("نشانی", "Address") })
+        // Owner, 27 Nov («مقایسه کنید», beside Samsung's page): the filters take no row by default; the title opens them.
+        kb.views(kb.clipPanel.view).single { it.tag == "title" }.performClick()
         kb.tap(kb.clipPanel.view, tr("نشانی", "Address"))
         assertEquals("the filter shows only the address", listOf(address), kb.clipPanel.shownItems.map { it.text })
     }
