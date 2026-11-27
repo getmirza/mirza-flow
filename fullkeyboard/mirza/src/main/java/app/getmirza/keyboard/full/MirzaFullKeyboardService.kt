@@ -197,6 +197,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.offlineWritten = ::recordOfflineTidy
         // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.
         voicePanel.voiceCommands = true
+        // The voice screen's fixed row (owner, 27 Nov): its Enter is the keys' Enter, with the same picture (ن۱).
+        voicePanel.keysRow = VoicePanel.KeysRow(
+            enter = { onKey(KeyCodes.ENTER, null, 0, intArrayOf(KeyCodes.ENTER), true) },
+            enterIcon = {
+                (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.getDrawableForKeyCode(KeyCodes.ENTER)
+                    ?.current?.constantState?.newDrawable(resources)?.mutate()
+            },
+        )
         voicePanel.reviewEnglishTranscript = { startAiEdit(MirzaRewrite.ENGLISH, it) }
         voicePanel.privateNow = ::privateNow
         voicePanel.sensitiveField = { fieldDigits.field.sensitive }
@@ -413,7 +421,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val voice = FrameLayout(this)
         voiceView = voice
 
-        val root = FrameLayout(this).apply {
+        val root = object : FrameLayout(this) {
+            // The keys alone give the height (owner, 27 Nov: "the height still changes in voice mode"). A plain frame
+            // took the taller of the keys and the voice screen's own content, so the tools bar or a tools page made
+            // the keyboard taller.
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                measureChild(shell, widthSpec, heightSpec)
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(shell.measuredHeight, MeasureSpec.EXACTLY))
+            }
+        }.apply {
             // One fixed frame (owner, 24 Nov): the voice panel fills the space of the keys, so switching never
             // changes the keyboard's height. The keys stay laid out (invisible) under the voice panel.
             addView(
@@ -992,6 +1008,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
         if (written) occasionBar.onTyping()
+        // The first word of an empty field (owner, 27 Nov): the engine fills the strip inside the call above, before
+        // the app reports the cursor past the word, so the bar still took the field for empty and kept its buttons.
+        if (written && cursorAtStart) {
+            cursorAtStart = false
+            topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(inputViewContainer?.candidateView?.suggestions.orEmpty().size, false))
+        }
         if (written && ic != null) {
             val word = currentComposedWord.typedWord.toString()
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))

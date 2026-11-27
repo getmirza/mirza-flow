@@ -18,6 +18,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -105,6 +106,15 @@ class VoicePanel(
     var dictationWritten: (String) -> Unit = {}
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
+
+    /**
+     * The full keyboard's fixed bottom row (owner, 27 Nov): letters, space, delete, Enter. [enter] does what the keys'
+     * Enter does in this field; [enterIcon] is the picture the keys' Enter shows for it now (null: the plain arrow).
+     * Null (the voice keyboard): no row, and space and delete show only under an open tools page, as before.
+     */
+    class KeysRow(val enter: () -> Unit, val enterIcon: () -> Drawable?)
+    var keysRow: KeysRow? = null
+    private var enterKey: ImageView? = null
 
     /**
      * The full keyboard reviews an English translation of this transcript before writing either version. False: the
@@ -570,6 +580,7 @@ class VoicePanel(
         if (ready) leaveField()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
+        syncEnter()
         // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
@@ -590,6 +601,7 @@ class VoicePanel(
     }
 
     fun onFinishInputView() {
+        stopDeleting()
         if (!ready) return
         leaveField()
         showPanel(null)
@@ -647,12 +659,29 @@ class VoicePanel(
         theme = resolveTheme()
         if (DirectBoot.locked(this)) return lockedView()
         setUp()
+        val row = keysRow
+        // In the keys' frame (the full keyboard) the height is the keys': small margins leave the room to the content.
+        val topPad = if (row == null) 16 else FRAME_PAD_DP
+        val bottomPad = if (row == null) BOTTOM_PAD_DP else FRAME_PAD_DP
 
-        val root = LinearLayout(this).apply {
+        stopDeleting()
+        deleteRepeaters.clear()
+        val root = object : LinearLayout(this) {
+            // Shown again: the keys' Enter may have another picture by now. Hidden or gone: a held delete ends.
+            override fun onVisibilityChanged(changedView: View, visibility: Int) {
+                super.onVisibilityChanged(changedView, visibility)
+                if (visibility == View.VISIBLE) syncEnter() else stopDeleting()
+            }
+
+            override fun onDetachedFromWindow() {
+                stopDeleting()
+                super.onDetachedFromWindow()
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = appLayoutDirection
             background = panelBackground()
-            setPadding(dp(20), dp(16), dp(20), dp(BOTTOM_PAD_DP))
+            setPadding(dp(20), dp(topPad), dp(20), dp(bottomPad))
         }
         // The system draws its navigation bar below this view; pad by exactly its inset, once.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -663,7 +692,7 @@ class VoicePanel(
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
-            v.setPadding(dp(20) + nav.left, dp(16), dp(20) + nav.right, dp(BOTTOM_PAD_DP) + nav.bottom)
+            v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
             insets
         }
 
@@ -676,8 +705,11 @@ class VoicePanel(
         root.addView(tools, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(TOOL_DP),
-        ).apply { bottomMargin = dp(8) })
-        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ).apply { bottomMargin = dp(if (row == null) 8 else 4) })
+        val area = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false // the microphone's shadow is drawn whole (O27B review 2, follow-up B)
+        }
 
         // 1. Subtle status / live transcript line.
         val status = TextView(this).apply {
@@ -688,6 +720,17 @@ class VoicePanel(
             maxLines = STATUS_LINES
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        // In the keys' frame the status may get less than its three lines (a short keyboard with the tools bar open).
+        // Its text stays whole: the newest line is in view and a finger moves it to the lines above.
+        if (row != null) {
+            status.movementMethod = ScrollingMovementMethod.getInstance()
+            status.isClickable = false // the movement method made it a button; it is none
+            status.isLongClickable = false
+            status.isFocusable = false
+            status.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                status.scrollTo(0, maxOf(0, (status.layout?.height ?: 0) - (bottom - top)))
+            }
         }
         // «بیشتر» sits in the status line's corner, so it adds no height.
         val more = ImageView(this).apply {
@@ -707,29 +750,13 @@ class VoicePanel(
                 marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP)
             })
             addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
-            // Full keyboard only: the keys, in the other corner (owner, 22 Nov: a keyboard icon on the voice screen).
-            onShowKeys?.let { showKeys ->
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.sol_keyboard)
-                    scaleType = ImageView.ScaleType.CENTER
-                    setColorFilter(theme.statusText)
-                    contentDescription = tr("صفحه‌کلید", "Keyboard")
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        // Speech already said is kept: a running dictation ends and its text is still written.
-                        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
-                            controller.release()
-                        }
-                        showKeys()
-                    }
-                }, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.START))
-            }
+            // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
+            if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(12) })
+            if (row == null) 0f else 1f,
+        ).apply { if (row == null) bottomMargin = dp(STATUS_GAP_DP) })
         statusView = status
 
         // 2. Hero row, the whole keyboard: settings | microphone | delete. Forced LTR so settings is physically left
@@ -770,10 +797,16 @@ class VoicePanel(
                 openSettings()
             }
         }
-        val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
-        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        // The full keyboard's row has delete (owner, 27 Nov: the bottom row replaces the round one here); its empty
+        // cell keeps the microphone in the middle.
+        if (row == null) {
+            val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
+            hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        } else {
+            hero.addView(View(this), cellParams())
+        }
         area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
@@ -783,12 +816,35 @@ class VoicePanel(
         // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.
         val stage = object : FrameLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 val exact = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
-                val height = stageHeight(exact, MeasureSpec.getSize(heightSpec), area.measuredHeight)
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                val offered = MeasureSpec.getSize(heightSpec)
+                if (row == null || !exact) {
+                    area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(stageHeight(exact, offered, area.measuredHeight), MeasureSpec.EXACTLY))
+                    return
+                }
+                // The keys' frame: the stage takes the room it is given and never more, so the row under it is never
+                // pushed out of the frame. The status line shrinks to fit (its weight). A frame too short even for one
+                // status line and the microphone gets them at that least size, drawn smaller ([onLayout]).
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(offered, MeasureSpec.EXACTLY))
+                val least = maxOf(dp(MORE_DP), status.lineHeight) + dp(STATUS_GAP_DP + FAB_DP + 8)
+                if (offered < least) {
+                    area.measure(
+                        MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY),
+                    )
+                }
+            }
+
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                // Centred and taller than the stage: drawn smaller around its middle, it fits exactly.
+                val fit = if (area.height > height && area.height > 0) height.toFloat() / area.height else 1f
+                area.scaleX = fit
+                area.scaleY = fit
             }
         }.apply {
+            clipChildren = false
             addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(panels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -811,20 +867,58 @@ class VoicePanel(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+            visibility = if (row == null) View.GONE else View.VISIBLE
+            // The full keyboard's row: the keys at the left, Enter at the right, where the keys have them. It is the
+            // one way back to the keys (owner, 27 Nov: the row replaces the keyboard icon of the status corner).
+            if (row != null) addView(sideButton(R.drawable.sol_keyboard, tr("صفحه‌کلید", "Keyboard")).apply {
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showKeys()
+                }
+            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
             addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply { rightMargin = dp(12) })
             addView(sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete))
+            if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
+                enterKey = this
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    row.enter()
+                }
+            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
         }
-        panelBackspace = bottom
+        panelBackspace = bottom.takeIf { row == null } // the full keyboard's row stays
+        syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(16) })
+        ).apply { topMargin = dp(if (row == null) 16 else FRAME_PAD_DP) })
 
         render(controller.state)
         keyboardRoot = root
         showPanel(openPanel)
         return root
+    }
+
+    /** To the keys (the full keyboard). Speech already said is kept: a running dictation ends and its text is still written. */
+    private fun showKeys() {
+        stopDeleting()
+        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
+            controller.release()
+        }
+        onShowKeys?.invoke()
+    }
+
+    /** The row's Enter shows the picture of the keys' Enter for the field now open (spec ن۱), or the plain arrow. */
+    private fun syncEnter() {
+        val key = enterKey ?: return
+        val icon = keysRow?.enterIcon?.invoke()
+        if (icon != null) {
+            key.clearColorFilter()
+            key.setImageDrawable(icon)
+        } else {
+            key.setImageResource(R.drawable.sol_enter)
+            key.setColorFilter(theme.keyText)
+        }
     }
 
     /**
@@ -1142,23 +1236,36 @@ class VoicePanel(
         cornerRadius = radius
     }
 
+    /** The held delete keys of the view now built ([attachRepeatDelete]). */
+    private val deleteRepeaters = mutableListOf<Runnable>()
+
+    /**
+     * Ends a held delete. The key hears only its own «finger up»; when the voice screen hides, closes or leaves the
+     * window under the finger, no such event comes and the repeat would go on in the field.
+     */
+    private fun stopDeleting() = deleteRepeaters.forEach(main::removeCallbacks)
+
     /** Delete once on press; held: characters at a growing pace, then word by word ([DeleteHold]). */
     @SuppressLint("ClickableViewAccessibility")
     private fun attachRepeatDelete(view: View) {
         var hold = DeleteHold()
         val repeater = object : Runnable {
             override fun run() {
+                // A hidden key gets no «finger up»: it never goes on deleting (review 1 of O27B).
+                if (generateSequence(view) { it.parent as? View }.any { it.visibility != View.VISIBLE }) return
                 val step = hold.next()
                 if (step.unit == DeleteHold.Unit.WORD) deleteWord() else deleteBack()
                 main.postDelayed(this, step.delayMs)
             }
         }
+        deleteRepeaters += repeater
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     hold = DeleteHold()
                     deleteBack()
+                    main.removeCallbacks(repeater)
                     main.postDelayed(repeater, DeleteHold.FIRST_REPEAT_MS)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -1327,6 +1434,8 @@ class VoicePanel(
         private val PROCESSING_GREY = MirzaTokens.grey500
         /** Live text shows this many lines; earlier ones scroll up and out as the sentence grows. */
         private const val STATUS_LINES = 3
+        /** The gap between the status line and the microphone's row. */
+        private const val STATUS_GAP_DP = 12
         private const val FAB_DP = 68
         private const val HOLD_MS = 400L
         /** How much text before the cursor is read to find where the word before it starts. */
@@ -1336,6 +1445,8 @@ class VoicePanel(
         // and never overlap or touch the Samsung keyboard navigation bar.
         private const val BOTTOM_PAD_DP = 56
         private const val KEY_H_DP = 48
+        /** The panel's top, bottom and row margins inside the full keyboard's fixed frame. */
+        private const val FRAME_PAD_DP = 8
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
         private const val EMOJI_COLUMNS = 8
