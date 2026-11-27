@@ -1356,16 +1356,9 @@ class VoicePanel(
     private fun render(state: DictationState) {
         showLiveInField(state)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
-        val (label, recording) = when (state) {
-            // The English mode says it is on, so the person never gets English by surprise (V4).
-            DictationState.Idle -> (if (englishActive()) ENGLISH_ON else "") to false
-            DictationState.Connecting -> tr("در حال اتصال…", "Connecting…") to true
-            is DictationState.Recording -> state.live.ifEmpty { listeningLabel(DictationEngines.lastWasOffline) } to true
-            is DictationState.AsyncRecording -> state.message to true
-            is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") } to false
-            DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…") to false
-            is DictationState.Failed -> state.message to false
-        }
+        // The English mode says it is on, so the person never gets English by surprise (V4).
+        val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline)
+        val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
         val note = if (voiceCommands && state == DictationState.Idle) commands.note else null
@@ -1390,7 +1383,7 @@ class VoicePanel(
                 setColor(when { processing -> PROCESSING_GREY; recording -> RECORDING_RED; else -> MIRZA_CYAN })
             }
             setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.mirza_mic_filled })
-            contentDescription = when { processing -> CANCEL_LABEL; recording -> RECORDING_LABEL; else -> IDLE_LABEL }
+            contentDescription = micLabel(state)
         }
     }
 
@@ -1425,6 +1418,24 @@ class VoicePanel(
         /** «در حال شنیدن…» with where the speech goes (spec ب۷; finding 7): on the phone, or to the server. */
         fun listeningLabel(offline: Boolean): String =
             tr("در حال شنیدن…", "Listening…") + " · " + if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
+
+        /** The status line for [state]; [offline]: the speech is turned into text on the phone. */
+        fun statusText(state: DictationState, offline: Boolean): String = when (state) {
+            DictationState.Idle -> ""
+            DictationState.Connecting -> tr("در حال اتصال…", "Connecting…")
+            is DictationState.Recording -> state.live.ifEmpty { listeningLabel(offline) }
+            is DictationState.AsyncRecording -> state.message
+            is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") }
+            DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…")
+            is DictationState.Failed -> state.message
+        }
+
+        /** What the one round button is in [state]: the microphone, stop, or cancel. */
+        fun micLabel(state: DictationState): String = when (state) {
+            is DictationState.Finishing, DictationState.Cleaning -> CANCEL_LABEL
+            DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> RECORDING_LABEL
+            else -> IDLE_LABEL
+        }
 
         /**
          * The voice stage's height: its content's, or the larger exact height a parent gives it. The full keyboard's

@@ -285,6 +285,18 @@ class KeyboardHarness {
         return consumed
     }
 
+    /**
+     * The Back gesture (a swipe from the screen's edge) as Android 14 and later deliver it to a keyboard: not as a key,
+     * but to the callback the keyboard has registered on its window.
+     */
+    fun backGesture() {
+        val helper = com.anysoftkeyboard.ime.AnySoftKeyboardBase::class.java.getDeclaredField("mDismissAnimationHelper")
+            .apply { isAccessible = true }.get(service) as? com.anysoftkeyboard.ime.MainKeyboardBackAnimationHelper
+            ?: error("the keyboard has no Back gesture callback on its window")
+        (helper.callback as android.window.OnBackInvokedCallback).onBackInvoked()
+        idle()
+    }
+
     fun views(v: View): List<View> =
         listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
 

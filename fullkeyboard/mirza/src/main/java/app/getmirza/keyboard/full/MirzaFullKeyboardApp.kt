@@ -21,7 +21,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
     override fun onCreate() {
         super.onCreate()
         MirzaOneSystemEntry.start(this) // one keyboard in the phone's list, cleared before the keyboard ever opens
-        applyInitialKeyboardDefaults()
+        MirzaLanguageDefaults.apply(this)
         syncSystemTheme()
         KeyboardSettingsExtras.sections = MirzaKeysSettings::sections
         // Trust (spec ا۱, ا۳, ا۶): the usage switch and private mode gate every usage event; word reports ask once.
@@ -60,25 +60,6 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // Intentionally skip ASK's Chewbacca crash handler and TesterNotification ("Here be dragons").
     }
 
-    /**
-     * On first launch, enable and order Persian first, then English, then Arabic.
-     * ASK loads its built-in English pack before external receivers, so without explicit ordering
-     * English would appear first instead of Persian.
-     */
-    private fun applyInitialKeyboardDefaults() {
-        val sp = DirectBootAwareSharedPreferences.create(this)
-        if (sp.getBoolean(PREF_DEFAULTS_APPLIED, false)) return
-        val factory = getKeyboardFactory(this)
-        // Populate the add-on registry before ordering; setAddOnIdsOrder ignores unloaded IDs.
-        factory.allAddOns
-        val defaultOrder = listOf(PERSIAN_KEYBOARD_ID, ENGLISH_KEYBOARD_ID, ARABIC_KEYBOARD_ID)
-        for (id in defaultOrder) {
-            factory.setAddOnEnabled(id, true)
-        }
-        factory.setAddOnIdsOrder(defaultOrder)
-        sp.edit().putBoolean(PREF_DEFAULTS_APPLIED, true).apply()
-    }
-
     /** Match ASK's Mirza keyboard theme to the phone's light/dark appearance and the high-contrast setting. */
     fun syncSystemTheme() = MirzaLook.apply(this)
 
@@ -94,7 +75,6 @@ class MirzaFullKeyboardApp : AnyApplication() {
             }
         }
 
-        private const val PREF_DEFAULTS_APPLIED = "mirza_full_keyboard_defaults_v2"
         const val PERSIAN_KEYBOARD_ID = "57fe6e29-f514-4ae8-a268-88fe2c1d8332"
         const val ENGLISH_KEYBOARD_ID = "c7535083-4fe6-49dc-81aa-c5438a1a343a"
         const val ARABIC_KEYBOARD_ID = "141e77eb-bbe9-4e04-b1cc-8b6fd99a5f09"

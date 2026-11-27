@@ -210,7 +210,10 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
         val to = minOf(text.length, selEnd + minOf(afterLength, surroundingAfterLimit), maxOf(readLimit, selEnd))
         return android.view.inputmethod.SurroundingText(value.substring(from, to), selStart - from, selEnd - from, from)
     }
-    override fun getCursorCapsMode(reqModes: Int): Int = 0
+    /** What the app answers when asked whether a capital letter is due at the cursor (0: none). */
+    var capsMode = 0
+
+    override fun getCursorCapsMode(reqModes: Int): Int = capsMode
 
     override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
         extractedReads++
