@@ -9,7 +9,8 @@ and the original before applying the person's choice.
 
 Normal state, nothing else: «⋯» at the top right, the keyboard key at the top left, then settings, the microphone
 (microphone, stop or cancel by state) and delete. «⋯» shows the tools in the top line, between the two top keys:
-the spoken language (only with the model on the phone), «فارسی بگو، انگلیسی بنویس», «دیکته‌های اخیر» (the last five;
+the spoken language (only with the model on the phone), «انگلیسی بنویس» (the short label of «فارسی بگو، انگلیسی
+بنویس», which is its screen-reader name; every label is one line on a 360 dp phone), «دیکته‌های اخیر» (the last five;
 a tap writes one), emoji and clipboard. With the tools a row of space and Enter shows at the bottom; under an open
 tools page it also has delete. The room of the top line and of that row is always kept, and the status keeps one
 height, so opening and closing «⋯» moves nothing.
@@ -17,6 +18,9 @@ height, so opening and closing «⋯» moves nothing.
 Status texts: «برای گفتن، میکروفون را بزن» before recording; «دارم می‌شنوم…» while recording, with «تبدیل صدا به متن:
 با سرور» or «داخل گوشی» under it until the first words come; «دارم متن را آماده می‌کنم…» while waiting. The first
 time the tools open, one sentence says what «فارسی بگو، انگلیسی بنویس» does.
+
+All of this section is the full keyboard. The voice-only keyboard (Qalam) keeps its earlier status texts and its
+earlier tools bar (`VoiceOnlyKeyboardUnchangedTest`).
 
 Back: the Back key and the Back gesture close the keyboard, with any page open. On the voice screen a swipe from the
 screen's edge is Back also over the keyboard. Over the keys Android keeps the edges for typing (Gboard has the same),
