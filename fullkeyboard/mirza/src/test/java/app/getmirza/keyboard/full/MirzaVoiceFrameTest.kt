@@ -106,6 +106,27 @@ class MirzaVoiceFrameTest {
         assertEquals(android.graphics.Color.TRANSPARENT, (bar.background as? android.graphics.drawable.ColorDrawable)?.color)
     }
 
+    @Test
+    fun `after the swiped first word is deleted the bar shows its buttons again`() {
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        kb.swipeReady()
+        val bar = kb.topBar.view
+        val emoji = tr("ایموجی", "Emoji")
+        assertTrue("empty field: the buttons: ${kb.buttons(bar).map(kb::name)}", emoji in kb.buttons(bar).map(kb::name))
+        kb.swipe("سلام")
+        assertEquals("سلام", kb.field.value)
+        assertTrue("the swiped word's candidates cover the buttons", emoji !in kb.buttons(bar).map(kb::name))
+        var presses = 0
+        while (kb.field.value.isNotEmpty() && presses++ < 10) kb.backspace()
+        assertEquals("the word is deleted", "", kb.field.value)
+        assertTrue("the field is empty again: the buttons are back: ${kb.buttons(bar).map(kb::name)}", emoji in kb.buttons(bar).map(kb::name))
+        assertTrue(
+            "the bar is no longer see-through for candidates",
+            (bar.background as? android.graphics.drawable.ColorDrawable)?.color != android.graphics.Color.TRANSPARENT,
+        )
+    }
+
     // ---- 2. One fixed height ----
 
     /** Every state of the voice screen in the field now open; each must have [keys], the height of the keys. */
@@ -192,6 +213,109 @@ class MirzaVoiceFrameTest {
         kb.tap(kb.voiceView, moreTools)
         assertEquals("turned: voice with the tools bar", keysTurned, height(891, 411))
         assertTrue("turned: the bottom row is inside the frame", span(voiceButton(enter)).last <= keysTurned)
+    }
+
+    /** A system bar of [bottom] dp under the voice screen only: the worst case, the keys' frame does not grow for it. */
+    private fun systemBar(bottom: Int) {
+        val panel = (kb.voiceView as android.view.ViewGroup).getChildAt(0)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(
+            panel,
+            androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, bottom))
+                .build(),
+        )
+    }
+
+    /** Top and bottom of [view] as drawn inside the voice screen: a parent drawn smaller moves and shrinks it. */
+    private fun drawn(view: View): ClosedFloatingPointRange<Float> {
+        var top = 0f
+        var bottom = view.height.toFloat()
+        var v = view
+        while (v !== kb.voiceView) {
+            top = v.top + v.pivotY + (top - v.pivotY) * v.scaleY
+            bottom = v.top + v.pivotY + (bottom - v.pivotY) * v.scaleY
+            v = v.parent as View
+        }
+        return top..bottom
+    }
+
+    private fun status(): android.widget.TextView =
+        kb.views(kb.voiceView).filterIsInstance<android.widget.TextView>().first { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE }
+
+    private fun turn() {
+        RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
+        kb.service.onConfigurationChanged(context.resources.configuration)
+        kb.settle()
+    }
+
+    @Test
+    fun `with a 48 dp system bar under a short keyboard the bottom row stays whole, upright and turned`() {
+        MirzaNumberRow.set(context, false)
+        setHeight(85)
+        for (turned in listOf(false, true)) {
+            val where = if (turned) "turned" else "upright"
+            kb.start()
+            if (turned) turn()
+            val width = if (turned) 891 else 411
+            val most = if (turned) 411 else 891
+            kb.tap(kb.voiceView, keyboard)
+            val keys = height(width, most)
+            kb.tap(kb.topBar.view, voiceMode)
+            systemBar(48)
+            val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
+            fun row(state: String) {
+                assertEquals("$where, $state: the height of the keys", keys, height(width, most))
+                for (name in listOf(letters, space, delete, enter)) {
+                    val key = voiceButton(name)
+                    val at = span(key)
+                    assertEquals("$where, $state: «$name» keeps its 48 dp", 48, key.height)
+                    assertTrue("$where, $state: «$name» at $at is whole and above the system bar (frame $keys)", at.first >= 0 && at.last <= keys - 48)
+                }
+            }
+            fun middle(state: String) {
+                val at = drawn(mic)
+                val rowTop = span(voiceButton(enter)).first
+                assertTrue("$where, $state: the microphone at $at is whole, above the row at $rowTop", at.start >= 0f && at.endInclusive <= rowTop)
+                assertTrue("$where, $state: the microphone can still be hit: $at", at.endInclusive - at.start >= 32f)
+                val text = drawn(status())
+                assertTrue("$where, $state: the status at $text (height ${status().height}, line ${status().lineHeight}) has room for a line, above the row at $rowTop", text.start >= 0f && text.endInclusive <= rowTop && status().height >= status().lineHeight)
+            }
+            row("as it opens"); middle("as it opens")
+            kb.tap(kb.voiceView, moreTools)
+            row("with the tools bar"); middle("with the tools bar")
+            kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
+            row("with a tools page")
+            kb.stop()
+        }
+    }
+
+    @Test
+    fun `a short frame leaves the status its three lines, and its newest words are in view`() {
+        MirzaNumberRow.set(context, false)
+        setHeight(85)
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        kb.tap(kb.topBar.view, voiceMode)
+        systemBar(48)
+        kb.tap(kb.voiceView, moreTools)
+        val status = status()
+        height()
+        assertEquals("measuring changes no line setting of the status", 3, status.maxLines)
+        assertEquals(3, status.minLines)
+        assertTrue("the frame is too short for three lines here: ${status.height} of ${status.lineHeight * 3}", status.height < status.lineHeight * 3)
+        // A message of several lines (not signed in), set as the voice screen sets it.
+        kb.tap(kb.voiceView, tr("شروع دیکته", "Start dictation"))
+        kb.idle()
+        height()
+        kb.idle()
+        height()
+        val message = status.text.toString()
+        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("وارد حساب میرزا شوید", "with the settings button")))
+        val layout = status.layout
+        assertTrue("the message does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
+        assertEquals("its end is in view", layout.height - status.height, status.scrollY)
+        assertTrue("and the lines above can be reached", status.canScrollVertically(-1) && status.movementMethod != null)
+        assertTrue("the status is no button", status !in kb.buttons(kb.voiceView))
     }
 
     // ---- 3. The fixed bottom row of the voice screen ----
@@ -287,6 +411,80 @@ class MirzaVoiceFrameTest {
         touch(android.view.MotionEvent.ACTION_UP)
         kb.idle()
         assertTrue("held: more than one letter went: «${kb.field.value}»", kb.field.value.length < "سلام دن".length)
+    }
+
+    private val long = "یک دو سه چهار پنج شش هفت هشت نه ده ".repeat(8)
+
+    /** Finger down on the row's delete; [then] happens while it is held; nothing more is deleted afterwards. */
+    private fun heldDeleteStops(what: String, then: () -> Unit) {
+        kb.start()
+        kb.field.commitText(long, 1)
+        kb.idle()
+        val key = voiceButton(delete)
+        val t = android.os.SystemClock.uptimeMillis()
+        val down = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 5f, 5f, 0)
+        key.dispatchTouchEvent(down)
+        down.recycle()
+        kb.idle(1500)
+        assertTrue("held: deleting goes on: ${long.length - kb.field.value.length} gone", kb.field.value.length < long.length - 2)
+        then()
+        val left = kb.field.value
+        assertTrue("something is left to delete", left.length > 20)
+        kb.idle(5000)
+        assertEquals("$what: nothing more is deleted", left, kb.field.value)
+    }
+
+    @Test
+    fun `delete stops when the finger lifts`() = heldDeleteStops("the finger lifted") {
+        val t = android.os.SystemClock.uptimeMillis()
+        val up = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_UP, 5f, 5f, 0)
+        voiceButton(delete).dispatchTouchEvent(up)
+        up.recycle()
+        kb.idle()
+    }
+
+    @Test
+    fun `a held delete stops when the keys are shown with another finger`() = heldDeleteStops("the keys are shown") {
+        kb.tap(kb.voiceView, keyboard)
+        assertEquals(View.GONE, kb.voiceView.visibility)
+    }
+
+    @Test
+    fun `a held delete stops when the keyboard closes`() = heldDeleteStops("the keyboard closed") {
+        kb.service.onFinishInputView(true)
+        kb.idle()
+    }
+
+    @Test
+    fun `a held delete stops when the voice screen is hidden for a password field`() = heldDeleteStops("a password field opened") {
+        kb.open(EditorInfo().apply {
+            packageName = "ir.bank.mobile"
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+        })
+        assertEquals("the keys are shown for the password", View.GONE, kb.voiceView.visibility)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `enter on the open voice screen follows the field when its action changes`() {
+        kb.start()
+        fun keysPicture() = picture((kb.service.keys().keys.first { it.primaryCode == KeyCodes.ENTER }.icon ?: error("the keys' enter has no icon")).current)
+        fun voicePicture() = picture((voiceButton(enter) as android.widget.ImageView).drawable)
+        // The same field starts again with another action while the voice screen stays open (restarting).
+        kb.service.onStartInputView(field(EditorInfo.IME_ACTION_NONE), true)
+        kb.idle()
+        val plain = voicePicture()
+        assertEquals("no action: the keys' picture", keysPicture(), plain)
+        kb.service.onStartInputView(field(EditorInfo.IME_ACTION_SEARCH), true)
+        kb.idle()
+        assertEquals(View.VISIBLE, kb.voiceView.visibility)
+        assertEquals("search, same field restarted: the keys' picture", keysPicture(), voicePicture())
+        assertTrue("and it changed", voicePicture() != plain)
+        // The keys are shown, the field becomes «done» there, and voice opens again.
+        kb.tap(kb.voiceView, keyboard)
+        kb.open(field(EditorInfo.IME_ACTION_DONE))
+        kb.tap(kb.topBar.view, voiceMode)
+        assertEquals("done, voice shown again: the keys' picture", keysPicture(), voicePicture())
     }
 
     @Test
