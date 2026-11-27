@@ -81,6 +81,8 @@ class MirzaTopBar(
     private val onCodePage: (() -> Unit)? = null,
     /** A rewrite chip of the «میرزا» row was tapped (V4): a tone, English or bullets. */
     private val onRewrite: (MirzaRewrite) -> Unit = {},
+    /** «مثل خودم» is offered now (K3): «لحن‌یاد» is on and this app has enough of the person's typing. */
+    private val ownToneOffered: () -> Boolean = { false },
 ) {
     /**
      * OPEN: the row was opened. SIGN_IN and CANCEL: the row's server button ([ServerActionState.Button]). ACCEPT and
@@ -128,6 +130,8 @@ class MirzaTopBar(
     private val aiRewrites = mutableListOf<TextView>()
     /** The four tone choices, in place of the actions while «لحن» is open. */
     private val aiTones = mutableListOf<TextView>()
+    /** «مثل خودم» (K3), after the four tones, only while [ownToneOffered]. */
+    private val aiOwnTone: TextView
     private val aiAccept: TextView
     private val aiReject: TextView
     private var toneOpen = false
@@ -275,6 +279,7 @@ class MirzaTopBar(
         aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label) { onRewrite(MirzaRewrite.ENGLISH) }
         aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label) { onRewrite(MirzaRewrite.BULLETS) }
         for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label) { toneOpen = false; onRewrite(t) }
+        aiOwnTone = rewriteChip(MirzaRewrite.OWN.label) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
         aiAccept = makeOverflowChip(tr("بگذار", "Use it")) { onAiAction(AiAction.ACCEPT) }.apply {
             textSize = 13f
             setTextColor(palette.accent)
@@ -553,6 +558,7 @@ class MirzaTopBar(
         aiTidy.show(actions)
         aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
         aiTones.forEach { it.show(toneOpen && !comparing) }
+        aiOwnTone.show(toneOpen && !comparing && ownToneOffered())
         aiAccept.show(comparing && hasRewrite)
         aiReject.show(comparing)
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)

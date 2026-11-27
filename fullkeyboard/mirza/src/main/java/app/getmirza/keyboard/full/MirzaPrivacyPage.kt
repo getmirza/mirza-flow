@@ -9,6 +9,7 @@ import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.ToggleRow
 import app.getmirza.qalam.card
+import app.getmirza.qalam.cardParams
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pressable
 import app.getmirza.qalam.text
@@ -25,7 +26,15 @@ object MirzaPrivacyPage {
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبرد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
 
-    fun section(activity: Activity) = SettingsSection(TITLE, tr("حالت خصوصی، چه چیزی کجا می‌رود", "Private mode, what goes where"), page(activity))
+    /** The page, and under it «لحن‌یاد» (K3, spec ص۹): what the keyboard learns of the person's tone is a trust setting. */
+    fun section(activity: Activity) = SettingsSection(
+        TITLE, tr("حالت خصوصی، چه چیزی کجا می‌رود، لحن‌یاد", "Private mode, what goes where, tone learner"),
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(page(activity), activity.cardParams())
+            addView(MirzaTonePage.card(activity))
+        },
+    )
 
     private fun page(activity: Activity): View = activity.card {
         addView(header(activity, tr("حالت خصوصی", "Private mode")))

@@ -243,7 +243,7 @@ Format: **Goal** (spec IDs) · **Do** · **Test** (must fail first) · **Done wh
 
 **V5. Voice commands and shared vocabulary (ص۷, ص۸).** Depends on: V3. A small fixed command list matched on device first; target under 1 false trigger in 100 sentences. Words the user typed are sent as hints to speech recognition. Size: 2.
 
-**V6. Tone learner (ص۹).** Depends on: owner decision (default on or off) and a short design note first. Size: unknown.
+**V6. Tone learner (ص۹).** Built as K3 (27 Nov, owner: off by default): `MZ/MirzaTone.kt`, `MirzaToneStore.kt`, `MirzaTonePage.kt`; contract in `keyboard/VOICE_PANEL.md` ("Tone profile"); notes in `keyboard/progress/K3.md`.
 
 ### Lane I — Iranian flavour (needs the designer decision)
 

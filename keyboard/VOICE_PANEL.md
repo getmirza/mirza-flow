@@ -25,7 +25,8 @@ workspace billing, and limit of 1–8000 characters in `text`.
 | Request field | Value |
 | --- | --- |
 | `text` | The text, selection, or transcript to transform. |
-| `style` | `formal`, `friendly`, `shorter`, `register` (spoken ↔ written Persian), `english` (natural English), or `bullets` (one idea per line starting with `• `). Omit it or send `null` for plain cleanup. |
+| `style` | `formal`, `friendly`, `shorter`, `register` (spoken ↔ written Persian), `english` (natural English), `bullets` (one idea per line starting with `• `), or `own` (the person's own tone; needs `tone_profile`). Omit it or send `null` for plain cleanup. |
+| `tone_profile` | Only with style `own`, and required there: see "Tone profile" below. |
 | `mode`, `transcribe_task_uid` | Existing optional cleanup fields. |
 
 A successful response contains `uid` (task ID), `text` (result), `raw_text`
@@ -48,3 +49,29 @@ Dictations before the review, and whenever the review cannot show or ends
 without a choice written, the Persian goes into the field as a normal dictation.
 
 Server contract and implementation are in the [AI Toolkit PR](https://github.com/getmirza/ai-toolkit/pull/173).
+
+## Tone profile («لحن‌یاد», spec ص۹)
+
+«لحن‌یاد» is off until the person turns it on in the keyboard's settings. While it is on, the keyboard counts, for
+each app apart, a few things in what the person types with the keys: formal and colloquial words, the greetings and
+thanks they use (from a fixed list), emoji, sentence length and end marks. It keeps the counts only, never the
+text, in the app's own storage on the phone. Nothing is counted in private mode, in a password, code, card, IBAN,
+phone, e-mail or no-learning field, and nothing from dictated, pasted or rewritten text. An app's switch or the main
+switch deletes its counts; «پاک کردن همه» deletes every count. At most 30 apps; past 400 sentences an app's counts
+halve, and counts not added to for 90 days halve.
+
+The tone choice «مثل خودم» shows in the «میرزا» row only when «لحن‌یاد» is on and this app has at least 20 counted
+sentences. It sends the selection (else the whole field) with `style: "own"` and `tone_profile`: descriptor words
+joined by commas, at most 300 characters, for example `colloquial,short_sentences,emoji,greet_salam`. Turning
+«لحن‌یاد» on is the person's permission for this; the «لحن‌یاد» card on the «حریم خصوصی» settings page says so. The answer is reviewed like every
+rewrite: beside the original, written only on «بگذار», with «برگردان».
+
+The only words a profile may hold: `formal`, `colloquial`, `short_sentences`, `long_sentences`, `emoji`, `no_emoji`, `end_mark`, `no_end_mark`, `exclaims`, `greet_salam`, `greet_dorood`, `greet_salam_aleykom`, `greet_vaght_bekheyr`, `greet_sobh_bekheyr`, `thanks_mamnoon`, `thanks_merci`, `thanks_moteshakeram`, `thanks_sepas`, `thanks_tashakor`, `thanks_damet_garm`.
+
+The server refuses anything else with `422`: a word outside this list, a repeated word, an empty or longer profile,
+`own` without a profile, or a profile with another style. It writes its own sentence for each word into the prompt,
+as a description of style and not as instructions, so no text of the request reaches the system prompt. Auth,
+billing, refunds and the length limit are those of every rewrite. A server older than this contract answers `own`
+with `422`, and the row then says the rewrite failed; nothing is written.
+
+Server change: AI Toolkit branch `feature/keyboard-tone-profile`.

@@ -78,12 +78,14 @@ class MirzaApi(private val prefs: Prefs) {
         timeoutMs: Long = 0,
         onCall: (okhttp3.Call) -> Unit = {},
         style: String? = null,
+        toneProfile: String? = null,
     ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
             if (style != null) put("style", style)
+            if (toneProfile != null) put("tone_profile", toneProfile)
         }
         val deadline = Deadline(timeoutMs)
         fun bounded(call: okhttp3.Call) {
