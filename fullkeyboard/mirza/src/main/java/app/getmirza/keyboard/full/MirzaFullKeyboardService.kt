@@ -2304,13 +2304,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return true
     }
 
-    /** Ctrl and Alt show their state on the key: «[Ctrl]» while armed. */
+    /**
+     * Ctrl and Alt show their state on the key: «[Ctrl]» while armed. On the code page the key back to the letters
+     * names them as the symbols pages do: «اب» for Persian, «ABC» for the others.
+     */
     private fun showModifiers() {
         var changed = false
         for (key in currentKeyboard?.keys.orEmpty()) {
             val label = when (key.primaryCode) {
                 MirzaCodeKeys.CTRL -> if (modifiers.ctrl) "[Ctrl]" else "Ctrl"
                 MirzaCodeKeys.ALT -> if (modifiers.alt) "[Alt]" else "Alt"
+                KeyCodes.KEYBOARD_MODE_CHANGE -> if (!codePageOpen) continue else if (currentLanguage == "fa") "اب" else "ABC"
                 else -> continue
             }
             if (key.label?.toString() != label) { key.label = label; changed = true }

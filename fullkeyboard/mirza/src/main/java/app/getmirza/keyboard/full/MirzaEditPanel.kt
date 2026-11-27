@@ -65,7 +65,9 @@ class MirzaEditPanel(
     private fun button(label: String, name: String, onClick: () -> Unit) = TextView(context).apply {
         text = label
         contentDescription = name
-        textSize = if (label.length == 1) 22f else 13f
+        // An arrow is one sign: large and bold, so it reads at a glance.
+        textSize = if (label.length == 1) 30f else 13f
+        if (label.length == 1) setTypeface(typeface, android.graphics.Typeface.BOLD)
         maxLines = 2
         gravity = Gravity.CENTER
         setTextColor(palette.icon)

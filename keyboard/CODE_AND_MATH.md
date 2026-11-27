@@ -79,6 +79,19 @@ Every key of the code page and every button of the edit page has a Persian and a
 On every key: one compare of the key code and two flag reads. The work for Ctrl, Alt and the code page runs only on
 those keys. Code mode makes typing lighter (no dictionary lookup).
 
+## Seen on the emulator (27 Nov 2026, Android 15, debug build, Messages)
+
+- «کد» is the last chip of the symbols bar; the code page has the letters' height; the key back to the letters says
+  «اب» on Persian and «ABC» on English.
+- `{ = }.` typed with spaces on the code page: the page stayed open and no space moved.
+- Ctrl showed «[Ctrl]»; then «اب» and «ش» selected the whole text (Ctrl+A).
+- The edit page: cut emptied the field, paste twice wrote the text twice, the arrows moved the cursor.
+- The switch on the code page turned code mode on: «سلم» stayed «سلم», the number row showed and typed Latin digits.
+- A long press on 2 showed «۲ @ ²»; on = it showed «≠».
+- Not seen: a terminal app (none is installed on the emulator), Alt, the screen reader.
+
+Screenshots (on uln, not in the repository): `/home/mahdi/wt/fk-k1-shots/`.
+
 ## Limits
 
 - An app must handle key events with Ctrl or Alt. Most text fields know Ctrl+A, C, X, V, Z; terminal apps take all of

@@ -158,6 +158,7 @@ class MirzaCodeAndEditTest {
         for (code in listOf(KeyCodes.TAB, KeyCodes.ESCAPE, MirzaCodeKeys.CTRL, MirzaCodeKeys.ALT, KeyCodes.ARROW_LEFT, KeyCodes.ARROW_RIGHT, KeyCodes.ARROW_UP, KeyCodes.ARROW_DOWN))
             assertTrue("the code page has the key $code", code in codes)
         assertEquals("same keyboard height as the letters (owner's rule)", height, keyboardHeight())
+        assertEquals("the key back to the Persian letters is named as on the symbols pages", "اب", label(KeyCodes.KEYBOARD_MODE_CHANGE))
         assertEquals("every key as tall as a letter key", setOf(keyHeight), keys().map { it.height }.toSet())
         // On the Persian letters' code page a bracket or parenthesis is not mirrored: code is left to right.
         kb.type("({[<>]})")
@@ -173,6 +174,7 @@ class MirzaCodeAndEditTest {
     fun `پ۱۶ Ctrl then c sends Ctrl+C as a key event once, and the next letter is typed`() {
         english()
         codePage()
+        assertEquals("the key back to the English letters", "ABC", label(KeyCodes.KEYBOARD_MODE_CHANGE))
         kb.press(MirzaCodeKeys.CTRL)
         assertEquals("the key shows it is armed", "[Ctrl]", label(MirzaCodeKeys.CTRL))
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE) // back to the letters: Ctrl stays armed
