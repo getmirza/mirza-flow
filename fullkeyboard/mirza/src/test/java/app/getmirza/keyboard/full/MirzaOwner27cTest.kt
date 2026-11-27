@@ -476,4 +476,59 @@ class MirzaOwner27cTest {
         kb.type("م")
         assertTrue("the plain Persian letter: ${kb.field.value}", kb.field.value.endsWith("م"))
     }
+
+    /** Caps lock as a person sets it: two quick taps on Shift. */
+    private fun capsLock() {
+        kb.press(KeyCodes.SHIFT, waitForApp = false)
+        kb.press(KeyCodes.SHIFT)
+        assertTrue("caps lock is on", kb.service.keys().isShiftLocked)
+    }
+
+    /** Taps the keys of these letters; each writes what the key gives in the page's shift state, as a finger does. */
+    private fun tapLetters(letters: String) = letters.forEach { c ->
+        val keys = kb.service.keys()
+        kb.press(keys.keys.first { it.primaryCode == c.code }.getCodeAtIndex(0, keys.isShifted))
+    }
+
+    @Test
+    fun `caps lock stays on through the symbols page and back`() {
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        sentenceField()
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertEquals("en", locale())
+        kb.field.capsMode = 0 // after the first letter the field asks for no capital
+        kb.type("Hi")
+        assertFalse("the middle of a sentence: no capital", kb.service.keys().isShifted)
+        capsLock()
+        tapLetters("ab")
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        kb.press('1'.code)
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        assertEquals("back on the English letters", "en", locale())
+        assertTrue("caps lock is still on after the symbols page", kb.service.keys().isShiftLocked)
+        tapLetters("cd")
+        assertEquals("HiAB1CD", kb.field.value)
+    }
+
+    @Test
+    fun `caps lock stays on through a language change and back`() {
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        sentenceField()
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertEquals("en", locale())
+        kb.field.capsMode = 0 // after the first letter the field asks for no capital
+        kb.type("Hi")
+        assertFalse("the middle of a sentence: no capital", kb.service.keys().isShifted)
+        capsLock()
+        tapLetters("ab")
+        do {
+            kb.press(KeyCodes.MODE_ALPHABET)
+            if (locale() != "en") assertFalse("${locale()} has no capitals: its shifted page does not open by itself", kb.service.keys().isShifted)
+        } while (locale() != "en")
+        assertTrue("caps lock is still on after going round the languages", kb.service.keys().isShiftLocked)
+        tapLetters("cd")
+        assertEquals("HiABCD", kb.field.value)
+    }
 }
