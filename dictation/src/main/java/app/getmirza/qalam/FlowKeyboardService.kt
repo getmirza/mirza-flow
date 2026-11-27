@@ -112,9 +112,11 @@ class VoicePanel(
     var voiceCommands = false
 
     /**
-     * The full keyboard's fixed bottom row (owner, 27 Nov): letters, space, delete, Enter. [enter] does what the keys'
-     * Enter does in this field; [enterIcon] is the picture the keys' Enter shows for it now (null: the plain arrow).
-     * Null (the voice keyboard): no row, and space and delete show only under an open tools page, as before.
+     * The full keyboard's voice screen (owner, 27 Nov, second message). Normal state: «⋯» at the top right, the keyboard
+     * key at the top left, then settings, the microphone and delete; nothing else. «⋯» opens the tools between the two
+     * top keys and a row with space and Enter at the bottom; the room of both is always kept, so nothing moves.
+     * [enter] does what the keys' Enter does in this field; [enterIcon] is the picture the keys' Enter shows for it now
+     * (null: the plain arrow). Null (the voice keyboard): its own layout, as before.
      */
     class KeysRow(val enter: () -> Unit, val enterIcon: () -> Drawable?)
     var keysRow: KeysRow? = null
@@ -232,6 +234,8 @@ class VoicePanel(
     private val toolButtons = mutableMapOf<KeyboardTools.Panel, View>()
     private var languageButton: TextView? = null
     private var toolsBar: View? = null
+    /** The full keyboard's space and Enter row: shown with the tools, its room always kept. */
+    private var toolsRow: View? = null
     /** The tools bar is closed until the user opens it with «بیشتر»; it stays as they left it while the keyboard runs. */
     private var toolsOpen = false
     /** Delete stays at hand while a panel covers the dictation area's delete key (owner, 21 Nov). */
@@ -705,11 +709,45 @@ class VoicePanel(
         // 0. The tools bar, hidden until «بیشتر» opens it.
         val tools = toolbar()
         toolsBar = tools
-        tools.visibility = if (toolsOpen) View.VISIBLE else View.GONE
-        root.addView(tools, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(TOOL_DP),
-        ).apply { bottomMargin = dp(if (row == null) 8 else 4) })
+        tools.visibility = if (toolsOpen) View.VISIBLE else closedTools()
+        // «بیشتر» («⋯»): the voice keyboard has it in the status line's corner, so it adds no height.
+        val more = ImageView(this).apply {
+            setImageResource(R.drawable.sol_more)
+            scaleType = ImageView.ScaleType.CENTER
+            setColorFilter(theme.statusText)
+            contentDescription = tr("ابزارهای بیشتر", "More tools")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                setToolsOpen(!toolsOpen)
+            }
+        }
+        if (row == null) {
+            root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(8) })
+        } else {
+            // The full keyboard's top line (owner, 27 Nov): the keyboard key at the left, «⋯» at the right, and between
+            // them the room of the tools, kept also while they are hidden: opening them moves nothing.
+            val keys = ImageView(this).apply {
+                setImageResource(R.drawable.sol_keyboard)
+                scaleType = ImageView.ScaleType.CENTER
+                setColorFilter(theme.keyText)
+                contentDescription = tr("صفحه‌کلید", "Keyboard")
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showKeys()
+                }
+            }
+            root.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                addView(keys, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                addView(more, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(4) })
+        }
         val area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false // the microphone's shadow is drawn whole (O27B review 2, follow-up B)
@@ -736,24 +774,11 @@ class VoicePanel(
                 status.scrollTo(0, maxOf(0, (status.layout?.height ?: 0) - (bottom - top)))
             }
         }
-        // «بیشتر» sits in the status line's corner, so it adds no height.
-        val more = ImageView(this).apply {
-            setImageResource(R.drawable.sol_more)
-            scaleType = ImageView.ScaleType.CENTER
-            setColorFilter(theme.statusText)
-            contentDescription = tr("ابزارهای بیشتر", "More tools")
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                setToolsOpen(!toolsOpen)
-            }
-        }
         area.addView(FrameLayout(this).apply {
             addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP)
+                if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
-            addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
+            if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
@@ -803,14 +828,8 @@ class VoicePanel(
         }
         hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
-        // The full keyboard's row has delete (owner, 27 Nov: the bottom row replaces the round one here); its empty
-        // cell keeps the microphone in the middle.
-        if (row == null) {
-            val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
-            hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
-        } else {
-            hero.addView(View(this), cellParams())
-        }
+        val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
+        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
         area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
@@ -858,7 +877,8 @@ class VoicePanel(
         dictationArea = area
         panelHost = panels
 
-        // 3. Under an open panel only (its delete key is covered): space and delete.
+        // 3. Space and delete under an open panel (its delete key is covered). The full keyboard (owner, 27 Nov): space
+        // and Enter show with the tools («⋯») and not in the normal state; the row's room is always kept.
         val space = textKey(tr("فاصله", "Space"), tr("فاصله", "Space"), 0, dp(KEY_H_DP), dp(22).toFloat()).apply {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
@@ -867,21 +887,14 @@ class VoicePanel(
                 commit(" ")
             }
         }
+        val rowDelete = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            visibility = if (row == null) View.GONE else View.VISIBLE
-            // The full keyboard's row: the keys at the left, Enter at the right, where the keys have them. It is the
-            // one way back to the keys (owner, 27 Nov: the row replaces the keyboard icon of the status corner).
-            if (row != null) addView(sideButton(R.drawable.sol_keyboard, tr("صفحه‌کلید", "Keyboard")).apply {
-                setOnClickListener {
-                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    showKeys()
-                }
-            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
-            addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f).apply { rightMargin = dp(12) })
-            addView(sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete))
+            visibility = if (row == null) View.GONE else if (toolsOpen) View.VISIBLE else View.INVISIBLE
+            addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f))
+            addView(rowDelete, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
             if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
                 enterKey = this
                 setOnClickListener {
@@ -890,7 +903,10 @@ class VoicePanel(
                 }
             }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
         }
-        panelBackspace = bottom.takeIf { row == null } // the full keyboard's row stays
+        // Delete beside the microphone is covered by an open page: then the row has one. The voice keyboard shows the
+        // whole row only then.
+        toolsRow = bottom.takeIf { row != null }
+        panelBackspace = if (row == null) bottom else rowDelete
         syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -965,7 +981,7 @@ class VoicePanel(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         toolButtons.clear()
-        fun add(view: View) = addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        fun add(view: View, weight: Float = 1f) = addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight))
         // Spoken language of the on-phone model (owner, 21 Nov); online dictation needs no choice, so it shows offline only.
         languageButton = TextView(context).apply {
             textSize = 15f
@@ -976,19 +992,30 @@ class VoicePanel(
         }
         add(languageButton!!)
         showLanguage()
-        englishButton = TextView(context).apply {
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(theme.keyText)
-            asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) }
-        }
-        add(englishButton!!)
+        // Written out (owner, 27 Nov: «FA→EN» was not understood).
+        englishButton = toolLabel(ENGLISH_TOOL).apply { asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) } }
+        add(englishButton!!, 2f)
         showEnglish()
+        // The last dictations by name, one tap away (owner, 24 Nov; before: a wave icon).
+        val recent = tr("دیکته‌های اخیر", "Recent dictations")
+        add(toolLabel(recent).apply { asTool(recent, KeyboardTools.Panel.RECENT, null) }, 2f)
         add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
         add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
-        add(toolIcon(R.drawable.sol_wave, tr("دیکته‌های اخیر", "Recent dictations"), KeyboardTools.Panel.RECENT))
     }
+
+    /** A tool named in words, on up to two lines. */
+    private fun toolLabel(label: String) = TextView(this).apply {
+        text = label
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        maxLines = 2
+        includeFontPadding = false
+        setTextColor(theme.keyText)
+    }
+
+    /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
+    private fun closedTools() = if (keysRow == null) View.GONE else View.INVISIBLE
 
     private fun toolIcon(icon: Int, description: String, panel: KeyboardTools.Panel? = null, onTap: (() -> Unit)? = null) =
         ImageView(this).apply {
@@ -1019,8 +1046,20 @@ class VoicePanel(
     /** Shows or hides the tools bar; hiding it also closes its panel. */
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
-        toolsBar?.visibility = if (open) View.VISIBLE else View.GONE
-        if (!open) showPanel(null)
+        toolsBar?.visibility = if (open) View.VISIBLE else closedTools()
+        toolsRow?.visibility = if (open) View.VISIBLE else View.INVISIBLE
+        if (!open) {
+            stopDeleting()
+            showPanel(null)
+        }
+        val status = statusView ?: return
+        // The first time the tools show with «فارسی بگو، انگلیسی بنویس» among them, one sentence says what it does.
+        if (open && englishButton?.visibility == View.VISIBLE && !prefs.englishToolExplained) {
+            prefs.englishToolExplained = true
+            status.showTail(ENGLISH_HINT, STATUS_LINES)
+        } else if (status.text.toString() == ENGLISH_HINT) {
+            status.showTail(if (englishActive()) ENGLISH_ON else statusText(DictationState.Idle, false), STATUS_LINES)
+        }
     }
 
     /** Opens [panel] over the dictation area, or closes the open one when null. */
@@ -1137,7 +1176,7 @@ class VoicePanel(
         button.background = if (englishOn) rounded(theme.key, 12) else null
         button.isSelected = englishOn
         if (button.text.isNullOrEmpty() || (ready && api.auth.isSignedIn && button.contentDescription != ENGLISH_TOOL)) {
-            button.text = tr("فا→EN", "FA→EN")
+            button.text = ENGLISH_TOOL
             button.contentDescription = ENGLISH_TOOL
             button.setOnClickListener { setEnglish(!englishOn) }
         }
@@ -1316,11 +1355,12 @@ class VoicePanel(
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            render(DictationState.Failed(tr("برای دیکته، با دکمهٔ تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")))
+            render(DictationState.Failed(tr("برای دیکته حساب میرزا لازم است: دکمهٔ تنظیمات (چرخ‌دنده) را بزن و وارد شو.", "Dictation needs a Mirza account: tap the settings button (the gear) and sign in.")))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            render(DictationState.Failed(tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app")))
+            val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
+            render(DictationState.Failed(tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازهٔ میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
             return
         }
         hintsDropped = false
@@ -1415,20 +1455,32 @@ class VoicePanel(
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        /** «در حال شنیدن…» with where the speech goes (spec ب۷; finding 7): on the phone, or to the server. */
+        /**
+         * «دارم می‌شنوم…» and, under it, where the speech is turned into text (spec ب۷): on the phone, or with the server.
+         * Owner, 27 Nov: «در حال شنیدن… · با سرور» was vague; the place is now said in words.
+         */
         fun listeningLabel(offline: Boolean): String =
-            tr("در حال شنیدن…", "Listening…") + " · " + if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
+            LISTENING + "\n" + tr("تبدیل صدا به متن: ", "Speech to text: ") + if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
 
-        /** The status line for [state]; [offline]: the speech is turned into text on the phone. */
+        /**
+         * The status line for [state]; [offline]: the speech is turned into text on the phone. Owner, 27 Nov: every
+         * status is plain and says one thing: tap the microphone, I am hearing, I am preparing the text.
+         */
         fun statusText(state: DictationState, offline: Boolean): String = when (state) {
-            DictationState.Idle -> ""
-            DictationState.Connecting -> tr("در حال اتصال…", "Connecting…")
+            DictationState.Idle -> tr("برای گفتن، میکروفون را بزن", "Tap the microphone to speak")
+            // The microphone is already on while the link opens.
+            DictationState.Connecting -> LISTENING
             is DictationState.Recording -> state.live.ifEmpty { listeningLabel(offline) }
             is DictationState.AsyncRecording -> state.message
-            is DictationState.Finishing -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") }
-            DictationState.Cleaning -> tr("در حال پاک‌نویس…", "Cleaning up…")
+            is DictationState.Finishing ->
+                if (state.live.isEmpty() || state.live == DictationController.CONNECTING_AFTER_RELEASE || state.live == DictationController.SENDING_AUDIO) PREPARING
+                else state.live
+            DictationState.Cleaning -> PREPARING
             is DictationState.Failed -> state.message
         }
+
+        private val LISTENING: String get() = tr("دارم می‌شنوم…", "Listening…")
+        private val PREPARING: String get() = tr("دارم متن را آماده می‌کنم…", "Preparing the text…")
 
         /** What the one round button is in [state]: the microphone, stop, or cancel. */
         fun micLabel(state: DictationState): String = when (state) {
@@ -1464,6 +1516,8 @@ class VoicePanel(
         private const val FRAME_PAD_DP = 8
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
+        /** The width of the full keyboard's two top keys (the keyboard key and «⋯»). */
+        private const val CORNER_DP = 48
         private const val EMOJI_COLUMNS = 8
         /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
@@ -1477,6 +1531,7 @@ class VoicePanel(
         private const val MAX_HINT_EDITS = 64
         private const val SELECTION_HINT_CHARS = 1_000
         private val ENGLISH_TOOL: String get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
+        private val ENGLISH_HINT: String get() = tr("«فارسی بگو، انگلیسی بنویس»: فارسی حرف بزن، میرزا همان را به انگلیسی می‌نویسد.", "“Speak Persian, write English”: speak Persian and Mirza writes it in English.")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")
         private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")

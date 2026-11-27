@@ -770,6 +770,9 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     super.onAlphabetKeyboardSet(keyboard);
     setKeyboardFinalStuff();
     mKeyboardAutoCap = keyboard.autoCap;
+    // Mirza (owner, 27 Nov): the capital one language asked for must not come along to the next language (Persian
+    // opened on its shifted page after English). The shift is worked out again for the keyboard now set.
+    updateShiftStateNow();
   }
 
   @Override

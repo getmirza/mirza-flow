@@ -64,7 +64,7 @@ class MirzaOwner27cTest {
     private val space get() = tr("فاصله", "Space")
     private val enter get() = tr("اینتر", "Enter")
     private val voiceMode get() = tr("حالت صوتی", "Voice mode")
-    private val english get() = tr("گفتن فارسی، نوشتن انگلیسی", "Speak Persian, write English")
+    private val english get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
     private val recent get() = tr("دیکته‌های اخیر", "Recent dictations")
 
     @Before
@@ -142,7 +142,8 @@ class MirzaOwner27cTest {
         val micAt = box(button(mic))
         val deleteAt = box(button(delete))
         assertTrue("settings, the microphone, backspace: one row from left to right", settingsAt[2] <= micAt[0] && micAt[2] <= deleteAt[0])
-        assertEquals("the microphone is in the middle of the width", width / 2f, (micAt[0] + micAt[2]) / 2)
+        // Half a pixel: an odd width has no whole middle.
+        assertEquals("the microphone is in the middle of the width", width / 2f, (micAt[0] + micAt[2]) / 2, 0.5f)
         assertTrue("that row is below the top keys", micAt[1] >= dotsAt[3])
     }
 

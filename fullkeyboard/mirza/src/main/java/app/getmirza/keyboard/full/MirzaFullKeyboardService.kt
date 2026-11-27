@@ -189,6 +189,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceSlide // A7: space-bar cursor slide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
+        freeVoiceEdgesForBack()
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
@@ -265,6 +266,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onAlphabetKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        // Owner, 27 Nov: a capital at the start of a sentence is for Latin letters only. Persian and Arabic have no
+        // capitals; their shift is another page of letters and must never come by itself.
+        if (keyboard.autoCap && !MirzaAutoCapital.allowed(keyboard.keys.map { it.primaryCode })) keyboard.autoCap = false
         super.onAlphabetKeyboardSet(keyboard)
         val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
         MirzaTypoFix.persianActive = language == "fa"
@@ -1650,12 +1654,47 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (!isInputViewShown) return false
             backPressHandled = true
             if (handleCloseRequest()) return true
-            closePages()
-            topBar?.closeRows()
-            requestHideSelf(0)
+            closeByBack()
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Back with no engine popup open: Mirza's pages and rows reset and the system is asked to hide the keyboard. */
+    private fun closeByBack() {
+        closePages()
+        topBar?.closeRows()
+        requestHideSelf(0)
+    }
+
+    /**
+     * The Back gesture (owner, 27 Nov: "also the side-swipe Back gesture must close the keyboard"). From Android 14 the
+     * engine takes the gesture with a callback on the keyboard's window, and Back then never comes as a key. That
+     * callback hid the window itself, past [onKeyDown]: no page was closed and the system was not asked. It now does
+     * what the Back key does.
+     */
+    override fun createDismissAnimationHelper(): com.anysoftkeyboard.ime.MainKeyboardBackAnimationHelper? =
+        com.anysoftkeyboard.ime.MainKeyboardBackAnimationHelper.create(
+            { window?.window },
+            { inputViewContainer },
+            { closeByBack() },
+            { areAnimationsEnabled() },
+        )
+
+    /**
+     * Android keeps both screen edges of every keyboard's window out of the Back gesture, so a swipe that starts on an
+     * edge key is typing (Gboard has the same). The voice screen has no key at the edge, and there the owner's
+     * side-swipe did nothing: while it is shown the edges are given back to the gesture. The system sets its rule
+     * again at every layout, so this is checked before each frame; it changes nothing while the keys are shown.
+     */
+    private fun freeVoiceEdgesForBack() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val decor = window?.window?.decorView ?: return
+        decor.viewTreeObserver.addOnPreDrawListener {
+            val voice = voiceView?.visibility == View.VISIBLE
+            if (voice && decor.systemGestureExclusionRects.isNotEmpty()) decor.systemGestureExclusionRects = emptyList()
+            true
+        }
     }
 
     /** The key-up of a back press handled above is consumed too: the system must not hide the keyboard a second time. */

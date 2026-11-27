@@ -159,6 +159,7 @@ object MirzaKeysSettings {
                     row.post { row.performClick() } // flip back with the switch's own animation
                     Toast.makeText(activity, tr("دست‌کم یک زبان باید روشن بماند.", "Keep at least one language on."), Toast.LENGTH_SHORT).show()
                 } else {
+                    MirzaLanguageDefaults.touched(activity)
                     factory.setAddOnEnabled(language.id, on)
                 }
             }
