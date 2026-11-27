@@ -124,6 +124,61 @@ class LostDictationTest {
         assertEquals(listOf(raw), ports.heard)
     }
 
+    // ---- P0 review 1, finding 3: a cancel that stands while the audio is sent ------------------------------------------
+
+    private val spoolDir = java.nio.file.Files.createTempDirectory("p0-spool").toFile()
+    private var audioKept = 0
+    private fun withSpool() = DictationController(ports, { true }, {}, DictationSpoolStore(spoolDir), onAudioKept = { audioKept++ })
+
+    @Test
+    fun `a cancel that stands while the audio is sent keeps the audio - it is the only copy of the words`() {
+        val c = withSpool()
+        c.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        c.release()
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        assertTrue("«در حال ارسال صدا…»", c.state is DictationState.Finishing && ports.asyncDone != null)
+        c.cancelProcessing() // a stray tap on the button
+        ports.runDelayed() // the three seconds to undo pass
+        assertEquals(DictationState.Idle, c.state)
+        assertTrue("nothing is written", ports.committed.isEmpty())
+        assertEquals("the audio stays on the phone", listOf(64_000L), spoolDir.listFiles()!!.map { it.length() })
+        assertEquals("a later try is asked for", 1, audioKept)
+        ports.asyncDone!!(Result.success(raw)) // the answer to the cancelled send changes nothing
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `the keyboard closes inside the undo window of such a cancel - the audio stays too`() {
+        val c = withSpool()
+        c.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        c.release()
+        ports.runDelayed()
+        c.cancelProcessing()
+        c.cancel() // the keyboard closes
+        assertEquals(1, spoolDir.listFiles()!!.size)
+        assertEquals(1, audioKept)
+    }
+
+    @Test
+    fun `a cancel that stands during cleanup keeps the whole text, so its audio goes`() {
+        val c = withSpool()
+        c.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        speak(ServerMessage.Final(raw))
+        c.release()
+        speak(ServerMessage.Finished("tr1"))
+        c.cancelProcessing()
+        ports.runDelayed()
+        assertEquals("heard before cleanup, and again when the cancel stood", setOf(raw), ports.heard.toSet())
+        assertTrue(spoolDir.listFiles()!!.isEmpty())
+        assertEquals(0, audioKept)
+    }
+
     @Test
     fun `half-space joins and punctuation do not count as lost words`() {
         val said = (1..30).joinToString(" ") { "می خوام کتاب ها رو بیارم" }

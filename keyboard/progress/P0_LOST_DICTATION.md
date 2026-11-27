@@ -58,3 +58,29 @@ field as live text. The cleanup answered with a third of the text. Result: the f
 sentences in the raw spelling, the panel said «پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد», and «دیکته‌های اخیر»
 held the 2,790 characters. Not checked on the emulator: the closed keyboard, the cancel, «مرتب کن» (unit tests only).
 The emulator's settings were put back and it was stopped.
+
+## Review 1 (27 Nov) — every finding fixed, each with a test that failed first
+1. `KeptWords` let a cut at 61% or more and a dropped middle part through (it only counted words). Now, from 20 words,
+   the person's own words are matched in their order (longest common run of normalised words, matched as early as
+   possible): each fifth of the text keeps 40% of its words, and 3 of the last 6 words (fillers aside) sit in the
+   last 15% of the answer. From 8 to 19 words: half of the count. Under 8 words nothing more than "not blank": the
+   existing test of a six-word self-correction («ساعت سه نه ببخشید ساعت چهار» → «ساعت چهار.») stays as it is.
+   Tests: `KeptWordsTest` (cut at 65% and 90%, a missing middle paragraph, a missing middle quarter, a made-up end, a
+   normal cleanup that removes «اِ، خب، یعنی، چیز» and fixes punctuation still passes).
+2. «دیکته‌های اخیر»: a dictation is one item with its written text and its raw words (`RecentDictations.Item`); the
+   list keeps 10 dictations and the panel shows all of them (it showed 5 texts). Items saved before stay readable.
+3. A cancel that stands with no whole text in hand keeps the audio and asks for the later try
+   (`DictationController.keepCancelled`).
+4. The final text is written where the field holds the live text (`VoicePanel.replaceLive`); P0-6 and P0-7 now assert
+   the exact field text, P0-17 to P0-19 are new.
+5. A blank «مرتب کن» or rewrite answer is a failure message (`ServerActionState.emptyAnswer`), never an offer.
+
+Limits known:
+- A dropped stretch of up to about a fifth of the text that lies half in one fifth and half in the next can still
+  pass (each fifth keeps over 40%). The raw text is in «دیکته‌های اخیر».
+- The last-words check needs 3 of 6, not all 6, so a cleanup that rewrites the last words is not refused; a cut that
+  loses only the last one to three words passes.
+- An app that shares only part of a long text: the final text is not written (the place cannot be checked); the raw
+  live text stays in the field and the cleaned text is in «دیکته‌های اخیر».
+- An app that refuses `setComposingRegion`: the same.
+- Not checked on the emulator after review 1 (unit tests only).

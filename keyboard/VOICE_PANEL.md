@@ -19,12 +19,22 @@ into a changed field.
 
 ## A dictation's words are never lost (P0, 27 Nov 2026)
 
-- A cleanup answer takes the live text's place only when it still holds the words: not blank, and at least 60% of the
-  words of a text of 20 words or more (`KeptWords`). Else the whole raw text is written and the panel says so.
-- The raw text is in «دیکته‌های اخیر» before cleanup starts. The cleaned text is listed above it once written.
+- A cleanup answer takes the live text's place only when it still holds the words (`KeptWords`): not blank; from 20
+  words, at least 60% of the count of words, 40% of each fifth of the text in the person's own words and order, and 3
+  of the last 6 words at the end of the answer (a cut answer loses the end); from 8 to 19 words, half of the count.
+  Else the whole raw text is written and the panel says so.
+- The final text is written exactly where the field still holds the live text. The place is read from the field, so
+  an app that settled the composing text by itself or a moved cursor gives no second copy. A field that no longer
+  holds the live text (the person changed it, the app shares only part of its text) is left as it is.
+- The raw text is in «دیکته‌های اخیر» before cleanup starts. Once written, the cleaned text and the raw text are one
+  item (the cleaned text first). The list keeps the last 10 dictations and the panel shows them all.
 - A dictation that fails, or a keyboard that closes, leaves the live text in the field and lists it. A cancel takes
   it out of the field and still lists it.
-- A «مرتب کن» answer that dropped much of the text is shown beside the person's text and written only on «بگذار».
+- A cancel that stands before the whole text came («در حال ارسال صدا…», or the last words still awaited) keeps the
+  audio on the phone for the later try, as a failed send does. With the whole text in hand the audio goes. A protected
+  dictation (private mode, a sensitive field) keeps no audio, as before.
+- A «مرتب کن» answer that dropped much of the text is shown beside the person's text and written only on «بگذار». A
+  blank answer is not offered: the row says the work failed.
 - Nothing is listed in private mode or in a sensitive field, as before.
 
 ## Rewrite API

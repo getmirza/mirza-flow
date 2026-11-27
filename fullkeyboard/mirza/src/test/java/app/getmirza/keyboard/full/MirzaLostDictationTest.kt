@@ -208,6 +208,7 @@ class MirzaLostDictationTest {
         hold!!.countDown()
         untilDone()
         assertTrue("the whole raw text is in the field: ${field.value.length} of ${raw.length} characters", raw in field.value)
+        assertEquals("the raw text once, and nothing beside it", raw, field.value)
         assertTrue(raw in recent)
     }
 
@@ -223,7 +224,76 @@ class MirzaLostDictationTest {
         hold!!.countDown()
         untilDone()
         assertTrue("the whole raw or cleaned text is in the field", raw in field.value || cleaned in field.value)
+        assertEquals("the cleaned text once: the live text is not left beside it", cleaned, field.value)
         assertTrue(raw in recent)
+    }
+
+    // P0 review 1, finding 4: the final text takes the live text's place wherever the app left it, and only there.
+
+    @Test
+    fun `P0-17 a chat app settles the live text by itself, the cursor stays - the cleaned text is there once`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.finishComposingText() // Telegram and WhatsApp settle the composing text by themselves
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleaned, field.value)
+    }
+
+    @Test
+    fun `P0-18 text stood in the field and the app settled the live text - only the dictation is replaced`() {
+        field.appReplace("قبل ")
+        settle()
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        link!!.onMessage(ServerMessage.Final(raw))
+        settle()
+        assertEquals("قبل $raw", field.value)
+        stop()
+        field.finishComposingText()
+        field.setSelection(0, 0)
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("قبل $cleaned", field.value)
+    }
+
+    @Test
+    fun `P0-19 the person changed the live text while the cleanup ran - nothing is replaced and nothing is written twice`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        val edited = raw.replaceFirst("جملهٔ شمارهٔ 40 ", "")
+        field.appReplace(edited) // the person took some words out
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals(edited, field.value)
+        assertTrue("the cleaned text is still in recent dictations", cleaned in recent)
+        assertTrue(raw in recent)
+    }
+
+    // P0 review 1, finding 2: the raw text stays findable after later dictations.
+
+    @Test
+    fun `P0-20 six later dictations - recent dictations still has the long raw text`() {
+        dictate(cleaned)
+        for (n in 1..6) {
+            field.appReplace("")
+            settle()
+            answer = "دیکتهٔ کوتاه شمارهٔ $n."
+            speak("خب دیکتهٔ کوتاه شمارهٔ $n")
+            stop()
+            kb.waitFor("the end of dictation $n") { settle(); startName in buttons && field.value == answer }
+        }
+        assertTrue("the long raw text is in recent dictations: ${recent.size} texts", raw in recent)
+        assertTrue("and its cleaned text", cleaned in recent)
     }
 
     // ---- A dictation that ends without its final text ----------------------------------------------------------------
@@ -340,6 +410,21 @@ class MirzaLostDictationTest {
         settle()
         assertEquals(raw, field.value)
         assertFalse(kb.rewritePanel.isShowing)
+    }
+
+    // P0 review 1, finding 6: an empty answer is a failure, never a proposal («بگذار» would erase the text).
+    @Test
+    fun `P0-21 a blank «مرتب کن» answer is not offered - the row says it did not work and the text stays`() {
+        openRow()
+        answer = "  "
+        kb.tap(bar, tidyName)
+        val failed = ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR)
+        fun saysFailed() = kb.views(bar).any { (it as? android.widget.TextView)?.text?.toString() == failed }
+        kb.waitFor("the end of the request") { settle(); use in names || saysFailed() }
+        assertTrue("the row says it failed", saysFailed())
+        assertFalse("no proposal", use in names)
+        assertFalse(kb.rewritePanel.isShowing)
+        assertEquals(raw, field.value)
     }
 
     @Test

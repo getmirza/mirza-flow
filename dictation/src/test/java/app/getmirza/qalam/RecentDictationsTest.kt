@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecentDictationsTest {
@@ -14,6 +15,31 @@ class RecentDictationsTest {
         repeat(15) { list = RecentDictations.push(list, "متن $it") }
         assertEquals(RecentDictations.MAX, list.size)
         assertEquals("متن 14", list.first())
+    }
+
+    // P0 review 1, finding 2: a dictation is one item, its raw words with it, so the raw copies do not push each other out.
+    @Test fun `the written text and its raw words are one item - six later dictations leave a long raw text in the list`() {
+        var list = emptyList<RecentDictations.Item>()
+        list = RecentDictations.pushItem(list, "متن خام بلند") // heard, before cleanup
+        list = RecentDictations.pushItem(list, "متن پاک‌نویس بلند.", "متن خام بلند") // then written
+        assertEquals(listOf(RecentDictations.Item("متن پاک‌نویس بلند.", "متن خام بلند")), list)
+        for (n in 1..6) {
+            list = RecentDictations.pushItem(list, "خام $n")
+            list = RecentDictations.pushItem(list, "پاک $n.", "خام $n")
+        }
+        assertEquals(7, list.size)
+        assertTrue("متن خام بلند" in RecentDictations.texts(list))
+        assertEquals(listOf("پاک 6.", "خام 6", "پاک 5."), RecentDictations.texts(list).take(3))
+    }
+
+    @Test fun `raw text written as it is stays one item with one text, and a cancelled dictation keeps its raw words`() {
+        var list = RecentDictations.pushItem(emptyList(), "خام")
+        list = RecentDictations.pushItem(list, "خام", "خام") // the cleanup answer was dropped: the raw text was written
+        assertEquals(listOf("خام"), RecentDictations.texts(list))
+        list = RecentDictations.pushItem(list, "لغوشده") // heard only
+        repeat(RecentDictations.MAX - 1) { list = RecentDictations.pushItem(list, "پاک $it.", "خام $it") }
+        assertEquals(RecentDictations.MAX, list.size)
+        assertTrue("لغوشده" in RecentDictations.texts(list))
     }
 
     @Test fun `password, PIN and incognito fields are private, ordinary text is not`() {

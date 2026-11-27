@@ -1964,7 +1964,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             },
         ) { ended, answer ->
             val refused = notOnServer.get() && ended.outcome == ServerActionState.Outcome.SERVER_ERROR
-            val row = if (refused) ended.copy(message = ServerActionState.NOT_ON_SERVER) else ended
+            // An empty answer is a failure of the server, never text to offer: «بگذار» would erase the person's text.
+            val answer = answer?.takeIf { it.first.isNotBlank() }
+            val blank = answer == null && ended.outcome == ServerActionState.Outcome.SUCCESS
+            val row = when {
+                refused -> ended.copy(message = ServerActionState.NOT_ON_SERVER)
+                blank -> ServerActionState.emptyAnswer()
+                else -> ended
+            }
             rewriteRunning = false
             reportAi(row.outcome, text.length, SystemClock.uptimeMillis() - started, style)
             if (style != null) {

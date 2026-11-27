@@ -229,9 +229,15 @@ class DictationController(
         }
     }
 
-    /** A cancel stands: nothing is written, and the words heard stay findable ([DictationPorts.heard]; spec principle 3). */
+    /**
+     * A cancel stands: nothing is written, and the words heard stay findable ([DictationPorts.heard]; spec principle 3).
+     * The audio goes only when the whole text is in hand. While the last words or the whole audio were still awaited
+     * («در حال ارسال صدا…»), the audio is the only whole copy: it stays for a later try (P0 review 1, finding 3).
+     */
     private fun keepCancelled() {
-        (heldText ?: plainText ?: cleanText(transcript.liveText.trim())).takeIf { it.isNotBlank() }?.let(ports::heard)
+        val whole = heldText ?: plainText
+        (whole ?: cleanText(transcript.liveText.trim())).takeIf { it.isNotBlank() }?.let(ports::heard)
+        if (whole != null || heldCommand != null) discardSpool()
     }
 
     private fun deliver(text: String, origin: TextOrigin) {
@@ -426,8 +432,8 @@ class DictationController(
 
     /** Abort without inserting anything (e.g. keyboard hidden). */
     fun cancel() {
-        // The keyboard closed inside the undo window: the cancel stands, and the recording is not recovered later.
-        if (cancelPending) { keepCancelled(); cancelPending = false; heldText = null; heldCommand = null; discardSpool() }
+        // The keyboard closed inside the undo window: the cancel stands ([keepCancelled]).
+        if (cancelPending) { keepCancelled(); cancelPending = false; heldText = null; heldCommand = null }
         ports.stopMic()
         generation++
         micGeneration++
@@ -453,8 +459,8 @@ class DictationController(
 
     /**
      * The user stops the wait after letting go (owner, 2026-11-20): nothing is written. Ignored while listening, so a
-     * stray tap never loses a recording. For [UNDO_MS] it can be undone ([undoCancel]); after that the recording is
-     * dropped and not recovered later.
+     * stray tap never loses a recording. For [UNDO_MS] it can be undone ([undoCancel]); after that the text heard is
+     * kept, or the audio when the text had not come yet ([keepCancelled]).
      */
     fun cancelProcessing() {
         if (cancelPending) return
@@ -480,7 +486,7 @@ class DictationController(
         onState(state)
     }
 
-    /** The undo window has passed: nothing is written and the recording is dropped. */
+    /** The undo window has passed: nothing is written ([keepCancelled] says what is kept). */
     private fun confirmCancel() {
         keepCancelled()
         cancelPending = false
@@ -494,7 +500,6 @@ class DictationController(
                 "release_to_cancel_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
             ),
         )
-        discardSpool()
         val busy = state is DictationState.Finishing || state == DictationState.Cleaning
         if (busy) cancel() else onState(state)
     }

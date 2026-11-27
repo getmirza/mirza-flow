@@ -2,22 +2,90 @@ package app.getmirza.qalam
 
 /**
  * Whether a cleanup or rewrite answer still holds the person's text (owner, 27 Nov 2026: a long dictation came back
- * from cleanup with almost nothing left). An answer that is blank, or that holds under [MIN_SHARE] of the words of a
- * text of [MIN_WORDS] words or more, is never written by itself: the server's answer was cut or it summarised.
- * Shorter texts are not judged by share: a self-correction may rightly halve one sentence.
+ * from cleanup with almost nothing left). An answer that fails here is never written by itself: the server's answer
+ * was cut, it summarised, or it left a part out.
+ *
+ * - Blank: never enough.
+ * - Under [SHORT_MIN_WORDS] words: not judged further; a self-correction may rightly halve one sentence.
+ * - Under [MIN_WORDS] words: at least [SHORT_SHARE] of the count of words.
+ * - From [MIN_WORDS] words: at least [MIN_SHARE] of the count of words, and (P0 review 1: the server's token limit
+ *   cuts the end, and a count lets a cut at 61% or a dropped paragraph through) the person's own words, in their
+ *   order, are still there: [PART_SHARE] of each of [PARTS] equal parts of the text, and [TAIL_KEPT] of its last
+ *   [TAIL] words at the end of the answer.
+ *
+ * A wrong "not enough" is safe: the raw text is written and the person is told.
  */
 object KeptWords {
     const val MIN_WORDS = 20
     const val MIN_SHARE = 0.6
+    const val SHORT_MIN_WORDS = 8
+    const val SHORT_SHARE = 0.5
+    const val PARTS = 5
+    const val PART_SHARE = 0.4
+    const val TAIL = 6
+    const val TAIL_KEPT = 3
+    /** The end of the answer, where the person's last words must be: this share of its words, at least 2 × [TAIL]. */
+    const val TAIL_REACH = 0.15
 
     // A half-space separates like a space, so joining «می خوام» into «می‌خوام» does not count as a lost word.
     private val gap = Regex("[\\s\\u200c]+")
 
+    /** Sounds a cleanup rightly removes: not counted among the person's last words. */
+    private val fillers = setOf("ا", "اه", "ام", "اوم", "خب", "یعنی", "چیز")
+
     fun count(text: String): Int = text.split(gap).count { it.isNotEmpty() }
+
+    /** The words as compared: letters and digits only, one form for «ي/ی», «ك/ک» and every kind of digit. */
+    private fun words(text: String): List<String> = text.split(gap).map { word ->
+        buildString {
+            for (c in word) when {
+                c == 'ي' -> append('ی')
+                c == 'ك' -> append('ک')
+                c.isDigit() -> append('0' + Character.digit(c, 10))
+                c.isLetter() -> append(c.lowercaseChar())
+            }
+        }
+    }.filter { it.isNotEmpty() }
 
     fun enough(original: String, answer: String): Boolean {
         if (answer.isBlank()) return original.isBlank()
-        val words = count(original)
-        return words < MIN_WORDS || count(answer) >= MIN_SHARE * words
+        val count = count(original)
+        if (count < SHORT_MIN_WORDS) return true
+        if (count < MIN_WORDS) return count(answer) >= SHORT_SHARE * count
+        if (count(answer) < MIN_SHARE * count) return false
+        val said = words(original)
+        val written = words(answer)
+        val at = keptAt(said, written)
+        for (part in 0 until PARTS) {
+            val from = said.size * part / PARTS
+            val to = said.size * (part + 1) / PARTS
+            if ((from until to).count { at[it] >= 0 } < PART_SHARE * (to - from)) return false
+        }
+        // The last words: each once, fillers aside, looked for no further back than 2 × TAIL words (a text that
+        // ends on one word said many times has one last word, not words from its start).
+        val last = said.indices.reversed().take(2 * TAIL).filter { said[it] !in fillers }.distinctBy { said[it] }.take(TAIL)
+        val end = written.size - maxOf(2 * TAIL, (TAIL_REACH * written.size).toInt())
+        return last.count { at[it] >= end } >= minOf(TAIL_KEPT, last.size)
+    }
+
+    /**
+     * For each word of [said], its place in [written] or -1: the longest run of words both have in the same order,
+     * each matched as early as it can be (so the end of a cut answer is never taken for the end of the text). Runs
+     * once per answer, off the typing path; 1,500 words by 1,500 take a few milliseconds.
+     */
+    private fun keptAt(said: List<String>, written: List<String>): IntArray {
+        val common = Array(said.size + 1) { ShortArray(written.size + 1) }
+        for (i in said.indices.reversed()) for (j in written.indices.reversed()) {
+            common[i][j] = if (said[i] == written[j]) (common[i + 1][j + 1] + 1).toShort() else maxOf(common[i + 1][j], common[i][j + 1])
+        }
+        val at = IntArray(said.size) { -1 }
+        var i = 0
+        var j = 0
+        while (i < said.size && j < written.size) when {
+            said[i] == written[j] -> at[i++] = j++
+            common[i + 1][j] >= common[i][j + 1] -> i++
+            else -> j++
+        }
+        return at
     }
 }
