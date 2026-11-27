@@ -1,4 +1,12 @@
-# Updates of the Mirza full keyboard (`app.getmirza.keyboard.full`)
+# Updates of the Mirza keyboard (`app.getmirza.keyboard`; until 1.0.25 `app.getmirza.keyboard.full`)
+
+**One app (owner, 27 Nov).** From versionCode 37 the full keyboard has the voice keyboard's id and installs over it.
+Voice keyboard installs (0.3.x) read only `app/beta/keyboard/latest.json`; this app reads the `keyboard-full` lists
+below. So while voice installs exist, a release goes to **both** lists: the `keyboard-full` list (section 6) and the
+voice list `app/beta/keyboard/latest.json` (the same APK; the voice updater accepts any higher version of the same
+package). Writing either list is a release step and needs the owner's «منتشر کن». The keyboard is declared under the voice
+keyboard's class name (`app.getmirza.qalam.FlowKeyboardService`), so Android keeps it enabled and selected across
+the update (MirzaKeepsVoiceKeyboardIdTest; emulator, 27 Nov). Keep that name: renaming it drops the keyboard for everyone.
 
 Work packages U1 (spec rows ر۳–ر۷), U2 (ر۱, content packs: section 7) and U3 (ر۲, ر۴: sections 8, 9 and the store row below). Code: `fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/`
 `MirzaUpdatePolicy.kt` (decisions, plain Kotlin), `MirzaUpdates.kt` (updater, install session, worker, receiver),

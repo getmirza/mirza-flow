@@ -17,7 +17,7 @@ android {
 
         buildConfigField "String", "CRASH_REPORT_EMAIL_ADDRESS", '"' + support_email_address + '"'
         // Library modules do not auto-generate app BuildConfig fields; ASK's internal classes still read them.
-        buildConfigField "String", "APPLICATION_ID", '"app.getmirza.keyboard.full"'
+        buildConfigField "String", "APPLICATION_ID", '"app.getmirza.keyboard"'
         // Mirza: the app's version lives only in fullkeyboard/mirza/build.gradle; copy it here so the engine's
         // log lines, "first/last installed version" and About screen report the real app version.
         def mirzaBuild = file("${rootDir}/mirza/build.gradle").text

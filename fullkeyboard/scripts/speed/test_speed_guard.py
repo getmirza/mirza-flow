@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 
 import speed_guard
-from speed_guard import button_center, collect_metrics, compare, editor_text, keyboard_id, select_keyboard, verify_typing
+from speed_guard import (
+    build_tool, button_center, collect_metrics, compare, declared_keyboards, editor_text, keyboard_id, select_keyboard,
+    stalled_other_app, verify_typing,
+)
 
 
 LEGACY = (
@@ -17,8 +20,8 @@ GFX = "Total frames rendered: 100\nJanky frames: 45 (45.00%)\n"
 class ReleaseSpeedGateTest(unittest.TestCase):
     def setUp(self):
         self.baseline = Path(__file__).resolve().parents[1] / "speed_baseline.txt"
-        speed_guard.PACKAGE = "app.getmirza.keyboard.full"
-        speed_guard.IME = "app.getmirza.keyboard.full/.MirzaFullKeyboardService"
+        speed_guard.PACKAGE = "app.getmirza.keyboard"
+        speed_guard.IME = "app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService"
 
     def test_compares_the_existing_baselines_with_the_existing_noise_allowance(self):
         metrics = collect_metrics(LEGACY, PHASES, GFX, GFX)
@@ -104,38 +107,121 @@ class ReleaseSpeedGateTest(unittest.TestCase):
     def test_a_switch_button_is_found_by_its_name_in_the_keyboard_window(self):
         dump = (
             '<node package="com.other" content-desc="صفحه‌کلید" bounds="[0,0][10,10]" />'
-            '<node package="app.getmirza.keyboard.full" content-desc="صفحه‌کلید" bounds="[944,1246][1028,1330]" />'
+            '<node package="app.getmirza.keyboard" content-desc="صفحه‌کلید" bounds="[944,1246][1028,1330]" />'
         )
         self.assertEqual((986, 1288), button_center(dump, "صفحه‌کلید"))
         with self.assertRaises(ValueError):
             button_center(dump, "حالت صوتی")
 
-    # K2: the app id comes from the build, and the keyboard must stay selected after its process is stopped.
+    # K2: the keyboard is the one the build declares, and it must stay selected after its process is stopped.
 
+    GBOARD = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
+    ONE_APP = "app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService"  # since the one-keyboard change
     INSTALLED = (
-        "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME\n"
+        GBOARD + "\n"
         "app.getmirza.qalam/.FlowKeyboardService\n"
-        "app.getmirza.keyboard/.full.MirzaFullKeyboardService\n"
+        + ONE_APP + "\n"
         "app.getmirza.keyboard.next/app.getmirza.keyboard.full.MirzaFullKeyboardService\n"
         "app.getmirza.keyboard.full/.MirzaFullKeyboardService\n"
     )
 
+    @staticmethod
+    def manifest(package, *services):
+        """The shape of `aapt2 dump xmltree --file AndroidManifest.xml`; each service: (class, action)."""
+        name = "http://schemas.android.com/apk/res/android:name(0x01010003)"
+        lines = [
+            "N: android=http://schemas.android.com/apk/res/android (line=8)",
+            "  E: manifest (line=8)",
+            f'    A: package="{package}" (Raw: "{package}")',
+            "      E: application (line=40)",
+            f'        A: {name}="app.getmirza.keyboard.full.MirzaApp" (Raw: "x")',
+        ]
+        for service, action in services:
+            lines += [
+                "          E: service (line=195)",
+                "            A: http://schemas.android.com/apk/res/android:label(0x01010001)=@0x7f14015d",
+                f'            A: {name}="{service}" (Raw: "{service}")',
+                "              E: intent-filter (line=201)",
+                "                  E: action (line=202)",
+                f'                    A: {name}="{action}" (Raw: "{action}")',
+                "              E: meta-data (line=205)",
+                f'                A: {name}="android.view.im" (Raw: "android.view.im")',
+            ]
+        lines += [
+            "          E: activity (line=213)",
+            f'            A: {name}="app.getmirza.keyboard.full.MirzaSettings" (Raw: "x")',
+            "              E: intent-filter (line=214)",
+            "                  E: action (line=215)",
+            f'                    A: {name}="android.view.InputMethod" (Raw: "x")',  # not a service: not a keyboard
+        ]
+        return "\n".join(lines) + "\n"
+
+    def test_the_keyboard_is_read_from_the_manifest_of_the_build(self):
+        ime = "android.view.InputMethod"
+        one_app = self.manifest(
+            "app.getmirza.keyboard",
+            ("app.getmirza.keyboard.full.MirzaUpdateService", "android.intent.action.MAIN"),
+            ("app.getmirza.qalam.FlowKeyboardService", ime),
+        )
+        self.assertEqual([self.ONE_APP], declared_keyboards(one_app))
+        # The class name is not fixed in the gate: another name, and a short one, are found the same way.
+        self.assertEqual(
+            ["app.getmirza.keyboard.full/app.getmirza.keyboard.full.MirzaFullKeyboardService"],
+            declared_keyboards(self.manifest("app.getmirza.keyboard.full", (".MirzaFullKeyboardService", ime))),
+        )
+        self.assertEqual([], declared_keyboards(self.manifest("app.getmirza.keyboard", ("a.B", "android.intent.action.MAIN"))))
+        with self.assertRaises(ValueError):
+            declared_keyboards("not a manifest")
+
     def test_the_keyboard_is_the_one_of_the_build_under_test_whatever_its_app_id(self):
-        self.assertEqual("app.getmirza.keyboard.full/.MirzaFullKeyboardService", keyboard_id(self.INSTALLED, "app.getmirza.keyboard.full"))
-        # The same build under the app id of the one-keyboard change.
-        self.assertEqual("app.getmirza.keyboard/.full.MirzaFullKeyboardService", keyboard_id(self.INSTALLED, "app.getmirza.keyboard"))
-        with self.assertRaises(ValueError):
-            keyboard_id(self.INSTALLED, "app.getmirza.qalam")  # installed, but not the full keyboard
-        with self.assertRaises(ValueError):
-            keyboard_id(self.INSTALLED, "app.getmirza.keyboard.other")
+        def of_build(package, service):
+            return keyboard_id(self.INSTALLED, declared_keyboards(self.manifest(package, (service, "android.view.InputMethod"))))
+
+        # The one-keyboard app: its id and the voice keyboard's class name (the line Android prints since that change).
+        self.assertEqual(self.ONE_APP, of_build("app.getmirza.keyboard", "app.getmirza.qalam.FlowKeyboardService"))
+        # The earlier id: Android prints the short form, the manifest has the long one.
+        self.assertEqual(
+            "app.getmirza.keyboard.full/.MirzaFullKeyboardService",
+            of_build("app.getmirza.keyboard.full", "app.getmirza.keyboard.full.MirzaFullKeyboardService"),
+        )
+        self.assertEqual("app.getmirza.qalam/.FlowKeyboardService", of_build("app.getmirza.qalam", "app.getmirza.qalam.FlowKeyboardService"))
+        with self.assertRaises(ValueError):  # the same class in another app is not this build's keyboard
+            of_build("app.getmirza.keyboard.other", "app.getmirza.qalam.FlowKeyboardService")
+        with self.assertRaises(ValueError):  # this app is installed, but with another keyboard class
+            of_build("app.getmirza.keyboard", "app.getmirza.keyboard.full.MirzaFullKeyboardService")
+        with self.assertRaises(ValueError):  # a build with no keyboard
+            keyboard_id(self.INSTALLED, [])
+        with self.assertRaises(ValueError):  # a build with two keyboards: which one is measured?
+            keyboard_id(self.INSTALLED, [self.ONE_APP, "app.getmirza.keyboard.full/app.getmirza.keyboard.full.MirzaFullKeyboardService"])
 
     def test_an_already_running_session_measures_the_selected_mirza_keyboard(self):
-        selected = "app.getmirza.keyboard/.full.MirzaFullKeyboardService"
-        self.assertEqual(selected, keyboard_id(self.INSTALLED, None, selected))
-        only = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME\napp.getmirza.keyboard/.full.MirzaFullKeyboardService\n"
-        self.assertEqual(selected, keyboard_id(only, None, "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"))
-        with self.assertRaises(ValueError):  # three are installed and another keyboard is selected: which one is meant?
-            keyboard_id(self.INSTALLED, None, "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME")
+        self.assertEqual(self.ONE_APP, keyboard_id(self.INSTALLED, None, self.ONE_APP))
+        only = self.GBOARD + "\n" + self.ONE_APP + "\n"
+        self.assertEqual(self.ONE_APP, keyboard_id(only, None, self.GBOARD))
+        with self.assertRaises(ValueError):  # several are installed and another keyboard is selected: which one is meant?
+            keyboard_id(self.INSTALLED, None, self.GBOARD)
+        with self.assertRaises(ValueError):
+            keyboard_id(self.GBOARD + "\n", None, self.GBOARD)
+
+    def test_the_build_tools_are_the_newest_installed_not_a_fixed_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sdk = Path(tmp)
+            for version in ("9.0.0", "36.1.0", "37.0.0", "10.0.0"):
+                (sdk / "build-tools" / version).mkdir(parents=True)
+                (sdk / "build-tools" / version / "aapt2").touch()
+            (sdk / "build-tools/38.0.0").mkdir()  # a newer folder without the tool
+            self.assertEqual(str(sdk / "build-tools/37.0.0/aapt2"), build_tool("aapt2", sdk))
+            with self.assertRaisesRegex(ValueError, "no d8 under"):
+                build_tool("d8", sdk)
+
+    def test_only_another_apps_not_responding_dialog_may_be_answered(self):
+        """Seen on 27 Nov on a busy host: System UI's dialog covered the draft and no keyboard could open."""
+        package = "app.getmirza.keyboard"
+        self.assertTrue(stalled_other_app("Window{5ef7bf u0 Application Not Responding: com.android.systemui}", package))
+        # The keyboard's own dialog is a result of the run, never dismissed.
+        self.assertFalse(stalled_other_app("Window{5ef7bf u0 Application Not Responding: app.getmirza.keyboard}", package))
+        self.assertFalse(stalled_other_app("Window{1 u0 com.google.android.apps.messaging/com.google.android.apps.messaging.main.MainActivity}", package))
+        self.assertFalse(stalled_other_app("unknown", package))
 
     def test_the_keyboard_is_selected_again_when_android_drops_it_after_a_stop(self):
         """Seen on 27 Nov: a moment after `am force-stop`, Android selected Gboard; a selection made before that was lost."""
