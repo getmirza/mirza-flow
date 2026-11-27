@@ -111,7 +111,11 @@ android {
                 'META-INF/NOTICE',
             ]
         }
-        jniLibs { useLegacyPackaging true }
+        jniLibs {
+            useLegacyPackaging true
+            // The next-word model's engine (test build): only for phones (arm64) and the test emulator on uln.
+            excludes += ['lib/armeabi-v7a/libonnxruntime*.so', 'lib/x86/libonnxruntime*.so']
+        }
         doNotStrip '**/anysoftkey*_jni.so'
     }
 }
@@ -133,6 +137,9 @@ dependencies {
     implementation project(':ime:voiceime')
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
+    // The next-word language model (MirzaNextWordLm; a test build's model, MIRZA_FORK.md). Tests run it on the desktop engine.
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.31.1'
     testImplementation 'junit:junit:4.13.2'
     // Robolectric runner and Rx test schedulers; the image-insert proxy; the native dictionary's Java side (typing bench).
     testImplementation project(':ime:base-test')
