@@ -55,7 +55,7 @@ class MirzaHeldDelete {
         const val WORD_SLOW_MS = 200L
         const val WORD_MS = 150L
         private const val JITTER_MS = 10L
-        private const val LOST_MS = 400L
+        private const val LOST_MS = 1000L
         /** How far before the cursor a word step reads; a longer word goes in two steps. */
         const val LOOK_BEHIND = 64
 
