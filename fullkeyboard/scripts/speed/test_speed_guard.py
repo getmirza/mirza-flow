@@ -101,7 +101,7 @@ class ReleaseSpeedGateTest(unittest.TestCase):
     def test_a_switch_button_is_found_by_its_name_in_the_keyboard_window(self):
         dump = (
             '<node package="com.other" content-desc="صفحه‌کلید" bounds="[0,0][10,10]" />'
-            '<node package="app.getmirza.keyboard.full" content-desc="صفحه‌کلید" bounds="[944,1246][1028,1330]" />'
+            '<node package="app.getmirza.keyboard" content-desc="صفحه‌کلید" bounds="[944,1246][1028,1330]" />'
         )
         self.assertEqual((986, 1288), button_center(dump, "صفحه‌کلید"))
         with self.assertRaises(ValueError):
