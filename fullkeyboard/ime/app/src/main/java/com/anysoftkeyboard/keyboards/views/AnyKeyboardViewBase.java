@@ -408,6 +408,28 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
                 GenericOnError.onError("failed to get settings_key_touch_trajectory_correction")));
   }
 
+  /**
+   * The name drawn on the space key. A pad the field chose (phone, number, date) shows none: its English name
+   * («phone») only cluttered the key (owner, 27 Nov, a bank amount field beside Samsung's pad).
+   */
+  @NonNull
+  static CharSequence spaceKeyName(@NonNull AnyKeyboard keyboard) {
+    switch (keyboard.getKeyboardId()) {
+      case "phone_symbols_keyboard":
+      case "numbers_symbols_keyboard":
+      case "datetime_symbols_keyboard":
+        return "";
+      default:
+        return keyboard.getKeyboardName();
+    }
+  }
+
+  /** The name the space key shows now (tests). */
+  @NonNull
+  public CharSequence getSpaceKeyNameForTests() {
+    return mKeyboardName == null ? "" : mKeyboardName;
+  }
+
   protected static boolean isSpaceKey(final AnyKey key) {
     return key.getPrimaryCode() == KeyCodes.SPACE;
   }
@@ -871,7 +893,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     mKeyPressTimingHandler.cancelAllMessages();
     mKeyPreviewsManager.cancelAllPreviews();
     mKeyboard = keyboard;
-    mKeyboardName = keyboard.getKeyboardName();
+    mKeyboardName = spaceKeyName(keyboard);
     mKeys = mKeyDetector.setKeyboard(keyboard, keyboard.getShiftKey());
     mKeyDetector.setCorrection(-getPaddingLeft(), -getPaddingTop() + verticalCorrection);
     for (int trackerIndex = 0, trackersCount = mPointerTrackers.size();
