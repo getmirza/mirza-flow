@@ -90,3 +90,36 @@ class MirzaSpaceSlideControl(
         targetReported = false
     }
 }
+
+/**
+ * What a space-bar slide does (ن۲; owner, 27 Nov, Samsung's behaviour). With «عوض کردن زبان با فاصله» on, the slide
+ * switches the language once for the touch, at its first step: a finger going right gives the next language, left the
+ * previous one, and no cursor moves. With the setting off the slide is the cursor's ([cursor], پ۸). Constant work.
+ */
+class MirzaSpaceLanguageSlide(
+    private val cursor: AnyKeyboardView.MirzaSpaceSlide,
+    /** The space press ended without its release (the slide cancelled it). */
+    private val pressCancelled: () -> Unit,
+    private val switchLanguage: (next: Boolean) -> Unit,
+) : AnyKeyboardView.MirzaSpaceSlide {
+    /** This touch switches the language (the setting as it was when the slide started). */
+    private var language = false
+    private var switched = false
+
+    override fun onSpaceSlideStart() {
+        language = MirzaSpaceLanguage.on
+        switched = false
+        if (language) pressCancelled() else cursor.onSpaceSlideStart()
+    }
+
+    override fun onSpaceSlideStep(left: Boolean) {
+        if (!language) return cursor.onSpaceSlideStep(left)
+        if (switched) return
+        switched = true
+        switchLanguage(!left)
+    }
+
+    override fun onSpaceSlideEnd() {
+        if (!language) cursor.onSpaceSlideEnd()
+    }
+}

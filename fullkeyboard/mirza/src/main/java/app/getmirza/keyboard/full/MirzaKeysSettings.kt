@@ -20,9 +20,7 @@ import app.getmirza.qalam.Icon
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
-import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
-import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
@@ -72,28 +70,29 @@ object MirzaRequestedLanguages {
 }
 
 /**
- * A long press on the space bar switches to the next language, as on Samsung (owner, 26 Nov). On by default; off keeps the
- * space bar's own long press (the Persian half-space). The engine reads [AnyKeyboardViewBase.sMirzaSpaceLongPressCode].
+ * A sideways slide on the space bar switches the language, as on Samsung: right to the next one, left to the previous
+ * one (owner, 27 Nov: "we hold the space bar and move left and right"). On by default; off, the slide moves the cursor
+ * (پ۸). [MirzaSpaceLanguageSlide] reads [on].
  */
 object MirzaSpaceLanguage {
     private const val PREF = "mirza_space_language"
 
+    /** The setting as last read or set: read on the touch path, so kept in memory. */
+    @Volatile
+    var on = true
+        private set
+
     fun isOn(context: Context): Boolean = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, true)
 
-    /** Reads the saved value into the engine at start-up. */
+    /** Reads the saved value at start-up. */
     fun load(context: Context) {
-        AnyKeyboardViewBase.sMirzaSpaceLongPressCode = codeFor(isOn(context))
+        on = isOn(context)
     }
 
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
-        AnyKeyboardViewBase.sMirzaSpaceLongPressCode = codeFor(on)
+        this.on = on
     }
-
-    /** The key code the engine sends on a space long press now (0 = the key keeps its own long press). */
-    fun currentLongPressCode(): Int = AnyKeyboardViewBase.sMirzaSpaceLongPressCode
-
-    private fun codeFor(on: Boolean) = if (on) KeyCodes.MODE_ALPHABET else 0
 }
 
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
@@ -165,7 +164,7 @@ object MirzaKeysSettings {
             addView(row)
         }
 
-        addView(toggle(activity, tr("تغییر زبان با نگه داشتن فاصله", "Switch language by holding space"), tr("مثل سامسونگ: نگه داشتن کلید فاصله، زبان بعدی", "As on Samsung: hold the space bar for the next language"), MirzaSpaceLanguage.isOn(activity)) {
+        addView(toggle(activity, tr("عوض کردن زبان با فاصله", "Switch language with space"), tr("کشیدن فاصله به چپ و راست، زبان را عوض می‌کند", "Sliding the space bar left or right switches the language"), MirzaSpaceLanguage.isOn(activity)) {
             MirzaSpaceLanguage.set(activity, it)
         })
 
