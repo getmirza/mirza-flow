@@ -1,0 +1,128 @@
+package app.getmirza.keyboard.full
+
+/**
+ * A held backspace (owner, 15 Nov and 26 Nov 2026; audit F01): the first letter goes with the press, the repeat gets
+ * faster, and after [LETTERS] letters the hold deletes word by word. The keys view repeats a held key every 50 ms;
+ * this class decides, per repeat, whether it deletes a letter, a word, or nothing yet. Constant time, no Android.
+ */
+class MirzaHeldDelete {
+    enum class Step { LETTER, WORD, SKIP }
+
+    private var holding = false
+    private var done = 0 // deletes in this hold, the one of the press included
+    private var words = 0
+    private var lettersOnly = false
+    private var lastDelete = 0L
+    private var lastKey = 0L
+
+    fun press(now: Long) {
+        holding = true; done = 0; words = 0; lettersOnly = false; lastDelete = now; lastKey = now
+    }
+
+    /** The finger left the key, or the hold cannot go on (another input session). */
+    fun release() { holding = false }
+
+    /** The word step just given could not be done (the field gives no text, or refused): letters for the rest of this hold. */
+    fun wordFailed() { lettersOnly = true }
+
+    /** What the delete key does at [now]. Outside a hold (a tap, a key the screen reader sent): one letter. */
+    fun step(now: Long, wordsAllowed: Boolean): Step {
+        // A hold whose release never came (the touch was cancelled): the repeats stopped long ago. The longest wait
+        // inside a hold is the long-press delay before the first repeat (600 ms at most).
+        if (holding && now - lastKey > LOST_MS) holding = false
+        lastKey = now
+        if (!holding) return Step.LETTER
+        if (done == 0) return letter(now)
+        val word = wordsAllowed && !lettersOnly && done >= LETTERS
+        val wait = when {
+            word -> if (words < SLOW_WORDS) WORD_SLOW_MS else WORD_MS
+            done <= SLOW_LETTERS -> LETTER_SLOW_MS
+            else -> 0L
+        }
+        if (now - lastDelete < wait - JITTER_MS) return Step.SKIP
+        if (!word) return letter(now)
+        done++; words++; lastDelete = now
+        return Step.WORD
+    }
+
+    private fun letter(now: Long): Step {
+        done++; lastDelete = now
+        return Step.LETTER
+    }
+
+    companion object {
+        /** Letters a hold deletes one by one before it goes word by word. */
+        const val LETTERS = 8
+        /** The first repeats come this far apart; the later ones at the view's own 50 ms. */
+        const val SLOW_LETTERS = 3
+        const val LETTER_SLOW_MS = 100L
+        /** Word steps: the first ones slower, so the person sees the change and can stop on a word. */
+        const val SLOW_WORDS = 2
+        const val WORD_SLOW_MS = 200L
+        const val WORD_MS = 150L
+        private const val JITTER_MS = 10L
+        private const val LOST_MS = 1000L
+        /** How far before the cursor a word step reads; a longer word goes in two steps. */
+        const val LOOK_BEHIND = 64
+
+        /**
+         * How many characters of [before] (the text before the cursor) one word step deletes: the spaces before the
+         * cursor and then one word (letters, digits, half-space, vowel marks; an apostrophe or a hyphen between two Latin
+         * letters), or one mark, line break or whole emoji. An invisible direction mark next to what goes, goes with
+         * it (keyboard/PARENTHESES.md rule 4: none is left behind).
+         */
+        fun wordLength(before: CharSequence): Int {
+            var i = before.length
+            while (i > 0 && (before[i - 1] == ' ' || before[i - 1] == ' ' || before[i - 1] == '\t' || isDirectionMark(before[i - 1]))) i--
+            if (i == 0) return before.length
+            val end = i
+            val last = Character.codePointBefore(before, i)
+            // An emoji's variation mark counts as a mark of a word elsewhere; here it ends an emoji.
+            if (!isEmojiExtension(last) && MirzaOwnWords.isWordChar(last)) {
+                while (i > 0) {
+                    val cp = Character.codePointBefore(before, i)
+                    if (!MirzaOwnWords.isWordChar(cp) && !joinsLatin(before, i, end)) break
+                    i -= Character.charCount(cp)
+                }
+                // The read was cut inside a pair: its second half stays, so the field keeps the pair whole.
+                if (i == 0 && Character.isLowSurrogate(before[0])) i = 1
+            } else {
+                i = clusterStart(before, i)
+            }
+            while (i > 0 && isDirectionMark(before[i - 1])) i--
+            return before.length - i
+        }
+
+        /** U+200E, U+200F, U+061C: they show nothing and only set the direction of what is next to them. */
+        private fun isDirectionMark(c: Char) = c == '\u200E' || c == '\u200F' || c == '\u061C'
+
+        /** The character before [i] is an apostrophe or a hyphen between two Latin letters of the word that ends at [end]: «don't», «well-known». */
+        private fun joinsLatin(s: CharSequence, i: Int, end: Int): Boolean {
+            val c = s[i - 1]
+            return (c == '\'' || c == '\u2019' || c == '-') && i >= 2 && i < end && isLatinLetter(s[i - 2]) && isLatinLetter(s[i])
+        }
+
+        private fun isLatinLetter(c: Char) = Character.isLetter(c) && Character.UnicodeScript.of(c.code) == Character.UnicodeScript.LATIN
+
+        /** Where the mark or emoji ending at [end] starts: skin tones, variation marks, joined emoji and flags whole. */
+        private fun clusterStart(s: CharSequence, end: Int): Int {
+            var i = end
+            while (i > 0) {
+                var cp = Character.codePointBefore(s, i)
+                while (i > Character.charCount(cp) && isEmojiExtension(cp)) {
+                    i -= Character.charCount(cp)
+                    cp = Character.codePointBefore(s, i)
+                }
+                i -= Character.charCount(cp)
+                if (isFlagLetter(cp) && i > 0 && isFlagLetter(Character.codePointBefore(s, i))) i -= 2
+                if (i > 0 && s[i - 1] == '‍') i-- else break
+            }
+            return i
+        }
+
+        private fun isEmojiExtension(cp: Int) =
+            cp == 0xFE0F || cp == 0x20E3 || cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F
+
+        private fun isFlagLetter(cp: Int) = cp in 0x1F1E6..0x1F1FF
+    }
+}
