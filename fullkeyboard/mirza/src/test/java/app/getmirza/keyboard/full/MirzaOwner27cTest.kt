@@ -65,6 +65,8 @@ class MirzaOwner27cTest {
     private val enter get() = tr("اینتر", "Enter")
     private val voiceMode get() = tr("حالت صوتی", "Voice mode")
     private val english get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
+    /** What the bar shows for it: the whole name does not fit on one line (O27C review 1). */
+    private val englishShort get() = tr("انگلیسی بنویس", "Write English")
     private val recent get() = tr("دیکته‌های اخیر", "Recent dictations")
 
     @Before
@@ -242,6 +244,29 @@ class MirzaOwner27cTest {
         kb.start() // the keyboard starts again
         kb.tap(kb.voiceView, dots)
         assertFalse("not explained after a restart: «${status().text}»", "انگلیسی" in status().text.toString())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `every name in the three dots bar is whole and on one line on a 360 dp phone`() {
+        kb.start()
+        val root = kb.keysView.parent as FrameLayout
+        fun lay() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, 360, root.measuredHeight)
+        }
+        lay()
+        kb.tap(kb.voiceView, dots)
+        lay()
+        for ((name, shown) in listOf(english to englishShort, recent to recent)) {
+            val label = button(name) as TextView
+            assertEquals("written out", shown, label.text.toString())
+            assertEquals("«$name» is on one line", 1, label.lineCount)
+            assertEquals("«$name» is not cut", 0, label.layout.getEllipsisCount(0))
+            assertTrue("«$name» fits its room: ${label.layout.getLineWidth(0)} in ${label.width}", label.layout.getLineWidth(0) <= label.width)
+            assertTrue("«$name» stays readable: ${label.textSize}", label.textSize >= 10f)
+        }
     }
 
     // ---- 5. Status texts ----
