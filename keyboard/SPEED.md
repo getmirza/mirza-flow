@@ -188,3 +188,6 @@ Passed on the first run, within the baseline allowances: key_reaction p50/p95 48
 
 ### 1.0.29-alpha41 release gate (27 Nov, 14:20 UTC)
 Passed: key_reaction p50/p95 47/159 ms, char_written 55/146 ms, open_cold 48 ms, open_warm 23/26 ms, switch 10/21 ms, typing_slow 88.13%, swiping_slow 87.50%, 10 taps a second: all 200 characters in order (tap pace mean 100.00 ms, p95 jitter 19 ms). Busy host; inside the baseline allowances.
+
+### 1.0.30-alpha42 release gate (27 Nov, 19:50 UTC)
+Passed: key_reaction p50/p95 63/111 ms, char_written 16/100 ms, suggestions 1/2 ms, open_cold 34 ms, open_warm 12/39 ms, switch 10/17 ms, typing_slow 64.24%, swiping_slow 51.24%, 10 taps a second: all 200 characters in order (tap pace mean 100.13 ms, p95 jitter 25 ms). Earlier tries failed on host load (tap jitter 29–73 ms; one switch p95 28 ms at load 19) and once on a debug build left on the emulator; inside the baseline allowances.
