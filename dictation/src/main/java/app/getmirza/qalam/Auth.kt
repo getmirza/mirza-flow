@@ -243,6 +243,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         const val AUTHORIZE_URL = "$USSO_BASE/oauth/authorize"
         const val TOKEN_URL = "$USSO_BASE/oauth/token"
         const val SCOPES = "openid profile read write"
-        const val USER_AGENT = "MirzaFlow/0.1 (Android)"
+        /** Names this app and its version, so the sign-in server's log tells the two apps apart. No browser words. */
+        val USER_AGENT: String get() = "MirzaFlow/0.1 (Android; ${AppIdentity.appId} ${AppIdentity.versionName})"
     }
 }
