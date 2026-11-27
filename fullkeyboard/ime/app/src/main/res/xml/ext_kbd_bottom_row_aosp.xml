@@ -30,7 +30,7 @@
              android:popupCharacters="&quot;“„”‘’«»"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="46" ask:shiftedCodes="44"
-             android:popupCharacters="\u003F\!,#)(/;@':-\u0022\+%\u0026"/>
+             android:popupCharacters="\u003F\!#)(/;@':-\u0022\+%\u0026"/>
 
         <Key ask:isFunctional="true" android:keyWidth="15%p" android:codes="@integer/key_code_enter"
              android:keyEdgeFlags="right" ask:longPressCode="@integer/key_code_settings"/>
@@ -54,7 +54,7 @@
              ask:longPressCode="@integer/key_code_quick_text"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="46" ask:shiftedCodes="44"
-             android:popupCharacters="\u003F\!,#)(/;@':-\u0022\+%\u0026"/>
+             android:popupCharacters="\u003F\!#)(/;@':-\u0022\+%\u0026"/>
 
         <Key ask:isFunctional="true" android:keyWidth="15%p" android:codes="@integer/key_code_enter"
              android:keyEdgeFlags="right" ask:longPressCode="@integer/key_code_settings"/>
@@ -124,7 +124,7 @@
              android:popupCharacters="&quot;“„”‘’«»"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="46" ask:shiftedCodes="44"
-             android:popupCharacters="\u003F\!,#)(/;@':-\u0022\+%\u0026"/>
+             android:popupCharacters="\u003F\!#)(/;@':-\u0022\+%\u0026"/>
 
         <Key ask:isFunctional="true" android:keyWidth="15%p" android:codes="@integer/key_code_enter"
              android:keyEdgeFlags="right" ask:longPressCode="@integer/key_code_settings"/>

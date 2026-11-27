@@ -237,8 +237,9 @@ class MirzaAccessibilityTest {
         fun assertAllOffered(page: String) {
             for (key in keys()) {
                 val chars = key.popupCharacters?.toString().orEmpty()
-                // The engine's popup shows a finger at most three rows of five (AnyPopupKeyboard): the English «.» lists
-                // 16 characters and its last one, «&», is shown to nobody. The screen reader gets what a finger gets.
+                // The engine's popup shows a finger at most three rows of five (AnyPopupKeyboard). The English «.» listed
+                // 16 and its last one, «&», was shown to nobody (K2 review 2); its «,» went, as the row has a comma key.
+                assertTrue("$page: key «${key.label}» lists more than a popup shows: «$chars»", chars.codePointCount(0, chars.length) <= 15)
                 val count = if (functionLongPress(key)) 0 else if (chars.isNotEmpty()) minOf(15, chars.codePointCount(0, chars.length)) else popupFileKeys(key)
                 val offered = node(keys().indexOf(key)).actionList.filter { it.label != null }
                 assertEquals("$page: key «${key.label}» offers each of «$chars»: ${offered.map { it.label }}", count, offered.size)
