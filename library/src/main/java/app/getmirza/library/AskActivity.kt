@@ -66,7 +66,9 @@ class AskActivity : Activity() {
         val wantsNew = intent.getBooleanExtra(EXTRA_NEW, false)
         val hasSaved = AskSyncRunner.store?.threads(null)?.isNotEmpty() == true
         if (threadRef != null || wantsNew || !hasSaved) showConversation(threadRef) else showList()
+        // After the refresh (same queue), so messages asked on another phone are already known when the end is read.
         AskSyncRunner.refresh()
+        loadOlder()
         Monitoring.screen("library_ask")
         Monitoring.event("ask_open", mapOf("scope" to "library", "view" to if (panel != null) "conversation" else "list"))
     }
@@ -169,7 +171,6 @@ class AskActivity : Activity() {
         }
         val newButton = iconButton(Icon.PLUS, tr("گفت‌وگوی تازه", "New conversation")) { openConversation(null); if (p.threadRef != null) finish() }
         setContentView(page(bar(title, newButton), scroll, p.inputView))
-        loadOlder()
     }
 
     private fun loadOlder() {

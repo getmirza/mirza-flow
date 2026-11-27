@@ -304,4 +304,21 @@ class AskSyncTest {
         assertEquals(listOf("Q?", "answer to Q?"), store.messages(ref).map { it.message.text })
         assertTrue(store.thread(ref)!!.dirty)
     }
+
+    @Test fun `the server down for a moment keeps questions waiting instead of failing them`() {
+        val ref = newThread(null, "Q?")
+        server.refuse = 503
+        assertTrue(sync.flush().offline)
+        assertEquals(StoredMessage.State.PENDING, store.messages(ref).single().state)
+    }
+
+    @Test fun `a conversation deleted here is not asked even while its delete waits`() {
+        val ref = newThread(null, "Q?")
+        sync.delete(ref)
+        val refusingDeletes = object : AskServer by server {
+            override fun putThread(thread: AskThread) = throw app.getmirza.qalam.ApiException(400, "")
+        }
+        AskSync(store, refusingDeletes) { clock++ }.flush()
+        assertEquals(0, server.modelCalls)
+    }
 }

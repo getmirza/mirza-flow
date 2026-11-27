@@ -127,7 +127,7 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
             try {
                 server.putThread(t)
             } catch (e: ApiException) {
-                continue
+                if (passing(e.code)) return Flushed(0, offline = true) else continue
             } catch (e: IOException) {
                 return Flushed(0, offline = true)
             }
@@ -142,7 +142,7 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
             try {
                 server.putMessage(m)
             } catch (e: ApiException) {
-                continue
+                if (passing(e.code)) return Flushed(0, offline = true) else continue
             } catch (e: IOException) {
                 return Flushed(0, offline = true)
             }
@@ -150,7 +150,8 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
         }
         var asked = 0
         for (q in store.inState(StoredMessage.State.PENDING).sortedBy { it.atMs }) {
-            val thread = store.thread(q.threadRef) ?: continue
+            // Deleted here (its delete not yet accepted): not asked, not charged.
+            val thread = store.thread(q.threadRef)?.takeIf { !it.deleted } ?: continue
             // Everything already answered in this conversation (questions go oldest first, so a later question's
             // answer is never here yet).
             val history = store.messages(q.threadRef)
@@ -166,8 +167,8 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
                     asked++
                 }
                 is AskOutcome.Failed -> {
-                    // No internet or signed out: the question keeps waiting.
-                    if (outcome.offline || outcome.code == 401) return Flushed(asked, offline = true)
+                    // No internet, signed out, or the server briefly down: the question keeps waiting.
+                    if (outcome.offline || outcome.code?.let(::passing) == true) return Flushed(asked, offline = true)
                     // Another request (a retry from a moment ago) is still answering it: wait, never ask twice.
                     if (outcome.code == 409) return Flushed(asked, offline = false, busy = true)
                     store.putMessage(q.copy(message = q.message.copy(pending = false), state = StoredMessage.State.FAILED))
@@ -263,6 +264,9 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
         private const val OLDER_DONE = "older_done:"
 
         fun answerRef(questionRef: String) = "$questionRef.a"
+
+        /** A refusal that passes (signed out, too many requests, the server down for a moment): wait, do not give up. */
+        fun passing(code: Int) = code == 401 || code == 429 || code >= 500
 
         /** The first line of the first question, short: what the list shows. */
         fun titleFrom(text: String): String = text.trim().lineSequence().firstOrNull().orEmpty().take(TITLE_CHARS)
