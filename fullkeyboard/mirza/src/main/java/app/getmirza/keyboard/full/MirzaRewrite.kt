@@ -21,6 +21,8 @@ enum class MirzaRewrite(
     REGISTER("register", "محاوره ↔ نوشتاری", true),
     ENGLISH("english", "انگلیسی", false),
     BULLETS("bullets", "فهرست", true),
+    /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
+    OWN("own", "مثل خودم", true),
     ;
 
     companion object {
