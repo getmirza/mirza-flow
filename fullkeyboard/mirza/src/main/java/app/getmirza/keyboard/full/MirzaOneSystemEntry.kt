@@ -18,7 +18,7 @@ object MirzaOneSystemEntry {
     }
 
     fun imeId(context: Context): String =
-        ComponentName(context.packageName, MirzaFullKeyboardService::class.java.name).flattenToShortString()
+        ComponentName(context.packageName, app.getmirza.qalam.FlowKeyboardService::class.java.name).flattenToShortString()
 
     fun start(context: Context) {
         AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry = true

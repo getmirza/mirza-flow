@@ -37,8 +37,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.Executors
 
-/** Persian keyboard with a tap-to-toggle dictation key: the voice panel below, as Android's keyboard. */
-class FlowKeyboardService : InputMethodService() {
+/**
+ * Persian keyboard with a tap-to-toggle dictation key: the voice panel below, as Android's keyboard. Each app declares
+ * its keyboard as `app.getmirza.qalam.FlowKeyboardService` (Qalam: a subclass of this; the Mirza keyboard: a subclass of
+ * the full keyboard), so the keyboard's id stays the same across updates and Android keeps it enabled (owner, 27 Nov).
+ */
+open class VoiceKeyboardService : InputMethodService() {
     private val voice = VoicePanel(this)
 
     override fun onCreate() { super.onCreate(); voice.onCreate() }
@@ -78,7 +82,7 @@ class FlowKeyboardService : InputMethodService() {
 }
 
 /**
- * The dictation panel of Mirza's keyboard, for any keyboard service that shows it: [FlowKeyboardService] (voice only)
+ * The dictation panel of Mirza's keyboard, for any keyboard service that shows it: [VoiceKeyboardService] (voice only)
  * and the full keyboard (keys and voice), which passes [onShowKeys] to put a keyboard button in the panel.
  * [rebuild] replaces the panel's view after a change the service cannot see (the first unlock).
  */
