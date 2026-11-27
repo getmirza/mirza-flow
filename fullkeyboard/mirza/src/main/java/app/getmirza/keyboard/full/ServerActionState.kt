@@ -145,6 +145,9 @@ class ServerActionState {
             Outcome.SESSION_ENDED -> "از حساب بیرون آمده‌اید" // «ورود» stands next to it
         }
 
+        /** The server answered with no text: a failure, shown and counted as one. Nothing is applied. */
+        fun emptyAnswer(): Row = row(Outcome.SERVER_ERROR)
+
         fun outcomeOf(error: Throwable): Outcome = when {
             error is ApiException && error.code == 401 -> Outcome.SESSION_ENDED
             error is ApiException && error.code == 402 -> Outcome.NO_CREDIT
