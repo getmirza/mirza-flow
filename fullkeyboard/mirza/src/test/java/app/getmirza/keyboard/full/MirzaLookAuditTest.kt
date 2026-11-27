@@ -131,8 +131,9 @@ class MirzaLookAuditTest {
 
     /** ظ۱۰: «Mirza Persian Keyboard», app.getmirza.keyboard.full, installed beside the untouched voice keyboard. */
     @Test
-    fun `app name and id are its own beside the voice keyboard`() {
-        assertTrue(File("build.gradle").readText().contains("applicationId 'app.getmirza.keyboard.full'"))
+    fun `the app is named mirza persian keyboard and takes the voice keyboard's id`() {
+        // Owner, 27 Nov: "we do not want two keyboard apps any more"; it installs over the voice keyboard.
+        assertTrue(File("build.gradle").readText().contains("applicationId 'app.getmirza.keyboard'\n"))
         val en = File("src/full/res/values-en/strings.xml").readText()
         val fa = File("src/full/res/values/strings.xml").readText()
         for (name in listOf("keyboard_app_name", "ime_name", "keyboard_display_name")) {
