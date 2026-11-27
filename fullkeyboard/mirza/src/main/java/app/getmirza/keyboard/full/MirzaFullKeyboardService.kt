@@ -1001,7 +1001,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         abortCorrectionAndResetPredictionState(false)
         val deleted = ic.deleteSurroundingText(length, 0)
         ic.endBatchEdit()
-        if (deleted) tone.deleteWord() // K3
+        if (deleted && toneLearns()) tone.deleteWord() // K3
         // The app refused: the key is not lost, it does an ordinary backspace (B2).
         return deleted
     }
@@ -1902,19 +1902,28 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             bar.showRewriteRunning(tr("در حال بازنویسی با سرور…", "Rewriting with the server…"), gate.button)
         }
         val started = SystemClock.uptimeMillis()
+        // K3: a server from before «مثل خودم» answers 422 to it; trying again later would not help, so the row says so.
+        val notOnServer = java.util.concurrent.atomic.AtomicBoolean()
         serverActions.launch(
             id,
             work = { register ->
-                val answer = api.cleanup(
-                    text, null,
-                    timeoutMs = ServerActionState.TIMEOUT_MS,
-                    onCall = { call -> register { call.cancel() } },
-                    style = style?.wire,
-                    toneProfile = ownTone,
-                ).first
+                val answer = try {
+                    api.cleanup(
+                        text, null,
+                        timeoutMs = ServerActionState.TIMEOUT_MS,
+                        onCall = { call -> register { call.cancel() } },
+                        style = style?.wire,
+                        toneProfile = ownTone,
+                    ).first
+                } catch (e: app.getmirza.qalam.ApiException) {
+                    if (style == MirzaRewrite.OWN && e.code == 422) notOnServer.set(true)
+                    throw e
+                }
                 answer to if (style?.wordRestore != false) MirzaTidyDiff.changes(text, answer) else emptyList()
             },
-        ) { row, answer ->
+        ) { ended, answer ->
+            val refused = notOnServer.get() && ended.outcome == ServerActionState.Outcome.SERVER_ERROR
+            val row = if (refused) ended.copy(message = ServerActionState.NOT_ON_SERVER) else ended
             rewriteRunning = false
             reportAi(row.outcome, text.length, SystemClock.uptimeMillis() - started, style)
             if (style != null) {
@@ -2075,7 +2084,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             topBar?.setAiState(null, false)
         }
         topBar?.setRewritesOffered(!keepsNothing())
-        if (on) tone.clear() // K3: private mode keeps nothing of what was typed before it
+        if (on && toneBuffer.isInitialized()) tone.clear() // K3: private mode keeps nothing of what was typed before it
         if (on) discardRewrite()
         if (on) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
             reportAi(it.outcome, 0, 0)
@@ -2106,13 +2115,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     // ---- «لحن‌یاد» (K3, spec ص۹): counts of the person's own typing, per app, kept on the phone ----------------------
 
     /** What the keys typed since the field opened; memory only, read into counts when the keyboard closes. */
-    private val tone = MirzaTone.Buffer()
+    private val toneBuffer = lazy(LazyThreadSafetyMode.NONE) { MirzaTone.Buffer() }
+    private val tone by toneBuffer
 
-    /** Typing is counted here: «لحن‌یاد» is on, and this is an ordinary text field outside private mode. */
-    private fun toneLearns(): Boolean = MirzaToneStore.on && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+    /** A test asks: has any key work been done for «لحن‌یاد» since the keyboard started? */
+    internal val toneBufferMade: Boolean get() = toneBuffer.isInitialized()
+
+    /**
+     * Typing is counted here: «لحن‌یاد» is on, this app's own switch is on, and this is an ordinary text field outside
+     * private mode. Every use of [tone] on a key stands behind it, so while it is false no key does any work for it.
+     */
+    private fun toneLearns(): Boolean =
+        MirzaToneStore.countsIn(fieldDigits.field.packageName) && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
 
     /** The typing of the field that closes becomes counts for its app; the text is dropped. Never on a key. */
-    private fun toneFlush() = MirzaToneStore.learn(this, fieldDigits.field.packageName, tone.take())
+    private fun toneFlush() {
+        if (toneBuffer.isInitialized()) MirzaToneStore.learn(this, fieldDigits.field.packageName, tone.take())
+    }
 
     /** The person's tone in this app for «مثل خودم»; null: off, not enough typing, private mode or a sensitive field. */
     private fun toneProfile(): String? = if (keepsNothing()) null else MirzaToneStore.profile(fieldDigits.field.packageName)

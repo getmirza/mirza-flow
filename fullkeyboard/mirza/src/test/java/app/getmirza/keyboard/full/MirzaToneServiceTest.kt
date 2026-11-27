@@ -46,6 +46,8 @@ class MirzaToneServiceTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private lateinit var server: HttpServer
     @Volatile private var answer = ""
+    /** What the stand-in server answers with; other than 200, the body is an error and no text. */
+    @Volatile private var status = 200
     private val sent = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
 
     private val notes = "com.example.notes" // the harness's field
@@ -61,10 +63,11 @@ class MirzaToneServiceTest {
         server.createContext("/dictation/cleanup") { ex ->
             val got = JSONObject(ex.requestBody.readBytes().toString(Charsets.UTF_8))
             sent += got
-            val body = JSONObject().put("text", answer).put("uid", "t1").put("raw_text", got.getString("text")).put("style", got.opt("style"))
+            val body = (if (status != 200) JSONObject().put("detail", "refused") else
+                JSONObject().put("text", answer).put("uid", "t1").put("raw_text", got.getString("text")).put("style", got.opt("style")))
                 .toString().toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.sendResponseHeaders(status, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
         server.start()
@@ -302,6 +305,122 @@ class MirzaToneServiceTest {
         val picked = summaryOf(notes)
         assertTrue("picked words are the person's: $picked", picked != null && picked.startsWith(MirzaTone.Descriptor.COLLOQUIAL.label))
         assertNull("taken back: ${MirzaToneStore.apps()}", MirzaToneStore.apps().firstOrNull { it.packageName == office })
+    }
+
+    /** Every text the «میرزا» row shows now. */
+    private fun rowTexts() = kb.views(bar).filter { kb.shown(it, bar) }.mapNotNull { (it as? TextView)?.text?.toString() }
+
+    /** «مثل خودم» is tapped on [text] and the server answers [code]: what the row says. Nothing in the field may change. */
+    private fun ownRefused(code: Int, text: String): List<String> {
+        field.appReplace(text, cursor = 0)
+        kb.idle(500)
+        openTones()
+        status = code
+        answer = "می‌خوام فردا بیام"
+        val before = sent.size
+        kb.tap(bar, own)
+        kb.waitFor("the server's $code") {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            sent.size > before && rowTexts().none { "در حال" in it }
+        }
+        kb.idle(500)
+        assertEquals("$code: the field is as the person wrote it", text, field.value)
+        assertFalse("$code: no proposal to put: $names", tr("بگذار", "Use it") in names)
+        val page = kb.rewritePanel
+        assertFalse("$code: no proposal page", kb.views(page.view).any { kb.shown(it, page.view) && (it as? TextView)?.text?.toString() == answer })
+        return rowTexts()
+    }
+
+    @Test
+    fun `K3-33 «مثل خودم» refused by the server changes nothing in the field, shows no proposal and says why - 422 not active yet, 502 try later`() {
+        MirzaToneStore.setOn(context, true)
+        typeLines(spoken)
+        close()
+        val text = "می‌خواهم فردا بیایم"
+        // A server from before «مثل خودم» answers 422: trying again later would never work, so the row does not say so.
+        val notYet = ownRefused(422, text)
+        assertTrue("422: $notYet", "این گزینه هنوز روی سرور فعال نیست" in notYet)
+        assertFalse("422 is not «try later»: $notYet", notYet.any { "دوباره بزنید" in it })
+        kb.tap(bar, tr("بستن", "Close"))
+        // A failed answer (502) may work a little later.
+        val later = ownRefused(502, text)
+        assertTrue("502: $later", "کار انجام نشد؛ کمی بعد دوباره بزنید" in later)
+        assertEquals("each tap was one request of style own", listOf("own", "own"), sent.map { it.getString("style") })
+    }
+
+    @Test
+    fun `K3-34 the row's refusal messages have English versions`() {
+        val was = app.getmirza.qalam.AppLanguage.current
+        try {
+            app.getmirza.qalam.AppLanguage.current = app.getmirza.qalam.Lang.EN
+            assertEquals("This choice is not active on the server yet", ServerActionState.NOT_ON_SERVER)
+            assertEquals("That did not work; tap again in a moment", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+        } finally {
+            app.getmirza.qalam.AppLanguage.current = was
+        }
+        assertEquals("این گزینه هنوز روی سرور فعال نیست", ServerActionState.NOT_ON_SERVER)
+        assertEquals("کار انجام نشد؛ کمی بعد دوباره بزنید", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+    }
+
+    @Test
+    fun `K3-35 «پاک کردن همه» and switching «لحن‌یاد» off also forget which apps the person switched off`() {
+        MirzaToneStore.setOn(context, true)
+        learnt(office)
+        MirzaToneStore.setAppOn(context, notes, false)
+        assertTrue("the switched-off app is remembered until then: ${onDisk()}", "off:$notes" in onDisk())
+        MirzaToneStore.clear(context)
+        assertEquals("«پاک کردن همه»", emptyList<MirzaToneStore.App>(), MirzaToneStore.apps())
+        assertEquals("only the switch is left on disk", "on=true", onDisk())
+
+        learnt(office)
+        MirzaToneStore.setAppOn(context, notes, false)
+        MirzaToneStore.setOn(context, false)
+        assertEquals("switching off leaves only the switch on disk", "on=false", onDisk())
+        MirzaToneStore.setOn(context, true)
+        assertEquals("on again starts from nothing", emptyList<MirzaToneStore.App>(), MirzaToneStore.apps())
+        // And after a new start of the app, nothing comes back.
+        MirzaToneStore.resetForTests()
+        MirzaToneStore.load(context)
+        assertEquals(emptyList<MirzaToneStore.App>(), MirzaToneStore.apps())
+        // The app the person had switched off counts again, as any app does after a fresh start.
+        learnt(notes)
+        assertTrue(MirzaToneStore.profile(notes) != null)
+    }
+
+    /** What a person does on the keys: letters, a picked word taken back, a picked word kept, a new line. */
+    private fun typeEveryWay() {
+        typeLines(spoken)
+        kb.pick("میخوام")
+        kb.backspace() // the first backspace takes the picked word back
+        kb.type("میخ")
+        kb.pick("میخوام")
+        kb.press('\n'.code)
+    }
+
+    @Test
+    fun `K3-36 while «لحن‌یاد» is off the keys do no work for it at all`() {
+        assertFalse(MirzaToneStore.on)
+        typeEveryWay()
+        assertFalse("no buffer was ever made", kb.service.toneBufferMade)
+        // Switched on afterwards: what was typed before is not there to count.
+        MirzaToneStore.setOn(context, true)
+        close()
+        assertEquals(emptyList<MirzaToneStore.App>(), MirzaToneStore.apps())
+    }
+
+    @Test
+    fun `K3-37 in an app the person switched off no key is held, so switching it on again counts nothing typed before`() {
+        MirzaToneStore.setOn(context, true)
+        MirzaToneStore.setAppOn(context, notes, false)
+        typeEveryWay()
+        assertFalse("no key was held", kb.service.toneBufferMade)
+        MirzaToneStore.setAppOn(context, notes, true)
+        close()
+        assertNull("typed while the app was off: ${MirzaToneStore.apps()}", summaryOf(notes))
+        // From here on the app counts as usual.
+        typeLines(spoken)
+        close()
+        assertTrue(summaryOf(notes) != null)
     }
 
     // ---- The settings page ----

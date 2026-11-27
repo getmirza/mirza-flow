@@ -28,7 +28,8 @@ object MirzaToneStore {
         private set
 
     private val apps = HashMap<String, Entry>()
-    private val off = HashSet<String>()
+    /** Replaced whole on each change, never changed in place: a key reads it without waiting ([countsIn]). */
+    @Volatile private var off: Set<String> = emptySet()
 
     /** The day number of now; a test moves it. */
     @Volatile var today: () -> Int = { (System.currentTimeMillis() / 86_400_000L).toInt() }
@@ -43,10 +44,9 @@ object MirzaToneStore {
 
     @Synchronized private fun read(context: Context) {
         apps.clear()
-        off.clear()
         val all = prefs(context).all
+        off = all.keys.filter { it.startsWith(OFF) }.map { it.removePrefix(OFF) }.toSet()
         for ((key, value) in all) {
-            if (key.startsWith(OFF)) off += key.removePrefix(OFF)
             if (!key.startsWith(APP) || value !is String) continue
             val day = value.substringBefore(';').toIntOrNull() ?: continue
             val counts = MirzaTone.Counts.decode(value.substringAfter(';')) ?: continue
@@ -55,25 +55,28 @@ object MirzaToneStore {
         on = all[ON] == true
     }
 
-    /** The person's switch. Off deletes every count; the switches of the apps stay as the person set them. */
+    /** The person's switch. Off deletes every count and the names of the apps the person switched off. */
     @Synchronized fun setOn(context: Context, value: Boolean) {
         on = value
-        if (!value) apps.clear()
-        prefs(context).edit().apply {
-            putBoolean(ON, value)
-            if (!value) prefs(context).all.keys.filter { it.startsWith(APP) }.forEach(::remove)
-        }.apply()
+        if (value) prefs(context).edit().putBoolean(ON, true).apply() else forget(context)
     }
 
-    /** «پاک کردن همه»: every count goes; the switches stay. */
-    @Synchronized fun clear(context: Context) {
+    /** «پاک کردن همه»: every count goes, and the names of the apps the person switched off; «لحن‌یاد» stays as it is. */
+    @Synchronized fun clear(context: Context) = forget(context)
+
+    /** Nothing is left but the switch: no count and no app's name, in memory or on disk. */
+    private fun forget(context: Context) {
         apps.clear()
-        prefs(context).edit().apply { prefs(context).all.keys.filter { it.startsWith(APP) }.forEach(::remove) }.apply()
+        off = emptySet()
+        prefs(context).edit().clear().putBoolean(ON, on).apply()
     }
+
+    /** A key asks: is typing counted in [packageName]? No lock and no disk: two reads. */
+    fun countsIn(packageName: String): Boolean = on && packageName !in off
 
     /** The switch of one app. Off deletes its counts and nothing is counted there again. */
     @Synchronized fun setAppOn(context: Context, packageName: String, value: Boolean) {
-        if (value) off -= packageName else off += packageName
+        off = if (value) off - packageName else off + packageName
         if (!value) apps -= packageName
         prefs(context).edit().apply {
             if (value) remove(OFF + packageName) else putBoolean(OFF + packageName, true).remove(APP + packageName)
@@ -133,7 +136,7 @@ object MirzaToneStore {
     @Synchronized fun resetForTests() {
         on = false
         apps.clear()
-        off.clear()
+        off = emptySet()
         today = { (System.currentTimeMillis() / 86_400_000L).toInt() }
     }
 }

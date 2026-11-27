@@ -67,7 +67,7 @@ object MirzaTonePage {
                     }
                 })
             }
-            if (apps.any { it.on }) {
+            if (apps.isNotEmpty()) { // a switched-off app's name is deleted by it too
                 list.addView(activity.textButton(CLEAR) {
                     MirzaToneStore.clear(activity)
                     render()
