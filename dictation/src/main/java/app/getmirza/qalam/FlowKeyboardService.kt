@@ -747,21 +747,6 @@ class VoicePanel(
                 marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP)
             })
             addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
-            // Full keyboard only: the keys, in the other corner (owner, 22 Nov: a keyboard icon on the voice screen).
-            if (onShowKeys != null) {
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.sol_keyboard)
-                    scaleType = ImageView.ScaleType.CENTER
-                    setColorFilter(theme.statusText)
-                    contentDescription = tr("صفحه‌کلید", "Keyboard")
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        showKeys()
-                    }
-                }, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.START))
-            }
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
@@ -809,10 +794,16 @@ class VoicePanel(
                 openSettings()
             }
         }
-        val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
-        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        // The full keyboard's row has delete (owner, 27 Nov: the bottom row replaces the round one here); its empty
+        // cell keeps the microphone in the middle.
+        if (row == null) {
+            val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
+            hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        } else {
+            hero.addView(View(this), cellParams())
+        }
         area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
@@ -873,8 +864,9 @@ class VoicePanel(
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
             visibility = if (row == null) View.GONE else View.VISIBLE
-            // The full keyboard's row: the letters at the left, Enter at the right, where the keys have them.
-            if (row != null) addView(sideButton(R.drawable.sol_keyboard, tr("حروف", "Letters")).apply {
+            // The full keyboard's row: the keys at the left, Enter at the right, where the keys have them. It is the
+            // one way back to the keys (owner, 27 Nov: the row replaces the keyboard icon of the status corner).
+            if (row != null) addView(sideButton(R.drawable.sol_keyboard, tr("صفحه‌کلید", "Keyboard")).apply {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     showKeys()

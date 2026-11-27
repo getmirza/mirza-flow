@@ -40,7 +40,6 @@ class MirzaVoiceFrameTest {
     private val keyboard get() = tr("صفحه‌کلید", "Keyboard")
     private val voiceMode get() = tr("حالت صوتی", "Voice mode")
     private val moreTools get() = tr("ابزارهای بیشتر", "More tools")
-    private val letters get() = tr("حروف", "Letters")
     private val space get() = tr("فاصله", "Space")
     private val delete get() = tr("پاک کردن", "Delete")
     private val enter get() = tr("اینتر", "Enter")
@@ -79,7 +78,7 @@ class MirzaVoiceFrameTest {
         return top..(top + view.height)
     }
 
-    /** The button of the voice screen with this name; of two (delete), the lower one: the bottom row's. */
+    /** The button of the voice screen with this name. */
     private fun voiceButton(name: String): View =
         kb.buttons(kb.voiceView).lastOrNull { kb.name(it) == name } ?: error("no «$name» on the voice screen: ${kb.buttons(kb.voiceView).map(kb::name)}")
 
@@ -136,7 +135,7 @@ class MirzaVoiceFrameTest {
             assertEquals("$where, voice $state: the voice screen fills the frame", keys, kb.voiceView.height)
             // Nothing of the voice screen is cut: the microphone and the bottom row are inside it.
             val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
-            for (view in listOf(mic, voiceButton(enter), voiceButton(letters))) {
+            for (view in listOf(mic, voiceButton(enter), voiceButton(keyboard))) {
                 val at = span(view)
                 assertTrue("$where, voice $state: «${kb.name(view)}» at $at is inside 0..$keys", at.first >= 0 && at.last <= keys && view.height > 0)
             }
@@ -265,7 +264,7 @@ class MirzaVoiceFrameTest {
             val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
             fun row(state: String) {
                 assertEquals("$where, $state: the height of the keys", keys, height(width, most))
-                for (name in listOf(letters, space, delete, enter)) {
+                for (name in listOf(keyboard, space, delete, enter)) {
                     val key = voiceButton(name)
                     val at = span(key)
                     assertEquals("$where, $state: «$name» keeps its 48 dp", 48, key.height)
@@ -330,7 +329,7 @@ class MirzaVoiceFrameTest {
     fun `the voice screen has a fixed row - letters, space, delete and enter - also under a tools page`() {
         kb.start()
         height()
-        val names = listOf(letters, space, delete, enter)
+        val names = listOf(keyboard, space, delete, enter)
         val row = names.map(::voiceButton)
         assertEquals("one row: ${row.map(::span)}", 1, row.map { span(it).first }.toSet().size)
         assertTrue("under the microphone", span(voiceButton(tr("شروع دیکته", "Start dictation"))).last <= span(row[0]).first)
@@ -338,6 +337,26 @@ class MirzaVoiceFrameTest {
         kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
         height()
         assertEquals("the same row under a tools page", row, names.map(::voiceButton))
+    }
+
+    @Test
+    fun `the full keyboard's voice screen has one keyboard key and one delete, both in the row`() {
+        // Owner, 27 Nov: the bottom row replaces the keyboard icon of the status corner and the round delete beside
+        // the microphone.
+        kb.start()
+        height()
+        val names = kb.buttons(kb.voiceView).map(kb::name)
+        assertEquals("one way to the keys: $names", 1, names.count { it == keyboard })
+        assertEquals("one delete: $names", 1, names.count { it == delete })
+        val rowTop = span(voiceButton(enter)).first
+        assertEquals("the keyboard key is in the row", rowTop, span(voiceButton(keyboard)).first)
+        assertEquals("delete is in the row", rowTop, span(voiceButton(delete)).first)
+        // The microphone stays in the middle of the screen's width.
+        val mic = voiceButton(tr("شروع دیکته", "Start dictation"))
+        var left = mic.left
+        var p = mic.parent as View
+        while (p !== kb.voiceView) { left += p.left; p = p.parent as View }
+        assertEquals("the microphone is centred", kb.voiceView.width / 2, left + mic.width / 2)
     }
 
     @Test
@@ -400,7 +419,6 @@ class MirzaVoiceFrameTest {
             key.dispatchTouchEvent(e)
             e.recycle()
         }
-        // The row's key, not the round one beside the microphone.
         assertEquals("in the bottom row", span(voiceButton(enter)).first, span(key).first)
         touch(android.view.MotionEvent.ACTION_DOWN)
         touch(android.view.MotionEvent.ACTION_UP)
@@ -490,7 +508,7 @@ class MirzaVoiceFrameTest {
     @Test
     fun `the letters key of the voice row shows the keys`() {
         kb.start()
-        kb.tap(kb.voiceView, letters)
+        kb.tap(kb.voiceView, keyboard)
         assertEquals(View.GONE, kb.voiceView.visibility)
         assertEquals(View.VISIBLE, kb.keysView.visibility)
         kb.type("م")
