@@ -77,6 +77,8 @@ class MirzaTopBar(
     private val onOverflowOpen: () -> Unit = {},
     /** A symbol in the symbols row was tapped (spec م۲). */
     private val onSymbol: (String) -> Unit = {},
+    /** «کد» at the end of the symbols row was tapped (spec پ۱۶): the code page opens. Null: no such chip. */
+    private val onCodePage: (() -> Unit)? = null,
     /** A rewrite chip of the «میرزا» row was tapped (V4): a tone, English or bullets. */
     private val onRewrite: (MirzaRewrite) -> Unit = {},
 ) {
@@ -168,6 +170,10 @@ class MirzaTopBar(
     /** The occasion's chip row ([MirzaOccasionBar], spec ه۳): after the update chip, before the buttons. */
     private var occasionRow: View? = null
     private var showingOccasion = false
+    /** The code-mode row (spec پ۱۷): on the code page in place of the symbols, and as an offer in a terminal app. */
+    private var codeRow: View? = null
+    private var showingCode = false
+    private var codeOverSuggestions = false
     /** «شعر و پیام» in «بیشتر» (spec ه۵); not in a private or sensitive field. */
     private var iranianTextsView: View? = null
     private var incognitoActive = false
@@ -422,7 +428,29 @@ class MirzaTopBar(
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
                 )
             }
+            onCodePage?.let { open ->
+                symbolRow.addView(
+                    makeOverflowChip(tr("کد", "Code")) { open() }.apply { textSize = 13f; contentDescription = tr("صفحهٔ کد", "Code page") },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f),
+                )
+            }
         }
+        sync()
+    }
+
+    /** Places the code-mode row ([MirzaCodeChipView], spec پ۱۷) beside the microphone; [showCode] shows or hides it. */
+    fun setCodeRow(row: View) {
+        codeRow?.let { view.removeView(it) }
+        codeRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    /** [overSuggestions]: the row is a state the person must see (an armed Ctrl), so it stands in place of the suggestions too. */
+    fun showCode(show: Boolean, overSuggestions: Boolean = false) {
+        if (showingCode == show && codeOverSuggestions == overSuggestions) return
+        showingCode = show
+        codeOverSuggestions = overSuggestions
         sync()
     }
 
@@ -597,11 +625,12 @@ class MirzaTopBar(
         clipRow?.visibility = View.GONE
         updateRow?.visibility = View.GONE
         occasionRow?.visibility = View.GONE
+        codeRow?.visibility = View.GONE
         symbolRow.visibility = View.GONE
         // On a symbols page its row stands where the suggestions would (spec م۲).
         val togglable = suggestionsAllowed || symbolsOpen
         val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
-            !(showingAi && (comparing || rewriteRunning))
+            !(showingAi && (comparing || rewriteRunning)) && !(showingCode && codeOverSuggestions)
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
         val toolsWanted = pageOpen || (togglable && toolsOnPurpose)
         // Every keystroke syncs: the icon and the background are set only when the state changes (speed, spec س).
@@ -621,12 +650,16 @@ class MirzaTopBar(
                 else -> tr("پیشنهادها", "Suggestions")
             }
         }
+        val armedRow = showingCode && codeOverSuggestions && codeRow != null
         if (!showingAi && (toneOpen || comparing)) aiClosed()
         when {
             showSuggestions -> Unit
             showingOverflow -> overflowRow.visibility = View.VISIBLE
             showingAi -> aiRow.visibility = View.VISIBLE
+            // An armed Ctrl or Alt must stay in sight (K1 review 2): it wins over the tools the person chose.
+            armedRow && !pageOpen -> codeRow?.visibility = View.VISIBLE
             toolsWanted -> primaryRow.visibility = View.VISIBLE
+            showingCode && codeRow != null -> codeRow?.visibility = View.VISIBLE
             symbolsOpen -> symbolRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
@@ -634,7 +667,7 @@ class MirzaTopBar(
             else -> primaryRow.visibility = View.VISIBLE
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen) View.VISIBLE else View.GONE
+        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow) View.VISIBLE else View.GONE
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (togglable) toggleSlotWidthPx else 0
         startRoom(primaryRow, start)
@@ -644,6 +677,7 @@ class MirzaTopBar(
         clipRow?.let { startRoom(it, start) }
         updateRow?.let { startRoom(it, start) }
         occasionRow?.let { startRoom(it, start) }
+        codeRow?.let { startRoom(it, start) }
     }
 
     private fun startRoom(row: View, start: Int) {

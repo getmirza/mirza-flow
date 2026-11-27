@@ -96,6 +96,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Occasions, verses and courtesy phrases (spec ه۳, ه۵, WP I3): the occasion's chip and the «شعر و پیام» page. */
     private val occasionBar by lazy { MirzaOccasionBar(this) { openIranianTexts(occasion = true) } }
     private var iranianPanel: MirzaIranianTextsPanel? = null
+    private var editPanel: MirzaEditPanel? = null
+    /** Ctrl and Alt of the code page (spec پ۱۶): armed by a tap, used by the next key. */
+    private val modifiers = MirzaModifiers()
+    /** Code mode (spec پ۱۷): the code page is open, or the person chose it for this app. Two flags, read on the key path. */
+    private var codePageOpen = false
+    private var codeChoice = false
+    private val codeOn: Boolean get() = codePageOpen || codeChoice
+    /** The top bar offers code mode now (a terminal app with no choice yet); gone at the first key. */
+    private var codeOffered = false
+    private var codeChip: MirzaCodeChipView? = null
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
     /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
     private var cursorAtStart = true
@@ -217,6 +227,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaDigitMemoryStore.get(this)
             MirzaSymbolStore.get(this)
             MirzaSavedTextStore.get(this)
+            MirzaCodeModeStore.get(this)
             clipboardReady = true
             clipboard.start()
             // An input view made while locked has no clipboard row: make it again.
@@ -267,6 +278,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
         topBar?.setSymbols(null)
+        // پ۱۶: Ctrl and Alt stay only on the step from the code page straight to the letters; another language clears them.
+        if (!codePageOpen) disarm()
+        setCodePage(false)
         MirzaSymbolStore.save()
         keyAccess?.pageShown(MirzaKeyNames.language(language))
     }
@@ -276,7 +290,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onSymbolsKeyboardSet(keyboard)
         val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
         topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
-        keyAccess?.pageShown(MirzaKeyNames.symbols())
+        val codePage = keyboard.keyboardId == com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_CODE_PAGE_ID
+        if (!codePage) disarm()
+        setCodePage(codePage)
+        if (codePage) showModifiers()
+        keyAccess?.pageShown(if (codePage) tr("صفحهٔ کد", "Code page") else MirzaKeyNames.symbols())
     }
 
     /**
@@ -312,8 +330,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onRewrite = { startAiEdit(it) },
             onOverflowOpen = ::offerDigitConversion,
             onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
+            onCodePage = { onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true) },
         )
         topBar = bar
+        codeChip = MirzaCodeChipView(
+            this,
+            resolvePalette(),
+            onToggle = { if (armedOnLetters) disarm() else chooseCodeMode(!codeChoice) },
+            onClose = { if (armedOnLetters) disarm() else chooseCodeMode(false) },
+        )
+            .also { bar.setCodeRow(it.view) }
+        syncCodeRow()
         bar.setRewritesOffered(!keepsNothing())
         bar.setAiAvailable(!fieldDigits.field.sensitive)
         // A bar built after voice text was tidied (A4: the voice screen was up) still offers «برگردان».
@@ -366,6 +393,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         occasionBar.attach(bar, resolvePalette())
         val iranian = MirzaIranianTextsPanel(this, resolvePalette(), onPick = ::writeIranianText, onKeys = ::closePages)
         iranianPanel = iranian
+        val edit = MirzaEditPanel(this, resolvePalette(), onAction = ::handleEditAction, onKeys = ::closePages)
+        editPanel = edit
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -413,6 +442,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             clips?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
             crop?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
             addView(iranian.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
+            addView(edit.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
             addView(rewrite.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
         }
         askShell = shell
@@ -464,6 +494,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
+        startCodeMode()
         if (!restarting) privateInSession = false
         parenOpened = false
         digitRunOpen = false
@@ -507,6 +538,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             topBar?.setAiState(null, false)
         }
         refreshDigitRow()
+        syncCodeRow()
         syncModeVisibility()
     }
 
@@ -604,6 +636,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     ) {
         // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
         clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
+        // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
+        if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
         updateBar.onTyping()
         occasionBar.onTyping()
         spaceSlide.forget()
@@ -641,7 +675,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
-        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow()) {
+        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow() || codeOn) {
             // D-4: the field is read once per number, at its first digit (emulator: median 1.7 ms, p95 8.6 ms per
             // read); the next digits of the same run are known to follow a digit. Timed in debug builds.
             if (digitRunOpen) return@onKey DIGIT_BEFORE
@@ -1166,7 +1200,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun getRevertCursorPosition(): Int = revertEnd
 
     override fun isAutoCorrect(): Boolean =
-        super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
+        !codeOn && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
 
     /**
      * Spec پ۷ (A5): the text before the word being typed, read once per word. F2 (spec س۳): read off the main thread,
@@ -1183,7 +1217,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // پ۱۴: the engine writes the other parenthesis on right-to-left letters, in every field. A password, an address,
         // an e-mail or a code is not Persian text: there the key writes what it shows.
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
-        val written = MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind)
+        // پ۱۷: code is left to right; in code mode every key writes what it shows.
+        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind)
         inSeparator = true
         try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
         parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
@@ -1409,7 +1444,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private fun labelDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard?, shape: DigitShape?) {
-        if (fieldDigits.label(keyboard, shape)) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
+        // پ۱۷: code mode types Latin digits, whatever the field and the text before the cursor.
+        if (fieldDigits.label(keyboard, if (codeOn) DigitShape.LATIN else shape)) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
     }
 
     /** The paste target now: the field's digit shape at the cursor, none in a password field (ع۳, ع۵). */
@@ -1569,6 +1605,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         emojiPanel?.hide()
         clipPanel?.hide()
         iranianPanel?.hide()
+        editPanel?.hide()
+        disarm() // پ۱۶: a page opened or the keyboard closed
         shots?.closeCrop()
         topBar?.setOpenPage(null)
     }
@@ -1640,7 +1678,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 setIncognito(!userPrivate, true)
                 topBar?.setIncognito(privateNow())
             }
-            OverflowAction.TEXT_SELECT -> dispatchFunctionKey(KeyCodes.UTILITY_KEYBOARD)
+            OverflowAction.TEXT_SELECT -> openEditPage()
             OverflowAction.IRANIAN_TEXTS -> openIranianTexts(occasion = false)
             OverflowAction.SETTINGS -> openMirzaSettings()
             OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()
@@ -2149,7 +2187,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * a sensitive field, nothing inside the fence, and no word the cursor took up again in a field where private mode
      * was on at some time: such a word may have been typed in private. Constant time.
      */
-    override fun mayLearnTypedWord(): Boolean = !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp) && !mixedKeptAsTyped
+    override fun mayLearnTypedWord(): Boolean = !codeOn && !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp) && !mixedKeptAsTyped
 
     /**
      * Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. The fence ends
@@ -2183,6 +2221,189 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.commitText(text, 1)
         ic.endBatchEdit()
     }
+
+    // ---- Edit page, code page and code mode (spec پ۱۵–پ۱۷, keyboard/CODE_AND_MATH.md) -------------------------------
+
+    /** The edit page below the bar, in the keys' frame. */
+    private fun openEditPage() {
+        val container = askContainerView ?: return
+        closePages()
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        editPanel?.show(height, container.bottomPadding, fieldDigits.field.sensitive)
+    }
+
+    /**
+     * A button of the edit page. Copy, cut, paste and select all are the app's own menu actions; undo and redo are
+     * Ctrl+Z and Ctrl+Shift+Z key events, so an app that knows them undoes its own way; the cursor keys are key events.
+     */
+    private fun handleEditAction(action: EditAction) {
+        // A password or another sensitive field: nothing of it goes to the clipboard through the keyboard.
+        if (action in MirzaEditPanel.SENSITIVE_HIDDEN && fieldDigits.field.sensitive) return
+        val menu = when (action) {
+            EditAction.SELECT_ALL -> android.R.id.selectAll
+            EditAction.COPY -> android.R.id.copy
+            EditAction.CUT -> android.R.id.cut
+            EditAction.PASTE -> android.R.id.paste
+            else -> 0
+        }
+        when {
+            menu != 0 -> {
+                if (menu == android.R.id.cut || menu == android.R.id.paste) foreignInsert()
+                clearOwnWords()
+                lastWord.clear()
+                abortCorrectionAndResetPredictionState(false)
+                editConnection?.performContextMenuAction(menu)
+            }
+            action == EditAction.SELECT_WORD -> selectWordAtCursor()
+            // The same Ctrl (and Shift) a key of the code page sends: both bits, on the key down and the key up.
+            action == EditAction.UNDO || action == EditAction.REDO -> {
+                clearOwnWords() // undo and redo change text anywhere
+                lastWord.clear()
+                abortCorrectionAndResetPredictionState(false)
+                val ctrl = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_Z, if (action == EditAction.REDO) ctrl or SHIFT_META else ctrl)
+                syncTopBarVisibility()
+            }
+            else -> dispatchFunctionKey(
+                when (action) {
+                    EditAction.LEFT -> KeyCodes.ARROW_LEFT
+                    EditAction.RIGHT -> KeyCodes.ARROW_RIGHT
+                    EditAction.UP -> KeyCodes.ARROW_UP
+                    EditAction.DOWN -> KeyCodes.ARROW_DOWN
+                    EditAction.LINE_START -> KeyCodes.MOVE_HOME
+                    else -> KeyCodes.MOVE_END
+                },
+            )
+        }
+    }
+
+    /** Selects the word the cursor is in or beside; nothing when no letter is beside the cursor. */
+    private fun selectWordAtCursor() {
+        val ic = editConnection ?: return
+        abortCorrectionAndResetPredictionState(false)
+        val at = selectionNow() ?: return
+        val before = ic.getTextBeforeCursor(OWN_WORD_AROUND, 0) ?: return
+        val after = ic.getTextAfterCursor(OWN_WORD_AROUND, 0) ?: ""
+        var b = 0
+        while (b < before.length && MirzaOwnWords.isWordChar(before[before.length - 1 - b].code)) b++
+        var a = 0
+        while (a < after.length && MirzaOwnWords.isWordChar(after[a].code)) a++
+        if (a + b > 0) ic.setSelection(at.first - b, at.last + a)
+    }
+
+    /**
+     * A key while the code page's keys matter (called only for Mirza's own key codes, with Ctrl or Alt armed, or with
+     * the code-mode offer shown). True: the key is done.
+     */
+    private fun codeKey(primaryCode: Int): Boolean {
+        if (codeOffered && primaryCode > 0) { codeOffered = false; syncCodeRow() }
+        when (primaryCode) {
+            MirzaCodeKeys.CODE_PAGE -> {
+                keyboardSwitcher.mirzaShowCodePage(currentInputEditorInfo)
+                return true
+            }
+            MirzaCodeKeys.CTRL, MirzaCodeKeys.ALT -> {
+                modifiers.toggle(primaryCode)
+                showModifiers()
+                return true
+            }
+        }
+        if (!modifiers.armed) return false
+        val stroke = MirzaCodeKeys.stroke(primaryCode)
+        if (stroke == null) {
+            // A shift key, or the key to the letters, keeps Ctrl and Alt armed; a character no PC key types ends them.
+            if (primaryCode > 0) disarm()
+            return false
+        }
+        clearOwnWords()
+        lastWord.clear()
+        abortCorrectionAndResetPredictionState(false)
+        val shift = stroke.shift || (primaryCode > 0 && Character.isLetter(primaryCode) && mShiftKeyState.isActive)
+        sendDownUpKeyEvents(stroke.keyCode, modifiers.meta or if (shift) SHIFT_META else 0)
+        disarm()
+        return true
+    }
+
+    /**
+     * Ctrl and Alt show their state on the key: «[Ctrl]» while armed. On the code page the key back to the letters
+     * names them as the symbols pages do: «اب» for Persian, «ABC» for the others.
+     */
+    private fun showModifiers() {
+        var changed = false
+        for (key in currentKeyboard?.keys.orEmpty()) {
+            val label = when (key.primaryCode) {
+                MirzaCodeKeys.CTRL -> if (modifiers.ctrl) "[Ctrl]" else "Ctrl"
+                MirzaCodeKeys.ALT -> if (modifiers.alt) "[Alt]" else "Alt"
+                KeyCodes.KEYBOARD_MODE_CHANGE -> if (!codePageOpen) continue else if (currentLanguage == "fa") "اب" else "ABC"
+                else -> continue
+            }
+            if (key.label?.toString() != label) { key.label = label; changed = true }
+        }
+        if (changed) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
+    }
+
+    /**
+     * Ctrl and Alt stop waiting (spec پ۱۶, K1 review 1): they live on the code page and on the letters reached straight
+     * from it, where the top bar shows them. Every other page, another language, an opened page (emoji, clipboard,
+     * edit, voice), the closed keyboard and a new field clear them, so a shortcut is never sent by surprise.
+     */
+    private fun disarm() {
+        if (!modifiers.clear()) return
+        showModifiers()
+        syncCodeRow()
+    }
+
+    private val armedOnLetters: Boolean get() = modifiers.armed && !codePageOpen
+
+    /** A field opened: the person's choice for its app; a terminal app with no choice yet gets the offer. */
+    private fun startCodeMode() {
+        val field = fieldDigits.field
+        val choice = if (field.kind == FieldKind.PASSWORD) false else MirzaCodeModeStore.peek()?.choice(field.packageName)
+        codeChoice = choice == true
+        codeOffered = choice == null && MirzaCodeMode.isTerminal(field.packageName)
+        modifiers.clear()
+    }
+
+    private fun setCodePage(open: Boolean) {
+        if (codePageOpen == open) return
+        val was = codeOn
+        codePageOpen = open
+        codeModeChanged(was)
+        syncCodeRow()
+    }
+
+    /** The switch in the top bar (or the offer's close button): the choice is kept for this app. */
+    private fun chooseCodeMode(on: Boolean) {
+        val was = codeOn
+        codeChoice = on && fieldDigits.field.kind != FieldKind.PASSWORD
+        codeOffered = false
+        MirzaCodeModeStore.peek()?.set(fieldDigits.field.packageName, codeChoice)
+        codeModeChanged(was)
+        syncCodeRow()
+    }
+
+    private fun codeModeChanged(was: Boolean) {
+        if (codeOn == was) return
+        // The word being typed ends as written: nothing on screen changes.
+        if (codeOn) abortCorrectionAndResetPredictionState(false)
+        MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(fieldDigits.field.kind, isPredictionOn())
+        refreshDigitRow()
+        keepTopBarRoom()
+    }
+
+    /** The code-mode row shows on the code page (the person's switch) and as the offer in a terminal app. */
+    private fun syncCodeRow() {
+        val armed = armedOnLetters
+        if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt) else codeChip?.bind(codeChoice, offer = codeOffered && !codePageOpen)
+        topBar?.showCode(codePageOpen || codeOffered || armed, overSuggestions = armed)
+    }
+
+    /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */
+    override fun isPredictionOn(): Boolean = !codeOn && super.isPredictionOn()
+
+    override fun mirzaPlainSeparators(): Boolean = codeOn
+
+    override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen
 
     private fun dispatchFunctionKey(code: Int) {
         clearOwnWords() // undo and redo change text anywhere
@@ -2240,6 +2461,7 @@ private const val OWN_WORDS_TEXT_LIMIT = 4_000
 private const val OWN_WORD_AROUND = 64
 
 /** Keys that delete at the cursor: like letters, they drop only the changed words at or after it (spec پ۴الف). */
+private const val SHIFT_META = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
 private val DELETE_KEYS = setOf(KeyCodes.DELETE, KeyCodes.DELETE_WORD, KeyCodes.FORWARD_DELETE)
 
 /** Keys that change no text: they keep the person's own words (spec پ۴الف). Every other function key drops them. */
