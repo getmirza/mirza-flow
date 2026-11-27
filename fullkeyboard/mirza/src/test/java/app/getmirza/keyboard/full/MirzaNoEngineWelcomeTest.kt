@@ -71,7 +71,7 @@ class MirzaNoEngineWelcomeTest {
     @Test
     fun `the system keyboard settings entry is Mirza's own screen`() {
         val ime = context.packageManager.getServiceInfo(
-            android.content.ComponentName(context, MirzaFullKeyboardService::class.java), PackageManager.GET_META_DATA,
+            android.content.ComponentName(context, app.getmirza.qalam.FlowKeyboardService::class.java), PackageManager.GET_META_DATA,
         )
         val parser = context.resources.getXml(ime.metaData.getInt("android.view.im"))
         var settings: String? = null

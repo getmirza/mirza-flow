@@ -556,7 +556,7 @@ class MirzaFeatureGuardTest {
     fun `the app and its keyboard are app getmirza keyboard named mirza persian keyboard`() {
         // Owner, 27 Nov: one keyboard app; it takes the voice keyboard's id (MirzaOneAppTest).
         assertEquals("app.getmirza.keyboard", context.packageName)
-        val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, MirzaFullKeyboardService::class.java), 0)
+        val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, app.getmirza.qalam.FlowKeyboardService::class.java), 0)
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
         for ((language, name) in listOf("fa" to "کیبرد فارسی میرزا", "en" to "Mirza Persian Keyboard")) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
