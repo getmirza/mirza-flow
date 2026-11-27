@@ -186,7 +186,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onCreate()
         MirzaPacks.installTables()
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
-        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceSlide // A7: space-bar cursor slide
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
         freeVoiceEdgesForBack()
@@ -238,7 +238,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onDestroy() {
         if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
-        if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
+        if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceLanguageSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         digitHandler.removeCallbacks(digitRefresh)
         occasionBar.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
@@ -653,10 +653,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         updateBar.onTyping()
         occasionBar.onTyping()
         spaceSlide.forget()
-        // A6 next to the language hold (A7): the hold cancels the space press without a release; A6 counts it ended.
-        if (key?.primaryCode == KeyCodes.SPACE && primaryCode != KeyCodes.SPACE &&
-            primaryCode == AnyKeyboardViewBase.sMirzaSpaceLongPressCode
-        ) MirzaTouchBias.shared.pressUp()
         // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
         if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
@@ -747,6 +743,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (primaryCode == KeyCodes.DELETE) heldDelete.release()
         super.onRelease(primaryCode)
         MirzaTouchBias.shared.pressUp()
+    }
+
+    /** A6: a long press that acted (a popup, a long-press code) took the key's press; no release comes for it. */
+    override fun onLongPressDone(key: Keyboard.Key) {
+        super.onLongPressDone(key)
+        if (!key.repeatable) MirzaTouchBias.shared.pressUp()
     }
 
     // ---- My own word on the cursor (spec پ۴الف) ---------------------------------------------------------------------
@@ -1438,6 +1440,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         pressCancelled = { MirzaTouchBias.shared.pressUp() }, // A6 counts the space press as ended
         stepStarts = { forgetUnreportedOwnEdits() }, // س۲: the slide's reports are moves, not late typing
     )
+
+    /** ن۲ (owner, 27 Nov): with the setting on, the space-bar slide switches the language; off, it is [spaceSlide]'s. */
+    private val spaceLanguageSlide = MirzaSpaceLanguageSlide(spaceSlide, { MirzaTouchBias.shared.pressUp() }) { next ->
+        // The languages that are on, in the language key's order; from a symbols page the letters last shown count.
+        val ids = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id.toString() }
+        val at = ids.indexOf(currentAlphabetKeyboard?.keyboardId?.toString())
+        if (at >= 0 && ids.size > 1) keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, ids[(at + (if (next) 1 else ids.size - 1)) % ids.size])
+    }
 
     /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */
     private fun reportOwnWords(newSelStart: Int, newSelEnd: Int) {

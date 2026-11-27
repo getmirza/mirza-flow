@@ -155,6 +155,9 @@ object MirzaKeyNames {
 /** Ids of the long-press actions of a key: this plus the item's place. Outside the system's own action ids. */
 private const val LONG_PRESS_ACTION = 0x4D5A0000
 
+/** The space bar's «زبان بعدی» action (ن۲): the screen reader's way to the slide that switches the language. */
+private const val NEXT_LANGUAGE_ACTION = 0x4D5B0000
+
 /**
  * The keys as the screen reader sees them (spec ا۵): one virtual node per key with its name and place, touch
  * exploration over the keys, and a double tap (or lift, in TalkBack's typing mode) types the key. The characters of
@@ -224,6 +227,9 @@ class MirzaKeyAccessibility private constructor(
             longPress(key).forEachIndexed { i, item ->
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction(LONG_PRESS_ACTION + i, MirzaKeyNames.write(nameOf(item))))
             }
+            if (key.primaryCode == KeyCodes.SPACE && MirzaSpaceLanguage.on) {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(NEXT_LANGUAGE_ACTION, MirzaKeyNames.of(KeyCodes.MODE_ALPHABET, null, null, false, false)))
+            }
             return info
         }
 
@@ -245,6 +251,11 @@ class MirzaKeyAccessibility private constructor(
                     send(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                     true
                 }
+                NEXT_LANGUAGE_ACTION -> {
+                    if (key.primaryCode != KeyCodes.SPACE || !MirzaSpaceLanguage.on) return false
+                    listener.onKey(KeyCodes.MODE_ALPHABET, null, 0, null, true)
+                    true
+                }
                 else -> {
                     val item = longPress(key).getOrNull(action - LONG_PRESS_ACTION) ?: return false
                     press(item)
@@ -261,12 +272,11 @@ class MirzaKeyAccessibility private constructor(
     /**
      * What a long press on [key] offers, in the popup's reading order: the keys of the same popup keyboard the
      * engine builds for a finger (AnyKeyboardViewWithMiniKeyboard.createPopupKeyboardForKey). Empty when the long
-     * press is not a popup: a key with a long-press code, and the space bar while it switches the language.
+     * press is not a popup: a key with a long-press code.
      */
     private fun longPress(key: Keyboard.Key): List<Keyboard.Key> {
         if (key.popupResId == 0) return emptyList()
         if (((key as? AnyKeyboard.AnyKey)?.longPressCode ?: 0) != 0) return emptyList()
-        if (key.primaryCode == KeyCodes.SPACE && AnyKeyboardViewBase.sMirzaSpaceLongPressCode != 0) return emptyList()
         return popups.getOrPut(key) {
             val context = view.context.applicationContext
             val own = DefaultAddOn(context, context)

@@ -78,10 +78,11 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private int mWatermarkEdgeX = 0;
   private long mExtensionKeyboardAreaEntranceTime = -1;
   private boolean mDismissTriggeredByCurrentTouch;
-  // Mirza (پ۸, Gboard; A7 review 1): a slide that starts on the space bar moves the cursor. Start rule: the finger is
-  // SPACE_SLIDE_START_DP sideways from where it went down AND the touch is SPACE_SLIDE_MIN_MS old, so a quick tap,
-  // even a sideways brush, always types its space. From SPACE_SLIDE_HOLD_CANCEL_DP sideways the hold (language) is
-  // cancelled and the swipe detector no longer sees the touch. One cursor step per SPACE_SLIDE_STEP_DP after the start.
+  // Mirza (پ۸, Gboard; A7 review 1): a slide that starts on the space bar moves the cursor, or switches the language
+  // (ن۲, owner 27 Nov; the listener decides). Start rule: the finger is SPACE_SLIDE_START_DP sideways from where it
+  // went down AND the touch is SPACE_SLIDE_MIN_MS old, so a quick tap, even a sideways brush, always types its space.
+  // From SPACE_SLIDE_HOLD_CANCEL_DP sideways the long press is cancelled and the swipe detector no longer sees the
+  // touch. One step per SPACE_SLIDE_STEP_DP after the start.
   private static final float SPACE_SLIDE_HOLD_CANCEL_DP = 6f;
   private static final float SPACE_SLIDE_START_DP = 16f;
   private static final float SPACE_SLIDE_STEP_DP = 10f;
@@ -99,13 +100,21 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private long mSpaceSlideDownTime;
   private float mSpaceSlideAnchorX;
 
-  /** Mirza: who moves the cursor for a space-bar slide (set by the Mirza app); null sends the engine's swipes. */
+  /** Mirza: who acts on a space-bar slide (set by the Mirza app); null sends the engine's swipes. */
   public interface MirzaSpaceSlide {
     void onSpaceSlideStart();
 
     void onSpaceSlideStep(boolean left);
 
     void onSpaceSlideEnd();
+
+    /**
+     * True while the space bar's long press must wait for the finger to lift (ن۲; owner, 27 Nov: "we HOLD the space
+     * bar and move left and right"): a finger held on space, however long, can still slide.
+     */
+    default boolean longPressWaitsForRelease() {
+      return false;
+    }
   }
 
   public static volatile MirzaSpaceSlide sMirzaSpaceSlide;
@@ -322,6 +331,32 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     return true;
   }
 
+  /**
+   * Mirza (ن۲; owner, 27 Nov: "we HOLD the space bar and move left and right"): while the listener asks for it, the
+   * space bar's long press has no timer (PointerTracker.startLongPressTimer), so a finger can rest any time and still
+   * slide. The long press acts here instead, when a single finger that was down MIRZA_SPACE_HOLD_MS and did not slide
+   * lifts on the space bar; the lift then goes on as after any long press. Constant work, on the lift only.
+   */
+  private void spaceLongPressOnRelease(@NonNull MotionEvent me, @NonNull PointerTracker tracker) {
+    final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+    final Keyboard.Key key = mSpaceBarKey;
+    if (me.getActionMasked() != MotionEvent.ACTION_UP
+        || slide == null
+        || key == null
+        || !mIsFirstDownEventInsideSpaceBar
+        || mSpaceSlideBlocked
+        || me.getEventTime() - mSpaceSlideDownTime < MIRZA_SPACE_HOLD_MS
+        || mMiniKeyboardPopup.isShowing()
+        || tracker.isInGestureTyping()
+        || !key.isInside((int) me.getX(), (int) me.getY())
+        || !slide.longPressWaitsForRelease()) {
+      return;
+    }
+    if (onLongPress(getKeyboard().getKeyboardAddOn(), key, false, tracker)) {
+      mKeyboardActionListener.onLongPressDone(key);
+    }
+  }
+
   private void spaceSlideSteps(float x) {
     float delta = x - mSpaceSlideAnchorX;
     while (Math.abs(delta) >= mSpaceSlideStepPx) {
@@ -362,6 +397,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     final int action = me.getActionMasked();
 
     PointerTracker pointerTracker = getPointerTracker(me);
+    spaceLongPressOnRelease(me, pointerTracker);
     mGestureTypingPathShouldBeDrawn = pointerTracker.isInGestureTyping();
     mGestureDrawingHelper.handleTouchEvent(me);
     // Gesture detector must be enabled only when mini-keyboard is not

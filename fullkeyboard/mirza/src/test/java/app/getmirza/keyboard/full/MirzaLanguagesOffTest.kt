@@ -65,17 +65,21 @@ class MirzaLanguagesOffTest {
         kb.settle()
     }
 
-    private fun holdSpace() {
+    /** A finger slides on the space bar, [dx] px sideways (owner, 27 Nov: the slide switches the language). */
+    private fun slideOnSpace(dx: Int) {
         kb.attachWindow()
         val key = kb.service.keys().keys.first { it.primaryCode == KeyCodes.SPACE }
         val view = kb.service.inputView as View
-        val x = Keyboard.Key.getCenterX(key).toFloat()
+        var x = Keyboard.Key.getCenterX(key).toFloat()
         val y = Keyboard.Key.getCenterY(key).toFloat()
         val down = SystemClock.uptimeMillis()
         view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0))
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1500))
-        TestRxSchedulers.foregroundAdvanceBy(1500)
-        view.dispatchTouchEvent(MotionEvent.obtain(down, down + 1500, MotionEvent.ACTION_UP, x, y, 0))
+        repeat(10) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            x += dx / 10f
+            view.dispatchTouchEvent(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y, 0))
+        }
+        view.dispatchTouchEvent(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0))
         kb.idle()
     }
 
@@ -88,7 +92,8 @@ class MirzaLanguagesOffTest {
         fun see() { seen += locale().substringBefore('_').substringBefore('-') }
         see()
         repeat(6) { kb.press(KeyCodes.MODE_ALPHABET); see() }
-        repeat(6) { holdSpace(); see() }
+        repeat(4) { slideOnSpace(40); see() }
+        repeat(4) { slideOnSpace(-40); see() }
         repeat(4) { kb.press(KeyCodes.KEYBOARD_CYCLE); see() }
         repeat(4) { kb.press(KeyCodes.KEYBOARD_REVERSE_CYCLE); see() }
         // From the symbols page the language key steps on too (PR #75).

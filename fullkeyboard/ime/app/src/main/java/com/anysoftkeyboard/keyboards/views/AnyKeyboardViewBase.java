@@ -91,12 +91,9 @@ import java.util.Map;
 public class AnyKeyboardViewBase extends View implements InputViewBinder, PointerTracker.UIProxy {
 
   /**
-   * Mirza: the key code a long press on the space bar sends (its language key), or 0 when the long press keeps the
-   * key's own behaviour. Set by the Mirza app from its settings.
+   * Mirza (A7 review 1; owner, 27 Nov): how long space is held before its own long press, while a space-bar slide is
+   * set. A finger that rests a moment and then slides still slides ("hold the space bar and move").
    */
-  public static volatile int sMirzaSpaceLongPressCode = 0;
-
-  /** Mirza (A7 review 1): how long space is held before it switches language (a rest before a slide is shorter). */
   public static final int MIRZA_SPACE_HOLD_MS = 600;
 
   /**
@@ -1779,16 +1776,6 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
    */
   protected boolean onLongPress(
       AddOn keyboardAddOn, Keyboard.Key key, boolean isSticky, @NonNull PointerTracker tracker) {
-    // Mirza (owner, 26 Nov, Samsung's behaviour): a long press on the space bar switches language while the setting
-    // is on; with it off (0) the key keeps its own long press (the Persian half-space popup).
-    if (sMirzaSpaceLongPressCode != 0 && key.getPrimaryCode() == KeyCodes.SPACE) {
-      getOnKeyboardActionListener()
-          .onKey(sMirzaSpaceLongPressCode, key, 0 /*not multi-tap*/, null, true);
-      onCancelEvent(tracker);
-      // پ۸: the hold has acted; the rest of this touch (a slide) must not move the cursor too.
-      disableTouchesTillFingersAreUp();
-      return true;
-    }
     if (key instanceof AnyKey anyKey) {
       if (anyKey.getKeyTags().size() > 0) {
         Object[] tags = anyKey.getKeyTags().toArray();
