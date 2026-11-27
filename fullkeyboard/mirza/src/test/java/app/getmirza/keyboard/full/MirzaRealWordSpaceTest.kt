@@ -85,6 +85,18 @@ class MirzaRealWordSpaceTest {
     }
 
     @Test
+    fun `K4 review 1 - two typos kept by mistake are corrected again`() {
+        write("مهربه", "مهملی")
+        assertEquals("مهریه مخملی ", kb.field.value)
+    }
+
+    @Test
+    fun `K4 review 1 - a second accepted spelling of a name or loanword stays as typed`() {
+        write("الزایمر", "اپارتمان", "ادولف")
+        assertEquals("الزایمر اپارتمان ادولف ", kb.field.value)
+    }
+
+    @Test
     fun `a typo of a common word is corrected even though the corpus has it`() {
         // In the real-word table (seen 10+ times), but over 200 points below the fix: «خیلیی», «قفط», «ایارن».
         write("خیلیی", "قفط", "ایارن")
