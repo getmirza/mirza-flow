@@ -179,3 +179,6 @@ adb shell dumpsys gfxinfo "$APP" framestats
 ```
 
 For the side-by-side decision, compare the same visible screen endpoints from steps 1–4 across all three keyboards. Samsung comparison requires a phone that offers Samsung Keyboard. Keep the videos and sample table with the build SHA. The emulator's software graphics and IME marker timings cannot satisfy this phone comparison.
+
+### 1.0.27-alpha39 release gate (27 Nov, 07:30 UTC, load 24)
+Keyboard under test `app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService`. First run stopped: the tap injector was killed on the emulator (exit 137), no number. Second run passed, all within the baseline allowances: key_reaction p50/p95 56/156 ms, char_written 36/151 ms, open_cold 43 ms, open_warm 18/29 ms, switch 9/21 ms, typing_slow 89.10%, swiping_slow 71.02%, 10 taps a second: all 200 characters in order.
