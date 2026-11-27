@@ -13,26 +13,34 @@ import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import app.getmirza.qalam.Appearance
+import app.getmirza.qalam.Dates
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.Icon
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaDialog
+import app.getmirza.qalam.MirzaSheet
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.SheetItem
 import app.getmirza.qalam.Snack
 import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.appLayoutDirection
+import app.getmirza.qalam.card
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.iconButton
+import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.singleLine
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
+import java.time.ZonedDateTime
 import java.util.concurrent.Executors
 
 /**
- * «بپرس»: a conversation with the whole library (definition row 6). The answer cites files and moments; a tap on one
- * opens that file's page and plays from the moment. Files whose text is not ready are left out and the answer says
- * which (rule 3). It needs the internet and a signed-in account; the page says so when either is missing.
+ * «بپرس»: conversations with the whole library (definition row 6), kept like a messenger's chats (owner, 27 Nov).
+ * Opened plain, it lists the saved conversations, newest first, with «گفت‌وگوی تازه» (none yet: a new one at once).
+ * Opened with [EXTRA_THREAD] (or [EXTRA_NEW]), it is one conversation. The answer cites files and moments; a tap on
+ * one opens that file's page and plays from the moment. It needs the internet to answer; a question asked without
+ * it waits.
  */
 class AskActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -40,6 +48,10 @@ class AskActivity : Activity() {
     private var host: LibraryHost? = null
     private var panel: AskPanel? = null
     private lateinit var scroll: ScrollView
+    private var list: LinearLayout? = null
+    private var loadingOlder = false
+    private var olderMore = true
+    private val onStoreChanged: () -> Unit = { if (!isDestroyed) list?.let(::fillList) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -49,30 +61,102 @@ class AskActivity : Activity() {
         window.navigationBarColor = MirzaTokens.background
         val h = LibraryHost.get() ?: return finish()
         host = h
-        val p = AskPanel(this, h.api(), AskScope.Library(), onCitation = { c -> openCitation(c) }, onChanged = {
-            if (::scroll.isInitialized) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        })
-        panel = p
-        setContentView(buildUi(p))
+        AskSyncRunner.start(this, h.api())
+        val threadRef = intent.getStringExtra(EXTRA_THREAD)
+        val wantsNew = intent.getBooleanExtra(EXTRA_NEW, false)
+        val hasSaved = AskSyncRunner.store?.threads(null)?.isNotEmpty() == true
+        if (threadRef != null || wantsNew || !hasSaved) showConversation(threadRef) else showList()
+        AskSyncRunner.refresh()
         Monitoring.screen("library_ask")
-        Monitoring.event("ask_open", mapOf("scope" to "library"))
+        Monitoring.event("ask_open", mapOf("scope" to "library", "view" to if (panel != null) "conversation" else "list"))
     }
 
     override fun onDestroy() {
+        AskSyncRunner.unlisten(onStoreChanged)
         panel?.release()
         io.shutdown()
         super.onDestroy()
     }
 
-    private fun buildUi(p: AskPanel): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(8), 0)
-            addView(iconButton(Icon.ARROW_START, tr("بازگشت", "Back")) { finish() })
-            addView(text(tr("بپرس از کتابخانه", "Ask the library"), MirzaTokens.Type.subtitle1).singleLine(), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
-            addView(iconButton(Icon.REFRESH, tr("گفت‌وگوی تازه", "New conversation")) { askClear() })
+    // ---- the list of conversations
+
+    private fun showList() {
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list = rows
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(LinearLayout(this@AskActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(16))
+                addView(rows, LinearLayout.LayoutParams(MATCH, WRAP))
+            })
         }
+        val newButton = primaryButton(tr("گفت‌وگوی تازه", "New conversation")) { openConversation(null) }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+            addView(newButton, LinearLayout.LayoutParams(MATCH, dp(48)))
+        }
+        setContentView(page(bar(tr("گفت‌وگوها با کتابخانه", "Conversations with the library"), null), scroll, bottom))
+        fillList(rows)
+        AskSyncRunner.listen(onStoreChanged)
+    }
+
+    private fun fillList(rows: LinearLayout) {
+        rows.removeAllViews()
+        val threads = AskSyncRunner.store?.threads(null).orEmpty()
+        if (threads.isEmpty()) {
+            rows.addView(text(tr("هنوز گفت‌وگویی نیست. «گفت‌وگوی تازه» را بزنید و از پرونده‌هایتان بپرسید.", "No conversations yet. Tap “New conversation” and ask your files."),
+                MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setPadding(dp(4), dp(16), dp(4), dp(16)) })
+            return
+        }
+        val now = ZonedDateTime.now()
+        val jalali = host?.jalali() ?: true
+        threads.forEach { t ->
+            rows.addView(card {
+                orientation = LinearLayout.VERTICAL
+                addView(text(t.title.ifBlank { tr("گفت‌وگو", "Conversation") }, MirzaTokens.Type.subtitle1).singleLine().apply { textDirection = View.TEXT_DIRECTION_ANY_RTL })
+                addView(text(Dates.whenLabel(t.updatedMs / 1000, now, jalali), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL })
+                isClickable = true
+                setOnClickListener { openConversation(t.ref) }
+                setOnLongClickListener { threadMenu(t); true }
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun openConversation(ref: String?) {
+        startActivity(Intent(this, AskActivity::class.java).apply { if (ref == null) putExtra(EXTRA_NEW, true) else putExtra(EXTRA_THREAD, ref) })
+    }
+
+    /** Holding a conversation: rename it, or delete it (from every phone). */
+    private fun threadMenu(t: AskThread) {
+        MirzaSheet.show(this, t.title, listOf(
+            SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) {
+                MirzaDialog.askText(this, tr("نام گفت‌وگو", "Conversation name"), t.title, tr("ذخیره", "Save")) { name ->
+                    if (name.isNotBlank()) AskSyncRunner.change { it.rename(t.ref, name) }
+                }
+            },
+            SheetItem(Icon.TRASH, tr("پاک کردن گفت‌وگو", "Delete conversation"), tr("از همهٔ گوشی‌ها پاک می‌شود؛ پرونده‌ها دست نمی‌خورند", "Deleted on every phone; your files are untouched"), danger = true) {
+                MirzaDialog.show(this, tr("این گفت‌وگو پاک شود؟", "Delete this conversation?"), tr("پرسش‌ها و پاسخ‌هایش از حسابتان پاک می‌شود.", "Its questions and answers are deleted from your account."), listOf(
+                    DialogButton(tr("نه", "No")),
+                    DialogButton(tr("پاک کن", "Delete"), DialogButton.Style.PRIMARY) {
+                        Monitoring.event("ask_thread_deleted", mapOf("messages" to t.messageCount))
+                        AskSyncRunner.change { it.delete(t.ref) }
+                    },
+                ))
+            },
+        ))
+    }
+
+    // ---- one conversation
+
+    private fun showConversation(threadRef: String?) {
+        val h = host ?: return
+        val p = AskPanel(this, h.api(), AskScope.Library(), onCitation = { c -> openCitation(c) }, onChanged = {
+            if (::scroll.isInitialized && !loadingOlder) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }, threadRef = threadRef)
+        panel = p
+        val title = threadRef?.let { AskSyncRunner.store?.thread(it)?.title }?.ifBlank { null } ?: tr("بپرس از کتابخانه", "Ask the library")
         scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(LinearLayout(this@AskActivity).apply {
@@ -80,35 +164,53 @@ class AskActivity : Activity() {
                 setPadding(dp(16), dp(8), dp(16), dp(16))
                 addView(p.messagesView, LinearLayout.LayoutParams(MATCH, WRAP))
             })
+            // Near the top: the conversation's older messages, a page at a time, from the account.
+            setOnScrollChangeListener { _, _, y, _, _ -> if (y < dp(80)) loadOlder() }
         }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = appLayoutDirection
-            setBackgroundColor(MirzaTokens.background)
-            addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            addView(p.inputView, LinearLayout.LayoutParams(MATCH, WRAP))
-            setOnApplyWindowInsetsListener { v, insets ->
-                val top: Int; val bottom: Int
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                    top = b.top; bottom = b.bottom
-                } else {
-                    @Suppress("DEPRECATION") run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom }
-                }
-                v.setPadding(0, top, 0, bottom)
-                insets
-            }
+        val newButton = iconButton(Icon.PLUS, tr("گفت‌وگوی تازه", "New conversation")) { openConversation(null); if (p.threadRef != null) finish() }
+        setContentView(page(bar(title, newButton), scroll, p.inputView))
+        loadOlder()
+    }
+
+    private fun loadOlder() {
+        val ref = panel?.threadRef ?: return
+        if (loadingOlder || !olderMore) return
+        loadingOlder = true
+        AskSyncRunner.loadOlder(ref) { more ->
+            loadingOlder = false
+            if (more != null) olderMore = more
         }
     }
 
-    private fun askClear() {
-        val p = panel ?: return
-        if (!p.hasMessages) return
-        MirzaDialog.show(this, tr("گفت‌وگوی تازه؟", "New conversation?"), tr("پرسش‌ها و پاسخ‌های قبلی پاک می‌شود. پرونده‌ها دست نمی‌خورند.", "The earlier questions and answers are cleared. Your files are untouched."), listOf(
-            DialogButton(tr("نه", "No")),
-            DialogButton(tr("پاک کن", "Clear"), DialogButton.Style.PRIMARY) { p.clear() },
-        ))
+    // ---- shared
+
+    private fun bar(title: String, action: View?) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), 0, dp(8), 0)
+        addView(iconButton(Icon.ARROW_START, tr("بازگشت", "Back")) { finish() })
+        addView(text(title, MirzaTokens.Type.subtitle1).singleLine().apply { textDirection = View.TEXT_DIRECTION_ANY_RTL }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
+        action?.let { addView(it) }
+    }
+
+    private fun page(bar: View, body: View, bottom: View): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = appLayoutDirection
+        setBackgroundColor(MirzaTokens.background)
+        addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        addView(bottom, LinearLayout.LayoutParams(MATCH, WRAP))
+        setOnApplyWindowInsetsListener { v, insets ->
+            val top: Int; val bottomInset: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                top = b.top; bottomInset = b.bottom
+            } else {
+                @Suppress("DEPRECATION") run { top = insets.systemWindowInsetTop; bottomInset = insets.systemWindowInsetBottom }
+            }
+            v.setPadding(0, top, 0, bottomInset)
+            insets
+        }
     }
 
     /** A citation: that file's page, playing from the cited moment. A file no longer in the list says so. */
@@ -134,6 +236,9 @@ class AskActivity : Activity() {
     }
 
     companion object {
+        private const val EXTRA_THREAD = "thread"
+        private const val EXTRA_NEW = "new"
+
         fun intent(context: Context): Intent = Intent(context, AskActivity::class.java)
     }
 }

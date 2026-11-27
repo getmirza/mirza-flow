@@ -37,7 +37,9 @@ import java.util.concurrent.Executors
  * The conversation with a file or with the library: the questions and answers ([messagesView], which the page puts
  * in its own scrolling column) and the box to ask in ([inputView], which the page keeps at the bottom). An answer
  * lists what it cites under it; a tap on one calls [onCitation] (the page plays that moment or opens that file).
- * The conversation is kept on the phone ([AskHistory]) until «گفت‌وگوی تازه».
+ * A file's conversation is kept on the phone ([AskHistory]) until «گفت‌وگوی تازه». The library's are saved
+ * conversations ([threadRef], [AskSync]): kept in the account, shown from the phone's copy, and a question asked
+ * without internet waits and is asked later.
  */
 class AskPanel(
     private val activity: Activity,
@@ -46,6 +48,8 @@ class AskPanel(
     private val onCitation: (AskCitation) -> Unit,
     /** Something was added: the page scrolls to the newest line. */
     private val onChanged: () -> Unit = {},
+    /** The library's saved conversation shown; null = a new one, made by the first question. */
+    threadRef: String? = null,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -53,6 +57,13 @@ class AskPanel(
     private val asker = LibraryAsker(api)
     private val messages = ArrayList<AskMessage>()
     private var busy = false
+    private val threaded = scope is AskScope.Library
+    private var stored: List<StoredMessage> = emptyList()
+    private val onStoreChanged: () -> Unit = { if (!activity.isDestroyed) load() }
+
+    /** The library's saved conversation (null until the first question of a new one). */
+    var threadRef: String? = threadRef
+        private set
 
     var scope: AskScope = scope
         private set
@@ -100,6 +111,10 @@ class AskPanel(
     }
 
     init {
+        if (threaded) {
+            AskSyncRunner.start(activity, api)
+            AskSyncRunner.listen(onStoreChanged)
+        }
         load()
     }
 
@@ -121,11 +136,20 @@ class AskPanel(
 
     val hasMessages: Boolean get() = messages.isNotEmpty()
 
-    fun release() = io.shutdown()
+    fun release() {
+        if (threaded) AskSyncRunner.unlisten(onStoreChanged)
+        io.shutdown()
+    }
 
     private fun load() {
         messages.clear()
-        messages += store.load(scope)
+        if (threaded) {
+            stored = threadRef?.let { AskSyncRunner.store?.messages(it) }.orEmpty()
+            messages += stored.map { it.message }
+            busy = AskSyncRunner.asking && stored.any { it.state == StoredMessage.State.PENDING }
+        } else {
+            messages += store.load(scope)
+        }
         render()
     }
 
@@ -139,6 +163,7 @@ class AskPanel(
         val s = scope
         if (s is AskScope.OneFile && !s.askable) return
         if (!api.auth.isSignedIn) return SignIn.start(activity, api)
+        if (threaded) return sendSaved(q)
         val history = messages.toList()
         messages += AskMessage(fromUser = true, text = q)
         field.setText("")
@@ -176,6 +201,18 @@ class AskPanel(
         }
     }
 
+    /** The library: the question is kept first (it survives no internet and closing the page), then asked. */
+    private fun sendSaved(q: String) {
+        field.setText("")
+        val libraryId = (scope as? AskScope.Library)?.libraryId
+        val current = threadRef
+        Monitoring.event("ask_sent", mapOf("scope" to kind(), "chars" to q.length, "turns" to messages.size, "saved" to true))
+        AskSyncRunner.change { sync ->
+            val ref = sync.ask(libraryId, current, q)
+            if (current == null) main.post { threadRef = ref; load() }
+        }
+    }
+
     // ---- drawing
 
     private fun render() {
@@ -191,6 +228,13 @@ class AskPanel(
         if (messages.isEmpty()) messagesView.addView(intro(askable))
         messages.forEachIndexed { i, m -> messagesView.addView(bubble(m, last = i == messages.lastIndex), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(10) }) }
         if (busy) messagesView.addView(waiting)
+        else if (threaded && stored.any { it.state == StoredMessage.State.PENDING }) {
+            messagesView.addView(activity.text(
+                if (AskSyncRunner.offline) tr("بدون اینترنت: پرسش نگه داشته شد و با وصل شدن پرسیده می‌شود.", "No internet: the question is kept and asked once you are online.")
+                else tr("در صف پرسیدن…", "Waiting to be asked…"),
+                MirzaTokens.Type.caption, MirzaTokens.textSecondary,
+            ).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setPadding(0, activity.dp(6), 0, activity.dp(6)) })
+        }
         onChanged()
     }
 
@@ -298,6 +342,11 @@ class AskPanel(
     }
 
     private fun retry() {
+        if (threaded) {
+            val failed = stored.lastOrNull { it.state == StoredMessage.State.FAILED && it.message.fromUser } ?: return
+            AskSyncRunner.change { it.retry(failed.ref) }
+            return
+        }
         val lastQuestion = messages.lastOrNull { it.fromUser } ?: return
         // Take the failed answer and its question off; the question is asked again as new.
         while (messages.isNotEmpty() && messages.last() !== lastQuestion) messages.removeAt(messages.lastIndex)

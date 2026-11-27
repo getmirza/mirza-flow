@@ -32,6 +32,8 @@ data class AskMessage(
     val failed: Boolean = false,
     val skipped: List<AskSkipped> = emptyList(),
     val skippedCount: Int = 0,
+    /** A question kept on the phone until it can be asked (no internet yet): it is sent on its own later. */
+    val pending: Boolean = false,
 )
 
 /** What the question is about. [name] names its saved conversation. */
@@ -57,7 +59,7 @@ sealed interface AskScope {
 sealed interface AskOutcome {
     data class Answered(val message: AskMessage) : AskOutcome
     /** It did not reach the server or came back as an error; [reason] is a sentence for the user. */
-    data class Failed(val reason: String, val code: Int? = null) : AskOutcome
+    data class Failed(val reason: String, val code: Int? = null, val offline: Boolean = false) : AskOutcome
 }
 
 object AskJson {
@@ -65,8 +67,16 @@ object AskJson {
     const val HISTORY_TURNS = 6
     private const val TURN_CHARS = 1500
 
-    fun request(scope: AskScope, question: String, history: List<AskMessage>): JSONObject {
+    /**
+     * [thread]: the saved conversation the question belongs to, with the ids the phone made for the question and its
+     * answer. The account then keeps both, and asking again with the same [answerRef] returns the kept answer
+     * without asking (or charging) again.
+     */
+    data class ThreadRefs(val thread: String, val question: String, val answer: String)
+
+    fun request(scope: AskScope, question: String, history: List<AskMessage>, refs: ThreadRefs? = null): JSONObject {
         val body = JSONObject().put("question", question.trim())
+        refs?.let { body.put("thread_ref", it.thread).put("question_ref", it.question).put("answer_ref", it.answer) }
         when (scope) {
             is AskScope.OneFile -> {
                 val sentences = scope.sentences
@@ -104,6 +114,38 @@ object AskJson {
         )
     }
 
+    /** A message the account kept (`GET /ask/threads/{ref}/messages`, or the body of a `PUT` of one). */
+    fun storedMessage(o: JSONObject): AskMessage {
+        val cites = o.optJSONArray("citations") ?: JSONArray()
+        val skipped = o.optJSONArray("skipped") ?: JSONArray()
+        return AskMessage(
+            fromUser = o.optString("role") == "user",
+            text = o.optString("text"),
+            found = o.optBoolean("found", true),
+            failed = o.optBoolean("failed"),
+            citations = (0 until cites.length()).mapNotNull { i -> cites.optJSONObject(i)?.let(::citation) },
+            skipped = (0 until skipped.length()).mapNotNull { i ->
+                skipped.optJSONObject(i)?.let { s -> AskSkipped(s.optString("title"), s.optString("reason")) }
+            },
+            skippedCount = o.optInt("skipped_count", 0),
+        )
+    }
+
+    /** The body of `PUT /ask/threads/{thread}/messages/{ref}`: a message made before the account kept them. */
+    fun messageBody(m: AskMessage, atMs: Long): JSONObject = JSONObject()
+        .put("role", if (m.fromUser) "user" else "assistant").put("text", m.text).put("found", m.found).put("failed", m.failed)
+        .put("skipped_count", m.skippedCount)
+        .put("skipped", JSONArray().apply { m.skipped.forEach { s -> put(JSONObject().put("source_id", "").put("title", s.title).put("reason", s.reason)) } })
+        .put("citations", citationsJson(m.citations))
+        .put("at", java.time.Instant.ofEpochMilli(atMs).toString())
+
+    private fun citationsJson(list: List<AskCitation>) = JSONArray().apply {
+        list.forEach { c ->
+            put(JSONObject().put("n", c.n).put("source_id", c.sourceId ?: JSONObject.NULL).put("title", c.title)
+                .put("start_ms", c.startMs ?: JSONObject.NULL).put("quote", c.quote))
+        }
+    }
+
     private fun citation(o: JSONObject) = AskCitation(
         n = o.optInt("n"),
         sourceId = o.optString("source_id").takeIf { it.isNotBlank() && it != "null" },
@@ -119,12 +161,8 @@ object AskJson {
             put(JSONObject().put("user", m.fromUser).put("text", m.text).put("found", m.found).put("failed", m.failed)
                 .put("skipped_count", m.skippedCount)
                 .put("skipped", JSONArray().apply { m.skipped.forEach { s -> put(JSONObject().put("title", s.title).put("reason", s.reason)) } })
-                .put("citations", JSONArray().apply {
-                    m.citations.forEach { c ->
-                        put(JSONObject().put("n", c.n).put("source_id", c.sourceId ?: JSONObject.NULL).put("title", c.title)
-                            .put("start_ms", c.startMs ?: JSONObject.NULL).put("quote", c.quote))
-                    }
-                }))
+                .put("pending", m.pending)
+                .put("citations", citationsJson(m.citations)))
         }
     }.toString()
 
@@ -144,6 +182,7 @@ object AskJson {
                     skipped.optJSONObject(j)?.let { s -> AskSkipped(s.optString("title"), s.optString("reason")) }
                 },
                 skippedCount = o.optInt("skipped_count"),
+                pending = o.optBoolean("pending"),
             )
         }
     }
@@ -177,15 +216,15 @@ class AskHistory(private val dir: File) {
 
 /** Sends a question to the account. Blocking (network, up to a few minutes): call it off the main thread. */
 class LibraryAsker(private val api: MirzaApi) {
-    fun ask(scope: AskScope, question: String, history: List<AskMessage>, traceId: String): AskOutcome {
+    fun ask(scope: AskScope, question: String, history: List<AskMessage>, traceId: String, refs: AskJson.ThreadRefs? = null): AskOutcome {
         if (!api.auth.isSignedIn) return AskOutcome.Failed(tr("برای پرسیدن وارد حساب میرزا شوید.", "Sign in to Mirza to ask."), 401)
         return try {
-            val raw = api.libraryCall("POST", "/ask", AskJson.request(scope, question, history).toString(), traceId, slow = true)
+            val raw = api.libraryCall("POST", "/ask", AskJson.request(scope, question, history, refs).toString(), traceId, slow = true)
             AskOutcome.Answered(AskJson.answer(raw))
         } catch (e: ApiException) {
             AskOutcome.Failed(e.message?.takeIf { it.isNotBlank() } ?: tr("پاسخ ساخته نشد؛ دوباره بپرسید.", "No answer was made; ask again."), e.code)
         } catch (e: IOException) {
-            AskOutcome.Failed(tr("پرسیدن به اینترنت نیاز دارد؛ اتصال را بررسی کنید و دوباره بپرسید.", "Asking needs the internet; check the connection and ask again."))
+            AskOutcome.Failed(tr("پرسیدن به اینترنت نیاز دارد؛ اتصال را بررسی کنید و دوباره بپرسید.", "Asking needs the internet; check the connection and ask again."), offline = true)
         } catch (e: org.json.JSONException) {
             AskOutcome.Failed(tr("پاسخ سرور خوانده نشد؛ دوباره بپرسید.", "The server's answer could not be read; ask again."))
         }
