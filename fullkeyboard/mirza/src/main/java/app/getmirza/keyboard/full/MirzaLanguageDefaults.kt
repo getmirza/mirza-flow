@@ -13,8 +13,6 @@ object MirzaLanguageDefaults {
     const val PREF_FIRST_SETUP = "mirza_full_keyboard_defaults_v2"
     /** Set once Arabic was switched off on an install made by a version that started with Arabic on. */
     const val PREF_ARABIC_OFF = "mirza_full_keyboard_arabic_off_v1"
-    /** Set when the person uses a language switch in the settings: from then on the languages are theirs. */
-    const val PREF_TOUCHED = "mirza_keyboard_languages_touched"
 
     private val ALL = listOf(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID)
 
@@ -29,17 +27,13 @@ object MirzaLanguageDefaults {
             for (id in ALL) factory.setAddOnEnabled(id, id != MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID)
             // The engine loads its built-in English before the other packs: without an order English would be first.
             factory.setAddOnIdsOrder(ALL)
-        } else if (!sp.getBoolean(PREF_TOUCHED, false) && factory.enabledIds.containsAll(ALL)) {
+        } else if (factory.enabledIds.containsAll(ALL)) {
             // An earlier version's first start switched all three on, and they are still exactly so: nobody chose
-            // Arabic. An install where the person switched a language off and on again before this version looks the
-            // same and loses Arabic once too; they switch it on again in the settings and it stays.
+            // Arabic. That is all this version can know: an earlier version kept no record of a switch being used,
+            // so a person who wanted all three loses Arabic once too. They switch it on again in the settings and it
+            // stays, because this step runs once (PREF_ARABIC_OFF).
             factory.setAddOnEnabled(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, false)
         }
         sp.edit().putBoolean(PREF_FIRST_SETUP, true).putBoolean(PREF_ARABIC_OFF, true).apply()
-    }
-
-    /** The person used a language switch in the settings. */
-    fun touched(context: Context) {
-        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF_TOUCHED, true).apply()
     }
 }
