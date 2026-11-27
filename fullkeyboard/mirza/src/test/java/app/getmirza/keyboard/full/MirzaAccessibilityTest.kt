@@ -18,6 +18,7 @@ import app.getmirza.qalam.Lang
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.AnyKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -201,6 +202,22 @@ class MirzaAccessibilityTest {
             .filter { it.label != null }
             .associate { it.label.toString() to it.id }
 
+    /** A long press that is a function (the language list, the space bar's language switch), not characters. */
+    private fun functionLongPress(key: Keyboard.Key): Boolean =
+        ((key as? AnyKeyboard.AnyKey)?.longPressCode ?: 0) != 0 ||
+            (key.primaryCode == KeyCodes.SPACE && AnyKeyboardViewBase.sMirzaSpaceLongPressCode != 0)
+
+    /** The number of keys in the popup keyboard file of [key]'s long press, counted in the file itself. */
+    private fun popupFileKeys(key: Keyboard.Key): Int {
+        if (key.popupResId == 0 || key.popupCharacters != null || functionLongPress(key)) return 0
+        val xml = context.resources.getXml(key.popupResId)
+        var count = 0
+        while (xml.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && xml.name == "Key") count++
+        }
+        return count
+    }
+
     private fun choose(code: Int, label: String) {
         val id = longPressActions(code)[label] ?: error("no action «$label» on key $code: ${longPressActions(code).keys}")
         assertTrue("action «$label»", keyView().accessibilityNodeProvider!!.performAction(keys().indexOfFirst { it.primaryCode == code }, id, null))
@@ -220,7 +237,9 @@ class MirzaAccessibilityTest {
         fun assertAllOffered(page: String) {
             for (key in keys()) {
                 val chars = key.popupCharacters?.toString().orEmpty()
-                val count = chars.codePointCount(0, chars.length)
+                // The engine's popup shows a finger at most three rows of five (AnyPopupKeyboard): the English «.» lists
+                // 16 characters and its last one, «&», is shown to nobody. The screen reader gets what a finger gets.
+                val count = if (functionLongPress(key)) 0 else if (chars.isNotEmpty()) minOf(15, chars.codePointCount(0, chars.length)) else popupFileKeys(key)
                 val offered = node(keys().indexOf(key)).actionList.filter { it.label != null }
                 assertEquals("$page: key «${key.label}» offers each of «$chars»: ${offered.map { it.label }}", count, offered.size)
                 assertEquals("$page: key «${key.label}» names differ", count, offered.map { it.label.toString() }.toSet().size)
@@ -234,6 +253,17 @@ class MirzaAccessibilityTest {
         assertAllOffered("persian symbols 1")
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertAllOffered("persian symbols 2")
+        // The English pages (review 1): most of their long presses come from popup keyboard files.
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue(locale().startsWith("en"))
+        assertTrue("the english page has long presses from popup files", keys().sumOf { popupFileKeys(it) } > 20)
+        assertAllOffered("english letters")
+        kb.press(KeyCodes.SHIFT)
+        assertAllOffered("english shifted")
+        kb.press(KeyCodes.SHIFT)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertAllOffered("english symbols")
     }
 
     @Test
