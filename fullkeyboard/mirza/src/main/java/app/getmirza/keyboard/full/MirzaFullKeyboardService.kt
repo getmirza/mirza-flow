@@ -641,6 +641,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
         // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
         if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
+        // A held backspace (owner, 15 and 26 Nov): this repeat deletes a letter, a word, or waits (constant time).
+        val held = if (primaryCode == KeyCodes.DELETE) heldDelete.step(SystemClock.uptimeMillis(), fieldDigits.field.kind != FieldKind.PASSWORD) else MirzaHeldDelete.Step.LETTER
+        if (held == MirzaHeldDelete.Step.SKIP) return
         updateBar.onTyping()
         occasionBar.onTyping()
         spaceSlide.forget()
@@ -663,7 +666,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 openMirzaSettings()
                 return
             }
-            KeyCodes.DELETE -> if (deleteWholeWord() || deleteMarkedParenthesis()) {
+            KeyCodes.DELETE -> if (deleteWholeWord() || deleteMarkedParenthesis() || (held == MirzaHeldDelete.Step.WORD && deleteHeldWord())) {
                 touchWordStart = false
                 pushTouchContext()
                 clip?.onTyping()
@@ -729,11 +732,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaTouchBias.shared.setContext(currentComposedWord.typedWord, currentComposedWord.cursorPosition(), touchWordStart)
 
     override fun onPress(primaryCode: Int) {
+        if (primaryCode == KeyCodes.DELETE) heldDelete.press(SystemClock.uptimeMillis())
         MirzaTouchBias.shared.pressDown()
         super.onPress(primaryCode)
     }
 
     override fun onRelease(primaryCode: Int) {
+        if (primaryCode == KeyCodes.DELETE) heldDelete.release()
         super.onRelease(primaryCode)
         MirzaTouchBias.shared.pressUp()
     }
@@ -1037,6 +1042,22 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.endBatchEdit()
         if (deleted && toneLearns()) tone.deleteWord() // K3
         // The app refused: the key is not lost, it does an ordinary backspace (B2).
+        return deleted
+    }
+
+    private val heldDelete = MirzaHeldDelete()
+
+    /** A held backspace in its word steps: the word before the cursor goes with the spaces after it. */
+    private fun deleteHeldWord(): Boolean {
+        val ic = editConnection ?: return false
+        // No answer from the app, or a selection: an ordinary backspace.
+        val length = snapshot(MirzaHeldDelete.LOOK_BEHIND)?.takeIf { it.selStart == it.selEnd }?.let { MirzaHeldDelete.wordLength(it.before) } ?: 0
+        if (length == 0) return false
+        ic.beginBatchEdit()
+        abortCorrectionAndResetPredictionState(false)
+        val deleted = ic.deleteSurroundingText(length, 0)
+        ic.endBatchEdit()
+        if (deleted && toneLearns()) tone.deleteWord() // K3
         return deleted
     }
 
