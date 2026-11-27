@@ -278,12 +278,13 @@ class MirzaParenthesesTest {
         assertEquals("the next press is an ordinary backspace", "سلام", kb.field.value)
     }
 
+    /** The keyboard cannot know who wrote a mark it finds when a field opens: it is the person's or the app's (review 1, finding 1). */
     @Test
-    fun `پ۱۴ a mark found in a field that opens goes with its parenthesis in one backspace too`() {
-        kb.field.appReplace("$rlm(")
-        kb.open(kb.textField().apply { initialSelStart = 2; initialSelEnd = 2; setInitialSurroundingText("$rlm(") })
+    fun `پ۱۴ a marked parenthesis found in a field that opens loses only its parenthesis on backspace`() {
+        kb.field.appReplace("سلام $rlm(")
+        kb.open(kb.textField().apply { initialSelStart = 6; initialSelEnd = 6; setInitialSurroundingText("سلام $rlm(") })
         kb.backspace()
-        assertEquals("", kb.field.value)
+        assertEquals("the mark is not the keyboard's: an ordinary backspace", "سلام $rlm", kb.field.value)
     }
 
     @Test
