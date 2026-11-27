@@ -57,6 +57,9 @@ if [ "${1:-}" = "--notes-only" ]; then
   cp "$DEST/latest.json" "$DEST/latest.json.bak"
   jq --arg log "$notes" '.changelog = $log' "$DEST/latest.json" > "$DEST/.latest.json.tmp"
   mv "$DEST/.latest.json.tmp" "$DEST/latest.json" && chmod 644 "$DEST/latest.json"
+  git -C "$repo" show "$ref:$notes_file" > "$DEST/.notes.md.tmp"
+  mv "$DEST/.notes.md.tmp" "$DEST/notes.md"
+  chmod 644 "$DEST/notes.md"
   echo "notes for $live updated:"; jq -r .changelog "$DEST/latest.json"
   exit 0
 fi
@@ -97,7 +100,10 @@ jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_U
   '{latest_version:$v, version_code:$c, min_version:$min, update_url:$url, stable_url:$stable,
     changelog:$log, sha256:$sha, size_bytes:$size, commit:$commit}' > "$DEST/.latest.json.tmp"
 mv "$DEST/.latest.json.tmp" "$DEST/latest.json"
-chmod 644 "$DEST"/*.apk "$DEST/latest.json"
+# The whole changelog, for the site's release notes page (getmirza.ir/blog/releases reads $DEST/notes.md).
+cp "$notes_file" "$DEST/.notes.md.tmp"
+mv "$DEST/.notes.md.tmp" "$DEST/notes.md"
+chmod 644 "$DEST"/*.apk "$DEST/latest.json" "$DEST/notes.md"
 echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/$prefix.apk)"
 cat "$DEST/latest.json"
 
