@@ -370,6 +370,9 @@ class VoicePanel(
     /** The raw words of the dictation of this recording ([DictationPorts.heard]): listed in one item with its written text. */
     private var heardRaw: String? = null
 
+    /** The last dictation's final text was not written ([notWrittenNote]): shown while idle, until the next recording. */
+    private var notWritten: String? = null
+
     /** Usage events of the voice panel: only with the usage switch on, never while [keepsNothing], never for a protected dictation. */
     fun usageAllowed(): Boolean = Monitoring.usageAllowed() && !keepsNothing() && !attemptProtected()
 
@@ -387,6 +390,7 @@ class VoicePanel(
     /** A recording starts: its command belongs to the input session of this moment. */
     private fun markRecordStart() {
         heardRaw = null
+        notWritten = null
         recordSession = editorSession
         englishRecordSession = editorSession.takeIf { englishActive() }
     }
@@ -422,7 +426,10 @@ class VoicePanel(
         val ic = currentInputConnection
         val written = if (liveInField && ic != null) {
             liveInField = false
-            replaceLive(ic, text)
+            // A final text that is not the live text and found no place: the panel says so, never silent (P0 review 2).
+            replaceLive(ic, text).also {
+                if (!it && text != liveText) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
+            }
         } else {
             ic?.commitText(text, 1) == true
         }
@@ -618,6 +625,8 @@ class VoicePanel(
 
     fun onDestroy() {
         if (ready) {
+            // The service ends while a dictation runs: the words already shown stay, as when the keyboard closes.
+            if (!controller.cancelPending) keepLive(ims.currentInputConnection)
             leaveField()
             if (keysClipboard == null) runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
             controller.cancel()
@@ -1508,7 +1517,7 @@ class VoicePanel(
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
-        val note = if (voiceCommands && state == DictationState.Idle) commands.note else null
+        val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
@@ -1590,6 +1599,17 @@ class VoicePanel(
             }
             DictationState.Cleaning -> if (fullKeyboard) PREPARING else tr("در حال پاک‌نویس…", "Cleaning up…")
             is DictationState.Failed -> state.message
+        }
+
+        /**
+         * The full keyboard's line for a final text that could not take the live text's place (P0 review 2): the person
+         * changed the live text, the app shares only part of a long text, or it refused the place. [kept]: Recent
+         * Dictations has the text. The voice keyboard ([fullKeyboard] false) says nothing, as before.
+         */
+        fun notWrittenNote(fullKeyboard: Boolean, kept: Boolean): String? = when {
+            !fullKeyboard -> null
+            kept -> tr("متن مرتب‌شده نوشته نشد؛ در «دیکته‌های اخیر» هست", "The tidied text was not written; it is in “Recent dictations”")
+            else -> tr("متن مرتب‌شده نوشته نشد", "The tidied text was not written")
         }
 
         private val LISTENING: String get() = tr("دارم می‌شنوم…", "Listening…")

@@ -179,6 +179,55 @@ class LostDictationTest {
         assertEquals(0, audioKept)
     }
 
+    // ---- P0 review 2, 2b: a cancel that stands where nothing may be kept ------------------------------------------------
+
+    /** A cancel stands while the audio is sent: the case that keeps the audio everywhere else (the test above). */
+    private fun cancelWhileAudioIsSent(c: DictationController, duringRecording: () -> Unit = {}) {
+        c.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        duringRecording()
+        c.release()
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        c.cancelProcessing()
+        ports.runDelayed() // the three seconds to undo pass
+        assertEquals(DictationState.Idle, c.state)
+        assertTrue("nothing is written", ports.committed.isEmpty())
+    }
+
+    private fun noAudioKept() {
+        assertTrue("no audio on the phone: ${spoolDir.listFiles()!!.toList()}", spoolDir.listFiles()!!.isEmpty())
+        assertEquals("no later try is asked for", 0, audioKept)
+    }
+
+    @Test
+    fun `a cancel that stands in private mode or a sensitive field keeps no audio on the phone`() {
+        val c = DictationController(ports, { true }, {}, DictationSpoolStore(spoolDir), onAudioKept = { audioKept++ }, protectedNow = { true })
+        cancelWhileAudioIsSent(c)
+        assertTrue(c.attemptProtected)
+        noAudioKept()
+    }
+
+    @Test
+    fun `private mode switched on while recording, then a cancel that stands - the audio already on the disk goes`() {
+        val c = withSpool()
+        cancelWhileAudioIsSent(c) { c.protect() }
+        noAudioKept()
+    }
+
+    @Test
+    fun `the keyboard closes inside the undo window of a cancel in private mode - no audio stays`() {
+        val c = DictationController(ports, { true }, {}, DictationSpoolStore(spoolDir), onAudioKept = { audioKept++ }, protectedNow = { true })
+        c.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        c.release()
+        ports.runDelayed()
+        c.cancelProcessing()
+        c.cancel() // the keyboard closes
+        noAudioKept()
+    }
+
     @Test
     fun `half-space joins and punctuation do not count as lost words`() {
         val said = (1..30).joinToString(" ") { "می خوام کتاب ها رو بیارم" }
