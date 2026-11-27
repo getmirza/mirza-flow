@@ -50,3 +50,11 @@ the keyboard left it, checked again inside the write), a stale rewrite proposal,
 - A word typed with the keys while the cleanup runs is replaced by the final text (the keys reuse the live text's
   composing region). The dictation itself is whole. Not changed here.
 - The server: raise `max_tokens` for cleanup or split long text, and treat a stop for length as a failure. Not changed.
+
+## Emulator (27 Nov, `qalam-emu`, debug build of this branch, Messages)
+A stand-in server on the host played the recogniser and the cleanup (the debug build allows plain HTTP to 10.0.2.2);
+the debug microphone file was silence. The link "heard" 80 sentences (2,790 characters). All of them showed in the
+field as live text. The cleanup answered with a third of the text. Result: the field held all 2,790 characters and 80
+sentences in the raw spelling, the panel said «پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد», and «دیکته‌های اخیر»
+held the 2,790 characters. Not checked on the emulator: the closed keyboard, the cancel, «مرتب کن» (unit tests only).
+The emulator's settings were put back and it was stopped.
