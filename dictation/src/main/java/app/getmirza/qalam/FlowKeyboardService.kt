@@ -706,7 +706,10 @@ class VoicePanel(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(TOOL_DP),
         ).apply { bottomMargin = dp(if (row == null) 8 else 4) })
-        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val area = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false // the microphone's shadow is drawn whole (O27B review 2, follow-up B)
+        }
 
         // 1. Subtle status / live transcript line.
         val status = TextView(this).apply {
@@ -841,6 +844,7 @@ class VoicePanel(
                 area.scaleY = fit
             }
         }.apply {
+            clipChildren = false
             addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(panels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }

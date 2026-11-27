@@ -317,6 +317,33 @@ class MirzaVoiceFrameTest {
         assertTrue("the status is no button", status !in kb.buttons(kb.voiceView))
     }
 
+    @Test
+    fun `a status that grows in a short frame keeps its newest line in view`() {
+        // O27B review 2, follow-up A: the status's size stays fixed while live words grow it from one line to three, so
+        // the scroll must follow the text, not only a change of size.
+        MirzaNumberRow.set(context, false)
+        setHeight(85)
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        kb.tap(kb.topBar.view, voiceMode)
+        systemBar(48)
+        kb.tap(kb.voiceView, moreTools)
+        val status = status()
+        height()
+        status.text = "یک"
+        kb.idle()
+        height()
+        val size = status.height
+        status.text = "سلام، این یک متن زنده است که آن‌قدر بلند می‌شود که در یک خط کوتاه جا نمی‌گیرد و باید به خط‌های پایین برود تا آخرش دیده شود"
+        kb.idle()
+        height()
+        kb.idle()
+        assertEquals("the status kept its size, or this test checks nothing", size, status.height)
+        val layout = status.layout
+        assertTrue("the text does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
+        assertEquals("its newest line is in view", layout.height - status.height, status.scrollY)
+    }
+
     // ---- 3. The fixed bottom row of the voice screen ----
 
     private fun field(options: Int, type: Int = EditorInfo.TYPE_CLASS_TEXT) = EditorInfo().apply {
