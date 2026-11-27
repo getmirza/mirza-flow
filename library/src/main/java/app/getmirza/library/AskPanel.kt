@@ -203,14 +203,20 @@ class AskPanel(
 
     /** The library: the question is kept first (it survives no internet and closing the page), then asked. */
     private fun sendSaved(q: String) {
-        field.setText("")
         val libraryId = (scope as? AskScope.Library)?.libraryId
-        val current = threadRef
+        val create = threadRef == null
+        val ref = threadRef ?: AskSync.newRef("t")
+        threadRef = ref
         Monitoring.event("ask_sent", mapOf("scope" to kind(), "chars" to q.length, "turns" to messages.size, "saved" to true))
-        AskSyncRunner.change { sync ->
-            val ref = sync.ask(libraryId, current, q)
-            if (current == null) main.post { threadRef = ref; load() }
+        var kept = false
+        AskSyncRunner.change { sync -> kept = sync.ask(libraryId, ref, q, create) }
+        if (kept) {
+            field.setText("")
+        } else {
+            Monitoring.event("ask_thread_gone", mapOf("scope" to kind()))
+            app.getmirza.qalam.Snack.show(activity, tr("این گفت‌وگو در گوشی دیگری پاک شده است؛ گفت‌وگوی تازه‌ای شروع کنید.", "This conversation was deleted on another phone; start a new one."))
         }
+        load()
     }
 
     // ---- drawing

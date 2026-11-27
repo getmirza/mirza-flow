@@ -19,7 +19,7 @@ class AskDb private constructor(context: Context) : SQLiteOpenHelper(context, "a
 
     override fun threads(libraryId: String?): List<AskThread> = readableDatabase.query(
         "threads", null,
-        if (libraryId == null) "deleted = 0 AND library_id IS NULL" else "deleted = 0 AND library_id = ?",
+        if (libraryId == null) "deleted = 0" else "deleted = 0 AND library_id = ?",
         libraryId?.let { arrayOf(it) }, null, null, "updated_ms DESC",
     ).use { c -> generateSequence { if (c.moveToNext()) thread(c) else null }.toList() }
 

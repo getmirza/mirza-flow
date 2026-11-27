@@ -31,6 +31,9 @@ object AskSyncRunner {
     /** The last flush found no internet: waiting questions say so. */
     @Volatile var offline = false
         private set
+    private var busyRetries = 0
+    private const val BUSY_WAIT_MS = 20_000L
+    private const val MAX_BUSY_RETRIES = 15
 
     fun start(context: Context, api: MirzaApi): AskSync {
         sync?.let { return it }
@@ -49,10 +52,26 @@ object AskSyncRunner {
     fun listen(listener: () -> Unit) { listeners += listener }
     fun unlisten(listener: () -> Unit) { listeners -= listener }
 
-    /** Runs [work] (a local change) then tells the account. */
+    /** A local change, made at once on the caller's thread (a short database write), then told to the account. */
     fun change(work: (AskSync) -> Unit) {
         val s = sync ?: return
-        io.execute { runCatching { work(s) }; changed(); flushNow(s) }
+        runCatching { work(s) }
+        changed()
+        io.execute { flushNow(s) }
+    }
+
+    /**
+     * App start: questions or changes left waiting when the app was closed are sent now, without opening «بپرس».
+     * Does nothing when nothing waits.
+     */
+    fun resume(context: Context, api: MirzaApi) {
+        if (!api.auth.isSignedIn) return
+        io.execute {
+            val s = start(context, api)
+            val waiting = store?.inState(StoredMessage.State.PENDING)?.isNotEmpty() == true ||
+                store?.dirtyThreads()?.isNotEmpty() == true || store?.inState(StoredMessage.State.LOCAL)?.isNotEmpty() == true
+            if (waiting) flushNow(s)
+        }
     }
 
     /** Brings the account's conversations, then sends what waits here. */
@@ -72,13 +91,17 @@ object AskSyncRunner {
     }
 
     private fun flushNow(s: AskSync) {
-        asking = s.let { store?.inState(StoredMessage.State.PENDING)?.isNotEmpty() == true }
+        asking = store?.inState(StoredMessage.State.PENDING)?.isNotEmpty() == true
         changed()
         val result = runCatching { s.flush() }
             .onFailure { Monitoring.event("ask_sync_failed", mapOf("error" to (it::class.java.simpleName))) }
             .getOrNull()
         asking = false
         offline = result?.offline == true
+        // Another request is still answering a question: look again shortly (it stores the answer; asking again
+        // then returns it free).
+        if (result?.busy == true && busyRetries++ < MAX_BUSY_RETRIES) main.postDelayed({ io.execute { flushNow(s) } }, BUSY_WAIT_MS)
+        if (result?.busy != true) busyRetries = 0
         if (result != null && (result.asked > 0 || result.offline)) {
             Monitoring.event("ask_sync", mapOf("asked" to result.asked, "offline" to result.offline))
         }
@@ -110,7 +133,7 @@ object AskSyncRunner {
         for (f in files) {
             val messages = runCatching { AskJson.fromJson(f.readText()) }.getOrDefault(emptyList())
             val libraryId = f.name.removeSuffix(".json").removePrefix("library").removePrefix("-").ifBlank { null }
-            s.adopt(libraryId, messages, f.lastModified())
+            s.adopt(f.name + ":" + f.lastModified(), libraryId, messages, f.lastModified())
             f.delete()
             Monitoring.event("ask_adopted", mapOf("messages" to messages.size))
         }

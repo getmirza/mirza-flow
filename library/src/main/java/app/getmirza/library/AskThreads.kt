@@ -43,7 +43,7 @@ data class StoredMessage(val threadRef: String, val ref: String, val message: As
 
 /** The phone's copy. Every call is short (a local database). */
 interface AskStore {
-    /** Not deleted, newest first. */
+    /** Not deleted, newest first; [libraryId] null = every library. */
     fun threads(libraryId: String?): List<AskThread>
     fun thread(ref: String): AskThread?
     fun putThread(thread: AskThread)
@@ -78,18 +78,25 @@ interface AskServer {
  * background thread. Every step can be repeated safely: the account files everything by the phone's ids.
  */
 class AskSync(private val store: AskStore, private val server: AskServer, private val now: () -> Long = System::currentTimeMillis) {
-    data class Flushed(val asked: Int, val offline: Boolean)
+    data class Flushed(val asked: Int, val offline: Boolean, val busy: Boolean = false)
 
-    /** A new question. [threadRef] null starts a new conversation. Returns the conversation's id. */
-    fun ask(libraryId: String?, threadRef: String?, text: String): String {
+    /**
+     * A new question, kept at once (the page calls this on its own thread, so nothing waits behind a sync). [threadRef]
+     * is made by the page for a new conversation ([create]). False when the conversation is gone (deleted on another
+     * phone): the question is not kept and not asked.
+     */
+    @Synchronized
+    fun ask(libraryId: String?, threadRef: String, text: String, create: Boolean): Boolean {
         val at = now()
-        val thread = threadRef?.let(store::thread) ?: AskThread(newRef("t"), libraryId, titleFrom(text), at, dirty = true)
+        val thread = store.thread(threadRef)?.takeIf { !it.deleted }
+            ?: if (create) AskThread(threadRef, libraryId, titleFrom(text), at, dirty = true) else return false
         store.putThread(thread.copy(updatedMs = at, title = thread.title.ifBlank { titleFrom(text) }, messageCount = thread.messageCount + 1))
         store.putMessage(StoredMessage(thread.ref, newRef("m"), AskMessage(fromUser = true, text = text.trim(), pending = true), at, StoredMessage.State.PENDING))
-        return thread.ref
+        return true
     }
 
     /** «دوباره بپرس» under a refused question: its red reason goes and it waits to be asked again. */
+    @Synchronized
     fun retry(questionRef: String) {
         val all = store.inState(StoredMessage.State.FAILED)
         val question = all.firstOrNull { it.ref == questionRef && it.message.fromUser } ?: return
@@ -97,12 +104,14 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
         store.putMessage(question.copy(message = question.message.copy(pending = true), state = StoredMessage.State.PENDING))
     }
 
+    @Synchronized
     fun rename(threadRef: String, title: String) {
         val t = store.thread(threadRef) ?: return
         store.putThread(t.copy(title = title.trim().take(TITLE_CHARS), dirty = true))
     }
 
     /** Gone from the list at once; the account hears of it on the next [flush]. */
+    @Synchronized
     fun delete(threadRef: String) {
         val t = store.thread(threadRef) ?: return
         store.putThread(t.copy(deleted = true, dirty = true))
@@ -113,37 +122,54 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
      * the account kept them, then the waiting questions, oldest first. Stops at the first sign of no internet.
      */
     fun flush(traceId: () -> String = { "ask-" + UUID.randomUUID().toString().take(8) }): Flushed {
-        try {
-            for (t in store.dirtyThreads()) {
+        // A refusal ([ApiException], which is also an IOException) skips that one item; only no internet stops.
+        for (t in store.dirtyThreads()) {
+            try {
                 server.putThread(t)
-                if (t.deleted) store.removeThread(t.ref) else store.putThread(t.copy(dirty = false))
+            } catch (e: ApiException) {
+                continue
+            } catch (e: IOException) {
+                return Flushed(0, offline = true)
             }
-            for (m in store.inState(StoredMessage.State.LOCAL)) {
+            synchronized(this) {
+                // Changed again while it was being sent: stays dirty for the next flush.
+                if (store.thread(t.ref) == t) {
+                    if (t.deleted) store.removeThread(t.ref) else store.putThread(t.copy(dirty = false))
+                }
+            }
+        }
+        for (m in store.inState(StoredMessage.State.LOCAL)) {
+            try {
                 server.putMessage(m)
-                store.putMessage(m.copy(state = StoredMessage.State.SENT))
+            } catch (e: ApiException) {
+                continue
+            } catch (e: IOException) {
+                return Flushed(0, offline = true)
             }
-        } catch (e: IOException) {
-            return Flushed(0, offline = true)
-        } catch (e: ApiException) {
-            // A refusal here (bad data) must not stop the questions; the next flush tries again.
+            synchronized(this) { if (store.thread(m.threadRef) != null) store.putMessage(m.copy(state = StoredMessage.State.SENT)) }
         }
         var asked = 0
         for (q in store.inState(StoredMessage.State.PENDING).sortedBy { it.atMs }) {
             val thread = store.thread(q.threadRef) ?: continue
+            // Everything already answered in this conversation (questions go oldest first, so a later question's
+            // answer is never here yet).
             val history = store.messages(q.threadRef)
-                .filter { it.state == StoredMessage.State.SENT || it.state == StoredMessage.State.LOCAL }
-                .filter { it.atMs <= q.atMs }
+                .filter { it.ref != q.ref && (it.state == StoredMessage.State.SENT || it.state == StoredMessage.State.LOCAL) }
                 .map { it.message }
             when (val outcome = server.ask(thread, q, answerRef(q.ref), history, traceId())) {
-                is AskOutcome.Answered -> {
+                is AskOutcome.Answered -> synchronized(this) {
+                    // Deleted while it was being asked: the answer has nowhere to go.
+                    if (store.thread(q.threadRef) == null) return@synchronized
                     store.putMessage(q.copy(message = q.message.copy(pending = false), state = StoredMessage.State.SENT))
                     store.putMessage(StoredMessage(q.threadRef, answerRef(q.ref), outcome.message, now(), StoredMessage.State.SENT))
                     store.thread(q.threadRef)?.let { store.putThread(it.copy(updatedMs = now(), messageCount = it.messageCount + 1)) }
                     asked++
                 }
                 is AskOutcome.Failed -> {
-                    // No internet, or signed out: the question keeps waiting.
+                    // No internet or signed out: the question keeps waiting.
                     if (outcome.offline || outcome.code == 401) return Flushed(asked, offline = true)
+                    // Another request (a retry from a moment ago) is still answering it: wait, never ask twice.
+                    if (outcome.code == 409) return Flushed(asked, offline = false, busy = true)
                     store.putMessage(q.copy(message = q.message.copy(pending = false), state = StoredMessage.State.FAILED))
                     store.putMessage(StoredMessage(q.threadRef, answerRef(q.ref), AskMessage(fromUser = false, text = outcome.reason, failed = true), q.atMs + 1, StoredMessage.State.FAILED))
                 }
@@ -161,20 +187,29 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
         try {
             do {
                 val page = server.changes(cursor)
-                for (remote in page.items) {
-                    val local = store.thread(remote.ref)
-                    when {
-                        local?.dirty == true -> {}
-                        remote.deleted -> store.removeThread(remote.ref)
-                        else -> store.putThread(remote.copy(dirty = false))
+                synchronized(this) {
+                    for (remote in page.items) {
+                        val local = store.thread(remote.ref)
+                        when {
+                            local?.dirty == true -> {}
+                            remote.deleted -> store.removeThread(remote.ref)
+                            else -> {
+                                store.putThread(remote.copy(dirty = false))
+                                // New messages there (asked on another phone): read the conversation again from its end.
+                                if (local != null && local.messageCount != remote.messageCount) {
+                                    store.setMeta(OLDER + remote.ref, null)
+                                    store.setMeta(OLDER_DONE + remote.ref, null)
+                                }
+                            }
+                        }
                     }
                 }
                 cursor = page.nextCursor
                 store.setMeta(CURSOR, cursor)
             } while (page.hasMore && page.items.isNotEmpty())
-        } catch (e: IOException) {
-            return false
         } catch (e: ApiException) {
+            return false
+        } catch (e: IOException) {
             return false
         }
         return true
@@ -188,26 +223,36 @@ class AskSync(private val store: AskStore, private val server: AskServer, privat
         if (store.meta(OLDER_DONE + threadRef) != null) return false
         val page = try {
             server.olderMessages(threadRef, store.meta(OLDER + threadRef))
+        } catch (e: ApiException) {
+            // 404: not in the account (yet): nothing to bring now, but try again another time.
+            return if (e.code == 404) false else null
         } catch (e: IOException) {
             return null
-        } catch (e: ApiException) {
-            return if (e.code == 404) false.also { store.setMeta(OLDER_DONE + threadRef, "1") } else null
         }
-        val have = store.messages(threadRef).map { it.ref }.toSet()
-        page.items.filter { it.ref !in have }.forEach(store::putMessage)
-        store.setMeta(OLDER + threadRef, page.nextCursor)
-        if (!page.hasMore) store.setMeta(OLDER_DONE + threadRef, "1")
+        synchronized(this) {
+            if (store.thread(threadRef) == null) return false
+            val have = store.messages(threadRef).map { it.ref }.toSet()
+            page.items.filter { it.ref !in have }.forEach(store::putMessage)
+            store.setMeta(OLDER + threadRef, page.nextCursor)
+            if (!page.hasMore) store.setMeta(OLDER_DONE + threadRef, "1")
+        }
         return page.hasMore
     }
 
-    /** The one conversation the phone kept before (a JSON file per library): it becomes a saved conversation. */
-    fun adopt(libraryId: String?, messages: List<AskMessage>, atMs: Long) {
+    /**
+     * The one conversation the phone kept before (a JSON file per library): it becomes a saved conversation. Its ids
+     * come from [key] (the file), so doing it again after a crash rewrites the same rows instead of making a copy.
+     */
+    @Synchronized
+    fun adopt(key: String, libraryId: String?, messages: List<AskMessage>, atMs: Long) {
         val kept = messages.filter { !it.failed && it.text.isNotBlank() }
         if (kept.isEmpty()) return
-        val ref = newRef("t")
-        store.putThread(AskThread(ref, libraryId, titleFrom(kept.first { it.fromUser }.text), atMs, kept.size, dirty = true))
+        val id = UUID.nameUUIDFromBytes(key.toByteArray()).toString()
+        val ref = "t-old-$id"
+        val title = titleFrom(kept.firstOrNull { it.fromUser }?.text ?: kept.first().text)
+        store.putThread(AskThread(ref, libraryId, title, atMs, kept.size, dirty = true))
         kept.forEachIndexed { i, m ->
-            store.putMessage(StoredMessage(ref, newRef("m"), m.copy(pending = false), atMs - (kept.size - i), StoredMessage.State.LOCAL))
+            store.putMessage(StoredMessage(ref, "m-old-$id-$i", m.copy(pending = false), atMs - (kept.size - i), StoredMessage.State.LOCAL))
         }
     }
 
