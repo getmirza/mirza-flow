@@ -159,6 +159,51 @@ class MirzaSpaceLanguageSlideTest {
         assertEquals("en", language())
     }
 
+    /**
+     * Owner, 27 Nov: "we HOLD the space bar and move left and right" (review 1, nit 1: a rest longer than the long
+     * press wrote the half-space and blocked the slide). The space bar's long press waits for the finger to lift.
+     */
+    @Test
+    fun `a finger that rests on space longer than a long press and then slides switches the language and writes nothing`() {
+        field("سلام", 2)
+        slideOnSpace(40, rest = 800)
+        assertEquals("held 800 ms, then right: the next language", "en", language())
+        assertEquals("no half-space and no space", "سلام", kb.field.value)
+        assertEquals(2, cursor())
+        slideOnSpace(-40, rest = 2000)
+        assertEquals("held 2 s, then left: the previous language", "fa", language())
+        assertEquals("سلام", kb.field.value)
+        assertEquals(2, cursor())
+        assertTrue("no key event: ${kb.field.sentKeys}", kb.field.sentKeys.isEmpty())
+        assertFalse("no popup is left open", (view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewWithMiniKeyboard).isPopupKeyboardShowing)
+    }
+
+    @Test
+    fun `a hold on space without a slide writes the half-space when the finger lifts, not before`() {
+        field("سلام", 2)
+        val x = Keyboard.Key.getCenterX(space()).toFloat()
+        val y = Keyboard.Key.getCenterY(space()).toFloat()
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        pause(1500)
+        assertEquals("nothing while the finger is down (it may still slide)", "سلام", kb.field.value)
+        assertFalse("and no popup", (view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewWithMiniKeyboard).isPopupKeyboardShowing)
+        touch(down, MotionEvent.ACTION_UP, x, y)
+        kb.idle()
+        assertEquals("the lift writes the half-space, and no space", "سل\u200Cام", kb.field.value)
+        assertEquals("fa", language())
+        // A finger never lifts where it went down: a wobble under the slide's start distance is still the hold.
+        slideOnSpace(8, rest = 800)
+        assertEquals("سل\u200C\u200Cام", kb.field.value)
+        assertEquals("fa", language())
+        assertFalse((view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewWithMiniKeyboard).isPopupKeyboardShowing)
+        // English has no long press on space: the hold writes its space, as before.
+        slideOnSpace(40)
+        assertEquals("en", language())
+        slideOnSpace(rest = 1500)
+        assertEquals("سل\u200C\u200C ام", kb.field.value)
+    }
+
     @Test
     fun `a plain long press on space switches no language`() {
         slideOnSpace(rest = 1500)

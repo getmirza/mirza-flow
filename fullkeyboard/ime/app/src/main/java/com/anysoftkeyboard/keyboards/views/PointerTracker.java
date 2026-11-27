@@ -507,8 +507,14 @@ class PointerTracker {
       Keyboard.Key key = mKeys[keyIndex];
       int delay = shouldLongPressQuickly(key) ? 1 : mSharedPointerTrackersData.longPressKeyTimeout;
       // Mirza (A7 review 1; owner, 27 Nov): while a space-bar slide is set, the space bar's long press waits
-      // longer, so a finger that rests a moment and then slides still slides.
-      if (key.getPrimaryCode() == KeyCodes.SPACE && AnyKeyboardView.sMirzaSpaceSlide != null) {
+      // longer, so a finger that rests a moment and then slides still slides. While the slide switches the language
+      // it has no timer at all: it acts when the finger lifts (AnyKeyboardView.spaceLongPressOnRelease).
+      final AnyKeyboardView.MirzaSpaceSlide spaceSlide = AnyKeyboardView.sMirzaSpaceSlide;
+      if (key.getPrimaryCode() == KeyCodes.SPACE && spaceSlide != null) {
+        if (spaceSlide.longPressWaitsForRelease()) {
+          mHandler.cancelLongPressTimer();
+          return;
+        }
         delay = Math.max(delay, AnyKeyboardViewBase.MIRZA_SPACE_HOLD_MS);
       }
       mHandler.startLongPressTimer(delay, keyIndex, this);

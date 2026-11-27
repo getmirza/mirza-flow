@@ -107,6 +107,14 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     void onSpaceSlideStep(boolean left);
 
     void onSpaceSlideEnd();
+
+    /**
+     * True while the space bar's long press must wait for the finger to lift (ن۲; owner, 27 Nov: "we HOLD the space
+     * bar and move left and right"): a finger held on space, however long, can still slide.
+     */
+    default boolean longPressWaitsForRelease() {
+      return false;
+    }
   }
 
   public static volatile MirzaSpaceSlide sMirzaSpaceSlide;
@@ -323,6 +331,32 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     return true;
   }
 
+  /**
+   * Mirza (ن۲; owner, 27 Nov: "we HOLD the space bar and move left and right"): while the listener asks for it, the
+   * space bar's long press has no timer (PointerTracker.startLongPressTimer), so a finger can rest any time and still
+   * slide. The long press acts here instead, when a single finger that was down MIRZA_SPACE_HOLD_MS and did not slide
+   * lifts on the space bar; the lift then goes on as after any long press. Constant work, on the lift only.
+   */
+  private void spaceLongPressOnRelease(@NonNull MotionEvent me, @NonNull PointerTracker tracker) {
+    final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+    final Keyboard.Key key = mSpaceBarKey;
+    if (me.getActionMasked() != MotionEvent.ACTION_UP
+        || slide == null
+        || key == null
+        || !mIsFirstDownEventInsideSpaceBar
+        || mSpaceSlideBlocked
+        || me.getEventTime() - mSpaceSlideDownTime < MIRZA_SPACE_HOLD_MS
+        || mMiniKeyboardPopup.isShowing()
+        || tracker.isInGestureTyping()
+        || !key.isInside((int) me.getX(), (int) me.getY())
+        || !slide.longPressWaitsForRelease()) {
+      return;
+    }
+    if (onLongPress(getKeyboard().getKeyboardAddOn(), key, false, tracker)) {
+      mKeyboardActionListener.onLongPressDone(key);
+    }
+  }
+
   private void spaceSlideSteps(float x) {
     float delta = x - mSpaceSlideAnchorX;
     while (Math.abs(delta) >= mSpaceSlideStepPx) {
@@ -363,6 +397,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     final int action = me.getActionMasked();
 
     PointerTracker pointerTracker = getPointerTracker(me);
+    spaceLongPressOnRelease(me, pointerTracker);
     mGestureTypingPathShouldBeDrawn = pointerTracker.isInGestureTyping();
     mGestureDrawingHelper.handleTouchEvent(me);
     // Gesture detector must be enabled only when mini-keyboard is not

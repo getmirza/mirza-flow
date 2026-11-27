@@ -122,4 +122,7 @@ class MirzaSpaceLanguageSlide(
     override fun onSpaceSlideEnd() {
         if (!language) cursor.onSpaceSlideEnd()
     }
+
+    /** Samsung's "hold the space bar and move": while the slide switches the language, a hold may still become a slide. */
+    override fun longPressWaitsForRelease() = MirzaSpaceLanguage.on
 }
