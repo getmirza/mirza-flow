@@ -992,28 +992,51 @@ class VoicePanel(
             setTextColor(theme.keyText)
             asTool(tr("زبان گفتار", "Spoken language"), null) { switchLanguage() }
         }
-        add(languageButton!!)
+        val recent = tr("دیکته‌های اخیر", "Recent dictations")
+        if (keysRow == null) {
+            // The voice keyboard's bar, as it was: the owner's words of 27 Nov were about the full keyboard.
+            add(languageButton!!)
+            showLanguage()
+            englishButton = TextView(context).apply {
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(theme.keyText)
+                asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) }
+            }
+            add(englishButton!!)
+            showEnglish()
+            add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
+            add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
+            add(toolIcon(R.drawable.sol_wave, recent, KeyboardTools.Panel.RECENT))
+            return@apply
+        }
+        // The full keyboard. The widths follow what each tool needs, so both names are whole on one line on a 360 dp
+        // phone (224 dp between the two top keys), also with the language key shown.
+        add(languageButton!!, 3f)
         showLanguage()
-        // Written out (owner, 27 Nov: «FA→EN» was not understood).
-        englishButton = toolLabel(ENGLISH_TOOL).apply { asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) } }
-        add(englishButton!!, 2f)
+        // Written out (owner, 27 Nov: «FA→EN» was not understood). The whole name «فارسی بگو، انگلیسی بنویس» needs
+        // 120 dp and wrapped; the bar shows its second half, the screen reader and the first-time sentence the whole.
+        englishButton = toolLabel(ENGLISH_SHORT).apply { asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) } }
+        add(englishButton!!, 8f)
         showEnglish()
         // The last dictations by name, one tap away (owner, 24 Nov; before: a wave icon).
-        val recent = tr("دیکته‌های اخیر", "Recent dictations")
-        add(toolLabel(recent).apply { asTool(recent, KeyboardTools.Panel.RECENT, null) }, 2f)
-        add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
-        add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
+        add(toolLabel(recent).apply { asTool(recent, KeyboardTools.Panel.RECENT, null) }, 8f)
+        add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI), 4f)
+        add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD), 4f)
     }
 
-    /** A tool named in words, on up to two lines. */
+    /** A tool named in words, always on one line: a narrow room makes the letters a little smaller, never a second line. */
     private fun toolLabel(label: String) = TextView(this).apply {
         text = label
         textSize = 12f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        maxLines = 2
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         includeFontPadding = false
         setTextColor(theme.keyText)
+        setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
 
     /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
@@ -1056,14 +1079,14 @@ class VoicePanel(
         }
         val status = statusView ?: return
         // The first time the tools show with «فارسی بگو، انگلیسی بنویس» among them, one sentence says what it does.
-        if (open && englishButton?.visibility == View.VISIBLE && !prefs.englishToolExplained) {
+        if (keysRow != null && open && englishButton?.visibility == View.VISIBLE && !prefs.englishToolExplained) {
             prefs.englishToolExplained = true
             status.setTextColor(theme.statusText)
             status.showTail(ENGLISH_HINT, STATUS_LINES)
         } else if (status.text.toString() == ENGLISH_HINT) {
             // The explanation goes with the tools: the status says again what the microphone does now.
             val state = controller.state.takeUnless { it is DictationState.Failed } ?: DictationState.Idle
-            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline), STATUS_LINES)
+            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null), STATUS_LINES)
         }
     }
 
@@ -1181,7 +1204,7 @@ class VoicePanel(
         button.background = if (englishOn) rounded(theme.key, 12) else null
         button.isSelected = englishOn
         if (button.text.isNullOrEmpty() || (ready && api.auth.isSignedIn && button.contentDescription != ENGLISH_TOOL)) {
-            button.text = ENGLISH_TOOL
+            button.text = if (keysRow == null) tr("فا→EN", "FA→EN") else ENGLISH_SHORT
             button.contentDescription = ENGLISH_TOOL
             button.setOnClickListener { setEnglish(!englishOn) }
         }
@@ -1360,12 +1383,15 @@ class VoicePanel(
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            render(DictationState.Failed(tr("برای دیکته وارد حساب میرزا شو: دکمهٔ تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button.")))
+            render(DictationState.Failed(
+                if (keysRow == null) tr("برای دیکته، با دکمهٔ تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")
+                else tr("برای دیکته وارد حساب میرزا شو: دکمهٔ تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button."),
+            ))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
-            render(DictationState.Failed(tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازهٔ میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
+            render(DictationState.Failed(if (keysRow == null) tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app") else tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازهٔ میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
             return
         }
         hintsDropped = false
@@ -1402,7 +1428,7 @@ class VoicePanel(
         showLiveInField(state)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         // The English mode says it is on, so the person never gets English by surprise (V4).
-        val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline)
+        val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
@@ -1464,23 +1490,29 @@ class VoicePanel(
          * «دارم می‌شنوم…» and, under it, where the speech is turned into text (spec ب۷): on the phone, or with the server.
          * Owner, 27 Nov: «در حال شنیدن… · با سرور» was vague; the place is now said in words.
          */
-        fun listeningLabel(offline: Boolean): String =
-            LISTENING + "\n" + tr("تبدیل صدا به متن: ", "Speech to text: ") + if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
+        fun listeningLabel(offline: Boolean, fullKeyboard: Boolean = true): String {
+            val place = if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
+            return if (fullKeyboard) LISTENING + "\n" + tr("تبدیل صدا به متن: ", "Speech to text: ") + place
+            else tr("در حال شنیدن…", "Listening…") + " · " + place
+        }
 
         /**
-         * The status line for [state]; [offline]: the speech is turned into text on the phone. Owner, 27 Nov: every
-         * status is plain and says one thing: tap the microphone, I am hearing, I am preparing the text.
+         * The status line for [state]; [offline]: the speech is turned into text on the phone. Owner, 27 Nov, about the
+         * full keyboard: every status is plain and says one thing: tap the microphone, I am hearing, I am preparing the
+         * text. The voice keyboard ([fullKeyboard] false) keeps the texts it had.
          */
-        fun statusText(state: DictationState, offline: Boolean): String = when (state) {
-            DictationState.Idle -> tr("برای گفتن، میکروفون را بزن", "Tap the microphone to speak")
+        fun statusText(state: DictationState, offline: Boolean, fullKeyboard: Boolean = true): String = when (state) {
+            DictationState.Idle -> if (fullKeyboard) tr("برای گفتن، میکروفون را بزن", "Tap the microphone to speak") else ""
             // The microphone is already on while the link opens.
-            DictationState.Connecting -> LISTENING
-            is DictationState.Recording -> state.live.ifEmpty { listeningLabel(offline) }
+            DictationState.Connecting -> if (fullKeyboard) LISTENING else tr("در حال اتصال…", "Connecting…")
+            is DictationState.Recording -> state.live.ifEmpty { listeningLabel(offline, fullKeyboard) }
             is DictationState.AsyncRecording -> state.message
-            is DictationState.Finishing ->
-                if (state.live.isEmpty() || state.live == DictationController.CONNECTING_AFTER_RELEASE || state.live == DictationController.SENDING_AUDIO) PREPARING
-                else state.live
-            DictationState.Cleaning -> PREPARING
+            is DictationState.Finishing -> when {
+                !fullKeyboard -> state.live.ifEmpty { tr("در حال تکمیل…", "Finishing…") }
+                state.live.isEmpty() || state.live == DictationController.CONNECTING_AFTER_RELEASE || state.live == DictationController.SENDING_AUDIO -> PREPARING
+                else -> state.live
+            }
+            DictationState.Cleaning -> if (fullKeyboard) PREPARING else tr("در حال پاک‌نویس…", "Cleaning up…")
             is DictationState.Failed -> state.message
         }
 
@@ -1536,6 +1568,8 @@ class VoicePanel(
         private const val MAX_HINT_EDITS = 64
         private const val SELECTION_HINT_CHARS = 1_000
         private val ENGLISH_TOOL: String get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
+        /** What the full keyboard's bar shows for [ENGLISH_TOOL]: short enough for one line. */
+        private val ENGLISH_SHORT: String get() = tr("انگلیسی بنویس", "Write English")
         private val ENGLISH_HINT: String get() = tr("«فارسی بگو، انگلیسی بنویس»: فارسی حرف بزن، میرزا همان را به انگلیسی می‌نویسد.", "“Speak Persian, write English”: speak Persian and Mirza writes it in English.")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")
