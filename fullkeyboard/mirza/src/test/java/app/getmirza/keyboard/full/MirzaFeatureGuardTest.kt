@@ -551,14 +551,17 @@ class MirzaFeatureGuardTest {
         assertTrue("Persian again: Estedad", typeface() === persian)
     }
 
-    /** ظ۱۰: the app as Android reads it (merged manifest and resources): its id, and «Mirza Persian Keyboard» for the app and its keyboard. */
+    /**
+     * ظ۱۰: the app as Android reads it (merged manifest and resources): its id and its name. Owner, 28 Nov: one product,
+     * «کیبرد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
+     */
     @Test
-    fun `the app and its keyboard are app getmirza keyboard named mirza persian keyboard`() {
+    fun `the app and its keyboard are app getmirza keyboard named mirza voice keyboard`() {
         // Owner, 27 Nov: one keyboard app; it takes the voice keyboard's id (MirzaOneAppTest).
         assertEquals("app.getmirza.keyboard", context.packageName)
         val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, app.getmirza.qalam.FlowKeyboardService::class.java), 0)
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
-        for ((language, name) in listOf("fa" to "کیبرد فارسی میرزا", "en" to "Mirza Persian Keyboard")) {
+        for ((language, name) in listOf("fa" to "کیبرد صوتی میرزا", "en" to "Mirza Voice Keyboard")) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources
             assertEquals("$language app name", name, res.getString(context.applicationInfo.labelRes))
