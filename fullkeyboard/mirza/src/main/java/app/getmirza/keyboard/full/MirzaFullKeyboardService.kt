@@ -1630,6 +1630,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
 
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
+        voicePanel.closeTools()
         modeController.showVoice()
         syncModeVisibility()
     }
@@ -2296,7 +2297,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     private fun hookVoicePrivacy() {
         // Private mode and the sensitive-field rule reach voice through privateNow and sensitiveField (set in onCreate).
-        voicePanel.keysClipboard = { clip?.store?.visible()?.map { it.text }.orEmpty() }
+        // Texts only: a kept screenshot's item has a name, not a text to paste (review TOPROW 1, F1).
+        voicePanel.keysClipboard = { clip?.store?.visible()?.filter { it.uri == null }?.map { it.text }.orEmpty() }
     }
 
     /**

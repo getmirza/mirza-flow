@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  * Owner, 27 Nov (work package O27C), each test written from the owner's own words, with the real keyboard service on a
  * fake field:
  * 1. "The voice screen, normal state, shows only: «⋯» and the keyboard key, at the top right and top left; settings;
- *    the microphone; backspace."
+ *    the microphone; backspace." (Owner, 28 Nov: the two swapped, see MirzaOwner28Test.)
  * 2. "«⋯» opens a bar at the top. Today, when that bar shows, the elements on the screen move. They must not move."
  * 3. "Space and Enter are NOT in the normal state. They appear only in the detailed state, after «⋯» is opened."
  * 4. "The «FA→EN» button: I do not understand it. Remove it from the normal screen; put it inside the «⋯» bar with a
@@ -137,8 +137,9 @@ class MirzaOwner27cTest {
         val middle = kb.voiceView.height / 2
         val dotsAt = box(button(dots))
         val keyboardAt = box(button(keyboard))
-        assertTrue("«⋯» is at the top right: $dotsAt", dotsAt[0] > width / 2 && dotsAt[3] < middle)
-        assertTrue("the keyboard key is at the top left: $keyboardAt", keyboardAt[2] < width / 2 && keyboardAt[3] < middle)
+        // Owner, 28 Nov: swapped. The keyboard key where the keys' microphone is (top right), «⋯» at the top left.
+        assertTrue("«⋯» is at the top left: $dotsAt", dotsAt[2] < width / 2 && dotsAt[3] < middle)
+        assertTrue("the keyboard key is at the top right: $keyboardAt", keyboardAt[0] > width / 2 && keyboardAt[3] < middle)
         assertEquals("«⋯» and the keyboard key are on one line", dotsAt[1], keyboardAt[1])
         val settingsAt = box(button(settings))
         val micAt = box(button(mic))

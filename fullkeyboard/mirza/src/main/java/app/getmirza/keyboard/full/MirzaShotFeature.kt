@@ -60,6 +60,7 @@ class MirzaShotFeature(
             ShotAction.NOT_NOW -> Unit // the page remembers it
             ShotAction.SEND -> shot?.let { send(it, CropBox.FULL) }
             ShotAction.CROP -> shot?.let(::openCrop)
+            ShotAction.PIN -> Unit // the clipboard page keeps it
         }
     }
 
@@ -73,7 +74,9 @@ class MirzaShotFeature(
             // Another field, a password field or private mode meanwhile: the picture never shows there.
             if (session() != asked || shots.isBlocked) return@thumbnail picture?.recycle() ?: Unit
             if (picture == null) return@thumbnail say(tr("عکس صفحه باز نشد.", "The screenshot didn't open."))
-            panel.show(shot, picture, height, inset)
+            // The keyboard window's own height (landscape, split screen), else the screen's (review TOPROW 1, F5).
+            val room = ims.window?.window?.decorView?.height?.takeIf { it > 0 } ?: ims.resources.displayMetrics.heightPixels
+            panel.show(shot, picture, cropHeight(height, room), inset)
         }
     }
 
@@ -109,6 +112,14 @@ class MirzaShotFeature(
     private fun say(text: String) = Snack.show(ims.applicationContext, text)
 
     companion object {
+        /**
+         * The crop page's height (owner, 28 Nov: "crop must be full screen; it is too small to edit"): most of the room
+         * the keyboard's window has ([screen]) while it is open, never less than the keys' frame [frame]. The keyboard
+         * is its usual height again after it.
+         */
+        fun cropHeight(frame: Int, screen: Int): Int = maxOf(frame, (screen * CROP_SCREEN_SHARE).toInt())
+        private const val CROP_SCREEN_SHARE = 0.85f
+
         const val EVENT = "keyboard_image"
         private const val TAG = "MirzaShots"
         private const val CROP_PREVIEW_PX = 1080

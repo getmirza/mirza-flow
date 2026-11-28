@@ -162,6 +162,13 @@ object Digits {
         if (target == null || !needsConversion(text, target)) return emptyList()
         val converted = to(text, target)
         if (converted == text) return emptyList()
-        return listOf(MirzaClipVariants.Variant(preview(converted), converted), MirzaClipVariants.Variant(preview(text), text))
+        return listOf(MirzaClipVariants.Variant(preview(converted), converted, digitsName(converted)), MirzaClipVariants.Variant(preview(text), text, digitsName(text)))
+    }
+
+    /** A short name for the digits [text] is written in, for a small button: «123», «١٢٣» (Arabic) or «۱۲۳». */
+    private fun digitsName(text: String): String = when {
+        text.any { it in '٠'..'٩' } -> "١٢٣"
+        text.any { it in '۰'..'۹' } -> "۱۲۳"
+        else -> "123"
     }
 }

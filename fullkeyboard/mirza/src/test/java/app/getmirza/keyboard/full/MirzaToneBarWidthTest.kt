@@ -35,7 +35,7 @@ class MirzaToneBarWidthTest {
             val context = ApplicationProvider.getApplicationContext<Application>()
             val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {}, ownToneOffered = { true })
             val left = (bar.view.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
-            left.getChildAt(2).performClick()
+            left.getChildAt(MirzaToolbarSpec.DEFAULT_ACTIONS.indexOf(ToolbarAction.AI)).performClick()
             textViews(bar.view).single { it.text.toString() == "لحن" }.performClick()
             bar.view.measure(
                 View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

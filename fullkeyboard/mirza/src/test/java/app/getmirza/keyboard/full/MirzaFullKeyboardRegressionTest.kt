@@ -75,11 +75,12 @@ class MirzaFullKeyboardRegressionTest {
     fun `default top toolbar has strictly 5 buttons with mic pinned`() {
         assertEquals(5, MirzaToolbarSpec.DEFAULT_ACTIONS.size)
         assertEquals(
+            // Owner, 28 Nov: «⋯» moved to the left edge, as on the voice screen.
             listOf(
+                ToolbarAction.MORE,
                 ToolbarAction.EMOJI,
                 ToolbarAction.CLIPBOARD,
                 ToolbarAction.AI,
-                ToolbarAction.MORE,
                 ToolbarAction.MIC,
             ),
             MirzaToolbarSpec.DEFAULT_ACTIONS,
