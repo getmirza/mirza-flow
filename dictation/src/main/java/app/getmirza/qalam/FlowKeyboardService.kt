@@ -405,6 +405,12 @@ class VoicePanel(
         commands.run(command, recordSession)
     }
 
+    /**
+     * The person moves on in the field (Enter, backspace, the keys): the words shown are written as they are, or, with
+     * none shown yet, the answer still awaited goes to Recent Dictations only. True when a dictation was settled.
+     */
+    private fun settleDictation(): Boolean = controller.acceptNow() || controller.leaveField()
+
     /** The field has shown the live text as composing text since it was put there ([onSelectionReported]). */
     private var liveSeen = false
 
@@ -988,7 +994,7 @@ class VoicePanel(
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     // A dictation under way is taken as it is, then Enter (owner, 28 Nov): never Enter over the words.
-                    controller.acceptNow()
+                    settleDictation()
                     row.enter()
                 }
             }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
@@ -1015,7 +1021,7 @@ class VoicePanel(
         stopDeleting()
         // The words shown are written as they are and the dictation ends: a tidy or a final text that came later was
         // written into the middle of what the person typed next (owner, 28 Nov).
-        val accepted = controller.acceptNow()
+        val accepted = settleDictation()
         if (!accepted && controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
             controller.release()
         }
@@ -1456,7 +1462,7 @@ class VoicePanel(
                     hold = DeleteHold()
                     // A dictation under way stops rewriting the field first: its words stay as shown, and this
                     // backspace edits them (owner, 28 Nov: "I tapped backspace and it locked; nothing else worked").
-                    if (keysRow != null) controller.acceptNow()
+                    if (keysRow != null) settleDictation()
                     deleteBack()
                     main.removeCallbacks(repeater)
                     main.postDelayed(repeater, DeleteHold.FIRST_REPEAT_MS)
@@ -1615,7 +1621,7 @@ class VoicePanel(
      * a repeating message: it follows the phone's animation setting and stops with the view.
      */
     private fun blinkMic(on: Boolean) {
-        if (on == micBlinking) return
+        if (on == micBlinking && (!on || micBlink?.target === micButton)) return
         micBlinking = on
         micBlink?.cancel()
         micBlink = null

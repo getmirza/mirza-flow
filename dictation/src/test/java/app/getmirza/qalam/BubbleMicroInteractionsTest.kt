@@ -177,6 +177,43 @@ class BubbleMicroInteractionsTest {
         assertTrue(ports.committed.isEmpty())
     }
 
+    /** Review of 28 Nov, finding 1: words that clean to nothing are not taken; the recording goes on, mic and link. */
+    @Test
+    fun `Enter with only a blank-audio tag heard leaves the recording running`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        speak(ServerMessage.Final("[BLANK_AUDIO]"))
+        assertFalse(controller.acceptNow())
+        assertTrue("still recording: ${controller.state}", controller.state is DictationState.Recording)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    /** Review of 28 Nov, findings 2 and 3: moved on with no words shown yet, the late answer is kept, never written. */
+    @Test
+    fun `moving on before any words show sends the late answer to the recent list, not the field`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000) // let go before any words came
+        assertTrue("waiting: ${controller.state}", controller.state is DictationState.Finishing)
+        assertFalse("nothing to take yet", controller.acceptNow())
+        assertTrue(controller.leaveField())
+        speak(ServerMessage.Final("دیر رسید"), ServerMessage.Finished("t7"))
+        ports.cleanupDone?.invoke(Result.success("دیر رسید."))
+        ports.runDelayed()
+        assertTrue("not written: ${ports.committed}", ports.committed.isEmpty())
+        assertTrue("kept: ${ports.heard}", ports.heard.any { "دیر رسید" in it })
+        // The next dictation writes again.
+        tap(10_000)
+        ports.listener!!.onOpen()
+        frame(11)
+        tap(12_000)
+        speak(ServerMessage.Final("بعدی"), ServerMessage.Finished("t8"))
+        ports.cleanupDone?.invoke(Result.success("بعدی."))
+        assertEquals(listOf("بعدی."), ports.committed)
+    }
+
     // ---- 4. Double tap opens the list of recent dictations; nothing is recorded or typed.
 
     @Test

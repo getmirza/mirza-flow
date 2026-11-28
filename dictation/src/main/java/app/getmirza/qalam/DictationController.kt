@@ -242,7 +242,11 @@ class DictationController(
 
     private fun deliver(text: String, origin: TextOrigin) {
         // Cancelled, but the undo window is still open: hold the text instead of writing it.
-        if (cancelPending) hold(text, origin) else ports.commit(text, origin)
+        when {
+            cancelPending -> hold(text, origin)
+            toRecentOnly -> ports.heard(text)
+            else -> ports.commit(text, origin)
+        }
         discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
@@ -297,6 +301,7 @@ class DictationController(
     fun press() {
         if (cancelPending) confirmCancel() // a new dictation ends the undo window of the last one
         if (state !is DictationState.Idle && state !is DictationState.Failed) return
+        toRecentOnly = false
         transcript.reset()
         operationId = Report.newOperationId()
         releasedWhileConnecting = false
@@ -491,7 +496,8 @@ class DictationController(
         val during: String
         when {
             state == DictationState.Cleaning && plain != null -> { text = plain; origin = plainOrigin; during = "cleanup" }
-            (state is DictationState.Recording || state is DictationState.Finishing) && !inAsyncMode && hasText() -> {
+            (state is DictationState.Recording || state is DictationState.Finishing) && !inAsyncMode &&
+                cleanText(transcript.liveText.trim()).isNotBlank() -> {
                 text = cleanText(transcript.liveText.trim())
                 origin = liveOrigin()
                 during = if (state is DictationState.Recording) "recording" else "finishing"
@@ -510,6 +516,20 @@ class DictationController(
         set(DictationState.Idle) // a tidy that answers later finds the state moved on and is dropped
         return true
     }
+
+    /**
+     * The person moved on (Enter, backspace, the keys) while the answer is still awaited and no words show yet (review
+     * of 28 Nov, findings 2 and 3): what comes later goes to Recent Dictations only, never into the field, where it
+     * landed in the middle of what was typed next. True when a wait was under way.
+     */
+    fun leaveField(): Boolean {
+        if (state !is DictationState.Finishing && state != DictationState.Cleaning) return false
+        toRecentOnly = true
+        return true
+    }
+
+    /** Set by [leaveField] for this dictation: its text is kept, not written. */
+    private var toRecentOnly = false
 
     /** Takes back a cancel within [UNDO_MS]: text that already arrived is written now, otherwise the wait goes on. */
     fun undoCancel() {
