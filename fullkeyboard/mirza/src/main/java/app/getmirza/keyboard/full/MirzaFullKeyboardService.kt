@@ -33,6 +33,9 @@ import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
 import com.menny.android.anysoftkeyboard.R as AskR
 import com.menny.android.anysoftkeyboard.SoftKeyboard
 
+/** Fields whose own keyboard is a number pad: Enter keeps it. */
+private val PAD_KINDS = setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
+
 /**
  * Unified IME service for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
  *
@@ -82,7 +85,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             frame = { askContainerView?.let { (it.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0) to it.bottomPadding } },
             showClip = { topBar?.showClip(it) },
             session = { inputSession },
-        )
+        ).also { feature ->
+            // Read only when allowed (not private, not a sensitive field, with access): kept like a copy.
+            feature.shots.onSeen = { shot -> clip?.store?.addShot(shot.uri, tr("عکس صفحه", "Screenshot"), shot.takenAt) }
+        }
     }
     private val shots: MirzaShotFeature? get() = if (clipboardReady) shotFeature else null
     /** The phone's image library and the worker that reads it; tests give fakes (KeyboardHarness). */
@@ -289,11 +295,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keyAccess?.pageShown(MirzaKeyNames.language(language))
     }
 
-    /** A symbols page opened (spec م۲): the bar shows the person's most-used symbols, not on the number pads. */
+    /**
+     * A symbols page opened. The bar keeps its tools: no symbols there (owner, 28 Nov: "Samsung shows no dot, question
+     * mark or bracket up there, and it is not needed; the keys have them"). Spec م۲ is withdrawn; the code page is in «⋯».
+     */
     override fun onSymbolsKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
         super.onSymbolsKeyboardSet(keyboard)
-        val pad = fieldDigits.field.kind in setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
-        topBar?.setSymbols(if (pad) null else (MirzaSymbolStore.peek() ?: MirzaSymbolCounts()).top(currentLanguage))
+        val pad = fieldDigits.field.kind in PAD_KINDS
+        topBar?.setSymbols(if (pad) null else emptyList())
         val codePage = keyboard.keyboardId == com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_CODE_PAGE_ID
         if (!codePage) disarm()
         setCodePage(codePage)
@@ -653,8 +662,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         updateBar.onTyping()
         occasionBar.onTyping()
         spaceSlide.forget()
-        // Spec م۲: one count per symbol typed on a symbols page; never in private mode or a password field.
-        if (primaryCode > 0 && !isInAlphabetKeyboardMode && !privateNow() && fieldDigits.field.kind != FieldKind.PASSWORD) MirzaSymbolStore.peek()?.count(primaryCode)
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
         digitUndo = null
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
@@ -706,6 +713,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
         }
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
+        // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
+        // and the number pads stay.
+        if (primaryCode == KeyCodes.ENTER && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+            onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        }
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
             Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
@@ -1484,7 +1496,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // A7 (review 1, finding 4): a space-bar slide's own cursor moves are read once, after its last place.
         if (!spaceSlide.deferReads(newSelStart)) reportOwnWords(newSelStart, newSelEnd)
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
-        voicePanel.onSelectionReported(newSelStart, newSelEnd) // an editor change ends a voice command's undo (V5, review 3)
+        voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
@@ -1784,6 +1796,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 topBar?.setIncognito(privateNow())
             }
             OverflowAction.TEXT_SELECT -> openEditPage()
+            OverflowAction.CODE_PAGE -> onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true)
             OverflowAction.IRANIAN_TEXTS -> openIranianTexts(occasion = false)
             OverflowAction.SETTINGS -> openMirzaSettings()
             OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()

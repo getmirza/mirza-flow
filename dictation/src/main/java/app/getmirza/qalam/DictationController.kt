@@ -448,7 +448,7 @@ class DictationController(
 
     /**
      * True for [UNDO_MS] after the user cancelled the wait. The work goes on unseen; text that arrives meanwhile is held,
-     * and [undoCancel] writes it (owner, 21 Nov: "a cancel can be undone for three seconds").
+     * and [undoCancel] writes it (owner, 21 Nov; one second since 28 Nov: "three seconds is too long").
      */
     var cancelPending = false
         private set
@@ -472,6 +472,43 @@ class DictationController(
         val op = operationId
         onState(state) // the UI shows "cancelled; tap to undo"
         ports.postDelayed(UNDO_MS) { if (cancelPending && op == operationId) confirmCancel() }
+    }
+
+    /**
+     * Enter while a dictation is still under way (owner, 28 Nov: "in tidy mode I want to go on quickly and it gets
+     * stuck; Enter wiped my underlined text. Enter must accept what is there and go on; I do not want the tidy"). The
+     * words shown are written as they are, and the wait, the tidy and the recording end. True when something was
+     * written; false when nothing is under way, nothing was heard yet, or a cancel is open.
+     *
+     * [write] false: the app already took the words (a chat app sent and cleared them, owner 28 Nov: "I tapped send and
+     * it wrote the text again"): nothing more goes into the field; the words stay in Recent Dictations.
+     */
+    fun acceptNow(write: Boolean = true): Boolean {
+        if (cancelPending) return false
+        val plain = plainText
+        val text: String
+        val origin: TextOrigin
+        val during: String
+        when {
+            state == DictationState.Cleaning && plain != null -> { text = plain; origin = plainOrigin; during = "cleanup" }
+            (state is DictationState.Recording || state is DictationState.Finishing) && !inAsyncMode && hasText() -> {
+                text = cleanText(transcript.liveText.trim())
+                origin = liveOrigin()
+                during = if (state is DictationState.Recording) "recording" else "finishing"
+                if (releasedAtMs == 0L) markReleased()
+                ports.stopMic()
+                micGeneration++
+                generation++ // later words of this session are not written
+                session?.cancel()
+                session = null
+            }
+            else -> return false
+        }
+        if (text.isBlank()) return false
+        ports.timing(mapOf("accepted_by_enter" to write, "taken_by_app" to !write, "accepted_during" to during, "text_length" to text.length))
+        if (write) deliver(text, origin) else { ports.heard(text); discardSpool() }
+        set(DictationState.Idle) // a tidy that answers later finds the state moved on and is dropped
+        return true
     }
 
     /** Takes back a cancel within [UNDO_MS]: text that already arrived is written now, otherwise the wait goes on. */
@@ -918,7 +955,7 @@ class DictationController(
 
         /** The wait limit after letting go: [ANSWER_DEADLINE_MS] plus half the recorded length. */
         /** How long a cancel of the wait can be taken back (owner, 21 Nov). */
-        const val UNDO_MS = 3_000L
+        const val UNDO_MS = 1_000L
 
         fun answerDeadlineMs(recordedBytes: Long): Long = ANSWER_DEADLINE_MS + recordedBytes * 1000 / BYTES_PER_SECOND / 2
         /** How often the deadline is checked. */

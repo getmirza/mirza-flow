@@ -133,6 +133,8 @@ class MirzaShots(
     var onChipChanged: (Shot?) -> Unit = {}
     /** [newest] changed: the page shows it. */
     var onNewest: () -> Unit = {}
+    /** A screenshot read for the first time: the clipboard keeps it like a copy (owner, 28 Nov). */
+    var onSeen: (Shot) -> Unit = {}
     /** How many times the phone's images were read (tests: none without access). */
     var reads = 0
         private set
@@ -189,6 +191,7 @@ class MirzaShots(
             val shot = runCatching { source.newest() }.getOrNull()
             main.post {
                 if (asked != generation) return@post
+                if (shot != null && shot.uri != newest?.uri) onSeen(shot)
                 newest = shot
                 if (open) offerChip()
                 onNewest()

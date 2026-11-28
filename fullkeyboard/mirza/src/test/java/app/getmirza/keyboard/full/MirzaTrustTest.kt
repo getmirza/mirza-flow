@@ -458,11 +458,15 @@ class MirzaTrustTest {
         assertEquals(listOf("دیکتهٔ عادی"), recent())
     }
 
-    /** Finding 7, ب۷: the voice panel says where the speech goes while it listens. */
+    /**
+     * Finding 7, ب۷: the voice keyboard says where the speech goes while it listens. The full keyboard says only
+     * «صحبت کنید…» since the owner's words of 28 Nov ("«تبدیل صدا به متن: سرور» is vague and geeky").
+     */
     @Test
     fun `C2r1-7 the voice panel says on the phone or with the server`() {
-        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(true).endsWith(MirzaPrivacy.Where.PHONE.label))
-        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(false).endsWith(MirzaPrivacy.Where.SERVER.label))
+        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(true, fullKeyboard = false).endsWith(MirzaPrivacy.Where.PHONE.label))
+        assertTrue(app.getmirza.qalam.VoicePanel.listeningLabel(false, fullKeyboard = false).endsWith(MirzaPrivacy.Where.SERVER.label))
+        for (offline in listOf(true, false)) assertEquals("صحبت کنید…", app.getmirza.qalam.VoicePanel.listeningLabel(offline))
     }
 
     // ---- helpers ----

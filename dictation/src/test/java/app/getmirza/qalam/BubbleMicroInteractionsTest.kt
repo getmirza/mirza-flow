@@ -109,6 +109,20 @@ class BubbleMicroInteractionsTest {
         assertEquals(DictationState.Idle, controller.state)
     }
 
+    /** Owner, 28 Nov: "three seconds is too long for the cancel; make it one second". */
+    @Test
+    fun `the cancel can be taken back for one second, not three`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("یک ثانیه"), ServerMessage.Finished("t5"))
+        ports.delays.clear()
+        tap(4_000) // cancel
+        assertTrue("cancelled", controller.cancelPending)
+        assertEquals("the undo window is one second", listOf(1_000L), ports.delays)
+    }
+
     @Test
     fun `a second tap within three seconds of the cancel takes it back and the text is typed`() {
         tap(0)
@@ -120,6 +134,47 @@ class BubbleMicroInteractionsTest {
         ports.cleanupDone!!(Result.success("بماند."))
         tap(5_000) // undo
         assertEquals(listOf("بماند."), ports.committed)
+    }
+
+    // ---- Owner, 28 Nov: Enter during a dictation takes the words as they are and goes on; no tidy, nothing wiped.
+
+    @Test
+    fun `Enter during the tidy writes the words as said and the late tidy is dropped`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("سلام خوبی"), ServerMessage.Finished("t6"))
+        assertEquals(DictationState.Cleaning, controller.state)
+        assertTrue("taken", controller.acceptNow())
+        assertEquals(listOf("سلام خوبی"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+        ports.cleanupDone!!(Result.success("سلام، خوبی؟"))
+        ports.runDelayed()
+        assertEquals("the tidy that came late is not written", listOf("سلام خوبی"), ports.committed)
+    }
+
+    @Test
+    fun `Enter while the last words are awaited writes what was heard and later words are dropped`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        speak(ServerMessage.Final("تا اینجا"))
+        tap(2_000)
+        assertTrue("still waiting: ${controller.state}", controller.state is DictationState.Finishing)
+        assertTrue(controller.acceptNow())
+        assertEquals(listOf("تا اینجا"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `Enter with nothing under way or nothing heard leaves Enter alone`() {
+        assertFalse("idle", controller.acceptNow())
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        assertFalse("nothing heard yet", controller.acceptNow())
+        assertTrue(ports.committed.isEmpty())
     }
 
     // ---- 4. Double tap opens the list of recent dictations; nothing is recorded or typed.

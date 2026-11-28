@@ -244,6 +244,7 @@ class MirzaTopBar(
             }
             if (action == OverflowAction.INCOGNITO) incognitoView = btn
             if (action == OverflowAction.IRANIAN_TEXTS) iranianTextsView = btn
+            if (action == OverflowAction.CODE_PAGE) btn.contentDescription = tr("صفحهٔ کد", "Code page")
             overflowContent.addView(
                 btn,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -639,8 +640,10 @@ class MirzaTopBar(
         occasionRow?.visibility = View.GONE
         codeRow?.visibility = View.GONE
         symbolRow.visibility = View.GONE
-        // On a symbols page its row stands where the suggestions would (spec م۲).
-        val togglable = suggestionsAllowed || symbolsOpen
+        // On a symbols page its row stands where the suggestions would (spec م۲). With no symbols (owner, 28 Nov) the
+        // page shows the tools only: no word suggestions and no toggle.
+        val symbolRowShown = symbolsOpen && symbols.isNotEmpty()
+        val togglable = (suggestionsAllowed && !symbolsOpen) || symbolRowShown
         val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
             !(showingAi && (comparing || rewriteRunning)) && !(showingCode && codeOverSuggestions)
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
@@ -652,7 +655,7 @@ class MirzaTopBar(
             view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
         }
         // The toggle offers the tools while the suggestions or the symbols show, and gives them back over the tools.
-        val toolsOffered = showSuggestions || (symbolsOpen && !toolsOnPurpose && !pageOpen)
+        val toolsOffered = showSuggestions || (symbolRowShown && !toolsOnPurpose && !pageOpen)
         if (toolsOffered != lastToolsOffered) {
             lastToolsOffered = toolsOffered
             suggestionToggle.setImageResource(if (toolsOffered) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
@@ -672,7 +675,7 @@ class MirzaTopBar(
             armedRow && !pageOpen -> codeRow?.visibility = View.VISIBLE
             toolsWanted -> primaryRow.visibility = View.VISIBLE
             showingCode && codeRow != null -> codeRow?.visibility = View.VISIBLE
-            symbolsOpen -> symbolRow.visibility = View.VISIBLE
+            symbolRowShown -> symbolRow.visibility = View.VISIBLE
             showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
             showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
             showingOccasion && occasionRow != null -> occasionRow?.visibility = View.VISIBLE
@@ -756,6 +759,7 @@ class MirzaTopBar(
         OverflowAction.REDO -> tr("دوباره", "Redo")
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
         OverflowAction.TEXT_SELECT -> tr("انتخاب", "Select")
+        OverflowAction.CODE_PAGE -> tr("کد", "Code")
         OverflowAction.IRANIAN_TEXTS -> tr("شعر و پیام", "Verses")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
         OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")

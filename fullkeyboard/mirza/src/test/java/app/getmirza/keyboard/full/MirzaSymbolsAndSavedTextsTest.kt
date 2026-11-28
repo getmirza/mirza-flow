@@ -97,44 +97,27 @@ class MirzaSymbolsAndSavedTextsTest {
 
     // ---- م۲: the most-used symbols in the bar ----
 
-    /** م۲: a symbols page shows six symbols in the bar (the fixed list at first); a tap writes one; letters bring the buttons back. */
+    /**
+     * م۲ withdrawn (owner, 28 Nov: "Samsung shows no dot, question mark or bracket up there; it is not needed, the keys
+     * have them"): a symbols page shows no symbols in the bar; the tools stay, and the letters bring the same five.
+     */
     @Test
-    fun `a symbols page shows the symbols in the bar and a tap writes one`() {
+    fun `a symbols page shows no symbols in the bar and the tools stay`() {
         assertEquals("letters: no symbols in the bar", emptyList<String>(), barSymbols())
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals(MirzaSymbolCounts.DEFAULTS_FA.take(6), barSymbols())
-        kb.tap(bar(), "«")
-        kb.tap(bar(), "؟")
-        assertEquals("«؟", kb.field.value)
-        assertTrue("the microphone stays", kb.buttons(bar()).any { kb.name(it) == tr("حالت صوتی", "Voice mode") })
+        assertEquals("symbols page: none in the bar either", emptyList<String>(), barSymbols())
+        val names = kb.buttons(bar()).map { kb.name(it) }
+        assertTrue("the tools: $names", tr("بیشتر", "More") in names && tr("حالت صوتی", "Voice mode") in names)
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        assertEquals(emptyList<String>(), barSymbols())
         assertEquals("the five buttons", 5, kb.buttons(bar()).size)
     }
 
-    /** م۲: the person's own most-used symbols come first, also after the keyboard starts again (kept on the phone). */
+    /** With no symbols in the bar nothing typed on a symbols page is kept, in any mode or field. */
     @Test
-    fun `the symbols typed most come first and are remembered after a restart`() {
+    fun `no symbol typed is counted or kept`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
         repeat(3) { kb.press('+'.code) }
-        repeat(2) { kb.press('='.code) }
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals(listOf("+", "="), barSymbols().take(2))
-        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        MirzaSymbolStore.awaitIdle()
-        assertTrue("written to the phone", File(context.noBackupFilesDir, "mirza_symbol_counts.txt").exists())
-        // The keyboard's process starts again: the counts come from the phone.
-        MirzaSymbolStore.resetForTests()
-        kb.start()
-        MirzaSymbolStore.awaitIdle()
-        kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals(listOf("+", "="), barSymbols().take(2))
-    }
-
-    /** م۲: nothing is counted in private mode or in a password field (the symbols of a password are not kept). */
-    @Test
-    fun `no symbol is counted in private mode or in a password field`() {
         kb.service.privateMode(true)
         kb.press(KeyCodes.MODE_SYMBOLS)
         repeat(4) { kb.press('#'.code) }
@@ -143,13 +126,9 @@ class MirzaSymbolsAndSavedTextsTest {
         kb.open(EditorInfo().apply { packageName = "com.example.bank"; inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
         kb.press(KeyCodes.MODE_SYMBOLS)
         repeat(4) { kb.press('&'.code) }
-        kb.tap(bar(), "!")
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        kb.reopen()
-        kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals("nothing learned", MirzaSymbolCounts.DEFAULTS_FA.take(6), barSymbols())
-        val counts = MirzaSymbolStore.peek()!!
-        for (s in listOf("#", "&", "!")) assertEquals(s, 0, counts.countOf(s))
+        val counts = MirzaSymbolStore.peek() ?: MirzaSymbolCounts()
+        for (sym in listOf("+", "#", "&")) assertEquals(sym, 0, counts.countOf(sym))
     }
 
     /**

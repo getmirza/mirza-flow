@@ -123,14 +123,12 @@ class MirzaParenthesesTest {
     }
 
     @Test
-    fun `پ۱۴ a parenthesis tapped in the symbols bar writes the shape it shows`() {
+    fun `پ۱۴ a parenthesis tapped on the symbols page writes the shape it shows`() {
+        // The symbols left the bar (owner, 28 Nov): the key on the symbols page is the one place to tap it.
         kb.type("سلام")
         kb.press(KeyCodes.MODE_SYMBOLS)
-        repeat(8) { kb.press(keys().first { it.label?.toString() == "(" }.primaryCode) } // now one of the most used
-        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        kb.press(KeyCodes.MODE_SYMBOLS)
         val at = kb.field.value.length
-        kb.tap(kb.topBar.view, "(")
+        kb.press(keys().first { it.label?.toString() == "(" }.primaryCode)
         assertEquals('(', BidiReading.shape(kb.field.value, at, FIRST_LETTER))
     }
 
