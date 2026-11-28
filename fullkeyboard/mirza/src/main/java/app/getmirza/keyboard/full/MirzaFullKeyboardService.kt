@@ -1630,6 +1630,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
 
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
+        voicePanel.closeTools()
         modeController.showVoice()
         syncModeVisibility()
     }

@@ -186,6 +186,30 @@ class MirzaScreenshotServiceTest {
         assertFalse("private mode closes the crop page", cropShown())
     }
 
+    /** Owner, 28 Nov: "crop must be full screen; it is too small to edit". Back on the keys, the usual height again. */
+    @Test
+    fun `ک۷ the crop page takes most of the screen, and the keyboard is its usual height after it`() {
+        start(granted = true)
+        val root = kb.keysView.parent as android.widget.FrameLayout
+        fun layout(): Int {
+            root.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(891, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, 411, root.measuredHeight)
+            return root.measuredHeight
+        }
+        val keys = layout()
+        chipThenCrop()
+        kb.tap(kb.topBar.view, tr("بریدن و فرستادن", "Crop and send"))
+        kb.settle()
+        assertTrue(cropShown())
+        val crop = kb.views(decor).filterIsInstance<MirzaCropPanel.CropView>().single()
+        assertTrue("the crop page is most of the 891 px screen: ${layout()}", layout() >= 891 * 8 / 10)
+        assertTrue("the picture has most of it: ${crop.height}", crop.height >= 891 * 7 / 10)
+        kb.tap(decor, tr("بازگشت", "Back"))
+        kb.settle()
+        assertFalse(cropShown())
+        assertEquals("the keyboard is its usual height again", keys, layout())
+    }
+
     @Test
     fun `ک۷ a picture that loads after the field turned into a password field never opens the crop page`() {
         start(granted = true)

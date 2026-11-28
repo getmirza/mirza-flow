@@ -43,10 +43,9 @@ class MirzaAiRowWidthTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {})
         val height = 46
-        // Open the «میرزا» row: the third of the bar's left buttons (emoji, clipboard, AI, more).
+        // Open the «میرزا» row: one of the bar's left buttons (more, emoji, clipboard, AI).
         val left = (bar.view.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
-        assertEquals(ToolbarAction.AI, MirzaToolbarSpec.DEFAULT_ACTIONS[2])
-        left.getChildAt(2).performClick()
+        left.getChildAt(MirzaToolbarSpec.DEFAULT_ACTIONS.indexOf(ToolbarAction.AI)).performClick()
         for (outcome in Outcome.entries - Outcome.SUCCESS) {
             val message = ServerActionState.messageOf(outcome)
             val button = when (outcome) {
@@ -83,7 +82,7 @@ class MirzaAiRowWidthTest {
             val context = ApplicationProvider.getApplicationContext<Application>()
             val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {})
             val left = (bar.view.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
-            left.getChildAt(2).performClick()
+            left.getChildAt(MirzaToolbarSpec.DEFAULT_ACTIONS.indexOf(ToolbarAction.AI)).performClick()
             fun laid() {
                 bar.view.measure(
                     View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

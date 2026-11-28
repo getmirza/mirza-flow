@@ -22,8 +22,10 @@ import app.getmirza.qalam.tr
  * Mirza's clipboard page (spec ک۱, ک۲, ک۴, ک۵, ن۵): it sits in the keys' frame like the emoji page, so the keyboard keeps
  * its height, and the tiles scroll. Owner, 27 Nov ("compare" with Samsung's page): one thin header (the keyboard icon
  * back to the keys, «کلیپ‌بورد», search, delete all) and under it only tiles, three side by side on a phone
- * ([columnsFor]), read from the right: the newest screenshot first, then pinned items, then newest first. A tap on a
- * tile pastes it. A long press selects it: the header then pins or deletes the selected tiles, and one selected tile
+ * ([columnsFor]), read from the right: pinned items first, then the rest newest first, the newest screenshot among
+ * them by its time; every tile one size (owner, 28 Nov). A tap on a tile pastes it; a text's other shapes (digits,
+ * a card number with or without spaces) are buttons on its tile. A screenshot: a tap sends it, its pencil crops it,
+ * its bookmark keeps it. A long press selects it: the header then pins or deletes the selected tiles, and one selected tile
  * shows its other shapes (smart paste). The kind filter opens from the title. «پاک کردن همه» asks first; pinned stay.
  */
 @SuppressLint("ViewConstructor")
@@ -152,20 +154,25 @@ class MirzaClipboardPanel(
     }
 
     private fun render() {
-        val all = items()
+        // Kept screenshots show only where screenshots may show (not in private mode or a password field).
+        val pictures = shots != null && !shots.isBlocked
+        val all = items().filter { it.uri == null || pictures }
         if (filter != null && all.none { it.kind == filter }) filter = null
         shownItems = MirzaClipHistory.pinnedFirst(MirzaClipHistory.filter(all, filter))
         selected.retainAll(shownItems.map { it.id }.toSet())
         // The screenshot tile, or the access offer at first use; nothing in private mode or a password field, and not
-        // among the items of one kind.
-        val shotRow = shots?.takeIf { filter == null }?.pageRow() ?: MirzaShots.PageRow.None
+        // among the items of one kind. A screenshot already kept (its bookmark) shows once, as the kept item.
+        val shotRow = (shots?.takeIf { filter == null }?.pageRow() ?: MirzaShots.PageRow.None).let { row ->
+            if (row is MirzaShots.PageRow.Newest && all.any { it.uri == row.shot.uri }) MirzaShots.PageRow.None else row
+        }
         if ((shotRow as? MirzaShots.PageRow.Newest)?.shot != shotMenu) shotMenu = null
         val shotTile = shots?.let { shots ->
             MirzaShotCard.build(context, palette, shots, shotRow, onMenu = { confirming = false; selected.clear(); shotMenu = it; render() }) { action, shot ->
                 // «نه، ممنون»: remembered, and the page never asks again.
                 if (action == ShotAction.NOT_NOW) { MirzaImageAccess.setDeclined(context, true); render() }
                 // In select mode a tap selects; the screenshot is no history item, so it is not sent by mistake.
-                if (action == ShotAction.SEND && selected.isNotEmpty()) return@build
+                if (selected.isNotEmpty() && action != ShotAction.ALLOW && action != ShotAction.NOT_NOW) return@build
+                if (action == ShotAction.PIN && shot != null) return@build keepShot(shot)
                 onShot(action, shot)
             }
         }
@@ -173,7 +180,14 @@ class MirzaClipboardPanel(
         renderExtra(all)
         list.removeAllViews()
         val columns = columnsFor(context.resources.configuration.screenWidthDp)
-        for (tiles in (listOfNotNull(shotTile) + shownItems.map(::tile)).chunked(columns)) list.addView(gridRow(tiles, columns))
+        // One grid of equal tiles (owner, 28 Nov): pinned first, then texts and the screenshot together, newest first.
+        val tiles = shownItems.map(::tile).toMutableList()
+        if (shotTile != null) {
+            val taken = (shotRow as? MirzaShots.PageRow.Newest)?.shot?.takenAt
+            val at = if (taken == null) 0 else shownItems.indexOfFirst { !it.pinned && it.copiedAt < taken }.let { if (it < 0) shownItems.size else it }
+            tiles.add(at, shotTile)
+        }
+        for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
         empty.text = when {
             all.isNotEmpty() -> ""
             !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
@@ -313,7 +327,7 @@ class MirzaClipboardPanel(
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(28)).apply { marginEnd = context.dp(6) }
     }
 
-    /** One line of the grid: its tiles from the right, all as tall as the tallest; a short last line keeps the tile width. */
+    /** One line of the grid: its tiles from the right, all [TILE_DP] tall; a short last line keeps the tile width. */
     private fun gridRow(tiles: List<View>, columns: Int) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -323,13 +337,43 @@ class MirzaClipboardPanel(
                 if (i > 0) marginStart = context.dp(6)
             })
         }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(TILE_DP)).apply {
             bottomMargin = context.dp(6)
         }
     }
 
-    private fun tile(item: ClipItem): View {
+    /** A kept screenshot: its picture, with the pencil and the bookmark; the bookmark lets it go. */
+    private fun pictureTile(item: ClipItem, shots: MirzaShots): View {
+        val shot = Shot(item.id, item.uri.orEmpty(), item.copiedAt)
         val picked = item.id in selected
+        return MirzaShotCard.picture(context, palette, shots, shot, pinned = true, onLong = { select(item, true) }) { action ->
+            when {
+                selected.isNotEmpty() -> select(item, !picked)
+                action == ShotAction.PIN -> {
+                    clipboard.store.delete(item.id)
+                    clipboard.report("unpin")
+                }
+                else -> onShot(action, shot)
+            }
+        }.apply {
+            tag = item.id
+            isSelected = picked
+            if (picked) (background as? GradientDrawable)?.setStroke(context.dp(2), palette.accent)
+        }
+    }
+
+    /** The bookmark of the newest screenshot: the page keeps it, pinned, among the pinned items. */
+    private fun keepShot(shot: Shot) {
+        clipboard.store.addImage(shot.uri, tr("عکس صفحه", "Screenshot"), shot.takenAt)
+        clipboard.report("pin")
+    }
+
+    private fun tile(item: ClipItem): View {
+        if (item.uri != null && shots != null) return pictureTile(item, shots)
+        val picked = item.id in selected
+        // The other shapes of this text, on the tile itself (owner, 28 Nov): one tap, no selecting first. Not in a
+        // password field, where the item pastes as it is (D-5).
+        val shapes = if (clipboard.inPasswordField) emptyList() else MirzaClipVariants.of(item.text, item.kind, item.formatted).take(TILE_SHAPES)
         val marked = item.pinned || item.kind != ClipKind.TEXT
         val kindName = MirzaClipboard.nameOf(item.kind)
         val tile = LinearLayout(context).apply {
@@ -368,7 +412,11 @@ class MirzaClipboardPanel(
             TextView(context).apply {
                 text = item.text
                 textSize = 14f
-                maxLines = if (marked) MAX_LINES - 1 else MAX_LINES
+                maxLines = when {
+                    shapes.isNotEmpty() -> MAX_LINES - 2
+                    marked -> MAX_LINES - 1
+                    else -> MAX_LINES
+                }
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(palette.icon)
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
@@ -395,8 +443,39 @@ class MirzaClipboardPanel(
             )
             tile.addView(marks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(18)))
         }
+        if (shapes.isNotEmpty()) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            shapes.forEachIndexed { i, v ->
+                row.addView(
+                    TextView(context).apply {
+                        text = shapeLabel(v)
+                        textSize = 11f
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(palette.accent)
+                        background = rounded(palette.border, filled = false)
+                        contentDescription = tr("چسباندن ", "Paste ") + v.label
+                        tag = "shape"
+                        isClickable = true
+                        setOnClickListener {
+                            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (selected.isNotEmpty()) select(item, !picked) else paste(v.text, "variant")
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = context.dp(4) },
+                )
+            }
+            tile.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(26)).apply { topMargin = context.dp(4) })
+        }
         return tile
     }
+
+    /** A shape's name on a tile: its short name («۱۲۳», «123» for the digit shapes), or its own short name. */
+    private fun shapeLabel(v: MirzaClipVariants.Variant): String = v.short ?: v.label
 
     private fun select(item: ClipItem, on: Boolean) {
         confirming = false
@@ -471,6 +550,9 @@ class MirzaClipboardPanel(
         /** A tile is at least this tall (five lines of text), so a short text and a picture make an even grid. */
         const val TILE_DP = 116
         const val MAX_LINES = 5
+
+        /** At most this many other shapes on a tile; all of them show above the tiles when it is selected. */
+        const val TILE_SHAPES = 2
 
         /**
          * Tiles side by side for a keyboard this wide: three on a phone held upright (owner, 27 Nov, as Samsung's

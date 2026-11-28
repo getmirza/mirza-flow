@@ -636,7 +636,7 @@ class VoicePanel(
 
     fun onStartInputView(restarting: Boolean) {
         // A new field: Android has already settled any live text left in the old one.
-        if (!restarting) liveInField = false
+        if (!restarting) { liveInField = false; closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
@@ -781,8 +781,10 @@ class VoicePanel(
         if (row == null) {
             root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(8) })
         } else {
-            // The full keyboard's top line (owner, 27 Nov): the keyboard key at the left, «⋯» at the right, and between
-            // them the room of the tools, kept also while they are hidden: opening them moves nothing.
+            // The full keyboard's top line: «⋯» at the left, the keyboard key at the right (owner, 28 Nov: "the keyboard
+            // key where the keys' microphone is; I tap the same spot to go back"), and between them the room of the
+            // tools, kept also while they are hidden: opening them moves nothing. The line reaches past the side
+            // padding, so the keyboard key sits exactly on the keys' microphone (the top bar's corner).
             val keys = ImageView(this).apply {
                 setImageResource(R.drawable.sol_keyboard)
                 scaleType = ImageView.ScaleType.CENTER
@@ -798,10 +800,15 @@ class VoicePanel(
             root.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                addView(keys, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
-                addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
                 addView(more, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(4) })
+                addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                addView(keys, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply {
+                bottomMargin = dp(4)
+                leftMargin = -dp(20)
+                rightMargin = -dp(20)
+            })
+            root.clipToPadding = false
         }
         val area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1124,6 +1131,14 @@ class VoicePanel(
     }
 
     /** Shows or hides the tools bar; hiding it also closes its panel. */
+    /**
+     * The full keyboard comes to the voice screen (a new field, or from the keys): it opens in its normal state, the
+     * tools, space and Enter closed (owner, 28 Nov: "when I come into the voice keyboard, space must not show").
+     */
+    fun closeTools() {
+        if (keysRow != null && toolsOpen) setToolsOpen(false)
+    }
+
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
         toolsBar?.visibility = if (open) View.VISIBLE else closedTools()
@@ -1649,8 +1664,8 @@ class VoicePanel(
         private const val FRAME_PAD_DP = 8
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
-        /** The width of the full keyboard's two top keys (the keyboard key and «⋯»). */
-        private const val CORNER_DP = 48
+        /** The width of the full keyboard's two top keys (the keyboard key and «⋯»): the keys' microphone slot's. */
+        private const val CORNER_DP = 52
         private const val EMOJI_COLUMNS = 8
         /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"

@@ -572,6 +572,7 @@ class MirzaVoiceFrameTest {
         kb.tap(kb.voiceView, keyboard)
         kb.open(field(EditorInfo.IME_ACTION_DONE))
         kb.tap(kb.topBar.view, voiceMode)
+        kb.tap(kb.voiceView, moreTools) // back on voice the tools are closed again (owner, 28 Nov)
         assertEquals("done, voice shown again: the keys' picture", keysPicture(), voicePicture())
     }
 

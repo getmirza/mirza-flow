@@ -138,7 +138,8 @@ private object MirzaAddress {
 
 /** Smart paste (spec ک۴): other shapes of an item, offered beside it. */
 object MirzaClipVariants {
-    data class Variant(val label: String, val text: String)
+    /** [short]: the name on a clipboard tile, where a long [label] does not fit (null: [label] is short). */
+    data class Variant(val label: String, val text: String, val short: String? = null)
 
     /**
      * Digit shapes on paste (spec ع۳, ع۵; B2): the keyboard service sets it while a field is open. It gives the text in

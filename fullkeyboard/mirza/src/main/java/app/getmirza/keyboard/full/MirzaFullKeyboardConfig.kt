@@ -67,10 +67,11 @@ enum class OverflowAction {
 object MirzaToolbarSpec {
     /** Default visible buttons in the top strip when no word suggestions are shown. */
     val DEFAULT_ACTIONS: List<ToolbarAction> = listOf(
+        // «⋯» at the left edge, as on the voice screen (owner, 28 Nov): one place and one meaning on both screens.
+        ToolbarAction.MORE,
         ToolbarAction.EMOJI,
         ToolbarAction.CLIPBOARD,
         ToolbarAction.AI,
-        ToolbarAction.MORE,
         ToolbarAction.MIC,
     )
 
