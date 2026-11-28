@@ -46,6 +46,7 @@ class MirzaShotFeature(
         val shot = !text && shots.chip.shown != null
         textChip?.visibility = if (text) View.VISIBLE else View.GONE
         shotChip?.view?.visibility = if (shot) View.VISIBLE else View.GONE
+        if (shot) shots.chip.shown?.let { shotChip?.show(it, shots) }
         showClip(text || shot)
     }
 
