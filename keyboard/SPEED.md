@@ -191,3 +191,9 @@ Passed: key_reaction p50/p95 47/159 ms, char_written 55/146 ms, open_cold 48 ms,
 
 ### 1.0.30-alpha42 release gate (27 Nov, 19:50 UTC)
 Passed: key_reaction p50/p95 63/111 ms, char_written 16/100 ms, suggestions 1/2 ms, open_cold 34 ms, open_warm 12/39 ms, switch 10/17 ms, typing_slow 64.24%, swiping_slow 51.24%, 10 taps a second: all 200 characters in order (tap pace mean 100.13 ms, p95 jitter 25 ms). Earlier tries failed on host load (tap jitter 29–73 ms; one switch p95 28 ms at load 19) and once on a debug build left on the emulator; inside the baseline allowances.
+
+### 1.0.31-alpha43 (28 Nov)
+Sent to the owner's phone before a gate pass (owner asked to test). Three tries on a loaded host failed: twice the tap injector was killed (exit 137); once open_cold 215 ms with p95 jitter 8 ms (one sample). Not repeated: 1.0.32 replaced it, and its gate below shows open_cold 43 ms.
+
+### 1.0.32-alpha44 release gate (28 Nov, load under 4)
+First run stopped: the tap injector was killed (exit 137). Second run passed, inside the baseline allowances: key_reaction p50/p95 24/105 ms, char_written 11/102 ms, suggestions 1/3 ms, open_cold 43 ms, open_warm 9/11 ms, switch 12/20 ms, typing_slow 64.51%, swiping_slow 47.69%, 10 taps a second: all 200 characters in order (tap pace mean 99.99 ms, p95 jitter 5 ms).
