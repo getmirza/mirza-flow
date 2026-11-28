@@ -53,7 +53,7 @@ object MirzaClipHistory {
      * screen reader. The same picture twice is one item. Refused, like any pin, past the pinned caps.
      */
     fun addImage(items: List<ClipItem>, uri: String, label: String, takenAt: Long): List<ClipItem> {
-        if (items.any { it.uri == uri }) return items.map { if (it.uri == uri) it.copy(pinned = true) else it }
+        items.firstOrNull { it.uri == uri }?.let { old -> return pin(items, old.id, true) }
         if (!canPin(items)) return items
         val item = ClipItem((items.maxOfOrNull { it.id } ?: 0) + 1, label, ClipKind.IMAGE, takenAt, pinned = true, uri = uri)
         return listOf(item) + items

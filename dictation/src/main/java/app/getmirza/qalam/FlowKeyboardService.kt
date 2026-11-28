@@ -1130,7 +1130,6 @@ class VoicePanel(
         }
     }
 
-    /** Shows or hides the tools bar; hiding it also closes its panel. */
     /**
      * The full keyboard comes to the voice screen (a new field, or from the keys): it opens in its normal state, the
      * tools, space and Enter closed (owner, 28 Nov: "when I come into the voice keyboard, space must not show").
@@ -1139,6 +1138,7 @@ class VoicePanel(
         if (keysRow != null && toolsOpen) setToolsOpen(false)
     }
 
+    /** Shows or hides the tools bar; hiding it also closes its panel. */
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
         toolsBar?.visibility = if (open) View.VISIBLE else closedTools()

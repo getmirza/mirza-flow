@@ -364,6 +364,13 @@ class MirzaClipboardPanel(
 
     /** The bookmark of the newest screenshot: the page keeps it, pinned, among the pinned items. */
     private fun keepShot(shot: Shot) {
+        // Refused (review TOPROW 1, F2): say why, and count no pin.
+        val refusal = when {
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            !MirzaClipHistory.canPin(clipboard.store.visible()) -> tr("جای سنجاق تازه نیست؛ یکی را بردارید.", "No room for another pin; unpin one first.")
+            else -> null
+        }
+        if (refusal != null) return app.getmirza.qalam.Snack.show(context, refusal)
         clipboard.store.addImage(shot.uri, tr("عکس صفحه", "Screenshot"), shot.takenAt)
         clipboard.report("pin")
     }
@@ -490,6 +497,8 @@ class MirzaClipboardPanel(
             item.pinned == on -> Unit
             // The system clip is not in the history yet: keep it, pinned, if it may be kept (checked again there).
             item.id == SYSTEM_ID -> clipboard.pinSystemClip()
+            // A kept screenshot is only kept while pinned: unpinned, it goes (review TOPROW 1, F3).
+            item.uri != null && !on -> clipboard.store.delete(item.id)
             else -> clipboard.store.pin(item.id, on)
         }
         clipboard.report(if (on) "pin" else "unpin")

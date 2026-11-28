@@ -300,6 +300,58 @@ class MirzaClipboardTilesTest {
         assertEquals("the newest screenshot shows again", 1, tagged(page, MirzaShotCard.TAG).size)
     }
 
+    /** Review TOPROW 1, F2 and F4: with every pin used, the bookmark keeps nothing, says why, and counts no pin. */
+    @Test
+    fun `ک۵ with every pin used the bookmark keeps nothing and says why`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard(*(1..MirzaClipHistory.MAX_PINNED).map { "سنجاق $it" }.toTypedArray())
+        clipboard.store.items.forEach { clipboard.store.pin(it.id, true) }
+        val page = page(clipboard, shots())
+        views(tagged(page, MirzaShotCard.TAG).single()).single { it.tag == "mark" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("nothing kept", clipboard.store.items.none { it.uri != null })
+        assertEquals("one pin past the cap is never made", MirzaClipHistory.MAX_PINNED, clipboard.store.items.count { it.pinned })
+        assertEquals("it says why", "جای سنجاق تازه نیست؛ یکی را بردارید.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        // The history itself: a picture already stored is not pinned past the cap either.
+        val full = clipboard.store.items + ClipItem(999, "عکس صفحه", ClipKind.IMAGE, now, uri = shot.uri)
+        assertEquals(MirzaClipHistory.MAX_PINNED, MirzaClipHistory.addImage(full, shot.uri, "عکس صفحه", now).count { it.pinned })
+    }
+
+    /** Review TOPROW 1, F3: unpinned from the header, a kept screenshot goes; it never stays unpinned for ever. */
+    @Test
+    fun `ک۵ a kept screenshot unpinned from the header goes`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        clipboard.store.addImage(shot.uri, "عکس صفحه", shot.takenAt)
+        val page = page(clipboard, shots())
+        val kept = page.shownItems.single { it.uri != null }
+        tagged(page, kept.id).single().performLongClick()
+        tagged(page, "select-pin").single().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("gone from the history", clipboard.store.items.none { it.uri != null })
+    }
+
+    /** Review TOPROW 1, F8: a pinned text with two digit buttons is still one tile size, nothing cut off. */
+    @Test
+    fun `ن۵ a pinned long number with two buttons keeps the tile size`() {
+        MirzaClipVariants.digitHook = { text, _ -> Digits.pasteChoices(text, DigitShape.LATIN) }
+        try {
+            val clipboard = clipboard("سلام", "شمارهٔ من ۰۹۱۲۳۴۵۶۷۸۹ است و ".repeat(10))
+            clipboard.store.pin(clipboard.store.items.first { it.text != "سلام" }.id, true)
+            val page = page(clipboard)
+            val tiles = tilesInReadingOrder(page).flatten()
+            assertEquals(setOf(dp(MirzaClipboardPanel.TILE_DP)), tiles.map { it.height }.toSet())
+            val pinned = tiles.first()
+            assertEquals("two buttons", 2, views(pinned).count { it.tag == "shape" })
+            assertEquals("the pin mark", 1, views(pinned).count { it.tag == "pin" })
+            for (v in views(pinned).filter { shown(it, pinned) && it !== pinned }) {
+                assertTrue("ends inside its tile", at(v)[1] + v.height <= at(pinned)[1] + pinned.height)
+            }
+        } finally {
+            MirzaClipVariants.digitHook = null
+        }
+    }
+
     @Test
     fun `ک۵ a kept screenshot does not show in private mode`() {
         shadowOf(context).grantPermissions(MirzaImageAccess.permission)
