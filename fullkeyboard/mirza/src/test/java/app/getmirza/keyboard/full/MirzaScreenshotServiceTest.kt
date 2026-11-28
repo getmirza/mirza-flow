@@ -92,6 +92,21 @@ class MirzaScreenshotServiceTest {
         assertEquals("no read, no watch, no open", 0, source.calls)
     }
 
+    /** Owner, 28 Nov (Samsung's bar beside ours): "a thin card with the picture looks much better; it shows a thumbnail". */
+    @Test
+    fun `ک۵ the screenshot chip shows the screenshot itself as a small picture`() {
+        source.thumb = android.graphics.Bitmap.createBitmap(40, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        start(granted = true)
+        newScreenshot()
+        kb.reopen()
+        kb.settle()
+        assertTrue(chipShown())
+        val chip = kb.views(kb.topBar.view).single { kb.name(it) == sendChip }
+        val picture = kb.views(chip).filterIsInstance<android.widget.ImageView>().single { it.tag == "chip-thumb" }
+        val drawn = picture.drawable as? android.graphics.drawable.BitmapDrawable
+        assertTrue("the screenshot's own picture: ${picture.drawable}", drawn?.bitmap === source.thumb)
+    }
+
     @Test
     fun `ک۶ the chip sends a screenshot by image commit into a field that takes images`() {
         start(granted = true)

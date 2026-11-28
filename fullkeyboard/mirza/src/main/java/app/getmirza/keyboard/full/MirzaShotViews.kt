@@ -22,14 +22,47 @@ enum class ShotAction {
 
 /**
  * The screenshot chip's row in the top bar (spec ک۵), where the copied-text chip sits: close on the left, then a pill
- * «عکس صفحه» that sends the screenshot, and a crop button.
+ * with the screenshot's own small picture and «عکس صفحه» that sends it (owner, 28 Nov, from Samsung's bar: "a thin
+ * card with a thumbnail of the picture looks much better"), and a crop button.
  */
-class MirzaShotChipView(context: Context, palette: TopBarPalette, private val onAction: (ShotAction) -> Unit, private val onClose: () -> Unit) {
+class MirzaShotChipView(context: Context, private val palette: TopBarPalette, private val onAction: (ShotAction) -> Unit, private val onClose: () -> Unit) {
+    /** The screenshot's picture; the gallery sign until it is read, or when it cannot be. */
+    private val thumb = ImageView(context).apply {
+        tag = "chip-thumb"
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) =
+                outline.setRoundRect(0, 0, view.width, view.height, context.dp(5).toFloat())
+        }
+        clipToOutline = true
+        gallery()
+    }
+    private var thumbOf: String? = null
+
+    private fun ImageView.gallery() {
+        setImageResource(DictR.drawable.sol_gallery)
+        setColorFilter(palette.accent)
+        scaleType = ImageView.ScaleType.CENTER
+    }
+
+    /** Shows [shot]'s picture, read once per screenshot off the main thread. */
+    fun show(shot: Shot, shots: MirzaShots) {
+        if (thumbOf == shot.uri) return
+        thumbOf = shot.uri
+        thumb.gallery()
+        shots.thumbnail(shot, thumb.context.dp(THUMB_W_DP * 2)) { bitmap ->
+            if (bitmap == null || thumbOf != shot.uri) return@thumbnail
+            thumb.clearColorFilter()
+            thumb.scaleType = ImageView.ScaleType.CENTER_CROP
+            thumb.setImageBitmap(bitmap)
+        }
+    }
+
     private val pill = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
-        setPadding(context.dp(12), 0, context.dp(12), 0)
+        setPaddingRelative(context.dp(5), 0, context.dp(12), 0) // the picture near the pill's start edge
         background = GradientDrawable().apply {
             cornerRadius = context.dp(18).toFloat()
             setStroke(context.dp(1), palette.border)
@@ -38,7 +71,7 @@ class MirzaShotChipView(context: Context, palette: TopBarPalette, private val on
         isClickable = true
         contentDescription = tr("فرستادن عکس صفحه", "Send screenshot")
         setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onAction(ShotAction.SEND) }
-        addView(ImageView(context).apply { setImageResource(DictR.drawable.sol_gallery); setColorFilter(palette.accent) }, LinearLayout.LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(8) })
+        addView(thumb, LinearLayout.LayoutParams(context.dp(THUMB_W_DP), context.dp(26)).apply { marginEnd = context.dp(8) })
         addView(TextView(context).apply { text = tr("عکس صفحه", "Screenshot"); textSize = 14f; setTextColor(palette.icon) })
     }
 
@@ -64,6 +97,8 @@ class MirzaShotChipView(context: Context, palette: TopBarPalette, private val on
     fun tapPill() = pill.performClick()
 
     companion object {
+        private const val THUMB_W_DP = 34
+
         fun icon(context: Context, res: Int, tint: Int, description: String, onClick: () -> Unit) = ImageView(context).apply {
             setImageResource(res)
             setColorFilter(tint)
