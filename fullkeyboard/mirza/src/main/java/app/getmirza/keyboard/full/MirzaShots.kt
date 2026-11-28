@@ -38,6 +38,7 @@ object MirzaImageAccess {
     private const val PREFS = "mirza_shots"
     private const val DECLINED = "access_declined"
     private const val CHIP_DONE = "chip_done"
+    private const val LAST_ADDED = "last_added"
 
     val permission: String
         get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -61,6 +62,10 @@ object MirzaImageAccess {
     /** The screenshot whose chip already showed once (the chip shows once per screenshot). */
     fun chipDone(context: Context): Long = prefs(context).getLong(CHIP_DONE, -1)
     fun setChipDone(context: Context, id: Long) { prefs(context).edit().putLong(CHIP_DONE, id).apply() }
+
+    /** The newest screenshot already added to the clipboard history: each one is added once. */
+    fun lastAdded(context: Context): Long = prefs(context).getLong(LAST_ADDED, -1)
+    fun setLastAdded(context: Context, id: Long) { prefs(context).edit().putLong(LAST_ADDED, id).apply() }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
@@ -133,6 +138,8 @@ class MirzaShots(
     var onChipChanged: (Shot?) -> Unit = {}
     /** [newest] changed: the page shows it. */
     var onNewest: () -> Unit = {}
+    /** A screenshot read for the first time: the clipboard keeps it like a copy (owner, 28 Nov). */
+    var onSeen: (Shot) -> Unit = {}
     /** How many times the phone's images were read (tests: none without access). */
     var reads = 0
         private set
@@ -189,6 +196,12 @@ class MirzaShots(
             val shot = runCatching { source.newest() }.getOrNull()
             main.post {
                 if (asked != generation) return@post
+                // Checked again here: private mode may have come on while it was read (review of 28 Nov, finding 6). A
+                // screenshot is added once ever, so one the person deleted does not come back (finding 7).
+                if (shot != null && !blocked() && shot.id > MirzaImageAccess.lastAdded(context)) {
+                    MirzaImageAccess.setLastAdded(context, shot.id)
+                    onSeen(shot)
+                }
                 newest = shot
                 if (open) offerChip()
                 onNewest()

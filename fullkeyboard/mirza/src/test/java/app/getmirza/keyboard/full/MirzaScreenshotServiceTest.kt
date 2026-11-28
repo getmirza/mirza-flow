@@ -240,10 +240,11 @@ class MirzaScreenshotServiceTest {
         kb.settle()
         kb.tap(kb.topBar.view, tr("بستن", "Close"))
         kb.tap(kb.topBar.view, clipButton)
-        assertTrue("the card shows", pageViews().any { it.tag == MirzaShotCard.TAG })
+        // Since 28 Nov the screenshot is a card in the history itself (owner: "a screenshot is a copy too").
+        assertTrue("the card shows", pageViews().any { it.tag == "thumb" })
         kb.service.privateMode(true)
         kb.settle()
-        assertTrue("no card in private mode", pageViews().none { it.tag == MirzaShotCard.TAG })
+        assertTrue("no card in private mode", pageViews().none { it.tag == "thumb" || it.tag == MirzaShotCard.TAG })
     }
 
     @Test

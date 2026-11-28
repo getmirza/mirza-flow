@@ -296,8 +296,10 @@ class MirzaClipboardTilesTest {
         assertEquals("the bookmark says it is kept", "برداشتن سنجاق", views(tile).single { it.tag == "mark" }.contentDescription)
         views(tile).single { it.tag == "mark" }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("let go: no longer kept", clipboard.store.items.none { it.uri == shot.uri })
-        assertEquals("the newest screenshot shows again", 1, tagged(page, MirzaShotCard.TAG).size)
+        // Owner, 28 Nov: a screenshot is a copy too; let go, it stays among the copies and expires like them.
+        val after = clipboard.store.items.single { it.uri == shot.uri }
+        assertFalse("let go: no longer pinned", after.pinned)
+        assertTrue("expires like a copy", MirzaClipHistory.prune(clipboard.store.items, after.copiedAt + MirzaClipHistory.EXPIRY_MS + 1).none { it.uri == shot.uri })
     }
 
     /** Review TOPROW 1, F2 and F4: with every pin used, the bookmark keeps nothing, says why, and counts no pin. */
@@ -317,9 +319,12 @@ class MirzaClipboardTilesTest {
         assertEquals(MirzaClipHistory.MAX_PINNED, MirzaClipHistory.addImage(full, shot.uri, "عکس صفحه", now).count { it.pinned })
     }
 
-    /** Review TOPROW 1, F3: unpinned from the header, a kept screenshot goes; it never stays unpinned for ever. */
+    /**
+     * Review TOPROW 1, F3: a screenshot never stays for ever unpinned. Owner, 28 Nov: unpinned from the header it stays
+     * among the copies and expires like them.
+     */
     @Test
-    fun `ک۵ a kept screenshot unpinned from the header goes`() {
+    fun `ک۵ a kept screenshot unpinned from the header stays as a copy and expires like the copies`() {
         shadowOf(context).grantPermissions(MirzaImageAccess.permission)
         val clipboard = clipboard("a1")
         clipboard.store.addImage(shot.uri, "عکس صفحه", shot.takenAt)
@@ -328,7 +333,29 @@ class MirzaClipboardTilesTest {
         tagged(page, kept.id).single().performLongClick()
         tagged(page, "select-pin").single().performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("gone from the history", clipboard.store.items.none { it.uri != null })
+        val after = clipboard.store.items.single { it.uri != null }
+        assertFalse("unpinned", after.pinned)
+        assertTrue("expires like a copy", MirzaClipHistory.prune(clipboard.store.items, after.copiedAt + MirzaClipHistory.EXPIRY_MS + 1).none { it.uri != null })
+    }
+
+    /** Owner, 28 Nov: "why only the last screenshot? A screenshot is a copy too; it goes back as new ones come." */
+    @Test
+    fun `ک۵ every screenshot read becomes its own tile, among the copies by time`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        val first = Shot(8, "content://media/external/images/media/8", now - 60_000)
+        val second = Shot(9, "content://media/external/images/media/9", now - 5_000)
+        val source = object : ShotSource by FakeSource(null) { var shot: Shot? = first; override fun newest() = shot }
+        val shots = MirzaShots(context, blocked = { false }, source = source, io = { it.run() }, now = { now })
+        shots.onSeen = { clipboard.store.addShot(it.uri, "عکس صفحه", it.takenAt) }
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        source.shot = second
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle() // read again: not added twice
+        assertEquals("both screenshots, newest first, none twice", listOf(second.uri, first.uri), clipboard.store.items.mapNotNull { it.uri })
+        assertTrue("not pinned: they expire like copies", clipboard.store.items.filter { it.uri != null }.none { it.pinned })
+        val page = page(clipboard, shots)
+        assertEquals("two picture tiles and the text", 2, visible(page).count { it.tag == "thumb" })
     }
 
     /** Review TOPROW 1, F8: a pinned text with two digit buttons is still one tile size, nothing cut off. */

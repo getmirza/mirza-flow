@@ -18,6 +18,27 @@ import org.junit.runner.RunWith;
 @RunWith(AnySoftKeyboardRobolectricTestRunner.class)
 public class AddOnsFactoryTest {
 
+  /**
+   * Mirza (owner, 28 Nov: "the language key needs a second tap"): a pack built into the app is also found as an
+   * external add-on with another API version; each id is kept once, the later (external) one winning.
+   */
+  @Test
+  public void testMirzaOneAddOnPerId() {
+    AddOn fa = org.mockito.Mockito.mock(AddOn.class);
+    AddOn en = org.mockito.Mockito.mock(AddOn.class);
+    AddOn faAgain = org.mockito.Mockito.mock(AddOn.class);
+    AddOn enAgain = org.mockito.Mockito.mock(AddOn.class);
+    org.mockito.Mockito.when(fa.getId()).thenReturn("fa");
+    org.mockito.Mockito.when(faAgain.getId()).thenReturn("fa");
+    org.mockito.Mockito.when(en.getId()).thenReturn("en");
+    org.mockito.Mockito.when(enAgain.getId()).thenReturn("en");
+    List<AddOn> one = AddOnsFactory.oneOfEach(java.util.Arrays.asList(fa, en, enAgain, faAgain));
+    Assert.assertEquals(2, one.size());
+    Assert.assertSame("the first id keeps its place, the later copy wins", faAgain, one.get(0));
+    Assert.assertSame(enAgain, one.get(1));
+  }
+
+
   private static final int STABLE_THEMES_COUNT = 4;
   private static final int UNSTABLE_THEMES_COUNT = 1;
 

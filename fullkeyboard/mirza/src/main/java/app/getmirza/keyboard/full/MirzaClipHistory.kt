@@ -52,6 +52,18 @@ object MirzaClipHistory {
      * A screenshot kept on the page with its bookmark (owner, 28 Nov): a pinned picture item, [label] its name for the
      * screen reader. The same picture twice is one item. Refused, like any pin, past the pinned caps.
      */
+    /**
+     * A new screenshot comes into the history like a copy (owner, 28 Nov: "a screenshot is a copy too; it goes back as
+     * new ones come"): unpinned, at its time, and it expires like the others. One already there stays as it is.
+     */
+    fun addShot(items: List<ClipItem>, uri: String, label: String, takenAt: Long): List<ClipItem> {
+        if (items.any { it.uri == uri }) return items
+        val item = ClipItem((items.maxOfOrNull { it.id } ?: 0) + 1, label, ClipKind.IMAGE, takenAt, uri = uri)
+        // Newest first, as the copies are: before the first unpinned item that is older.
+        val at = items.indexOfFirst { !it.pinned && it.copiedAt <= takenAt }.let { if (it < 0) items.size else it }
+        return items.take(at) + item + items.drop(at)
+    }
+
     fun addImage(items: List<ClipItem>, uri: String, label: String, takenAt: Long): List<ClipItem> {
         items.firstOrNull { it.uri == uri }?.let { old -> return pin(items, old.id, true) }
         if (!canPin(items)) return items
@@ -64,7 +76,7 @@ object MirzaClipHistory {
      * counted first (C4): the unpinned ones only get what is left of [MAX_TOTAL_CHARS].
      */
     fun prune(items: List<ClipItem>, now: Long): List<ClipItem> {
-        val alive = items.filter { it.pinned || it.uri != null || now - it.copiedAt < EXPIRY_MS }
+        val alive = items.filter { it.pinned || now - it.copiedAt < EXPIRY_MS }
         var chars = alive.filter { it.pinned }.sumOf { it.text.length }
         var unpinned = 0
         return alive.filter { item ->

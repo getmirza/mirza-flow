@@ -342,15 +342,16 @@ class MirzaClipboardPanel(
         }
     }
 
-    /** A kept screenshot: its picture, with the pencil and the bookmark; the bookmark lets it go. */
+    /** A screenshot in the history: its picture, with the pencil and the bookmark (pins it, or lets the pin go). */
     private fun pictureTile(item: ClipItem, shots: MirzaShots): View {
         val shot = Shot(item.id, item.uri.orEmpty(), item.copiedAt)
         val picked = item.id in selected
-        return MirzaShotCard.picture(context, palette, shots, shot, pinned = true, onLong = { select(item, true) }) { action ->
+        return MirzaShotCard.picture(context, palette, shots, shot, pinned = item.pinned, onLong = { select(item, true) }) { action ->
             when {
                 selected.isNotEmpty() -> select(item, !picked)
+                action == ShotAction.PIN && !item.pinned -> keepShot(shot)
                 action == ShotAction.PIN -> {
-                    clipboard.store.delete(item.id)
+                    clipboard.store.pin(item.id, false) // it stays, and expires like the others
                     clipboard.report("unpin")
                 }
                 else -> onShot(action, shot)
@@ -497,8 +498,6 @@ class MirzaClipboardPanel(
             item.pinned == on -> Unit
             // The system clip is not in the history yet: keep it, pinned, if it may be kept (checked again there).
             item.id == SYSTEM_ID -> clipboard.pinSystemClip()
-            // A kept screenshot is only kept while pinned: unpinned, it goes (review TOPROW 1, F3).
-            item.uri != null && !on -> clipboard.store.delete(item.id)
             else -> clipboard.store.pin(item.id, on)
         }
         clipboard.report(if (on) "pin" else "unpin")

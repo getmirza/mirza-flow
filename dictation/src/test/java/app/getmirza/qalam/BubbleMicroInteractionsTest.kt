@@ -109,6 +109,20 @@ class BubbleMicroInteractionsTest {
         assertEquals(DictationState.Idle, controller.state)
     }
 
+    /** Owner, 28 Nov: "three seconds is too long for the cancel; make it one second". */
+    @Test
+    fun `the cancel can be taken back for one second, not three`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("یک ثانیه"), ServerMessage.Finished("t5"))
+        ports.delays.clear()
+        tap(4_000) // cancel
+        assertTrue("cancelled", controller.cancelPending)
+        assertEquals("the undo window is one second", listOf(1_000L), ports.delays)
+    }
+
     @Test
     fun `a second tap within three seconds of the cancel takes it back and the text is typed`() {
         tap(0)
@@ -120,6 +134,84 @@ class BubbleMicroInteractionsTest {
         ports.cleanupDone!!(Result.success("بماند."))
         tap(5_000) // undo
         assertEquals(listOf("بماند."), ports.committed)
+    }
+
+    // ---- Owner, 28 Nov: Enter during a dictation takes the words as they are and goes on; no tidy, nothing wiped.
+
+    @Test
+    fun `Enter during the tidy writes the words as said and the late tidy is dropped`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000)
+        speak(ServerMessage.Final("سلام خوبی"), ServerMessage.Finished("t6"))
+        assertEquals(DictationState.Cleaning, controller.state)
+        assertTrue("taken", controller.acceptNow())
+        assertEquals(listOf("سلام خوبی"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+        ports.cleanupDone!!(Result.success("سلام، خوبی؟"))
+        ports.runDelayed()
+        assertEquals("the tidy that came late is not written", listOf("سلام خوبی"), ports.committed)
+    }
+
+    @Test
+    fun `Enter while the last words are awaited writes what was heard and later words are dropped`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        speak(ServerMessage.Final("تا اینجا"))
+        tap(2_000)
+        assertTrue("still waiting: ${controller.state}", controller.state is DictationState.Finishing)
+        assertTrue(controller.acceptNow())
+        assertEquals(listOf("تا اینجا"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `Enter with nothing under way or nothing heard leaves Enter alone`() {
+        assertFalse("idle", controller.acceptNow())
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        assertFalse("nothing heard yet", controller.acceptNow())
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    /** Review of 28 Nov, finding 1: words that clean to nothing are not taken; the recording goes on, mic and link. */
+    @Test
+    fun `Enter with only a blank-audio tag heard leaves the recording running`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        speak(ServerMessage.Final("[BLANK_AUDIO]"))
+        assertFalse(controller.acceptNow())
+        assertTrue("still recording: ${controller.state}", controller.state is DictationState.Recording)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    /** Review of 28 Nov, findings 2 and 3: moved on with no words shown yet, the late answer is kept, never written. */
+    @Test
+    fun `moving on before any words show sends the late answer to the recent list, not the field`() {
+        tap(0)
+        ports.listener!!.onOpen()
+        frame(1)
+        tap(2_000) // let go before any words came
+        assertTrue("waiting: ${controller.state}", controller.state is DictationState.Finishing)
+        assertFalse("nothing to take yet", controller.acceptNow())
+        assertTrue(controller.leaveField())
+        speak(ServerMessage.Final("دیر رسید"), ServerMessage.Finished("t7"))
+        ports.cleanupDone?.invoke(Result.success("دیر رسید."))
+        ports.runDelayed()
+        assertTrue("not written: ${ports.committed}", ports.committed.isEmpty())
+        assertTrue("kept: ${ports.heard}", ports.heard.any { "دیر رسید" in it })
+        // The next dictation writes again.
+        tap(10_000)
+        ports.listener!!.onOpen()
+        frame(11)
+        tap(12_000)
+        speak(ServerMessage.Final("بعدی"), ServerMessage.Finished("t8"))
+        ports.cleanupDone?.invoke(Result.success("بعدی."))
+        assertEquals(listOf("بعدی."), ports.committed)
     }
 
     // ---- 4. Double tap opens the list of recent dictations; nothing is recorded or typed.

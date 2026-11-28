@@ -129,19 +129,19 @@ class MirzaLookAuditTest {
         assertFalse(service.contains("vazir", ignoreCase = true))
     }
 
-    /** ظ۱۰: «Mirza Persian Keyboard», app.getmirza.keyboard.full, installed beside the untouched voice keyboard. */
+    /** ظ۱۰: «Mirza Voice Keyboard» on the voice keyboard's id (owner, 28 Nov: one product, «کیبرد صوتی میرزا»). */
     @Test
-    fun `the app is named mirza persian keyboard and takes the voice keyboard's id`() {
+    fun `the app is named mirza voice keyboard and takes the voice keyboard's id`() {
         // Owner, 27 Nov: "we do not want two keyboard apps any more"; it installs over the voice keyboard.
         assertTrue(File("build.gradle").readText().contains("applicationId 'app.getmirza.keyboard'\n"))
         val en = File("src/full/res/values-en/strings.xml").readText()
         val fa = File("src/full/res/values/strings.xml").readText()
         for (name in listOf("keyboard_app_name", "ime_name", "keyboard_display_name")) {
-            assertTrue(name, en.contains("<string name=\"$name\">Mirza Persian Keyboard</string>"))
-            assertTrue(name, fa.contains("<string name=\"$name\">کیبرد فارسی میرزا</string>"))
+            assertTrue(name, en.contains("<string name=\"$name\">Mirza Voice Keyboard</string>"))
+            assertTrue(name, fa.contains("<string name=\"$name\">کیبرد صوتی میرزا</string>"))
         }
         val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
-        assertTrue(app.contains("AppName(\"کیبرد فارسی میرزا\", \"Mirza Persian Keyboard\")"))
+        assertTrue(app.contains("AppName(\"کیبرد صوتی میرزا\", \"Mirza Voice Keyboard\")"))
         assertTrue(File("../../keyboard/build.gradle.kts").readText().contains("applicationId = \"app.getmirza.keyboard\""))
         assertTrue(File("../../keyboard/src/main/res/values-en/strings.xml").readText().contains("Mirza Persian Voice Keyboard"))
     }

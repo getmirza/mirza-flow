@@ -353,6 +353,12 @@ public abstract class AddOnsFactory<E extends AddOn> {
     // also, allow overriding internal packs with externals with the same ID
     mAddOns.removeAll(external);
     mAddOns.addAll(external);
+    // Mirza (owner, 28 Nov: "the language key needs a second tap"): a pack built into the app is also found as an
+    // external add-on of the same package, with another API version, so removeAll above kept both and every language
+    // was in the cycle twice. One entry per id; a later one (external) overrides, as removeAll intends.
+    final List<E> unique = oneOfEach(mAddOns);
+    mAddOns.clear();
+    mAddOns.addAll(unique);
     Logger.d(mTag, "Have %d add on for %s", mAddOns.size(), getClass().getName());
 
     for (E addOn : mAddOns) {
@@ -369,6 +375,13 @@ public abstract class AddOnsFactory<E extends AddOn> {
     // sort order (from minimum to maximum)
     Collections.sort(mAddOns, new AddOnsComparator(mContext.getPackageName()));
     Logger.d(mTag, "Have %d add on for %s (after sort)", mAddOns.size(), getClass().getName());
+  }
+
+  /** One add-on per id, in the order of each id's first place, the last one of an id winning. */
+  static <A extends AddOn> List<A> oneOfEach(List<A> addOns) {
+    final java.util.LinkedHashMap<String, A> byId = new java.util.LinkedHashMap<>();
+    for (A addOn : addOns) byId.put(addOn.getId(), addOn);
+    return new ArrayList<>(byId.values());
   }
 
   private List<E> getExternalAddOns() {

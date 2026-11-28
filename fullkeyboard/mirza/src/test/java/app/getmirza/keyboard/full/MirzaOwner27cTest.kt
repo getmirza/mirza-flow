@@ -219,7 +219,7 @@ class MirzaOwner27cTest {
     // ---- 4. «فارسی بگو، انگلیسی بنویس» ----
 
     @Test
-    fun `the persian-to-english button is not on the normal screen and sits in the three dots bar under a clear persian name`() {
+    fun `the persian-to-english key is not on the normal screen and sits left of space with the language sign`() {
         kb.start()
         layout()
         fun cryptic() = (shownTexts() + names()).filter { "EN" in it || "→" in it }
@@ -228,10 +228,12 @@ class MirzaOwner27cTest {
         kb.tap(kb.voiceView, dots)
         layout()
         assertEquals("no «FA→EN» in the bar either", emptyList<String>(), cryptic())
-        // O27C review 1: the whole name wrapped to two lines on a 360 dp phone. The bar shows «انگلیسی بنویس»; the
-        // button's name for the screen reader is the whole «فارسی بگو، انگلیسی بنویس».
-        assertTrue("the bar shows «$englishShort» written out: ${shownTexts()}", englishShort in shownTexts())
-        assertEquals("the button with the whole name shows it", englishShort, (button(english) as TextView).text.toString())
+        // Owner, 28 Nov: no words in the bar; one key with the language sign, left of space. The screen reader names
+        // it in full: «فارسی بگو، انگلیسی بنویس».
+        assertFalse("no «$englishShort» written in the bar: ${shownTexts()}", englishShort in shownTexts())
+        val key = button(english)
+        assertTrue("a key with the language sign: $key", key is android.widget.ImageView)
+        assertTrue("left of space: ${box(key)} and ${box(button(space))}", box(key)[2] <= box(button(space))[0])
     }
 
     @Test
@@ -253,7 +255,7 @@ class MirzaOwner27cTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp-mdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun `every name in the three dots bar is whole and on one line on a 360 dp phone`() {
+    fun `every tool in the three dots bar is a whole sign on a 360 dp phone`() {
         kb.start()
         val root = kb.keysView.parent as FrameLayout
         fun lay() {
@@ -263,14 +265,13 @@ class MirzaOwner27cTest {
         lay()
         kb.tap(kb.voiceView, dots)
         lay()
-        for ((name, shown) in listOf(english to englishShort, recent to recent)) {
-            val label = button(name) as TextView
-            assertEquals("written out", shown, label.text.toString())
-            assertEquals("«$name» is on one line", 1, label.lineCount)
-            assertEquals("«$name» is not cut", 0, label.layout.getEllipsisCount(0))
-            assertTrue("«$name» fits its room: ${label.layout.getLineWidth(0)} in ${label.width}", label.layout.getLineWidth(0) <= label.width)
-            assertTrue("«$name» stays readable: ${label.textSize}", label.textSize >= 10f)
+        // Owner, 28 Nov: these two are signs now (the wave, the language sign), so no name can wrap or be cut.
+        for (name in listOf(english, recent)) {
+            val view = button(name)
+            assertTrue("«$name» is a sign, not words: $view", view is android.widget.ImageView)
+            assertTrue("«$name» is whole on the screen: ${box(view)}", box(view)[0] >= 0f && box(view)[2] <= 360f && view.width > 0)
         }
+        for (text in shownTexts()) assertFalse("no tool written out: «$text»", text == recent || text == englishShort)
     }
 
     // ---- 5. Status texts ----
@@ -285,8 +286,9 @@ class MirzaOwner27cTest {
     @Test
     fun `while recording the status says it is hearing, and while waiting that it prepares the text`() {
         for (offline in listOf(false, true)) {
-            assertTrue(VoicePanel.statusText(DictationState.Recording(""), offline).startsWith("دارم می‌شنوم…"))
-            assertEquals("دارم می‌شنوم…", VoicePanel.statusText(DictationState.Connecting, offline))
+            // Owner, 28 Nov: «صحبت کنید…», a call to action, in place of «دارم می‌شنوم…».
+            assertEquals("صحبت کنید…", VoicePanel.statusText(DictationState.Recording(""), offline))
+            assertEquals("صحبت کنید…", VoicePanel.statusText(DictationState.Connecting, offline))
             assertEquals("the words said so far replace it", "سلام دنیا", VoicePanel.statusText(DictationState.Recording("سلام دنیا"), offline))
             for (waiting in listOf(
                 DictationState.Finishing(""),
@@ -296,9 +298,11 @@ class MirzaOwner27cTest {
             )) assertEquals("$waiting", "دارم متن را آماده می‌کنم…", VoicePanel.statusText(waiting, offline))
             assertEquals("the words heard stay while the rest comes", "سلام", VoicePanel.statusText(DictationState.Finishing("سلام"), offline))
         }
-        // No bare «با سرور»: where the speech is turned into text is said in words (spec ب۷).
-        assertEquals("دارم می‌شنوم…\nتبدیل صدا به متن: با سرور", VoicePanel.statusText(DictationState.Recording(""), false))
-        assertEquals("دارم می‌شنوم…\nتبدیل صدا به متن: داخل گوشی", VoicePanel.statusText(DictationState.Recording(""), true))
+        // Owner, 28 Nov: no «تبدیل صدا به متن: سرور» from the start ("vague and geeky").
+        for (offline in listOf(false, true)) {
+            val said = VoicePanel.statusText(DictationState.Recording(""), offline)
+            assertFalse("no server or phone named: «$said»", "سرور" in said || "گوشی" in said || "تبدیل" in said)
+        }
     }
 
     @Test
@@ -324,13 +328,14 @@ class MirzaOwner27cTest {
     // ---- Audit F05: the last five dictations, one tap away ----
 
     @Test
-    fun `the three dots bar has the recent dictations by name, shows the last five, and a tap writes one`() {
+    fun `the three dots bar has the recent dictations with the wave, shows the last five, and a tap writes one`() {
         (1..7).forEach { RecentDictations.add(context, "دیکتهٔ شمارهٔ $it") }
         kb.start()
         layout()
         kb.tap(kb.voiceView, dots)
         layout()
-        assertTrue("«$recent» is written out in the bar: ${shownTexts()}", recent in shownTexts())
+        // Owner, 28 Nov: the wave again, as before («دیکته‌های اخیر هم همون نماد وویس قبلی بود؛ خوب بود»).
+        assertTrue("«$recent» has the wave: ${button(recent)}", button(recent) is android.widget.ImageView)
         kb.tap(kb.voiceView, recent)
         layout()
         val listed = shownTexts().filter { it.startsWith("دیکتهٔ شمارهٔ") }

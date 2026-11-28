@@ -62,6 +62,7 @@ class MirzaClipStore(
         val added = MirzaClipHistory.add(list, text, minOf(copiedAt, clock()), formatted)
         added.firstOrNull { it.text.trim() == text.trim() }?.let { MirzaClipHistory.pin(added, it.id, true) } ?: list
     }
+    fun addShot(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addShot(it, uri, label, minOf(takenAt, clock())) }
     fun addImage(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addImage(it, uri, label, minOf(takenAt, clock())) }
     fun delete(id: Long) = change { MirzaClipHistory.delete(it, id) }
     fun deleteUnpinned() = change { MirzaClipHistory.deleteUnpinned(it) }
