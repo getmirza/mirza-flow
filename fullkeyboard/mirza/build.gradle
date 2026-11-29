@@ -17,7 +17,9 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 // the app, so it never installs itself and its update chip opens the store page (MirzaUpdates, keyboard/UPDATES.md).
 // U3: a store build adds src/store/AndroidManifest.xml (no install permissions, no installer receivers) instead of
 // src/selfUpdate/AndroidManifest.xml (the silent-install permission and the installer's receiver).
-// The stores' payment screens (the voice keyboard's bazaar and myket source sets) are not part of the full keyboard yet.
+// Each store build also takes that store's payment screen from the voice keyboard (../keyboard/src/bazaar or
+// src/myket: Bazaar's Poolakey, Myket's billing client), since both stores sell only through themselves (owner, 29 Nov:
+// publish the full keyboard on Bazaar and Myket; docs/STORE_RELEASE_PLAN_2026-11.md).
 def store = providers.gradleProperty('store').getOrElse('')
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
@@ -42,6 +44,13 @@ android {
         def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
+        if (store == 'myket') {
+            // Myket's public app key, from ~/.gradle/gradle.properties or -P; never in the source.
+            buildConfigField 'String', 'MYKET_RSA_KEY', "\"${providers.gradleProperty('myketRsaKey').getOrElse('')}\""
+            manifestPlaceholders['marketApplicationId'] = 'ir.mservices.market'
+            manifestPlaceholders['marketBindAddress'] = 'ir.mservices.market.InAppBillingService.BIND'
+            manifestPlaceholders['marketPermission'] = 'ir.mservices.market.BILLING'
+        }
         // Words for analysis (spec ا۶, WordReporter): unset until the server exists and the owner approves the policy
         // text and the disclosure (plan C2b human gate). Empty = nothing is kept or sent.
         buildConfigField 'String', 'WORD_REPORT_URL', '""'
@@ -51,8 +60,8 @@ android {
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
-            java.srcDirs = ["${kb}/src/main/java", 'src/main/java']
-            kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java']
+            java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
+            kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
         }
         // The keyboard service, app class and full-keyboard strings/defaults override the voice keyboard's.
@@ -133,6 +142,9 @@ dependencies {
     implementation project(':ime:voiceime')
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
+    // The store builds' payment libraries, the same versions as the voice keyboard's (../keyboard/build.gradle.kts).
+    if (store == 'bazaar') implementation 'com.github.cafebazaar.Poolakey:poolakey:2.3.0'
+    if (store == 'myket') implementation 'com.github.myketstore:myket-billing-client:1.19'
     testImplementation 'junit:junit:4.13.2'
     // Robolectric runner and Rx test schedulers; the image-insert proxy; the native dictionary's Java side (typing bench).
     testImplementation project(':ime:base-test')
@@ -147,6 +159,8 @@ androidComponents {
     // U3: the site and test builds install their own updates (src/selfUpdate); a store build never does (src/store).
     onVariants(selector().all()) { variant ->
         variant.sources.manifests.addStaticManifestFile(store ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
+        // The store's payment screen (and for Myket its billing permission and query).
+        if (store) variant.sources.manifests.addStaticManifestFile("${kb}/src/${store}/AndroidManifest.xml")
     }
     onVariants(selector().withBuildType('release')) { variant ->
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
