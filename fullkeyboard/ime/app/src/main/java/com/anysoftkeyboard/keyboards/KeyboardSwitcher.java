@@ -471,6 +471,12 @@ public class KeyboardSwitcher {
    */
   public static volatile boolean sMirzaSymbolsLatinDigits = true;
 
+  /** The language the language key goes to next, for its «فا | EN» line (owner, 29 Nov, spec ن۲۰). */
+  @Nullable public static volatile String sMirzaNextLettersLocale;
+
+  /** The languages that are on, in order (same use). */
+  @Nullable public static volatile String[] sMirzaLettersLocales;
+
   /** The Mirza number pads: phone, number and date-time (one keypad, no gaps; owner, 29 Nov). */
   public static boolean isMirzaPad(@Nullable AnyKeyboard keyboard) {
     if (keyboard == null) return false;
@@ -822,6 +828,10 @@ public class KeyboardSwitcher {
         selectedKeyboard = 0;
       }
 
+      sMirzaNextLettersLocale = mAlphabetKeyboardsCreators[selectedKeyboard].getKeyboardLocale();
+      final String[] locales = new String[keyboardsCount];
+      for (int i = 0; i < keyboardsCount; i++) locales[i] = mAlphabetKeyboardsCreators[i].getKeyboardLocale();
+      sMirzaLettersLocales = locales;
       return mAlphabetKeyboardsCreators[selectedKeyboard].getName();
     }
   }
