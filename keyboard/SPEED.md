@@ -197,3 +197,6 @@ Sent to the owner's phone before a gate pass (owner asked to test). Three tries 
 
 ### 1.0.32-alpha44 release gate (28 Nov, load under 4)
 First run stopped: the tap injector was killed (exit 137). Second run passed, inside the baseline allowances: key_reaction p50/p95 24/105 ms, char_written 11/102 ms, suggestions 1/3 ms, open_cold 43 ms, open_warm 9/11 ms, switch 12/20 ms, typing_slow 64.51%, swiping_slow 47.69%, 10 taps a second: all 200 characters in order (tap pace mean 99.99 ms, p95 jitter 5 ms).
+
+### 1.0.33-alpha45 release gate (29 Nov, load 3.61)
+First run passed, inside the baseline allowances: key_reaction p50/p95 26/106 ms, char_written 15/103 ms, suggestions 1/3 ms, open_cold 32 ms, open_warm 10/12 ms, switch 8/16 ms, typing_slow 70.43%, swiping_slow 50.00%, 10 taps a second: all 200 characters in order (tap pace mean 100.10 ms, p95 jitter 20 ms).
