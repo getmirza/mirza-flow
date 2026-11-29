@@ -4,6 +4,14 @@ Spec rows ع۱–ع۵ (work package B1+B2, wave 2b reviews D-2 and R10). Code: `
 (`fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/FieldContext.kt`). Tests: `FieldContextTest`,
 `MirzaDigitFieldTest`, `MirzaDigitSafetyTest`.
 
+## The setting «عدد روی حروف» (owner, 29 Nov; spec ع۶)
+
+Persian (the default): the Persian letters show Persian digits, and the Persian symbols page shows English digits
+first (Persian on its page 2). English: the letters show English digits, the symbols page Persian first. Automatic:
+the precedence below decides (the behaviour before 29 Nov), the symbols page Persian first. With Persian or English
+only steps 1 to 3 below still apply before the choice: password, the field's declared kind, a number being typed.
+Code: `MirzaLetterDigits` (`MirzaKeysSettings.kt`), `KeyboardSwitcher.sMirzaSymbolsLatinDigits`. Test: `MirzaDigitChoiceTest`.
+
 ## Precedence (the first that applies decides)
 
 1. Password field: the layout's own digits; no conversion of any kind.

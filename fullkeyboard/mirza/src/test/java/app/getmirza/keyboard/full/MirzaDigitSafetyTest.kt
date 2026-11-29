@@ -44,7 +44,10 @@ class MirzaDigitSafetyTest {
     }
 
     @After
-    fun tearDown() = kb.stop()
+    fun tearDown() {
+        MirzaLetterDigits.set(kb.service, MirzaLetterDigits.Choice.PERSIAN)
+        kb.stop()
+    }
 
     private fun select(start: Int, end: Int) {
         field.setSelection(start, end)
@@ -238,6 +241,8 @@ class MirzaDigitSafetyTest {
 
     @Test
     fun `D-2 the real number row in a form field shows latin digits and its long press persian`() {
+        // The «خودکار» choice of «عدد روی حروف» (ع۶); the default Persian choice is MirzaDigitChoiceTest.
+        MirzaLetterDigits.set(kb.service, MirzaLetterDigits.Choice.AUTO)
         kb.open(kb.textField().apply { imeOptions = EditorInfo.IME_ACTION_NEXT })
         assertEquals("1234567890", kb.numberRow())
         kb.open(kb.textField())

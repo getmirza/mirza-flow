@@ -56,10 +56,12 @@ data class FieldContext(
      * 7. a form-like field ([formLike]): Latin;
      * 8. the layout's own digits ([layoutShape]; null on a layout without its own choice).
      */
-    fun wantedShape(before: CharSequence, remembered: DigitShape?, layoutShape: DigitShape?): DigitShape? {
+    fun wantedShape(before: CharSequence, remembered: DigitShape?, layoutShape: DigitShape?, chosen: DigitShape? = null): DigitShape? {
         if (kind == FieldKind.PASSWORD) return layoutShape
         requiredShape?.let { return it }
         numberRunShape(before)?.let { return it }
+        // «عدد روی حروف» (spec ع۶): the person's choice for the Persian keys, unless it is «خودکار» (null).
+        if (chosen != null && layoutShape == DigitShape.PERSIAN) return chosen
         if (learnsDigitShape) remembered?.let { return it }
         return letterScript(before) ?: localeShape ?: (if (formLike && layoutShape != null) DigitShape.LATIN else layoutShape)
     }

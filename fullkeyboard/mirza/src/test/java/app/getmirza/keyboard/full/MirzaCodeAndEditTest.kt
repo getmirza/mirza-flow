@@ -367,15 +367,16 @@ class MirzaCodeAndEditTest {
         }
         assertEquals("²³∞°", kb.field.value)
         kb.field.appReplace("")
-        // Persian symbols page.
+        // Persian symbols page (ع۶: page 1 has the Latin digits while the letters show Persian ones).
         kb.press(KeyCodes.MODE_SYMBOLS)
-        for ((key, math) in listOf('۲' to '²', '۳' to '³', '۸' to '∞', '۰' to '°', '=' to '≠', '<' to '≤', '>' to '≥', '+' to '±', '*' to '×', '/' to '√', '/' to '÷')) kb.longPress(key.code, math)
+        for ((key, math) in listOf('2' to '²', '3' to '³', '8' to '∞', '0' to '°', '=' to '≠', '<' to '≤', '>' to '≥', '+' to '±', '*' to '×', '/' to '√', '/' to '÷')) kb.longPress(key.code, math)
         assertEquals("²³∞°≠≤≥±×√÷", kb.field.value)
-        assertTrue("the Persian digit still offers its Latin digit first", keys().first { it.primaryCode == '۲'.code }.popupCharacters.toString().startsWith("2"))
-        kb.press(KeyCodes.MODE_SYMBOLS) // page 2: Latin digits
+        assertTrue("the Latin digit offers its Persian digit first", keys().first { it.primaryCode == '2'.code }.popupCharacters.toString().startsWith("۲"))
+        kb.press(KeyCodes.MODE_SYMBOLS) // page 2: Persian digits
         kb.field.appReplace("")
-        for ((key, math) in listOf('2' to '²', '3' to '³', '8' to '∞', '0' to '°')) kb.longPress(key.code, math)
+        for ((key, math) in listOf('۲' to '²', '۳' to '³', '۸' to '∞', '۰' to '°')) kb.longPress(key.code, math)
         assertEquals("²³∞°", kb.field.value)
+        assertTrue("the Persian digit still offers its Latin digit first", keys().first { it.primaryCode == '۲'.code }.popupCharacters.toString().startsWith("2"))
         // English letters and symbols.
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         english()

@@ -300,8 +300,11 @@ public class KeyboardSwitcher {
     final boolean persian = mirzaLettersArePersian();
     // the space bar names the letters' language, so a page is built again when that language changes
     final String language = persian ? "فارسی" : mirzaLettersName();
-    if (!language.equals(mMirzaSymbolsLanguage)) {
-      mMirzaSymbolsLanguage = language;
+    // Mirza (owner, 29 Nov, spec ع۶): with Persian digits on the letters the symbols page shows English ones first.
+    final boolean swapDigits = persian && sMirzaSymbolsLatinDigits;
+    final String pages = language + (swapDigits ? "/latin" : "");
+    if (!pages.equals(mMirzaSymbolsLanguage)) {
+      mMirzaSymbolsLanguage = pages;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
       mSymbolsKeyboardsArray[MIRZA_CODE_INDEX] = null;
@@ -333,6 +336,7 @@ public class KeyboardSwitcher {
       mLastSelectedSymbolsKeyboard = keyboardIndex;
       keyboard.loadKeyboard(
           (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens);
+      if (swapDigits && keyboardIndex != MIRZA_CODE_INDEX) mirzaSwapDigits(keyboard);
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     } else if (keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) {
       switch (keyboardIndex) {
@@ -448,6 +452,30 @@ public class KeyboardSwitcher {
   }
 
   @Nullable private String mMirzaSymbolsLanguage;
+
+  /**
+   * Mirza «عدد روی حروف» (owner, 29 Nov, spec ع۶): true when the Persian letters show Persian digits, so the Persian
+   * symbols pages swap theirs (English digits on page 1, Persian on page 2). Set by MirzaLetterDigits.
+   */
+  public static volatile boolean sMirzaSymbolsLatinDigits = true;
+
+  /** Each digit key types the other shape; its long press offers the shape it had («۲» → «2», long press «۲²»). */
+  private static void mirzaSwapDigits(AnyKeyboard keyboard) {
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      final int code = key.getPrimaryCode();
+      final int other;
+      if (code >= '0' && code <= '9') other = 0x6F0 + (code - '0');
+      else if (code >= 0x6F0 && code <= 0x6F9) other = '0' + (code - 0x6F0);
+      else continue;
+      key.mCodes = new int[] {other};
+      key.label = String.valueOf((char) other);
+      final String popup = key.popupCharacters == null ? "" : key.popupCharacters.toString();
+      final boolean digitFirst = !popup.isEmpty() && Character.isDigit(popup.charAt(0));
+      key.popupCharacters = (char) code + (digitFirst ? popup.substring(1) : popup);
+      // a key that had no long press gets the engine's one-row popup (AnyKeyboard does this at load)
+      if (key.popupResId == 0) key.popupResId = com.menny.android.anysoftkeyboard.R.xml.popup_one_row;
+    }
+  }
 
   private String mirzaLettersName() {
     final AnyKeyboard letters =

@@ -79,7 +79,13 @@ class MirzaDigitFieldTest {
     }
 
     @After
-    fun tearDown() = kb.stop()
+    fun tearDown() {
+        MirzaLetterDigits.set(kb.service, MirzaLetterDigits.Choice.PERSIAN)
+        kb.stop()
+    }
+
+    /** ع۱, ع۲ are the «خودکار» choice of «عدد روی حروف» since 29 Nov (ع۶); the default is Persian. */
+    private fun automatic() = MirzaLetterDigits.set(kb.service, MirzaLetterDigits.Choice.AUTO)
 
     /** ع۱ (owner, 3 Azar): Persian text gets Persian digits; the long press gives the Latin one; a number goes on in its shape. */
     @Test
@@ -104,6 +110,7 @@ class MirzaDigitFieldTest {
     /** ع۱: Latin text before the cursor gets Latin digits on the Persian keys too. */
     @Test
     fun `after english text the persian number row types latin digits`() {
+        automatic()
         kb.field.appReplace("see you at ")
         kb.idle()
         assertEquals("1234567890", kb.numberRow())
@@ -153,6 +160,7 @@ class MirzaDigitFieldTest {
     /** ع۲: two numbers started with the long press in one app teach it; other apps keep theirs; the setting forgets. */
     @Test
     fun `two numbers started with the long press teach the app its digits, kept on the phone, and the setting forgets them`() {
+        automatic()
         text("کد ")
         kb.longPress('۱'.code, '1')
         kb.press('۲'.code)
