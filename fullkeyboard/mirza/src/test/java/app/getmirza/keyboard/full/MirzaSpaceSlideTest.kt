@@ -229,23 +229,23 @@ class MirzaSpaceSlideTest {
     }
 
     /**
-     * Owner, 27 Nov: a hold on space is the key's own long press (in Persian it writes the half-space); with the
-     * setting off a slide after it moves no cursor and switches nothing. With the setting on the long press waits for
-     * the lift, so a slide after any hold switches the language and writes nothing (owner, 27 Nov: "we HOLD the space
-     * bar and move left and right").
+     * Owner, 29 Nov (Samsung): a hold on space and then a slide holds the cursor, with the setting on or off. The key's
+     * own long press (the half-space) waits for the lift, so the slide writes nothing and switches nothing. Before,
+     * with the setting off the long press came at 600 ms and blocked the slide, and with it on the slide switched the
+     * language.
      */
     @Test
-    fun `holding space switches no language and a slide after the hold moves no cursor`() {
+    fun `holding space and then sliding moves the cursor, writes nothing and switches no language`() {
         field("سلام", 2)
         slideOnSpace(-60, rest = 1500)
         assertTrue("the hold switched nothing: ${locale()}", persianLetters())
-        assertEquals("the key's own long press wrote the half-space", "سل\u200Cام", kb.field.value)
-        assertEquals("the cursor is after it, the slide moved nothing", 3, cursor())
+        assertEquals("no half-space", "سلام", kb.field.value)
+        assertEquals("left in Persian text: on to the end", 4, cursor())
         MirzaSpaceLanguage.set(context, true)
-        slideOnSpace(-60, rest = 1500)
-        assertTrue("with the language slide on, the slide after the hold switches to the previous language: ${locale()}", locale().startsWith("ar"))
-        assertEquals("and the hold wrote nothing", "سل\u200Cام", kb.field.value)
-        assertEquals("no cursor move", 3, cursor())
+        slideOnSpace(60, rest = 1500)
+        assertTrue("with the language slide on too: ${locale()}", persianLetters())
+        assertEquals("سلام", kb.field.value)
+        assertEquals("right: back to the start", 0, cursor())
     }
 
     /** Review 1, finding 3: past the start or end of the text nothing is sent, so no app can move to another field. */

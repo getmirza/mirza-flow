@@ -1451,6 +1451,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         },
         pressCancelled = { MirzaTouchBias.shared.pressUp() }, // A6 counts the space press as ended
         stepStarts = { forgetUnreportedOwnEdits() }, // س۲: the slide's reports are moves, not late typing
+        multiLine = { (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 },
     )
 
     /** ن۲ (owner, 27 Nov): with the setting on, the space-bar slide switches the language; off, it is [spaceSlide]'s. */
