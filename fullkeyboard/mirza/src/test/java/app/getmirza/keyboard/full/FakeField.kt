@@ -317,6 +317,24 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
                 text.delete(selStart - n, selStart); move(selStart - n)
             }
             KeyEvent.KEYCODE_ENTER -> commitText("\n", 1)
+            // An editor's arrow keys up and down: one line, the same place in it, or the start or end of the text.
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val v = text.toString()
+                val lineStart = v.lastIndexOf('\n', selStart - 1) + 1
+                val column = selStart - lineStart
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    if (lineStart == 0) move(0) else {
+                        val prevStart = v.lastIndexOf('\n', lineStart - 2) + 1
+                        move(minOf(prevStart + column, lineStart - 1))
+                    }
+                } else {
+                    val lineEnd = v.indexOf('\n', selStart).let { if (it < 0) v.length else it }
+                    if (lineEnd == v.length) move(v.length) else {
+                        val nextEnd = v.indexOf('\n', lineEnd + 1).let { if (it < 0) v.length else it }
+                        move(minOf(lineEnd + 1 + column, nextEnd))
+                    }
+                }
+            }
             KeyEvent.KEYCODE_SPACE -> commitText(" ", 1)
         }
         return true

@@ -87,6 +87,15 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private static final float SPACE_SLIDE_START_DP = 16f;
   private static final float SPACE_SLIDE_STEP_DP = 10f;
   private static final long SPACE_SLIDE_MIN_MS = 150;
+  // Mirza (owner, 29 Nov, Samsung): a finger that rests on space this long before the slide starts holds the cursor:
+  // it moves one place per step sideways and one line per SPACE_SLIDE_LINE_DP up or down. Quicker, the slide is a
+  // flick that switches the language (setting on), with no wait at all, also when the finger lifts before any move.
+  public static final long SPACE_SLIDE_HOLD_MS = 400;
+  private static final float SPACE_SLIDE_LINE_DP = 24f;
+  private final float mSpaceSlideLinePx;
+  /** This slide holds the cursor (it began after a rest of SPACE_SLIDE_HOLD_MS): up and down move lines. */
+  private boolean mSpaceSlideHeld;
+  private float mSpaceSlideAnchorY;
   private final float mSpaceSlideHoldCancelPx;
   private final float mSpaceSlideStartPx;
   private final float mSpaceSlideStepPx;
@@ -102,7 +111,16 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
 
   /** Mirza: who acts on a space-bar slide (set by the Mirza app); null sends the engine's swipes. */
   public interface MirzaSpaceSlide {
-    void onSpaceSlideStart();
+    /** {@code held}: the finger rested on space before it moved, so the slide holds the cursor (owner, 29 Nov). */
+    void onSpaceSlideStart(boolean held);
+
+    /** One line up or down, in a held slide only. */
+    default void onSpaceSlideLine(boolean up) {}
+
+    /** A quick sideways flick switches the language: no wait before it starts, and a lift past the start counts. */
+    default boolean flickSwitchesLanguage() {
+      return false;
+    }
 
     void onSpaceSlideStep(boolean left);
 
@@ -138,6 +156,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     mSpaceSlideHoldCancelPx = SPACE_SLIDE_HOLD_CANCEL_DP * density;
     mSpaceSlideStartPx = SPACE_SLIDE_START_DP * density;
     mSpaceSlideStepPx = SPACE_SLIDE_STEP_DP * density;
+    mSpaceSlideLinePx = SPACE_SLIDE_LINE_DP * density;
 
     mExtensionKeyboardPopupOffset = 0;
     mDisposables.add(
@@ -288,7 +307,8 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     }
     if (!mSpaceSliding) {
       if (action == MotionEvent.ACTION_POINTER_DOWN) mSpaceSlideBlocked = true;
-      if (action != MotionEvent.ACTION_MOVE
+      final boolean lift = action == MotionEvent.ACTION_UP;
+      if ((action != MotionEvent.ACTION_MOVE && !lift)
           || mSpaceSlideBlocked
           || !mIsFirstDownEventInsideSpaceBar
           || mMiniKeyboardPopup.isShowing()
@@ -299,28 +319,51 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
       if (index < 0) return false;
       final float dx = me.getX(index) - mFirstTouchPoint.x;
       final float dy = me.getY(index) - mFirstTouchPoint.y;
+      final long age = me.getEventTime() - mSpaceSlideDownTime;
+      final MirzaSpaceSlide listener = sMirzaSpaceSlide;
+      final boolean held = age >= SPACE_SLIDE_HOLD_MS;
+      final boolean flick = !held && listener != null && listener.flickSwitchesLanguage();
+      if (held && !lift) {
+        // A held finger may go any way: up and down move lines.
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < mSpaceSlideStartPx) return false;
+        mKeyPressTimingHandler.cancelLongPressTimer();
+        startSpaceSlide(true);
+        final boolean sideways = Math.abs(dx) >= Math.abs(dy);
+        final boolean left = dx < 0;
+        mSpaceSlideAnchorX = sideways ? mFirstTouchPoint.x + (left ? -mSpaceSlideStartPx : mSpaceSlideStartPx) : mFirstTouchPoint.x;
+        mSpaceSlideAnchorY = mFirstTouchPoint.y;
+        if (sideways) spaceSlideStep(left);
+        spaceSlideSteps(me.getX(index));
+        spaceSlideLines(me.getY(index));
+        return true;
+      }
       if (Math.abs(dx) <= Math.abs(dy)) return false;
       if (!mSpaceSlideCandidate && Math.abs(dx) >= mSpaceSlideHoldCancelPx) {
         mSpaceSlideCandidate = true;
         mKeyPressTimingHandler.cancelLongPressTimer(); // a sideways finger is not a hold
       }
-      if (Math.abs(dx) < mSpaceSlideStartPx || me.getEventTime() - mSpaceSlideDownTime < SPACE_SLIDE_MIN_MS) {
+      if (Math.abs(dx) < mSpaceSlideStartPx || (!flick && age < SPACE_SLIDE_MIN_MS)) {
         return false;
       }
-      mSpaceSliding = true;
-      disableTouchesTillFingersAreUp();
-      final MirzaSpaceSlide slide = sMirzaSpaceSlide;
-      if (slide != null) slide.onSpaceSlideStart();
+      if (lift && !flick) return false;
+      startSpaceSlide(false);
       // The first step at the start distance, then the steps the finger has already covered past it.
       final boolean left = dx < 0;
       mSpaceSlideAnchorX = mFirstTouchPoint.x + (left ? -mSpaceSlideStartPx : mSpaceSlideStartPx);
       spaceSlideStep(left);
       spaceSlideSteps(me.getX(index));
+      if (lift) { // a flick that lifted before any move reached the start: the space is not typed
+        endSpaceSlide();
+        areTouchesDisabled(me);
+      }
       return true;
     }
     final int index = me.findPointerIndex(mSpaceSlidePointerId);
     if (action == MotionEvent.ACTION_MOVE) {
-      if (index >= 0) spaceSlideSteps(me.getX(index));
+      if (index >= 0) {
+        spaceSlideSteps(me.getX(index));
+        if (mSpaceSlideHeld) spaceSlideLines(me.getY(index));
+      }
     } else if (action == MotionEvent.ACTION_UP
         || action == MotionEvent.ACTION_CANCEL
         || (action == MotionEvent.ACTION_POINTER_UP
@@ -329,6 +372,25 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
       areTouchesDisabled(me); // the last finger is up: touches work again
     }
     return true;
+  }
+
+  private void startSpaceSlide(boolean held) {
+    mSpaceSliding = true;
+    mSpaceSlideHeld = held;
+    disableTouchesTillFingersAreUp();
+    final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+    if (slide != null) slide.onSpaceSlideStart(held);
+  }
+
+  private void spaceSlideLines(float y) {
+    float delta = y - mSpaceSlideAnchorY;
+    while (Math.abs(delta) >= mSpaceSlideLinePx) {
+      final boolean up = delta < 0;
+      final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+      if (slide != null) slide.onSpaceSlideLine(up);
+      mSpaceSlideAnchorY += up ? -mSpaceSlideLinePx : mSpaceSlideLinePx;
+      delta = y - mSpaceSlideAnchorY;
+    }
   }
 
   /**

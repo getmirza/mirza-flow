@@ -219,7 +219,7 @@ class MirzaFastTypingOrderTest {
         val slide = MirzaFullKeyboardService::class.java.getDeclaredField("spaceSlide").apply { isAccessible = true }
             .get(kb.service) as MirzaSpaceSlideControl
         field.dropHeldReports() // the busy app skips the letters' reports and tells only where the cursor is now
-        slide.onSpaceSlideStart()
+        slide.onSpaceSlideStart(false)
         slide.onSpaceSlideStep(false)
         if (field.cursor == 4) slide.onSpaceSlideStep(true)
         slide.onSpaceSlideEnd()
