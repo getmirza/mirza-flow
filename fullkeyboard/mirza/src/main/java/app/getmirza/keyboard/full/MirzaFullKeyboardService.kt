@@ -171,7 +171,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** True while a key is handled: what the key itself writes (a swipe word confirmed by the next letter) is not a pick. */
     private var handlingKey = false
     /** Digits follow the field: the number row's shape, the per-app choice, paste shapes (spec پ۹, ع۱–ع۵; B1, B2). */
-    private val fieldDigits = MirzaFieldDigits { MirzaDigitMemoryStore.peek() }
+    private val fieldDigits = MirzaFieldDigits({ MirzaDigitMemoryStore.peek() }) { MirzaLetterDigits.shape() }
     private val digitHandler by lazy { android.os.Handler(mainLooper) }
     private val digitRefresh = Runnable { refreshDigitRow() }
     /** The selected text the «بیشتر» row offered to convert (ع۴); the tap converts only this exact selection. */

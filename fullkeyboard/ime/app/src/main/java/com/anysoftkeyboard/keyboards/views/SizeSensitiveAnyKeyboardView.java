@@ -17,7 +17,10 @@ public class SizeSensitiveAnyKeyboardView extends AnyKeyboardViewBase {
     super.onSizeChanged(w, h, oldw, oldh);
     if (getKeyboard() != null) {
       mKeyboardDimens.setKeyboardMaxWidth(w - getPaddingLeft() - getPaddingRight());
-      getKeyboard().onKeyboardViewWidthChanged(w, oldw);
+      // Mirza (owner, 29 Nov): the keys span the width inside the padding, as the line above sets; the view's whole
+      // width made the keyboard shown at the first layout (a number pad in a phone field) run past the right edge.
+      final int padding = getPaddingLeft() + getPaddingRight();
+      getKeyboard().onKeyboardViewWidthChanged(w - padding, oldw == 0 ? 0 : oldw - padding);
       setKeyboard(getKeyboard(), mNextAlphabetKeyboardName, mNextSymbolsKeyboardName);
     }
   }

@@ -1549,7 +1549,9 @@ class VoicePanel(
         val ic = currentInputConnection ?: return
         val live = when (state) {
             is DictationState.Recording -> state.live
-            is DictationState.Finishing -> state.live
+            // A waiting note is the keyboard's, not the person's words: the voice screen shows it, the field never
+            // (owner, 29 Nov: «در حال ارسال صدا» stayed in the text box after an error).
+            is DictationState.Finishing -> state.live.takeUnless { it == DictationController.SENDING_AUDIO || it == DictationController.CONNECTING_AFTER_RELEASE } ?: return
             DictationState.Idle, is DictationState.Failed -> {
                 // A failure keeps the words already shown ([keepLive]); a cancel takes them out (the controller hands
                 // them to Recent Dictations).

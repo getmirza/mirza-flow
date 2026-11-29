@@ -61,6 +61,7 @@ import com.anysoftkeyboard.keyboards.AnyKeyboard;
 import com.anysoftkeyboard.keyboards.AnyKeyboard.AnyKey;
 import com.anysoftkeyboard.keyboards.GenericKeyboard;
 import com.anysoftkeyboard.keyboards.Keyboard;
+import com.anysoftkeyboard.keyboards.KeyboardSwitcher;
 import com.anysoftkeyboard.keyboards.KeyboardDimens;
 import com.anysoftkeyboard.keyboards.KeyboardSupport;
 import com.anysoftkeyboard.keyboards.views.preview.KeyPreviewsController;
@@ -188,6 +189,29 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   private int mShadowOffsetY;
   // Main keyboard
   private AnyKeyboard mKeyboard;
+
+  /** Mirza number pads (owner, 29 Nov): square keys and a hairline between them, one whole keypad. */
+  private final Paint mMirzaPadLine = new Paint();
+
+  private void mirzaDrawPadKey(Canvas canvas, Drawable background, Keyboard.Key key) {
+    final float density = getResources().getDisplayMetrics().density;
+    // The rounded corners fall outside the key and are clipped away: the keys meet square.
+    final int bleed = Math.round(16 * density);
+    canvas.save();
+    canvas.clipRect(0, 0, key.width, key.height);
+    background.setBounds(-bleed, -bleed, key.width + bleed, key.height + bleed);
+    background.draw(canvas);
+    canvas.restore();
+    background.setBounds(0, 0, key.width, key.height);
+    mMirzaPadLine.setColor(0x26000000);
+    final float line = Math.max(1f, density);
+    if (Keyboard.Key.getEndX(key) < mKeyboard.getMinWidth()) {
+      canvas.drawRect(key.width - line, 0, key.width, key.height, mMirzaPadLine);
+    }
+    if (Keyboard.Key.getEndY(key) < mKeyboard.getHeight()) {
+      canvas.drawRect(0, key.height - line, key.width, key.height, mMirzaPadLine);
+    }
+  }
   private CharSequence mKeyboardName;
 
   // Drawing
@@ -1132,6 +1156,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             : mCustomHintGravity & Gravity.VERTICAL_GRAVITY_MASK;
 
     final Drawable keyBackground = themeResourcesHolder.getKeyBackground();
+    final boolean mirzaPad = KeyboardSwitcher.isMirzaPad(mKeyboard);
     final Rect clipRegion = mClipRegion;
     final int kbdPaddingLeft = getPaddingLeft();
     final int kbdPaddingTop = getPaddingTop();
@@ -1177,11 +1202,15 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       CharSequence label = key.label == null ? null : adjustLabelToShiftState(key);
 
       final Rect bounds = keyBackground.getBounds();
-      if ((key.width != bounds.right) || (key.height != bounds.bottom)) {
+      if ((key.width != bounds.right) || (key.height != bounds.bottom) || bounds.left != 0) {
         keyBackground.setBounds(0, 0, key.width, key.height);
       }
       canvas.translate(key.x + kbdPaddingLeft, key.y + kbdPaddingTop);
-      keyBackground.draw(canvas);
+      if (mirzaPad) {
+        mirzaDrawPadKey(canvas, keyBackground, key);
+      } else {
+        keyBackground.draw(canvas);
+      }
 
       if (TextUtils.isEmpty(label)) {
         Drawable iconToDraw = getIconToDrawForKey(key, false);

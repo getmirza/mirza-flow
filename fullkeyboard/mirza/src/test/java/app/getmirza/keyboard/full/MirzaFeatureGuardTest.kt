@@ -288,18 +288,21 @@ class MirzaFeatureGuardTest {
 
     // ---- م۱: the Persian symbols pages ----
 
-    /** م۱ (owner, 24 Nov, Samsung's pages 1/2 and 2/2): Persian digits, «﷼ ٪ ؛ ، ؟»; page 2 Latin digits; «اب» back. */
+    /**
+     * م۱ (owner, 24 Nov, Samsung's pages 1/2 and 2/2): «﷼ ٪ ؛ ، ؟» and one digit shape on each page; «اب» back. Since
+     * 29 Nov (ع۶) page 1 has the digits the letters do not: English with the default Persian letters' digits.
+     */
     @Test
     fun `the symbols key opens the two persian symbols pages and «اب» comes back`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
         val page1 = allCodes()
-        for (c in "۱۲۳۴۵۶۷۸۹۰﷼٪؛،؟") assertTrue("page 1 has $c", c.code in page1)
-        assertEquals("page 1 starts with the Persian digits", "۱۲۳۴۵۶۷۸۹۰".map { it.code }, codes(rows()[0]))
+        for (c in "1234567890﷼٪؛،؟") assertTrue("page 1 has $c", c.code in page1)
+        assertEquals("page 1 starts with the Latin digits", "1234567890".map { it.code }, codes(rows()[0]))
         kb.press('؟'.code)
         kb.press('﷼'.code)
         assertEquals("؟﷼", kb.field.value)
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals("page 2 starts with the Latin digits", "1234567890".map { it.code }, codes(rows()[0]))
+        assertEquals("page 2 starts with the Persian digits", "۱۲۳۴۵۶۷۸۹۰".map { it.code }, codes(rows()[0]))
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         assertTrue("back to the Persian letters", locale().startsWith("fa") && 'ص'.code in allCodes())
         kb.type("م")

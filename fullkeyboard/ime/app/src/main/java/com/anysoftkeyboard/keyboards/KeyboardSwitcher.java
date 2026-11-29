@@ -300,13 +300,24 @@ public class KeyboardSwitcher {
     final boolean persian = mirzaLettersArePersian();
     // the space bar names the letters' language, so a page is built again when that language changes
     final String language = persian ? "فارسی" : mirzaLettersName();
-    if (!language.equals(mMirzaSymbolsLanguage)) {
-      mMirzaSymbolsLanguage = language;
+    // Mirza (owner, 29 Nov, spec ع۶): with Persian digits on the letters the symbols page shows English ones first.
+    final boolean swapDigits = persian && sMirzaSymbolsLatinDigits;
+    final String pages = language + (swapDigits ? "/latin" : "");
+    if (!pages.equals(mMirzaSymbolsLanguage)) {
+      mMirzaSymbolsLanguage = pages;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
       mSymbolsKeyboardsArray[MIRZA_CODE_INDEX] = null;
     }
     AnyKeyboard keyboard = mSymbolsKeyboardsArray[keyboardIndex];
+    // Mirza (owner, 29 Nov): a number pad built before the keyboard view knew its width (a phone field opened as the
+    // keyboard started) took the screen's width and ran past the right edge; it is built again at the view's width.
+    if (keyboard != null
+        && keyboardIndex >= SYMBOLS_KEYBOARD_NUMBERS_INDEX
+        && mInputView != null
+        && keyboard.mDisplayWidth != mInputView.getThemedKeyboardDimens().getKeyboardMaxWidth()) {
+      keyboard = null;
+    }
 
     // Mirza (owner, 27 Nov): English (and Arabic) letters get the same rows with English digits and punctuation.
     final int mirzaLayout =
@@ -333,6 +344,7 @@ public class KeyboardSwitcher {
       mLastSelectedSymbolsKeyboard = keyboardIndex;
       keyboard.loadKeyboard(
           (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens);
+      if (swapDigits && keyboardIndex != MIRZA_CODE_INDEX) mirzaSwapDigits(keyboard);
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     } else if (keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) {
       switch (keyboardIndex) {
@@ -431,8 +443,12 @@ public class KeyboardSwitcher {
       }
       mSymbolsKeyboardsArray[keyboardIndex] = keyboard;
       mLastSelectedSymbolsKeyboard = keyboardIndex;
-      keyboard.loadKeyboard(
-          (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens);
+      final KeyboardDimens dimens =
+          (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens;
+      // Mirza (owner, 29 Nov): a number pad is one keypad, its keys touching edge to edge and filling the width.
+      final boolean pad = keyboardIndex >= SYMBOLS_KEYBOARD_NUMBERS_INDEX;
+      keyboard.loadKeyboard(pad ? mirzaNoGaps(dimens) : dimens);
+      if (pad) mirzaFillRows(keyboard);
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     }
 
@@ -448,6 +464,91 @@ public class KeyboardSwitcher {
   }
 
   @Nullable private String mMirzaSymbolsLanguage;
+
+  /**
+   * Mirza «عدد روی حروف» (owner, 29 Nov, spec ع۶): true when the Persian letters show Persian digits, so the Persian
+   * symbols pages swap theirs (English digits on page 1, Persian on page 2). Set by MirzaLetterDigits.
+   */
+  public static volatile boolean sMirzaSymbolsLatinDigits = true;
+
+  /** The Mirza number pads: phone, number and date-time (one keypad, no gaps; owner, 29 Nov). */
+  public static boolean isMirzaPad(@Nullable AnyKeyboard keyboard) {
+    if (keyboard == null) return false;
+    final String id = keyboard.getKeyboardId();
+    return "phone_symbols_keyboard".equals(id)
+        || "numbers_symbols_keyboard".equals(id)
+        || "datetime_symbols_keyboard".equals(id);
+  }
+
+  /** The last key of each row reaches the right edge (the percentages leave a pixel or two of rounding). */
+  private static void mirzaFillRows(AnyKeyboard keyboard) {
+    final java.util.Map<Integer, Keyboard.Key> last = new java.util.HashMap<>();
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      final Keyboard.Key seen = last.get(key.y);
+      if (seen == null || key.x > seen.x) last.put(key.y, key);
+    }
+    for (Keyboard.Key key : last.values()) {
+      key.width = Math.max(key.width, keyboard.mDisplayWidth - key.x);
+    }
+  }
+
+  /** [dimens] with no gap between keys or rows: the number pads (owner, 29 Nov: "one whole keypad"). */
+  private static KeyboardDimens mirzaNoGaps(final KeyboardDimens dimens) {
+    return new KeyboardDimens() {
+      @Override
+      public int getKeyboardMaxWidth() {
+        return dimens.getKeyboardMaxWidth();
+      }
+
+      @Override
+      public float getKeyHorizontalGap() {
+        return 0;
+      }
+
+      @Override
+      public float getRowVerticalGap() {
+        return 0;
+      }
+
+      @Override
+      public int getNormalKeyHeight() {
+        return dimens.getNormalKeyHeight();
+      }
+
+      @Override
+      public int getSmallKeyHeight() {
+        return dimens.getSmallKeyHeight();
+      }
+
+      @Override
+      public int getLargeKeyHeight() {
+        return dimens.getLargeKeyHeight();
+      }
+
+      @Override
+      public float getPaddingBottom() {
+        return dimens.getPaddingBottom();
+      }
+    };
+  }
+
+  /** Each digit key types the other shape; its long press offers the shape it had («۲» → «2», long press «۲²»). */
+  private static void mirzaSwapDigits(AnyKeyboard keyboard) {
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      final int code = key.getPrimaryCode();
+      final int other;
+      if (code >= '0' && code <= '9') other = 0x6F0 + (code - '0');
+      else if (code >= 0x6F0 && code <= 0x6F9) other = '0' + (code - 0x6F0);
+      else continue;
+      key.mCodes = new int[] {other};
+      key.label = String.valueOf((char) other);
+      final String popup = key.popupCharacters == null ? "" : key.popupCharacters.toString();
+      final boolean digitFirst = !popup.isEmpty() && Character.isDigit(popup.charAt(0));
+      key.popupCharacters = (char) code + (digitFirst ? popup.substring(1) : popup);
+      // a key that had no long press gets the engine's one-row popup (AnyKeyboard does this at load)
+      if (key.popupResId == 0) key.popupResId = com.menny.android.anysoftkeyboard.R.xml.popup_one_row;
+    }
+  }
 
   private String mirzaLettersName() {
     final AnyKeyboard letters =

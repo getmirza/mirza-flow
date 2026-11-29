@@ -20,6 +20,8 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import app.getmirza.qalam.DictationController
+import app.getmirza.qalam.DictationState
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -667,5 +669,25 @@ class MirzaLostDictationTest {
         Thread.sleep(300)
         settle()
         assertEquals("nothing written into what was typed", typed, field.value)
+    }
+    /**
+     * Owner, 29 Nov: «در حال ارسال صدا» was written in the app's text box, and it stayed there after an error. A waiting
+     * note is the keyboard's, never the person's words: it is shown on the voice screen only, and an error leaves the
+     * field as it was. The voice screen draws each state as the dictation passes through it.
+     */
+    @Test
+    fun `a waiting note is never written into the field, and an error after it leaves the field as it was`() {
+        val render = VoicePanel::class.java.getDeclaredMethod("render", DictationState::class.java).apply { isAccessible = true }
+        for (note in listOf(DictationController.SENDING_AUDIO, DictationController.CONNECTING_AFTER_RELEASE)) {
+            field.appReplace("سلام ")
+            settle()
+            render.invoke(panel, DictationState.Finishing(note))
+            settle()
+            assertEquals("while «$note» shows", "سلام ", field.value)
+            render.invoke(panel, DictationState.Failed("اینترنت قطع است"))
+            settle()
+            assertEquals("after the error", "سلام ", field.value)
+            assertFalse("«$note» is not kept as a dictation", recent.any { note in it })
+        }
     }
 }
