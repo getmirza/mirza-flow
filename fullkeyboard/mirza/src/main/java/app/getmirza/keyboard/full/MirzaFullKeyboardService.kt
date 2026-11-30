@@ -1691,7 +1691,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
     private fun closePages() {
-        discardRewrite()
+        // A running request goes on with its row (KS-1): only its answer decides what happens, never a page tap.
+        if (!rewriteRunning) discardRewrite()
         clipSearch?.close()
         emojiPanel?.hide()
         clipPanel?.hide()
@@ -2156,13 +2157,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /**
-     * The rewrite in the row ends with nothing written: the request, the proposal and its page go. A voice review's
-     * Persian then goes into the field as a normal dictation (V4 review 1: the row closed, the field or the text
-     * changed, private mode, the view rebuilt; a dictation is never lost).
+     * The rewrite in the row ends with nothing written: the proposal and its page go. A voice review's Persian then goes
+     * into the field as a normal dictation (V4 review 1: the row closed, the field or the text changed, private mode,
+     * the view rebuilt; a dictation is never lost). A running request is not cancelled here: the callers that end it
+     * ([endEditorSession], private mode, «لغو») cancel it and report its row (KS-1, KS-2).
      */
     private fun discardRewrite() {
         if (!rewriteRunning && rewriteProposal == null && !voiceRewriteReview) return
-        if (rewriteRunning) serverActions.cancel()
         rewriteRunning = false
         rewriteProposal = null
         rewritePanel?.hide()
