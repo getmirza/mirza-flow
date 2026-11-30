@@ -73,4 +73,18 @@ object UpdateCheck {
      */
     fun stillNews(saved: UpdateDownloads.State, running: String): UpdateDownloads.State =
         if (saved.phase != UpdateDownloads.Phase.IDLE && saved.version != null && !isNewer(saved.version, running)) UpdateDownloads.State() else saved
+
+    /**
+     * WorkManager stopped the download while it ran (the system, not the person: a cancel clears the saved state first).
+     * It did not finish, so it must say so and not stay «در حال دریافت» on the card and in the notification.
+     */
+    fun stoppedMidDownload(saved: UpdateDownloads.State, version: String): Boolean =
+        saved.phase == UpdateDownloads.Phase.DOWNLOADING && saved.version == version
+
+    /**
+     * A saved «در حال دریافت» with no queued or running work behind it (left over when the process was killed): it
+     * does not block «به‌روزرسانی»; the download starts again.
+     */
+    fun downloadIsStale(saved: UpdateDownloads.State, version: String, workAlive: Boolean): Boolean =
+        saved.phase == UpdateDownloads.Phase.DOWNLOADING && saved.version == version && !workAlive
 }

@@ -86,11 +86,7 @@ class AppUpdater(
         val o = offer ?: return check(manual = true)
         if (dialog?.isShowing == true) return
         val state = UpdateDownloads.state(activity)
-        when {
-            state.version == o.version && state.phase == UpdateDownloads.Phase.READY -> installNow()
-            state.version == o.version && state.phase == UpdateDownloads.Phase.DOWNLOADING -> Unit
-            else -> start(o)
-        }
+        if (state.version == o.version && state.phase == UpdateDownloads.Phase.READY) installNow() else start(o)
     }
 
     /**
@@ -177,7 +173,15 @@ class AppUpdater(
         val now = UpdateDownloads.state(activity)
         if (now.version == offer.version && now.phase == UpdateDownloads.Phase.READY) { installIfAsked(now); return }
         if (now.version == offer.version && now.phase == UpdateDownloads.Phase.DOWNLOADING) {
-            Snack.show(activity, tr("در حال دریافت است؛ وقتی تمام شد، صفحه‌ی نصب باز می‌شود.", "Downloading; the install screen opens when it's done."))
+            // The saved «در حال دریافت» may be left over from a killed process: it restarts only when no work runs for it.
+            io.execute {
+                val stale = UpdateCheck.downloadIsStale(now, offer.version, UpdateDownloads.workAlive(activity))
+                main.post {
+                    if (activity.isDestroyed) return@post
+                    if (stale) download(offer)
+                    else Snack.show(activity, tr("در حال دریافت است؛ وقتی تمام شد، صفحه‌ی نصب باز می‌شود.", "Downloading; the install screen opens when it's done."))
+                }
+            }
             return
         }
         if (canInstall()) { download(offer); return }
