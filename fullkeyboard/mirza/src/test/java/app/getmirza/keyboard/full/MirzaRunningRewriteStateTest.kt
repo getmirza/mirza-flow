@@ -109,7 +109,6 @@ class MirzaRunningRewriteStateTest {
     private fun texts(): List<String> = kb.views(bar).mapNotNull { (it as? TextView)?.text?.toString() }
 
     private val englishAction = tr("انگلیسی", "English")
-    private val english = "Hi, I want to come tomorrow."
 
     /**
      * Starts the English rewrite (a styled rewrite: the one that keeps a request «rewriteRunning») and waits until the
@@ -153,4 +152,42 @@ class MirzaRunningRewriteStateTest {
         assertTrue("the row says why it stopped: $names", message in texts())
         assertTrue("the outcome is recorded: $crumbs", crumbs.any { it.startsWith("keyboard_ai") && it.contains("outcome=private_mode") })
     }
+
+    // ---- KS-3: a dictation whose write ends unsure is kept ------------------------------------------------------
+
+    @Test
+    fun `KS-3 the field changed while the accepted English is written keeps the Persian dictation`() {
+        enableVoiceEnglish()
+        answer = english
+        field.ignoreReplaceText = true // the app takes the write and shows nothing: it stays pending until judged
+        dictate(persian)
+        kb.waitFor("the voice proposal") { use in names }
+        kb.tap(bar, use)
+        field.appReplace("تازه ", cursor = 5)
+        // The pending write is judged when its wait ends (a delayed task of the main looper).
+        kb.waitFor("the dictation written after the unsure write") {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            persian in field.value
+        }
+        assertEquals("the dictation at the cursor of the changed field", "تازه $persian", field.value)
+    }
+
+    private val englishTool = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
+    private val moreTools = tr("ابزارهای بیشتر", "More tools")
+    private val english = "Hi, I want to come tomorrow."
+
+    private fun enableVoiceEnglish() {
+        kb.tap(kb.voiceView, moreTools)
+        kb.tap(kb.voiceView, englishTool)
+    }
+
+    private fun dictate(transcript: String) {
+        val panel = kb.service.voicePanel
+        panel.javaClass.getDeclaredMethod("markRecordStart").apply { isAccessible = true }.invoke(panel)
+        val controller = panel.javaClass.getDeclaredField("controller").apply { isAccessible = true }.get(panel)
+        val ports = controller.javaClass.getDeclaredField("ports").apply { isAccessible = true }.get(controller) as app.getmirza.qalam.DictationPorts
+        ports.commit(transcript, app.getmirza.qalam.TextOrigin.SERVER)
+        kb.idle(500)
+    }
+
 }

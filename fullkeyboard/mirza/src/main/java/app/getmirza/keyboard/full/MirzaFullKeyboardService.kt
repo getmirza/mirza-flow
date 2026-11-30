@@ -2200,7 +2200,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         abortCorrectionAndResetPredictionState(false)
         tidyUndo = null
         val session = editorSession
+        val written = source.whole.substring(0, source.start) + resultText + source.whole.substring(source.end)
         writeInField(source.whole, source.start, source.end, resultText) { outcome ->
+            // Unsure (the field changed, private mode, or the app did not show the write): the dictation must not be
+            // lost. It goes in as a normal dictation, unless the field verifiably holds the result (KS-3).
+            if (outcome == MirzaRangeEdit.FieldResult.UNSURE && unreviewed != null && wholeField()?.text != written) {
+                return@writeInField writeUnreviewed(unreviewed)
+            }
             if (session != editorSession || keepsNothing()) return@writeInField
             val bar = topBar
             when (outcome) {
