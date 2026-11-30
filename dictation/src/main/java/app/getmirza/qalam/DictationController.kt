@@ -258,7 +258,7 @@ class DictationController(
         } else {
             report("dictation_cleanup_short", "cleanup kept ${KeptWords.count(cleaned)} of ${KeptWords.count(raw)} words")
             deliver(raw, rawOrigin)
-            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"), code = "cleanup_dropped", retry = false)
+            endWithNote(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
         }
     }
 
@@ -452,7 +452,7 @@ class DictationController(
             if (state == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
-                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"), code = "cleanup_slow", retry = false)
+                endWithNote(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
             } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."), code = "slow_kept", retry = false)
             } else {
@@ -838,7 +838,7 @@ class DictationController(
                                         onSuccess = { deliverCleaned(cleaned, TextOrigin.SERVER, it) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
-                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
+                                            endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                                         },
                                     )
                                 }
@@ -855,7 +855,7 @@ class DictationController(
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
                             place(seen, liveOrigin())
-                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false)
+                            endWithNote(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
                             fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
@@ -899,9 +899,8 @@ class DictationController(
                 val raw = transcript.liveText.trim()
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
-                    ports.stopMic()
                     deliver(raw, liveOrigin())
-                    set(DictationState.Idle)
+                    endWithNote(tr("دیکته کامل نشد؛ بخشی از متن درج شد", "The dictation was cut short; part of the text was inserted"))
                 } else if (message.noCredit) {
                     fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
                 } else {
@@ -969,7 +968,7 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())
-                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
+                        endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                     },
                 )
             }
@@ -981,10 +980,41 @@ class DictationController(
         if (state is DictationState.Failed) set(DictationState.Idle)
     }
 
-    /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept. */
+    /**
+     * Nothing of this dictation was written: the person is told it failed, and the report says so. A dictation whose
+     * text was written never comes here; it ends with [endWithNote]. [retry]: «دوباره» is offered; false when the audio
+     * is kept.
+     */
     private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
         if (state is DictationState.Failed) return
         report("dictation_failed", message)
+        val (onPhone, kept) = closeLink()
+        // Signed out (401): the panel's «ورود», not «دوباره» (alpha62).
+        val signIn = code == "http_401"
+        // The audio went to the later try (DictationRecoveryWorker): it becomes text by itself; «دوباره» would record
+        // anew, so none is offered (review of alpha62, finding 1).
+        // Only when the audio file really is on the phone; a spool that failed to open or write keeps nothing.
+        if (kept && onPhone && !noCredit && !signIn) return set(DictationState.Failed(AUDIO_KEPT_TEXT, code = code))
+        set(DictationState.Failed(message, noCredit, signIn = signIn,
+            action = if (retry && !noCredit && !signIn) DictationState.FailAction.RETRY else DictationState.FailAction.NONE, code = code))
+    }
+
+    /**
+     * The text was written (or kept in Recent Dictations) and something about the rest went wrong: a mild note in the
+     * keyboard, back to Idle, not an error. Reported as a note, not as a failure.
+     */
+    private fun endWithNote(note: String) {
+        report("dictation_noted", note)
+        closeLink()
+        ports.notice(note)
+        set(DictationState.Idle)
+    }
+
+    /**
+     * The live link, microphone and buffered audio of this dictation end; late callbacks of them are dropped. Returns
+     * whether the audio file is on the phone and whether it was handed on for a later try now.
+     */
+    private fun closeLink(): Pair<Boolean, Boolean> {
         ports.stopMic()
         generation++
         session?.cancel()
@@ -994,14 +1024,7 @@ class DictationController(
         keepSpool()
         val kept = handOnKeptAudio(onPhone)
         inAsyncMode = false
-        // Signed out (401): the panel's «ورود», not «دوباره» (alpha62).
-        val signIn = code == "http_401"
-        // The audio went to the later try (DictationRecoveryWorker): it becomes text by itself; «دوباره» would record
-        // anew, so none is offered (review of alpha62, finding 1).
-        // Only when the audio file really is on the phone; a spool that failed to open or write keeps nothing.
-        if (kept && onPhone && !noCredit && !signIn) return set(DictationState.Failed(AUDIO_KEPT_TEXT, code = code))
-        set(DictationState.Failed(message, noCredit, signIn = signIn,
-            action = if (retry && !noCredit && !signIn) DictationState.FailAction.RETRY else DictationState.FailAction.NONE, code = code))
+        return onPhone to kept
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
