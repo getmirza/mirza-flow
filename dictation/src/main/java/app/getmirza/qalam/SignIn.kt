@@ -64,6 +64,18 @@ object SignIn {
         runCatching { tabs.launchUrl(activity, uri) }.onFailure { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     }
 
+    /**
+     * A sign-in's two steps: the tokens ([tokens], which saves them) and the check after them ([check]). Once the tokens
+     * are saved the person IS signed in, so a failed check is only reported ([onCheckFailed]), never shown as a failed
+     * sign-in (owner's report: «ورود انجام نشد» while the account was signed in). Returns the tokens' failure, or null.
+     */
+    internal fun runSignIn(tokens: () -> Unit, check: () -> Unit, onCheckFailed: (Throwable) -> Unit): Throwable? {
+        val tokensFailure = runCatching(tokens).exceptionOrNull()
+        if (tokensFailure != null) return tokensFailure
+        runCatching(check).exceptionOrNull()?.let(onCheckFailed)
+        return null
+    }
+
     /** The message to show for a failed sign-in: the sign-in's own text, or the plain text for the error. */
     fun messageOf(e: Throwable): String = (e as? SignInException)?.message ?: UserErrors.text(e, tr("ورود انجام نشد", "Sign-in failed"))
 
@@ -92,12 +104,13 @@ object SignIn {
         if (expected.isEmpty() || uri.getQueryParameter("state") != expected) return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
         if (code.isNullOrEmpty()) return done(tr("کد ورود نرسید؛ دوباره امتحان کنید", "No sign-in code arrived; try again"))
         run(Runnable {
-            val result = runCatching {
-                api.auth.exchangeCode(code, verifier)
-                api.ping()
-            }
-            if (result.isSuccess) Monitoring.event("sign_in")
-            done(result.exceptionOrNull()?.let { UserErrors.text(it, tr("ورود انجام نشد", "Sign-in failed")) })
+            val failure = runSignIn(
+                tokens = { api.auth.exchangeCode(code, verifier) },
+                check = { api.ping() },
+                onCheckFailed = { Report.problem("sign_in_check_failed", "signed in; the check after the sign-in failed", it) },
+            )
+            if (failure == null) Monitoring.event("sign_in")
+            done(failure?.let { UserErrors.text(it, tr("ورود انجام نشد", "Sign-in failed")) })
         })
     }
 
@@ -118,13 +131,16 @@ object SignIn {
         if (expected.isEmpty() || verifier.isEmpty() || uri.getQueryParameter("state") != expected) return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
         if (code.isNullOrEmpty()) return done(tr("کد ورود نرسید؛ دوباره امتحان کنید", "No sign-in code arrived; try again"))
         run(Runnable {
-            val result = runCatching {
-                val idToken = api.nativeSignIn.telegramIdToken(AppIdentity.telegramLoginHost, code, verifier)
-                api.nativeSignIn.finish(api.nativeSignIn.loginWithTelegram(idToken), api.auth)
-                api.ping()
-            }
-            if (result.isSuccess) Monitoring.event("sign_in")
-            done(result.exceptionOrNull()?.let { messageOf(it) })
+            val failure = runSignIn(
+                tokens = {
+                    val idToken = api.nativeSignIn.telegramIdToken(AppIdentity.telegramLoginHost, code, verifier)
+                    api.nativeSignIn.finish(api.nativeSignIn.loginWithTelegram(idToken), api.auth)
+                },
+                check = { api.ping() },
+                onCheckFailed = { Report.problem("sign_in_check_failed", "signed in; the check after the sign-in failed", it) },
+            )
+            if (failure == null) Monitoring.event("sign_in")
+            done(failure?.let { messageOf(it) })
         })
     }
 }
