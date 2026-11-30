@@ -88,6 +88,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private lateinit var titleView: TextView
     private lateinit var metaView: TextView
+    private lateinit var originalRow: TextView
     private lateinit var suggestion: LinearLayout
     private lateinit var suggestionText: TextView
     /** The summary saved in the text file (Markdown), or null. */
@@ -375,7 +376,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setOnClickListener { askRename() }
         }
         metaView = label("", MirzaTokens.Type.caption, MUTED).apply { maxLines = 1 }
-        column.addView(titleView); column.addView(metaView)
+        originalRow = OriginalFile.row(this)
+        column.addView(titleView); column.addView(metaView); column.addView(originalRow)
         bar.addView(column, LinearLayout.LayoutParams(0, WRAP, 1f))
         bar.addView(iconButton(Icon.SHARE, 44, description = tr("اشتراک", "Share")) { share() })
         bar.addView(iconButton(Icon.MORE, 44, description = tr("گزینه‌های بیشتر", "More options")) { showMenu() })
@@ -575,6 +577,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         metaView.text = isolateDigits(
             listOf(FileMeta.whenLabel(FileMeta.madeSec(it.name, it.createdSec), jalali), Dates.duration(durationMs)).filter { s -> s.isNotEmpty() }.joinToString(Dates.SEPARATOR),
         )
+        OriginalFile.bind(originalRow, OriginalFile.recordingLabel(it)) {
+            MirzaSheet.show(this, tr("فایل اصلی", "Original file"), OriginalFile.recordingItems(this, it) { actions.shareAudio(it) })
+        }
         timeline.setDuration(durationMs)
         timeline.peaks = peaks
         overview.peaks = peaks

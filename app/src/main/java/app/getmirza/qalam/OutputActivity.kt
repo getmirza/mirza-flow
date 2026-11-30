@@ -303,12 +303,10 @@ class OutputActivity : Activity() {
         Snack.show(this, tr("همهٔ «$label» کپی شد", "All of “$label” copied"))
     }
 
+    /** Text, PDF, picture or read aloud ([TextExport]). */
     private fun share() {
         if (content.isBlank()) return
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, ReadableCopy.of(content))
-            .putExtra(Intent.EXTRA_SUBJECT, titleView.text.toString())
-        startActivity(Intent.createChooser(send, tr("اشتراک $label", "Share $label")))
+        TextExport(this).sheet(titleView.text.toString(), content)
     }
 
     private fun menu() {

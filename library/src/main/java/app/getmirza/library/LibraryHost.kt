@@ -33,6 +33,11 @@ data class FileInfo(
     val summary: String? = null,
     /** True when "remove from library" is offered: a file the app can leave out without deleting anything. */
     val canRemove: Boolean = false,
+    /**
+     * What the original file is and where it lives on the phone (the recording, the scan's PDF and photos, the document
+     * brought in), shown under the title; tapping it calls [LibraryHost.showOriginal]. Null when there is none here.
+     */
+    val original: String? = null,
 )
 
 /**
@@ -57,6 +62,12 @@ interface LibraryHost {
 
     /** Shares [text] as a file the user can send or save (the «خروجی» button). */
     fun exportText(activity: Activity, title: String, text: String)
+
+    /** The «خروجی» button: by default [exportText]; an app may offer more forms (PDF, picture, audio, the original). */
+    fun export(activity: Activity, key: String, title: String, text: String) = exportText(activity, title, text)
+
+    /** Opens or shares the original file ([FileInfo.original]). */
+    fun showOriginal(activity: Activity, key: String) {}
 
     /** Whether dates are written in the Jalali calendar. */
     fun jalali(): Boolean

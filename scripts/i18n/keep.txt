@@ -71,3 +71,6 @@
 کیبرد دیگر · Other keyboard	FlowKeyboardService.kt (locked phone: both languages at once)
 فا	FlowKeyboardService.kt (language switch label)
 کد ورود\\s*[:：]?\\s*(\\d{4,8})(?!\\d)	NativeSignIn.kt
+امسال	search word for this Jalali year (Dates.searchWords), not shown
+پارسال	search word for last Jalali year (Dates.searchWords), not shown
+\\n\\s*\\n|(?<=[.!?؟。])\\s+|\\n	sentence-end pattern for reading aloud (SpeechParts), not shown

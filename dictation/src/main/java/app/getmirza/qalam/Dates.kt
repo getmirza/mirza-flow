@@ -155,6 +155,26 @@ object Dates {
     fun now(): ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault())
 
     /**
+     * The words a search finds a day by: its Jalali and Gregorian month and year (in Persian and English), and
+     * «امروز», «دیروز», «امسال», «پارسال» when they fit [today]. Empty for an unknown day (0).
+     */
+    fun searchWords(epochSec: Long, today: LocalDate, zone: ZoneId): String {
+        if (epochSec <= 0) return ""
+        val day = Instant.ofEpochSecond(epochSec).atZone(zone).toLocalDate()
+        val j = toJalali(day)
+        val thisYear = toJalali(today).year
+        val words = mutableListOf(
+            JALALI_MONTHS[j.month - 1], JALALI_MONTHS_EN[j.month - 1], j.year.toString(),
+            GREGORIAN_MONTHS[day.monthValue - 1], GREGORIAN_MONTHS_EN[day.monthValue - 1], day.year.toString(),
+        )
+        if (day == today) words += listOf("امروز", "today")
+        if (day == today.minusDays(1)) words += listOf("دیروز", "yesterday")
+        if (j.year == thisYear) words += "امسال"
+        if (j.year == thisYear - 1) words += "پارسال"
+        return words.joinToString(" ")
+    }
+
+    /**
      * The dot between parts of a line ("امروز ۱۰:۲۰ • ۴۸ دقیقه"); a bullet, because a middle dot looks like the Persian
      * zero. The right-to-left marks around it keep two numbers on either side from being read as one
      * left-to-right run, which would swap their order.
