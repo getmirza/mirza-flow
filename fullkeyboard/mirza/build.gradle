@@ -187,6 +187,8 @@ androidComponents {
         if (store) variant.sources.manifests.addStaticManifestFile("${kb}/src/${store}/AndroidManifest.xml")
     }
     onVariants(selector().withBuildType('release')) { variant ->
+        // Phones are arm64: the model's engine for the x86_64 emulator (15 MB) stays in debug builds only; without it the tables answer.
+        variant.packaging.jniLibs.excludes.add('lib/x86_64/libonnxruntime*.so')
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
             variant.sources.manifests.addStaticManifestFile("${kb}/src/noFloating/AndroidManifest.xml")
         }
