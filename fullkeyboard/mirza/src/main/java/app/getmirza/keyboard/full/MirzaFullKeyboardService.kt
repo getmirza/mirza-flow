@@ -262,6 +262,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         occasionBar.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
+        MirzaUpdates.keyboardPrivate = false // KS-5: the service ends, so does its private mode
         clipPanel?.detach()
         clip?.stop()
         shots?.shots?.stop()
@@ -605,6 +606,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
         topBar?.showNotice(null)
         inputSession++
+        // The field is left: private mode ends with it, so usage events and the speed meter work again (KS-5).
+        MirzaUpdates.keyboardPrivate = false
         lastWord.clear()
         clearOwnWords()
         clip?.onFinishInput()
