@@ -20,6 +20,7 @@ state. This is the map. Read it before changing how a file, a job or a session m
 | Link / document reading | `FileStates.source` | `FileStatesTest` |
 | "Stopped only for sign-in" | `FileStates.isSignInError` (both languages; was a translated-text compare) | `FileStatesTest` |
 | Which account owns the library record and «بپرس» conversations | `AccountData.decide` / `claim` | `FileStatesTest`, `LibraryDbTest` (device) |
+| Recording text job, as its page words it (0.24.2) | `FileStates.textPhase` → `TextPhase`; every stop logs `text_stopped` with a fixed `reason` (signed_out, unauthorized_401/403, no_credit, server_failed, no_speech, crash, gave_up) | `FileStatesTest` |
 
 Account change, known limits: data already mixed before 0.24.1, or an upgrade while signed out followed by a sign-in
 to another account, is adopted as the signed-in account's (the old id is not known). The old account's unsent
@@ -29,7 +30,7 @@ removals and conversations kept only on the phone are dropped with the reset.
 
 | # | Machine | Where the state lives | Known risk | Next step |
 |---|---|---|---|---|
-| 1 | Recording text job | `TextJob` JSON (`files/library-text/`), `LibraryTranscriber.running/uploaded` in memory | allows queued+error, done+queued; `fail`/`stop`/`giveUp` not logged; the recording page words it its own way (`RecordingReviewActivity`) | one `TextJob.phase` in one function; log every stop |
+| 1 | Recording text job (rest) | `TextJob` JSON (`files/library-text/`), `LibraryTranscriber.running/uploaded` in memory | `attempts` is stored but never counted; the stored `error` is user text, not a code | keep a stop code in the job; drop `attempts` |
 | 2 | Library sync row | `items` table in `library.db` | `SyncRules.display` ignores `error`, `processOnly`, `remoteDeleted`; dead branches in `LibraryStates.of`; refused removals retried forever | one display function over the whole row, with a test matrix |
 | 3 | Auth session | prefs tokens | empty refresh token with an access token: 401s without sign-out | treat it as signed out |
 | 4 | Link / document | `SourceItem` JSON | `addLink` saves before `start`: a crash leaves it "working" forever | save it as queued |

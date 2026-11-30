@@ -8,6 +8,9 @@ package app.getmirza.qalam
  * Recording text: none → working (queued, uploading, reading on the server) → ready, or failed (an error, or a text
  * made once that cannot be read on this phone any more). A document or link: working → ready or failed.
  */
+/** The steps of a recording's text, as the user sees them ([FileStates.textPhase]). */
+enum class TextPhase { NONE, WAITING, UPLOADING, WRITING, READY, NEEDS_SIGN_IN, FAILED }
+
 object FileStates {
     /** On this phone: [read] is the recording's text as the phone can read it now, [running] its job is moving. */
     fun recording(read: RecordingTexts.Result, running: Boolean, error: String?): FileStatus = when {
@@ -28,6 +31,21 @@ object FileStates {
         running -> FileStatus.WORKING
         error != null -> FileStatus.FAILED
         else -> FileStatus.NONE
+    }
+
+    /**
+     * Where a recording's text job stands, for the words on its page. [working] is the job running in this process
+     * right now; [uploadPercent] is set while its audio is being sent. A made text wins; then what is happening now;
+     * then what the saved job says.
+     */
+    fun textPhase(job: TextJob, working: Boolean, uploadPercent: Int?): TextPhase = when {
+        job.done -> TextPhase.READY
+        uploadPercent != null -> TextPhase.UPLOADING
+        working -> TextPhase.WRITING
+        job.queued -> TextPhase.WAITING
+        isSignInError(job.error) -> TextPhase.NEEDS_SIGN_IN
+        job.error != null -> TextPhase.FAILED
+        else -> TextPhase.NONE
     }
 
     /** A link, document or text the user brought in: it is read as soon as it is added. */

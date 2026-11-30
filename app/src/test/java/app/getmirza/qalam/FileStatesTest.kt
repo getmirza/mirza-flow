@@ -53,4 +53,19 @@ class FileStatesTest {
         assertEquals(AccountData.Action.ADOPT, AccountData.decide(userId = "a", owner = ""))
         assertEquals(AccountData.Action.RESET, AccountData.decide(userId = "b", owner = "a"))
     }
+
+    @Test
+    fun `a recording's text phase follows one order - made, sending, writing, waiting, then the saved stop`() {
+        val none = TextJob()
+        assertEquals(TextPhase.NONE, FileStates.textPhase(none, working = false, uploadPercent = null))
+        assertEquals(TextPhase.WAITING, FileStates.textPhase(none.copy(queued = true), working = false, uploadPercent = null))
+        assertEquals(TextPhase.UPLOADING, FileStates.textPhase(none.copy(queued = true), working = true, uploadPercent = 40))
+        assertEquals(TextPhase.WRITING, FileStates.textPhase(none.copy(queued = true, mediaUrl = "u"), working = true, uploadPercent = null))
+        assertEquals(TextPhase.NEEDS_SIGN_IN, FileStates.textPhase(none.copy(error = "Sign in to Mirza to get the text."), working = false, uploadPercent = null))
+        assertEquals(TextPhase.FAILED, FileStates.textPhase(none.copy(error = "Not enough credit."), working = false, uploadPercent = null))
+        // A retry in progress is shown as moving, not as the old error.
+        assertEquals(TextPhase.WRITING, FileStates.textPhase(none.copy(error = "Not enough credit."), working = true, uploadPercent = null))
+        // A made text wins, even while its title and summary are still being fetched.
+        assertEquals(TextPhase.READY, FileStates.textPhase(none.copy(mdUri = "content://t", extrasPending = true), working = true, uploadPercent = null))
+    }
 }

@@ -991,6 +991,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
         val percent = texts.uploadPercent(it)
+        val phase = job?.let { j -> FileStates.textPhase(j, texts.isWorking(it), percent) } ?: TextPhase.NONE
         // Signed out: the button signs in; the text then comes by itself.
         if (!busy && (job?.done != true || textLost) && !api.auth.isSignedIn) {
             transcriptEmptyText.text = LibraryTranscriber.SIGN_IN_ERROR
@@ -999,9 +1000,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             return
         }
         transcriptEmptyText.text = when {
-            percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
-            busy && texts.isWorking(it) -> tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
-            busy -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
+            phase == TextPhase.UPLOADING && percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
+            phase == TextPhase.WRITING -> tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
+            phase == TextPhase.WAITING -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
             job?.error != null -> job.error
             textLost -> tr("متن این ضبط روی این گوشی پیدا نشد. از حساب شما برش می‌گردانیم.", "This recording's text wasn't found on this phone. We can bring it back from your account.")
             job?.done == true -> tr("متن این ضبط خالی است.", "This recording's text is empty.")
