@@ -2544,10 +2544,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         topBar?.setRewritesOffered(!keepsNothing())
         if (on && toneBuffer.isInitialized()) tone.clear() // K3: private mode keeps nothing of what was typed before it
-        if (on) discardRewrite()
-        if (on) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
-            reportAi(it.outcome, 0, 0)
-            showServerRow(it)
+        if (on) {
+            // The request's own outcome first (KS-2): the discard below resets the row, so the row is shown after it.
+            val stopped = serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)
+            discardRewrite()
+            stopped?.let {
+                reportAi(it.outcome, 0, 0)
+                showServerRow(it)
+            }
         }
     }
 
