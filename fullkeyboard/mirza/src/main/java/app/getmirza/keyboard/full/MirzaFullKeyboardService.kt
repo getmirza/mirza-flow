@@ -199,7 +199,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
-            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
+            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); remakeInputView() },
         )
         hookVoicePrivacy()
         voicePanel.onCreate()
@@ -238,7 +238,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             clipboardReady = true
             clipboard.start()
             // An input view made while locked has no clipboard row: make it again.
-            if (topBar != null) setInputView(onCreateInputView())
+            if (topBar != null) remakeInputView()
         }
     }
 
@@ -633,7 +633,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
         super.onConfigurationChanged(newConfig)
+        remakeInputView()
+    }
+
+    /**
+     * Makes the whole keyboard view again. The engine puts the keys on the key view when a field starts; a view made
+     * after that had none and filled the screen empty, only the top bar on it (seen 30 Nov: the first open after the
+     * phone restarted, and a change of the phone's dark mode). The keys shown now go on the new view.
+     */
+    private fun remakeInputView() {
         setInputView(onCreateInputView())
+        currentKeyboard?.let(::setKeyboardForView)
     }
 
     /** Keep the keys clean: show only the incognito watermark when private mode is active. */
