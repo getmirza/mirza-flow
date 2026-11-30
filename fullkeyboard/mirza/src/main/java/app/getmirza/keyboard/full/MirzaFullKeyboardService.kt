@@ -111,6 +111,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val codeOn: Boolean get() = codePageOpen || codeChoice
     /** The top bar offers code mode now (a terminal app with no choice yet); gone at the first key. */
     private var codeOffered = false
+    /** Code-mode choices made before the first unlock, when the store cannot be written yet (KS-4): written at unlock. */
+    private val pendingCodeChoices = linkedMapOf<String, Boolean>()
     private var codeChip: MirzaCodeChipView? = null
     private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
     /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
@@ -234,7 +236,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaDigitMemoryStore.get(this)
             MirzaSymbolStore.get(this)
             MirzaSavedTextStore.get(this)
-            MirzaCodeModeStore.get(this)
+            MirzaCodeModeStore.get(this).let { store ->
+                pendingCodeChoices.forEach { (packageName, on) -> store.set(packageName, on) }
+                pendingCodeChoices.clear()
+            }
             clipboardReady = true
             clipboard.start()
             // An input view made while locked has no clipboard row: make it again.
@@ -2529,9 +2534,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A field opened: the person's choice for its app; a terminal app with no choice yet gets the offer. */
     private fun startCodeMode() {
         val field = fieldDigits.field
-        val choice = if (field.kind == FieldKind.PASSWORD) false else MirzaCodeModeStore.peek()?.choice(field.packageName)
+        val store = MirzaCodeModeStore.peek()
+        val choice = if (field.kind == FieldKind.PASSWORD) false
+        else store?.choice(field.packageName) ?: pendingCodeChoices[field.packageName]
         codeChoice = choice == true
-        codeOffered = choice == null && MirzaCodeMode.isTerminal(field.packageName)
+        // Not offered before the store can be read: the saved choice is unknown then, and the offer would come back (KS-4).
+        codeOffered = choice == null && store != null && MirzaCodeMode.isTerminal(field.packageName)
         modifiers.clear()
     }
 
@@ -2548,7 +2556,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val was = codeOn
         codeChoice = on && fieldDigits.field.kind != FieldKind.PASSWORD
         codeOffered = false
-        MirzaCodeModeStore.peek()?.set(fieldDigits.field.packageName, codeChoice)
+        val store = MirzaCodeModeStore.peek()
+        if (store != null) store.set(fieldDigits.field.packageName, codeChoice)
+        else pendingCodeChoices[fieldDigits.field.packageName] = codeChoice // written at the first unlock (KS-4)
         codeModeChanged(was)
         syncCodeRow()
     }
