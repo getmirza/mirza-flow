@@ -194,4 +194,30 @@ class MirzaLanguageModelPacksTest {
         assertTrue("refused for good: ${s.refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in s.refused(MirzaPackKind.LANGUAGE_MODEL))
         assertNull("not in use any more", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
     }
+
+    @Test
+    fun `a model the phone ran out of memory for is dropped but not refused, so it can come back`() {
+        publishModel(1)
+        downloadAfterPersian()
+        MirzaNextWordLm.engine = { _, _ -> throw OutOfMemoryError("the test phone is short of memory") }
+        val s = start()
+        assertNotNull(s.inUse(MirzaPackKind.LANGUAGE_MODEL))
+        runCatching { MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertEquals("not the pack's fault: not refused", emptyList<String>(), start().refused(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("dropped for this start", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+        downloadAfterPersian()
+        assertEquals("downloaded again", 1, start().have(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    @Test
+    fun `a model the engine cannot read is dropped and refused for good`() {
+        publishModel(1)
+        downloadAfterPersian()
+        MirzaNextWordLm.engine = { _, _ -> throw IllegalStateException("not an ONNX model") }
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        runCatching { MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertTrue("refused: ${start().refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
+    }
 }

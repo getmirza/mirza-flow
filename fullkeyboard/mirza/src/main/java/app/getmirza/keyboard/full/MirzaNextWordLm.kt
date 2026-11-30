@@ -132,7 +132,8 @@ object MirzaNextWordLm {
         val lm = try {
             engine(files.model, pieces)
         } catch (t: Throwable) {
-            files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "unreadable") }
+            // Out of memory is the phone's, not the file's: the pack is dropped, and may be downloaded again.
+            files.pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable") }
             throw t
         }
         // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
