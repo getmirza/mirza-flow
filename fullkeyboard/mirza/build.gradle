@@ -95,12 +95,25 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // R8 shrinks the code and drops unused resources (owner, 30 Nov: a small install file). Rules: proguard-rules.pro
+            // and the engine's own release rules (ime/app/proguard-anysoftkeyboard.txt: log calls removed in release).
+            minifyEnabled true
+            shrinkResources true
+            // Phones only (owner, 30 Nov): the native dictionary libraries for 64-bit and 32-bit ARM. x86 and x86_64 stay in
+            // the debug build for the emulator.
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), "${rootDir}/ime/app/proguard-anysoftkeyboard.txt", 'proguard-rules.pro'
             if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
         }
     }
 
     buildFeatures { buildConfig true }
+
+    // The app's own language is Persian (owner, 27 Nov), with English as the fallback. Every other locale's strings
+    // (about 580 values-xx folders from the engine) are left out of the APK, in every build type (owner, 30 Nov).
+    androidResources {
+        localeFilters = ['fa', 'en']
+    }
 
     // Robolectric tests read this app's merged manifest, resources and assets (MirzaMediaFileProviderTest; the
     // typing-quality bench in keyboard/TYPING_BENCH.md needs the Persian layout, dictionary and word tables).
