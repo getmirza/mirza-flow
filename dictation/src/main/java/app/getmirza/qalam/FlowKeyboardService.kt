@@ -714,8 +714,12 @@ class VoicePanel(
         if (ready) leaveField()
     }
 
-    /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
+    /**
+     * Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here, and a dictation
+     * still awaited goes to Recent Dictations only (it must not land in the field the person is in now).
+     */
     private fun leaveField() {
+        controller.leaveField()
         editorSession++
         englishOn = false
         showEnglish()

@@ -232,10 +232,17 @@ class DictationController(
      */
     private fun commandIn(text: String): VoiceCommand? = if (stoppedByPerson && !micBroke) matchCommand(text) else null
 
-    /** A completed raw result that is a voice command: the command goes in place of text. */
-    private fun deliverCommand(command: VoiceCommand) {
-        if (cancelPending) heldCommand = command else ports.runCommand(command)
+    /**
+     * A completed raw result that is a voice command: the command goes in place of text, unless the person left the
+     * field (then its words only are kept, as text is) or the cancel is still open (then it waits for the undo).
+     */
+    private fun deliverCommand(command: VoiceCommand, raw: String) {
+        if (cancelPending) { heldCommand = command; heldCommandRaw = raw } else runOrKeep(command, raw)
         discardSpool()
+    }
+
+    private fun runOrKeep(command: VoiceCommand, raw: String) {
+        if (toRecentOnly) ports.heard(raw) else ports.runCommand(command)
     }
 
     /**
@@ -266,13 +273,20 @@ class DictationController(
         if (whole != null || heldCommand != null) discardSpool()
     }
 
-    private fun deliver(text: String, origin: TextOrigin) {
-        // Cancelled, but the undo window is still open: hold the text instead of writing it.
+    /**
+     * Writes [text] where it belongs now: held while a cancel's undo window is open, kept in Recent Dictations (not
+     * written) after the person left the field, else written into the field.
+     */
+    private fun place(text: String, origin: TextOrigin) {
         when {
             cancelPending -> hold(text, origin)
             toRecentOnly -> ports.heard(text)
             else -> ports.commit(text, origin)
         }
+    }
+
+    private fun deliver(text: String, origin: TextOrigin) {
+        place(text, origin)
         discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
@@ -486,6 +500,7 @@ class DictationController(
     private var heldText: String? = null
     private var heldOrigin = TextOrigin.SERVER
     private var heldCommand: VoiceCommand? = null
+    private var heldCommandRaw = ""
     private var cancelledDuring = ""
 
     /**
@@ -564,8 +579,8 @@ class DictationController(
         ports.timing(mapOf("cancel_undone" to true, "cancelled_during" to cancelledDuring))
         val text = heldText
         heldText = null
-        if (text != null) ports.commit(text, heldOrigin)
-        heldCommand?.let { heldCommand = null; ports.runCommand(it) }
+        if (text != null) place(text, heldOrigin)
+        heldCommand?.let { heldCommand = null; runOrKeep(it, heldCommandRaw) }
         onState(state)
     }
 
@@ -809,7 +824,7 @@ class DictationController(
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
                         } else if (command != null) {
-                            deliverCommand(command)
+                            deliverCommand(command, cleaned)
                             set(DictationState.Idle)
                         } else if (cleanupEnabled()) {
                             plainText = cleaned
@@ -839,7 +854,7 @@ class DictationController(
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
-                            if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
+                            place(seen, liveOrigin())
                             fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false)
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
@@ -920,7 +935,7 @@ class DictationController(
         // A command is a final transcript with no unresolved tail: the end does not make a partial final (review 3, finding 4).
         val command = if (completed && transcript.partial.isBlank()) commandIn(raw) else null
         if (command != null) {
-            deliverCommand(command)
+            deliverCommand(command, raw)
             set(DictationState.Idle)
             return
         }
