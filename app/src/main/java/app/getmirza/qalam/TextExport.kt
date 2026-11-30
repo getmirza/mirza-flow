@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class TextExport(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
+    private val io get() = worker
 
     fun sheet(title: String, markdown: String, extra: List<SheetItem> = emptyList(), withAudio: Boolean = true) {
         val items = ArrayList<SheetItem>()
@@ -58,6 +58,9 @@ class TextExport(private val activity: Activity) {
 
     private fun make(format: String, title: String, build: (AtomicBoolean, (String) -> Unit) -> List<File>) {
         val cancelled = AtomicBoolean(false)
+        // Each export gets its own folder: a second export of the same title never rewrites a file another app may
+        // still be reading.
+        folder = File(dir(), System.currentTimeMillis().toString()).apply { mkdirs() }
         val wait = waitCard(cancelled)
         io.execute {
             val result = runCatching {
@@ -107,16 +110,20 @@ class TextExport(private val activity: Activity) {
     /** Files made for sharing are kept a day (the receiving app may read them late), then removed. */
     private fun cleanOld() {
         val dayAgo = System.currentTimeMillis() - 24 * 3600_000L
-        dir().listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.delete() }
+        dir().listFiles()?.filter { it != folder && it.lastModified() < dayAgo }?.forEach { it.deleteRecursively() }
     }
 
-    private fun fileName(title: String, ext: String) = File(dir(), "${baseName(title)}.$ext")
+    private var folder: File? = null
 
-    /** The title as a file name, without an extension it already has («qtest.txt» → «qtest»). */
+    private fun fileName(title: String, ext: String) = File(folder ?: dir(), "${baseName(title)}.$ext")
+
+    /** The title as a file name: without a known extension it already has («qtest.txt» → «qtest»), and short. */
     private fun baseName(title: String): String {
         val safe = TranscriptDoc.safeName(title)
-        val bare = safe.substringBeforeLast('.').takeIf { it.isNotBlank() && safe.length - it.length in 2..6 } ?: safe
-        return bare.ifBlank { "Mirza" }
+        val ext = safe.substringAfterLast('.', "").lowercase()
+        val bare = if (ext in KNOWN_EXTENSIONS) safe.substringBeforeLast('.') else safe
+        // A file name may be at most 255 bytes; a Persian letter takes two.
+        return bare.take(MAX_NAME_CHARS).trim().ifBlank { "Mirza" }
     }
 
     // ---- PDF and pictures: the same right-to-left layout on pages ------------------------------------------------
@@ -144,7 +151,11 @@ class TextExport(private val activity: Activity) {
     private fun images(title: String, markdown: String): (AtomicBoolean, (String) -> Unit) -> List<File> = { cancelled, step ->
         val page = PageSpec(width = 1080, height = 1528, margin = 80, textPx = 30f, titlePx = 44f)
         val layout = layoutOf(title, markdown, page)
-        val breaks = pageBreaks(layout, page.height - 2 * page.margin).take(MAX_PICTURES)
+        val all = pageBreaks(layout, page.height - 2 * page.margin)
+        if (all.size > MAX_PICTURES) main.post {
+            Snack.show(activity, tr("فقط ${Dates.persianDigits(MAX_PICTURES.toString())} صفحهٔ اول عکس شد؛ برای همهٔ متن «فایل PDF» را بزنید.", "Only the first $MAX_PICTURES pages became pictures; use “PDF file” for the whole text."), long = true)
+        }
+        val breaks = all.take(MAX_PICTURES)
         val base = baseName(title)
         breaks.mapIndexedNotNull { i, range ->
             if (cancelled.get()) return@mapIndexedNotNull null
@@ -153,7 +164,7 @@ class TextExport(private val activity: Activity) {
             try {
                 draw(Canvas(bitmap), layout, range, page, i, breaks.size)
                 val name = if (breaks.size == 1) "$base.png" else "$base - ${i + 1}.png"
-                File(dir(), name).also { f -> f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                File(folder ?: dir(), name).also { f -> f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             } finally {
                 bitmap.recycle()
             }
@@ -242,7 +253,8 @@ class TextExport(private val activity: Activity) {
         val out = fileName(title, "mp3")
         out.outputStream().use { file ->
             parts.forEachIndexed { i, part ->
-                if (cancelled.get()) return out
+                // Leaving the page stops the reading: no more parts are charged for.
+                if (cancelled.get() || activity.isFinishing || activity.isDestroyed) { cancelled.set(true); return out }
                 step(if (parts.size > 1) tr("در حال خواندن بخش ${i + 1} از ${parts.size}…", "Reading part ${i + 1} of ${parts.size}…") else tr("در حال خواندن متن…", "Reading the text…"))
                 // MP3 is a run of frames: parts written one after another play as one file. Only the first keeps its
                 // ID3 tag; a tag in the middle is noise some players stop at.
@@ -266,6 +278,11 @@ class TextExport(private val activity: Activity) {
         /** About a 30-minute listen; a whole long meeting's text is better summarised first. */
         const val MAX_SPOKEN_CHARS = 30_000
         const val PART_CHARS = 1_500
+        const val MAX_NAME_CHARS = 60
+        private val KNOWN_EXTENSIONS = setOf("txt", "md", "pdf", "png", "jpg", "jpeg", "mp3", "m4a", "ogg", "wav", "docx", "pptx")
+
+        /** One worker for every export: exports are rare and run one at a time. */
+        private val worker = Executors.newSingleThreadExecutor()
     }
 }
 
