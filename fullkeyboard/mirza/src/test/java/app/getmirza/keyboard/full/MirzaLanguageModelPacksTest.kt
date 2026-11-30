@@ -257,4 +257,24 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.load(context)
         assertEquals(listOf(mapOf("kind" to "language_model", "tries" to 2)), events.filter { it.first == "full_lm_tries_exhausted" }.map { it.second })
     }
+
+    @Test
+    fun `a model the phone ran out of memory for three times is refused, so it is not downloaded in a loop`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is in use and confirmed (no unconfirmed-start rollback in the way)
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        // Each cycle: the model is downloaded again, in use at the start, and the phone runs out of memory with it.
+        fun memoryDrop() {
+            downloadAfterPersian()
+            val s = start()
+            s.inUse(MirzaPackKind.LANGUAGE_MODEL)
+            s.drop(MirzaPackKind.LANGUAGE_MODEL, ref, "memory")
+        }
+        memoryDrop()
+        memoryDrop()
+        assertEquals("two memory drops: still downloadable", emptyList<String>(), start().refused(MirzaPackKind.LANGUAGE_MODEL))
+        memoryDrop()
+        assertTrue("three memory drops: refused", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
+    }
 }

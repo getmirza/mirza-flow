@@ -260,17 +260,23 @@ class MirzaPackStore(
      * failed; `memory`: the phone ran out of memory building its table; `unanswered`: the model's starts ended without
      * an answer, the loader's count of them): from the next start the confirmed one before it, or the built-in copy. An
      * unreadable, slow or unanswered pack is refused; a damaged file or a phone short of memory is not the pack's
-     * fault, so it may be downloaded again.
+     * fault, so it may be downloaded again, except a language model that ran out of memory [MEMORY_DROPS_REFUSED] times.
      */
     fun drop(k: MirzaPackKind, ref: String, reason: String) = run {
         if (boot?.active?.get(k) == ref) switchOff(listOf(k), tell = false)
         val dropped = state()?.ref(k, ACTIVE) == ref && change { p ->
             // A model the speed gate stopped is never downloaded again on this install (its kind is marked).
             if (reason == "slow") p.setProperty("${k.id}.$SLOW", "1")
-            listOf(drop(p, k, ref, refuse = reason in REFUSING_REASONS))
+            // A model the phone ran out of memory for is downloaded again, up to MEMORY_DROPS_REFUSED times (no loop).
+            val memoryDrops = if (reason == "memory" && k.isLanguageModel) (p.getProperty(memoryKey(k, ref))?.toIntOrNull() ?: 0) + 1 else 0
+            if (memoryDrops > 0) p.setProperty(memoryKey(k, ref), memoryDrops.toString())
+            listOf(drop(p, k, ref, refuse = reason in REFUSING_REASONS || memoryDrops >= MEMORY_DROPS_REFUSED))
         }
         if (dropped) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), reason))
     }
+
+    /** The state's counter of the memory drops of [ref] (the language model's kinds only). */
+    private fun memoryKey(k: MirzaPackKind, ref: String) = "${k.id}.$MEMORY." + ref.replace(':', '-')
 
     /** The speed gate stopped this kind for this install ([drop] with reason `slow`): no download of it again. */
     fun slowStopped(k: MirzaPackKind): Boolean = run { state()?.getProperty("${k.id}.$SLOW") == "1" }
@@ -412,6 +418,9 @@ class MirzaPackStore(
         private const val USED = "used."
         /** Drop reasons that refuse the pack for good (not downloaded again): its reader failed, the speed gate, no answers. */
         private val REFUSING_REASONS = setOf("unreadable", "slow", "unanswered")
+        /** Memory drops of one language-model file that refuse it (its phone is too short for it every time). */
+        private const val MEMORY_DROPS_REFUSED = 3
+        private const val MEMORY = "memory"
 
         fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     }
