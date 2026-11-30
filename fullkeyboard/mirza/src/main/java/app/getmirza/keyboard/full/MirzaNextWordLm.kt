@@ -99,19 +99,20 @@ object MirzaNextWordLm {
         }
     }
 
-    /** The pack in use, else the copy in this build's assets (the owner's test build bundles it); null: no model here. */
-    private fun files(app: Context): Files? {
-        MirzaPacks.modelFiles()?.let { return Files("pack:${it.modelRef}", it, it.model, it.pieces) }
+    /** The key the counters are kept under for this build's copy in its assets (the owner's test build bundles it). */
+    private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
+
+    private fun assetFiles(app: Context, key: String): Files? {
         val model = runCatching { app.assets.open(MODEL).use { it.readBytes() } }.getOrNull() ?: return null
         val pieces = runCatching { app.assets.open(PIECES).bufferedReader().use { it.readText() } }.getOrNull() ?: return null
-        val install = "${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
-        return Files("asset:$install", null, model, pieces)
+        return Files(key, null, model, pieces)
     }
 
     internal fun load(app: Context) {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val files = files(app) ?: return
-        val key = files.key
+        // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
+        val refs = MirzaPacks.modelInUse()
+        val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
         val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
         if (slow >= MAX_SLOW) {
             android.util.Log.i(TAG, "off for this file: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
@@ -120,8 +121,11 @@ object MirzaNextWordLm {
         val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
         if (tries >= MAX_TRIES) {
             android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
+            refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered") }
             return
         }
+        val files = (if (refs != null) MirzaPacks.modelFiles(refs)?.let { Files(key, it, it.model, it.pieces) } else assetFiles(app, key))
+            ?: return
         prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
 
         val pieces = MirzaLmPieces.parse(files.pieces)

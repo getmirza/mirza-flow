@@ -175,4 +175,23 @@ class MirzaLanguageModelPacksTest {
         assertNull("the confirmed version 1 is not read either", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
         assertNull(start().inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES))
     }
+
+    @Test
+    fun `a model whose starts ended without an answer is refused, and its file is not read again`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is confirmed
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        // Its file is broken: a start that read and hashed it first would call it damaged (not refused) instead.
+        root.resolve("language_model").listFiles().orEmpty().forEach { it.writeBytes(ByteArray(64)) }
+        // Two starts ended without an answer (the process died while the model loaded), as the loader counted them.
+        context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE).edit()
+            .putString("tried", "pack:$ref").putInt("tries", 2).commit()
+        val s = start()
+        MirzaNextWordLm.words = null
+        MirzaNextWordLm.load(context)
+        assertNull(MirzaNextWordLm.words)
+        assertTrue("refused for good: ${s.refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in s.refused(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("not in use any more", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+    }
 }

@@ -257,16 +257,17 @@ class MirzaPackStore(
 
     /**
      * The pack in use could not be used ([reason] `damaged`: its file changed on the phone; `unreadable`: its reader
-     * failed; `memory`: the phone ran out of memory building its table): from the next start the confirmed one
-     * before it, or the built-in copy. Only an unreadable pack is refused; a damaged file or a phone short of memory
-     * is not the pack's fault, so it may be downloaded again.
+     * failed; `memory`: the phone ran out of memory building its table; `unanswered`: the model's starts ended without
+     * an answer, the loader's count of them): from the next start the confirmed one before it, or the built-in copy. An
+     * unreadable, slow or unanswered pack is refused; a damaged file or a phone short of memory is not the pack's
+     * fault, so it may be downloaded again.
      */
     fun drop(k: MirzaPackKind, ref: String, reason: String) = run {
         if (boot?.active?.get(k) == ref) switchOff(listOf(k), tell = false)
         val dropped = state()?.ref(k, ACTIVE) == ref && change { p ->
             // A model the speed gate stopped is never downloaded again on this install (its kind is marked).
             if (reason == "slow") p.setProperty("${k.id}.$SLOW", "1")
-            listOf(drop(p, k, ref, refuse = reason == "unreadable" || reason == "slow"))
+            listOf(drop(p, k, ref, refuse = reason in REFUSING_REASONS))
         }
         if (dropped) report(MirzaPackPolicy.event(MirzaPackPolicy.ROLLED_BACK, k, version(ref), reason))
     }
@@ -409,6 +410,8 @@ class MirzaPackStore(
         private const val STATE_TMP = "state.tmp"
         private const val SLOW = "slow"
         private const val USED = "used."
+        /** Drop reasons that refuse the pack for good (not downloaded again): its reader failed, the speed gate, no answers. */
+        private val REFUSING_REASONS = setOf("unreadable", "slow", "unanswered")
 
         fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     }
@@ -610,17 +613,25 @@ object MirzaPacks {
     /** The language model's two files in use in this process, or null (no pack, or one of them unreadable). */
     class ModelFiles(val modelRef: String, val model: ByteArray, val piecesRef: String, val pieces: String)
 
-    /** The model pack in use, read from its file. A file that changed on the phone is dropped (the next start: no model). */
-    fun modelFiles(): ModelFiles? {
+    /** The language model's two refs in use in this process: no file is read or hashed. Null: no model pack in use. */
+    class ModelRefs(val modelRef: String, val piecesRef: String)
+
+    fun modelInUse(): ModelRefs? {
         val s = store ?: return null
         val mRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL) }.getOrNull() ?: return null
         val pRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES) }.getOrNull() ?: return null
-        val model = s.read(MirzaPackKind.LANGUAGE_MODEL, mRef)
-        val pieces = s.read(MirzaPackKind.LANGUAGE_MODEL_PIECES, pRef)
-        if (model == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, mRef, "damaged") }
-        if (pieces == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL_PIECES, pRef, "damaged") }
+        return ModelRefs(mRef, pRef)
+    }
+
+    /** The model pack [refs] read from its files. A file that changed on the phone is dropped (the next start: no model). */
+    fun modelFiles(refs: ModelRefs): ModelFiles? {
+        val s = store ?: return null
+        val model = s.read(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef)
+        val pieces = s.read(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef)
+        if (model == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef, "damaged") }
+        if (pieces == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef, "damaged") }
         if (model == null || pieces == null) return null
-        return ModelFiles(mRef, model, pRef, String(pieces, Charsets.UTF_8))
+        return ModelFiles(refs.modelRef, model, refs.piecesRef, String(pieces, Charsets.UTF_8))
     }
 
     /** The model's files loaded in this process (the way back is confirmed once an input view shows). */
