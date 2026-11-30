@@ -26,7 +26,7 @@ class MirzaLmPiecesTest {
 
     @Test
     fun theGoldenTextsGetTheEncodersPieces() {
-        val pieces = File("src/main/assets/${MirzaNextWordLm.PIECES}")
+        val pieces = File("src/lmtest/assets/${MirzaNextWordLm.PIECES}")
         val golden = javaClass.getResource("/nextword_lm_golden_pieces.tsv")
         assumeTrue("the model's files are not in this checkout", pieces.isFile && golden != null)
         val encoder = MirzaLmPieces.parse(pieces.readText())

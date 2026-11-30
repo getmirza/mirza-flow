@@ -62,6 +62,9 @@ android {
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
+            // The next-word model's files are bundled only in the owner's test build (-PlmTest=true, MIRZA_FORK.md).
+            // A normal build has none: the app downloads them as a content pack (keyboard/UPDATES.md, section 7).
+            if (lmTest) assets.srcDirs += ['src/lmtest/assets']
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]

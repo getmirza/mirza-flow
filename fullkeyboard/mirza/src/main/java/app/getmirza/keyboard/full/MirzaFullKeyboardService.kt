@@ -259,6 +259,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private var askContainerView: KeyboardViewContainerView? = null
     private var currentLanguage = "fa"
+    private var persianUseNoted = false
 
     /**
      * Persian and English use Mirza's Estedad; Arabic uses Noto Sans Arabic, a typeface drawn for Arabic (SIL OFL 1.1,
@@ -279,6 +280,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onAlphabetKeyboardSet(keyboard)
         val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
         MirzaTypoFix.persianActive = language == "fa"
+        // The next-word model is downloaded only once the keyboard was used in Persian (MirzaPacks.noteUse).
+        if (language == "fa" && !persianUseNoted) { persianUseNoted = true; MirzaPacks.noteUse("persian") }
         MirzaTouchBias.shared.language = language
         if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
         if (language != currentLanguage) {

@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
  * gate ([MAX_P95_MS]) keeps the tables alone.
  */
 object MirzaNextWordLm {
+    /** Names of the model's files: in a pack (MirzaPackKind.LANGUAGE_MODEL*), or in the assets of a test build (-PlmTest=true). */
     const val MODEL = "nextword_lm.int8.onnx"
     const val PIECES = "nextword_lm_pieces.tsv"
 
@@ -55,7 +56,22 @@ object MirzaNextWordLm {
     private val defaultWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-nextword-lm").apply { isDaemon = true } } }
     private var started = false
 
-    /** Loads the model off the main thread, once per process; the first start after an install runs the speed gate. */
+    /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
+    @Volatile var gate: (MirzaLmPredictor) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
+
+    /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
+    @Volatile var gateDelayMs = GATE_DELAY_MS
+
+    /** The packs kinds the model comes from (downloaded and dropped together). */
+    val KINDS = setOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)
+
+    /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. */
+    fun unload() { words = null }
+
+    /** The files the model runs from, and the key its speed gate is kept under: a pack's file, else the build's assets. */
+    private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteArray, val pieces: String)
+
+    /** Loads the model off the main thread, once per process; the first start after a download runs the speed gate. */
     fun start(context: Context) {
         if (!allowed || started) return
         started = true
@@ -68,38 +84,60 @@ object MirzaNextWordLm {
         }
     }
 
-    private fun load(app: Context) {
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** The pack in use, else the copy in this build's assets (the owner's test build bundles it); null: no model here. */
+    private fun files(app: Context): Files? {
+        MirzaPacks.modelFiles()?.let { return Files("pack:${it.modelRef}", it, it.model, it.pieces) }
+        val model = runCatching { app.assets.open(MODEL).use { it.readBytes() } }.getOrNull() ?: return null
+        val pieces = runCatching { app.assets.open(PIECES).bufferedReader().use { it.readText() } }.getOrNull() ?: return null
         val install = "${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
-        val measured = prefs.getString("measured", null) == install && prefs.getBoolean("fast", false)
-        val slow = if (prefs.getString("slow_install", null) == install) prefs.getInt("slow", 0) else 0
-        if (slow >= MAX_SLOW) {
-            android.util.Log.i(TAG, "off for this install: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
-            return
-        }
-        val tries = if (prefs.getString("tried", null) == install) prefs.getInt("tries", 0) else 0
-        if (tries >= MAX_TRIES) {
-            android.util.Log.w(TAG, "off for this install: $tries starts ended without an answer")
-            return
-        }
-        prefs.edit().putString("tried", install).putInt("tries", tries + 1).commit()
+        return Files("asset:$install", null, model, pieces)
+    }
 
-        val pieces = MirzaLmPieces.parse(app.assets.open(PIECES).bufferedReader().use { it.readText() })
+    internal fun load(app: Context) {
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val files = files(app) ?: return
+        val key = files.key
+        val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
+        if (slow >= MAX_SLOW) {
+            android.util.Log.i(TAG, "off for this file: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
+            return
+        }
+        val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
+        if (tries >= MAX_TRIES) {
+            android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
+            return
+        }
+        prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
+
+        val pieces = MirzaLmPieces.parse(files.pieces)
         val env = OrtEnvironment.getEnvironment()
         env.setTelemetry(false)                                            // nothing leaves the phone
         val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
-        val session = env.createSession(app.assets.open(MODEL).use { it.readBytes() }, options)
+        val session = try {
+            env.createSession(files.model, options)
+        } catch (t: Throwable) {
+            files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "unreadable") }
+            throw t
+        }
+        // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
+        files.pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
         val lm = MirzaLmPredictor(pieces, env, session)
+        val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
         if (!measured) {
-            // Measured once the keyboard has settled, after one run to warm up: a busy start is not the phone's speed.
-            Thread.sleep(GATE_DELAY_MS)
-            lm.benchmark()
-            val speed = speed(lm.benchmark())
+            // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
+            Thread.sleep(gateDelayMs)
+            val speed = gate(lm)
             val fast = speed.p95Ms <= MAX_P95_MS
-            prefs.edit().putString("measured", install).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
-                .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_install", install).putInt("slow", if (fast) 0 else slow + 1).apply()
-            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow ${slow + 1} of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
-            if (!fast) return session.close()
+            val count = if (fast) 0 else slow + 1
+            prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
+                .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
+            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
+            if (!fast) {
+                session.close()
+                // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
+                if (count >= MAX_SLOW) files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
+                return
+            }
         }
         prefs.edit().putInt("tries", 0).apply()
         words = Words { context, prefix -> lm.predict(context, prefix) }

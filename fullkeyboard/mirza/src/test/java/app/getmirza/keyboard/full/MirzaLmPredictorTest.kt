@@ -15,8 +15,8 @@ import java.io.File
  */
 class MirzaLmPredictorTest {
     private fun predictor(): MirzaLmPredictor? {
-        val model = File("src/main/assets/${MirzaNextWordLm.MODEL}")
-        val pieces = File("src/main/assets/${MirzaNextWordLm.PIECES}")
+        val model = File("src/lmtest/assets/${MirzaNextWordLm.MODEL}")
+        val pieces = File("src/lmtest/assets/${MirzaNextWordLm.PIECES}")
         if (!model.isFile || !pieces.isFile) return null
         val env = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }

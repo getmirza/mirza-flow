@@ -6,7 +6,7 @@
 set -euo pipefail
 from="${1:-$HOME/.local/share/small-fa-bench/lm/g1}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-assets="$root/mirza/src/main/assets"
+assets="$root/mirza/src/lmtest/assets"
 golden="$root/mirza/src/test/resources"
 mkdir -p "$golden"
 cp "$from/lm.int8.onnx" "$assets/nextword_lm.int8.onnx"

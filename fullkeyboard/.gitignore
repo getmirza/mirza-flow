@@ -3,5 +3,5 @@ build/
 local.properties
 .kotlin/
 # The next-word language model (test build only, scripts/nextword_lm_assets.sh copies it in; MIRZA_FORK.md).
-mirza/src/main/assets/nextword_lm*
+mirza/src/lmtest/assets/nextword_lm*
 mirza/src/test/resources/nextword_lm*
