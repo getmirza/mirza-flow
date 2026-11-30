@@ -50,6 +50,8 @@ public final class MirzaSpeed {
   private static long touchAt;
   private static long frameWaitFrom;
   private static int frameWaitKind = -1;
+  /** Frame waits that a newer one replaced before any frame closed them (not measured; counted in the summary). */
+  private static long replacedWaits;
   private static int lettersSinceReport;
   private static long frames;
   private static long slowFrames;
@@ -77,22 +79,40 @@ public final class MirzaSpeed {
     }
   }
 
-  /** A touch on the keys (its event time, uptime ms): the next drawn frame closes a key reaction. */
+  /**
+   * A finger goes down on the keys (its event time, uptime ms): the next drawn frame closes a key reaction. Only the
+   * down starts it; the up of the same touch does not (KS-8).
+   */
   public static synchronized void touched(long eventTime) {
     touchAt = eventTime;
     waitForFrame(KEY_REACTION, eventTime);
   }
 
-  /** A letter was handed to the app: measured from the touch that typed it. */
+  /** A finger goes up or a pointer lifts (its event time): only the touch it ends is kept for a letter's measurement. */
+  public static synchronized void touchUp(long eventTime) {
+    touchAt = eventTime;
+  }
+
+  /** A letter was handed to the app: measured from the touch that typed it, which then ends (KS-8). */
   public static void charWritten() {
-    final long t = touchAt;
+    final long t;
+    synchronized (MirzaSpeed.class) {
+      t = touchAt;
+      touchAt = 0;
+    }
     if (t > 0) add(CHAR_WRITTEN, SystemClock.uptimeMillis() - t);
   }
 
   /** The next drawn frame of the keyboard closes a measurement of [kind] started at [from] (uptime ms). */
   public static synchronized void waitForFrame(int kind, long from) {
+    if (frameWaitKind >= 0) replacedWaits++;
     frameWaitKind = kind;
     frameWaitFrom = from;
+  }
+
+  /** How many frame waits were replaced before a frame closed them (KS-8). */
+  public static synchronized long replacedWaits() {
+    return replacedWaits;
   }
 
   /** Called at the end of drawing the keys (or the voice panel). */
@@ -124,7 +144,8 @@ public final class MirzaSpeed {
       line.append(NAMES[k]).append(" n=").append(all[k][0]).append(" p50=").append(all[k][1])
           .append(" p95=").append(all[k][2]).append("; ");
     }
-    line.append("slow_frames ").append(slowFrames).append('/').append(frames);
+    line.append("slow_frames ").append(slowFrames).append('/').append(frames)
+        .append(" replaced_waits ").append(replacedWaits);
     final String summary = line.toString();
     Log.i(TAG, summary);
     final Sink s = sink;
@@ -137,6 +158,7 @@ public final class MirzaSpeed {
     for (int k = 0; k < NAMES.length; k++) counts[k] = 0;
     touchAt = 0;
     frameWaitKind = -1;
+    replacedWaits = 0;
     lettersSinceReport = 0;
     frames = 0;
     slowFrames = 0;
