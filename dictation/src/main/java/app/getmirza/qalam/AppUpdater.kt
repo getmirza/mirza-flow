@@ -72,7 +72,7 @@ class AppUpdater(
                 onOffer(found)
                 if (manual) Monitoring.event("update_check_manual", mapOf("found" to (found != null), "reached" to reached))
                 when {
-                    found != null && prefs.getString(KEY_INSTALL_ASKED, null) == found.version && !manual -> Unit // already on its way
+                    found != null && !manual && installAskedAndLive(found.version) -> Unit // its install is already on its way
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
                     found == null && manual && !reached -> Snack.show(activity, tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again."), long = true)
                     found == null && manual -> Snack.show(activity, tr("نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
@@ -99,6 +99,14 @@ class AppUpdater(
             onState(s)
             installIfAsked(s)
         }
+    }
+
+    /** The install asked for [version] still holds (see [UpdateCheck.installStillAsked]); a stale mark is removed here. */
+    private fun installAskedAndLive(version: String): Boolean {
+        val asked = prefs.getString(KEY_INSTALL_ASKED, null)
+        val live = UpdateCheck.installStillAsked(asked, version, UpdateDownloads.state(activity))
+        if (!live && asked != null) prefs.edit().remove(KEY_INSTALL_ASKED).apply()
+        return live
     }
 
     /**
@@ -234,7 +242,10 @@ class AppUpdater(
         private const val KEY_TO = "to"
         private const val KEY_SNOOZED_VERSION = "snoozed_version"
         private const val KEY_SNOOZED_UNTIL = "snoozed_until"
-        /** The version the user asked to update to; its install opens as soon as the file is ready. */
+        /**
+         * The version the user asked to update to; its install opens as soon as the file is ready. Set when the person
+         * asks, before any permission check; it counts only while that version's download runs or its file is ready.
+         */
         private const val KEY_INSTALL_ASKED = "install_asked"
         /** «بعداً» keeps the window away for this long; Home's card stays. */
         private const val SNOOZE_MS = 6 * 60 * 60 * 1000L

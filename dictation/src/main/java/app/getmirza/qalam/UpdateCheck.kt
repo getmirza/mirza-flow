@@ -87,4 +87,13 @@ object UpdateCheck {
      */
     fun downloadIsStale(saved: UpdateDownloads.State, version: String, workAlive: Boolean): Boolean =
         saved.phase == UpdateDownloads.Phase.DOWNLOADING && saved.version == version && !workAlive
+
+    /**
+     * The person asked to install [version]; the mark is kept until that install opens. It holds an offer back only while
+     * that download runs or its file is ready. Otherwise it is stale (the download failed or was cancelled, or the
+     * permission screen was closed before the download began), and the offer must come back.
+     */
+    fun installStillAsked(asked: String?, version: String, saved: UpdateDownloads.State): Boolean =
+        asked == version && saved.version == version &&
+            (saved.phase == UpdateDownloads.Phase.DOWNLOADING || saved.phase == UpdateDownloads.Phase.READY)
 }
