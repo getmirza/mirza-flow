@@ -81,4 +81,13 @@ class MirzaSavedTextsTest {
         texts.clear()
         assertTrue(texts.isEmpty)
     }
+
+    @Test
+    fun `KS-9 a text added before the saved list is read keeps both`() {
+        val texts = MirzaSavedTexts()
+        assertEquals(MirzaSavedTexts.Added.OK, texts.add("ادرس", "تهران، ولیعصر"))
+        texts.load("ایبان\tIR050170000000123456789012")
+        assertEquals(listOf("ایبان", "ادرس"), texts.all.map { it.shortcut })
+        assertEquals("the added text is still offered", 1, texts.offers("ادرس").size)
+    }
 }

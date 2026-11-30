@@ -89,7 +89,9 @@ class MirzaSavedTexts(private val today: () -> java.time.LocalDate = { java.time
             val t = unescape(line.substring(tab + 1))
             if (isValid(s, t)) SavedText(s, t) else null
         }.take(MAX).toList()
-        replace(list, notify = false)
+        // A text added before the file was read stays: the read texts come first, the newer ones after them.
+        val merged = (list + all).distinctBy { key(it.shortcut) to it.text }.takeLast(MAX)
+        replace(merged, notify = false)
     }
 
     companion object {
