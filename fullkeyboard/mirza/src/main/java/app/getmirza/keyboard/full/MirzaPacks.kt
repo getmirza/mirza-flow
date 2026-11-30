@@ -148,6 +148,8 @@ class MirzaPackStore(
         if (v == null) remove("${k.id}.$what") else setProperty("${k.id}.$what", v)
     }
     private fun Properties.refused(k: MirzaPackKind): List<String> = ref(k, REFUSED)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+    /** The speed gate stopped the language model for this install: neither of its kinds is used or promoted any more. */
+    private fun Properties.stopped(k: MirzaPackKind): Boolean = k.isLanguageModel && getProperty("${MirzaPackKind.LANGUAGE_MODEL.id}.$SLOW") == "1"
 
     private fun version(ref: String?) = ref?.substringBefore(':')?.toIntOrNull() ?: 0
     private fun file(k: MirzaPackKind, ref: String) = File(File(root, k.id), "${ref.replace(':', '-')}.pack")
@@ -183,6 +185,10 @@ class MirzaPackStore(
         val saved = change { p ->
             val delete = ArrayList<File>()
             for (k in MirzaPackKind.entries) {
+                if (p.stopped(k)) {
+                    p.ref(k, PENDING)?.let { delete += drop(p, k, it, refuse = false) }
+                    continue
+                }
                 p.ref(k, PENDING)?.let { next ->
                     // A pack no start confirmed is replaced, never kept as the way back.
                     p.ref(k, ACTIVE)?.takeIf { it != next && it != p.ref(k, CONFIRMED) }?.let { delete += file(k, it) }
@@ -206,10 +212,10 @@ class MirzaPackStore(
             delete
         }
         sweep()
-        if (!saved) return Boot(MirzaPackKind.entries.mapNotNull { k -> before.ref(k, CONFIRMED)?.takeIf { version(it) > k.builtin }?.let { k to it } }.toMap(), emptySet())
+        if (!saved) return Boot(MirzaPackKind.entries.filterNot { before.stopped(it) }.mapNotNull { k -> before.ref(k, CONFIRMED)?.takeIf { version(it) > k.builtin }?.let { k to it } }.toMap(), emptySet())
         events.forEach(report)
         val now = state!!
-        val active = MirzaPackKind.entries.mapNotNull { k -> now.ref(k, ACTIVE)?.let { k to it } }.toMap()
+        val active = MirzaPackKind.entries.filterNot { now.stopped(it) }.mapNotNull { k -> now.ref(k, ACTIVE)?.let { k to it } }.toMap()
         return Boot(active, active.filter { (k, ref) -> ref != now.ref(k, CONFIRMED) }.keys)
     }
 

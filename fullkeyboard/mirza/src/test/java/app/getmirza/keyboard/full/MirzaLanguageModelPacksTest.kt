@@ -143,4 +143,36 @@ class MirzaLanguageModelPacksTest {
         MirzaPacks.load(context, MirzaPackKind.NEXT_WORDS) { table = it }
         assertTrue("the next-word table is read", table.isNotEmpty())
     }
+
+    @Test
+    fun `a model the speed gate stopped is not promoted from pending at a later start`() {
+        publishModel(1)
+        downloadAfterPersian()
+        val s = start()
+        val inUse = s.inUse(MirzaPackKind.LANGUAGE_MODEL) // this process reads version 1
+        assertNotNull("version 1 is in use", inUse)
+        publishModel(2)
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        s.drop(MirzaPackKind.LANGUAGE_MODEL, inUse!!, "slow") // version 2 waits as pending meanwhile
+        val next = start()
+        assertNull("no model is in use while the speed gate stops it", next.inUse(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("its pieces are not in use either", next.inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+    }
+
+    @Test
+    fun `a model the speed gate stopped does not fall back to the confirmed one`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is confirmed: its input view showed
+        publishModel(2)
+        downloadAfterPersian()
+        // Version 2 is in use and not confirmed; the loader's three slow gates for it drop it, and the confirmed version 1
+        // must not come back in its place.
+        start()
+        MirzaNextWordLm.gate = { slow }
+        repeat(3) { MirzaNextWordLm.words = null; MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertNull("the confirmed version 1 is not read either", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull(start().inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+    }
 }
