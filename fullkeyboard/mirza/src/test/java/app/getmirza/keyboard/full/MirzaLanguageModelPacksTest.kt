@@ -220,4 +220,14 @@ class MirzaLanguageModelPacksTest {
         assertNull(MirzaNextWordLm.words)
         assertTrue("refused: ${start().refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
     }
+
+    @Test
+    fun `a switch-off during the speed gate keeps the model off`() {
+        publishModel(1)
+        downloadAfterPersian()
+        start() // this start uses version 1
+        MirzaNextWordLm.gate = { _ -> MirzaNextWordLm.unload(); fast } // the packs switch goes off in the gate's wait
+        MirzaNextWordLm.load(context)
+        assertNull("the model came back after its switch-off", MirzaNextWordLm.words)
+    }
 }

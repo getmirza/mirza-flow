@@ -104,6 +104,18 @@ class MirzaNextWordLmServiceTest {
     }
 
     @Test
+    fun `an answer asked before the model was switched off is not shown`() {
+        start { _, _ -> listOf("خوبی") }
+        kb.type("سلام")
+        kb.space()
+        MirzaNextWordLm.unload() // the switch-off comes while the question waits on the worker
+        val askedBefore = asked.size
+        answer()
+        assertEquals("the switched-off model is not asked", askedBefore, asked.size)
+        assertTrue("nothing of it is shown: ${kb.service.strip()}", "خوبی" !in kb.service.strip())
+    }
+
+    @Test
     fun `a private field and a password field ask the model nothing`() {
         start { _, _ -> listOf("خوبی") }
         kb.service.privateMode(true)

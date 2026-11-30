@@ -1437,7 +1437,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * the strip and the typed word are still the same. Space writes what it wrote before: [MirzaNextWordLm.merge].
      */
     private fun askLm(ask: Int, suggestions: List<CharSequence>, highlighted: Int) {
-        val lm = MirzaNextWordLm.words ?: return
+        val (gen, lm) = MirzaNextWordLm.ready() ?: return
         val typed = currentComposedWord.typedWord.toString()
         if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
         if (!MirzaTypoFix.persianActive || !isPredictionOn() || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return
@@ -1446,7 +1446,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = currentInputConnection ?: return
         val asked = MirzaNextWordLm.LOOK_BEHIND + typed.length
         MirzaNextWordLm.worker.execute {
-            if (ask != lmAsk) return@execute // more keys came while this waited: only the last strip is answered
+            // More keys came while this waited: only the last strip is answered; a model switched off since is not asked.
+            if (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen)) return@execute
             val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
             val context = MirzaNextWordLm.context(before, typed, cut = before.length >= asked) ?: return@execute
             val fixer = MirzaTypoFix.fixer
@@ -1456,7 +1457,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 .filter { it != typed && ('\u200c' !in typed || it.startsWith(typed)) && fixer?.isOffensive(it) != true }
             if (words.isEmpty()) return@execute
             mainHandler.post {
-                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed) showSuggestions(suggestions, highlighted, words)
+                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && MirzaNextWordLm.isCurrent(gen)) showSuggestions(suggestions, highlighted, words)
             }
         }
     }

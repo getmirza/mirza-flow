@@ -80,8 +80,31 @@ object MirzaNextWordLm {
     /** The packs kinds the model comes from (downloaded and dropped together). */
     val KINDS = setOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)
 
-    /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. */
-    fun unload() { words = null }
+    /** The loader's states: [Off] (no model: not loaded, or switched off), [Loading] (its start), [Ready] (its words are asked). */
+    sealed interface State {
+        data object Off : State
+        data class Loading(val generation: Int) : State
+        data class Ready(val generation: Int) : State
+    }
+
+    private val lock = Any()
+    /** Counts the loads and the switch-offs; a load or an answer of an older generation is dropped. Guarded by [lock]. */
+    private var generation = 0
+    @Volatile var state: State = State.Off
+        private set
+
+    /** The loaded model and the generation it belongs to; null: nothing to ask. */
+    fun ready(): Pair<Int, Words>? = synchronized(lock) { words?.let { generation to it } }
+
+    /** An answer or a load of generation [gen] is still wanted: the model was not switched off or loaded again since. */
+    fun isCurrent(gen: Int): Boolean = synchronized(lock) { gen == generation }
+
+    /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. A load still in its start is dropped. */
+    fun unload() = synchronized(lock) {
+        generation++
+        state = State.Off
+        words = null
+    }
 
     /** The files the model runs from, and the key its speed gate is kept under: a pack's file, else the build's assets. */
     private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteArray, val pieces: String)
@@ -109,6 +132,18 @@ object MirzaNextWordLm {
     }
 
     internal fun load(app: Context) {
+        val gen = synchronized(lock) {
+            generation++
+            generation.also { state = State.Loading(it) }
+        }
+        try {
+            loadModel(app, gen)
+        } finally {
+            synchronized(lock) { if (state == State.Loading(gen)) state = State.Off }
+        }
+    }
+
+    private fun loadModel(app: Context, gen: Int) {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
         val refs = MirzaPacks.modelInUse()
@@ -156,7 +191,16 @@ object MirzaNextWordLm {
             }
         }
         prefs.edit().putInt("tries", 0).apply()
-        words = Words { context, prefix -> lm.predict(context, prefix) }
+        synchronized(lock) {
+            // Switched off during the gate (or loaded again): this model is not used, and nothing is set.
+            if (generation != gen) {
+                lm.close()
+                android.util.Log.i(TAG, "switched off while loading: not used")
+                return
+            }
+            words = Words { context, prefix -> lm.predict(context, prefix) }
+            state = State.Ready(gen)
+        }
         android.util.Log.i(TAG, "ready")
     }
 
