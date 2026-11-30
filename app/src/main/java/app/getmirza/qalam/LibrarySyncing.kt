@@ -52,12 +52,7 @@ class AppLocalLibrary(context: Context, private val api: MirzaApi) : LocalLibrar
                 // The moment recording began (from the automatic name), not the last edit: stable on every phone.
                 createdMs = FileMeta.madeSec(item.name, item.createdSec) * 1000,
                 durationMs = durationOf(item),
-                text = when {
-                    job.done -> FileStatus.READY
-                    texts.isRunning(item) -> FileStatus.WORKING
-                    job.error != null -> FileStatus.FAILED
-                    else -> FileStatus.NONE
-                },
+                text = FileStates.recordingForAccount(job.done, texts.isRunning(item), job.error),
                 uploading = texts.uploadPercent(item) != null,
                 processOnly = key in processOnly,
             )
@@ -68,11 +63,7 @@ class AppLocalLibrary(context: Context, private val api: MirzaApi) : LocalLibrar
                 key = key,
                 kind = when (item.kind) { SourceKind.LINK -> "link"; SourceKind.DOCUMENT -> "document"; SourceKind.TEXT -> "text" },
                 title = item.title, createdMs = item.createdSec * 1000, durationMs = null,
-                text = when {
-                    item.done -> FileStatus.READY
-                    item.error != null -> FileStatus.FAILED
-                    else -> FileStatus.WORKING
-                },
+                text = FileStates.source(item),
                 processOnly = key in processOnly,
             )
         }

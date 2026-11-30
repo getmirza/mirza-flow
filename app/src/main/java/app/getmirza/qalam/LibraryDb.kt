@@ -223,6 +223,28 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         writableDatabase.update("items", ContentValues().apply { put("tombstone", 1); putNull("local_key"); putNull("media_id"); put("updated_ms", now()) }, "uid = ?", arrayOf(uid))
     }
 
+    /**
+     * Another account signed in on this phone ([AccountData]): what tied the rows to the old account goes, the files
+     * here stay. Rows only in the old account, and its removals, are dropped; the local files are sent to the new
+     * account as new, and its own list is read from the start.
+     */
+    fun forgetAccount() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("items", "local_key IS NULL", null)
+            db.execSQL(
+                "UPDATE items SET server_id = NULL, remote_state = NULL, remote_deleted = 0, media_ref = NULL, task_refs = NULL, " +
+                    "pushed_sig = NULL, used_on_server = 0, sync_error = NULL, server_library = NULL, updated_ms = ?",
+                arrayOf<Any>(now()),
+            )
+            db.delete("meta", "key IN (?, ?)", arrayOf(SqliteSyncStore.CURSOR, SqliteSyncStore.PULLED))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     private fun exists(uid: String) = readableDatabase.query("items", arrayOf("uid"), "uid = ?", arrayOf(uid), null, null, null).use { it.moveToFirst() }
 
     @Synchronized
@@ -282,7 +304,7 @@ class SqliteSyncStore(private val db: LibraryDb) : SyncStore {
         get() = db.meta(PULLED) == "1"
         set(value) = db.setMeta(PULLED, if (value) "1" else null)
 
-    private companion object {
+    companion object {
         const val CURSOR = "changes_cursor"
         const val PULLED = "pulled_once"
     }

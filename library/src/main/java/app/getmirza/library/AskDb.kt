@@ -17,6 +17,20 @@ class AskDb private constructor(context: Context) : SQLiteOpenHelper(context, "a
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
+    /** Another account signed in on this phone: the old account's conversations are not shown or sent to the new one. */
+    fun forgetAccount() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("messages", null, null)
+            db.delete("threads", null, null)
+            db.delete("meta", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     override fun threads(libraryId: String?): List<AskThread> = readableDatabase.query(
         "threads", null,
         if (libraryId == null) "deleted = 0" else "deleted = 0 AND library_id = ?",

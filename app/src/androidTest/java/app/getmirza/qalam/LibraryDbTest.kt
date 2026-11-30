@@ -96,6 +96,28 @@ class LibraryDbTest {
         assertNull(db.meta("changes_cursor"))
     }
 
+    @Test fun another_account_keeps_the_files_but_not_the_old_accounts_entries_or_place() {
+        oldDatabase()
+        val db = LibraryDb.get(context)
+        db.saveSync(db.syncRowByKey("media:5")!!.copy(serverId = "srv-5", pushedSig = "s", remoteState = SyncState.TEXT_READY, error = "x"))
+        db.saveSync(SyncRow("u-srv", "ref-srv-0002", null, serverId = "srv-2", title = "فقط در حساب قبلی"))
+        db.setMeta(SqliteSyncStore.CURSOR, "c9")
+        db.setMeta(SqliteSyncStore.PULLED, "1")
+        db.forgetAccount()
+        val row = db.syncRows().single()
+        // The file here stays, with its fixed id; nothing ties it to the old account.
+        assertEquals("media:5", row.localKey)
+        assertEquals("11111111-aaaa", row.clientRef)
+        assertNull(row.serverId)
+        assertNull(row.pushedSig)
+        assertNull(row.remoteState)
+        assertNull(row.error)
+        assertNull(db.meta(SqliteSyncStore.CURSOR))
+        assertNull(db.meta(SqliteSyncStore.PULLED))
+        // The recording's own text record is not touched.
+        assertEquals("task-1", db.find(5)!!.serverTask)
+    }
+
     @Test fun a_row_is_saved_read_and_updated_in_place() {
         oldDatabase()
         val db = LibraryDb.get(context)

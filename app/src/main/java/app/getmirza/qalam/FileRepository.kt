@@ -24,14 +24,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
         return library.list().filter { it.id != recordingNow }.map { item ->
             val job = texts.job(item)
             val read = if (job.done) reader.read(item) else RecordingTexts.Result.None
-            val status = when {
-                read is RecordingTexts.Result.Found -> FileStatus.READY
-                // Made once, unreadable now: «دوباره» in the row brings it back, like a text that failed.
-                read == RecordingTexts.Result.Lost -> FileStatus.FAILED
-                texts.isRunning(item) -> FileStatus.WORKING
-                job.error != null -> FileStatus.FAILED
-                else -> FileStatus.NONE
-            }
+            val status = FileStates.recording(read, texts.isRunning(item), job.error)
             FileEntry(
                 kind = FileKind.RECORDING,
                 title = FileMeta.title(item.name, jalali, madeSec = item.createdSec),
@@ -53,11 +46,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
         val sources = Sources.get(app)
         val rows = syncRowsByKey()
         return sources.all().map { item ->
-            val status = when {
-                item.done -> FileStatus.READY
-                item.error != null -> FileStatus.FAILED
-                else -> FileStatus.WORKING
-            }
+            val status = FileStates.source(item)
             FileEntry(
                 kind = if (item.kind == SourceKind.LINK) FileKind.LINK else FileKind.DOCUMENT,
                 title = item.title,

@@ -178,7 +178,7 @@ class SourceActivity : Activity() {
                 stateText.setTextColor(MirzaTokens.Accent.error)
                 stateProgress.visibility = View.GONE
                 stateAction.visibility = View.VISIBLE
-                stateAction.text = if (item.error == LibraryTranscriber.SIGN_IN_ERROR) tr("ورود", "Sign in") else tr("دوباره امتحان کنید", "Try again")
+                stateAction.text = if (FileStates.isSignInError(item.error)) tr("ورود", "Sign in") else tr("دوباره امتحان کنید", "Try again")
             }
             else -> {
                 stateText.text = if (working) tr("در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Reading… You can close this page; the text will arrive by itself.") else tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. The text will arrive once you are connected.")
@@ -197,7 +197,7 @@ class SourceActivity : Activity() {
 
     private fun retry() {
         val item = source ?: return
-        if (item.error == LibraryTranscriber.SIGN_IN_ERROR && !MirzaApi(Prefs(this)).auth.isSignedIn) {
+        if (FileStates.isSignInError(item.error) && !MirzaApi(Prefs(this)).auth.isSignedIn) {
             SignIn.start(this, MirzaApi(Prefs(this)))
             return
         }

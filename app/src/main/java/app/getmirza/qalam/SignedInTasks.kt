@@ -9,6 +9,8 @@ import android.content.Context
 object SignedInTasks {
     fun run(context: Context) {
         Thread({
+            // First: another account's library record and conversations must not reach this one.
+            runCatching { AccountData.claim(context) }
             runCatching { LibraryTranscriber.get(context).catchUp() }
             runCatching { Sources.get(context).resumeUnfinished() }
             LibrarySyncing.kick(context)

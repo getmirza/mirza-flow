@@ -45,13 +45,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         val job = texts.job(item)
         val read = if (job.done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
         val markdown = (read as? RecordingTexts.Result.Found)?.markdown
-        val status = when {
-            markdown != null -> FileStatus.READY
-            read == RecordingTexts.Result.Lost -> FileStatus.FAILED
-            texts.isRunning(item) -> FileStatus.WORKING
-            job.error != null -> FileStatus.FAILED
-            else -> FileStatus.NONE
-        }
+        val status = FileStates.recording(read, texts.isRunning(item), job.error)
         val row = db.syncRowByKey(key)
         val duration = library.durationMs(item)
         val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
@@ -79,11 +73,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         val item = Sources.get(app).get(id) ?: return null
         val row = db.syncRowByKey(key)
         val markdown = item.mdUri?.let { TextFiles.read(app, Uri.parse(it)) }
-        val status = when {
-            item.done -> FileStatus.READY
-            item.error != null -> FileStatus.FAILED
-            else -> FileStatus.WORKING
-        }
+        val status = FileStates.source(item)
         val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
         return FileInfo(
             key = key,

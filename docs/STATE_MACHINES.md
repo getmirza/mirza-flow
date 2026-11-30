@@ -1,0 +1,39 @@
+# State machines in Qalam (app, dictation, library)
+
+Owner, 9 Azar 1405: make the implicit state machines explicit, so the user, the developer and the agent all see the same
+state. This is the map. Read it before changing how a file, a job or a session moves from one state to another.
+
+## Rule
+
+1. A user-visible state is decided in one function. Screens, lists and sync snapshots call it; they never read the raw
+   fields themselves.
+2. Every transition writes one `Monitoring.event` (the name says what happened) and, for a file, one `LibraryDb.event`.
+3. Data that belongs to an account is cleared or re-tied when another account signs in (`AccountData`).
+4. A new state machine gets a pure decision function and a unit test for every combination it allows.
+
+## Done (0.24.1)
+
+| Machine | One place that decides | Test |
+|---|---|---|
+| Recording text, on the phone | `FileStates.recording` | `FileStatesTest` |
+| Recording text, for the account | `FileStates.recordingForAccount` (ready if the server made it, even when the phone lost its copy) | `FileStatesTest` |
+| Link / document reading | `FileStates.source` | `FileStatesTest` |
+| "Stopped only for sign-in" | `FileStates.isSignInError` (both languages; was a translated-text compare) | `FileStatesTest` |
+| Which account owns the library record and «بپرس» conversations | `AccountData.decide` / `claim` | `FileStatesTest`, `LibraryDbTest` (device) |
+
+## Still implicit (in order of user impact)
+
+| # | Machine | Where the state lives | Known risk | Next step |
+|---|---|---|---|---|
+| 1 | Recording text job | `TextJob` JSON (`files/library-text/`), `LibraryTranscriber.running/uploaded` in memory | allows queued+error, done+queued; `fail`/`stop`/`giveUp` not logged; the recording page words it its own way (`RecordingReviewActivity`) | one `TextJob.phase` in one function; log every stop |
+| 2 | Library sync row | `items` table in `library.db` | `SyncRules.display` ignores `error`, `processOnly`, `remoteDeleted`; dead branches in `LibraryStates.of`; refused removals retried forever | one display function over the whole row, with a test matrix |
+| 3 | Auth session | prefs tokens | empty refresh token with an access token: 401s without sign-out | treat it as signed out |
+| 4 | Link / document | `SourceItem` JSON | `addLink` saves before `start`: a crash leaves it "working" forever | save it as queued |
+| 5 | Recorder | `RecorderService`, memory | stop-then-start race in `finishWith`; resume-failure notice lost | explicit STOPPING phase |
+| 6 | Outputs (minutes, booklet) | `PendingOutput` | sign-in stops are not resumed after sign-in | resume in `SignedInTasks` |
+| 7 | «بپرس» | `ask.db` | PENDING questions not sent right after sign-in | flush in `SignedInTasks` |
+| 8 | App update | prefs `UpdateDownloads.Phase` | READY while the APK was cleared from cache | check the file before READY |
+| 9 | Offline model | file existence + memory | download and errors lost on process death | — |
+| 10 | Onboarding, scan session, dictation, one-shot flags | prefs / folders | duplicate scan or legacy import after a crash at the wrong moment | — |
+
+Source: a read of origin/main on 9 Azar 1405 (line numbers drift; search by name).

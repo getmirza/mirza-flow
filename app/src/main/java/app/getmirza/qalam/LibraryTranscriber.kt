@@ -83,7 +83,7 @@ class LibraryTranscriber private constructor(context: Context) {
             val job = jobs.load(item.id)
             if (job.done || job.queued) return@forEach
             val newAndWaiting = item.createdSec >= since && job.error == null
-            if (newAndWaiting || job.error == SIGN_IN_ERROR) start(item)
+            if (newAndWaiting || FileStates.isSignInError(job.error)) start(item)
         }
     }
 
