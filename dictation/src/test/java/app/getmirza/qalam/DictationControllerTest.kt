@@ -73,7 +73,9 @@ class DictationControllerTest {
         ports.cleanupDone!!(Result.failure(ApiException(402, "اعتبار کافی نیست")))
 
         assertEquals(listOf("سلام"), ports.committed)
-        assertTrue(controller.state is DictationState.Failed)
+        // The text is in the field: the state is not a failure; the person gets a mild note (review 4, finding 4).
+        assertEquals(DictationState.Idle, controller.state)
+        assertEquals(1, ports.notices.size)
     }
 
     private fun withCommands() {
@@ -960,7 +962,9 @@ class DictationControllerTest {
         ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
 
         assertEquals(listOf("سلام دنیا"), ports.committed)
-        assertTrue(controller.state is DictationState.Failed)
+        // The words are in the field: a mild note, not a failure (review 4, finding 4).
+        assertEquals(DictationState.Idle, controller.state)
+        assertEquals(1, ports.notices.size)
     }
 
     @Test
@@ -1178,6 +1182,10 @@ internal class FakePorts : DictationPorts {
     /** Every raw text the controller handed over to be kept (Recent Dictations). */
     val heard = mutableListOf<String>()
     override fun heard(raw: String) { heard.add(raw) }
+
+    /** Mild notes shown to the person (a dictation whose text was written, with something to say about the rest). */
+    val notices = mutableListOf<String>()
+    override fun notice(message: String) { notices.add(message) }
 
     val commands = mutableListOf<VoiceCommand>()
     override fun runCommand(command: VoiceCommand) { commands.add(command) }

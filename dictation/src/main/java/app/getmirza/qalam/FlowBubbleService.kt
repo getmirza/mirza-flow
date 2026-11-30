@@ -114,13 +114,17 @@ class FlowBubbleService : Service() {
                 override fun notice(message: String) = Snack.show(this@FlowBubbleService, message, long = true)
 
                 override fun commit(text: String) {
-                    api.logTelemetry("dictation_success", mapOf("text_length" to text.length))
                     FirstDictation.count(prefs, "bubble")
                     if (FlowAccessibilityService.instance?.focusedIsPrivate() != true) RecentDictations.add(this@FlowBubbleService, text)
-                    if (FlowAccessibilityService.instance?.insertText(text) != true) {
-                        FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
-                        flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
-                    }
+                    writeDictation(
+                        text,
+                        insertIntoField = { FlowAccessibilityService.instance?.insertText(it) == true },
+                        copyToClipboard = {
+                            FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, it)
+                            flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
+                        },
+                        log = { api.logTelemetry("dictation_success", it) },
+                    )
                 }
 
                 override fun post(block: () -> Unit) {
@@ -364,7 +368,7 @@ class FlowBubbleService : Service() {
         keepAwake.update(state)
         // Live transcript updates must not restart the pulse.
         if (phaseChanged) animateFor(state)
-        if (controller.cancelPending) showLabel(tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap within 3 seconds to undo."), error = false)
+        if (controller.cancelPending) showLabel(undoWindowText(), error = false)
         else if (!flashing()) showLabel(labelFor(state), error = false)
         updateVisibility()
     }

@@ -48,7 +48,9 @@ class LostDictationTest {
         dictateToCleanup()
         ports.cleanupDone!!(Result.success(cleaned.take(cleaned.length / 3))) // the server ran out of answer tokens
         assertEquals(listOf(raw), ports.committed)
-        assertTrue("the person is told", controller.state is DictationState.Failed)
+        // The raw text is written; the person is told with a mild note, not as a failure (review 4, finding 4).
+        assertEquals("the person is told", 1, ports.notices.size)
+        assertEquals(DictationState.Idle, controller.state)
     }
 
     @Test

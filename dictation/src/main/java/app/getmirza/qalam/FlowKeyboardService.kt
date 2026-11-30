@@ -702,8 +702,12 @@ class VoicePanel(
         if (ready) leaveField()
     }
 
-    /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
+    /**
+     * Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here, and a dictation
+     * still awaited goes to Recent Dictations only (it must not land in the field the person is in now).
+     */
     private fun leaveField() {
+        controller.leaveField()
         editorSession++
         englishOn = false
         showEnglish()
@@ -1582,7 +1586,7 @@ class VoicePanel(
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
+        statusView?.showTail(if (controller.cancelPending) undoWindowText() else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -1764,7 +1768,6 @@ class VoicePanel(
         private val ENGLISH_HINT: String get() = tr("«فارسی بگو، انگلیسی بنویس»: فارسی حرف بزن، میرزا همان را به انگلیسی می‌نویسد.", "“Speak Persian, write English”: speak Persian and Mirza writes it in English.")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")
-        private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),

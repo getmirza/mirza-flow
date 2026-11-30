@@ -98,6 +98,18 @@ interface DictationPorts {
     fun nowMs(): Long = System.nanoTime() / 1_000_000
 }
 
+/**
+ * The undo window's notice, built from [undoMs] (default [DictationController.UNDO_MS]), so it never names another time
+ * than the one the controller uses (owner, 28 Nov: one second, not three).
+ */
+fun undoWindowText(undoMs: Long = DictationController.UNDO_MS): String {
+    val seconds = (undoMs + 999) / 1000
+    return tr(
+        "لغو شد. برای بازگرداندن، تا ${Dates.persianDigits(seconds.toString())} ثانیه دکمه را بزنید.",
+        "Cancelled. Tap within $seconds ${if (seconds == 1L) "second" else "seconds"} to undo.",
+    )
+}
+
 /** How long a one-file send of a dictation waits for its text; ends before the dictation's own deadline. */
 const val BATCH_WAIT_MS = 40_000L
 
@@ -206,10 +218,17 @@ class DictationController(
      */
     private fun commandIn(text: String): VoiceCommand? = if (stoppedByPerson && !micBroke) matchCommand(text) else null
 
-    /** A completed raw result that is a voice command: the command goes in place of text. */
-    private fun deliverCommand(command: VoiceCommand) {
-        if (cancelPending) heldCommand = command else ports.runCommand(command)
+    /**
+     * A completed raw result that is a voice command: the command goes in place of text, unless the person left the
+     * field (then its words only are kept, as text is) or the cancel is still open (then it waits for the undo).
+     */
+    private fun deliverCommand(command: VoiceCommand, raw: String) {
+        if (cancelPending) { heldCommand = command; heldCommandRaw = raw } else runOrKeep(command, raw)
         discardSpool()
+    }
+
+    private fun runOrKeep(command: VoiceCommand, raw: String) {
+        if (toRecentOnly) ports.heard(raw) else ports.runCommand(command)
     }
 
     /**
@@ -225,7 +244,7 @@ class DictationController(
         } else {
             report("dictation_cleanup_short", "cleanup kept ${KeptWords.count(cleaned)} of ${KeptWords.count(raw)} words")
             deliver(raw, rawOrigin)
-            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
+            endWithNote(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
         }
     }
 
@@ -240,13 +259,20 @@ class DictationController(
         if (whole != null || heldCommand != null) discardSpool()
     }
 
-    private fun deliver(text: String, origin: TextOrigin) {
-        // Cancelled, but the undo window is still open: hold the text instead of writing it.
+    /**
+     * Writes [text] where it belongs now: held while a cancel's undo window is open, kept in Recent Dictations (not
+     * written) after the person left the field, else written into the field.
+     */
+    private fun place(text: String, origin: TextOrigin) {
         when {
             cancelPending -> hold(text, origin)
             toRecentOnly -> ports.heard(text)
             else -> ports.commit(text, origin)
         }
+    }
+
+    private fun deliver(text: String, origin: TextOrigin) {
+        place(text, origin)
         discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
@@ -412,7 +438,7 @@ class DictationController(
             if (state == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
-                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
+                endWithNote(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
             } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
             } else {
@@ -460,6 +486,7 @@ class DictationController(
     private var heldText: String? = null
     private var heldOrigin = TextOrigin.SERVER
     private var heldCommand: VoiceCommand? = null
+    private var heldCommandRaw = ""
     private var cancelledDuring = ""
 
     /**
@@ -538,8 +565,8 @@ class DictationController(
         ports.timing(mapOf("cancel_undone" to true, "cancelled_during" to cancelledDuring))
         val text = heldText
         heldText = null
-        if (text != null) ports.commit(text, heldOrigin)
-        heldCommand?.let { heldCommand = null; ports.runCommand(it) }
+        if (text != null) place(text, heldOrigin)
+        heldCommand?.let { heldCommand = null; runOrKeep(it, heldCommandRaw) }
         onState(state)
     }
 
@@ -783,7 +810,7 @@ class DictationController(
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
                         } else if (command != null) {
-                            deliverCommand(command)
+                            deliverCommand(command, cleaned)
                             set(DictationState.Idle)
                         } else if (cleanupEnabled()) {
                             plainText = cleaned
@@ -797,7 +824,7 @@ class DictationController(
                                         onSuccess = { deliverCleaned(cleaned, TextOrigin.SERVER, it) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
-                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                                            endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                                         },
                                     )
                                 }
@@ -813,8 +840,8 @@ class DictationController(
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
-                            if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
-                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
+                            place(seen, liveOrigin())
+                            endWithNote(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
                         }
@@ -855,9 +882,8 @@ class DictationController(
                 val raw = transcript.liveText.trim()
                 if (raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
-                    ports.stopMic()
                     deliver(raw, liveOrigin())
-                    set(DictationState.Idle)
+                    endWithNote(tr("دیکته کامل نشد؛ بخشی از متن درج شد", "The dictation was cut short; part of the text was inserted"))
                 } else {
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
@@ -889,7 +915,7 @@ class DictationController(
         // A command is a final transcript with no unresolved tail: the end does not make a partial final (review 3, finding 4).
         val command = if (completed && transcript.partial.isBlank()) commandIn(raw) else null
         if (command != null) {
-            deliverCommand(command)
+            deliverCommand(command, raw)
             set(DictationState.Idle)
             return
         }
@@ -923,16 +949,37 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())
-                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                        endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                     },
                 )
             }
         }
     }
 
+    /**
+     * Nothing of this dictation was written: the person is told it failed, and the report says so. A dictation whose
+     * text was written never comes here; it ends with [endWithNote].
+     */
     private fun fail(message: String) {
         if (state is DictationState.Failed) return
         report("dictation_failed", message)
+        closeLink()
+        set(DictationState.Failed(message))
+    }
+
+    /**
+     * The text was written (or kept in Recent Dictations) and something about the rest went wrong: a mild note in the
+     * keyboard, back to Idle, not an error. Reported as a note, not as a failure.
+     */
+    private fun endWithNote(note: String) {
+        report("dictation_noted", note)
+        closeLink()
+        ports.notice(note)
+        set(DictationState.Idle)
+    }
+
+    /** The live link, microphone and buffered audio of this dictation end; late callbacks of them are dropped. */
+    private fun closeLink() {
         ports.stopMic()
         generation++
         session?.cancel()
@@ -941,7 +988,6 @@ class DictationController(
         keepSpool()
         handOnKeptAudio()
         inAsyncMode = false
-        set(DictationState.Failed(message))
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */

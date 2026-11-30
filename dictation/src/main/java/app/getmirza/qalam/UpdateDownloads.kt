@@ -17,6 +17,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -87,6 +88,15 @@ object UpdateDownloads {
         WorkManager.getInstance(app).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
         Monitoring.event("update_download_queued", mapOf("version" to offer.version))
     }
+
+    /**
+     * True while the download work is queued or running. WorkManager answers late, so call this off the main thread;
+     * an unanswered query counts as not alive, and the download then starts again (the same file is resumed).
+     */
+    fun workAlive(context: Context): Boolean = runCatching {
+        WorkManager.getInstance(context.applicationContext).getWorkInfosForUniqueWork(WORK).get(5, TimeUnit.SECONDS)
+            .any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+    }.getOrDefault(false)
 
     fun cancel(context: Context) {
         val app = context.applicationContext
@@ -192,10 +202,21 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         } catch (e: UpdateFetcher.BadFile) {
             fail(version, tr("فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید.", "The downloaded file was damaged and wasn't installed. Try again."), e)
         } catch (e: IOException) {
-            if (isStopped) return Result.failure()
+            if (isStopped) return stopped(version)
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry()
             else fail(version, tr("اتصال قطع شد؛ اتصال را بررسی کنید و دوباره امتحان کنید.", "The connection broke; check it and try again."), e)
         }
+    }
+
+    /**
+     * WorkManager stopped the work. A download that was running is failed (publishes FAILED and replaces the ongoing
+     * notification); a cancel has already cleared the saved state, so nothing is said then.
+     */
+    private fun stopped(version: String): Result {
+        if (UpdateCheck.stoppedMidDownload(UpdateDownloads.state(applicationContext), version)) {
+            return fail(version, tr("دریافت قطع شد؛ دوباره امتحان کنید.", "The download was stopped; try again."), IOException("stopped"))
+        }
+        return Result.failure()
     }
 
     private fun fail(version: String, message: String, e: Exception): Result {

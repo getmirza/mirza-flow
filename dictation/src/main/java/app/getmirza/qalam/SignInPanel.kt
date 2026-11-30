@@ -304,14 +304,15 @@ class SignInPanel(
     private fun signInWith(provider: String, login: () -> UssoTokens) {
         setBusy(tr("در حال ورود…", "Signing in…"))
         io.execute {
-            val result = runCatching {
-                val session = login()
-                api.nativeSignIn.finish(session, api.auth)
-                api.ping()
-            }
+            // The tokens are saved by the first step: a failed check after them is reported, the person stays signed in.
+            val failure = SignIn.runSignIn(
+                tokens = { api.nativeSignIn.finish(login(), api.auth) },
+                check = { api.ping() },
+                onCheckFailed = { Report.problem("sign_in_check_failed", "signed in; the check after the sign-in failed", it, mapOf("provider" to provider)) },
+            )
             main.post {
                 setBusy(null)
-                result.onSuccess { signedIn(provider) }.onFailure { failed(provider, it) }
+                if (failure == null) signedIn(provider) else failed(provider, failure)
             }
         }
     }
