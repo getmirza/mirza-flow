@@ -70,6 +70,7 @@ class LibraryFileActivity : Activity() {
     private var polls = 0
 
     private lateinit var titleView: TextView
+    private lateinit var originalView: TextView
     private lateinit var metaBox: LinearLayout
     private val editBox by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(12)) } }
     private lateinit var playerBox: LinearLayout
@@ -151,6 +152,13 @@ class LibraryFileActivity : Activity() {
         bar.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
         bar.addView(iconButton(Icon.MORE, tr("گزینه‌های بیشتر", "More options")) { menu() })
         column.addView(bar)
+        // The original file, one tap from the top (owner, 9 Azar 1405: it was there but hard to find).
+        originalView = text("", MirzaTokens.Type.caption, MirzaTokens.Accent.primary).singleLine().apply {
+            setPadding(dp(4), 0, dp(4), dp(10))
+            visibility = View.GONE
+            setOnClickListener { key?.let { k -> Monitoring.event("library_original", emptyMap()); host?.showOriginal(this@LibraryFileActivity, k) } }
+        }
+        column.addView(originalView)
 
         playerBox = playerCard()
         column.addView(playerBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -364,6 +372,8 @@ class LibraryFileActivity : Activity() {
 
     private fun showHeader(file: FileInfo) {
         titleView.text = file.title
+        originalView.visibility = if (file.original == null) View.GONE else View.VISIBLE
+        originalView.text = file.original?.let { tr("فایل اصلی: $it", "Original file: $it") }
         metaBox.removeAllViews()
         val parts = ArrayList<Pair<String, Tone>>()
         parts += file.state.word to file.state.tone
@@ -570,10 +580,13 @@ class LibraryFileActivity : Activity() {
         Snack.show(this, if (summary != null) tr("همهٔ خلاصه کپی شد", "The whole summary was copied") else tr("همهٔ متن کپی شد", "The whole text was copied"))
     }
 
+    /** «خروجی»: what the open tab shows (the text, or the summary on its tab), in the form the user picks. */
     private fun export() {
-        val text = plainOrTell() ?: return
-        Monitoring.event("library_export", emptyMap())
-        host?.exportText(this, info?.title.orEmpty(), text)
+        val summary = info?.summary?.takeIf { selectedTab == 1 && it.isNotBlank() }
+        val text = summary ?: plainOrTell() ?: return
+        Monitoring.event("library_export", mapOf("tab" to if (summary != null) "summary" else "text"))
+        val k = key ?: return
+        host?.export(this, k, info?.title.orEmpty(), text)
     }
 
     private fun menu() {

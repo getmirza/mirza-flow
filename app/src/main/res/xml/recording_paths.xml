@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the compressed recordings and the diagnostic log may be shared; nothing else is exposed. -->
+<!-- Only the compressed recordings, the files made for sharing (exports: PDF, pictures, read-aloud audio), the documents the user brought in and the diagnostic log may be shared; nothing else is exposed. -->
 <paths>
     <files-path name="recordings" path="recordings/" />
+    <files-path name="exports" path="exports/" />
+    <files-path name="source-files" path="source-files/" />
     <external-files-path name="logs" path="logs/" />
     <files-path name="logs-internal" path="logs/" />
 </paths>

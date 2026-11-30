@@ -100,7 +100,7 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
     }
 
     /**
-     * Share: the audio, the text, or both, from one small sheet. [text] is the spoken text when the caller has it;
+     * Share: the text (as text, PDF or picture, [TextExport]) or the original audio, from one small sheet. [text] is the spoken text when the caller has it;
      * otherwise it is read from the text file.
      */
     fun share(item: LibraryItem, text: String? = null) {
@@ -113,17 +113,8 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
 
     private fun shareSheet(item: LibraryItem, text: String) {
         if (text.isBlank()) { shareAudio(item); return }
-        MirzaSheet.show(activity, tr("اشتراک", "Share"), listOf(
-            SheetItem(Icon.TEXT, tr("متن", "Text")) { shareText(item, text) },
-            SheetItem(Icon.AUDIO_FILE, tr("فایل صوتی", "Audio file")) { shareAudio(item) },
-        ))
-    }
-
-    fun shareText(item: LibraryItem, text: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, text)
-            .putExtra(Intent.EXTRA_SUBJECT, FileMeta.baseName(item.name))
-        activity.startActivity(Intent.createChooser(send, tr("اشتراک متن", "Share text")))
+        // No read-aloud here: the recording itself is the audio.
+        TextExport(activity).sheet(FileMeta.baseName(item.name), text, OriginalFile.recordingItems(activity, item) { shareAudio(item) }, withAudio = false)
     }
 
     fun shareAudio(item: LibraryItem) {

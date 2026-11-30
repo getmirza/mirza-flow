@@ -2,6 +2,8 @@ package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 class FileEntryTest {
     private fun entry(title: String, kind: FileKind = FileKind.RECORDING, text: String = "", whenSec: Long = 0) =
@@ -60,5 +62,38 @@ class FileEntryTest {
     fun `newest comes first`() {
         val sorted = FileEntries.newestFirst(listOf(entry("old", whenSec = 1), entry("new", whenSec = 9), entry("mid", whenSec = 5)))
         assertEquals(listOf("new", "mid", "old"), sorted.map { it.title })
+    }
+
+    // Owner, 9 Azar 1405: "it should be easy to find what came of that test I did last year".
+    private val today = LocalDate.of(2026, 11, 30) // 9 Azar 1405
+    private fun sec(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atStartOfDay().toEpochSecond(ZoneOffset.UTC) + 12 * 3600
+
+    @Test
+    fun `every word is found on its own, in any order`() {
+        val all = listOf(entry("جلسهٔ بودجه", text = "قرارداد تبلیغات امضا شد"), entry("کلاس", text = "قرارداد"))
+        assertEquals(listOf("جلسهٔ بودجه"), FileEntries.filter(all, null, "قرارداد جلسه", today, ZoneOffset.UTC).map { it.title })
+        assertEquals(listOf("جلسهٔ بودجه"), FileEntries.filter(all, null, "  تبلیغات   بودجه ", today, ZoneOffset.UTC).map { it.title })
+    }
+
+    @Test
+    fun `last year's test is found by «پارسال» and by its month and year`() {
+        val all = listOf(
+            entry("نتیجهٔ آزمایش خون", whenSec = sec(2025, 12, 1)),   // 10 Azar 1404
+            entry("آزمایش تازه", whenSec = sec(2026, 11, 20)),        // 29 Aban 1405
+        )
+        fun find(q: String) = FileEntries.filter(all, null, q, today, ZoneOffset.UTC).map { it.title }
+        assertEquals(listOf("نتیجهٔ آزمایش خون"), find("آزمایش پارسال"))
+        assertEquals(listOf("آزمایش تازه"), find("آزمایش امسال"))
+        assertEquals(listOf("نتیجهٔ آزمایش خون"), find("آزمایش آذر ۱۴۰۴"))
+        assertEquals(listOf("آزمایش تازه"), find("آبان"))
+        assertEquals(listOf("نتیجهٔ آزمایش خون"), find("دسامبر 2025"))
+    }
+
+    @Test
+    fun `today and yesterday are found by name, an unknown day by none`() {
+        val all = listOf(entry("الف", whenSec = sec(2026, 11, 30)), entry("ب", whenSec = sec(2026, 11, 29)), entry("ج", whenSec = 0))
+        assertEquals(listOf("الف"), FileEntries.filter(all, null, "امروز", today, ZoneOffset.UTC).map { it.title })
+        assertEquals(listOf("ب"), FileEntries.filter(all, null, "دیروز", today, ZoneOffset.UTC).map { it.title })
+        assertEquals(emptyList<String>(), FileEntries.filter(all, null, "۱۴۰۳", today, ZoneOffset.UTC).map { it.title })
     }
 }

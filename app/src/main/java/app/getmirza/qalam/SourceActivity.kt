@@ -36,6 +36,7 @@ class SourceActivity : Activity() {
 
     private lateinit var titleView: TextView
     private lateinit var originView: TextView
+    private lateinit var originalRow: TextView
     private lateinit var stateBox: LinearLayout
     private lateinit var stateText: TextView
     private lateinit var stateProgress: ProgressBar
@@ -98,6 +99,8 @@ class SourceActivity : Activity() {
             setOnClickListener { source?.url?.let { link -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
         }
         column.addView(originView)
+        originalRow = OriginalFile.row(this).apply { setPadding(dp(4), 0, dp(4), dp(8)) }
+        column.addView(originalRow)
 
         stateBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -162,6 +165,9 @@ class SourceActivity : Activity() {
         val origin = item.url?.let { SourceLinks.host(it) } ?: item.fileName.orEmpty()
         originView.text = listOf(if (item.kind == SourceKind.LINK) tr("لینک", "Link") else tr("سند", "Document"), origin, at).filter { it.isNotBlank() }.joinToString(Dates.SEPARATOR)
         originView.setTextColor(if (item.url != null) MirzaTokens.Accent.primary else MirzaTokens.textSecondary)
+        OriginalFile.bind(originalRow, OriginalFile.sourceLabel(item)) {
+            MirzaSheet.show(this, tr("فایل اصلی", "Original file"), OriginalFile.sourceItems(this, item))
+        }
 
         // Where the reading stands, until there is a text.
         stateBox.visibility = if (item.done) View.GONE else View.VISIBLE
@@ -203,12 +209,10 @@ class SourceActivity : Activity() {
         MirzaDialog.askText(this, tr("تغییر نام", "Rename"), item.title, tr("ذخیره", "Save")) { name -> io.execute { sources.rename(item.id, name) } }
     }
 
+    /** The text as text, PDF, picture or audio, then the original file (the scan's PDF and page photos). */
     private fun share() {
         val item = source ?: return
-        val text = body.ifBlank { item.url.orEmpty() }
-        if (text.isBlank()) return
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, item.title)
-        startActivity(Intent.createChooser(send, tr("اشتراک", "Share")))
+        TextExport(this).sheet(item.title, body.ifBlank { item.url.orEmpty() }, OriginalFile.sourceItems(this, item))
     }
 
     private fun menu() {
