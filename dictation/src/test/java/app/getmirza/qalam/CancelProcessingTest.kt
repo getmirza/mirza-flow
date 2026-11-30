@@ -25,7 +25,7 @@ class CancelProcessingTest {
 
         controller.cancelProcessing()
         assertTrue(controller.cancelPending)
-        ports.runDelayed() // the three seconds to undo pass
+        ports.runDelayed() // the undo window passes
         assertEquals(DictationState.Idle, controller.state)
 
         speak(ServerMessage.Final("سلام دنیا"), ServerMessage.Finished("tr1"))
@@ -79,9 +79,17 @@ class CancelProcessingTest {
         assertEquals(3_000L, t["release_to_cancel_ms"])
     }
 
-    // Owner, 21 Nov: a cancel can be taken back for three seconds.
+    // Owner, 21 Nov: a cancel can be taken back within the undo window (UNDO_MS; one second since 28 Nov).
     @Test
-    fun `undo within three seconds writes the text that arrived meanwhile`() {
+    fun `the undo window is UNDO_MS long`() {
+        recordAndLetGo()
+        controller.cancelProcessing()
+        assertEquals(DictationController.UNDO_MS, ports.delays.last())
+        assertEquals(1_000L, DictationController.UNDO_MS)
+    }
+
+    @Test
+    fun `undo within the undo window writes the text that arrived meanwhile`() {
         recordAndLetGo()
         speak(ServerMessage.Finished("tr1"))
         controller.cancelProcessing()

@@ -98,6 +98,18 @@ interface DictationPorts {
     fun nowMs(): Long = System.nanoTime() / 1_000_000
 }
 
+/**
+ * The undo window's notice, built from [undoMs] (default [DictationController.UNDO_MS]), so it never names another time
+ * than the one the controller uses (owner, 28 Nov: one second, not three).
+ */
+fun undoWindowText(undoMs: Long = DictationController.UNDO_MS): String {
+    val seconds = (undoMs + 999) / 1000
+    return tr(
+        "لغو شد. برای بازگرداندن، تا ${Dates.persianDigits(seconds.toString())} ثانیه دکمه را بزنید.",
+        "Cancelled. Tap within $seconds ${if (seconds == 1L) "second" else "seconds"} to undo.",
+    )
+}
+
 /** How long a one-file send of a dictation waits for its text; ends before the dictation's own deadline. */
 const val BATCH_WAIT_MS = 40_000L
 

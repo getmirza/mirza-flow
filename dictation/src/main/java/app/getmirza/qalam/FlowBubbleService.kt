@@ -364,7 +364,7 @@ class FlowBubbleService : Service() {
         keepAwake.update(state)
         // Live transcript updates must not restart the pulse.
         if (phaseChanged) animateFor(state)
-        if (controller.cancelPending) showLabel(tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap within 3 seconds to undo."), error = false)
+        if (controller.cancelPending) showLabel(undoWindowText(), error = false)
         else if (!flashing()) showLabel(labelFor(state), error = false)
         updateVisibility()
     }
