@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 133
-        versionName = "0.24.0"
+        versionCode = 134
+        versionName = "0.24.1"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;

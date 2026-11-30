@@ -285,11 +285,14 @@ class LibrarySync(
         }
     }
 
-    private companion object {
-        /** One run at a time in the app: the periodic and the on-demand worker must never make two ids for one file. */
+    companion object {
+        /**
+         * One run at a time in the app: the periodic and the on-demand worker must never make two ids for one file. A
+         * change of account ([AccountData]) takes it too, so no run reads half-reset rows.
+         */
         val LOCK = Any()
-        const val PAGE_SIZE = 200
-        const val MAX_PAGES = 500
+        private const val PAGE_SIZE = 200
+        private const val MAX_PAGES = 500
         const val MAX_PASSES = 3
     }
 }

@@ -1,0 +1,49 @@
+package app.getmirza.qalam
+
+/**
+ * The one place that decides what a file's text state is, from what is stored about it. Every list, page and sync
+ * snapshot asks here instead of reading the raw fields itself, so two screens never show the same file differently
+ * (owner, 9 Azar 1405: make the implicit state machines explicit).
+ *
+ * Recording text: none → working (queued, uploading, reading on the server) → ready, or failed (an error, or a text
+ * made once that cannot be read on this phone any more). A document or link: working → ready or failed.
+ */
+object FileStates {
+    /** On this phone: [read] is the recording's text as the phone can read it now, [running] its job is moving. */
+    fun recording(read: RecordingTexts.Result, running: Boolean, error: String?): FileStatus = when {
+        read is RecordingTexts.Result.Found -> FileStatus.READY
+        // Made once, unreadable now: «دوباره» brings it back, like a text that failed.
+        read == RecordingTexts.Result.Lost -> FileStatus.FAILED
+        running -> FileStatus.WORKING
+        error != null -> FileStatus.FAILED
+        else -> FileStatus.NONE
+    }
+
+    /**
+     * For the account: the server made the text, so it is ready there even when this phone lost its copy ([done] is
+     * the job's own record, not whether the phone can read the file).
+     */
+    fun recordingForAccount(done: Boolean, running: Boolean, error: String?): FileStatus = when {
+        done -> FileStatus.READY
+        running -> FileStatus.WORKING
+        error != null -> FileStatus.FAILED
+        else -> FileStatus.NONE
+    }
+
+    /** A link, document or text the user brought in: it is read as soon as it is added. */
+    fun source(item: SourceItem): FileStatus = when {
+        item.done -> FileStatus.READY
+        item.error != null -> FileStatus.FAILED
+        else -> FileStatus.WORKING
+    }
+
+    /**
+     * The stored error says the text stopped only for want of a signed-in account. The error is saved in the app's
+     * language of that moment, so both languages count: a user who switches language still gets the text after
+     * signing in.
+     */
+    fun isSignInError(error: String?): Boolean = error != null && error in SIGN_IN_TEXTS
+
+    /** The message in both languages; [LibraryTranscriber.SIGN_IN_ERROR] shows the one for the app's language. */
+    val SIGN_IN_TEXTS = listOf("برای گرفتن متن وارد حساب میرزا شوید.", "Sign in to Mirza to get the text.")
+}

@@ -127,6 +127,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("user_id", "").orEmpty()
         set(value) = prefs.edit().putString("user_id", value).apply()
 
+    /**
+     * The account whose library record and conversations are kept on this phone ([userId] at the time). Empty until the
+     * first signed-in run after this was added; then it takes the signed-in account as it is.
+     */
+    var dataOwner: String
+        get() = prefs.getString("data_owner", "").orEmpty()
+        set(value) = prefs.edit().putString("data_owner", value).commit().let { }
+
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)

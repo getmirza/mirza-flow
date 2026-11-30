@@ -83,7 +83,7 @@ class LibraryTranscriber private constructor(context: Context) {
             val job = jobs.load(item.id)
             if (job.done || job.queued) return@forEach
             val newAndWaiting = item.createdSec >= since && job.error == null
-            if (newAndWaiting || job.error == SIGN_IN_ERROR) start(item)
+            if (newAndWaiting || FileStates.isSignInError(job.error)) start(item)
         }
     }
 
@@ -432,7 +432,7 @@ class LibraryTranscriber private constructor(context: Context) {
 
     companion object {
         /** Shown when the text needs a signed-in account; signing in starts these texts again ([catchUp]). */
-        val SIGN_IN_ERROR: String get() = tr("برای گرفتن متن وارد حساب میرزا شوید.", "Sign in to Mirza to get the text.")
+        val SIGN_IN_ERROR: String get() = tr(FileStates.SIGN_IN_TEXTS[0], FileStates.SIGN_IN_TEXTS[1])
 
         private const val POLL_MS = 3_000L
         /** Below the scheduler's ten minutes for one attempt. */
