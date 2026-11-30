@@ -114,13 +114,17 @@ class FlowBubbleService : Service() {
                 override fun notice(message: String) = Snack.show(this@FlowBubbleService, message, long = true)
 
                 override fun commit(text: String) {
-                    api.logTelemetry("dictation_success", mapOf("text_length" to text.length))
                     FirstDictation.count(prefs, "bubble")
                     if (FlowAccessibilityService.instance?.focusedIsPrivate() != true) RecentDictations.add(this@FlowBubbleService, text)
-                    if (FlowAccessibilityService.instance?.insertText(text) != true) {
-                        FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, text)
-                        flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
-                    }
+                    writeDictation(
+                        text,
+                        insertIntoField = { FlowAccessibilityService.instance?.insertText(it) == true },
+                        copyToClipboard = {
+                            FlowAccessibilityService.copyToClipboard(this@FlowBubbleService, it)
+                            flash(tr("متن کپی شد؛ آن را در کادر جای‌گذاری کنید", "Text copied; paste it into the box"), error = false)
+                        },
+                        log = { api.logTelemetry("dictation_success", it) },
+                    )
                 }
 
                 override fun post(block: () -> Unit) {

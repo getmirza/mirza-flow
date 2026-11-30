@@ -16,6 +16,16 @@ fun keepsScreenAwake(state: DictationState): Boolean = when (state) {
 fun keyboardKeepsScreenAwake(state: DictationState): Boolean =
     state !is DictationState.Idle && state !is DictationState.Failed
 
+/**
+ * Writes a finished dictation: into the field, or onto the clipboard when the field takes no text. The success is logged
+ * after the write, with where it went («field» or «clipboard»), so a clipboard copy is never counted as a field insert.
+ */
+fun writeDictation(text: String, insertIntoField: (String) -> Boolean, copyToClipboard: (String) -> Unit, log: (Map<String, Any?>) -> Unit): String {
+    val path = if (insertIntoField(text)) "field" else { copyToClipboard(text); "clipboard" }
+    log(mapOf("text_length" to text.length, "path" to path))
+    return path
+}
+
 fun withKeepScreenOn(flags: Int, on: Boolean): Int =
     if (on) flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
     else flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
