@@ -78,6 +78,8 @@ class MirzaEmojiPanel(
 ) {
     private val prefs = context.getSharedPreferences("mirza_emoji", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
+    /** The delete key's touch listener: kept here so that [hide] can stop a repeat that is still running (KS-6). */
+    private val deleteRepeat = RepeatDelete()
     private var groups: Map<String, List<String>> = emptyMap()
     private var shown: List<String> = emptyList()
     private var tab = ""
@@ -159,7 +161,7 @@ class MirzaEmojiPanel(
                 setColorFilter(palette.icon)
                 scaleType = ImageView.ScaleType.CENTER
                 contentDescription = tr("پاک کردن", "Delete")
-                setOnTouchListener(RepeatDelete())
+                setOnTouchListener(deleteRepeat)
             },
             LinearLayout.LayoutParams(context.dp(52), LinearLayout.LayoutParams.MATCH_PARENT),
         )
@@ -186,6 +188,8 @@ class MirzaEmojiPanel(
     }
 
     fun hide() {
+        // A page hidden while delete is held: its repeat stops here, as the key's up may never reach a hidden page (KS-6).
+        main.removeCallbacks(deleteRepeat.repeat)
         view.visibility = View.GONE
     }
 
@@ -204,7 +208,7 @@ class MirzaEmojiPanel(
 
     /** Delete repeats while held, like the keyboard's delete key. */
     private inner class RepeatDelete : View.OnTouchListener {
-        private val repeat = object : Runnable {
+        val repeat = object : Runnable {
             override fun run() {
                 onDelete()
                 main.postDelayed(this, 60)
