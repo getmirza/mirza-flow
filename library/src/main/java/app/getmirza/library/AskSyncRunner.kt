@@ -49,6 +49,15 @@ object AskSyncRunner {
         }
     }
 
+    /**
+     * Blocking. Another account signed in: the conversations kept here are removed on the sync thread itself, after
+     * any flush in progress, so nothing of the old account is sent once this returns. Open pages are told.
+     */
+    fun forgetAccount(context: Context) {
+        io.submit { AskDb.get(context).forgetAccount() }.get()
+        changed()
+    }
+
     fun listen(listener: () -> Unit) { listeners += listener }
     fun unlisten(listener: () -> Unit) { listeners -= listener }
 

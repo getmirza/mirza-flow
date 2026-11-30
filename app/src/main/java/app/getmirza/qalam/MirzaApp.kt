@@ -28,11 +28,14 @@ class MirzaApp : Application() {
         ))
         SignIn.signedInTasks = { SignedInTasks.run(it) }
         LegacyRecordings.moveInBackground(this)
-        runCatching { AccountData.claim(this) }
         val libraryHost = AppLibraryHost(this)
         app.getmirza.library.LibraryHost.install(libraryHost)
-        // «بپرس» questions asked without internet before the app was closed are asked now.
-        app.getmirza.library.AskSyncRunner.resume(this, libraryHost.api())
+        Thread({
+            // First the account check (it can wait for a sync run), then «بپرس» questions asked without internet
+            // before the app was closed are asked now.
+            runCatching { AccountData.claim(this) }
+            app.getmirza.library.AskSyncRunner.resume(this, libraryHost.api())
+        }, "mirza-account-start").start()
         startAutomaticText(prefs)
     }
 

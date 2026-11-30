@@ -155,6 +155,8 @@ object LibrarySyncing {
 /** One run of [LibrarySync]; see [LibrarySyncing]. */
 class LibrarySyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        // A run may start between a sign-in and its follow-up: never with the old account's record.
+        runCatching { AccountData.claim(applicationContext) }
         val outcome = runCatching { LibrarySyncing.create(applicationContext).run() }.getOrElse {
             Report.problem("library_sync_crashed", it.message ?: it::class.java.simpleName, it)
             return Result.success()

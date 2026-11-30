@@ -44,5 +44,6 @@ object FileStates {
      */
     fun isSignInError(error: String?): Boolean = error != null && error in SIGN_IN_TEXTS
 
-    private val SIGN_IN_TEXTS = listOf("برای گرفتن متن وارد حساب میرزا شوید.", "Sign in to Mirza to get the text.")
+    /** The message in both languages; [LibraryTranscriber.SIGN_IN_ERROR] shows the one for the app's language. */
+    val SIGN_IN_TEXTS = listOf("برای گرفتن متن وارد حساب میرزا شوید.", "Sign in to Mirza to get the text.")
 }

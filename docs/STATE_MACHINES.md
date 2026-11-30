@@ -21,6 +21,10 @@ state. This is the map. Read it before changing how a file, a job or a session m
 | "Stopped only for sign-in" | `FileStates.isSignInError` (both languages; was a translated-text compare) | `FileStatesTest` |
 | Which account owns the library record and «بپرس» conversations | `AccountData.decide` / `claim` | `FileStatesTest`, `LibraryDbTest` (device) |
 
+Account change, known limits: data already mixed before 0.24.1, or an upgrade while signed out followed by a sign-in
+to another account, is adopted as the signed-in account's (the old id is not known). The old account's unsent
+removals and conversations kept only on the phone are dropped with the reset.
+
 ## Still implicit (in order of user impact)
 
 | # | Machine | Where the state lives | Known risk | Next step |

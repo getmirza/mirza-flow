@@ -118,6 +118,29 @@ class LibraryDbTest {
         assertEquals("task-1", db.find(5)!!.serverTask)
     }
 
+    @Test fun signing_in_as_another_account_resets_the_record_once_and_the_same_account_keeps_it() {
+        oldDatabase()
+        val db = LibraryDb.get(context)
+        val prefs = Prefs(context)
+        val before = prefs.userId to prefs.dataOwner
+        try {
+            prefs.userId = "acct-a"; prefs.dataOwner = ""
+            AccountData.claim(context)
+            assertEquals("acct-a", prefs.dataOwner)
+            db.saveSync(SyncRow("u-srv", "ref-srv-0002", null, serverId = "srv-2", title = "فقط در حساب الف"))
+            // Signed out and back in as the same account: nothing changes.
+            prefs.userId = ""; AccountData.claim(context)
+            prefs.userId = "acct-a"; AccountData.claim(context)
+            assertEquals(2, db.syncRows().size)
+            // Another account: the old account's entry goes, the file here stays.
+            prefs.userId = "acct-b"; AccountData.claim(context)
+            assertEquals("acct-b", prefs.dataOwner)
+            assertEquals(listOf("media:5"), db.syncRows().map { it.localKey })
+        } finally {
+            prefs.userId = before.first; prefs.dataOwner = before.second
+        }
+    }
+
     @Test fun a_row_is_saved_read_and_updated_in_place() {
         oldDatabase()
         val db = LibraryDb.get(context)

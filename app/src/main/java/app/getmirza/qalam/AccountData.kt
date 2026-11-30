@@ -1,7 +1,7 @@
 package app.getmirza.qalam
 
 import android.content.Context
-import app.getmirza.library.AskDb
+import app.getmirza.library.AskSyncRunner
 
 /**
  * What on this phone belongs to one account: the library's sync record (which file is which entry in the account,
@@ -20,24 +20,30 @@ object AccountData {
         else -> Action.RESET
     }
 
-    /** Blocking (a short database write when the account changed). Called at app start and after every sign-in. */
+    /**
+     * Blocking; call off the main thread (a reset waits for a sync run in progress). Called at app start, first after
+     * every sign-in, and at the start of every library sync run.
+     */
     fun claim(context: Context) {
         val prefs = Prefs(context)
-        val user = prefs.userId
-        when (decide(user, prefs.dataOwner)) {
-            Action.NONE -> return
-            Action.ADOPT -> prefs.dataOwner = user
-            Action.RESET -> synchronized(LibrarySync.LOCK) {
-                val ok = runCatching {
-                    LibraryDb.get(context).forgetAccount()
-                    AskDb.get(context).forgetAccount()
-                    prefs.activeLibrary = "main"
-                }
-                ok.onFailure { Report.problem("account_data_reset_failed", it.message ?: it::class.java.simpleName, it) }
-                // Only a finished reset moves the data to the new account; a failed one is tried again next time.
-                if (ok.isSuccess) prefs.dataOwner = user
-                Monitoring.event("account_data_reset", mapOf("ok" to ok.isSuccess))
+        if (decide(prefs.userId, prefs.dataOwner) == Action.NONE) return
+        // Decided again under the lock: two callers at once must not reset twice, or after a sync of the new account.
+        synchronized(LibrarySync.LOCK) {
+            val user = prefs.userId
+            when (decide(user, prefs.dataOwner)) {
+                Action.NONE -> return
+                Action.ADOPT -> { prefs.dataOwner = user; return }
+                Action.RESET -> Unit
             }
+            val ok = runCatching {
+                LibraryDb.get(context).forgetAccount()
+                AskSyncRunner.forgetAccount(context)
+                prefs.activeLibrary = "main"
+            }
+            ok.onFailure { Report.problem("account_data_reset_failed", it.message ?: it::class.java.simpleName, it) }
+            // Only a finished reset moves the data to the new account; a failed one is tried again next time.
+            if (ok.isSuccess) prefs.dataOwner = user
+            Monitoring.event("account_data_reset", mapOf("ok" to ok.isSuccess))
         }
     }
 }

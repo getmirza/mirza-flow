@@ -228,6 +228,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
      * here stay. Rows only in the old account, and its removals, are dropped; the local files are sent to the new
      * account as new, and its own list is read from the start.
      */
+    @Synchronized
     fun forgetAccount() {
         val db = writableDatabase
         db.beginTransaction()
