@@ -232,7 +232,7 @@ class DictationController(
         } else {
             report("dictation_cleanup_short", "cleanup kept ${KeptWords.count(cleaned)} of ${KeptWords.count(raw)} words")
             deliver(raw, rawOrigin)
-            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
+            endWithNote(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
         }
     }
 
@@ -426,7 +426,7 @@ class DictationController(
             if (state == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
-                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
+                endWithNote(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
             } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
             } else {
@@ -812,7 +812,7 @@ class DictationController(
                                         onSuccess = { deliverCleaned(cleaned, TextOrigin.SERVER, it) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
-                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                                            endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                                         },
                                     )
                                 }
@@ -829,7 +829,7 @@ class DictationController(
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
                             place(seen, liveOrigin())
-                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
+                            endWithNote(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
                         }
@@ -870,9 +870,8 @@ class DictationController(
                 val raw = transcript.liveText.trim()
                 if (raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
-                    ports.stopMic()
                     deliver(raw, liveOrigin())
-                    set(DictationState.Idle)
+                    endWithNote(tr("دیکته کامل نشد؛ بخشی از متن درج شد", "The dictation was cut short; part of the text was inserted"))
                 } else {
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
@@ -938,16 +937,37 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())
-                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                        endWithNote(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
                     },
                 )
             }
         }
     }
 
+    /**
+     * Nothing of this dictation was written: the person is told it failed, and the report says so. A dictation whose
+     * text was written never comes here; it ends with [endWithNote].
+     */
     private fun fail(message: String) {
         if (state is DictationState.Failed) return
         report("dictation_failed", message)
+        closeLink()
+        set(DictationState.Failed(message))
+    }
+
+    /**
+     * The text was written (or kept in Recent Dictations) and something about the rest went wrong: a mild note in the
+     * keyboard, back to Idle, not an error. Reported as a note, not as a failure.
+     */
+    private fun endWithNote(note: String) {
+        report("dictation_noted", note)
+        closeLink()
+        ports.notice(note)
+        set(DictationState.Idle)
+    }
+
+    /** The live link, microphone and buffered audio of this dictation end; late callbacks of them are dropped. */
+    private fun closeLink() {
         ports.stopMic()
         generation++
         session?.cancel()
@@ -956,7 +976,6 @@ class DictationController(
         keepSpool()
         handOnKeptAudio()
         inAsyncMode = false
-        set(DictationState.Failed(message))
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
