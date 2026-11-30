@@ -59,9 +59,15 @@ object OnboardingFlow {
         return when (step) {
             // Screens that are no longer shown: the welcome page does their work now, or the run is done.
             OnboardingStep.MODE, OnboardingStep.SIGN_IN -> if (signedIn) OnboardingStep.KEYBOARD else OnboardingStep.WELCOME
-            OnboardingStep.BUBBLE, OnboardingStep.TRY -> OnboardingStep.READY
+            OnboardingStep.BUBBLE -> OnboardingStep.READY
+            // The try screen goes back through the keyboard check, which passes on to it again when all is still on
+            // (owner, 30 Nov: a turn of the phone must not skip the moment the user first sees Mirza write).
+            OnboardingStep.TRY -> OnboardingStep.KEYBOARD
             OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
             else -> step
         }
     }
+
+    /** The try screen is done once dictated text reached its field: then «تمام» shows instead of «بعداً». */
+    fun tried(text: String): Boolean = text.isNotBlank()
 }

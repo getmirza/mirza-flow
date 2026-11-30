@@ -29,7 +29,8 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  *      ready. On failure or cancel it stays here: «تلاش دوباره», or «تغییر به حالت آنلاین» back to the mode.
  *  4. Keyboard, two steps with a picture each: turn Mirza on in Android's list (a switch), then pick it in the
  *     «choose keyboard» window (a radio) and allow the microphone. Cannot go on until all three are done.
- *  4b. Keyboard app only ([keyboardApp]): the last screen, «کیبرد را امتحان کنید», opens the home page's try field.
+ *  4b. Keyboard app only ([keyboardApp]): the last screen, «حالا امتحان کنید»: a field with the Mirza keyboard open
+ *      under it and a sentence to say; next to the title «بعداً», which becomes «تمام» once text arrives.
  *  5. Bubble (optional): keep your own keyboard and use the floating dictation button in other apps. Either answer
  *     goes on to the try-out; the choice is handed to [onDone] at the end.
  *  6. Try it: a field with the Mirza keyboard open under it; hold its microphone, say a sentence, let go.
@@ -254,13 +255,65 @@ class OnboardingScreen(
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    /** The last screen of the keyboard app's first run: one call to action, to the try field with the keyboard open. */
+    /**
+     * The last screen of the keyboard app's first run: try the real keyboard right here, before anything else
+     * (owner, 30 Nov, after Hamidi's «Friction»: the run ended on Settings, with the account and the prices, and the
+     * user never saw Mirza write). The field takes the focus so the Mirza keyboard opens under it; a sentence to say
+     * is shown. «بعداً» next to the title skips the try; once text arrives it reads «تمام».
+     */
     private fun tryScreen() {
-        body.addView(title(tr("کیبرد میرزا آماده است", "The Mirza keyboard is ready")))
-        body.addView(line(tr("حالا امتحان کنید. وقتی صفحه باز شد، جای نوشتن را بزنید، میکروفون آبی کیبرد را بزنید و حرف بزنید.", "Try it now. When the page opens, tap where you type, tap the blue microphone on the keyboard and speak.")),
+        // The action sits next to the title, not at the bottom: the open keyboard covers the bottom half of the screen.
+        // «بعداً» until text arrives, then «تمام».
+        val action = activity.textButton(tr("بعداً", "Later")) {
+            val tried = OnboardingFlow.tried(tryField?.text?.toString().orEmpty())
+            Monitoring.event(if (tried) "onboarding_try_done" else "onboarding_try_skipped")
+            onDone(false)
+        }.apply { setTextColor(MirzaTokens.textSecondary) }
+        body.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(title(tr("حالا امتحان کنید", "Now try it")), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(action, LinearLayout.LayoutParams(WRAP, WRAP))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        // Below the header: a column that scrolls, so a small screen with the keyboard open still reaches the success line.
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = android.widget.ScrollView(activity).apply { addView(column) }
+        body.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        column.addView(line(tr("میکروفون آبی را بزنید و بگویید:", "Tap the blue microphone and say:")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton(tr("کیبرد را امتحان کنید", "Try the keyboard")) { onDone(false) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        column.addView(activity.text(tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        val done = line(tr("دیدید؟ در هر برنامه‌ای همین‌طور می‌نویسد.", "See? It writes like this in any app.")).apply {
+            setTextColor(MirzaTokens.Accent.success)
+            visibility = View.GONE
+        }
+        val field = EditText(activity).apply {
+            styleOutlined()
+            hint = tr("متن اینجا نوشته می‌شود…", "The text is written here…")
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 2
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val ok = OnboardingFlow.tried(s?.toString().orEmpty())
+                    if (ok && done.visibility != View.VISIBLE) scroll.post { scroll.smoothScrollTo(0, done.bottom) }
+                    done.visibility = if (ok) View.VISIBLE else View.GONE
+                    action.text = if (ok) tr("تمام", "Done") else tr("بعداً", "Later")
+                    action.setTextColor(if (ok) MirzaTokens.Accent.primary else MirzaTokens.textSecondary)
+                }
+            })
+        }
+        tryField = field
+        column.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        column.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // Android shows a keyboard only to a focused window; right after the microphone question it may not have it yet.
+        field.requestFocus()
+        activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        field.postDelayed({
+            if (tryField === field) activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+        }, 300)
     }
 
     /** The small label above a step: «مرحلهٔ ۱ از ۲». */

@@ -82,6 +82,20 @@ class OnboardingFlowTest {
         assertEquals(WELCOME, OnboardingFlow.restore("SOMETHING_OLD", signedIn = true, offlineReady = true))
     }
 
+    @Test fun `a turn of the phone on the try screen does not end the first run`() {
+        // Owner, 30 Nov (Hamidi's «Friction»): the try screen is where the user first sees Mirza write. Restoring it
+        // to READY ended the run and opened Settings with the prices. It goes back through the keyboard check, which
+        // passes straight on to the try screen when the keyboard is still on, chosen and allowed the microphone.
+        assertEquals(KEYBOARD, OnboardingFlow.restore("TRY", signedIn = false, offlineReady = false))
+        assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = true, tryScreen = true))
+    }
+
+    @Test fun `the try is done only when dictated text reached the field`() {
+        assertEquals(false, OnboardingFlow.tried(""))
+        assertEquals(false, OnboardingFlow.tried("   \n"))
+        assertEquals(true, OnboardingFlow.tried("سلام"))
+    }
+
     @Test fun `the old step name EVERYWHERE restores to ready`() {
         assertEquals(READY, OnboardingFlow.restore("EVERYWHERE", signedIn = false, offlineReady = false))
     }
@@ -91,7 +105,6 @@ class OnboardingFlowTest {
         assertEquals(WELCOME, OnboardingFlow.restore("MODE", signedIn = false, offlineReady = false))
         assertEquals(KEYBOARD, OnboardingFlow.restore("SIGN_IN", signedIn = true, offlineReady = false))
         assertEquals(READY, OnboardingFlow.restore("BUBBLE", signedIn = false, offlineReady = false))
-        assertEquals(READY, OnboardingFlow.restore("TRY", signedIn = false, offlineReady = false))
         assertEquals(READY, OnboardingFlow.restore("READY", signedIn = false, offlineReady = false))
     }
 
