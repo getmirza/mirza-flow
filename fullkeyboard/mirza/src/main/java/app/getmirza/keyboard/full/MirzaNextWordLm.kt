@@ -45,6 +45,21 @@ object MirzaNextWordLm {
         fun words(context: List<String>, prefix: String): List<String>
     }
 
+    /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
+    interface Engine : AutoCloseable {
+        /** The run times (nanoseconds) of the speed gate, after a warm-up. */
+        fun benchmark(): LongArray
+        fun predict(context: List<String>, prefix: String): List<String>
+    }
+
+    /** Opens the engine from the model's bytes and pieces; tests put a fake here (no engine, no model file needed). */
+    @Volatile var engine: (ByteArray, MirzaLmPieces) -> Engine = { model, pieces ->
+        val env = OrtEnvironment.getEnvironment()
+        env.setTelemetry(false)                                            // nothing leaves the phone
+        val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
+        MirzaLmPredictor(pieces, env, env.createSession(model, options))
+    }
+
     /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
     @Volatile var words: Words? = null
 
@@ -57,7 +72,7 @@ object MirzaNextWordLm {
     private var started = false
 
     /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
-    @Volatile var gate: (MirzaLmPredictor) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
+    @Volatile var gate: (Engine) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
 
     /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
     @Volatile var gateDelayMs = GATE_DELAY_MS
@@ -110,18 +125,14 @@ object MirzaNextWordLm {
         prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
 
         val pieces = MirzaLmPieces.parse(files.pieces)
-        val env = OrtEnvironment.getEnvironment()
-        env.setTelemetry(false)                                            // nothing leaves the phone
-        val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
-        val session = try {
-            env.createSession(files.model, options)
+        val lm = try {
+            engine(files.model, pieces)
         } catch (t: Throwable) {
             files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "unreadable") }
             throw t
         }
         // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
         files.pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
-        val lm = MirzaLmPredictor(pieces, env, session)
         val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
         if (!measured) {
             // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
@@ -133,7 +144,7 @@ object MirzaNextWordLm {
                 .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
             android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
             if (!fast) {
-                session.close()
+                lm.close()
                 // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
                 if (count >= MAX_SLOW) files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
                 return

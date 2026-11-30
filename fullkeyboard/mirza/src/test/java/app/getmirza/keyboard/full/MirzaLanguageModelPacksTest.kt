@@ -8,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +19,8 @@ import java.io.File
  * The next-word model as a content pack (keyboard/UPDATES.md, section 7; MIRZA_FORK.md): downloaded only after Persian
  * use, loaded from the pack at the next start, dropped by its speed gate after three slow answers (and not downloaded
  * again on that install), and a missing file keeps the word tables. Each start is a new [MirzaPackStore] and a reset
- * [MirzaPacks]; the model's real files are needed (scripts/nextword_lm_assets.sh), otherwise the tests are skipped.
+ * [MirzaPacks]. The packs and the loader run on a stand-in model ([fakeModel], [fakePieces], [MirzaNextWordLm.engine]),
+ * so these tests need no model files; the real-model golden tests are [MirzaLmPredictorTest] and [MirzaLmPiecesTest].
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class)
@@ -31,13 +31,23 @@ class MirzaLanguageModelPacksTest {
     private val now = 100L * 24 * 60 * 60 * 1000
     private val fast = MirzaNextWordLm.Speed(20, 5.0, 5.0, 5.0, 6.0)
     private val slow = MirzaNextWordLm.Speed(20, 40.0, 40.0, 50.0, 60.0)
-    private val modelFile = File("src/lmtest/assets/${MirzaNextWordLm.MODEL}")
-    private val piecesFile = File("src/lmtest/assets/${MirzaNextWordLm.PIECES}")
+    /** Passes the pack's own checks: an ONNX file starts with its version field (0x08), at least 16 bytes. */
+    private val fakeModel = ByteArray(64) { if (it == 0) 0x08.toByte() else it.toByte() }
+    private val fakePieces = "▁سلام\t-1.0\nخوبی\t-2.0\n".toByteArray(Charsets.UTF_8)
+    private val fakeEngine = object : MirzaNextWordLm.Engine {
+        override fun benchmark() = LongArray(20) { 5_000_000L }
+        override fun predict(context: List<String>, prefix: String) = listOf("خوبی")
+        override fun close() {}
+    }
+    private val oldEngine = MirzaNextWordLm.engine
+    private val oldGate = MirzaNextWordLm.gate
+    private val oldGateDelay = MirzaNextWordLm.gateDelayMs
 
     @Before
     fun setUp() {
         site = PackTestServer()
         root = File(context.filesDir, "lm-packs-test").apply { deleteRecursively() }
+        MirzaNextWordLm.engine = { _, _ -> fakeEngine }
         MirzaNextWordLm.gateDelayMs = 0
         MirzaNextWordLm.gate = { fast }
         MirzaNextWordLm.allowed = true
@@ -47,8 +57,9 @@ class MirzaLanguageModelPacksTest {
     @After
     fun tearDown() {
         site.close()
-        MirzaNextWordLm.gate = { lm -> lm.benchmark(); MirzaNextWordLm.speed(lm.benchmark()) }
-        MirzaNextWordLm.gateDelayMs = 5_000L
+        MirzaNextWordLm.engine = oldEngine
+        MirzaNextWordLm.gate = oldGate
+        MirzaNextWordLm.gateDelayMs = oldGateDelay
         MirzaNextWordLm.words = null
         MirzaPacks.resetForTests()
     }
@@ -69,12 +80,10 @@ class MirzaLanguageModelPacksTest {
         MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
     }
 
-    private fun publishModel() {
-        site.publish(MirzaPackKind.LANGUAGE_MODEL, 1, modelFile.readBytes())
-        site.publish(MirzaPackKind.LANGUAGE_MODEL_PIECES, 1, piecesFile.readBytes())
+    private fun publishModel(version: Int = 1) {
+        site.publish(MirzaPackKind.LANGUAGE_MODEL, version, fakeModel)
+        site.publish(MirzaPackKind.LANGUAGE_MODEL_PIECES, version, fakePieces)
     }
-
-    private fun assumeModel() = assumeTrue("the model's files are not in this checkout", modelFile.isFile && piecesFile.isFile)
 
     /** One start of the keyboard's model loader; then the input view shows (the way back is confirmed). */
     private fun oneStart(gate: MirzaNextWordLm.Speed): MirzaPackStore {
@@ -88,7 +97,6 @@ class MirzaLanguageModelPacksTest {
 
     @Test
     fun `no model is downloaded before the keyboard was used in Persian`() {
-        assumeModel()
         publishModel()
         val s = start()
         MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
@@ -97,7 +105,6 @@ class MirzaLanguageModelPacksTest {
 
     @Test
     fun `downloaded after Persian use, the next start loads it and a fast phone keeps it`() {
-        assumeModel()
         publishModel()
         downloadAfterPersian()
         val s = oneStart(fast)
@@ -108,7 +115,6 @@ class MirzaLanguageModelPacksTest {
 
     @Test
     fun `a slow phone drops the model at the third slow gate, not downloaded again, and the word tables stay`() {
-        assumeModel()
         publishModel()
         downloadAfterPersian()
         oneStart(slow); assertNull(MirzaNextWordLm.words)
@@ -128,7 +134,6 @@ class MirzaLanguageModelPacksTest {
 
     @Test
     fun `a missing model file keeps the word tables and loads no model`() {
-        assumeModel()
         publishModel()
         downloadAfterPersian()
         root.resolve("language_model").listFiles().orEmpty().forEach { it.delete() }

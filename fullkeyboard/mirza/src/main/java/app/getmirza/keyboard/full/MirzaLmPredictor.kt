@@ -18,7 +18,7 @@ import java.nio.LongBuffer
  * word, and each beam step reads one piece per beam on its parent's cache. What a letter's search read stays for the
  * next letters of the same word. Not thread safe: one thread ([MirzaNextWordLm.worker]) calls it.
  */
-class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEnvironment, private val session: OrtSession) {
+class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEnvironment, private val session: OrtSession) : MirzaNextWordLm.Engine {
     private val n = pieces.size
     /** A piece's letters (without the word-start mark); a half-space may be among them. */
     private val text = Array(n) { i -> if (i > MirzaLmPieces.START) pieces.pieces[i].trimStart(MirzaLmPieces.WORD_START) else "" }
@@ -45,6 +45,8 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
     private class Beam(val logp: Double, val pieces: List<Int>, val text: String)
 
     /** The model's words after [context] that start with the letters [prefix] (no half-space in it), best first, at most [max]. */
+    override fun predict(context: List<String>, prefix: String): List<String> = predict(context, prefix, 3)
+
     fun predict(context: List<String>, prefix: String, max: Int = 3): List<String> {
         val ids = intArrayOf(MirzaLmPieces.START) + (if (context.isEmpty()) IntArray(0) else pieces.encode(context.joinToString(" ")))
         val now = ids.copyOfRange(maxOf(0, ids.size - CONTEXT), ids.size)
@@ -183,6 +185,10 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
      * pieces (what one letter costs at most), after one round that is not counted. Returns each run's time in
      * nanoseconds. The pieces are fixed numbers: no text of the person is read.
      */
+    override fun benchmark(): LongArray = benchmark(20)
+
+    override fun close() = session.close()
+
     fun benchmark(rounds: Int = 20): LongArray {
         val times = ArrayList<Long>(rounds * 5)
         fun timed(count: Boolean, block: () -> Out): Out {
