@@ -38,6 +38,8 @@ object MirzaNextWordLm {
     private const val MAX_SLOW = 3
     private const val GATE_DELAY_MS = 5_000L
     private const val TAG = "MirzaNextWordLm"
+    private const val GATE_EVENT = "full_lm_speed_gate"
+    private const val EXHAUSTED_EVENT = "full_lm_tries_exhausted"
     private const val PREFS = "mirza_nextword_lm"
 
     fun interface Words {
@@ -76,6 +78,12 @@ object MirzaNextWordLm {
 
     /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
     @Volatile var gateDelayMs = GATE_DELAY_MS
+
+    /**
+     * The loader's usage events (numbers and the kind's name only, never text): the speed gate's result and the start
+     * whose count of unanswered starts ran out. Sent by [MirzaPacks.report], so a private keyboard sends none.
+     */
+    @Volatile var report: (Pair<String, Map<String, Any?>>) -> Unit = { MirzaPacks.report(it) }
 
     /** The packs kinds the model comes from (downloaded and dropped together). */
     val KINDS = setOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)
@@ -156,6 +164,7 @@ object MirzaNextWordLm {
         val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
         if (tries >= MAX_TRIES) {
             android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
+            report(EXHAUSTED_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "tries" to tries))
             refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered") }
             return
         }
@@ -183,6 +192,8 @@ object MirzaNextWordLm {
             prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
                 .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
             android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
+            report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
+                "p95_ms" to Math.round(speed.p95Ms * 100) / 100.0, "slow_count" to count))
             if (!fast) {
                 lm.close()
                 // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.

@@ -42,6 +42,8 @@ class MirzaLanguageModelPacksTest {
     private val oldEngine = MirzaNextWordLm.engine
     private val oldGate = MirzaNextWordLm.gate
     private val oldGateDelay = MirzaNextWordLm.gateDelayMs
+    private val oldReport = MirzaNextWordLm.report
+    private val events = ArrayList<Pair<String, Map<String, Any?>>>()
 
     @Before
     fun setUp() {
@@ -50,6 +52,7 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.engine = { _, _ -> fakeEngine }
         MirzaNextWordLm.gateDelayMs = 0
         MirzaNextWordLm.gate = { fast }
+        MirzaNextWordLm.report = { events += it }
         MirzaNextWordLm.allowed = true
         MirzaNextWordLm.words = null
     }
@@ -60,6 +63,7 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.engine = oldEngine
         MirzaNextWordLm.gate = oldGate
         MirzaNextWordLm.gateDelayMs = oldGateDelay
+        MirzaNextWordLm.report = oldReport
         MirzaNextWordLm.words = null
         MirzaPacks.resetForTests()
     }
@@ -229,5 +233,28 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.gate = { _ -> MirzaNextWordLm.unload(); fast } // the packs switch goes off in the gate's wait
         MirzaNextWordLm.load(context)
         assertNull("the model came back after its switch-off", MirzaNextWordLm.words)
+    }
+
+    @Test
+    fun `the speed gate's result is reported once, as numbers and the kind's name only`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(slow)
+        val gate = events.filter { it.first == "full_lm_speed_gate" }
+        assertEquals("one report: $events", 1, gate.size)
+        assertEquals(mapOf("kind" to "language_model", "result" to "slow", "p95_ms" to 50.0, "slow_count" to 1), gate.single().second)
+    }
+
+    @Test
+    fun `an exhausted count of unanswered starts is reported once`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast)
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE).edit()
+            .putString("tried", "pack:$ref").putInt("tries", 2).commit()
+        events.clear()
+        MirzaNextWordLm.load(context)
+        assertEquals(listOf(mapOf("kind" to "language_model", "tries" to 2)), events.filter { it.first == "full_lm_tries_exhausted" }.map { it.second })
     }
 }
