@@ -99,11 +99,14 @@ android {
         }
     }
     buildTypes {
-        // Language-model test build (feature/full-keyboard-nextword-lm): installs beside the real keyboard and never updates itself.
+        // Language-model test build (-PlmTest=true): installs beside the real keyboard and never updates itself. Only then:
+        // every other debug build keeps the package, the version name and its own updates.
         debug {
-            applicationIdSuffix '.lmtest'
-            versionNameSuffix '-lmtest'
-            buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+            if (lmTest) {
+                applicationIdSuffix '.lmtest'
+                versionNameSuffix '-lmtest'
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+            }
         }
         release {
             if (lmTest) {
