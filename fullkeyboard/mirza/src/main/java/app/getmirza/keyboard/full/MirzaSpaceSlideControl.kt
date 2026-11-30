@@ -172,7 +172,8 @@ class MirzaSpaceSlideControl(
     override fun onSpaceSlideEnd() {
         active = false
         slide = null
-        if (selecting || (target != null && targetReported) || (target == null && lineMoved)) {
+        // The last place is reported by now, or never will be: no read stays put off (KS-7).
+        if (selecting || target != null || lineMoved) {
             target = null
             catchUp()
         }
@@ -191,11 +192,9 @@ class MirzaSpaceSlideControl(
             if (newSelStart == t) targetReported = true
             return true
         }
-        if (newSelStart == t) {
-            target = null
-            return false
-        }
-        return true
+        // The slide is over: this report is read as usual, whether or not it is the slide's last place (KS-7).
+        target = null
+        return false
     }
 
     /** The person typed or the field changed: no move of the slide is still waiting. */
