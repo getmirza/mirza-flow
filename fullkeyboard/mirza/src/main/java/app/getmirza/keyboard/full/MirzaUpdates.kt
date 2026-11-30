@@ -443,15 +443,17 @@ class MirzaUpdater(
             return false
         }
         if (!userTapped && prefs.getInt(K_AUTO_TRIES, 0) >= MAX_AUTO_TRIES) return false
-        // A silent install is on its way: closing the keyboard again must not replace its session.
+        // An install is on its way. A close never opens another session over it; a tap does not either, when the
+        // install on its way is a tapped one (KS-10). A tap over a silent install still goes ahead: it replaces it.
         val since = clock() - prefs.getLong(K_INSTALLING_AT, 0)
-        if (!userTapped && prefs.getInt(K_INSTALLING, 0) == o.versionCode && since in 0 until IN_FLIGHT_MS) return false
+        val inFlight = prefs.getInt(K_INSTALLING, 0) == o.versionCode && since in 0 until IN_FLIGHT_MS
+        if (inFlight && (!userTapped || prefs.getBoolean(K_INSTALLING_TAPPED, false))) return false
         val routeName = if (route == Route.SILENT) ROUTE_SILENT else ROUTE_PROMPT
         if (!userTapped) prefs.edit().putInt(K_AUTO_TRIES, prefs.getInt(K_AUTO_TRIES, 0) + 1).commit()
         // No session is current while the new one is made: the answer of the one it replaces is ignored (U-3).
         synchronized(installLock) {
             prefs.edit().putInt(K_INSTALLING, o.versionCode).putInt(K_INSTALLING_FROM, running).putLong(K_INSTALLING_AT, clock())
-                .putString(K_INSTALLING_ROUTE, routeName).putString(K_INSTALLING_NOTES, o.notes).remove(K_SESSION).remove(K_SESSION_TAPPED).commit()
+                .putBoolean(K_INSTALLING_TAPPED, userTapped).putString(K_INSTALLING_ROUTE, routeName).putString(K_INSTALLING_NOTES, o.notes).remove(K_SESSION).remove(K_SESSION_TAPPED).commit()
         }
         val expected = MirzaUpdateInstaller.Expected(app.packageName, o.versionCode, running, o.sha256, o.sizeBytes)
         // Checked again right before Android gets the session (U-3, R5): the same offer, and for a session that may
@@ -559,7 +561,8 @@ class MirzaUpdater(
     }
 
     private fun clearInstalling(edit: android.content.SharedPreferences.Editor) =
-        edit.remove(K_INSTALLING).remove(K_INSTALLING_FROM).remove(K_INSTALLING_AT).remove(K_INSTALLING_ROUTE).remove(K_INSTALLING_NOTES)
+        edit.remove(K_INSTALLING).remove(K_INSTALLING_FROM).remove(K_INSTALLING_AT).remove(K_INSTALLING_TAPPED)
+            .remove(K_INSTALLING_ROUTE).remove(K_INSTALLING_NOTES)
 
     private fun dir() = File(app.cacheDir, DIR).apply { mkdirs() }
 
@@ -622,6 +625,8 @@ class MirzaUpdater(
         private const val K_INSTALLING_FROM = "installing_from"
         private const val K_INSTALLING_AT = "installing_at"
         private const val K_INSTALLING_ROUTE = "installing_route"
+        /** The install on its way was started by the person's tap (KS-10). */
+        private const val K_INSTALLING_TAPPED = "installing_tapped"
         private const val K_INSTALLING_NOTES = "installing_notes"
 
         fun clearForTests(context: Context) {

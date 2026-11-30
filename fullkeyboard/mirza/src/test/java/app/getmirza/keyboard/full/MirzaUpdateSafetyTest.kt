@@ -618,4 +618,18 @@ class MirzaUpdateSafetyTest {
             MirzaUpdates.keyboardPrivate = false
         }
     }
+
+    // ---- KS-10: a tapped install is guarded like an automatic one ------------------------------------------------
+
+    @Test
+    fun `KS-10 a second tap while the first install is in flight opens no second session`() {
+        server.publish(18)
+        var nextId = 41
+        val u = updater(installer = MirzaUpdater.Installer { _, e, wanted, register -> if (wanted()) { commits += e.versionCode; register(++nextId); nextId } else null })
+        check(u)
+        u.downloadNow()
+        assertTrue(u.installNow(userTapped = true))
+        assertFalse("the first session is still in flight", u.installNow(userTapped = true))
+        assertEquals("one session only", listOf(18), commits)
+    }
 }
