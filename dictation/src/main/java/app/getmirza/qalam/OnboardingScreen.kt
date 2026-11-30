@@ -90,6 +90,8 @@ class OnboardingScreen(
      */
     fun refresh() {
         if (step == OnboardingStep.KEYBOARD) show(OnboardingStep.KEYBOARD)
+        // On the try screen another keyboard was picked: back to the keyboard step, or the try would use that keyboard.
+        if (step == OnboardingStep.TRY && !MirzaKeyboard.isInUse(activity)) show(OnboardingStep.KEYBOARD)
     }
 
     fun destroy() {
