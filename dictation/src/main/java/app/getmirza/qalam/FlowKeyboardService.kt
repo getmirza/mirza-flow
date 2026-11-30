@@ -1858,7 +1858,7 @@ class VoicePanel(
         val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo && !prefs.useOfflineModel)
         if (!noCredit) showSignInPrompt(state is DictationState.Failed && state.signIn && !undo)
         if (!noCredit) showFailureAction((state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo })
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
+        statusView?.showTail(if (controller.cancelPending) undoWindowText() else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -2055,7 +2055,6 @@ class VoicePanel(
         private val ENGLISH_HINT: String get() = tr("«فارسی بگو، انگلیسی بنویس»: فارسی حرف بزن، میرزا همان را به انگلیسی می‌نویسد.", "“Speak Persian, write English”: speak Persian and Mirza writes it in English.")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")
-        private val UNDO_TEXT: String get() = tr("لغو شد. برای بازگرداندن، تا ۳ ثانیه دکمه را بزنید.", "Cancelled. Tap the button within 3 seconds to undo.")
         private const val ZWNJ = "‌"
         private val LETTER_ROWS = listOf(
             "ض ص ث ق ف غ ع ه خ ح ج چ".split(" "),
