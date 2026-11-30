@@ -999,10 +999,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             transcriptAction.text = tr("ورود", "Sign in")
             return
         }
+        val writing = tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
         transcriptEmptyText.text = when {
             phase == TextPhase.UPLOADING && percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
-            phase == TextPhase.WRITING -> tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
+            phase == TextPhase.WRITING -> writing
             phase == TextPhase.WAITING -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
+            // The text was just made and is still being loaded (its title and summary are being fetched): a busy job
+            // never shows an error or an empty text, like the hidden button says.
+            busy -> writing
             job?.error != null -> job.error
             textLost -> tr("متن این ضبط روی این گوشی پیدا نشد. از حساب شما برش می‌گردانیم.", "This recording's text wasn't found on this phone. We can bring it back from your account.")
             job?.done == true -> tr("متن این ضبط خالی است.", "This recording's text is empty.")
