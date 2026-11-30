@@ -139,4 +139,18 @@ class MirzaRunningRewriteStateTest {
         MirzaFullKeyboardService::class.java.getDeclaredMethod("togglePage", ToolbarAction::class.java)
             .apply { isAccessible = true }.invoke(kb.service, action)
     }
+
+    // ---- KS-2: private mode during a running request reports its outcome ----------------------------------------
+
+    @Test
+    fun `KS-2 private mode switched on during the English rewrite shows the private-mode outcome and records its event`() {
+        openRow(persian)
+        answer = english
+        startEnglish()
+        kb.service.privateMode(true)
+        kb.idle(300)
+        val message = app.getmirza.keyboard.full.ServerActionState.messageOf(ServerActionState.Outcome.PRIVATE_MODE)
+        assertTrue("the row says why it stopped: $names", message in texts())
+        assertTrue("the outcome is recorded: $crumbs", crumbs.any { it.startsWith("keyboard_ai") && it.contains("outcome=private_mode") })
+    }
 }
