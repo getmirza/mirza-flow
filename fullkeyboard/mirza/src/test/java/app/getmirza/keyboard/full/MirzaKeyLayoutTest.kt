@@ -352,7 +352,7 @@ class MirzaKeyLayoutTest {
         val letters = rowTops()
         val lettersHeight = kb.service.keys().height
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
         assertEquals("row positions of the Persian symbols", letters, rowTops())
         assertEquals("height of the Persian symbols", lettersHeight, kb.service.keys().height)
     }
@@ -361,7 +361,7 @@ class MirzaKeyLayoutTest {
     @Test
     fun `the language key on a persian symbols page goes to the next language`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
         kb.press(KeyCodes.MODE_ALPHABET)
         assertTrue("from the symbols page the next language is English: ${locale()}", locale().startsWith("en"))
     }
@@ -370,9 +370,9 @@ class MirzaKeyLayoutTest {
     @Test
     fun `a long press on space on a persian symbols page switches no language`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertTrue("a Persian symbols page (Persian digits)", keys().any { it.primaryCode == 0x6F1 })
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
         longPress(spaceKey())
-        assertTrue("still the Persian symbols page: ${locale()}", keys().any { it.primaryCode == 0x6F1 })
+        assertTrue("still the Persian symbols page: ${locale()}", keys().any { it.primaryCode == '؟'.code })
     }
 
     /** Review (PR #75): the comma stays reachable on the number pad, on the long press of the period. */

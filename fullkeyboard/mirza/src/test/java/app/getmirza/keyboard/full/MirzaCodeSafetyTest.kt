@@ -56,7 +56,7 @@ class MirzaCodeSafetyTest {
     private fun keys() = kb.service.keys().keys
     private fun bar() = kb.topBar.view
     private fun english() { repeat(4) { if (language() != "en") kb.press(KeyCodes.MODE_ALPHABET) }; assertEquals("en", language()) }
-    private fun codePage() { kb.press(KeyCodes.MODE_SYMBOLS); kb.tap(bar(), tr("صفحهٔ کد", "Code page")) }
+    private fun codePage() { kb.press(KeyCodes.MODE_SYMBOLS); kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحهٔ کد", "Code page")) } // in «⋯» since 28 Nov
     private fun label(code: Int) = keys().first { it.primaryCode == code }.label.toString()
     private fun barNames() = kb.buttons(bar()).map(kb::name)
 

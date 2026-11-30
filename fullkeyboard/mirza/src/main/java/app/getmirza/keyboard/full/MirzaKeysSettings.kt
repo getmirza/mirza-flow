@@ -118,6 +118,37 @@ object MirzaNumberRow {
     fun topRowFor(on: Boolean) = if (on) TOP_ROW_NUMBERS else TOP_ROW_NONE
 }
 
+/**
+ * «عدد روی حروف» (owner, 29 Nov, spec ع۶): the digits of the Persian letters. Persian (the default) puts English digits
+ * first on the symbols page; English keeps Persian there; «خودکار» lets the field and the text decide (ع۱, ع۲).
+ * Fields that need Latin digits (phone, code, card, URL) keep them whatever the choice.
+ */
+object MirzaLetterDigits {
+    enum class Choice { PERSIAN, LATIN, AUTO }
+
+    private const val PREF = "mirza_letter_digits"
+    @Volatile var choice = Choice.PERSIAN
+
+    /** The Persian letters' digit shape, or null when the field decides. */
+    fun shape(): DigitShape? = when (choice) {
+        Choice.PERSIAN -> DigitShape.PERSIAN
+        Choice.LATIN -> DigitShape.LATIN
+        Choice.AUTO -> null
+    }
+
+    fun load(context: Context) {
+        val saved = DirectBootAwareSharedPreferences.create(context).getString(PREF, null)
+        choice = Choice.entries.firstOrNull { it.name == saved } ?: Choice.PERSIAN
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsLatinDigits = choice == Choice.PERSIAN
+    }
+
+    fun set(context: Context, choice: Choice) {
+        DirectBootAwareSharedPreferences.create(context).edit().putString(PREF, choice.name).apply()
+        this.choice = choice
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsLatinDigits = choice == Choice.PERSIAN
+    }
+}
+
 /** Keyboard height choices: the engine's key-size percentage in portrait. */
 object MirzaKeyboardHeight {
     val PERCENTS = listOf(85, 100, 115)
@@ -192,6 +223,20 @@ object MirzaKeysSettings {
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
         addView(toggle(activity, tr("ردیف عدد", "Number row"), tr("ردیف عددها بالای حرف‌ها", "Digits above the letters"), MirzaNumberRow.isOn(activity)) { MirzaNumberRow.set(activity, it) })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(tr("عدد روی حروف", "Digits on the letters"), MirzaTokens.Type.body1))
+                addView(activity.text(tr("صفحهٔ علائم عدد دیگر را دارد", "The symbols page has the other digits"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            val choices = MirzaLetterDigits.Choice.entries
+            addView(segmented(activity, listOf(tr("فارسی", "Persian"), tr("انگلیسی", "English"), tr("خودکار", "Auto")), choices.indexOf(MirzaLetterDigits.choice)) { i ->
+                MirzaLetterDigits.set(activity, choices[i])
+            })
+        })
         // Spec ع۲: the digit shape learned per app (on this phone only) can be forgotten here.
         val forget = tr("فراموش کردن عدد برنامه‌ها", "Forget digits per app")
         addView(LinearLayout(activity).apply {

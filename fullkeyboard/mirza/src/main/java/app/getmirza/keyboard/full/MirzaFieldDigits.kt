@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
  * The row's key codes stay Persian (the layout's own); a tap is mapped to the shown digit here. English keeps its
  * Latin row and Arabic its own; the numeric and phone pads are Latin (the engine's, unchanged).
  */
-class MirzaFieldDigits(private val memory: () -> MirzaDigitMemory?) {
+class MirzaFieldDigits(private val memory: () -> MirzaDigitMemory?, private val chosen: () -> DigitShape? = { null }) {
     var field = FieldContext(FieldKind.TEXT)
         private set
     /** The shape on the Persian row's labels now; null when the row shows the layout's own digits. */
@@ -35,7 +35,7 @@ class MirzaFieldDigits(private val memory: () -> MirzaDigitMemory?) {
 
     /** The digit shape the field wants at a cursor with [before] before it, on [keyboard]'s layout. */
     fun wanted(before: CharSequence, keyboard: AnyKeyboard?): DigitShape? =
-        field.wantedShape(before, memory()?.shapeFor(field.packageName), layoutShape(keyboard))
+        field.wantedShape(before, memory()?.shapeFor(field.packageName), layoutShape(keyboard), chosen())
 
     /** The shape a paste is offered in at a cursor with [before] before it (none in a password field: ع۵). */
     fun updatePasteTarget(before: CharSequence?, keyboard: AnyKeyboard?): DigitShape? {

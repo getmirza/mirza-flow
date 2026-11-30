@@ -36,6 +36,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // An older version's «contacts permission» notification opened the engine's "Welcome" page (owner, 26 Nov).
         notifier(this).cancel(com.anysoftkeyboard.notification.NotificationIds.RequestContactsPermission)
         MirzaNumberRow.load(this)
+        MirzaLetterDigits.load(this)
         MirzaSpaceLanguage.load(this)
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
         // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).
@@ -48,7 +49,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         }
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
-            AppIdentity.displayName = AppName("کیبرد فارسی میرزا", "Mirza Persian Keyboard")
+            AppIdentity.displayName = AppName("کیبرد صوتی میرزا", "Mirza Voice Keyboard")
             MirzaUpdates.start(this)
             MirzaPacks.start(this)
         }

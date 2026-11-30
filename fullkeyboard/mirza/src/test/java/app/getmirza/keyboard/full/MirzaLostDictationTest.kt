@@ -20,6 +20,8 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import app.getmirza.qalam.DictationController
+import app.getmirza.qalam.DictationState
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -569,5 +571,123 @@ class MirzaLostDictationTest {
         if (undo in names) kb.tap(bar, undo)
         settle()
         assertEquals("nothing removed", tidied, field.value)
+    }
+
+    // ---- Owner, 28 Nov ----
+
+    /**
+     * "In tidy mode I wanted to go on quickly and it got stuck; I tapped Enter and my underlined text was wiped and an
+     * Enter came in its place. Enter must accept what is there and go on; I do not want the tidy."
+     */
+    @Test
+    fun `Enter during the tidy keeps the words as said, adds the line, and the late tidy changes nothing`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = "سلام، خوبی؟"
+        speak("سلام خوبی")
+        stop()
+        kb.tap(kb.voiceView, tr("ابزارهای بیشتر", "More tools"))
+        kb.tap(kb.voiceView, tr("اینتر", "Enter"))
+        settle()
+        assertTrue("the words are kept: «${field.value}»", field.value.startsWith("سلام خوبی"))
+        assertTrue("the microphone offers a new dictation: $buttons", startName in buttons)
+        val after = field.value
+        hold!!.countDown()
+        Thread.sleep(300)
+        settle()
+        assertEquals("the tidy that came late writes nothing", after, field.value)
+        assertTrue("kept in the recent dictations: $recent", "سلام خوبی" in recent)
+    }
+
+    /** "While it records, the button blinks very softly, every two seconds: it is alive, something is happening." */
+    @Test
+    fun `the microphone blinks softly while it records and stops blinking after`() {
+        speak("یک دو سه")
+        assertTrue("it blinks while it records", panel.micBlinking)
+        // The fade itself is an animator (checked on the emulator); here: it never hides the button.
+        val mic = kb.buttons(kb.voiceView).first { kb.name(it) == stopName }
+        repeat(4) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(VoicePanel.MIC_BLINK_MS / 4))
+            assertTrue("never gone: ${mic.alpha}", mic.alpha >= 0.4f)
+        }
+        stop()
+        untilDone()
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(VoicePanel.MIC_BLINK_MS))
+        assertFalse("no blink after the recording", panel.micBlinking)
+        assertEquals("whole again after the recording", 1f, kb.buttons(kb.voiceView).first { kb.name(it) == startName }.alpha)
+    }
+
+    /** Owner, 28 Nov: "I tapped record, text was written, then I tapped backspace and it locked; nothing else worked." */
+    @Test
+    fun `backspace while recording keeps the words, deletes one letter, and the dictation stops rewriting the field`() {
+        speak("سلام خوبی")
+        backspace()
+        assertEquals("one letter gone, the rest stays", "سلام خوب", field.value)
+        assertTrue("a new dictation is offered: $buttons", startName in buttons)
+        link?.onMessage(ServerMessage.Final("سلام خوبی چطوری"))
+        settle()
+        assertEquals("later words do not come back over the edit", "سلام خوب", field.value)
+        backspace()
+        assertEquals("the next backspace works too", "سلام خو", field.value)
+    }
+
+    /** A finger on the voice screen's backspace, down and up (it acts on the touch, not on a click). */
+    private fun backspace() {
+        val key = kb.buttons(kb.voiceView).last { kb.name(it) == tr("پاک کردن", "Delete") }
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val t = android.os.SystemClock.uptimeMillis()
+            key.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, action, 5f, 5f, 0))
+        }
+        settle()
+    }
+
+    /** Owner, 28 Nov (screenshot of Telegram): "I tapped send, and it wrote the text again." */
+    @Test
+    fun `the app sends and clears the field while recording - the text is not written again`() {
+        speak("ساعت سه کجا باشم")
+        field.appReplace("") // the chat app sent the message and emptied its field
+        settle()
+        link?.onMessage(ServerMessage.Final("ساعت سه کجا باشم دیگه"))
+        settle()
+        assertEquals("the field stays empty", "", field.value)
+        assertTrue("a new dictation is offered: $buttons", startName in buttons)
+        assertTrue("the words are kept: $recent", recent.any { "ساعت سه کجا باشم" in it })
+    }
+
+    /** Owner, 28 Nov: "I left voice mode for the keys while it tidied; it then wrote in the middle of what I typed." */
+    @Test
+    fun `going to the keys during the tidy keeps the words as said and the late tidy writes nothing`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = "سلام، خوبی؟"
+        speak("سلام خوبی")
+        stop()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        settle()
+        assertEquals("the words as said", "سلام خوبی", field.value)
+        kb.type(" من")
+        val typed = field.value
+        hold!!.countDown()
+        Thread.sleep(300)
+        settle()
+        assertEquals("nothing written into what was typed", typed, field.value)
+    }
+    /**
+     * Owner, 29 Nov: «در حال ارسال صدا» was written in the app's text box, and it stayed there after an error. A waiting
+     * note is the keyboard's, never the person's words: it is shown on the voice screen only, and an error leaves the
+     * field as it was. The voice screen draws each state as the dictation passes through it.
+     */
+    @Test
+    fun `a waiting note is never written into the field, and an error after it leaves the field as it was`() {
+        val render = VoicePanel::class.java.getDeclaredMethod("render", DictationState::class.java).apply { isAccessible = true }
+        for (note in listOf(DictationController.SENDING_AUDIO, DictationController.CONNECTING_AFTER_RELEASE)) {
+            field.appReplace("سلام ")
+            settle()
+            render.invoke(panel, DictationState.Finishing(note))
+            settle()
+            assertEquals("while «$note» shows", "سلام ", field.value)
+            render.invoke(panel, DictationState.Failed("اینترنت قطع است"))
+            settle()
+            assertEquals("after the error", "سلام ", field.value)
+            assertFalse("«$note» is not kept as a dictation", recent.any { note in it })
+        }
     }
 }

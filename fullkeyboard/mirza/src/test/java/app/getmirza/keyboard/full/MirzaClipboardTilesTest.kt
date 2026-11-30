@@ -237,28 +237,194 @@ class MirzaClipboardTilesTest {
         assertTrue("only pinned left: no trash", tagged(page, "clear").isEmpty())
     }
 
+    /**
+     * Owner, 28 Nov: every tile one size, the screenshot among the texts by its time (not apart, before them), and three
+     * ways on it: a tap on the tile sends the whole picture, a pencil crops it («ویرایش»), a bookmark keeps it.
+     */
     @Test
-    fun `ک۵ the newest screenshot is the first tile, a picture, a tap sends it and a long press offers crop`() {
+    fun `ک۵ the newest screenshot is a tile like the others among them by time, a tap sends it, its pencil crops it`() {
         shadowOf(context).grantPermissions(MirzaImageAccess.permission)
         val clipboard = clipboard("a1", "b2", "c3")
         clipboard.store.pin(clipboard.store.items.first { it.text == "a1" }.id, true)
         val page = page(clipboard, shots())
         val lines = tilesInReadingOrder(page)
-        val first = lines[0][0]
-        assertEquals("the screenshot is first, before the pinned", MirzaShotCard.TAG, first.tag)
-        assertEquals("a tile like the others", lines[0][1].width, first.width)
-        assertEquals(lines[0][1].height, first.height)
+        assertEquals("pinned first, then the screenshot (newer than the texts), then the texts newest first",
+            listOf<Any>(page.shownItems[0].id, MirzaShotCard.TAG, page.shownItems[1].id, page.shownItems[2].id), lines.flatten().map { it.tag })
+        val first = lines[0][1]
+        assertEquals("a tile like the others", lines[0][0].width, first.width)
+        assertEquals(lines[0][0].height, first.height)
         val picture = views(first).filterIsInstance<ImageView>().single { it.tag == "thumb" }
         assertNotNull("the picture is drawn", picture.drawable)
         assertEquals("the picture fills its tile", first.width, picture.width)
-        assertTrue("no buttons on the tile", views(first).none { it !== first && it.isClickable })
+        assertEquals("the picture fills its tile", first.height, picture.height)
+        assertEquals("two buttons on the tile: edit and the bookmark", listOf("edit", "mark"),
+            views(first).filter { it !== first && it.isClickable }.map { it.tag })
         first.performClick()
         assertEquals(ShotAction.SEND to shot, actions.last())
+        views(first).single { it.tag == "edit" }.performClick()
+        assertEquals(ShotAction.CROP to shot, actions.last())
+        // The long press still offers «بریدن» in the header.
         tagged(page, MirzaShotCard.TAG).single().performLongClick()
         assertTrue(texts(page).contains("بریدن"))
         tagged(page, "crop").single().performClick()
         assertEquals(ShotAction.CROP to shot, actions.last())
         assertEquals("the header is the page's again", 1, tagged(page, "keys").size)
+    }
+
+    @Test
+    fun `ک۵ the bookmark keeps the screenshot as a pinned picture, which sends, crops, and lets go`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1", "b2")
+        val page = page(clipboard, shots())
+        val sent = actions.size
+        views(tagged(page, MirzaShotCard.TAG).single()).single { it.tag == "mark" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        layout(page)
+        assertEquals("nothing is sent by the bookmark", sent, actions.size)
+        val kept = page.shownItems.first()
+        assertEquals("kept, pinned, first", shot.uri, kept.uri)
+        assertTrue(kept.pinned)
+        assertEquals(ClipKind.IMAGE, kept.kind)
+        assertTrue("shown once: the kept item, not the newest screenshot again", tagged(page, MirzaShotCard.TAG).isEmpty())
+        val tile = tagged(page, kept.id).single()
+        assertNotNull("the kept tile is a picture", views(tile).filterIsInstance<ImageView>().single { it.tag == "thumb" }.drawable)
+        tile.performClick()
+        assertEquals(ShotAction.SEND, actions.last().first)
+        assertEquals(shot.uri, actions.last().second?.uri)
+        views(tile).single { it.tag == "edit" }.performClick()
+        assertEquals(ShotAction.CROP, actions.last().first)
+        assertEquals("the bookmark says it is kept", "برداشتن سنجاق", views(tile).single { it.tag == "mark" }.contentDescription)
+        views(tile).single { it.tag == "mark" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        // Owner, 28 Nov: a screenshot is a copy too; let go, it stays among the copies and expires like them.
+        val after = clipboard.store.items.single { it.uri == shot.uri }
+        assertFalse("let go: no longer pinned", after.pinned)
+        assertTrue("expires like a copy", MirzaClipHistory.prune(clipboard.store.items, after.copiedAt + MirzaClipHistory.EXPIRY_MS + 1).none { it.uri == shot.uri })
+    }
+
+    /** Review TOPROW 1, F2 and F4: with every pin used, the bookmark keeps nothing, says why, and counts no pin. */
+    @Test
+    fun `ک۵ with every pin used the bookmark keeps nothing and says why`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard(*(1..MirzaClipHistory.MAX_PINNED).map { "سنجاق $it" }.toTypedArray())
+        clipboard.store.items.forEach { clipboard.store.pin(it.id, true) }
+        val page = page(clipboard, shots())
+        views(tagged(page, MirzaShotCard.TAG).single()).single { it.tag == "mark" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("nothing kept", clipboard.store.items.none { it.uri != null })
+        assertEquals("one pin past the cap is never made", MirzaClipHistory.MAX_PINNED, clipboard.store.items.count { it.pinned })
+        assertEquals("it says why", "جای سنجاق تازه نیست؛ یکی را بردارید.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        // The history itself: a picture already stored is not pinned past the cap either.
+        val full = clipboard.store.items + ClipItem(999, "عکس صفحه", ClipKind.IMAGE, now, uri = shot.uri)
+        assertEquals(MirzaClipHistory.MAX_PINNED, MirzaClipHistory.addImage(full, shot.uri, "عکس صفحه", now).count { it.pinned })
+    }
+
+    /**
+     * Review TOPROW 1, F3: a screenshot never stays for ever unpinned. Owner, 28 Nov: unpinned from the header it stays
+     * among the copies and expires like them.
+     */
+    @Test
+    fun `ک۵ a kept screenshot unpinned from the header stays as a copy and expires like the copies`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        clipboard.store.addImage(shot.uri, "عکس صفحه", shot.takenAt)
+        val page = page(clipboard, shots())
+        val kept = page.shownItems.single { it.uri != null }
+        tagged(page, kept.id).single().performLongClick()
+        tagged(page, "select-pin").single().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val after = clipboard.store.items.single { it.uri != null }
+        assertFalse("unpinned", after.pinned)
+        assertTrue("expires like a copy", MirzaClipHistory.prune(clipboard.store.items, after.copiedAt + MirzaClipHistory.EXPIRY_MS + 1).none { it.uri != null })
+    }
+
+    /** Owner, 28 Nov: "why only the last screenshot? A screenshot is a copy too; it goes back as new ones come." */
+    @Test
+    fun `ک۵ every screenshot read becomes its own tile, among the copies by time`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        val first = Shot(8, "content://media/external/images/media/8", now - 60_000)
+        val second = Shot(9, "content://media/external/images/media/9", now - 5_000)
+        val source = object : ShotSource by FakeSource(null) { var shot: Shot? = first; override fun newest() = shot }
+        val shots = MirzaShots(context, blocked = { false }, source = source, io = { it.run() }, now = { now })
+        shots.onSeen = { clipboard.store.addShot(it.uri, "عکس صفحه", it.takenAt) }
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        source.shot = second
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle() // read again: not added twice
+        assertEquals("both screenshots, newest first, none twice", listOf(second.uri, first.uri), clipboard.store.items.mapNotNull { it.uri })
+        assertTrue("not pinned: they expire like copies", clipboard.store.items.filter { it.uri != null }.none { it.pinned })
+        val page = page(clipboard, shots)
+        assertEquals("two picture tiles and the text", 2, visible(page).count { it.tag == "thumb" })
+    }
+
+    /** Review TOPROW 1, F8: a pinned text with two digit buttons is still one tile size, nothing cut off. */
+    @Test
+    fun `ن۵ a pinned long number with two buttons keeps the tile size`() {
+        MirzaClipVariants.digitHook = { text, _ -> Digits.pasteChoices(text, DigitShape.LATIN) }
+        try {
+            val clipboard = clipboard("سلام", "شمارهٔ من ۰۹۱۲۳۴۵۶۷۸۹ است و ".repeat(10))
+            clipboard.store.pin(clipboard.store.items.first { it.text != "سلام" }.id, true)
+            val page = page(clipboard)
+            val tiles = tilesInReadingOrder(page).flatten()
+            assertEquals(setOf(dp(MirzaClipboardPanel.TILE_DP)), tiles.map { it.height }.toSet())
+            val pinned = tiles.first()
+            assertEquals("two buttons", 2, views(pinned).count { it.tag == "shape" })
+            assertEquals("the pin mark", 1, views(pinned).count { it.tag == "pin" })
+            for (v in views(pinned).filter { shown(it, pinned) && it !== pinned }) {
+                assertTrue("ends inside its tile", at(v)[1] + v.height <= at(pinned)[1] + pinned.height)
+            }
+        } finally {
+            MirzaClipVariants.digitHook = null
+        }
+    }
+
+    @Test
+    fun `ک۵ a kept screenshot does not show in private mode`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        clipboard.store.addImage(shot.uri, "عکس صفحه", shot.takenAt)
+        var blocked = true
+        val page = page(clipboard, MirzaShots(context, blocked = { blocked }, source = FakeSource(shot), io = { it.run() }, now = { now }))
+        assertEquals(listOf("a1"), page.shownItems.map { it.text })
+        assertTrue(visible(page).none { it.tag == "thumb" })
+    }
+
+    /** Owner, 28 Nov: "all cards one size, mixed together"; a long text no longer makes its line taller. */
+    @Test
+    fun `ن۵ every tile is one size, a long text, a short text and a picture`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val page = page(clipboard("کوتاه", "متن بلند ".repeat(80), "۰۹۱۲۳۴۵۶۷۸۹", "6037 9911 2345 6786"), shots())
+        val tiles = tilesInReadingOrder(page).flatten()
+        assertEquals(5, tiles.size)
+        assertEquals("one height: ${tiles.map { it.height }}", setOf(dp(MirzaClipboardPanel.TILE_DP)), tiles.map { it.height }.toSet())
+        assertTrue("one width, to a pixel of rounding: ${tiles.map { it.width }}", tiles.maxOf { it.width } - tiles.minOf { it.width } <= 1)
+        // Nothing is cut off at the tile's bottom: every child ends inside its tile.
+        for (t in tiles) for (v in views(t).filter { shown(it, t) && it !== t }) {
+            assertTrue("«${(v as? TextView)?.text}» ends inside its tile", at(v)[1] + v.height <= at(t)[1] + t.height)
+        }
+    }
+
+    /** Owner, 28 Nov: a card that has other shapes (Persian or English digits, ...) shows their buttons on itself. */
+    @Test
+    fun `ک۲ the other shapes of a text are buttons on its own tile, one tap pastes`() {
+        MirzaClipVariants.digitHook = { text, _ -> Digits.pasteChoices(text, DigitShape.LATIN) }
+        try {
+            val page = page(clipboard("سلام", "۰۹۱۲۳۴۵۶۷۸۹", "6037 9911 2345 6786"))
+            fun shapes(text: String) = views(tile(page, text)).filter { it.tag == "shape" && shown(it, page.view) }.map { it as TextView }
+            assertTrue("a plain word has none", shapes("سلام").isEmpty())
+            val digits = shapes("۰۹۱۲۳۴۵۶۷۸۹")
+            assertEquals("two buttons: the field's digits first, then as copied", listOf("123", "۱۲۳"), digits.map { it.text.toString() })
+            // «با فاصله» is the text as copied: the tile itself pastes it.
+            assertEquals(listOf("بی‌فاصله"), shapes("6037 9911 2345 6786").map { it.text.toString() })
+            digits[0].performClick()
+            assertEquals(listOf("09123456789"), pasted)
+            shapes("6037 9911 2345 6786")[0].performClick()
+            assertEquals("6037991123456786", pasted.last())
+            assertEquals("no selecting first: the page's header stays", 1, tagged(page, "keys").size)
+        } finally {
+            MirzaClipVariants.digitHook = null
+        }
     }
 
     @Test

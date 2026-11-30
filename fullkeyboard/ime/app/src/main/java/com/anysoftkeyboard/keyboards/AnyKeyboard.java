@@ -165,9 +165,11 @@ public abstract class AnyKeyboard extends Keyboard {
     if (oldWidth == 0) oldWidth = mDisplayWidth;
     mDisplayWidth = newWidth;
     final double zoomFactor = ((double) newWidth) / ((double) oldWidth);
+    // Mirza (29 Nov): each edge is scaled and rounded, so keys that met still meet and the row still ends at the edge.
     for (Key key : getKeys()) {
-      key.width = (int) (zoomFactor * key.width);
-      key.x = (int) (zoomFactor * key.x);
+      final int end = (int) Math.round(zoomFactor * (key.x + key.width));
+      key.x = (int) Math.round(zoomFactor * key.x);
+      key.width = end - key.x;
     }
   }
 

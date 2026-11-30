@@ -133,6 +133,8 @@ class VoicePanel(
 
     private var englishOn = false
     private var englishButton: TextView? = null
+    /** The full keyboard's language key, left of space; null in the voice keyboard. */
+    private var languageKey: ImageView? = null
     @Volatile private var englishRecordSession: Int? = null
     private fun englishActive() = englishOn && !keepsNothing()
 
@@ -403,9 +405,30 @@ class VoicePanel(
         commands.run(command, recordSession)
     }
 
-    /** The editor reported its selection: a change the last command did not make ends its undo (review 3, finding 3). */
-    fun onSelectionReported(start: Int, end: Int) {
+    /**
+     * The person moves on in the field (Enter, backspace, the keys): the words shown are written as they are, or, with
+     * none shown yet, the answer still awaited goes to Recent Dictations only. True when a dictation was settled.
+     */
+    private fun settleDictation(): Boolean = controller.acceptNow() || controller.leaveField()
+
+    /** The field has shown the live text as composing text since it was put there ([onSelectionReported]). */
+    private var liveSeen = false
+
+    /**
+     * The editor reported its selection: a change the last command did not make ends its undo (review 3, finding 3).
+     * [composingStart] -1 after the field had shown the live text: the app took it (a chat app sent and cleared it) or
+     * settled it. The dictation then stops writing there: putting the live text back wrote it twice (owner, 28 Nov).
+     */
+    fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
+        if (!liveInField || composingStart == -2) return
+        if (composingStart >= 0) { liveSeen = true; return }
+        // Only while it records: during the wait and the tidy the final text finds its own place ([replaceLive]).
+        if (controller.state.let { it !is DictationState.Recording && it != DictationState.Connecting }) return
+        if (!liveSeen) return
+        liveInField = false
+        liveSeen = false
+        if (ready) controller.acceptNow(write = false) // timed as «taken_by_app»
     }
 
     /**
@@ -636,7 +659,7 @@ class VoicePanel(
 
     fun onStartInputView(restarting: Boolean) {
         // A new field: Android has already settled any live text left in the old one.
-        if (!restarting) liveInField = false
+        if (!restarting) { liveInField = false; closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
@@ -781,8 +804,10 @@ class VoicePanel(
         if (row == null) {
             root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(8) })
         } else {
-            // The full keyboard's top line (owner, 27 Nov): the keyboard key at the left, «⋯» at the right, and between
-            // them the room of the tools, kept also while they are hidden: opening them moves nothing.
+            // The full keyboard's top line: «⋯» at the left, the keyboard key at the right (owner, 28 Nov: "the keyboard
+            // key where the keys' microphone is; I tap the same spot to go back"), and between them the room of the
+            // tools, kept also while they are hidden: opening them moves nothing. The line reaches past the side
+            // padding, so the keyboard key sits exactly on the keys' microphone (the top bar's corner).
             val keys = ImageView(this).apply {
                 setImageResource(R.drawable.sol_keyboard)
                 scaleType = ImageView.ScaleType.CENTER
@@ -798,10 +823,15 @@ class VoicePanel(
             root.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                addView(keys, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
-                addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
                 addView(more, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply { bottomMargin = dp(4) })
+                addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                addView(keys, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)).apply {
+                bottomMargin = dp(4)
+                leftMargin = -dp(20)
+                rightMargin = -dp(20)
+            })
+            root.clipToPadding = false
         }
         val area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -950,12 +980,21 @@ class VoicePanel(
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
             visibility = if (row == null) View.GONE else if (toolsOpen) View.VISIBLE else View.INVISIBLE
+            if (row != null) addView(sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
+                languageKey = this
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    switchWrittenLanguage()
+                }
+            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
             addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f))
             addView(rowDelete, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
             if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
                 enterKey = this
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    // A dictation under way is taken as it is, then Enter (owner, 28 Nov): never Enter over the words.
+                    settleDictation()
                     row.enter()
                 }
             }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
@@ -963,6 +1002,7 @@ class VoicePanel(
         // Delete beside the microphone is covered by an open page: then the row has one. The voice keyboard shows the
         // whole row only then.
         toolsRow = bottom.takeIf { row != null }
+        syncLanguageKey()
         panelBackspace = if (row == null) bottom else rowDelete
         syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
@@ -979,7 +1019,10 @@ class VoicePanel(
     /** To the keys (the full keyboard). Speech already said is kept: a running dictation ends and its text is still written. */
     private fun showKeys() {
         stopDeleting()
-        if (controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
+        // The words shown are written as they are and the dictation ends: a tidy or a final text that came later was
+        // written into the middle of what the person typed next (owner, 28 Nov).
+        val accepted = settleDictation()
+        if (!accepted && controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
             controller.release()
         }
         onShowKeys?.invoke()
@@ -1066,32 +1109,12 @@ class VoicePanel(
             add(toolIcon(R.drawable.sol_wave, recent, KeyboardTools.Panel.RECENT))
             return@apply
         }
-        // The full keyboard. The widths follow what each tool needs, so both names are whole on one line on a 360 dp
-        // phone (224 dp between the two top keys), also with the language key shown.
-        add(languageButton!!, 3f)
-        showLanguage()
-        // Written out (owner, 27 Nov: «FA→EN» was not understood). The whole name «فارسی بگو، انگلیسی بنویس» needs
-        // 120 dp and wrapped; the bar shows its second half, the screen reader and the first-time sentence the whole.
-        englishButton = toolLabel(ENGLISH_SHORT).apply { asTool(ENGLISH_TOOL, null) { setEnglish(!englishOn) } }
-        add(englishButton!!, 8f)
-        showEnglish()
-        // The last dictations by name, one tap away (owner, 24 Nov; before: a wave icon).
-        add(toolLabel(recent).apply { asTool(recent, KeyboardTools.Panel.RECENT, null) }, 8f)
-        add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI), 4f)
-        add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD), 4f)
-    }
-
-    /** A tool named in words, always on one line: a narrow room makes the letters a little smaller, never a second line. */
-    private fun toolLabel(label: String) = TextView(this).apply {
-        text = label
-        textSize = 12f
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        includeFontPadding = false
-        setTextColor(theme.keyText)
-        setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        // The full keyboard (owner, 28 Nov): no words in the bar. The recent dictations have the wave again, and the
+        // language is one key with the language sign, left of space ([languageKey]).
+        languageButton = null
+        add(toolIcon(R.drawable.sol_wave, recent, KeyboardTools.Panel.RECENT))
+        add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
+        add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
     }
 
     /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
@@ -1123,6 +1146,14 @@ class VoicePanel(
         }
     }
 
+    /**
+     * The full keyboard comes to the voice screen (a new field, or from the keys): it opens in its normal state, the
+     * tools, space and Enter closed (owner, 28 Nov: "when I come into the voice keyboard, space must not show").
+     */
+    fun closeTools() {
+        if (keysRow != null && toolsOpen) setToolsOpen(false)
+    }
+
     /** Shows or hides the tools bar; hiding it also closes its panel. */
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
@@ -1134,7 +1165,7 @@ class VoicePanel(
         }
         val status = statusView ?: return
         // The first time the tools show with «فارسی بگو، انگلیسی بنویس» among them, one sentence says what it does.
-        if (keysRow != null && open && englishButton?.visibility == View.VISIBLE && !prefs.englishToolExplained) {
+        if (keysRow != null && open && englishOffered() && !prefs.englishToolExplained) {
             prefs.englishToolExplained = true
             status.setTextColor(theme.statusText)
             status.showTail(ENGLISH_HINT, STATUS_LINES)
@@ -1264,15 +1295,40 @@ class VoicePanel(
         if (openPanel == KeyboardTools.Panel.CLIPBOARD) showPanel(openPanel)
     }
 
+    /** «فارسی بگو، انگلیسی بنویس» can be used here now. */
+    private fun englishOffered() = reviewEnglishTranscript != null && !keepsNothing()
+
+    /** The on-phone model has more than one spoken language to choose from. */
+    private fun spokenLanguages() = prefs.useOfflineModel && OfflineModels.languages.size > 1
+
+    /**
+     * The full keyboard's language key, left of space (owner, 28 Nov: "one key for the language, with the language
+     * sign"): on the phone's own model it picks the spoken language; otherwise «فارسی بگو، انگلیسی بنویس» on or off.
+     */
+    private fun switchWrittenLanguage() = if (spokenLanguages()) switchLanguage() else setEnglish(!englishOn)
+
+    /** The language key: shown only when it can do something; marked while the words come out in English. */
+    private fun syncLanguageKey() {
+        val key = languageKey ?: return
+        val offline = spokenLanguages()
+        key.visibility = if (offline || englishOffered()) View.VISIBLE else View.GONE
+        val english = if (offline) OfflineModels.language(this) == "en" else englishOn
+        key.isSelected = english
+        key.background = if (english) rounded(MIRZA_CYAN, SIDE_DP / 2) else keyBackground(dp(SIDE_DP) / 2f)
+        key.setColorFilter(if (english) MirzaTokens.white else theme.keyText)
+        key.contentDescription = if (offline) tr("زبان گفتار: ", "Spoken language: ") + languageName(OfflineModels.language(this)) else ENGLISH_TOOL
+    }
+
     private fun showEnglish() {
+        syncLanguageKey()
         val button = englishButton ?: return
-        val offered = reviewEnglishTranscript != null && !keepsNothing()
+        val offered = englishOffered()
         button.visibility = if (offered) View.VISIBLE else View.GONE
         if (!offered) return
         button.background = if (englishOn) rounded(theme.key, 12) else null
         button.isSelected = englishOn
         if (button.text.isNullOrEmpty() || (ready && api.auth.isSignedIn && button.contentDescription != ENGLISH_TOOL)) {
-            button.text = if (keysRow == null) tr("فا→EN", "FA→EN") else ENGLISH_SHORT
+            button.text = tr("فا→EN", "FA→EN")
             button.contentDescription = ENGLISH_TOOL
             button.setOnClickListener { setEnglish(!englishOn) }
         }
@@ -1307,6 +1363,7 @@ class VoicePanel(
     }
 
     private fun showLanguage() {
+        syncLanguageKey()
         val button = languageButton ?: return
         val many = OfflineModels.languages.size > 1
         button.visibility = if (prefs.useOfflineModel && many) View.VISIBLE else View.GONE
@@ -1403,6 +1460,9 @@ class VoicePanel(
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     hold = DeleteHold()
+                    // A dictation under way stops rewriting the field first: its words stay as shown, and this
+                    // backspace edits them (owner, 28 Nov: "I tapped backspace and it locked; nothing else worked").
+                    if (keysRow != null) settleDictation()
                     deleteBack()
                     main.removeCallbacks(repeater)
                     main.postDelayed(repeater, DeleteHold.FIRST_REPEAT_MS)
@@ -1428,7 +1488,7 @@ class VoicePanel(
                     downAt = e.eventTime
                     wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     when {
-                        // Inside the three seconds after a cancel the button takes the cancel back (owner, 21 Nov).
+                        // Inside the second after a cancel the button takes the cancel back (owner, 21 Nov).
                         controller.cancelPending -> { wasListening = true; controller.undoCancel() }
                         // Inside the three seconds after a voice command the button takes it back (plan V5).
                         voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
@@ -1489,7 +1549,9 @@ class VoicePanel(
         val ic = currentInputConnection ?: return
         val live = when (state) {
             is DictationState.Recording -> state.live
-            is DictationState.Finishing -> state.live
+            // A waiting note is the keyboard's, not the person's words: the voice screen shows it, the field never
+            // (owner, 29 Nov: «در حال ارسال صدا» stayed in the text box after an error).
+            is DictationState.Finishing -> state.live.takeUnless { it == DictationController.SENDING_AUDIO || it == DictationController.CONNECTING_AFTER_RELEASE } ?: return
             DictationState.Idle, is DictationState.Failed -> {
                 // A failure keeps the words already shown ([keepLive]); a cancel takes them out (the controller hands
                 // them to Recent Dictations).
@@ -1505,6 +1567,7 @@ class VoicePanel(
         // can no longer be a command they go into the field as before, and the dictation is text ([commandFor]).
         if (voiceCommands && !liveInField && VoiceCommands.couldBe(live)) return
         ic.setComposingText(live, 1)
+        if (!liveInField) liveSeen = false
         liveInField = true
         liveText = live
     }
@@ -1515,6 +1578,7 @@ class VoicePanel(
         // The English mode says it is on, so the person never gets English by surprise (V4).
         val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
+        if (keysRow != null) blinkMic(recording)
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
@@ -1523,7 +1587,7 @@ class VoicePanel(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
         if (undo) {
-            // Cancelled: for three seconds the button takes it back (owner, 21 Nov).
+            // Cancelled: for one second the button takes it back (owner, 21 Nov).
             micButton?.apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PROCESSING_GREY) }
                 setImageResource(R.drawable.sol_undo)
@@ -1545,6 +1609,35 @@ class VoicePanel(
 
     private fun commit(text: String) {
         currentInputConnection?.commitText(text, 1)
+    }
+
+    /** The microphone's blink runs now ([blinkMic]); read by tests. */
+    var micBlinking = false
+        private set
+
+    private var micBlink: android.animation.ObjectAnimator? = null
+
+    /**
+     * While it records, the full keyboard's microphone fades slowly out and in, once every [MIC_BLINK_MS] (owner,
+     * 28 Nov: "a very soft blink, every two seconds, says it is alive and something is happening"). An animator, not
+     * a repeating message: it follows the phone's animation setting and stops with the view.
+     */
+    private fun blinkMic(on: Boolean) {
+        if (on == micBlinking && (!on || micBlink?.target === micButton)) return
+        micBlinking = on
+        micBlink?.cancel()
+        micBlink = null
+        val mic = micButton ?: return
+        if (on) {
+            micBlink = android.animation.ObjectAnimator.ofFloat(mic, View.ALPHA, 1f, MIC_BLINK_ALPHA).apply {
+                duration = MIC_BLINK_MS / 2
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                start()
+            }
+        } else {
+            mic.alpha = 1f
+        }
     }
 
     private fun deleteBack() {
@@ -1572,13 +1665,14 @@ class VoicePanel(
 
     companion object {
         /**
-         * «دارم می‌شنوم…» and, under it, where the speech is turned into text (spec ب۷): on the phone, or with the server.
-         * Owner, 27 Nov: «در حال شنیدن… · با سرور» was vague; the place is now said in words.
+         * The full keyboard says only «صحبت کنید…» (owner, 28 Nov: "«تبدیل صدا به متن: سرور» from the start is vague and
+         * geeky; «صحبت کنید» is a better call to action"); a lost link still says so ([DictationState.AsyncRecording]).
+         * The voice keyboard keeps «در حال شنیدن…» and where the speech is turned into text (spec ب۷).
          */
         fun listeningLabel(offline: Boolean, fullKeyboard: Boolean = true): String {
+            if (fullKeyboard) return LISTENING
             val place = if (offline) tr("داخل گوشی", "On the phone") else tr("با سرور", "With the server")
-            return if (fullKeyboard) LISTENING + "\n" + tr("تبدیل صدا به متن: ", "Speech to text: ") + place
-            else tr("در حال شنیدن…", "Listening…") + " · " + place
+            return tr("در حال شنیدن…", "Listening…") + " · " + place
         }
 
         /**
@@ -1612,7 +1706,9 @@ class VoicePanel(
             else -> tr("متن مرتب‌شده نوشته نشد", "The tidied text was not written")
         }
 
-        private val LISTENING: String get() = tr("دارم می‌شنوم…", "Listening…")
+        private val LISTENING: String get() = tr("صحبت کنید…", "Speak now…")
+        const val MIC_BLINK_MS = 2_000L
+        private const val MIC_BLINK_ALPHA = 0.45f
         private val PREPARING: String get() = tr("دارم متن را آماده می‌کنم…", "Preparing the text…")
 
         /** What the one round button is in [state]: the microphone, stop, or cancel. */
@@ -1649,8 +1745,8 @@ class VoicePanel(
         private const val FRAME_PAD_DP = 8
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
-        /** The width of the full keyboard's two top keys (the keyboard key and «⋯»). */
-        private const val CORNER_DP = 48
+        /** The width of the full keyboard's two top keys (the keyboard key and «⋯»): the keys' microphone slot's. */
+        private const val CORNER_DP = 52
         private const val EMOJI_COLUMNS = 8
         /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
@@ -1665,7 +1761,6 @@ class VoicePanel(
         private const val SELECTION_HINT_CHARS = 1_000
         private val ENGLISH_TOOL: String get() = tr("فارسی بگو، انگلیسی بنویس", "Speak Persian, write English")
         /** What the full keyboard's bar shows for [ENGLISH_TOOL]: short enough for one line. */
-        private val ENGLISH_SHORT: String get() = tr("انگلیسی بنویس", "Write English")
         private val ENGLISH_HINT: String get() = tr("«فارسی بگو، انگلیسی بنویس»: فارسی حرف بزن، میرزا همان را به انگلیسی می‌نویسد.", "“Speak Persian, write English”: speak Persian and Mirza writes it in English.")
         private val ENGLISH_ON: String get() = tr("فارسی بگو، انگلیسی می‌نویسم", "Speak Persian, I write English")
         val UNREVIEWED: String get() = tr("انگلیسی آماده نشد؛ متن فارسی نوشته شد", "English was not ready; the Persian text was written")

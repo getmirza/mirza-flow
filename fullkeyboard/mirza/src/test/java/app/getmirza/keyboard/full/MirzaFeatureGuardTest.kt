@@ -183,7 +183,7 @@ class MirzaFeatureGuardTest {
         for (b in kb.buttons(bar)) assertTrue("${kb.name(b)} fills the bar's height, its icon centred", b.height == 46 && (b as ImageView).scaleType == ImageView.ScaleType.CENTER)
 
         kb.tap(bar, tr("بیشتر", "More"))
-        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
+        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحهٔ کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
@@ -288,18 +288,21 @@ class MirzaFeatureGuardTest {
 
     // ---- م۱: the Persian symbols pages ----
 
-    /** م۱ (owner, 24 Nov, Samsung's pages 1/2 and 2/2): Persian digits, «﷼ ٪ ؛ ، ؟»; page 2 Latin digits; «اب» back. */
+    /**
+     * م۱ (owner, 24 Nov, Samsung's pages 1/2 and 2/2): «﷼ ٪ ؛ ، ؟» and one digit shape on each page; «اب» back. Since
+     * 29 Nov (ع۶) page 1 has the digits the letters do not: English with the default Persian letters' digits.
+     */
     @Test
     fun `the symbols key opens the two persian symbols pages and «اب» comes back`() {
         kb.press(KeyCodes.MODE_SYMBOLS)
         val page1 = allCodes()
-        for (c in "۱۲۳۴۵۶۷۸۹۰﷼٪؛،؟") assertTrue("page 1 has $c", c.code in page1)
-        assertEquals("page 1 starts with the Persian digits", "۱۲۳۴۵۶۷۸۹۰".map { it.code }, codes(rows()[0]))
+        for (c in "1234567890﷼٪؛،؟") assertTrue("page 1 has $c", c.code in page1)
+        assertEquals("page 1 starts with the Latin digits", "1234567890".map { it.code }, codes(rows()[0]))
         kb.press('؟'.code)
         kb.press('﷼'.code)
         assertEquals("؟﷼", kb.field.value)
         kb.press(KeyCodes.MODE_SYMBOLS)
-        assertEquals("page 2 starts with the Latin digits", "1234567890".map { it.code }, codes(rows()[0]))
+        assertEquals("page 2 starts with the Persian digits", "۱۲۳۴۵۶۷۸۹۰".map { it.code }, codes(rows()[0]))
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         assertTrue("back to the Persian letters", locale().startsWith("fa") && 'ص'.code in allCodes())
         kb.type("م")
@@ -551,14 +554,17 @@ class MirzaFeatureGuardTest {
         assertTrue("Persian again: Estedad", typeface() === persian)
     }
 
-    /** ظ۱۰: the app as Android reads it (merged manifest and resources): its id, and «Mirza Persian Keyboard» for the app and its keyboard. */
+    /**
+     * ظ۱۰: the app as Android reads it (merged manifest and resources): its id and its name. Owner, 28 Nov: one product,
+     * «کیبرد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
+     */
     @Test
-    fun `the app and its keyboard are app getmirza keyboard named mirza persian keyboard`() {
+    fun `the app and its keyboard are app getmirza keyboard named mirza voice keyboard`() {
         // Owner, 27 Nov: one keyboard app; it takes the voice keyboard's id (MirzaOneAppTest).
         assertEquals("app.getmirza.keyboard", context.packageName)
         val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, app.getmirza.qalam.FlowKeyboardService::class.java), 0)
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
-        for ((language, name) in listOf("fa" to "کیبرد فارسی میرزا", "en" to "Mirza Persian Keyboard")) {
+        for ((language, name) in listOf("fa" to "کیبرد صوتی میرزا", "en" to "Mirza Voice Keyboard")) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources
             assertEquals("$language app name", name, res.getString(context.applicationInfo.labelRes))

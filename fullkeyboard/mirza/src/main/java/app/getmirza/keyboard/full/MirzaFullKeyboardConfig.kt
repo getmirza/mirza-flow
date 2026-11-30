@@ -57,6 +57,8 @@ enum class OverflowAction {
     REDO,
     INCOGNITO,
     TEXT_SELECT,
+    /** The code page (spec پ۱۷); here since 28 Nov, when the symbols left the bar of the symbols page (owner). */
+    CODE_PAGE,
     /** Verses, courtesy phrases and today's occasion messages (spec ه۳, ه۵): a page opened only on request. */
     IRANIAN_TEXTS,
     SETTINGS,
@@ -67,10 +69,11 @@ enum class OverflowAction {
 object MirzaToolbarSpec {
     /** Default visible buttons in the top strip when no word suggestions are shown. */
     val DEFAULT_ACTIONS: List<ToolbarAction> = listOf(
+        // «⋯» at the left edge, as on the voice screen (owner, 28 Nov): one place and one meaning on both screens.
+        ToolbarAction.MORE,
         ToolbarAction.EMOJI,
         ToolbarAction.CLIPBOARD,
         ToolbarAction.AI,
-        ToolbarAction.MORE,
         ToolbarAction.MIC,
     )
 
@@ -81,6 +84,7 @@ object MirzaToolbarSpec {
         OverflowAction.REDO,
         OverflowAction.INCOGNITO,
         OverflowAction.TEXT_SELECT,
+        OverflowAction.CODE_PAGE,
         OverflowAction.IRANIAN_TEXTS,
         OverflowAction.SETTINGS,
     )

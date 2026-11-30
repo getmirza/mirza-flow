@@ -153,27 +153,32 @@ class MirzaSpaceLanguageSlideTest {
         assertTrue("no key event: ${kb.field.sentKeys}", kb.field.sentKeys.isEmpty())
     }
 
+    /**
+     * Owner, 29 Nov: on his phone only a hold and then a slide switched the language; on Samsung the hold takes the
+     * cursor and the quick flick switches ([MirzaSpaceHoldCursorTest]). Before, this test asked for the switch.
+     */
     @Test
-    fun `holding the finger on space before the slide still switches, as on Samsung`() {
+    fun `a rest on space before the slide holds the cursor and switches no language, as on Samsung`() {
         slideOnSpace(40, rest = 500)
-        assertEquals("en", language())
+        assertEquals("fa", language())
     }
 
     /**
-     * Owner, 27 Nov: "we HOLD the space bar and move left and right" (review 1, nit 1: a rest longer than the long
-     * press wrote the half-space and blocked the slide). The space bar's long press waits for the finger to lift.
+     * Owner, 29 Nov (was 27 Nov: "we HOLD the space bar and move left and right", read then as a language switch).
+     * A finger that rests longer than a long press and then slides moves the cursor; the space bar's long press waits
+     * for the lift, so nothing is written.
      */
     @Test
-    fun `a finger that rests on space longer than a long press and then slides switches the language and writes nothing`() {
+    fun `a finger that rests on space longer than a long press and then slides moves the cursor and writes nothing`() {
         field("سلام", 2)
         slideOnSpace(40, rest = 800)
-        assertEquals("held 800 ms, then right: the next language", "en", language())
+        assertEquals("held 800 ms, then right: no language change", "fa", language())
         assertEquals("no half-space and no space", "سلام", kb.field.value)
-        assertEquals(2, cursor())
+        assertEquals("right in Persian text: back to the start", 0, cursor())
         slideOnSpace(-40, rest = 2000)
-        assertEquals("held 2 s, then left: the previous language", "fa", language())
+        assertEquals("held 2 s, then left: three places on", 3, cursor())
+        assertEquals("fa", language())
         assertEquals("سلام", kb.field.value)
-        assertEquals(2, cursor())
         assertTrue("no key event: ${kb.field.sentKeys}", kb.field.sentKeys.isEmpty())
         assertFalse("no popup is left open", (view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewWithMiniKeyboard).isPopupKeyboardShowing)
     }

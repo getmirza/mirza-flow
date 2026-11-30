@@ -61,6 +61,7 @@ import com.anysoftkeyboard.keyboards.AnyKeyboard;
 import com.anysoftkeyboard.keyboards.AnyKeyboard.AnyKey;
 import com.anysoftkeyboard.keyboards.GenericKeyboard;
 import com.anysoftkeyboard.keyboards.Keyboard;
+import com.anysoftkeyboard.keyboards.KeyboardSwitcher;
 import com.anysoftkeyboard.keyboards.KeyboardDimens;
 import com.anysoftkeyboard.keyboards.KeyboardSupport;
 import com.anysoftkeyboard.keyboards.views.preview.KeyPreviewsController;
@@ -188,6 +189,78 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   private int mShadowOffsetY;
   // Main keyboard
   private AnyKeyboard mKeyboard;
+
+  /** Mirza number pads (owner, 29 Nov): square keys and a hairline between them, one whole keypad. */
+  private final Paint mMirzaPadLine = new Paint();
+
+  private void mirzaDrawPadKey(Canvas canvas, Drawable background, Keyboard.Key key) {
+    final float density = getResources().getDisplayMetrics().density;
+    // The rounded corners fall outside the key and are clipped away: the keys meet square.
+    final int bleed = Math.round(16 * density);
+    canvas.save();
+    canvas.clipRect(0, 0, key.width, key.height);
+    background.setBounds(-bleed, -bleed, key.width + bleed, key.height + bleed);
+    background.draw(canvas);
+    canvas.restore();
+    background.setBounds(0, 0, key.width, key.height);
+    mMirzaPadLine.setColor(0x26000000);
+    final float line = Math.max(1f, density);
+    if (Keyboard.Key.getEndX(key) < mKeyboard.getMinWidth()) {
+      canvas.drawRect(key.width - line, 0, key.width, key.height, mMirzaPadLine);
+    }
+    if (Keyboard.Key.getEndY(key) < mKeyboard.getHeight()) {
+      canvas.drawRect(0, key.height - line, key.width, key.height, mMirzaPadLine);
+    }
+  }
+
+  /** The «فا | EN» line under the language key's globe (owner, 29 Nov, spec ن۲۰); null keeps the plain globe. */
+  @Nullable
+  private CharSequence mirzaLangCaption(Keyboard.Key key, int textColor) {
+    if (key.getPrimaryCode() != KeyCodes.MODE_ALPHABET || mKeyboard == null || mKeyboard instanceof GenericKeyboard) {
+      return null;
+    }
+    final int faded = (textColor & 0x00FFFFFF) | (((textColor >>> 24) * 140 / 255) << 24);
+    return com.anysoftkeyboard.mirza.MirzaLangKey.caption(
+        mKeyboard.getDefaultDictionaryLocale(),
+        KeyboardSwitcher.sMirzaLettersLocales,
+        KeyboardSwitcher.sMirzaNextLettersLocale,
+        faded);
+  }
+
+  private void mirzaDrawLangKey(
+      Canvas canvas, Keyboard.Key key, Drawable globe, CharSequence caption, Paint paint) {
+    final float density = getResources().getDisplayMetrics().density;
+    final int innerTop = mKeyBackgroundPadding.top;
+    final int innerHeight = key.height - mKeyBackgroundPadding.top - mKeyBackgroundPadding.bottom;
+    final int innerLeft = mKeyBackgroundPadding.left;
+    final int innerWidth = key.width - mKeyBackgroundPadding.left - mKeyBackgroundPadding.right;
+    final int size = Math.round(Math.min(18 * density, innerHeight * 0.42f));
+    final TextPaint text = new TextPaint(paint);
+    text.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT);
+    text.setTextSize(Math.min(11 * density * getResources().getConfiguration().fontScale, innerHeight * 0.26f));
+    text.setShadowLayer(0, 0, 0, 0);
+    text.setTextAlign(Paint.Align.LEFT); // the key paint centres each piece; the line is centred as a whole
+    final float wide = android.text.Layout.getDesiredWidth(caption, text);
+    if (wide > innerWidth - 2 * density) text.setTextSize(text.getTextSize() * (innerWidth - 2 * density) / wide);
+    // left to right on every screen: «فا» stays on the left of «EN», as drawn
+    final StaticLayout line =
+        StaticLayout.Builder.obtain(caption, 0, caption.length(), text, Math.max(1, innerWidth))
+            .setAlignment(Alignment.ALIGN_CENTER)
+            .setTextDirection(android.text.TextDirectionHeuristics.LTR)
+            .setIncludePad(false)
+            .build();
+    final float gap = 2 * density;
+    final float top = innerTop + (innerHeight - size - gap - line.getHeight()) / 2f;
+    final int globeX = innerLeft + (innerWidth - size) / 2;
+    globe.setBounds(globeX, Math.round(top), globeX + size, Math.round(top) + size);
+    globe.draw(canvas);
+    globe.setBounds(0, 0, globe.getIntrinsicWidth(), globe.getIntrinsicHeight());
+    canvas.save();
+    canvas.translate(innerLeft, top + size + gap);
+    line.draw(canvas);
+    canvas.restore();
+  }
+
   private CharSequence mKeyboardName;
 
   // Drawing
@@ -406,6 +479,28 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             .subscribe(
                 value -> mSharedPointerTrackersData.applyTouchTrajectoryCorrection = value,
                 GenericOnError.onError("failed to get settings_key_touch_trajectory_correction")));
+  }
+
+  /**
+   * The name drawn on the space key. A pad the field chose (phone, number, date) shows none: its English name
+   * («phone») only cluttered the key (owner, 27 Nov, a bank amount field beside Samsung's pad).
+   */
+  @NonNull
+  static CharSequence spaceKeyName(@NonNull AnyKeyboard keyboard) {
+    switch (keyboard.getKeyboardId()) {
+      case "phone_symbols_keyboard":
+      case "numbers_symbols_keyboard":
+      case "datetime_symbols_keyboard":
+        return "";
+      default:
+        return keyboard.getKeyboardName();
+    }
+  }
+
+  /** The name the space key shows now (tests). */
+  @NonNull
+  public CharSequence getSpaceKeyNameForTests() {
+    return mKeyboardName == null ? "" : mKeyboardName;
   }
 
   protected static boolean isSpaceKey(final AnyKey key) {
@@ -871,7 +966,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     mKeyPressTimingHandler.cancelAllMessages();
     mKeyPreviewsManager.cancelAllPreviews();
     mKeyboard = keyboard;
-    mKeyboardName = keyboard.getKeyboardName();
+    mKeyboardName = spaceKeyName(keyboard);
     mKeys = mKeyDetector.setKeyboard(keyboard, keyboard.getShiftKey());
     mKeyDetector.setCorrection(-getPaddingLeft(), -getPaddingTop() + verticalCorrection);
     for (int trackerIndex = 0, trackersCount = mPointerTrackers.size();
@@ -1110,6 +1205,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             : mCustomHintGravity & Gravity.VERTICAL_GRAVITY_MASK;
 
     final Drawable keyBackground = themeResourcesHolder.getKeyBackground();
+    final boolean mirzaPad = KeyboardSwitcher.isMirzaPad(mKeyboard);
     final Rect clipRegion = mClipRegion;
     final int kbdPaddingLeft = getPaddingLeft();
     final int kbdPaddingTop = getPaddingTop();
@@ -1155,11 +1251,15 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       CharSequence label = key.label == null ? null : adjustLabelToShiftState(key);
 
       final Rect bounds = keyBackground.getBounds();
-      if ((key.width != bounds.right) || (key.height != bounds.bottom)) {
+      if ((key.width != bounds.right) || (key.height != bounds.bottom) || bounds.left != 0) {
         keyBackground.setBounds(0, 0, key.width, key.height);
       }
       canvas.translate(key.x + kbdPaddingLeft, key.y + kbdPaddingTop);
-      keyBackground.draw(canvas);
+      if (mirzaPad) {
+        mirzaDrawPadKey(canvas, keyBackground, key);
+      } else {
+        keyBackground.draw(canvas);
+      }
 
       if (TextUtils.isEmpty(label)) {
         Drawable iconToDraw = getIconToDrawForKey(key, false);
@@ -1186,11 +1286,16 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
                       - drawableHeight)
                   / 2;
 
+          final CharSequence langCaption = mirzaLangCaption(key, paint.getColor());
+          if (langCaption != null) {
+            mirzaDrawLangKey(canvas, key, iconToDraw, langCaption, paint);
+          } else {
           canvas.translate(drawableX, drawableY);
           iconToDraw.setBounds(0, 0, drawableWidth, drawableHeight);
           com.anysoftkeyboard.mirza.MirzaKeyIcon.tint(key, iconToDraw, paint.getColor());
           iconToDraw.draw(canvas);
           canvas.translate(-drawableX, -drawableY);
+          }
           if (keyIsSpace && drawKeyboardNameText) {
             // now a little hack, I'll set the label now, so it get
             // drawn.
