@@ -252,15 +252,23 @@ object MirzaUpdatePolicy {
         else -> null
     }
 
-    enum class Answer { NOT_REACHED, LATEST, FOUND }
+    /** [NOT_FOUND]: the site answered, but with an error or a list that cannot be read (owner, 1 Dec: not «internet»). */
+    enum class Answer { NOT_REACHED, NOT_FOUND, LATEST, FOUND }
 
-    /** «بررسی به‌روزرسانی»: "you have the latest" only when a list really answered. */
-    fun answer(reached: Boolean, offer: MirzaUpdateFeed?): Answer = when {
+    /**
+     * «بررسی به‌روزرسانی»: "you have the latest" only when a list really answered. [siteAnswered]: some list got an
+     * answer from the site that was not a usable list (an error status, a redirect, too long, not JSON); then the
+     * connection works and the message must not blame it.
+     */
+    fun answer(reached: Boolean, offer: MirzaUpdateFeed?, siteAnswered: Boolean = false): Answer = when {
         offer != null -> Answer.FOUND
-        !reached -> Answer.NOT_REACHED
-        else -> Answer.LATEST
+        reached -> Answer.LATEST
+        siteAnswered -> Answer.NOT_FOUND
+        else -> Answer.NOT_REACHED
     }
 
+    /** A list the site answered with an error or that could not be read: status or reason (owner, 1 Dec). */
+    const val LIST_ERROR = "full_update_list_error"
     const val FOUND = "full_update_found"
     const val DOWNLOADED = "full_update_downloaded"
     const val INSTALL_STARTED = "full_update_install_started"
@@ -315,6 +323,7 @@ object MirzaUpdateText {
 
     fun answer(answer: MirzaUpdatePolicy.Answer, running: String): String = when (answer) {
         MirzaUpdatePolicy.Answer.NOT_REACHED -> tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again.")
+        MirzaUpdatePolicy.Answer.NOT_FOUND -> tr("الان نسخه‌ی تازه‌ای پیدا نشد؛ بعداً دوباره بررسی کنید.", "No new version was found now; check again later.")
         MirzaUpdatePolicy.Answer.LATEST -> tr("نسخه‌ی شما (${version(running)}) تازه‌ترین است.", "Your version ($running) is the latest.")
         MirzaUpdatePolicy.Answer.FOUND -> tr("نسخه‌ی تازه آماده است.", "A new version is ready.")
     }

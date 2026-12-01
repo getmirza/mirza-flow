@@ -190,6 +190,7 @@ class MirzaUpdatePolicyTest {
         assertEquals(Answer.NOT_REACHED, MirzaUpdatePolicy.answer(reached = false, offer = null))
         assertEquals(Answer.LATEST, MirzaUpdatePolicy.answer(reached = true, offer = null))
         assertEquals(Answer.FOUND, MirzaUpdatePolicy.answer(reached = false, offer = feed(18)))
+        assertEquals("the site answered, but with no usable list", Answer.NOT_FOUND, MirzaUpdatePolicy.answer(reached = false, offer = null, siteAnswered = true))
         val notReached = MirzaUpdateText.answer(Answer.NOT_REACHED, "1.0.17-alpha18")
         assertFalse(notReached, notReached.contains("تازه‌ترین"))
         assertTrue(notReached, notReached.contains("اینترنت"))

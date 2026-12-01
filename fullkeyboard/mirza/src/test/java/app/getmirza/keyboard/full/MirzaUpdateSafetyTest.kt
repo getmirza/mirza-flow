@@ -230,7 +230,8 @@ class MirzaUpdateSafetyTest {
             elsewhere.publish(18, url = "${server.origin}/k.apk")
             server.redirectTo = elsewhere.listUrl
             val u = updater(config = config(testUrl = "${server.origin}/r.json"))
-            assertEquals(Answer.NOT_REACHED, check(u))
+            // The site answered: not a connection problem (owner, 1 Dec).
+            assertEquals(Answer.NOT_FOUND, check(u))
             assertNull(u.offer)
             assertEquals(0, elsewhere.listRequests)
         }
@@ -241,7 +242,7 @@ class MirzaUpdateSafetyTest {
         server.feed = """{"latest_version":"1.0.18","version_code":18,"update_url":"${server.apkUrl}","size_bytes":${server.apk.size},""" +
             """"sha256":"${server.sha}","changelog":"${"x".repeat(MirzaUpdatePolicy.MAX_FEED_BYTES)}"}"""
         val u = updater()
-        assertEquals(Answer.NOT_REACHED, check(u))
+        assertEquals(Answer.NOT_FOUND, check(u))
         assertNull(u.offer)
         server.publish(18, size = MirzaUpdatePolicy.MAX_APK_BYTES + 1)
         assertEquals(Answer.LATEST, check(u))
@@ -256,6 +257,35 @@ class MirzaUpdateSafetyTest {
         assertEquals(MirzaUpdater.Download.BAD, u.downloadNow())
         assertNull(u.readyFile())
         assertTrue(events.toString(), events.any { it.startsWith("full_update_failed") && "reason=size_mismatch" in it })
+    }
+
+    // Owner, 1 Dec: «بررسی به‌روزرسانی» said to check the internet while both lists answered 404. A list the site
+    // answers with an error, or a list that cannot be read, is "nothing found now", reported as an event; only no
+    // answer at all (no route, a timeout, a name that does not resolve) is about the connection.
+    @Test
+    fun `a list the site answers with 404 is nothing found now, not the connection, and is reported`() {
+        server.listStatus = 404
+        val u = updater()
+        assertEquals(Answer.NOT_FOUND, check(u))
+        assertTrue(events.toString(), events.any { it.startsWith("full_update_list_error") && "status=404" in it })
+        val text = MirzaUpdateText.answer(Answer.NOT_FOUND, "1.0.36-alpha53")
+        assertEquals("الان نسخه‌ی تازه‌ای پیدا نشد؛ بعداً دوباره بررسی کنید.", text)
+    }
+
+    @Test
+    fun `a list that is not json is nothing found now`() {
+        server.feed = "<html>not a list</html>"
+        assertEquals(Answer.NOT_FOUND, check(updater()))
+        assertTrue(events.toString(), events.any { it.startsWith("full_update_list_error") && "reason=bad_list" in it })
+    }
+
+    @Test
+    fun `no server at the address is the connection`() {
+        val closed = server.origin
+        server.close()
+        val u = updater(config = config(testUrl = "$closed/keyboard-full/latest.json"))
+        assertEquals(Answer.NOT_REACHED, check(u))
+        server = UpdateTestServer()
     }
 
     @Test

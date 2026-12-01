@@ -176,10 +176,15 @@ class MirzaUpdater(
         io.execute {
             var reached = false
             var all = true
+            var siteAnswered = false
             val feeds = config.lists.map { (url, channel) ->
-                val (answered, feed) = fetchList(url, channel)
-                if (answered) reached = true else all = false
-                feed
+                val list = fetchList(url, channel)
+                if (list.answered) reached = true else all = false
+                list.problem?.let { problem ->
+                    siteAnswered = true
+                    report(MirzaUpdatePolicy.LIST_ERROR to mapOf("channel" to channel) + problem)
+                }
+                list.feed
             }
             // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
             val refused = refused()
@@ -195,23 +200,41 @@ class MirzaUpdater(
                 // Every list answered and none forces a version any more: a kept forced offer was taken back.
                 forcedOnly && all && prefs.getInt(O_CODE, 0) > 0 && prefs.getBoolean(O_FORCED, false) -> { clearOffer(); changed() }
             }
-            main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found), found) }
+            main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found, siteAnswered), found) }
         }
     }
 
-    private fun fetchList(url: String, channel: String): Pair<Boolean, MirzaUpdateFeed?> = runCatching {
+    /**
+     * One list's answer. [answered]: a list was read. [problem]: the site answered, but not with a usable list (its
+     * status, or why it was refused); null when the list was read, or when no answer came at all (the connection).
+     */
+    private class ListAnswer(val answered: Boolean, val feed: MirzaUpdateFeed?, val problem: Map<String, Any?>? = null)
+
+    private fun fetchList(url: String, channel: String): ListAnswer = try {
         // The minute in the address keeps a cache from handing back an old list.
         val request = Request.Builder().url("$url${if ('?' in url) '&' else '?'}t=${clock() / 60_000}").build()
         feedHttp.newCall(request).execute().use { res ->
             val body = res.body
-            if (!res.isSuccessful || body == null) return@runCatching false to null
-            // A list is small (U-2): a longer answer is not read to its end and counts as no answer.
-            if (body.contentLength() > MirzaUpdatePolicy.MAX_FEED_BYTES) return@runCatching false to null
-            val source = body.source()
-            if (source.request(MirzaUpdatePolicy.MAX_FEED_BYTES + 1L)) return@runCatching false to null
-            true to parse(JSONObject(source.buffer.readUtf8()), channel)
+            when {
+                !res.isSuccessful || body == null -> ListAnswer(false, null, mapOf("status" to res.code))
+                // A list is small (U-2): a longer answer is not read to its end and counts as no list.
+                body.contentLength() > MirzaUpdatePolicy.MAX_FEED_BYTES -> ListAnswer(false, null, mapOf("reason" to "too_big"))
+                else -> {
+                    val source = body.source()
+                    if (source.request(MirzaUpdatePolicy.MAX_FEED_BYTES + 1L)) ListAnswer(false, null, mapOf("reason" to "too_big"))
+                    else {
+                        val text = source.buffer.readUtf8()
+                        val json = runCatching { JSONObject(text) }.getOrNull()
+                        if (json == null) ListAnswer(false, null, mapOf("reason" to "bad_list")) else ListAnswer(true, parse(json, channel))
+                    }
+                }
+            }
         }
-    }.getOrElse { false to null }
+    } catch (e: IOException) {
+        ListAnswer(false, null) // no route, a timeout, a name that does not resolve: the connection
+    } catch (e: RuntimeException) {
+        ListAnswer(false, null, mapOf("reason" to "bad_list"))
+    }
 
     /** One latest.json (keyboard/UPDATES.md). Forced when the list says so, or the running version is below its floor. */
     internal fun parse(json: JSONObject, channel: String): MirzaUpdateFeed? {
