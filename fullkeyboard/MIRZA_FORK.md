@@ -48,6 +48,7 @@ screen follow this table (`MirzaLicencesTest`).
 | `emoji.tsv` | Unicode `emoji-test.txt` 15.1 (`mirza/tools/emoji.py`) | Unicode License v3 | yes | Copyright line and permission notice (screen: UNICODE) |
 | `iranian_texts.tsv` | Original Mirza messages, published Iranian calendar dates, and classical Persian verses | Original copy, calendar date facts, and public-domain verse | yes | Each verse names its source in the picker. See [content and sources](../keyboard/IRANIAN_CONTENT.md). |
 | `persian_halfspace.tsv`, `persian_words.tsv`, `persian_nextwords.tsv`, `persian_realwords.tsv`, `PersianPrebuild.xml`, `persian_words_1.dict`, `persian_words_2.dict` | Leipzig Corpora Collection, corpora listed above, plus Mirza hand lists | CC BY 4.0 (downloads page) | yes | Attribution, citation, licence link (screen: LEIPZIG) |
+| `nextword_lm.int8.onnx`, `nextword_lm_pieces.tsv` | Next-word model g1 trained by Mirza (27 Nov 2026, `lab/small-fa-bench/STEP8_GPU.md` in the hub): 8.8M parameters, int8; training mix from the run's record `a16k.json`: Leipzig, fineweb2-HQ-persian (60M words), Reza2kn persian-asr-text, Kamtera questions and answers, Maral subtitles, aictsharif comments, yeganehmohammadi98 multi-source (60M words), divar ads (5M words). Its word pieces were learned from a sample that also held FarhanFarsi/subkade subtitles | Apache 2.0, CC BY 4.0, MIT, ODC-By 1.0, ODbL 1.0 (dataset cards); subkade: "other" (pieces only) | yes for the dataset cards' licences (a card is its uploader's claim, not the text owner's); **unknown** for subkade's "other" (owner's rule, 22 Nov: unsure is not forbidden) | Every set named with its licence (screen: NEXTWORD_LM); ONNX Runtime MIT notice |
 | `lulua.combined.gz`, `arabic_words_1.dict`, `arabic_words_2.dict`, `arabic_words_3.dict` | lulua word list (PromyLOPh/lulua), 2019 (`date=1572789457`, version 1). lulua's page names OpenSubtitles 2018, the UN Parallel Corpus v1.0 and the Tanzil Quran text as its corpora | The AnySoftKeyboard copy is Apache 2.0, but the data comes from third-party corpora: OpenSubtitles subtitles have unclear copyright; the UN corpus has its own terms; Tanzil text is CC BY 3.0, verbatim use only | **unknown** (OpenSubtitles, UN); Tanzil word counts: probably yes | Tanzil Project name and link, OpenSubtitles and UN source naming (screen: ARABIC) |
 | `en_wordlist.combined.gz`, `english_words_1.dict`, `english_words_2.dict` | AnySoftKeyboard English list, header `version=54, date=1414726273` (AOSP-style list) and the frequency inputs below | Apache 2.0 as published by AnySoftKeyboard; the origin of the 2014 base list is not documented in the repo | **unknown** | Apache notice, MASC and Wikipedia notices (screen: ENGLISH) |
 | `inputs` (English: 144 text files such as `110CYL067.txt`, `sw2014-ms98-a-trans.txt`, Wikipedia pages) | MASC of the Open American National Corpus and Wikipedia pages (`LICENSE_for_en_wikipedia.txt`) | MASC: CC BY 3.0 US (anc.org/data/masc, "for any purpose"); the site footer says "All rights reserved". Wikipedia: CC BY-SA 3.0 | MASC: probably yes; **unknown** for the footer conflict and for ShareAlike on Wikipedia pages | Attribution (screen: ENGLISH). Build input only: the app ships words and counts, not this text |
@@ -59,22 +60,21 @@ screen follow this table (`MirzaLicencesTest`).
 Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
 redistributed as word frequencies. Both are left for the owner (see the pull request).
 
-## Next-word language model (test build only, 27 Nov 2026)
+## Next-word language model (in every build since 1.0.36, owner 1 Dec 2026)
 
-Persian next words and completions can come from a small language model trained by Mirza (`MirzaNextWordLm`,
-`MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). It is a TEST model: **not for release
-until the licences of its training data are reviewed**. A normal build does not contain it. It comes as two content
-packs, `language_model` (the ONNX file, 13 MB) and `language_model_pieces` (the vocabulary), downloaded in the
-background on an unmetered network only after the keyboard was used in Persian (keyboard/UPDATES.md, section 7).
-The app loads the pack in use at the next start; its speed gate (slowest 5% of runs above 20 ms, three slow answers
-at most) drops the model for good on that install and keeps the word tables. A missing file keeps the tables too.
-The owner's test build (`-PlmTest=true`) bundles the files instead: `scripts/nextword_lm_assets.sh` copies them into
-`mirza/src/lmtest/assets` (gitignored), and that folder is added to the build only with `-PlmTest=true`. Tests that
-need the files skip without them. The model runs on the phone, reads only the words before the cursor, sends nothing
-and learns nothing; it adds words to the strip and never changes what space writes. `MirzaLicences` and the data-file
-table above do not list it yet: add its row and its training sources before any release. Until then
-`MirzaLicencesTest.everyShippedDataFileHasALicenceEntryAndATableRow` fails in a checkout that holds the model's files:
-that is the release guard doing its work, not a broken test (a checkout from git has no such file and passes).
+Persian next words and completions come from a small language model trained by Mirza (`MirzaNextWordLm`,
+`MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). Every build ships it in
+`mirza/src/main/assets` (`nextword_lm.int8.onnx`, 13 MB, and `nextword_lm_pieces.tsv`), kept in git like the other data
+files. `mirza/nextword_lm.sha256` holds their SHA-256; the `verifyNextWordModel` task (run before every build) stops the
+build if a file is missing or differs. A new model is put in with `scripts/nextword_lm_assets.sh <folder>`, which also
+rewrites the checksums and the bench's reference answers. Its training sources and licences are the table row above and
+the NEXTWORD_LM notice in the app's settings (`MirzaLicences`).
+A `language_model` content pack, if the site ever lists one, replaces the built-in copy from the next start
+(keyboard/UPDATES.md, section 7); without one the built-in copy is used from the first Persian typing. The speed gate
+(slowest 5% of runs above 20 ms, three slow answers at most) drops the model for good on that install and keeps the word
+tables; a file that cannot be read keeps the tables too. The model runs on the phone, reads only the words before the
+cursor, sends nothing and learns nothing; it adds words to the strip and never changes what space writes.
+`-PlmTest=true` still makes the owner's side-by-side test package (`.lmtest`), now with the same assets.
 
 Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.

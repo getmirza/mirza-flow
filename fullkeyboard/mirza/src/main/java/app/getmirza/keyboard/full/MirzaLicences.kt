@@ -10,7 +10,7 @@ import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
 
 /**
- * The keyboard's third-party notices, shown in settings («دربارهٔ کیبرد و مجوزها»; wave 2a review, D3: the Leipzig
+ * The keyboard's third-party notices, shown in settings («درباره‌ی کیبرد و مجوزها»; wave 2a review, D3: the Leipzig
  * attribution must travel with the app). Same facts as fullkeyboard/MIRZA_FORK.md (MirzaLicencesTest checks both).
  */
 object MirzaLicences {
@@ -52,6 +52,25 @@ object MirzaLicences {
         "(https://opus.nlpl.eu/OpenSubtitles.php), the United Nations Parallel Corpus v1.0 and the Tanzil Quran text " +
         "(Tanzil Project, https://tanzil.net, Creative Commons Attribution 3.0; © Tanzil Project). Only words and frequencies are shipped."
 
+    /**
+     * The next-word model (owner, 1 Dec 2026: in every build; MIRZA_FORK.md). Its training mix, from the run's own record
+     * (a16k.json): leipzig, fineweb (60M words), asr, kamtera questions and answers, maral, comments, multi (60M words),
+     * divar (5M words). Its word pieces were learned from a sample that also held subkade subtitles (licence "other").
+     */
+    val NEXTWORD_LM = "Next-word model (nextword_lm.int8.onnx, nextword_lm_pieces.tsv): a small language model trained by Mirza. " +
+        "It holds learned weights and word pieces, not the texts. It learned from: " +
+        "Reza2kn/persian-asr-text-2.69M-deduped (Apache License 2.0); " +
+        "Maral/conversational-persian-subtitles (Creative Commons Attribution 4.0, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/); " +
+        "Kamtera/Persian-conversational-dataset (Apache License 2.0); " +
+        "aictsharif/persian-sentiment-comments (Apache License 2.0); " +
+        "yeganehmohammadi98/persian-multi-source-corpus (MIT License); " +
+        "mohammadkrb/fineweb2-HQ-persian, from HuggingFaceFW/fineweb-2 (Open Data Commons Attribution License, ODC-By v1.0, " +
+        "https://opendatacommons.org/licenses/by/1-0/); " +
+        "the Leipzig Corpora Collection (fas_newscrawl_2019_1M, fas_wikipedia_2014_1M; CC BY 4.0, see above); " +
+        "divarofficial/real_estate_ads (Open Database License, ODbL v1.0, https://opendatacommons.org/licenses/odbl/1-0/). " +
+        "Its word pieces were also learned from FarhanFarsi/subkade-persian-subtitles. All are on https://huggingface.co/datasets/ " +
+        "except Leipzig. Run on the phone by ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License."
+
     val ENGINE = "Keyboard engine and language packs: AnySoftKeyboard (https://github.com/AnySoftKeyboard/AnySoftKeyboard), " +
         "Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0"
 
@@ -72,6 +91,8 @@ object MirzaLicences {
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_realwords.tsv" to "LEIPZIG",
+        "mirza/src/main/assets/nextword_lm.int8.onnx" to "NEXTWORD_LM",
+        "mirza/src/main/assets/nextword_lm_pieces.tsv" to "NEXTWORD_LM",
         // Next-letter statistics (A6) from the three word lists below: no words, only letter-after-letter shares.
         "mirza/src/main/assets/touch_bias.tsv" to "LEIPZIG, ENGLISH, ARABIC",
         // پ۱۳ «زبان را اشتباه گرفتم»: common Persian and English words with the other layout's keys (scripts/wronglang.py).
@@ -95,13 +116,13 @@ object MirzaLicences {
     )
 
     fun section(activity: Activity) = app.getmirza.qalam.SettingsSection(
-        tr("دربارهٔ کیبرد و مجوزها", "About and licences"),
-        tr("واژه‌نامه، موتور کیبرد، قلم", "Dictionary, keyboard engine, font"),
+        tr("درباره‌ی کیبرد و مجوزها", "About and licences"),
+        tr("واژه‌نامه، مدل پیشنهاد واژه، موتور کیبرد، قلم", "Dictionary, word model, keyboard engine, font"),
         view(activity),
     )
 
     private fun view(activity: Activity): View = activity.card {
-        for (notice in listOf(LEIPZIG, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
+        for (notice in listOf(LEIPZIG, NEXTWORD_LM, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
             addView(activity.text(notice, MirzaTokens.Type.body2).apply {
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START

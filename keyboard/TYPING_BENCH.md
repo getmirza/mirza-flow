@@ -7,6 +7,25 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Next-word model in every build (1 Dec 2026, full keyboard 1.0.36)
+
+The owner asked (1 Dec) that the small next-word model (g1, 8.8M parameters, int8, 13 MB; MIRZA_FORK.md) ship in every
+build. **This JVM bench does not show it:** `scripts/typing_bench.sh` printed the same numbers with and without the model
+(Persian keystrokes saved 26.6% / 26.1% / 27.0%, the wave 2a baseline below), because the bench asks the word tables
+directly and not the model's worker. Wiring the model into this bench is not done.
+
+The model's own numbers come from the training bench's counter (`ngram.evaluate`, hub `lab/small-fa-bench/STEP8_GPU.md`):
+same 200 lines per set, same counting as the tables. Measured on 1 Dec 2026 on the shipped int8 weights
+(`model.int8.onnx`, the same weights as `nextword_lm.int8.onnx` without its past-token cache):
+
+| Keystrokes saved | keyboard now (tables) | g1 float (27 Nov) | **g1 int8 (shipped)** |
+|---|---|---|---|
+| Colloquial, Telegram-like | 22.0% | 33.5% | **32.2%** |
+| Formal web | 38.8% | 55.4% | **54.2%** |
+
+Int8 costs about 1.2–1.3 points. The words counted differ a little from the 27 Nov rows (1495 vs 1536 on Telegram), so
+compare the columns as estimates, not to the tenth.
+
 ## Work package A7 (26 Nov 2026): swipe ranked by letter coverage
 
 The swipe decoder (`GestureTypingDetector`) matches the finger's path only at its turning points, so a letter the finger

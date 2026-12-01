@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  * gate ([MAX_P95_MS]) keeps the tables alone.
  */
 object MirzaNextWordLm {
-    /** Names of the model's files: in a pack (MirzaPackKind.LANGUAGE_MODEL*), or in the assets of a test build (-PlmTest=true). */
+    /** Names of the model's files: in every build's assets (owner, 1 Dec 2026), or in a newer pack (MirzaPackKind.LANGUAGE_MODEL*). */
     const val MODEL = "nextword_lm.int8.onnx"
     const val PIECES = "nextword_lm_pieces.tsv"
 
@@ -130,7 +130,7 @@ object MirzaNextWordLm {
         }
     }
 
-    /** The key the counters are kept under for this build's copy in its assets (the owner's test build bundles it). */
+    /** The key the counters are kept under for this build's copy in its assets (every build ships one). */
     private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
 
     private fun assetFiles(app: Context, key: String): Files? {

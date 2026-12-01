@@ -24,12 +24,16 @@ class MirzaLicencesTest {
     fun theSettingsShowTheDictionaryAttribution() {
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val section = MirzaKeysSettings.sections(activity).last()
-        assertTrue(section.title, section.title == "دربارهٔ کیبرد و مجوزها" || section.title == "About and licences")
+        assertTrue(section.title, section.title == "درباره‌ی کیبرد و مجوزها" || section.title == "About and licences")
         val shown = texts(section.view!!).joinToString("\n")
         val required = MirzaLicences.LEIPZIG_CORPORA + listOf(
             "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",
             "https://creativecommons.org/licenses/by/4.0/", "https://wortschatz.uni-leipzig.de", "word frequencies",
             "AnySoftKeyboard", "Apache License 2.0", "Unicode License v3", "Unicode, Inc.", "MASC", "Attribution 3.0", "Tanzil Project", "OpenSubtitles", "Noto Sans Arabic", "Open Font License",
+            // The next-word model (owner, 1 Dec 2026: shipped in every build) names every text it learned from.
+            "Reza2kn/persian-asr-text-2.69M-deduped", "Maral/conversational-persian-subtitles", "Kamtera/Persian-conversational-dataset",
+            "aictsharif/persian-sentiment-comments", "yeganehmohammadi98/persian-multi-source-corpus", "mohammadkrb/fineweb2-HQ-persian",
+            "divarofficial/real_estate_ads", "ODC-By", "ODbL", "MIT", "CC BY 4.0", "ONNX Runtime",
         )
         for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()
@@ -56,5 +60,19 @@ class MirzaLicencesTest {
             assertTrue("MIRZA_FORK.md table lacks $f", fork.contains(f.substringAfterLast('/')))
         }
         for (f in MirzaLicences.DATA_FILES.keys) assertTrue("listed but missing: $f", File(root, f).exists())
+    }
+
+    /** Owner, 1 Dec 2026: every build carries the next-word model, and it is the file the build checks. */
+    @Test
+    fun everyBuildShipsTheNextWordModelWithItsChecksum() {
+        val assets = File("src/main/assets")
+        val sums = File("nextword_lm.sha256").readLines().filter { it.isNotBlank() }.associate { l -> l.split(Regex("\\s+")).let { it[1] to it[0] } }
+        for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) {
+            val f = File(assets, name)
+            assertTrue("$name is not in the app's assets", f.isFile)
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+            assertTrue("$name checksum differs from nextword_lm.sha256", sums[name] == sha)
+            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/main/assets/$name"))
+        }
     }
 }

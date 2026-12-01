@@ -64,6 +64,16 @@ class MirzaPackPolicyTest {
         for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
     }
 
+    /** Owner, 1 Dec 2026: every build ships the next-word model, so the site's first model pack is not fetched again. */
+    @Test
+    fun `the next-word model is built in, so a pack of the same version is not downloaded`() {
+        for (k in listOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)) {
+            assertTrue(k.id, k.builtin >= 1)
+            val e = MirzaPackEntry(k, k.builtin, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-1.bin", sizeBytes = 1000L, sha256 = "a".repeat(64))
+            assertEquals(k.id, MirzaPackPolicy.Decision.HAVE, MirzaPackPolicy.decide(e, running = 99, have = k.builtin, refused = emptySet(), debugOrigin = null))
+        }
+    }
+
     @Test
     fun `remote settings - a bad document is refused as a whole, unknown keys are ignored, missing keys keep their defaults`() {
         val good = MirzaPackPolicy.settings(1, mapOf("packs" to false, "future_switch" to "x"), mapOf("check_hours" to 12))!!

@@ -62,9 +62,8 @@ android {
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
-            // The next-word model's files are bundled only in the owner's test build (-PlmTest=true, MIRZA_FORK.md).
-            // A normal build has none: the app downloads them as a content pack (keyboard/UPDATES.md, section 7).
-            if (lmTest) assets.srcDirs += ['src/lmtest/assets']
+            // The next-word model ships in every build (owner, 1 Dec 2026): src/main/assets/nextword_lm.*, checked by
+            // verifyNextWordModel against nextword_lm.sha256 (MIRZA_FORK.md).
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
@@ -198,6 +197,27 @@ androidComponents {
     }
 }
 
+
+// The next-word model is in every build (owner, 1 Dec 2026). A missing or changed file stops the build: the app must
+// never ship without it, or with a file nobody checked (MIRZA_FORK.md, «Next-word language model»).
+def verifyNextWordModel = tasks.register('verifyNextWordModel') {
+    def sums = file('nextword_lm.sha256')
+    def assets = file('src/main/assets')
+    inputs.file(sums)
+    inputs.dir(assets)
+    doLast {
+        def lines = sums.readLines().findAll { it.trim() }
+        if (lines.size() != 2) throw new GradleException("nextword_lm.sha256 must list the model and its pieces")
+        lines.each { line ->
+            def (want, name) = line.trim().split(/\s+/)
+            def f = new File(assets, name)
+            if (!f.isFile()) throw new GradleException("next-word model file missing: ${f}")
+            def got = java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString()
+            if (got != want) throw new GradleException("next-word model file ${name}: SHA-256 ${got}, expected ${want}")
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn verifyNextWordModel }
 
 // Full keyboard publication on uln uses this task. It measures the exact signed APK just assembled.
 tasks.register('checkReleaseSpeed', Exec) {
