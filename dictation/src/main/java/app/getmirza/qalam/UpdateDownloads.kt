@@ -118,15 +118,15 @@ object UpdateDownloads {
     }
 
     internal fun notifyProgress(context: Context, version: String, percent: Int?) =
-        notify(context, tr("در حال دریافت نسخهٔ ${Dates.persianDigits(version)}", "Downloading version ${Dates.persianDigits(version)}"),
+        notify(context, tr("در حال دریافت نسخه‌ی ${Dates.persianDigits(version)}", "Downloading version ${Dates.persianDigits(version)}"),
             percent?.let { tr("${Dates.persianDigits(it.toString())}٪ — می‌توانید به کار ادامه دهید", "$it% — you can keep using the app") }.orEmpty(), percent, ongoing = true)
 
     internal fun notifyReady(context: Context, version: String) =
-        notify(context, tr("نسخهٔ ${Dates.persianDigits(version)} آماده نصب است", "Version ${Dates.persianDigits(version)} is ready to install"),
+        notify(context, tr("نسخه‌ی ${Dates.persianDigits(version)} آماده نصب است", "Version ${Dates.persianDigits(version)} is ready to install"),
             tr("برنامه را باز کنید و «نصب» را بزنید.", "Open the app and tap “Install”."), null, ongoing = false)
 
     internal fun notifyFailed(context: Context, version: String) =
-        notify(context, tr("دریافت نسخهٔ ${Dates.persianDigits(version)} کامل نشد", "Downloading version ${Dates.persianDigits(version)} didn't finish"),
+        notify(context, tr("دریافت نسخه‌ی ${Dates.persianDigits(version)} کامل نشد", "Downloading version ${Dates.persianDigits(version)} didn't finish"),
             tr("برنامه را باز کنید و «دوباره» را بزنید.", "Open the app and tap “Retry”."), null, ongoing = false)
 
     internal fun report(context: Context, state: State) = publish(context, state)

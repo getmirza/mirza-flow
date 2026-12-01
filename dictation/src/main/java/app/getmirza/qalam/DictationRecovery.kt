@@ -88,7 +88,7 @@ object DictationRecovery {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.sol_mic)
-            .setContentTitle(tr("دیکتهٔ ناتمام بازیابی شد", "Unfinished dictation recovered"))
+            .setContentTitle(tr("دیکته‌ی ناتمام بازیابی شد", "Unfinished dictation recovered"))
             .setContentText(tr("متن $count دیکته که به نوشته نرسیده بود آماده است؛ برای دیدن و کپی بزنید.", "The text of $count dictations that hadn't been written is ready; tap to see and copy it."))
             .setContentIntent(open)
             .setAutoCancel(true)

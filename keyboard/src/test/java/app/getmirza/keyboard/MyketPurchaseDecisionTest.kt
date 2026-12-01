@@ -26,7 +26,7 @@ class MyketPurchaseDecisionTest {
 
     @Test fun `an unknown product stays owned and names the unavailable package`() {
         val decision = keep(ApiException(400, "unknown_product"))
-        assertTrue(decision.message.contains("بستهٔ این خرید"))
+        assertTrue(decision.message.contains("بسته‌ی این خرید"))
     }
 
     @Test fun `temporary and network failures stay owned for a later retry`() {

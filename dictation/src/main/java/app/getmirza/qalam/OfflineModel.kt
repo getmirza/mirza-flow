@@ -108,7 +108,7 @@ object OfflineModels {
         OfflineModelSpec(
             id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("دقیق", "Accurate") },
-            // شنوا کوچیک، فشرده‌سازی دقیق‌تر: شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            // شنوا کوچیک، فشرده‌سازی دقیق‌تر: شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظه‌ی بیشتر.
             note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
             dir = "models/shenava-koochik-plus-int8",
             // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
@@ -138,7 +138,7 @@ object OfflineModels {
         OfflineModelSpec(
             id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("دقیق", "Accurate") },
-            // NVIDIA FastConformer large: NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظهٔ بیشتر.
+            // NVIDIA FastConformer large: NVIDIA FastConformer بزرگ، ۱۳۲ مگابایت. از هر ۱۰۰ واژه حدود ۴ تا اشتباه؛ برای گوشی‌های با حافظه‌ی بیشتر.
             note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
             dir = "models/en-fastconformer-large-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
@@ -370,7 +370,7 @@ object OfflineModel {
             if (resp.code == 416 && have > 0) return Piece(have, whole = true)
             if (!resp.isSuccessful) {
                 AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
-                val text = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+                val text = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
                 // A server error may pass; a missing file will not.
                 if (resp.code >= 500) throw IOException(text)
                 throw ModelDownloadException(

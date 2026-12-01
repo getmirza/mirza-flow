@@ -160,7 +160,7 @@ class DictationController(
      */
     private fun staysOnPhone() = onPhoneAttempt && (onPhoneChosen || attemptProtected)
 
-    private fun onPhoneFailed() = tr("دیکتهٔ داخل گوشی انجام نشد. دوباره بگو.", "On-phone dictation failed. Please say it again.")
+    private fun onPhoneFailed() = tr("دیکته‌ی داخل گوشی انجام نشد. دوباره بگو.", "On-phone dictation failed. Please say it again.")
 
     /**
      * Privacy turned on while this attempt runs (private mode, or the field became a sensitive one): from here it is
@@ -1042,13 +1042,13 @@ object PaidFrom {
  */
 fun sessionNotice(message: ServerMessage.Session, lastPaidFrom: String?): String? = when {
     message.billing != "subscription" && message.reason == "session_limit" ->
-        tr("دو دیکتهٔ هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
+        tr("دو دیکته‌ی هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
     message.billing == lastPaidFrom -> null
     message.billing == "subscription" -> {
         val left = message.secondsLeft?.takeIf { it >= 60 }?.let { tr("؛ ${hoursLeftText(it)} مانده", "; ${hoursLeftText(it)} left") }.orEmpty()
-        tr("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود$left.", "This dictation uses your dictation package$left.")
+        tr("این دیکته از بسته‌ی دیکته‌ی شما کم می‌شود$left.", "This dictation uses your dictation package$left.")
     }
     message.reason == "no_seconds" ->
-        tr("بستهٔ دیکتهٔ فعالی ندارید؛ دیکتهٔ آنلاین از سکه‌های شما کم می‌شود.", "You have no active dictation package; online dictation uses your coins.")
+        tr("بسته‌ی دیکته‌ی فعالی ندارید؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.", "You have no active dictation package; online dictation uses your coins.")
     else -> null
 }

@@ -34,7 +34,7 @@ import app.getmirza.qalam.tr
 import java.util.concurrent.Executors
 
 /**
- * «همهٔ نوشته‌ها»: every dictation of the account, newest first, with search. A page of [WritingsPager.STEP] shows at
+ * «همه‌ی نوشته‌ها»: every dictation of the account, newest first, with search. A page of [WritingsPager.STEP] shows at
  * first; «نمایش بیشتر» brings the next page, so the whole history can be read. A tap on a text copies it.
  */
 class WritingsActivity : android.app.Activity() {
@@ -77,7 +77,7 @@ class WritingsActivity : android.app.Activity() {
             orientation = LinearLayout.VERTICAL
             val pad = dp(MirzaTokens.Size.SCREEN_PADDING)
             setPadding(pad, 0, pad, dp(24))
-            addView(pageHeader(tr("همهٔ نوشته‌ها", "All writing"), textButton(tr("بستن", "Close")) { finish() }))
+            addView(pageHeader(tr("همه‌ی نوشته‌ها", "All writing"), textButton(tr("بستن", "Close")) { finish() }))
             addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
             addView(rows)
             addView(status)
@@ -138,7 +138,7 @@ class WritingsActivity : android.app.Activity() {
         status.text = when {
             none && query.isNotEmpty() -> tr("چیزی پیدا نشد.", "Nothing found.")
             none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبرد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak.")
-            !pager.hasMore -> tr("همهٔ نوشته‌ها همین‌هاست (${pager.items.size}).", "That is all of it (${pager.items.size}).")
+            !pager.hasMore -> tr("همه‌ی نوشته‌ها همین‌هاست (${pager.items.size}).", "That is all of it (${pager.items.size}).")
             else -> ""
         }
         status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE

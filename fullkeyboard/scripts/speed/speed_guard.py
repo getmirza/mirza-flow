@@ -370,6 +370,20 @@ def measure(output):
     return collect_metrics(legacy, phases, typing_frames, swipe_frames), typed
 
 
+def model_note(apk):
+    """What this gate says about the next-word model: the emulator runs x86_64, and a release APK ships the model's
+    engine for arm64 phones only, so there the gate measures the word tables alone (keyboard/SPEED.md)."""
+    import zipfile
+    with zipfile.ZipFile(apk) as z:
+        names = set(z.namelist())
+    if not any(n.endswith("nextword_lm.int8.onnx") for n in names):
+        return "Next-word model: no next-word model in this APK"
+    if "lib/x86_64/libonnxruntime.so" in names:
+        return "Next-word model: measured with the next-word model (the APK has the emulator's engine)"
+    return ("Next-word model: NOT measured. This APK has no x86_64 engine, so on the emulator the word tables answered "
+            "alone. Phone timings come from the full_lm_speed and full_lm_speed_gate usage events (keyboard/SPEED.md).")
+
+
 def apk_keyboards(apk):
     """The keyboards the APK declares, so the gate follows the build when its app id or class name changes."""
     return declared_keyboards(run(build_tool("aapt2"), "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk)))
@@ -387,6 +401,7 @@ def main():
     print(f"Speed evidence: {output}", flush=True)
     started = False
     log_level = None
+    model = ""
     try:
         status = run("qalam-emu", "status").strip()
         if args.release:
@@ -411,6 +426,8 @@ def main():
             declared = apk_keyboards(apk)
             adb("install", "-r", str(apk), timeout=120)
             print("Installed APK SHA-256:", hashlib.sha256(apk.read_bytes()).hexdigest())
+            model = model_note(apk)
+            print(model, flush=True)
         IME = keyboard_id(adb("shell", "ime", "list", "-a", "-s"), declared, selected_keyboard())
         PACKAGE = IME.split("/")[0]
         print("Keyboard under test:", IME)
@@ -427,6 +444,8 @@ def main():
             if problems:
                 raise ValueError("\n".join(problems))
             print("OK: all speed measurements are within the baseline noise allowances")
+            if args.release and "NOT measured" in model:
+                print("OK covers the keyboard without the next-word model only; " + model)
         return 0
     except (OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as error:
         print(f"FAIL: {error}", file=sys.stderr)

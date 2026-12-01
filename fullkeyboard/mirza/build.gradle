@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 51
-        versionName '1.0.36-alpha51'
+        versionCode 52
+        versionName '1.0.36-alpha52'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -125,6 +125,9 @@ android {
     // typing-quality bench in keyboard/TYPING_BENCH.md needs the Persian layout, dictionary and word tables).
     testOptions { unitTests { includeAndroidResources = true } }
 
+    // The next-word model is memory-mapped from the APK (MirzaNextWordLm.mapAsset), which needs it stored uncompressed.
+    androidResources { noCompress += ['onnx'] }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -141,7 +144,8 @@ android {
         }
         jniLibs {
             useLegacyPackaging true
-            // The next-word model's engine (test build): only for phones (arm64) and the test emulator on uln.
+            // The next-word model's engine: phones (arm64) and the debug emulator (x86_64; release removes it below).
+            // 32-bit phones get no engine and keep the word tables (MirzaNextWordLm.hasEngine reads no model there).
             excludes += ['lib/armeabi-v7a/libonnxruntime*.so', 'lib/x86/libonnxruntime*.so']
         }
         doNotStrip '**/anysoftkey*_jni.so'
@@ -165,7 +169,7 @@ dependencies {
     implementation project(':ime:voiceime')
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
-    // The next-word language model (MirzaNextWordLm; a test build's model, MIRZA_FORK.md). Tests run it on the desktop engine.
+    // The next-word language model (MirzaNextWordLm, in every build: MIRZA_FORK.md). Tests run it on the desktop engine.
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
     testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.31.1'
     // The store builds' payment libraries, the same versions as the voice keyboard's (../keyboard/build.gradle.kts).

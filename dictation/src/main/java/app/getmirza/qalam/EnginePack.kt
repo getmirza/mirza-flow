@@ -43,7 +43,7 @@ object EnginePack {
     /** Checks [zip] against the pinned hash, unpacks it and makes the files read-only (Android requires that for loaded code). */
     fun install(context: Context, zip: File, abi: String) {
         if (!EnginePackFiles.sha256(zip).equals(expectedSha256(abi), ignoreCase = true)) {
-            throw IOException(tr("بستهٔ موتور سالم نیست؛ دوباره دانلود کنید.", "The engine package is damaged; download it again."))
+            throw IOException(tr("بسته‌ی موتور سالم نیست؛ دوباره دانلود کنید.", "The engine package is damaged; download it again."))
         }
         val target = dir(context)
         val tmp = File(root(context), "$VERSION.tmp")
@@ -51,10 +51,10 @@ object EnginePack {
         tmp.mkdirs()
         try {
             EnginePackFiles.extract(zip, tmp, setOf(JAR, LIB))
-            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException(tr("بستهٔ موتور ناقص است.", "The engine package is incomplete."))
+            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException(tr("بسته‌ی موتور ناقص است.", "The engine package is incomplete."))
             tmp.listFiles()?.forEach { it.setReadOnly() }
             target.deleteRecursively()
-            if (!tmp.renameTo(target)) throw IOException(tr("ذخیرهٔ موتور ناموفق بود.", "Saving the engine failed."))
+            if (!tmp.renameTo(target)) throw IOException(tr("ذخیره‌ی موتور ناموفق بود.", "Saving the engine failed."))
         } finally {
             tmp.deleteRecursively()
         }

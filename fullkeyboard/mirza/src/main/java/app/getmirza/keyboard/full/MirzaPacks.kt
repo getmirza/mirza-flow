@@ -152,6 +152,12 @@ class MirzaPackStore(
     private fun Properties.stopped(k: MirzaPackKind): Boolean = k.isLanguageModel && getProperty("${MirzaPackKind.LANGUAGE_MODEL.id}.$SLOW") == "1"
 
     private fun version(ref: String?) = ref?.substringBefore(':')?.toIntOrNull() ?: 0
+
+    /** The language model's two halves are both in use and of the same version: only such a pair is ever read. */
+    private fun pairComplete(p: Properties, k: MirzaPackKind): Boolean {
+        val other = if (k == MirzaPackKind.LANGUAGE_MODEL) MirzaPackKind.LANGUAGE_MODEL_PIECES else MirzaPackKind.LANGUAGE_MODEL
+        return version(p.ref(k, ACTIVE)) == version(p.ref(other, ACTIVE))
+    }
     private fun file(k: MirzaPackKind, ref: String) = File(File(root, k.id), "${ref.replace(':', '-')}.pack")
 
     /** [ref] leaves the state of [p]: the confirmed pack, or the built-in copy, is the one to read. Its file. */
@@ -201,6 +207,10 @@ class MirzaPackStore(
                 if (version(active) <= k.builtin) {
                     // An app update that ships a newer built-in copy wins over an older pack.
                     listOfNotNull(active, p.ref(k, CONFIRMED)).distinct().forEach { delete += drop(p, k, it, refuse = false) }
+                } else if (k.isLanguageModel && !pairComplete(p, k)) {
+                    // Half of the model's pair (the other half missing, or of another version): it waits for its
+                    // partner unused, so no start counts against it (it is neither rolled back nor refused).
+                    p.put(k, ATTEMPTS, null)
                 } else if (active != p.ref(k, CONFIRMED)) {
                     val attempts = p.ref(k, ATTEMPTS)?.toIntOrNull() ?: 0
                     if (attempts >= MirzaPackPolicy.MAX_ATTEMPTS) {
@@ -254,6 +264,22 @@ class MirzaPackStore(
     /** The bytes of [ref] when they still have its digest. Any thread; the state is not touched. */
     fun read(k: MirzaPackKind, ref: String): ByteArray? =
         runCatching { file(k, ref).readBytes() }.getOrNull()?.takeIf { sha256(it) == ref.substringAfter(':') }
+
+    /**
+     * The pack [ref]'s file memory-mapped, after its SHA-256 was checked by streaming it (no heap copy of the whole
+     * file: the language model is 13 MB). Null: missing or changed on the phone.
+     */
+    fun map(k: MirzaPackKind, ref: String): java.nio.ByteBuffer? = runCatching {
+        val f = file(k, ref)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val chunk = ByteArray(64 shl 10)
+            while (true) { val n = input.read(chunk); if (n < 0) break; digest.update(chunk, 0, n) }
+        }
+        val hex = digest.digest().joinToString("") { "%02x".format(it) }
+        if (hex != ref.substringAfter(':')) return@runCatching null
+        java.io.RandomAccessFile(f, "r").use { it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.length()) }
+    }.getOrNull()
 
     /**
      * The pack in use could not be used ([reason] `damaged`: its file changed on the phone; `unreadable`: its reader
@@ -620,7 +646,7 @@ object MirzaPacks {
     }
 
     /** The language model's two files in use in this process, or null (no pack, or one of them unreadable). */
-    class ModelFiles(val modelRef: String, val model: ByteArray, val piecesRef: String, val pieces: String)
+    class ModelFiles(val modelRef: String, val model: java.nio.ByteBuffer, val piecesRef: String, val pieces: String)
 
     /** The language model's two refs in use in this process: no file is read or hashed. Null: no model pack in use. */
     class ModelRefs(val modelRef: String, val piecesRef: String)
@@ -629,13 +655,15 @@ object MirzaPacks {
         val s = store ?: return null
         val mRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL) }.getOrNull() ?: return null
         val pRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES) }.getOrNull() ?: return null
+        // A model is read only with the pieces it was made with: halves of two versions keep the built-in pair.
+        if (mRef.substringBefore(':') != pRef.substringBefore(':')) return null
         return ModelRefs(mRef, pRef)
     }
 
     /** The model pack [refs] read from its files. A file that changed on the phone is dropped (the next start: no model). */
     fun modelFiles(refs: ModelRefs): ModelFiles? {
         val s = store ?: return null
-        val model = s.read(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef)
+        val model = s.map(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef)
         val pieces = s.read(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef)
         if (model == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef, "damaged") }
         if (pieces == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef, "damaged") }

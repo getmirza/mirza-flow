@@ -33,7 +33,7 @@ class UpdateCard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(IconView(context, Icon.CLOUD_DOWNLOAD, MirzaTokens.Accent.info), LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(8) })
-            addView(context.text(tr("نسخهٔ تازهٔ ${AppIdentity.displayName.fa} آماده است", "A new version of ${AppIdentity.displayName.en} is ready"), MirzaTokens.Type.subtitle2), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(context.text(tr("نسخه‌ی تازه‌ی ${AppIdentity.displayName.fa} آماده است", "A new version of ${AppIdentity.displayName.en} is ready"), MirzaTokens.Type.subtitle2), LinearLayout.LayoutParams(0, WRAP, 1f))
         })
         addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) })
         addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
@@ -82,7 +82,7 @@ class UpdateCard(
             UpdateDownloads.Phase.READY -> tr("دریافت تمام شد. «نصب» را بزنید؛ ${kept.first} پاک نمی‌شود.", "The download finished. Tap “Install”; ${kept.second} ${kept.third} not removed.")
             UpdateDownloads.Phase.FAILED -> state.error.orEmpty().ifEmpty { tr("دریافت کامل نشد.", "The download didn't finish.") }
             UpdateDownloads.Phase.IDLE ->
-                tr("نسخهٔ ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
+                tr("نسخه‌ی ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
                     (if (offer.channel == UpdateCheck.BETA) tr(" (آزمایشی)", " (test)") else "") +
                     tr(" · بی‌آنکه چیزی از ${kept.first} پاک شود.", " · none of ${kept.second} ${kept.third} removed.")
         }
@@ -96,7 +96,7 @@ class UpdateCard(
 fun android.app.Activity.versionBlock(versionName: String, check: ((done: () -> Unit) -> Unit)?): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER_HORIZONTAL
-    addView(text(tr("${AppIdentity.displayName.fa}، نسخهٔ ${Dates.persianDigits(versionName)}", "${AppIdentity.displayName.en}, version $versionName"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+    addView(text(tr("${AppIdentity.displayName.fa}، نسخه‌ی ${Dates.persianDigits(versionName)}", "${AppIdentity.displayName.en}, version $versionName"), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, 0)
     })

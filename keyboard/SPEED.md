@@ -159,6 +159,16 @@ The gate finds the two mode buttons by their accessibility names and waits for t
 
 For the three original rows the timing tolerance is the larger of 30% or 10 ms, as in the original check, and they retain their published values. Each newer row has its own allowance in the file (above). Existing baselines are not raised to pass a candidate. Failures and raw diagnostic logs go to `fullkeyboard/mirza/build/reports/speed/`. An unavailable fixture, insufficient sample count, wrong typed sequence or out-of-band measurement exits nonzero. An existing owned emulator session can be measured with `fullkeyboard/scripts/speed_check.sh --measure`. Use the gated Gradle task for publication.
 
+### The next-word model is not in the emulator gate (1.0.36)
+
+The release APK carries the model's engine for arm64 phones only; the emulator is x86_64. So `checkReleaseSpeed` measures the keyboard with the word tables alone and prints «Next-word model: NOT measured» before its result (`speed_guard.model_note`). The model's time comes from phones, as two usage events (numbers and the ABI only; none from a private keyboard or without usage consent):
+
+- `full_lm_speed_gate`: the loader's 100-run gate once per model file and install: `result`, `p50_ms`, `p95_ms`, `max_ms`, `slow_count`, `abi`.
+- `full_lm_speed`: the first 100 real answers of each keyboard start: `runs`, `p50_ms`, `p95_ms`, `max_ms`, `abi`.
+- `full_lm_no_engine` (once per install, 32-bit phones) and `full_lm_tries_exhausted` (once per file).
+
+Read them in Rybbit (the keyboard app's site, custom events) or in its ClickHouse `events` table by `event_name`. A phone's speed gate log line is also in `adb logcat -s MirzaNextWordLm`.
+
 ## Physical phones and comparison (س۱–س۷, پ۱۱)
 
 Run the same protocol on the owner's phone and a mid-range Android phone. On the owner's phone repeat it for Mirza, Samsung Keyboard and Gboard. Record phone model, OS build, keyboard version, screen refresh rate and temperature before each run. Use the same local notes editor, Persian keyboard, typing suggestions, orientation and refresh-rate setting. Disable battery saver. Switch the keyboard before each round and alternate the order across three rounds to reduce heat and cache effects. Use synthetic text.

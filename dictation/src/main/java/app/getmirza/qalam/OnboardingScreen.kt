@@ -277,21 +277,20 @@ class OnboardingScreen(
         val mic = micAllowed()
         val card = when {
             !on -> KeyboardStepCard(
-                if (keyboardApp) tr("مرحله‌ی ۱ از ۲", "Step 1 of 2") else tr("مرحلهٔ ۱ از ۲", "Step 1 of 2"),
+                tr("مرحله‌ی ۱ از ۲", "Step 1 of 2"),
                 if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
-                if (keyboardApp) tr("در صفحه‌ی بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمه‌ی برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button.")
-                else tr("در صفحهٔ بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
+                tr("در صفحه‌ی بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمه‌ی برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
                 switchRow(keyboardName),
             )
             !inUse -> KeyboardStepCard(
-                if (keyboardApp) tr("مرحله‌ی ۲ از ۲", "Step 2 of 2") else tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
+                tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
                 if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
                 tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”."),
                 radioRow(keyboardName, selected = false),
             )
             else -> KeyboardStepCard(
-                tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
-                tr("اجازهٔ میکروفون", "Allow the microphone"),
+                tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
+                tr("اجازه‌ی میکروفون", "Allow the microphone"),
                 tr("میرزا فقط از وقتی میکروفون کیبرد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
                 radioRow(keyboardName, selected = true),
             )
@@ -419,7 +418,7 @@ class OnboardingScreen(
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
     }
 
-    /** The small label above a step: «مرحلهٔ ۱ از ۲». */
+    /** The small label above a step: «مرحله‌ی ۱ از ۲». */
     private fun stepBadge(label: String) = activity.text(label, MirzaTokens.Type.label, MirzaTokens.Accent.primary).apply {
         setPadding(activity.dp(8), activity.dp(4), activity.dp(8), activity.dp(4))
         background = UiStyle.rect(MirzaTokens.soft(Tone.ACTIVE).background, activity.dp(MirzaTokens.Radius.LABEL))

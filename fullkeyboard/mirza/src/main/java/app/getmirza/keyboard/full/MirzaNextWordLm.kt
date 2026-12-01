@@ -5,20 +5,24 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import app.getmirza.keyboard.BuildConfig
 import app.getmirza.qalam.DirectBoot
+import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
- * Persian next words and completions from Mirza's small language model (a TEST model in a test build: MIRZA_FORK.md).
+ * Persian next words and completions from Mirza's small language model, shipped in every build (MIRZA_FORK.md).
  * After a word and space, and while a word is typed, the strip shows the tables' words at once
  * ([MirzaNextWords], the person's own next words); the model's words for the same text come from [worker] a few
  * milliseconds later and take the first places. The model only adds words to the strip: what space writes is the
  * engine's choice as before, and nothing is learned from the model's words. It reads the words before the cursor on
  * the phone and sends nothing anywhere.
  *
- * The model (assets [MODEL], [PIECES]; put there by scripts/nextword_lm_assets.sh) is loaded on [worker] when the
- * keyboard starts. A build without the files, a phone the engine does not run on, or a phone that fails the speed
- * gate ([MAX_P95_MS]) keeps the tables alone.
+ * The model (assets [MODEL], [PIECES], in git and checked by the build) is loaded on [worker] when the keyboard
+ * starts. A phone without the engine (32-bit: the build leaves it out), or one that fails the speed gate
+ * ([MAX_P95_MS]), keeps the tables alone.
  */
 object MirzaNextWordLm {
     /** Names of the model's files: in every build's assets (owner, 1 Dec 2026), or in a newer pack (MirzaPackKind.LANGUAGE_MODEL*). */
@@ -40,6 +44,11 @@ object MirzaNextWordLm {
     private const val TAG = "MirzaNextWordLm"
     private const val GATE_EVENT = "full_lm_speed_gate"
     private const val EXHAUSTED_EVENT = "full_lm_tries_exhausted"
+    private const val NO_ENGINE_EVENT = "full_lm_no_engine"
+    private const val SPEED_EVENT = "full_lm_speed"
+
+    /** The model's real answers on this phone that are timed once per start and reported as one [SPEED_EVENT]. */
+    const val SPEED_RUNS = 100
     private const val PREFS = "mirza_nextword_lm"
 
     fun interface Words {
@@ -54,12 +63,23 @@ object MirzaNextWordLm {
         fun predict(context: List<String>, prefix: String): List<String>
     }
 
-    /** Opens the engine from the model's bytes and pieces; tests put a fake here (no engine, no model file needed). */
-    @Volatile var engine: (ByteArray, MirzaLmPieces) -> Engine = { model, pieces ->
+    /**
+     * Opens the engine from the model (a memory-mapped file or asset, so its 13 MB are not copied onto the heap) and
+     * its pieces; tests put a fake here (no engine, no model file needed).
+     */
+    @Volatile var engine: (ByteBuffer, MirzaLmPieces) -> Engine = { model, pieces ->
         val env = OrtEnvironment.getEnvironment()
         env.setTelemetry(false)                                            // nothing leaves the phone
         val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
         MirzaLmPredictor(pieces, env, env.createSession(model, options))
+    }
+
+    /**
+     * The engine's native library is on this phone. The build leaves it out for 32-bit phones; there no model file is
+     * read at all. Tests put their own here.
+     */
+    @Volatile var hasEngine: (Context) -> Boolean = { app ->
+        File(app.applicationInfo.nativeLibraryDir ?: "", "libonnxruntime.so").isFile
     }
 
     /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
@@ -115,7 +135,7 @@ object MirzaNextWordLm {
     }
 
     /** The files the model runs from, and the key its speed gate is kept under: a pack's file, else the build's assets. */
-    private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteArray, val pieces: String)
+    private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteBuffer, val pieces: String)
 
     /** Loads the model off the main thread, once per process; the first start after a download runs the speed gate. */
     fun start(context: Context) {
@@ -134,9 +154,43 @@ object MirzaNextWordLm {
     private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
 
     private fun assetFiles(app: Context, key: String): Files? {
-        val model = runCatching { app.assets.open(MODEL).use { it.readBytes() } }.getOrNull() ?: return null
+        val model = runCatching { mapAsset(app) }.getOrNull() ?: return null
         val pieces = runCatching { app.assets.open(PIECES).bufferedReader().use { it.readText() } }.getOrNull() ?: return null
         return Files(key, null, model, pieces)
+    }
+
+    /**
+     * The model asset memory-mapped from the APK (stored uncompressed: build.gradle `noCompress`). Where the asset has
+     * no file descriptor (a compressed copy, the desktop test runner) it is read once into native memory, off the heap.
+     */
+    private fun mapAsset(app: Context): ByteBuffer = runCatching {
+        app.assets.openFd(MODEL).use { fd ->
+            FileInputStream(fd.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length) }
+        }
+    }.getOrElse { app.assets.open(MODEL).use { readDirect(it) } }
+
+    /** [input] read into one direct (native) buffer, in chunks: no heap array of the whole file. */
+    internal fun readDirect(input: java.io.InputStream): ByteBuffer {
+        var buffer = ByteBuffer.allocateDirect(maxOf(input.available(), 1 shl 20))
+        val chunk = ByteArray(64 shl 10)
+        while (true) {
+            val n = input.read(chunk)
+            if (n < 0) break
+            if (buffer.remaining() < n) {
+                buffer.flip()
+                buffer = ByteBuffer.allocateDirect(maxOf(buffer.capacity() * 2, buffer.limit() + n)).put(buffer)
+            }
+            buffer.put(chunk, 0, n)
+        }
+        buffer.flip()
+        return buffer
+    }
+
+    /** Reports [event] once on this install for [key] (not at every start that finds the same state). */
+    private fun reportOnce(prefs: android.content.SharedPreferences, event: String, key: String, props: Map<String, Any?>) {
+        if (prefs.getString("reported_$event", null) == key) return
+        prefs.edit().putString("reported_$event", key).apply()
+        report(event to props)
     }
 
     internal fun load(app: Context) {
@@ -153,6 +207,11 @@ object MirzaNextWordLm {
 
     private fun loadModel(app: Context, gen: Int) {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!hasEngine(app)) {
+            android.util.Log.i(TAG, "no engine on this phone: the tables stay")
+            reportOnce(prefs, NO_ENGINE_EVENT, "install", mapOf("abi" to abi()))
+            return
+        }
         // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
         val refs = MirzaPacks.modelInUse()
         val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
@@ -164,24 +223,24 @@ object MirzaNextWordLm {
         val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
         if (tries >= MAX_TRIES) {
             android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
-            report(EXHAUSTED_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "tries" to tries))
+            reportOnce(prefs, EXHAUSTED_EVENT, key, mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "tries" to tries))
             refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered") }
             return
         }
-        val files = (if (refs != null) MirzaPacks.modelFiles(refs)?.let { Files(key, it, it.model, it.pieces) } else assetFiles(app, key))
-            ?: return
+        val pack = if (refs != null) MirzaPacks.modelFiles(refs) ?: return else null
         prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
-
-        val pieces = MirzaLmPieces.parse(files.pieces)
         val lm = try {
-            engine(files.model, pieces)
+            // The model's buffer and the pieces' text are this call's only: nothing keeps them once the session is made.
+            openEngine(app, pack, key) ?: return
         } catch (t: Throwable) {
+            // The start ended with an answer (an error), not a dead process: it is not an unanswered start.
+            prefs.edit().putInt("tries", 0).commit()
             // Out of memory is the phone's, not the file's: the pack is dropped, and may be downloaded again.
-            files.pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable") }
+            pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable") }
             throw t
         }
         // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
-        files.pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
+        pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
         val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
         if (!measured) {
             // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
@@ -193,11 +252,12 @@ object MirzaNextWordLm {
                 .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
             android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
             report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
-                "p95_ms" to Math.round(speed.p95Ms * 100) / 100.0, "slow_count" to count))
+                "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
+                "slow_count" to count, "abi" to abi()))
             if (!fast) {
                 lm.close()
                 // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
-                if (count >= MAX_SLOW) files.pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
+                if (count >= MAX_SLOW) pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
                 return
             }
         }
@@ -209,10 +269,41 @@ object MirzaNextWordLm {
                 android.util.Log.i(TAG, "switched off while loading: not used")
                 return
             }
-            words = Words { context, prefix -> lm.predict(context, prefix) }
+            words = timed(lm)
             state = State.Ready(gen)
         }
         android.util.Log.i(TAG, "ready")
+    }
+
+    private fun openEngine(app: Context, pack: MirzaPacks.ModelFiles?, key: String): Engine? {
+        val files = (if (pack != null) Files(key, pack, pack.model, pack.pieces) else assetFiles(app, key)) ?: return null
+        return engine(files.model, MirzaLmPieces.parse(files.pieces))
+    }
+
+    private fun abi() = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    private fun round2(ms: Double) = Math.round(ms * 100) / 100.0
+
+    /**
+     * The model's words, with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
+     * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
+     * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
+     */
+    private fun timed(lm: Engine): Words {
+        val times = LongArray(SPEED_RUNS)
+        var n = 0
+        return Words { context, prefix ->
+            val t0 = System.nanoTime()
+            val out = lm.predict(context, prefix)
+            if (n < SPEED_RUNS) {
+                times[n++] = System.nanoTime() - t0
+                if (n == SPEED_RUNS) {
+                    val s = speed(times)
+                    report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
+                        "max_ms" to round2(s.maxMs), "abi" to abi()))
+                }
+            }
+            out
+        }
     }
 
     data class Speed(val runs: Int, val meanMs: Double, val p50Ms: Double, val p95Ms: Double, val maxMs: Double) {

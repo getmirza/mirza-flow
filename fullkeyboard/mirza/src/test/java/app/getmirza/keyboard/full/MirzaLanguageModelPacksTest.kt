@@ -43,6 +43,7 @@ class MirzaLanguageModelPacksTest {
     private val oldGate = MirzaNextWordLm.gate
     private val oldGateDelay = MirzaNextWordLm.gateDelayMs
     private val oldReport = MirzaNextWordLm.report
+    private val oldHasEngine = MirzaNextWordLm.hasEngine
     private val events = ArrayList<Pair<String, Map<String, Any?>>>()
     /** The version every build ships in its assets (owner, 1 Dec 2026); a pack is downloaded only when newer. */
     private val B = MirzaPackKind.LANGUAGE_MODEL.builtin
@@ -55,6 +56,7 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.gateDelayMs = 0
         MirzaNextWordLm.gate = { fast }
         MirzaNextWordLm.report = { events += it }
+        MirzaNextWordLm.hasEngine = { true }
         MirzaNextWordLm.allowed = true
         MirzaNextWordLm.words = null
     }
@@ -66,6 +68,7 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.gate = oldGate
         MirzaNextWordLm.gateDelayMs = oldGateDelay
         MirzaNextWordLm.report = oldReport
+        MirzaNextWordLm.hasEngine = oldHasEngine
         MirzaNextWordLm.words = null
         MirzaPacks.resetForTests()
     }
@@ -244,7 +247,8 @@ class MirzaLanguageModelPacksTest {
         oneStart(slow)
         val gate = events.filter { it.first == "full_lm_speed_gate" }
         assertEquals("one report: $events", 1, gate.size)
-        assertEquals(mapOf("kind" to "language_model", "result" to "slow", "p95_ms" to 50.0, "slow_count" to 1), gate.single().second)
+        assertEquals(mapOf("kind" to "language_model", "result" to "slow", "p50_ms" to 40.0, "p95_ms" to 50.0, "max_ms" to 60.0,
+            "slow_count" to 1, "abi" to android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()), gate.single().second)
     }
 
     @Test
@@ -278,5 +282,82 @@ class MirzaLanguageModelPacksTest {
         assertEquals("two memory drops: still downloadable", emptyList<String>(), start().refused(MirzaPackKind.LANGUAGE_MODEL))
         memoryDrop()
         assertTrue("three memory drops: refused", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    private val lmPrefs get() = context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE)
+
+    @Test
+    fun `an exhausted count of unanswered starts is reported once per install, not at every start`() {
+        publishModel(B + 1)
+        downloadAfterPersian()
+        oneStart(fast)
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        lmPrefs.edit().putString("tried", "pack:$ref").putInt("tries", 2).commit()
+        events.clear()
+        repeat(3) { MirzaNextWordLm.words = null; MirzaNextWordLm.load(context) }
+        assertEquals(1, events.count { it.first == "full_lm_tries_exhausted" })
+    }
+
+    @Test
+    fun `a start whose engine throws resets the count of unanswered starts`() {
+        publishModel(B + 1)
+        downloadAfterPersian()
+        MirzaNextWordLm.engine = { _, _ -> throw OutOfMemoryError("the test phone is short of memory") }
+        start()
+        runCatching { MirzaNextWordLm.load(context) }
+        assertEquals("a start that ended with an answer (an error) is not an unanswered one", 0, lmPrefs.getInt("tries", -1))
+    }
+
+    @Test
+    fun `a phone without the engine reads no model file, counts no start and says so once per install`() {
+        publishModel(B + 1)
+        downloadAfterPersian()
+        var opened = 0
+        MirzaNextWordLm.engine = { _, _ -> opened++; fakeEngine }
+        MirzaNextWordLm.hasEngine = { false }
+        repeat(3) { start(); MirzaNextWordLm.words = null; MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertEquals("the engine is never asked", 0, opened)
+        assertEquals("no start is counted (no file was read)", -1, lmPrefs.getInt("tries", -1))
+        assertEquals("said once: $events", 1, events.count { it.first == "full_lm_no_engine" })
+    }
+
+    @Test
+    fun `a lone half of the model waits for its partner, it is not rolled back or refused`() {
+        site.publish(MirzaPackKind.LANGUAGE_MODEL_PIECES, B + 1, fakePieces)
+        downloadAfterPersian()
+        repeat(MirzaPackPolicy.MAX_ATTEMPTS + 2) { oneStart(fast) }
+        val s = start()
+        assertEquals("the pieces wait", B + 1, s.have(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+        assertEquals("not refused", emptyList<String>(), s.refused(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+        assertNull("no pair yet: the built-in pair is used", MirzaPacks.modelInUse())
+        site.publish(MirzaPackKind.LANGUAGE_MODEL, B + 1, fakeModel)
+        downloadAfterPersian()
+        start()
+        assertNotNull("the pair is complete and used", MirzaPacks.modelInUse())
+    }
+
+    @Test
+    fun `a model and pieces of different versions are never used together`() {
+        site.publish(MirzaPackKind.LANGUAGE_MODEL, B + 2, fakeModel)
+        site.publish(MirzaPackKind.LANGUAGE_MODEL_PIECES, B + 1, fakePieces)
+        downloadAfterPersian()
+        repeat(MirzaPackPolicy.MAX_ATTEMPTS + 2) { oneStart(fast) }
+        val s = start()
+        assertNull("mixed versions: the built-in pair is used", MirzaPacks.modelInUse())
+        assertEquals("neither half is refused", emptyList<String>(), s.refused(MirzaPackKind.LANGUAGE_MODEL) + s.refused(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+    }
+
+    @Test
+    fun `the model's real answer times on this phone are reported once per start, as numbers only`() {
+        publishModel(B + 1)
+        downloadAfterPersian()
+        oneStart(fast)
+        events.clear()
+        repeat(120) { MirzaNextWordLm.words!!.words(listOf("سلام"), "") }
+        val speed = events.filter { it.first == "full_lm_speed" }
+        assertEquals("one report: $events", 1, speed.size)
+        assertEquals(setOf("runs", "p50_ms", "p95_ms", "max_ms", "abi"), speed.single().second.keys)
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, speed.single().second["runs"])
     }
 }

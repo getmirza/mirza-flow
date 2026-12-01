@@ -201,7 +201,7 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("first_dictation_counted", false)
         set(value) = prefs.edit().putBoolean("first_dictation_counted", value).apply()
 
-    /** The first run's bubble choice («دکمهٔ شناور»): kept until the run ends, so a rebuilt page still has it. */
+    /** The first run's bubble choice («دکمه‌ی شناور»): kept until the run ends, so a rebuilt page still has it. */
     var onboardingBubble: Boolean
         get() = prefs.getBoolean("onboarding_bubble", false)
         set(value) = prefs.edit().putBoolean("onboarding_bubble", value).apply()

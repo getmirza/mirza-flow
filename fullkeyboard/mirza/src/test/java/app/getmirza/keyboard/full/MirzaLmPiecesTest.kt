@@ -1,13 +1,13 @@
 package app.getmirza.keyboard.full
 
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * The next-word model's pieces ([MirzaLmPieces]). The rules are checked on a small vocabulary; with the model's files
- * in the checkout (scripts/nextword_lm_assets.sh) the 300 texts of the bench's golden file must get the piece numbers
+ * The next-word model's pieces ([MirzaLmPieces]). The rules are checked on a small vocabulary; the model's files
+ * are in git, and the 300 texts of the bench's golden file must get the piece numbers
  * the SentencePiece encoder gave them.
  */
 class MirzaLmPiecesTest {
@@ -28,7 +28,7 @@ class MirzaLmPiecesTest {
     fun theGoldenTextsGetTheEncodersPieces() {
         val pieces = File("src/main/assets/${MirzaNextWordLm.PIECES}")
         val golden = javaClass.getResource("/nextword_lm_golden_pieces.tsv")
-        assumeTrue("the model's files are not in this checkout", pieces.isFile && golden != null)
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", pieces.isFile && golden != null)
         val encoder = MirzaLmPieces.parse(pieces.readText())
         val rows = golden!!.readText().lines().filter { it.isNotEmpty() }.map { it.split('\t') }
         val wrong = rows.filter { (text, ids) -> encoder.encode(text).joinToString(" ") != ids }

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import speed_guard
 from speed_guard import (
-    build_tool, button_center, collect_metrics, compare, declared_keyboards, editor_text, keyboard_id, select_keyboard,
+    build_tool, model_note, button_center, collect_metrics, compare, declared_keyboards, editor_text, keyboard_id, select_keyboard,
     stalled_other_app, verify_typing,
 )
 
@@ -242,3 +242,28 @@ class ReleaseSpeedGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NextWordModelNoteTest(unittest.TestCase):
+    """The emulator is x86_64; a release APK carries the model's engine for arm64 phones only."""
+
+    def apk(self, *names):
+        import zipfile
+        path = Path(tempfile.mkdtemp()) / "app.apk"
+        with zipfile.ZipFile(path, "w") as z:
+            for name in names:
+                z.writestr(name, b"x")
+        return path
+
+    def test_a_release_apk_without_the_emulators_engine_says_the_model_was_not_measured(self):
+        note = model_note(self.apk("assets/nextword_lm.int8.onnx", "lib/arm64-v8a/libonnxruntime.so"))
+        self.assertIn("NOT measured", note)
+        self.assertIn("full_lm_speed", note)
+
+    def test_an_apk_with_the_emulators_engine_says_the_model_ran(self):
+        note = model_note(self.apk("assets/nextword_lm.int8.onnx", "lib/x86_64/libonnxruntime.so"))
+        self.assertIn("measured with the next-word model", note)
+
+    def test_an_apk_without_the_model_says_so(self):
+        self.assertIn("no next-word model", model_note(self.apk("lib/x86_64/libonnxruntime.so")))
+

@@ -4,14 +4,13 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
 /**
  * The next-word model's word search ([MirzaLmPredictor]) against the bench's Python search: the 300 cases of the
  * golden file (words before, letters typed, the three words), on the same model file the app ships, run by the
- * desktop build of the same engine. Skipped without the model's files (scripts/nextword_lm_assets.sh).
+ * desktop build of the same engine. The files are in git: a checkout without them fails.
  */
 class MirzaLmPredictorTest {
     private fun predictor(): MirzaLmPredictor? {
@@ -27,7 +26,7 @@ class MirzaLmPredictorTest {
     fun theGoldenCasesGetThePythonSearchWords() {
         val golden = javaClass.getResource("/nextword_lm_golden_words.tsv")
         val lm = predictor()
-        assumeTrue("the model's files are not in this checkout", lm != null && golden != null)
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null && golden != null)
         val rows = golden!!.readText().lines().filter { it.isNotEmpty() }.map { it.split('\t') }
         val wrong = ArrayList<String>()
         var sameSet = 0
@@ -46,7 +45,7 @@ class MirzaLmPredictorTest {
     @Test
     fun theLettersOfOneWordShareTheReadOfTheWordsBefore() {
         val lm = predictor()
-        assumeTrue("the model's files are not in this checkout", lm != null)
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
         val context = listOf("من", "امروز", "به")
         val whole = lm!!.predict(context, "")
         val afterFirst = lm.passes
@@ -62,7 +61,7 @@ class MirzaLmPredictorTest {
     @Test
     fun theSpeedMeasureRunsAHundredTimes() {
         val lm = predictor()
-        assumeTrue("the model's files are not in this checkout", lm != null)
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
         val times = lm!!.benchmark()
         assertEquals(100, times.size)
         println("next-word LM speed on this machine: ${MirzaNextWordLm.speed(times)}")

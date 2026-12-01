@@ -76,9 +76,19 @@ class MirzaSettingsReviewTest {
     @Test
     fun `microphone blocked for good - the answer opens the app's page in Android's settings`() {
         app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        // A real refusal came before (the rationale was shown then): «denied» with no rationale now means blocked.
+        context.getSharedPreferences("mic_permission", android.content.Context.MODE_PRIVATE).edit().putBoolean("refused", true).commit()
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         activity.onRequestPermissionsResult(AccountActivity.REQ_MIC, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_DENIED))
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
+    }
+
+    @Test
+    fun `a first microphone question closed without an answer does not open Android's settings`() {
+        app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        activity.onRequestPermissionsResult(AccountActivity.REQ_MIC, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_DENIED))
+        assertEquals(null, shadowOf(activity).nextStartedActivity)
     }
 
     @Test

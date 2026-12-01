@@ -30,7 +30,7 @@ class OfflineCard(
     private val main = Handler(Looper.getMainLooper())
     private val offlineState = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
     private val offlineActions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    /** «حذف همهٔ فایل‌های آفلاین», always last. */
+    /** «حذف همه‌ی فایل‌های آفلاین», always last. */
     private val offlineButtons = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     /** The online/offline choice in [compact] mode, at the end of the title line. */
     private val modeSlot = LinearLayout(activity)
@@ -95,7 +95,7 @@ class OfflineCard(
         offlineState.setTextColor(MirzaTokens.textSecondary)
         offlineState.visibility = View.VISIBLE
         if (!OfflineSetup.isSupported()) {
-            offlineState.text = tr("این گوشی دیکتهٔ بدون اینترنت را پشتیبانی نمی‌کند؛ دیکته با اینترنت انجام می‌شود.", "This phone can't dictate without internet; dictation uses the internet.")
+            offlineState.text = tr("این گوشی دیکته‌ی بدون اینترنت را پشتیبانی نمی‌کند؛ دیکته با اینترنت انجام می‌شود.", "This phone can't dictate without internet; dictation uses the internet.")
             return
         }
         val ready = prefs.isOfflineModelDownloaded()
@@ -139,7 +139,7 @@ class OfflineCard(
         }
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
         if (offline && ready && busy == null && !chooserOnly) {
-            offlineButtons.addView(context.textButton(tr("حذف همهٔ فایل‌های آفلاین", "Delete all offline files")) {
+            offlineButtons.addView(context.textButton(tr("حذف همه‌ی فایل‌های آفلاین", "Delete all offline files")) {
                 prefs.useOfflineModel = false
                 offlineActions.removeAllViews(); offlineButtons.removeAllViews()
                 Thread({
@@ -214,7 +214,7 @@ class OfflineCard(
             coming -> row.addView(context.iconButton(Icon.STOP, tr("توقف دانلود", "Stop download"), MirzaTokens.textSecondary) { ModelDownloads.stop() })
             onPhone && !active || keptMb > 0 && busy == null -> row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
         }
-        if (canDownload) row.addView(context.iconButton(Icon.CLOUD_DOWNLOAD, if (keptMb > 0) tr("ادامهٔ دانلود", "Continue download") else tr("دانلود", "Download"), MirzaTokens.Accent.primary) { download(spec) })
+        if (canDownload) row.addView(context.iconButton(Icon.CLOUD_DOWNLOAD, if (keptMb > 0) tr("ادامه‌ی دانلود", "Continue download") else tr("دانلود", "Download"), MirzaTokens.Accent.primary) { download(spec) })
         return row
     }
 

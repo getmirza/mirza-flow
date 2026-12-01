@@ -71,6 +71,19 @@ object MirzaLicences {
         "Its word pieces were also learned from FarhanFarsi/subkade-persian-subtitles. All are on https://huggingface.co/datasets/ " +
         "except Leipzig. Run on the phone by ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License."
 
+    /** The model's engine is a binary the app ships: its MIT licence needs the copyright and permission notice in full. */
+    val ONNX_RUNTIME = "ONNX Runtime (https://github.com/microsoft/onnxruntime), runs the next-word model. MIT License. " +
+        "Copyright (c) Microsoft Corporation. " +
+        "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation " +
+        "files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, " +
+        "modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the " +
+        "Software is furnished to do so, subject to the following conditions: " +
+        "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. " +
+        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE " +
+        "WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR " +
+        "COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, " +
+        "ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+
     val ENGINE = "Keyboard engine and language packs: AnySoftKeyboard (https://github.com/AnySoftKeyboard/AnySoftKeyboard), " +
         "Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0"
 
@@ -122,7 +135,7 @@ object MirzaLicences {
     )
 
     private fun view(activity: Activity): View = activity.card {
-        for (notice in listOf(LEIPZIG, NEXTWORD_LM, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
+        for (notice in listOf(LEIPZIG, NEXTWORD_LM, ONNX_RUNTIME, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
             addView(activity.text(notice, MirzaTokens.Type.body2).apply {
                 textDirection = View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START

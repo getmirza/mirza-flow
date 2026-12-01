@@ -66,4 +66,16 @@ class MirzaNextWordLmTest {
         assertEquals(50.0, speed.p50Ms, 1e-9)
         assertEquals(100.0, speed.maxMs, 1e-9)
     }
+
+    @Test
+    fun aModelWithoutAFileDescriptorIsReadIntoOneNativeBufferWhole() {
+        val bytes = ByteArray(3 * 1024 * 1024 + 17) { (it * 31).toByte() }
+        // available() says nothing, as a compressed asset's stream may: the buffer must still grow to the whole file.
+        val stream = object : java.io.ByteArrayInputStream(bytes) { override fun available() = 0 }
+        val buffer = MirzaNextWordLm.readDirect(stream)
+        org.junit.Assert.assertTrue("off the heap", buffer.isDirect)
+        assertEquals(bytes.size, buffer.remaining())
+        val back = ByteArray(buffer.remaining()).also { buffer.duplicate().get(it) }
+        org.junit.Assert.assertArrayEquals(bytes, back)
+    }
 }

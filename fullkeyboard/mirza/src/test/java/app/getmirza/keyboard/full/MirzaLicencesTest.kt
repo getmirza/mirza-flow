@@ -34,6 +34,10 @@ class MirzaLicencesTest {
             "Reza2kn/persian-asr-text-2.69M-deduped", "Maral/conversational-persian-subtitles", "Kamtera/Persian-conversational-dataset",
             "aictsharif/persian-sentiment-comments", "yeganehmohammadi98/persian-multi-source-corpus", "mohammadkrb/fineweb2-HQ-persian",
             "divarofficial/real_estate_ads", "ODC-By", "ODbL", "MIT", "CC BY 4.0", "ONNX Runtime",
+            // ONNX Runtime's MIT licence travels with its binary: the copyright line and the permission notice in full.
+            "Copyright (c) Microsoft Corporation", "Permission is hereby granted, free of charge",
+            "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+            "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND",
         )
         for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()

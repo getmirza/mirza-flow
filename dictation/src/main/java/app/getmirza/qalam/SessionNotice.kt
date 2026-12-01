@@ -16,7 +16,7 @@ object SessionNotice {
         Monitoring.event("session_notice_shown")
         shown = MirzaDialog.show(
             activity, tr("نشست شما بسته شده بود", "Your session had ended"),
-            tr("حساب شما در جای دیگری (برنامهٔ دیگر میرزا یا گوشی دیگر) وارد شد و ورود این برنامه بسته شد. فایل‌ها و متن‌هایتان سر جایشان است؛ دوباره وارد شوید.", "Your account was signed in somewhere else (another Mirza app or phone), which closed the sign-in here. Your files and texts are untouched; sign in again."),
+            tr("حساب شما در جای دیگری (برنامه‌ی دیگر میرزا یا گوشی دیگر) وارد شد و ورود این برنامه بسته شد. فایل‌ها و متن‌هایتان سر جایشان است؛ دوباره وارد شوید.", "Your account was signed in somewhere else (another Mirza app or phone), which closed the sign-in here. Your files and texts are untouched; sign in again."),
             listOf(DialogButton(tr("بعداً", "Later")), DialogButton(tr("ورود", "Sign in"), DialogButton.Style.PRIMARY) { SignIn.start(activity, api, onSignedIn) }),
         )
     }
