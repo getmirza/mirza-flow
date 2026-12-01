@@ -1,0 +1,140 @@
+package app.getmirza.keyboard.full
+
+import android.view.inputmethod.EditorInfo
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * The language model's words in the real keyboard's strip ([MirzaNextWordLm]), with a stand-in for the model: they
+ * come after a word and space and while a word is typed, on the strip they were asked for only; space writes what it
+ * wrote without the model; a private or password field asks nothing.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaNextWordLmServiceTest {
+    private val kb = KeyboardHarness()
+    private val asked = mutableListOf<Pair<List<String>, String>>()
+    /** The worker's waiting jobs: a test runs them when the "model" answers. */
+    private val waiting = ArrayDeque<Runnable>()
+    private val oldWorker = MirzaNextWordLm.worker
+
+    @After
+    fun tearDown() {
+        MirzaNextWordLm.words = null
+        MirzaNextWordLm.worker = oldWorker
+        kb.stop()
+    }
+
+    private fun start(model: (List<String>, String) -> List<String>) {
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { waiting += it }
+        MirzaNextWordLm.words = MirzaNextWordLm.Words { context, prefix -> asked += context to prefix; model(context, prefix) }
+        kb.start()
+        runCatching { kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) } // the first open is voice
+        kb.reopen()
+    }
+
+    private fun answer() {
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        kb.idle()
+    }
+
+    @Test
+    fun `after a word and space the model's words take the first places`() {
+        start { _, _ -> listOf("خوبی", "دوست", "عزیزم") }
+        kb.type("سلام")
+        kb.space()
+        val before = kb.service.strip()
+        answer()
+        assertEquals(listOf("سلام") to "", asked.last())
+        assertEquals("the strip before the answer was the tables' ($before)", listOf("خوبی", "دوست", "عزیزم"), kb.service.strip())
+    }
+
+    @Test
+    fun `while a word is typed the typed word stays first and space writes what it wrote without the model`() {
+        start { _, prefix -> listOf("خوبی", "خواب").filter { it.startsWith(prefix) } }
+        kb.type("سلام")
+        kb.space()
+        answer()
+        kb.type("خو")
+        answer()
+        assertEquals(listOf("سلام") to "خو", asked.last())
+        val strip = kb.service.strip()
+        assertEquals("خو", strip.first())
+        assertTrue("the model's word is offered: $strip", "خوبی" in strip)
+        kb.space()
+        answer()
+        val withModel = kb.field.value
+
+        MirzaNextWordLm.words = null
+        kb.start()
+        runCatching { kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) }
+        kb.reopen()
+        kb.type("سلام"); kb.space(); kb.type("خو"); kb.space()
+        assertEquals(kb.field.value, withModel)
+    }
+
+    @Test
+    fun `an answer for an older strip is dropped and only the last strip is asked`() {
+        start { _, prefix -> listOf(prefix + "ب") }
+        kb.type("سلام")
+        kb.space()
+        answer()
+        asked.clear()
+        kb.type("خ")
+        val late = waiting.toList()
+        waiting.clear()
+        kb.type("و")
+        late.forEach { it.run() } // the first letter's question, after the second letter
+        kb.idle()
+        assertTrue("an old question does not reach the model: $asked", asked.isEmpty())
+        assertTrue("nothing of it is shown: ${kb.service.strip()}", "خب" !in kb.service.strip())
+        answer()
+        assertEquals(listOf(listOf("سلام") to "خو"), asked)
+        assertTrue("the last strip gets its answer: ${kb.service.strip()}", "خوب" in kb.service.strip())
+    }
+
+    @Test
+    fun `an answer asked before the model was switched off is not shown`() {
+        start { _, _ -> listOf("خوبی") }
+        kb.type("سلام")
+        kb.space()
+        MirzaNextWordLm.unload() // the switch-off comes while the question waits on the worker
+        val askedBefore = asked.size
+        answer()
+        assertEquals("the switched-off model is not asked", askedBefore, asked.size)
+        assertTrue("nothing of it is shown: ${kb.service.strip()}", "خوبی" !in kb.service.strip())
+    }
+
+    @Test
+    fun `a private field and a password field ask the model nothing`() {
+        start { _, _ -> listOf("خوبی") }
+        kb.service.privateMode(true)
+        kb.type("سلام"); kb.space(); kb.type("خ")
+        answer()
+        kb.service.privateMode(false)
+        kb.open(kb.textField().apply { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
+        kb.type("سلام"); kb.space(); kb.type("خ")
+        answer()
+        assertTrue("asked: $asked", asked.isEmpty())
+        assertTrue("shown: ${kb.service.strip()}", "خوبی" !in kb.service.strip())
+    }
+
+    @Test
+    fun `English keys ask the model nothing`() {
+        start { _, _ -> listOf("خوبی") }
+        kb.press(com.anysoftkeyboard.api.KeyCodes.MODE_ALPHABET)
+        kb.type("hello"); kb.space(); kb.type("w")
+        answer()
+        assertTrue("asked: $asked", asked.isEmpty())
+    }
+}

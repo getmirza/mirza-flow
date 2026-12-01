@@ -58,7 +58,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `every pack kind of the spec has an id, and the wired tables ship a built-in copy`() {
         assertEquals(
-            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts"),
+            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces"),
             MirzaPackKind.entries.map { it.id },
         )
         for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
@@ -103,16 +103,19 @@ class MirzaPackPolicyTest {
     @Test
     fun `only the kinds with a reader today take packs, each up to its own size`() {
         val readable = MirzaPackKind.entries.filter { it.readable }
-        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS), readable)
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES), readable)
         for (k in MirzaPackKind.entries - readable) {
             val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
             assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))
         }
         val big = entry(2).copy(sizeBytes = MirzaPackKind.DICTIONARY.maxBytes + 1)
         assertEquals(Decision.UNTRUSTED, MirzaPackPolicy.decide(big, 19, 1, emptyList(), null))
-        // Review 1, finding 3: what the packs can take on the phone at most, over all kinds.
-        val total = readable.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
-        assertTrue("$total", total <= 64L shl 20)
+        // Review 1, finding 3: what the packs can take on the phone at most, over all kinds. The next-word model's two
+        // files (about 15 MB + 2 MB, MIRZA_FORK.md) take the total past the 64 MB of the word tables alone.
+        val tables = readable.filterNot { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
+        assertTrue("$tables", tables <= 64L shl 20)
+        val model = readable.filter { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
+        assertTrue("$model", model <= 64L shl 20)
     }
 
     @Test

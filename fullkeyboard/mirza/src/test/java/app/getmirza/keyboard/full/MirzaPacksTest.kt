@@ -411,7 +411,7 @@ class MirzaPacksTest {
 
     @Test
     fun `the shipped tables fit their kinds' pack limits`() {
-        for (k in MirzaPackKind.entries.filter { it.readable }) assertTrue(k.id, MirzaPacks.valid(k, context.assets.open(k.asset).use { it.readBytes() }))
+        for (k in MirzaPackKind.entries.filter { it.readable && it.asset.isNotEmpty() }) assertTrue(k.id, MirzaPacks.valid(k, context.assets.open(k.asset).use { it.readBytes() }))
     }
 
     @Test

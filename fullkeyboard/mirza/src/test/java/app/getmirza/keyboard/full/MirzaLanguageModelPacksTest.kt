@@ -1,0 +1,280 @@
+package app.getmirza.keyboard.full
+
+import androidx.test.core.app.ApplicationProvider
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import android.content.Context
+import java.io.File
+
+/**
+ * The next-word model as a content pack (keyboard/UPDATES.md, section 7; MIRZA_FORK.md): downloaded only after Persian
+ * use, loaded from the pack at the next start, dropped by its speed gate after three slow answers (and not downloaded
+ * again on that install), and a missing file keeps the word tables. Each start is a new [MirzaPackStore] and a reset
+ * [MirzaPacks]. The packs and the loader run on a stand-in model ([fakeModel], [fakePieces], [MirzaNextWordLm.engine]),
+ * so these tests need no model files; the real-model golden tests are [MirzaLmPredictorTest] and [MirzaLmPiecesTest].
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class)
+class MirzaLanguageModelPacksTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var site: PackTestServer
+    private lateinit var root: File
+    private val now = 100L * 24 * 60 * 60 * 1000
+    private val fast = MirzaNextWordLm.Speed(20, 5.0, 5.0, 5.0, 6.0)
+    private val slow = MirzaNextWordLm.Speed(20, 40.0, 40.0, 50.0, 60.0)
+    /** Passes the pack's own checks: an ONNX file starts with its version field (0x08), at least 16 bytes. */
+    private val fakeModel = ByteArray(64) { if (it == 0) 0x08.toByte() else it.toByte() }
+    private val fakePieces = "▁سلام\t-1.0\nخوبی\t-2.0\n".toByteArray(Charsets.UTF_8)
+    private val fakeEngine = object : MirzaNextWordLm.Engine {
+        override fun benchmark() = LongArray(20) { 5_000_000L }
+        override fun predict(context: List<String>, prefix: String) = listOf("خوبی")
+        override fun close() {}
+    }
+    private val oldEngine = MirzaNextWordLm.engine
+    private val oldGate = MirzaNextWordLm.gate
+    private val oldGateDelay = MirzaNextWordLm.gateDelayMs
+    private val oldReport = MirzaNextWordLm.report
+    private val events = ArrayList<Pair<String, Map<String, Any?>>>()
+
+    @Before
+    fun setUp() {
+        site = PackTestServer()
+        root = File(context.filesDir, "lm-packs-test").apply { deleteRecursively() }
+        MirzaNextWordLm.engine = { _, _ -> fakeEngine }
+        MirzaNextWordLm.gateDelayMs = 0
+        MirzaNextWordLm.gate = { fast }
+        MirzaNextWordLm.report = { events += it }
+        MirzaNextWordLm.allowed = true
+        MirzaNextWordLm.words = null
+    }
+
+    @After
+    fun tearDown() {
+        site.close()
+        MirzaNextWordLm.engine = oldEngine
+        MirzaNextWordLm.gate = oldGate
+        MirzaNextWordLm.gateDelayMs = oldGateDelay
+        MirzaNextWordLm.report = oldReport
+        MirzaNextWordLm.words = null
+        MirzaPacks.resetForTests()
+    }
+
+    /** A new start of the app: a new store on the same files, and the keyboard's tables read once. */
+    private fun start(): MirzaPackStore {
+        MirzaPacks.resetForTests()
+        val s = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff)
+        MirzaPacks.useForTests(context, s)
+        MirzaPacks.installTables()
+        return s
+    }
+
+    /** The keyboard was used in Persian, then the look downloads what the site lists. */
+    private fun downloadAfterPersian() {
+        val s = start()
+        s.markUsed("persian")
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+    }
+
+    private fun publishModel(version: Int = 1) {
+        site.publish(MirzaPackKind.LANGUAGE_MODEL, version, fakeModel)
+        site.publish(MirzaPackKind.LANGUAGE_MODEL_PIECES, version, fakePieces)
+    }
+
+    /** One start of the keyboard's model loader; then the input view shows (the way back is confirmed). */
+    private fun oneStart(gate: MirzaNextWordLm.Speed): MirzaPackStore {
+        val s = start()
+        MirzaNextWordLm.gate = { gate }
+        MirzaNextWordLm.words = null
+        MirzaNextWordLm.load(context)
+        s.shown()
+        return s
+    }
+
+    @Test
+    fun `no model is downloaded before the keyboard was used in Persian`() {
+        publishModel()
+        val s = start()
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        assertEquals(0, s.have(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    @Test
+    fun `downloaded after Persian use, the next start loads it and a fast phone keeps it`() {
+        publishModel()
+        downloadAfterPersian()
+        val s = oneStart(fast)
+        assertNotNull("the model in use is loaded", MirzaNextWordLm.words)
+        assertEquals(1, s.have(MirzaPackKind.LANGUAGE_MODEL))
+        assertTrue("the file is kept", root.resolve("language_model").listFiles().orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun `a slow phone drops the model at the third slow gate, not downloaded again, and the word tables stay`() {
+        publishModel()
+        downloadAfterPersian()
+        oneStart(slow); assertNull(MirzaNextWordLm.words)
+        oneStart(slow); assertNull(MirzaNextWordLm.words)
+        val s = oneStart(slow)
+        assertNull(MirzaNextWordLm.words)
+        assertTrue("the kind is stopped for this install", s.slowStopped(MirzaPackKind.LANGUAGE_MODEL))
+        assertEquals("the model file is gone", 0, root.resolve("language_model").listFiles().orEmpty().size)
+        // A later look does not download it again.
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), start(), OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        assertEquals(0, start().have(MirzaPackKind.LANGUAGE_MODEL))
+        // The word tables are read as before.
+        var table = ""
+        MirzaPacks.load(context, MirzaPackKind.NEXT_WORDS) { table = it }
+        assertTrue("the built-in next-word table is read", table.isNotEmpty())
+    }
+
+    @Test
+    fun `a missing model file keeps the word tables and loads no model`() {
+        publishModel()
+        downloadAfterPersian()
+        root.resolve("language_model").listFiles().orEmpty().forEach { it.delete() }
+        oneStart(fast)
+        assertNull("no model without its file", MirzaNextWordLm.words)
+        var table = ""
+        MirzaPacks.load(context, MirzaPackKind.NEXT_WORDS) { table = it }
+        assertTrue("the next-word table is read", table.isNotEmpty())
+    }
+
+    @Test
+    fun `a model the speed gate stopped is not promoted from pending at a later start`() {
+        publishModel(1)
+        downloadAfterPersian()
+        val s = start()
+        val inUse = s.inUse(MirzaPackKind.LANGUAGE_MODEL) // this process reads version 1
+        assertNotNull("version 1 is in use", inUse)
+        publishModel(2)
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        s.drop(MirzaPackKind.LANGUAGE_MODEL, inUse!!, "slow") // version 2 waits as pending meanwhile
+        val next = start()
+        assertNull("no model is in use while the speed gate stops it", next.inUse(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("its pieces are not in use either", next.inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+    }
+
+    @Test
+    fun `a model the speed gate stopped does not fall back to the confirmed one`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is confirmed: its input view showed
+        publishModel(2)
+        downloadAfterPersian()
+        // Version 2 is in use and not confirmed; the loader's three slow gates for it drop it, and the confirmed version 1
+        // must not come back in its place.
+        start()
+        MirzaNextWordLm.gate = { slow }
+        repeat(3) { MirzaNextWordLm.words = null; MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertNull("the confirmed version 1 is not read either", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull(start().inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES))
+    }
+
+    @Test
+    fun `a model whose starts ended without an answer is refused, and its file is not read again`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is confirmed
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        // Its file is broken: a start that read and hashed it first would call it damaged (not refused) instead.
+        root.resolve("language_model").listFiles().orEmpty().forEach { it.writeBytes(ByteArray(64)) }
+        // Two starts ended without an answer (the process died while the model loaded), as the loader counted them.
+        context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE).edit()
+            .putString("tried", "pack:$ref").putInt("tries", 2).commit()
+        val s = start()
+        MirzaNextWordLm.words = null
+        MirzaNextWordLm.load(context)
+        assertNull(MirzaNextWordLm.words)
+        assertTrue("refused for good: ${s.refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in s.refused(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("not in use any more", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    @Test
+    fun `a model the phone ran out of memory for is dropped but not refused, so it can come back`() {
+        publishModel(1)
+        downloadAfterPersian()
+        MirzaNextWordLm.engine = { _, _ -> throw OutOfMemoryError("the test phone is short of memory") }
+        val s = start()
+        assertNotNull(s.inUse(MirzaPackKind.LANGUAGE_MODEL))
+        runCatching { MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertEquals("not the pack's fault: not refused", emptyList<String>(), start().refused(MirzaPackKind.LANGUAGE_MODEL))
+        assertNull("dropped for this start", start().inUse(MirzaPackKind.LANGUAGE_MODEL))
+        downloadAfterPersian()
+        assertEquals("downloaded again", 1, start().have(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    @Test
+    fun `a model the engine cannot read is dropped and refused for good`() {
+        publishModel(1)
+        downloadAfterPersian()
+        MirzaNextWordLm.engine = { _, _ -> throw IllegalStateException("not an ONNX model") }
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        runCatching { MirzaNextWordLm.load(context) }
+        assertNull(MirzaNextWordLm.words)
+        assertTrue("refused: ${start().refused(MirzaPackKind.LANGUAGE_MODEL)}", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
+    }
+
+    @Test
+    fun `a switch-off during the speed gate keeps the model off`() {
+        publishModel(1)
+        downloadAfterPersian()
+        start() // this start uses version 1
+        MirzaNextWordLm.gate = { _ -> MirzaNextWordLm.unload(); fast } // the packs switch goes off in the gate's wait
+        MirzaNextWordLm.load(context)
+        assertNull("the model came back after its switch-off", MirzaNextWordLm.words)
+    }
+
+    @Test
+    fun `the speed gate's result is reported once, as numbers and the kind's name only`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(slow)
+        val gate = events.filter { it.first == "full_lm_speed_gate" }
+        assertEquals("one report: $events", 1, gate.size)
+        assertEquals(mapOf("kind" to "language_model", "result" to "slow", "p95_ms" to 50.0, "slow_count" to 1), gate.single().second)
+    }
+
+    @Test
+    fun `an exhausted count of unanswered starts is reported once`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast)
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE).edit()
+            .putString("tried", "pack:$ref").putInt("tries", 2).commit()
+        events.clear()
+        MirzaNextWordLm.load(context)
+        assertEquals(listOf(mapOf("kind" to "language_model", "tries" to 2)), events.filter { it.first == "full_lm_tries_exhausted" }.map { it.second })
+    }
+
+    @Test
+    fun `a model the phone ran out of memory for three times is refused, so it is not downloaded in a loop`() {
+        publishModel(1)
+        downloadAfterPersian()
+        oneStart(fast) // version 1 is in use and confirmed (no unconfirmed-start rollback in the way)
+        val ref = start().inUse(MirzaPackKind.LANGUAGE_MODEL)!!
+        // Each cycle: the model is downloaded again, in use at the start, and the phone runs out of memory with it.
+        fun memoryDrop() {
+            downloadAfterPersian()
+            val s = start()
+            s.inUse(MirzaPackKind.LANGUAGE_MODEL)
+            s.drop(MirzaPackKind.LANGUAGE_MODEL, ref, "memory")
+        }
+        memoryDrop()
+        memoryDrop()
+        assertEquals("two memory drops: still downloadable", emptyList<String>(), start().refused(MirzaPackKind.LANGUAGE_MODEL))
+        memoryDrop()
+        assertTrue("three memory drops: refused", ref in start().refused(MirzaPackKind.LANGUAGE_MODEL))
+    }
+}

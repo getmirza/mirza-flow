@@ -21,6 +21,8 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 // src/myket: Bazaar's Poolakey, Myket's billing client), since both stores sell only through themselves (owner, 29 Nov:
 // publish the full keyboard on Bazaar and Myket; docs/STORE_RELEASE_PLAN_2026-11.md).
 def store = providers.gradleProperty('store').getOrElse('')
+// Next-word LM test build for the owner (-PlmTest=true): release-signed, own package, never installs updates.
+def lmTest = providers.gradleProperty('lmTest').getOrElse('false').toBoolean()
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
 android {
@@ -60,6 +62,9 @@ android {
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
+            // The next-word model's files are bundled only in the owner's test build (-PlmTest=true, MIRZA_FORK.md).
+            // A normal build has none: the app downloads them as a content pack (keyboard/UPDATES.md, section 7).
+            if (lmTest) assets.srcDirs += ['src/lmtest/assets']
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
@@ -94,7 +99,22 @@ android {
         }
     }
     buildTypes {
+        // Language-model test build (-PlmTest=true): installs beside the real keyboard and never updates itself. Only then:
+        // every other debug build keeps the package, the version name and its own updates.
+        debug {
+            if (lmTest) {
+                applicationIdSuffix '.lmtest'
+                versionNameSuffix '-lmtest'
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+            }
+        }
         release {
+            if (lmTest) {
+                applicationIdSuffix '.lmtest'
+                versionNameSuffix '-lmtest'
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+                ndk { abiFilters 'arm64-v8a' }
+            }
             minifyEnabled false
             if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
         }
@@ -120,7 +140,11 @@ android {
                 'META-INF/NOTICE',
             ]
         }
-        jniLibs { useLegacyPackaging true }
+        jniLibs {
+            useLegacyPackaging true
+            // The next-word model's engine (test build): only for phones (arm64) and the test emulator on uln.
+            excludes += ['lib/armeabi-v7a/libonnxruntime*.so', 'lib/x86/libonnxruntime*.so']
+        }
         doNotStrip '**/anysoftkey*_jni.so'
     }
 }
@@ -142,6 +166,9 @@ dependencies {
     implementation project(':ime:voiceime')
     implementation project(':ime:chewbacca')
     implementation project(':ime:permissions')
+    // The next-word language model (MirzaNextWordLm; a test build's model, MIRZA_FORK.md). Tests run it on the desktop engine.
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.31.1'
     // The store builds' payment libraries, the same versions as the voice keyboard's (../keyboard/build.gradle.kts).
     if (store == 'bazaar') implementation 'com.github.cafebazaar.Poolakey:poolakey:2.3.0'
     if (store == 'myket') implementation 'com.github.myketstore:myket-billing-client:1.19'
@@ -158,11 +185,13 @@ androidComponents {
     }
     // U3: the site and test builds install their own updates (src/selfUpdate); a store build never does (src/store).
     onVariants(selector().all()) { variant ->
-        variant.sources.manifests.addStaticManifestFile(store ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
+        variant.sources.manifests.addStaticManifestFile(store || lmTest ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
         // The store's payment screen (and for Myket its billing permission and query).
         if (store) variant.sources.manifests.addStaticManifestFile("${kb}/src/${store}/AndroidManifest.xml")
     }
     onVariants(selector().withBuildType('release')) { variant ->
+        // Phones are arm64: the model's engine for the x86_64 emulator (15 MB) stays in debug builds only; without it the tables answer.
+        variant.packaging.jniLibs.excludes.add('lib/x86_64/libonnxruntime*.so')
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
             variant.sources.manifests.addStaticManifestFile("${kb}/src/noFloating/AndroidManifest.xml")
         }

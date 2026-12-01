@@ -59,6 +59,23 @@ screen follow this table (`MirzaLicencesTest`).
 Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
 redistributed as word frequencies. Both are left for the owner (see the pull request).
 
+## Next-word language model (test build only, 27 Nov 2026)
+
+Persian next words and completions can come from a small language model trained by Mirza (`MirzaNextWordLm`,
+`MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). It is a TEST model: **not for release
+until the licences of its training data are reviewed**. A normal build does not contain it. It comes as two content
+packs, `language_model` (the ONNX file, 13 MB) and `language_model_pieces` (the vocabulary), downloaded in the
+background on an unmetered network only after the keyboard was used in Persian (keyboard/UPDATES.md, section 7).
+The app loads the pack in use at the next start; its speed gate (slowest 5% of runs above 20 ms, three slow answers
+at most) drops the model for good on that install and keeps the word tables. A missing file keeps the tables too.
+The owner's test build (`-PlmTest=true`) bundles the files instead: `scripts/nextword_lm_assets.sh` copies them into
+`mirza/src/lmtest/assets` (gitignored), and that folder is added to the build only with `-PlmTest=true`. Tests that
+need the files skip without them. The model runs on the phone, reads only the words before the cursor, sends nothing
+and learns nothing; it adds words to the strip and never changes what space writes. `MirzaLicences` and the data-file
+table above do not list it yet: add its row and its training sources before any release. Until then
+`MirzaLicencesTest.everyShippedDataFileHasALicenceEntryAndATableRow` fails in a checkout that holds the model's files:
+that is the release guard doing its work, not a broken test (a checkout from git has no such file and passes).
+
 Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
 
