@@ -864,9 +864,9 @@ class VoicePanel(
                 if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
             if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
-            // Over the status line's lower part, so showing them never moves the microphone (flow screen 10).
+            // In the status line's place, so showing it never moves the microphone (flow screen 10).
             addView(noCreditButtons().also { noCreditRow = it },
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
@@ -1406,49 +1406,73 @@ class VoicePanel(
     private fun offerSubscriptions(on: Boolean): Boolean {
         val row = noCreditRow ?: return false
         val shown = on && packageManager.resolveActivity(subscriptionsPage(false), 0) != null
-        row.visibility = if (shown) View.VISIBLE else View.GONE
+        if (shown || row.visibility == View.VISIBLE) showNoCredit(shown)
         return shown
     }
 
     private fun subscriptionsPage(offline: Boolean) = Intent(ACTION_SUBSCRIPTIONS).setPackage(packageName)
         .putExtra(EXTRA_OFFLINE, offline).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * Flow screen 10 in the status line's place: the short message and the two buttons under it. The status line is
+     * hidden meanwhile (its scrolling and three-line height are for dictated text, not for buttons).
+     */
     private fun noCreditButtons(): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
+        orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val message = TextView(context).apply {
+            text = NO_CREDIT_SHORT
+            textSize = 13f
+            setTextColor(theme.error)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        addView(message, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         fun button(label: String, onTap: () -> Unit) = TextView(context).apply {
             text = label
-            textSize = 14f
+            textSize = 13f
             setTextColor(theme.keyText)
             gravity = Gravity.CENTER
-            minHeight = dp(36)
+            minHeight = dp(32)
             setPadding(dp(12), 0, dp(12), 0)
             background = GradientDrawable().apply {
                 setColor(theme.key)
                 setStroke(dp(1), theme.keyBorder)
-                cornerRadius = dp(18).toFloat()
+                cornerRadius = dp(16).toFloat()
             }
             isClickable = true
             isFocusable = true
             setOnClickListener { onTap() }
         }
-        addView(button(tr("دیدن اشتراک‌ها", "See subscriptions")) {
-            Monitoring.event("keyboard_no_credit_opened")
-            runCatching { startActivity(subscriptionsPage(false)) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-        addView(button(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")) {
-            if (offlineReady()) {
-                prefs.useOfflineModel = true
-                Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
-                visibility = View.GONE
-                statusView?.setTextColor(theme.statusText)
-                statusView?.showTail(OFFLINE_ON, STATUS_LINES)
-            } else {
-                Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to false))
-                runCatching { startActivity(subscriptionsPage(true)) }
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(button(tr("دیدن اشتراک‌ها", "See subscriptions")) {
+                Monitoring.event("keyboard_no_credit_opened")
+                runCatching { startActivity(subscriptionsPage(false)) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+            addView(button(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")) {
+                if (offlineReady()) {
+                    prefs.useOfflineModel = true
+                    Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
+                    showNoCredit(false)
+                    statusView?.setTextColor(theme.statusText)
+                    statusView?.showTail(OFFLINE_ON, STATUS_LINES)
+                } else {
+                    Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to false))
+                    runCatching { startActivity(subscriptionsPage(true)) }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    /** Shows flow screen 10 in place of the status line, or the status line again. */
+    private fun showNoCredit(on: Boolean) {
+        noCreditRow?.visibility = if (on) View.VISIBLE else View.GONE
+        statusView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
     }
 
     /** The app's settings page; an app without one opens at its start page. */
@@ -1653,8 +1677,7 @@ class VoicePanel(
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo)
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else if (noCredit) NO_CREDIT_SHORT else note ?: label, STATUS_LINES)
-        statusView?.gravity = if (noCredit) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
