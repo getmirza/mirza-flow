@@ -94,7 +94,7 @@ object UiStyle {
         background = inputBg(context)
         applyType(MirzaTokens.Type.body2)
         setTextColor(MirzaTokens.textPrimary)
-        setHintTextColor(MirzaTokens.textDisabled)
+        setHintTextColor(MirzaTokens.inputHint)
         val h = px(context, MirzaTokens.Size.INPUT_PAD_H)
         val v = px(context, MirzaTokens.Size.INPUT_PAD_V)
         setPadding(h, v, h, v)

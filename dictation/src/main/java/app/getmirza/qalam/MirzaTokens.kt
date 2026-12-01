@@ -85,7 +85,10 @@ object MirzaTokens {
 
     val divider get() = alpha(grey500, 0.2f)
     val paperOutlined get() = alpha(grey500, 0.16f)
-    val inputOutlined get() = alpha(grey500, 0.2f)
+    /** A field's outline. In dark a faint line vanished on the paper (owner, 1 Dec), so there it is solid. */
+    val inputOutlined get() = if (dark) grey500 else alpha(grey500, 0.2f)
+    /** An empty field's hint: light as before; in dark readable on the paper (owner, 1 Dec). */
+    val inputHint get() = grey400
     val buttonOutlined get() = alpha(grey500, 0.32f)
 
     /** Soft label colours: the tone's text shade on a 16 % tint of its main shade. */

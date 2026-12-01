@@ -129,19 +129,24 @@ class MirzaLookAuditTest {
         assertFalse(service.contains("vazir", ignoreCase = true))
     }
 
-    /** ظ۱۰: «Mirza Voice Keyboard» on the voice keyboard's id (owner, 28 Nov: one product, «کیبرد صوتی میرزا»). */
+    /**
+     * ظ۱۰: «Mirza Persian Voice Keyboard» on the voice keyboard's id (owner, 28 Nov: one product; 1 Dec: named
+     * «کیبرد صوتی فارسی میرزا»). The home-screen icon keeps the short «کیبرد صوتی میرزا», which a launcher does not cut.
+     */
     @Test
-    fun `the app is named mirza voice keyboard and takes the voice keyboard's id`() {
+    fun `the app is named mirza persian voice keyboard and takes the voice keyboard's id`() {
         // Owner, 27 Nov: "we do not want two keyboard apps any more"; it installs over the voice keyboard.
         assertTrue(File("build.gradle").readText().contains("applicationId 'app.getmirza.keyboard'\n"))
         val en = File("src/full/res/values-en/strings.xml").readText()
         val fa = File("src/full/res/values/strings.xml").readText()
         for (name in listOf("keyboard_app_name", "ime_name", "keyboard_display_name")) {
-            assertTrue(name, en.contains("<string name=\"$name\">Mirza Voice Keyboard</string>"))
-            assertTrue(name, fa.contains("<string name=\"$name\">کیبرد صوتی میرزا</string>"))
+            assertTrue(name, en.contains("<string name=\"$name\">Mirza Persian Voice Keyboard</string>"))
+            assertTrue(name, fa.contains("<string name=\"$name\">کیبرد صوتی فارسی میرزا</string>"))
         }
+        assertTrue(en.contains("<string name=\"keyboard_launcher_name\">Mirza Voice Keyboard</string>"))
+        assertTrue(fa.contains("<string name=\"keyboard_launcher_name\">کیبرد صوتی میرزا</string>"))
         val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
-        assertTrue(app.contains("AppName(\"کیبرد صوتی میرزا\", \"Mirza Voice Keyboard\")"))
+        assertTrue(app.contains("AppName(\"کیبرد صوتی فارسی میرزا\", \"Mirza Persian Voice Keyboard\")"))
         assertTrue(File("../../keyboard/build.gradle.kts").readText().contains("applicationId = \"app.getmirza.keyboard\""))
         assertTrue(File("../../keyboard/src/main/res/values-en/strings.xml").readText().contains("Mirza Persian Voice Keyboard"))
     }

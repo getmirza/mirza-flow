@@ -122,6 +122,17 @@ class MirzaTokensTest {
         }
     }
 
+    /**
+     * Owner, 1 Dec: in dark, the empty field of «حالا امتحان کنید» was too faint to see. The hint is readable text
+     * (4.5:1) and the outline is a visible edge (3:1, WCAG for parts of the screen one acts on).
+     */
+    @Test
+    fun `an empty text field is easy to see in dark`() = inLook(dark = true) {
+        assertTrue("hint on paper", contrast(MirzaTokens.inputHint, MirzaTokens.paper) >= 4.5)
+        assertTrue("outline on paper", contrast(MirzaTokens.inputOutlined, MirzaTokens.paper) >= 3.0)
+        assertEquals("the outline is solid", 0xFF, MirzaTokens.inputOutlined ushr 24)
+    }
+
     // ——— Shape, size, type (REDESIGN_AUDIT §2) ———
 
     @Test

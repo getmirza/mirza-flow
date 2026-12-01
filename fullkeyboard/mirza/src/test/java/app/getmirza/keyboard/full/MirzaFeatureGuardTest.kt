@@ -557,18 +557,25 @@ class MirzaFeatureGuardTest {
     /**
      * ظ۱۰: the app as Android reads it (merged manifest and resources): its id and its name. Owner, 28 Nov: one product,
      * «کیبرد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
+     * Owner, 1 Dec: the name is «کیبرد صوتی فارسی میرزا» (also in Android's microphone question, which shows the app's
+     * name); the home-screen icon keeps the short name.
      */
     @Test
-    fun `the app and its keyboard are app getmirza keyboard named mirza voice keyboard`() {
+    fun `the app and its keyboard are app getmirza keyboard named mirza persian voice keyboard`() {
         // Owner, 27 Nov: one keyboard app; it takes the voice keyboard's id (MirzaOneAppTest).
         assertEquals("app.getmirza.keyboard", context.packageName)
         val ime = context.packageManager.getServiceInfo(android.content.ComponentName(context, app.getmirza.qalam.FlowKeyboardService::class.java), 0)
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
-        for ((language, name) in listOf("fa" to "کیبرد صوتی میرزا", "en" to "Mirza Voice Keyboard")) {
+        val launcher = context.packageManager.getActivityInfo(android.content.ComponentName(context, app.getmirza.keyboard.KeyboardActivity::class.java), 0)
+        for ((language, name, short) in listOf(
+            Triple("fa", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
+            Triple("en", "Mirza Persian Voice Keyboard", "Mirza Voice Keyboard"),
+        )) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources
             assertEquals("$language app name", name, res.getString(context.applicationInfo.labelRes))
             assertEquals("$language keyboard name", name, res.getString(imeLabel))
+            assertEquals("$language home-screen name", short, res.getString(launcher.labelRes))
         }
     }
 

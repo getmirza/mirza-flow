@@ -864,6 +864,9 @@ class VoicePanel(
                 if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
             if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
+            // Over the status line's lower part, so showing them never moves the microphone (flow screen 10).
+            addView(noCreditButtons().also { noCreditRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
@@ -1387,23 +1390,65 @@ class VoicePanel(
         statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
     }
 
+    /** Whether the on-phone engine is downloaded; tests replace it. */
+    var offlineReady: () -> Boolean = { prefs.isOfflineModelDownloaded() }
+
+    /** The two buttons of flow screen 10 under the status line; built with the panel, shown only then. */
+    private var noCreditRow: View? = null
+
     /**
-     * The gift or the package is used up (owner, 1 Dec, flow screen 10): a tap on the message opens the app's
-     * subscriptions page, which also offers the free offline dictation. The keyboard never switches to offline by
-     * itself. An app without that page (Qalam) keeps the plain message.
+     * The gift or the package is used up (owner, 1 Dec, flow screen 10): one short line and two buttons in the panel,
+     * «دیدن اشتراک‌ها» and «دیکته‌ی آفلاین رایگان». The keyboard never switches to offline by itself (owner: the person
+     * would suddenly see the quality drop); the offline button does it at once when the engine is on the phone, and
+     * otherwise opens the page that downloads it. An app without the subscriptions page (Qalam) keeps the plain message.
+     * Returns whether the buttons show.
      */
-    private fun offerSubscriptions(on: Boolean) {
-        val status = statusView ?: return
-        val page = Intent(ACTION_SUBSCRIPTIONS).setPackage(packageName)
-        if (!on || packageManager.resolveActivity(page, 0) == null) {
-            status.setOnClickListener(null)
-            status.isClickable = false
-            return
+    private fun offerSubscriptions(on: Boolean): Boolean {
+        val row = noCreditRow ?: return false
+        val shown = on && packageManager.resolveActivity(subscriptionsPage(false), 0) != null
+        row.visibility = if (shown) View.VISIBLE else View.GONE
+        return shown
+    }
+
+    private fun subscriptionsPage(offline: Boolean) = Intent(ACTION_SUBSCRIPTIONS).setPackage(packageName)
+        .putExtra(EXTRA_OFFLINE, offline).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private fun noCreditButtons(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        fun button(label: String, onTap: () -> Unit) = TextView(context).apply {
+            text = label
+            textSize = 14f
+            setTextColor(theme.keyText)
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), theme.keyBorder)
+                cornerRadius = dp(18).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onTap() }
         }
-        status.setOnClickListener {
+        addView(button(tr("دیدن اشتراک‌ها", "See subscriptions")) {
             Monitoring.event("keyboard_no_credit_opened")
-            runCatching { startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
+            runCatching { startActivity(subscriptionsPage(false)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        addView(button(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")) {
+            if (offlineReady()) {
+                prefs.useOfflineModel = true
+                Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
+                visibility = View.GONE
+                statusView?.setTextColor(theme.statusText)
+                statusView?.showTail(OFFLINE_ON, STATUS_LINES)
+            } else {
+                Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to false))
+                runCatching { startActivity(subscriptionsPage(true)) }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /** The app's settings page; an app without one opens at its start page. */
@@ -1607,8 +1652,9 @@ class VoicePanel(
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
-        offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo)
+        val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo)
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else if (noCredit) NO_CREDIT_SHORT else note ?: label, STATUS_LINES)
+        statusView?.gravity = if (noCredit) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -1778,6 +1824,11 @@ class VoicePanel(
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
         /** Opens the app's subscriptions page (the keyboard app's «اشتراک‌ها» answers it; Qalam has none). */
         const val ACTION_SUBSCRIPTIONS = "app.getmirza.qalam.OPEN_SUBSCRIPTIONS"
+        /** With [ACTION_SUBSCRIPTIONS]: the page opens at its free offline dictation, to download the engine. */
+        const val EXTRA_OFFLINE = "app.getmirza.qalam.extra.OFFLINE"
+        /** Flow screen 10, above its two buttons: true for the gift and for a paid package alike. */
+        private val NO_CREDIT_SHORT: String get() = tr("زمان دیکته‌ی آنلاین شما تمام شد.", "Your online dictation time is used up.")
+        private val OFFLINE_ON: String get() = tr("دیکته‌ی آفلاین روشن شد. میکروفون را بزنید.", "Offline dictation is on. Tap the microphone.")
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")

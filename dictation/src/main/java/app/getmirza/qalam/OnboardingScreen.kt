@@ -192,7 +192,7 @@ class OnboardingScreen(
             gravity = Gravity.CENTER
             addView(ImageView(activity).apply {
                 setImageResource(if (welcomeIcon != 0) welcomeIcon else R.drawable.mirza_mark)
-                contentDescription = tr("کیبرد میرزا", "Mirza keyboard")
+                contentDescription = activity.getString(R.string.keyboard_display_name)
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: android.graphics.Outline) {
@@ -281,13 +281,13 @@ class OnboardingScreen(
         val card = when {
             !on -> KeyboardStepCard(
                 if (keyboardApp) tr("مرحله‌ی ۱ از ۲", "Step 1 of 2") else tr("مرحلهٔ ۱ از ۲", "Step 1 of 2"),
-                tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
+                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
                 tr("در صفحهٔ بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
                 switchRow(keyboardName),
             )
             !inUse -> KeyboardStepCard(
                 if (keyboardApp) tr("مرحله‌ی ۲ از ۲", "Step 2 of 2") else tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
-                tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
+                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
                 tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”."),
                 radioRow(keyboardName, selected = false),
             )

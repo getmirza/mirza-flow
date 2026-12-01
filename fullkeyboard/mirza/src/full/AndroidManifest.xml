@@ -37,6 +37,7 @@
         <activity
             android:name="app.getmirza.keyboard.KeyboardActivity"
             android:exported="true"
+            android:label="@string/keyboard_launcher_name"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>

@@ -34,6 +34,7 @@ class SubscriptionsActivity : android.app.Activity() {
     private lateinit var status: GiftCard
     private lateinit var buy: SubscriptionCard
     private lateinit var offline: OfflineCard
+    private var offlineCard: android.view.View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = Appearance.apply(this)
@@ -64,6 +65,7 @@ class SubscriptionsActivity : android.app.Activity() {
             })
             addView(buy.view)
             addView(card {
+                offlineCard = this
                 addView(cardTitle(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")))
                 addView(text(tr("بدون اینترنت و بدون اشتراک، روی خود گوشی. کیفیتش از دیکته‌ی آنلاین پایین‌تر است.", "No internet and no subscription, on the phone itself. Its quality is lower than online dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
                 addView(offline.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
@@ -77,6 +79,10 @@ class SubscriptionsActivity : android.app.Activity() {
         }
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
+        // From the keyboard's «دیکته‌ی آفلاین رایگان» without the engine on the phone: open at its download.
+        if (intent.getBooleanExtra(app.getmirza.qalam.VoicePanel.EXTRA_OFFLINE, false)) {
+            page.post { offlineCard?.let { page.smoothScrollTo(0, it.top) } }
+        }
         Monitoring.screen("keyboard_subscriptions")
     }
 

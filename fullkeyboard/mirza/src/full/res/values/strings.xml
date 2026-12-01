@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <string name="keyboard_app_name">کیبرد صوتی میرزا</string>
-    <string name="ime_name">کیبرد صوتی میرزا</string>
-    <string name="keyboard_display_name">کیبرد صوتی میرزا</string>
+    <!-- Owner, 1 Dec: «کیبرد صوتی فارسی میرزا». Android's microphone question shows the app name; the home-screen
+         icon keeps the short name, which launchers do not cut. -->
+    <string name="keyboard_app_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_launcher_name">کیبرد صوتی میرزا</string>
+    <string name="ime_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_display_name">کیبرد صوتی فارسی میرزا</string>
 
     <!-- AnySoftKeyboard default overrides for Mirza Full Keyboard 1.0 -->
     <!-- Default keyboard: Persian (Samsung-like layout). English and Arabic stay enabled beside it. -->
