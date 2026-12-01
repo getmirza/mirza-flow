@@ -17,7 +17,7 @@ object MicPermission {
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return
         if (activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) return
         Monitoring.event("mic_permission_blocked")
-        Snack.show(activity, tr("اجازهٔ میکروفون بسته است. در صفحهٔ باز‌شده «مجوزها» ← «میکروفون» را روشن کنید.", "The microphone is blocked. On the page that opens, turn on Permissions → Microphone."), long = true)
+        Snack.show(activity, tr("اجازه‌ی میکروفون بسته است. در صفحه‌ی باز‌شده «مجوزها» ← «میکروفون» را روشن کنید.", "The microphone is blocked. On the page that opens, turn on Permissions → Microphone."), long = true)
         activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
     }
 }

@@ -145,6 +145,35 @@ class MirzaNoCreditTest {
         assertTrue(texts.any { it.contains(tr("دیکته‌ی آفلاین روشن شد", "Offline dictation is on")) })
     }
 
+    /** Draws the panel again from the controller's state, as a day/night switch or a rebuilt panel does. */
+    private fun redraw() {
+        val state = panel.javaClass.getDeclaredField("controller").apply { isAccessible = true }.get(panel)
+            .let { it.javaClass.getMethod("getState").invoke(it) as app.getmirza.qalam.DictationState }
+        panel.javaClass.getDeclaredMethod("render", app.getmirza.qalam.DictationState::class.java).apply { isAccessible = true }.invoke(panel, state)
+        settle()
+    }
+
+    // Review of the first-run branch (1 Dec, finding 3): after the person chose offline, a redraw of the panel must
+    // not bring «زمان… تمام شد» and both buttons back.
+    @Test
+    fun `offline chosen - a redraw does not bring the buttons back`() {
+        engineOnPhone = true
+        giftUsedUp()
+        kb.tap(kb.voiceView, offline)
+        settle()
+        redraw()
+        assertFalse(buttons.toString(), plans in buttons || offline in buttons)
+        assertFalse(texts.toString(), texts.any { it.contains(tr("زمان دیکته‌ی آنلاین شما تمام شد", "Your online dictation time is used up")) })
+    }
+
+    @Test
+    fun `offline already on - no-credit never shows the buttons`() {
+        giftUsedUp()
+        prefs.useOfflineModel = true
+        redraw()
+        assertFalse(buttons.toString(), plans in buttons || offline in buttons)
+    }
+
     @Test
     fun `offline without the engine - opens the page that downloads it and changes nothing`() {
         engineOnPhone = false

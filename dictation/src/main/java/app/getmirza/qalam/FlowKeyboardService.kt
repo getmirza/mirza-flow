@@ -235,7 +235,7 @@ class VoicePanel(
 
     // Top bar (owner, 21 Nov): a panel opens over the dictation area, which keeps its size so the keyboard never jumps.
     private var openPanel: KeyboardTools.Panel? = null
-    /** «همهٔ دیکته‌ها» was tapped: the recent panel lists every kept dictation, not only the last five. */
+    /** «همه‌ی دیکته‌ها» was tapped: the recent panel lists every kept dictation, not only the last five. */
     private var recentAll = false
     private var dictationArea: View? = null
     private var panelHost: FrameLayout? = null
@@ -1197,7 +1197,7 @@ class VoicePanel(
             KeyboardTools.Panel.EMOJI -> emojiGrid()
             // A password field never shows copied texts: before Android 13 a copied password is not marked (review, 21 Nov).
             KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
-                textList(emptyList(), tr("در خانهٔ رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
+                textList(emptyList(), tr("در خانه‌ی رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
             } else if (keysClipboard != null) {
                 // The keys' one history (finding 1): its page manages it; nothing of it is kept here.
                 textList(keysClipboard?.invoke().orEmpty(), tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
@@ -1218,7 +1218,7 @@ class VoicePanel(
                     tr("هنوز دیکته‌ای نیست.", "No dictations yet."),
                 ).apply {
                     if (!recentAll && all.size > KeyboardTools.RECENT_ITEMS) {
-                        addView(listRow(tr("همهٔ دیکته‌ها", "All dictations")) {
+                        addView(listRow(tr("همه‌ی دیکته‌ها", "All dictations")) {
                             recentAll = true
                             showPanel(KeyboardTools.Panel.RECENT)
                         })
@@ -1458,6 +1458,8 @@ class VoicePanel(
                 if (offlineReady()) {
                     prefs.useOfflineModel = true
                     Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
+                    // The no-credit failure is over: a later redraw must not bring it back (review, 1 Dec, finding 3).
+                    controller.clearFailure()
                     showNoCredit(false)
                     statusView?.setTextColor(theme.statusText)
                     statusView?.showTail(OFFLINE_ON, STATUS_LINES)
@@ -1600,20 +1602,19 @@ class VoicePanel(
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
             render(DictationState.Failed(
-                if (keysRow == null) tr("برای دیکته، با دکمهٔ تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")
-                else tr("برای دیکته وارد حساب میرزا شو: دکمهٔ تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button."),
+                if (keysRow == null) tr("برای دیکته، با دکمه‌ی تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")
+                else tr("برای دیکته وارد حساب میرزا شو: دکمه‌ی تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button."),
             ))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // The keyboard app's try screen is open: Android's question comes there (owner, 1 Dec: no page of its own).
-            MicRequest.onTry?.let { ask ->
-                ask()
+            if (MicRequest.onTry?.invoke() == true) {
                 statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), STATUS_LINES)
                 return
             }
             val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
-            render(DictationState.Failed(if (keysRow == null) tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app") else tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازهٔ میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
+            render(DictationState.Failed(if (keysRow == null) tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app") else tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازه‌ی میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
             return
         }
         hintsDropped = false
@@ -1676,7 +1677,7 @@ class VoicePanel(
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
-        val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo)
+        val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo && !prefs.useOfflineModel)
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,

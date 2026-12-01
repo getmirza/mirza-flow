@@ -105,7 +105,8 @@ class OnboardingFlowTest {
     @Test fun `a turn of the phone on the try screen does not end the first run`() {
         // Owner, 30 Nov (Hamidi's «Friction»): the try screen is where the user first sees Mirza write. Restoring it
         // to READY ended the run and opened Settings with the prices. It goes back through the keyboard check, which
-        // passes straight on to the try screen when the keyboard is still on, chosen and allowed the microphone.
+        // passes straight on to the try screen when the keyboard is still on and chosen (the keyboard app asks for the
+        // microphone on the try screen itself, owner 1 Dec).
         assertEquals(KEYBOARD, OnboardingFlow.restore("TRY", signedIn = false, offlineReady = false))
         assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = true, tryScreen = true))
     }

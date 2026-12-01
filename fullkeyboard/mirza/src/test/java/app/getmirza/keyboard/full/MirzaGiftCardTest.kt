@@ -63,4 +63,33 @@ class MirzaGiftCardTest {
         assertTrue(t.toString(), t.contains("دیدن اشتراک‌ها"))
         assertFalse(t.any { it.contains("خرید") })
     }
+    // Review of the first-run branch (1 Dec, finding 2): offline chosen when the gift ran out stays on after a
+    // purchase, so the paid hours go unused. The card says so and offers the way back; it never switches by itself.
+    @Test fun `offline on with time left says so and one tap goes back online`() {
+        val prefs = Prefs(activity)
+        prefs.useOfflineModel = true
+        try {
+            card.draw(gift(3480), read = true)
+            val t = texts(card.view)
+            assertTrue(t.toString(), t.contains("دیکته‌ی آفلاین روشن است"))
+            assertTrue("never switched by itself", prefs.useOfflineModel)
+            fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+            all(card.view).first { it is TextView && it.text.toString() == "برگشت به آنلاین" }.performClick()
+            assertFalse(prefs.useOfflineModel)
+            assertFalse(texts(card.view).toString(), texts(card.view).contains("برگشت به آنلاین"))
+        } finally {
+            prefs.useOfflineModel = false
+        }
+    }
+
+    @Test fun `offline on without time left offers no way back online`() {
+        val prefs = Prefs(activity)
+        prefs.useOfflineModel = true
+        try {
+            card.draw(null, read = true)
+            assertFalse(texts(card.view).contains("برگشت به آنلاین"))
+        } finally {
+            prefs.useOfflineModel = false
+        }
+    }
 }

@@ -61,6 +61,8 @@ class GiftCard(
 
     /** [read]: false when the subscription could not be read now. */
     internal fun draw(sub: DictationSubscription?, read: Boolean) {
+        lastSub = sub
+        lastRead = read
         val level = GiftStatus.level(sub, System.currentTimeMillis())
         reset(warn = level == GiftLevel.LOW)
         if (!read) {
@@ -84,11 +86,28 @@ class GiftCard(
         // The gift is one hour (shop's keyboard trial); a package's own size is not sent, so only the gift has a bar.
         if (sub.trial) body.addView(bar(sub.secondsLeft, GIFT_SECONDS, level == GiftLevel.LOW), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(6) })
         sub.expiresAt?.let(::endDate)?.let { body.addView(activity.text(tr("تا $it", "until $it"), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) }
+        // Offline chosen when the time ran out stays on after a purchase, and the paid time would go unused (review,
+        // 1 Dec, finding 2). Say so, with one tap back; never switch by itself.
+        if (prefs.useOfflineModel) {
+            body.addView(activity.text(tr("دیکته‌ی آفلاین روشن است", "Offline dictation is on"), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+            body.addView(activity.textButton(tr("برگشت به آنلاین", "Back to online")) {
+                prefs.useOfflineModel = false
+                app.getmirza.qalam.Monitoring.event("gift_card_back_online")
+                draw(lastSub, lastRead)
+            }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, 0)
+            }, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
         if (level == GiftLevel.LOW && !onSubscriptionsPage) {
             body.addView(activity.primaryButton(tr("دیدن اشتراک‌ها", "See subscriptions")) { openSubscriptions() },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         } else body.addView(subscriptionsLink())
     }
+
+    private var lastSub: DictationSubscription? = null
+    private var lastRead = false
 
     private fun reset(warn: Boolean) {
         body.removeAllViews()

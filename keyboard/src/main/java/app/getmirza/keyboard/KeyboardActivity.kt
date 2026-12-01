@@ -114,7 +114,7 @@ class KeyboardActivity : android.app.Activity() {
                 // Straight into the try field with the Mirza keyboard open (owner, 22 Nov): what to do next is the keyboard itself.
                 keyboardPage?.openKeyboardToTry()
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
-                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
+                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
             keyboardApp = true,
             welcomeIcon = R.drawable.ic_keyboard_app_icon,

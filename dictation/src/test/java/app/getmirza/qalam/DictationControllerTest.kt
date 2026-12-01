@@ -262,6 +262,48 @@ class DictationControllerTest {
         assertEquals(DictationState.NO_CREDIT_TEXT, failed.message)
     }
 
+    // Review of the first-run branch (1 Dec, finding 5): the one-file send after a lost link is refused the same way
+    // (HTTP 402); the keyboard must offer the same two ways on, not a plain message.
+    @Test
+    fun `a refusal for no credit on the one-file send is marked too`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(ApiException(402, "اعتبار کافی نیست")))
+        val failed = controller.state as DictationState.Failed
+        assertTrue("marked as no credit", failed.noCredit)
+        assertEquals(DictationState.NO_CREDIT_TEXT, failed.message)
+    }
+
+    // Finding 6: Qalam and the bubble share this text; Qalam users have coins, not a gift.
+    @Test
+    fun `the no-credit text never speaks of a gift`() {
+        val before = AppIdentity.source
+        try {
+            for (source in listOf("mirza-qalam", "mirza-keyboard")) {
+                AppIdentity.source = source
+                assertTrue(DictationState.NO_CREDIT_TEXT, "هدیه" !in DictationState.NO_CREDIT_TEXT)
+            }
+            AppIdentity.source = "mirza-keyboard"
+            assertTrue(DictationState.NO_CREDIT_TEXT.startsWith("زمان دیکته‌ی آنلاین شما تمام شد."))
+            assertTrue("the keyboard apps say the ways on", "آفلاین" in DictationState.NO_CREDIT_TEXT)
+        } finally {
+            AppIdentity.source = before
+        }
+    }
+
+    // Finding 3: once the person chose offline, the no-credit failure is over; a redraw must not bring it back.
+    @Test
+    fun `choosing offline after no credit clears the failure`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("x", code = "insufficient_quota"))
+        controller.clearFailure()
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
     @Test
     fun `other server errors are not marked as no credit`() {
         controller.press()

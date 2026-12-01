@@ -23,8 +23,14 @@ sealed interface DictationState {
     data class Failed(val message: String, val noCredit: Boolean = false) : DictationState
 
     companion object {
-        /** What the keyboard says when the gift or the package is used up (owner, 1 Dec, flow screen 10). */
-        val NO_CREDIT_TEXT get() = tr("هدیه‌ی دیکته تمام شد. می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Your dictation gift is used up. You can subscribe, or go on with free offline dictation.")
+        /**
+         * What is said when nothing pays for online dictation now (owner, 1 Dec, flow screen 10). Never "gift": Qalam,
+         * the bubble and paid packages use it too (review, 1 Dec). The keyboard apps, which have the subscriptions
+         * page, add the two ways on; Qalam keeps its own credit sentence.
+         */
+        val NO_CREDIT_TEXT: String get() = if (AppIdentity.source == "mirza-keyboard") {
+            tr("زمان دیکته‌ی آنلاین شما تمام شد. می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Your online dictation time is used up. You can subscribe, or go on with free offline dictation.")
+        } else UserErrors.NO_CREDIT
     }
 }
 
@@ -821,6 +827,9 @@ class DictationController(
                             // file stays, so the full text can still come later.
                             if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
                             fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
+                        } else if (error is ApiException && error.code == 402) {
+                            // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
+                            fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
                         }
@@ -936,6 +945,11 @@ class DictationController(
                 )
             }
         }
+    }
+
+    /** The person chose another way on after a failure (offline after no credit): the failure is over. */
+    fun clearFailure() {
+        if (state is DictationState.Failed) set(DictationState.Idle)
     }
 
     private fun fail(message: String, noCredit: Boolean = false) {

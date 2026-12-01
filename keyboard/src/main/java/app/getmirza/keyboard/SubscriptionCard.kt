@@ -33,7 +33,7 @@ private const val MYKET_SCREEN = "app.getmirza.keyboard.billing.MyketSubscriptio
 private const val MYKET_SYNC = "app.getmirza.keyboard.billing.MyketPurchaseSync"
 
 /**
- * «اشتراک دیکتهٔ آنلاین»: the hours left of the user's subscription and the way to buy it.
+ * «اشتراک دیکته‌ی آنلاین»: the hours left of the user's subscription and the way to buy it.
  * - Cafe Bazaar build: buy or restore through Bazaar (Bazaar's rule: a digital product of the Bazaar build is paid
  *   only through Bazaar, never the site).
  * - Site build (no store): one button per monthly package; it opens the site's payment page in the browser, and the
@@ -44,7 +44,7 @@ private const val MYKET_SYNC = "app.getmirza.keyboard.billing.MyketPurchaseSync"
 class SubscriptionCard(private val activity: Activity, private val api: MirzaApi, private val io: ExecutorService) {
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val view = activity.card {
-        addView(activity.cardTitle(tr("اشتراک دیکتهٔ آنلاین", "Online dictation subscription")))
+        addView(activity.cardTitle(tr("اشتراک دیکته‌ی آنلاین", "Online dictation subscription")))
         addView(body)
     }
 
@@ -103,7 +103,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     }
 
     /**
-     * «پرداخت به اندازهٔ مصرف»: coin packs, bought where the build sells: the site's payment page, or the Myket screen
+     * «پرداخت به اندازه‌ی مصرف»: coin packs, bought where the build sells: the site's payment page, or the Myket screen
      * (which lists the packs with Myket's own prices). The Bazaar build shows none: its coin purchase is not built yet
      * (Bazaar's consumable check is not confirmed).
      */
@@ -111,7 +111,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         when (BuildConfig.STORE) {
             "" -> {
                 body.addView(
-                    activity.text(tr("پرداخت به اندازهٔ مصرف:", "Pay as you go:"), MirzaTokens.Type.body2, MirzaTokens.textPrimary),
+                    activity.text(tr("پرداخت به اندازه‌ی مصرف:", "Pay as you go:"), MirzaTokens.Type.body2, MirzaTokens.textPrimary),
                     LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
                 )
                 for (pack in CoinPacks.all) {
@@ -149,7 +149,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     private fun buyOnSite(sku: String) {
         if (opening) return
         opening = true
-        Snack.show(activity, tr("در حال باز کردن صفحهٔ پرداخت…", "Opening the payment page…"))
+        Snack.show(activity, tr("در حال باز کردن صفحه‌ی پرداخت…", "Opening the payment page…"))
         io.execute {
             val link = runCatching { api.keyboardPurchaseLink(sku) }
             activity.runOnUiThread {
@@ -166,16 +166,16 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
 
 /** The main line while the free week runs (owner, 22 Nov); null otherwise. */
 fun trialLine(sub: DictationSubscription): String? =
-    if (sub.active && sub.trial) tr("هفتهٔ آزمایشی رایگان شما فعال است.", "Your free one-week trial is active.") else null
+    if (sub.active && sub.trial) tr("هفته‌ی آزمایشی رایگان شما فعال است.", "Your free one-week trial is active.") else null
 
 /** What pays for an online dictation started now. */
 fun nowLine(sub: DictationSubscription): String {
     val max = sub.maxSessions
     return when {
-    !sub.active -> tr("اکنون دیکتهٔ آنلاین با سکه حساب می‌شود؛ اشتراک فعالی ندارید.", "Online dictation is paid with coins now; you have no active subscription.")
+    !sub.active -> tr("اکنون دیکته‌ی آنلاین با سکه حساب می‌شود؛ اشتراک فعالی ندارید.", "Online dictation is paid with coins now; you have no active subscription.")
     max != null && sub.activeSessions >= max ->
-        tr("اکنون دیکتهٔ تازه با سکه حساب می‌شود، چون ${Dates.persianDigits(max.toString())} دیکتهٔ هم‌زمان از اشتراک در حال اجراست.", "A new dictation is paid with coins now: $max dictations already run on the subscription.")
-    else -> tr("اکنون دیکتهٔ آنلاین از اشتراک کم می‌شود، نه از سکه.", "Online dictation now comes out of your subscription, not your coins.")
+        tr("اکنون دیکته‌ی تازه با سکه حساب می‌شود، چون ${Dates.persianDigits(max.toString())} دیکته‌ی هم‌زمان از اشتراک در حال اجراست.", "A new dictation is paid with coins now: $max dictations already run on the subscription.")
+    else -> tr("اکنون دیکته‌ی آنلاین از اشتراک کم می‌شود، نه از سکه.", "Online dictation now comes out of your subscription, not your coins.")
     }
 }
 
@@ -190,7 +190,7 @@ fun leftLine(sub: DictationSubscription): String? {
 fun describe(sub: DictationSubscription): String = listOfNotNull(nowLine(sub), leftLine(sub)).joinToString("\n")
 
 /** How the time is counted, the same for everyone. */
-fun rules(): String = tr("• فقط مدت ضبطِ دیکتهٔ آنلاین کم می‌شود.\n• دیکتهٔ آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکتهٔ آنلاین با سکه حساب می‌شود.", "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.")
+fun rules(): String = tr("• فقط مدت ضبطِ دیکته‌ی آنلاین کم می‌شود.\n• دیکته‌ی آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکته‌ی آنلاین با سکه حساب می‌شود.", "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.")
 
 internal fun endDate(iso: String): String? = runCatching {
     val date = runCatching { OffsetDateTime.parse(iso).toLocalDate() }.getOrElse { LocalDateTime.parse(iso).toLocalDate() }

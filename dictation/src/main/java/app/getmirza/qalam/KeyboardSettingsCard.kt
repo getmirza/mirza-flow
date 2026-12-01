@@ -21,7 +21,7 @@ class KeyboardSettingsCard(
 ) {
     private val context get() = activity
 
-    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمهٔ شناور کنار کادر نوشتن", "A floating button next to the text box"))
+    private val bubbleToggle = ToggleRow(activity, tr("حباب دیکته", "Dictation bubble"), tr("دکمه‌ی شناور کنار کادر نوشتن", "A floating button next to the text box"))
     /** One line for what the bubble still needs (it used to be one warning per permission). */
     private val permissionTitle = activity.text("", MirzaTokens.Type.subtitle2)
     private val permissionWhy = activity.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary)
@@ -131,9 +131,22 @@ class KeyboardSettingsCard(
             return if (MirzaKeyboard.isOn(activity)) tr("کیبرد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
             else tr("کیبرد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
         }
+        // A person who skipped the try screen, or said no once, had no way in the app to allow it (review, 1 Dec).
+        if (micMissing()) return tr("کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
         if (!FloatingButton.isAvailable(activity)) return null
         val bubble = bubbleMissing()
         return if (prefs.bubbleEnabled && bubble.isNotEmpty()) bubbleLine(bubble) else null
+    }
+
+    fun micMissing() = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * The tap on the [missing] line: the keyboard's setup, or Android's microphone question ([askMicrophone]; its
+     * answer goes to [MicPermission.afterResult], which opens the app's page in Android's settings once it is blocked).
+     */
+    fun fixMissing(askMicrophone: () -> Unit) {
+        if (!MirzaKeyboard.isInUse(activity)) MirzaKeyboard.setUp(activity)
+        else if (micMissing()) askMicrophone()
     }
 
     private fun bubbleMissing() = listOfNotNull(

@@ -96,7 +96,7 @@ class AccountActivity : android.app.Activity() {
         // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
         val sections = extras?.let {
             it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
-                SettingsSection(tr("سابقهٔ دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
+                SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
                     startActivity(Intent(this, WritingsActivity::class.java))
                 } +
                 SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support)
@@ -165,7 +165,7 @@ class AccountActivity : android.app.Activity() {
         card(padV = 12) {
             isClickable = true
             foreground = pressable(this@AccountActivity)
-            setOnClickListener { app.getmirza.qalam.MirzaKeyboard.setUp(this@AccountActivity) }
+            setOnClickListener { settings.fixMissing { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC) } }
             addView(setupText)
         }
     }
@@ -251,9 +251,11 @@ class AccountActivity : android.app.Activity() {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
                 drawAccount()
+                // The gift card showed this account's time left (review, 1 Dec, finding 7).
+                if (KeyboardSettingsExtras.sections != null) gift.refresh() else subscription.refresh()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         } else {
-            account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکته‌ی بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             // Kept while the page is only drawn again, so a phone number typed here stays.
             val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); gift.refresh() }).also { signInPanel = it }
             account.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
@@ -284,6 +286,13 @@ class AccountActivity : android.app.Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_MIC) return
+        if (KeyboardSettingsExtras.sections != null) refreshSetup()
+        app.getmirza.qalam.MicPermission.afterResult(this)
+    }
+
     @Deprecated("Android's photo picker answers here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (!photo.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
@@ -298,6 +307,8 @@ class AccountActivity : android.app.Activity() {
 
     companion object {
         private const val PRIVACY_URL = "https://getmirza.ir/privacy"
+        /** Android's microphone question asked from the setup line. */
+        const val REQ_MIC = 41
         /** Opened to sign in (from «اشتراک‌ها»): the account card is scrolled into view. */
         const val EXTRA_SIGN_IN = "app.getmirza.keyboard.SIGN_IN"
     }

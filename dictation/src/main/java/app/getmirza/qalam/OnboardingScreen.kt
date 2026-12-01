@@ -168,9 +168,6 @@ class OnboardingScreen(
         if (api.auth.isSignedIn) {
             body.addView(activity.primaryButton(tr("ادامه", "Continue")) { online(); show(OnboardingFlow.afterSignIn()) }, LinearLayout.LayoutParams(MATCH, WRAP))
         } else {
-            if (keyboardApp) body.addView(line(tr("با ورود به حساب، یک هفته دیکتهٔ آنلاین رایگان هدیه می‌گیرید: یک ساعت، فقط یک بار برای هر حساب.", "Signing in gives you a free week of online dictation: one hour, once per account.")).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(12) })
             val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() })
             signInPanel = panel
             body.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -332,7 +329,12 @@ class OnboardingScreen(
             show(OnboardingFlow.afterTry(text))
         }.apply { setTextColor(MirzaTokens.textSecondary) }
         // No microphone yet: the first tap of the keyboard's microphone asks Android here (owner, 1 Dec).
-        MicRequest.onTry = { if (!micAllowed()) askMicrophone() }
+        // Only while this screen is in front: a stopped activity would ask Android behind another app (review, 1 Dec).
+        MicRequest.onTry = {
+            val front = activity.hasWindowFocus() && !activity.isFinishing
+            if (front && !micAllowed()) askMicrophone()
+            front
+        }
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -374,7 +376,8 @@ class OnboardingScreen(
         column.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         // Android shows a keyboard only to a focused window; right after the microphone question it may not have it yet.
         field.requestFocus()
-        activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        // Resize as the page's own setting does, so the field and «دیدید؟» stay above the keyboard (review, 1 Dec).
+        activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         field.postDelayed({
             if (tryField === field) activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
         }, 300)

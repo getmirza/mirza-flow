@@ -91,7 +91,7 @@ class VoiceOnlyKeyboardUnchangedTest {
         val root = panelView()
         named(root, tr("شروع دیکته", "Start dictation")).performClick()
         assertEquals(
-            tr("برای دیکته، با دکمهٔ تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button"),
+            tr("برای دیکته، با دکمه‌ی تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button"),
             status(root).text.toString(),
         )
     }

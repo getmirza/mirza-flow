@@ -57,7 +57,8 @@ class SubscriptionsActivity : android.app.Activity() {
             addView(status.view)
             addView(card {
                 addView(cardTitle(tr("دیکته‌ی آنلاین، ماهانه", "Online dictation, monthly")))
-                SubscriptionPlans.all.forEachIndexed { i, plan ->
+                // The site build's purchase card names each plan on its own button (review, 1 Dec): no second list.
+                if (BuildConfig.STORE.isNotEmpty()) SubscriptionPlans.all.forEachIndexed { i, plan ->
                     if (i > 0) addView(rowDivider(this@SubscriptionsActivity))
                     addView(text(plan.label(), MirzaTokens.Type.body1), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
                 }
@@ -80,8 +81,13 @@ class SubscriptionsActivity : android.app.Activity() {
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         // From the keyboard's «دیکته‌ی آفلاین رایگان» without the engine on the phone: open at its download.
-        if (intent.getBooleanExtra(app.getmirza.qalam.VoicePanel.EXTRA_OFFLINE, false)) {
-            page.post { offlineCard?.let { page.smoothScrollTo(0, it.top) } }
+        // The cards above fill in later (the status and the store are read from the network) and push it down, so it
+        // is followed each time it moves, until the person touches the page (review, 1 Dec).
+        if (intent.getBooleanExtra(app.getmirza.qalam.VoicePanel.EXTRA_OFFLINE, false)) offlineCard?.let { target ->
+            var follow = true
+            page.setOnTouchListener { _, _ -> follow = false; false }
+            target.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (follow) page.post { page.smoothScrollTo(0, v.top) } }
+            page.post { page.smoothScrollTo(0, target.top) }
         }
         Monitoring.screen("keyboard_subscriptions")
     }

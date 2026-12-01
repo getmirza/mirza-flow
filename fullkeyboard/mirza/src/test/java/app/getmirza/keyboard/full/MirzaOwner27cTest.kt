@@ -322,7 +322,7 @@ class MirzaOwner27cTest {
         kb.tap(kb.voiceView, mic) // not signed in, no model on the phone
         val said = status().text.toString()
         assertTrue("names the account: «$said»", "حساب میرزا" in said)
-        assertTrue("names the button to tap: «$said»", "دکمهٔ تنظیمات" in said && "بزن" in said)
+        assertTrue("names the button to tap: «$said»", "دکمه‌ی تنظیمات" in said && "بزن" in said)
     }
 
     // ---- Audit F05: the last five dictations, one tap away ----
@@ -345,7 +345,7 @@ class MirzaOwner27cTest {
     }
 
     @Test
-    fun `«همهٔ دیکته‌ها» under the last five lists every kept dictation, so an older long one is still found (P0)`() {
+    fun `«همه‌ی دیکته‌ها» under the last five lists every kept dictation, so an older long one is still found (P0)`() {
         (1..7).forEach { RecentDictations.add(context, "دیکتهٔ شمارهٔ $it") }
         kb.start()
         layout()
@@ -353,7 +353,7 @@ class MirzaOwner27cTest {
         layout()
         kb.tap(kb.voiceView, recent)
         layout()
-        val all = tr("همهٔ دیکته‌ها", "All dictations")
+        val all = tr("همه‌ی دیکته‌ها", "All dictations")
         assertTrue("«$all» under the five: ${shownTexts()}", all in shownTexts())
         kb.tap(kb.voiceView, all)
         layout()

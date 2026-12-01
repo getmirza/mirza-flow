@@ -119,6 +119,7 @@ class KeyboardScreen(
         when {
             !on -> { pickAfterList = true; MirzaKeyboard.openList(activity) }
             !inUse -> MirzaKeyboard.openPicker(activity)
+            settings.micMissing() -> actions.askMicrophone()
             else -> openSettings?.invoke()
         }
     }
