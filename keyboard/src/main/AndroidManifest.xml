@@ -66,6 +66,17 @@
             </intent-filter>
         </activity>
 
+        <!-- «اشتراک‌ها» (owner, 1 Dec): from Settings, and from the keyboard when the gift or package is used up. -->
+        <activity
+            android:name=".SubscriptionsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="app.getmirza.qalam.OPEN_SUBSCRIPTIONS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".WritingsActivity"
             android:exported="false"

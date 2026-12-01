@@ -29,7 +29,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaPrivacy.installUsageGate()
         MirzaWordReports.start(this)
         MirzaToneStore.load(this) // «لحن‌یاد» (spec ص۹): off until the person turns it on
-        KeyboardSettingsExtras.onShown = MirzaWordReports::askOnce
+        KeyboardSettingsExtras.topCard = MirzaWordReports::consentCard
         // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.
         com.anysoftkeyboard.ui.settings.MainSettingsActivity.sMirzaSettings =
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)

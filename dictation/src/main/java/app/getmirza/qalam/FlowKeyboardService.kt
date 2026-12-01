@@ -1387,6 +1387,25 @@ class VoicePanel(
         statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
     }
 
+    /**
+     * The gift or the package is used up (owner, 1 Dec, flow screen 10): a tap on the message opens the app's
+     * subscriptions page, which also offers the free offline dictation. The keyboard never switches to offline by
+     * itself. An app without that page (Qalam) keeps the plain message.
+     */
+    private fun offerSubscriptions(on: Boolean) {
+        val status = statusView ?: return
+        val page = Intent(ACTION_SUBSCRIPTIONS).setPackage(packageName)
+        if (!on || packageManager.resolveActivity(page, 0) == null) {
+            status.setOnClickListener(null)
+            status.isClickable = false
+            return
+        }
+        status.setOnClickListener {
+            Monitoring.event("keyboard_no_credit_opened")
+            runCatching { startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
     /** The app's settings page; an app without one opens at its start page. */
     private fun openSettings() {
         val settings = Intent(ACTION_SETTINGS).setPackage(packageName)
@@ -1518,6 +1537,12 @@ class VoicePanel(
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // The keyboard app's try screen is open: Android's question comes there (owner, 1 Dec: no page of its own).
+            MicRequest.onTry?.let { ask ->
+                ask()
+                statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), STATUS_LINES)
+                return
+            }
             val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
             render(DictationState.Failed(if (keysRow == null) tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app") else tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازهٔ میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
             return
@@ -1583,6 +1608,7 @@ class VoicePanel(
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
+        offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -1750,6 +1776,8 @@ class VoicePanel(
         private const val EMOJI_COLUMNS = 8
         /** Opens the app's settings page (the keyboard app's account and settings page answers it). */
         const val ACTION_SETTINGS = "app.getmirza.qalam.OPEN_SETTINGS"
+        /** Opens the app's subscriptions page (the keyboard app's «اشتراک‌ها» answers it; Qalam has none). */
+        const val ACTION_SUBSCRIPTIONS = "app.getmirza.qalam.OPEN_SUBSCRIPTIONS"
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")

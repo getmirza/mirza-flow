@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.getmirza.qalam.Appearance
@@ -15,6 +16,7 @@ import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
 import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.scrollPage
+import app.getmirza.qalam.secondaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
@@ -125,11 +127,43 @@ object MirzaWordReports {
         sync(context)
     }
 
-    /** On the settings home (the app's first page after the welcome): asks once, with its own screen. */
-    fun askOnce(activity: Activity) {
-        if (!shown || wasAsked(activity) || activity is MirzaWordsConsentActivity) return
-        activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java))
+    /**
+     * The short card at the top of Settings (owner, 1 Dec, flow screen 11): once, and only after [CARD_AFTER_MS] of use,
+     * so the first run is not interrupted by it. [firstOpenMs] 0 (unknown) waits.
+     */
+    fun cardDue(asked: Boolean, firstOpenMs: Long, nowMs: Long): Boolean =
+        !asked && firstOpenMs > 0 && nowMs - firstOpenMs >= CARD_AFTER_MS
+
+    private const val CARD_AFTER_MS = 3 * 24 * 60 * 60 * 1000L
+
+    /**
+     * The short question at the top of Settings (owner, 1 Dec, flow screen 11), or null when it is not due ([cardDue]).
+     * «موافقم» and «نه» answer it once; «بیشتر بخوانید» opens the whole disclosure ([MirzaWordsConsentActivity]).
+     * [onAnswered] takes the card away.
+     */
+    fun consentCard(activity: Activity, onAnswered: () -> Unit): View? {
+        val firstOpen = app.getmirza.qalam.Prefs(activity).firstOpenAtMs
+        if (!shown || !cardDue(wasAsked(activity), firstOpen, System.currentTimeMillis())) return null
+        return activity.card {
+            addView(activity.text(TITLE, MirzaTokens.Type.subtitle1))
+            addView(activity.text(CARD_BODY, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(activity.primaryButton(AGREE) { setOn(activity, true); onAnswered() }.apply { contentDescription = AGREE },
+                    LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(activity.secondaryButton(NO) { setOn(activity, false); onAnswered() }.apply { contentDescription = NO },
+                    LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(8) })
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            addView(activity.textButton(MORE) { activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java)) }.apply { contentDescription = MORE },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        }
     }
+
+    /** The card's words: what goes, what never goes, and that it is kept apart from the name. */
+    const val CARD_BODY = "اجازه می‌دهید واژه‌هایی که تایپ می‌کنید و پیشنهادهای کیبرد، جدا از نام شما برای ما فرستاده شود تا پیشنهادها بهتر شود؟ متن کامل و رمزها هرگز فرستاده نمی‌شود."
+    const val NO = "نه"
+    const val MORE = "بیشتر بخوانید"
 
     /** The first-run screen's words (spec ا۶ (2)); the policy draft says the same: keyboard/PRIVACY_WORDS_DRAFT.md. */
     const val TITLE = "کمک به بهتر شدن کیبرد"

@@ -117,6 +117,7 @@ class KeyboardActivity : android.app.Activity() {
                 if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
             keyboardApp = true,
+            welcomeIcon = R.drawable.ic_keyboard_app_icon,
         )
         onboarding = screen
         content.removeAllViews()

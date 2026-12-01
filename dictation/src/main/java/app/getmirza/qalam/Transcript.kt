@@ -12,7 +12,11 @@ sealed interface ServerMessage {
     data class Partial(val text: String) : ServerMessage
     data class Final(val text: String) : ServerMessage
     data class Finished(val taskUid: String?) : ServerMessage
-    data class Error(val detail: String) : ServerMessage
+    /** [code] is the server's `error_code` when it sent one ("insufficient_quota", "subscription_exhausted", ...). */
+    data class Error(val detail: String, val code: String? = null) : ServerMessage {
+        /** The dictation was refused because nothing pays for it: no hours of a package and no coins. */
+        val noCredit: Boolean get() = code == "insufficient_quota" || code == "subscription_exhausted"
+    }
     /**
      * How a dictation that said `purpose: "dictation"` is paid: `billing` is "subscription" (the user's hours) or
      * "coin"; [reason] says why not the subscription ("session_limit": two subscription dictations already run;
@@ -32,7 +36,10 @@ fun parseServerMessage(raw: String): ServerMessage {
         "partial" -> ServerMessage.Partial(json.optString("text"))
         "final" -> ServerMessage.Final(json.optString("text"))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
-        "error" -> ServerMessage.Error(json.optString("detail").ifEmpty { "error" })
+        "error" -> ServerMessage.Error(
+            json.optString("detail").ifEmpty { "error" },
+            json.optString("error_code").ifEmpty { null }.takeUnless { json.isNull("error_code") },
+        )
         "session" -> ServerMessage.Session(
             billing = json.optString("billing"),
             reason = json.optString("reason").ifEmpty { null }.takeUnless { json.isNull("reason") },

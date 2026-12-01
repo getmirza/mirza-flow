@@ -192,7 +192,7 @@ fun describe(sub: DictationSubscription): String = listOfNotNull(nowLine(sub), l
 /** How the time is counted, the same for everyone. */
 fun rules(): String = tr("• فقط مدت ضبطِ دیکتهٔ آنلاین کم می‌شود.\n• دیکتهٔ آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکتهٔ آنلاین با سکه حساب می‌شود.", "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.")
 
-private fun endDate(iso: String): String? = runCatching {
+internal fun endDate(iso: String): String? = runCatching {
     val date = runCatching { OffsetDateTime.parse(iso).toLocalDate() }.getOrElse { LocalDateTime.parse(iso).toLocalDate() }
     Dates.fullDate(date, jalali = AppLanguage.isFa)
 }.getOrNull()

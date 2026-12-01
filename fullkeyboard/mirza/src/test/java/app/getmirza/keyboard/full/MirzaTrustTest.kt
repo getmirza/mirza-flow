@@ -287,20 +287,27 @@ class MirzaTrustTest {
     }
 
     @Test
-    fun `C2b the first-run screen asks once, «موافقم» turns reports on and «نه، ممنون» leaves them off`() {
+    fun `C2b the settings card asks once after a few days, «موافقم» turns reports on and «نه» leaves them off`() {
+        // Owner, 1 Dec (flow screen 11): no longer a full page right after the first run; a short card on top of
+        // Settings after three days of use. Its «بیشتر بخوانید» still opens the whole disclosure.
         val home = Robolectric.buildActivity(Activity::class.java).setup().get()
-        MirzaWordReports.askOnce(home)
+        val prefs = app.getmirza.qalam.Prefs(context)
+        prefs.firstOpenAtMs = System.currentTimeMillis()
+        assertNull("not in the first days", MirzaWordReports.consentCard(home) {})
+        prefs.firstOpenAtMs = System.currentTimeMillis() - 4 * 24 * 60 * 60 * 1000L
+        var answered = false
+        val card = MirzaWordReports.consentCard(home) { answered = true }!!
+        val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("says passwords and whole texts are never sent", texts.any { it.contains("متن کامل و رمزها هرگز فرستاده نمی‌شود") })
+        kb.views(card).first { it.contentDescription == MirzaWordReports.MORE }.performClick()
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(home).nextStartedActivity?.component?.className)
-
         val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
-        val views = kb.views(screen.window.decorView)
-        val texts = views.filterIsInstance<TextView>().map { it.text.toString() }
-        assertTrue("says the words go to the server for analysis and evaluation", texts.any { it.contains("برای تحلیل و ارزیابی به سرور") })
-        views.first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
+        assertTrue("the whole disclosure says the words go to the server for analysis and evaluation",
+            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("برای تحلیل و ارزیابی به سرور") })
+        kb.views(card).first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
         assertTrue(MirzaWordReports.isOn(context))
-        assertTrue(screen.isFinishing)
-        MirzaWordReports.askOnce(home)
-        assertNull("asked once", shadowOf(home).nextStartedActivity)
+        assertTrue("the card goes away", answered)
+        assertNull("asked once", MirzaWordReports.consentCard(home) {})
 
         val again = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         kb.views(again.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()

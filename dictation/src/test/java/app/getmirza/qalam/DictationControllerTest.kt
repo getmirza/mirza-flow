@@ -250,6 +250,26 @@ class DictationControllerTest {
         assertEquals("خط بعد", ports.cleanupArgs?.first)
     }
 
+    // Owner, 1 Dec (flow screen 10): when the gift or the package is used up the keyboard says so and offers the
+    // subscriptions and the free offline dictation; it must know the failure is "no credit", not a broken link.
+    @Test
+    fun `a refusal for no credit is marked, so the keyboard can offer the ways on`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("x", code = "insufficient_quota"))
+        val failed = controller.state as DictationState.Failed
+        assertTrue("marked as no credit", failed.noCredit)
+        assertEquals(DictationState.NO_CREDIT_TEXT, failed.message)
+    }
+
+    @Test
+    fun `other server errors are not marked as no credit`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("Audio buffer exceeds limit"))
+        assertEquals(false, (controller.state as DictationState.Failed).noCredit)
+    }
+
     // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.
     @Test
     fun `a session refused while hints were sent is tried once again without hints`() {

@@ -19,7 +19,13 @@ sealed interface DictationState {
     data class AsyncRecording(val message: String) : DictationState
     data class Finishing(val live: String) : DictationState
     data object Cleaning : DictationState
-    data class Failed(val message: String) : DictationState
+    /** [noCredit]: refused because nothing pays for online dictation now (no hours left and no coins). */
+    data class Failed(val message: String, val noCredit: Boolean = false) : DictationState
+
+    companion object {
+        /** What the keyboard says when the gift or the package is used up (owner, 1 Dec, flow screen 10). */
+        val NO_CREDIT_TEXT get() = tr("هدیه‌ی دیکته تمام شد. می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Your dictation gift is used up. You can subscribe, or go on with free offline dictation.")
+    }
 }
 
 /**
@@ -853,11 +859,13 @@ class DictationController(
                 report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
                 val raw = transcript.liveText.trim()
-                if (raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
+                if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
                     deliver(raw, liveOrigin())
                     set(DictationState.Idle)
+                } else if (message.noCredit) {
+                    fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
                 } else {
                     fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
                 }
@@ -930,7 +938,7 @@ class DictationController(
         }
     }
 
-    private fun fail(message: String) {
+    private fun fail(message: String, noCredit: Boolean = false) {
         if (state is DictationState.Failed) return
         report("dictation_failed", message)
         ports.stopMic()
@@ -941,7 +949,7 @@ class DictationController(
         keepSpool()
         handOnKeptAudio()
         inAsyncMode = false
-        set(DictationState.Failed(message))
+        set(DictationState.Failed(message, noCredit))
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */

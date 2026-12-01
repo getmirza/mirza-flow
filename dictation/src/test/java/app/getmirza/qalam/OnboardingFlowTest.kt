@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import app.getmirza.qalam.OnboardingStep.BUBBLE
+import app.getmirza.qalam.OnboardingStep.DONE
 import app.getmirza.qalam.OnboardingStep.DOWNLOAD
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
@@ -19,8 +20,8 @@ class OnboardingFlowTest {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
     }
 
-    @Test fun `the keyboard app ends with the try screen`() {
-        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
+    @Test fun `the keyboard app ends with the try screen and its success page`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY, DONE), OnboardingFlow.shown(tryScreen = true))
     }
 
     @Test fun `offline without the engine goes to the download`() {
@@ -50,8 +51,9 @@ class OnboardingFlowTest {
 
     @Test fun `keyboard cannot advance while anything is missing`() {
         for (on in listOf(false, true)) for (inUse in listOf(false, true)) for (mic in listOf(false, true)) {
-            val complete = on && inUse && mic
             for (tryScreen in listOf(false, true)) {
+                // The keyboard app asks for the microphone on its try screen (owner, 1 Dec: no page of its own).
+                val complete = on && inUse && (mic || tryScreen)
                 val expected = if (!complete) KEYBOARD else if (tryScreen) TRY else READY
                 assertEquals("on=$on inUse=$inUse mic=$mic try=$tryScreen", expected,
                     OnboardingFlow.afterKeyboard(on, inUse, mic, tryScreen))
@@ -63,6 +65,24 @@ class OnboardingFlowTest {
         assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = true, tryScreen = true))
     }
 
+    @Test fun `the keyboard app needs no microphone step before its try screen`() {
+        // Owner, 1 Dec: the separate microphone page added a tap; Android asks on the first tap of the keyboard's mic.
+        assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true))
+    }
+
+    @Test fun `qalam still waits for the microphone`() {
+        assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = false))
+    }
+
+    @Test fun `a try with text goes to the success page, a skipped one ends the run`() {
+        assertEquals(DONE, OnboardingFlow.afterTry("سلام، فردا جلسه داریم."))
+        assertEquals(READY, OnboardingFlow.afterTry("  "))
+    }
+
+    @Test fun `the success page keeps its place on a turn of the phone`() {
+        assertEquals(DONE, OnboardingFlow.restore("DONE", signedIn = false, offlineReady = false))
+    }
+
 
     // ---- Back ---------------------------------------------------------------------------------------
 
@@ -72,7 +92,7 @@ class OnboardingFlowTest {
     }
 
     @Test fun `other steps have no back`() {
-        for (s in listOf(WELCOME, MODE, KEYBOARD, BUBBLE, TRY, READY)) assertNull(s.name, OnboardingFlow.backFrom(s))
+        for (s in listOf(WELCOME, MODE, KEYBOARD, BUBBLE, TRY, DONE, READY)) assertNull(s.name, OnboardingFlow.backFrom(s))
     }
 
     // ---- Restoring a saved step ---------------------------------------------------------------------

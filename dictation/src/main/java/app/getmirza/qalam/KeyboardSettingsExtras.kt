@@ -26,6 +26,9 @@ class SettingsSection(
 object KeyboardSettingsExtras {
     var sections: ((Activity) -> List<SettingsSection>)? = null
 
-    /** Called each time the settings home shows (the full keyboard asks its first-run question here, spec ا۶). */
-    var onShown: ((Activity) -> Unit)? = null
+    /**
+     * A short card for the top of the settings home, or null (the full keyboard's words question after a few days of
+     * use, owner 1 Dec). The card calls its second argument once answered, to be taken away.
+     */
+    var topCard: ((Activity, () -> Unit) -> View?)? = null
 }

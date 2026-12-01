@@ -56,6 +56,11 @@ class AccountActivity : android.app.Activity() {
     private val photo by lazy { ProfilePhotoRow(this, api, io) }
     private lateinit var offline: OfflineCard
     private lateinit var subscription: SubscriptionCard
+    /** The full keyboard's settings (owner, 1 Dec): the gift card on top, buying on its own page. */
+    private lateinit var gift: GiftCard
+    private val accountCard by lazy { card { addView(account) } }
+    /** A short card on top from the full keyboard (the words question after a few days, flow screen 11). */
+    private val topCards by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     /** Test builds look for a new version here too («بررسی به‌روزرسانی»); the stores update their own apps. */
     private var updater: AppUpdater? = null
     /** The three sign-in choices, while signed out. */
@@ -78,6 +83,7 @@ class AccountActivity : android.app.Activity() {
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
+        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() })
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
@@ -99,17 +105,27 @@ class AccountActivity : android.app.Activity() {
             addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
             // The full keyboard's app opens here: while the keyboard is not on or not chosen, say so first.
             if (sections != null) addView(setupRow)
-            addView(card { addView(account) })
-            addView(subscription.view)
             if (sections == null) {
+                addView(accountCard)
+                addView(subscription.view)
                 addView(settings.view)
                 addView(support)
             } else {
+                // The full keyboard (owner, 1 Dec, flow screen 7): the gift on top, then the settings, then the
+                // account with «اشتراک‌ها»; no purchase button on this page.
+                addView(topCards)
+                addView(gift.view)
                 addView(card(padV = 4) {
                     sections.forEachIndexed { i, section ->
                         if (i > 0) addView(rowDivider(this@AccountActivity))
                         addView(sectionRow(section))
                     }
+                })
+                addView(accountCard)
+                addView(card(padV = 4) {
+                    addView(sectionRow(SettingsSection(tr("اشتراک‌ها", "Subscriptions"), tr("هدیه، بسته‌های ماهانه، دیکته‌ی آفلاین", "Gift, monthly plans, offline dictation"), null) {
+                        startActivity(Intent(this@AccountActivity, SubscriptionsActivity::class.java))
+                    }))
                 })
             }
             addView(privacyButton())
@@ -128,7 +144,19 @@ class AccountActivity : android.app.Activity() {
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         drawAccount()
+        if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) showSignIn()
         Monitoring.screen("keyboard_app_settings")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_SIGN_IN, false)) showSignIn()
+    }
+
+    /** «ورود و گرفتن هدیه»: the account card with its sign-in, in view. */
+    private fun showSignIn() {
+        closeSection()
+        mainPage.post { (mainPage as? android.widget.ScrollView)?.smoothScrollTo(0, accountCard.top) }
     }
 
     /** «کیبرد میرزا روشن نیست»: one line, a tap fixes it; hidden once the keyboard is on and chosen. */
@@ -227,7 +255,7 @@ class AccountActivity : android.app.Activity() {
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکتهٔ بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             // Kept while the page is only drawn again, so a phone number typed here stays.
-            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh() }).also { signInPanel = it }
+            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); gift.refresh() }).also { signInPanel = it }
             account.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
@@ -236,12 +264,15 @@ class AccountActivity : android.app.Activity() {
         super.onResume()
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
-        subscription.refresh()
+        if (KeyboardSettingsExtras.sections != null) {
+            gift.refresh()
+            topCards.removeAllViews()
+            KeyboardSettingsExtras.topCard?.invoke(this) { topCards.removeAllViews() }?.let { topCards.addView(it) }
+        } else subscription.refresh()
         settings.refresh()
         offline.refresh()
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
         refreshCaptions()
-        KeyboardSettingsExtras.onShown?.invoke(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -265,7 +296,9 @@ class AccountActivity : android.app.Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val PRIVACY_URL = "https://getmirza.ir/privacy"
+    companion object {
+        private const val PRIVACY_URL = "https://getmirza.ir/privacy"
+        /** Opened to sign in (from «اشتراک‌ها»): the account card is scrolled into view. */
+        const val EXTRA_SIGN_IN = "app.getmirza.keyboard.SIGN_IN"
     }
 }

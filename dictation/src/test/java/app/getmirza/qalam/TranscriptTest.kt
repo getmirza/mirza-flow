@@ -68,4 +68,15 @@ class TranscriptTest {
         // A mode without an attempt means nothing and is not sent.
         assertTrue(!JSONObject(realtimeConfigJson(16_000, attemptMode = ATTEMPT_SEGMENTS)).has("attempt_mode"))
     }
+
+    @Test fun `an error keeps the server's code, so no credit can be told apart`() {
+        val m = parseServerMessage("""{"type":"error","error_code":"insufficient_quota","detail":"x"}""") as ServerMessage.Error
+        assertEquals("insufficient_quota", m.code)
+        assertEquals(true, m.noCredit)
+        val exhausted = parseServerMessage("""{"type":"error","error_code":"subscription_exhausted","detail":"x"}""") as ServerMessage.Error
+        assertEquals(true, exhausted.noCredit)
+        val other = parseServerMessage("""{"type":"error","detail":"Realtime session failed"}""") as ServerMessage.Error
+        assertEquals(null, other.code)
+        assertEquals(false, other.noCredit)
+    }
 }

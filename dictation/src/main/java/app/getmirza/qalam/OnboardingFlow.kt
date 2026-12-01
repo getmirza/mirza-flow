@@ -1,7 +1,7 @@
 package app.getmirza.qalam
 
 /** The first-run steps, in the order the user meets them. Saved by name in prefs (see [OnboardingFlow.restore]). */
-enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, READY }
+enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, DONE, READY }
 
 /** How dictation is processed, chosen once in the first run. [OFFLINE] is `Prefs.useOfflineModel = true`. */
 enum class ProcessingMode { OFFLINE, ONLINE }
@@ -19,7 +19,7 @@ object OnboardingFlow {
      */
     fun shown(tryScreen: Boolean): List<OnboardingStep> =
         listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD) +
-            if (tryScreen) listOf(OnboardingStep.TRY) else emptyList()
+            if (tryScreen) listOf(OnboardingStep.TRY, OnboardingStep.DONE) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -32,11 +32,12 @@ object OnboardingFlow {
     fun afterDownload(ready: Boolean): OnboardingStep = if (ready) OnboardingStep.KEYBOARD else OnboardingStep.DOWNLOAD
 
     /**
-     * The keyboard step is done only when all three are: on in Android's list, in use, microphone allowed. Then the
-     * keyboard app shows its last screen ([tryScreen]: «کیبرد را امتحان کنید»); Qalam goes on at once.
+     * The keyboard step is done when the keyboard is on in Android's list and in use. Qalam also waits for the
+     * microphone; the keyboard app ([tryScreen]) asks for it on its try screen, at the first tap of the keyboard's
+     * microphone (owner, 1 Dec: a page of its own was one tap too many).
      */
     fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean, tryScreen: Boolean): OnboardingStep = when {
-        !(on && inUse && mic) -> OnboardingStep.KEYBOARD
+        !(on && inUse && (mic || tryScreen)) -> OnboardingStep.KEYBOARD
         tryScreen -> OnboardingStep.TRY
         else -> OnboardingStep.READY
     }
@@ -68,6 +69,9 @@ object OnboardingFlow {
         }
     }
 
-    /** The try screen is done once dictated text reached its field: then «تمام» shows instead of «بعداً». */
+    /** The try screen is done once dictated text reached its field: then «ادامه» shows instead of «بعداً». */
     fun tried(text: String): Boolean = text.isNotBlank()
+
+    /** Leaving the try screen: with text, the «عالی شد!» page shows it back; skipped, the first run ends. */
+    fun afterTry(text: String): OnboardingStep = if (tried(text)) OnboardingStep.DONE else OnboardingStep.READY
 }
