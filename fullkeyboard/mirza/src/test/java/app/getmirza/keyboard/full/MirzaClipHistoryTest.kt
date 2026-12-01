@@ -46,12 +46,15 @@ class MirzaClipHistoryTest {
         assertFalse(h.pin(again, again[0].id, false)[0].pinned)
     }
 
+    // Owner, 1 Dec: after each new install the history looked empty, and an hour was too short a life. A day now.
     @Test
-    fun `unpinned items expire after an hour`() {
-        assertEquals(60 * minute, MirzaClipHistory.EXPIRY_MS)
+    fun `unpinned items expire after a day`() {
+        val hour = 60 * minute
+        assertEquals(24 * hour, MirzaClipHistory.EXPIRY_MS)
         val items = h.add(emptyList(), "x", now = 0)
-        assertEquals(1, h.prune(items, now = 59 * minute).size)
-        assertEquals(0, h.prune(items, now = 60 * minute).size)
+        assertEquals(1, h.prune(items, now = 2 * hour).size)
+        assertEquals(1, h.prune(items, now = 24 * hour - minute).size)
+        assertEquals(0, h.prune(items, now = 24 * hour).size)
         // A clock set back does not keep an item forever, and does not drop it at once either.
         assertEquals(1, h.prune(items, now = -5 * minute).size)
     }

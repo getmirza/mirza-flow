@@ -1,7 +1,6 @@
 package app.getmirza.qalam
 
 import app.getmirza.qalam.OnboardingStep.BUBBLE
-import app.getmirza.qalam.OnboardingStep.DONE
 import app.getmirza.qalam.OnboardingStep.DOWNLOAD
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
@@ -21,7 +20,7 @@ class OnboardingFlowTest {
     }
 
     @Test fun `the keyboard app ends with the try screen and its success page`() {
-        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY, DONE), OnboardingFlow.shown(tryScreen = true))
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
     }
 
     @Test fun `offline without the engine goes to the download`() {
@@ -74,13 +73,15 @@ class OnboardingFlowTest {
         assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = false))
     }
 
-    @Test fun `a try with text goes to the success page, a skipped one ends the run`() {
-        assertEquals(DONE, OnboardingFlow.afterTry("سلام، فردا جلسه داریم."))
+    // Owner, 1 Dec (phone test of alpha52): the «عالی شد!» page added nothing. The try screen says it worked, and
+    // «تمام» there ends the run.
+    @Test fun `a try ends the run, with text or skipped`() {
+        assertEquals(READY, OnboardingFlow.afterTry("سلام، فردا جلسه داریم."))
         assertEquals(READY, OnboardingFlow.afterTry("  "))
     }
 
-    @Test fun `the success page keeps its place on a turn of the phone`() {
-        assertEquals(DONE, OnboardingFlow.restore("DONE", signedIn = false, offlineReady = false))
+    @Test fun `a saved success page from an older version ends the run`() {
+        assertEquals(READY, OnboardingFlow.restore("DONE", signedIn = false, offlineReady = false))
     }
 
 
@@ -92,7 +93,7 @@ class OnboardingFlowTest {
     }
 
     @Test fun `other steps have no back`() {
-        for (s in listOf(WELCOME, MODE, KEYBOARD, BUBBLE, TRY, DONE, READY)) assertNull(s.name, OnboardingFlow.backFrom(s))
+        for (s in listOf(WELCOME, MODE, KEYBOARD, BUBBLE, TRY, OnboardingStep.DONE, READY)) assertNull(s.name, OnboardingFlow.backFrom(s))
     }
 
     // ---- Restoring a saved step ---------------------------------------------------------------------

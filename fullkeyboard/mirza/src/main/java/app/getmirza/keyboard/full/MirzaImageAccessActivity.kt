@@ -12,15 +12,19 @@ import app.getmirza.qalam.Snack
 import app.getmirza.qalam.tr
 
 /**
- * Image access at first use (spec ک۵): opened from the clipboard page's «اجازه» only. It says in plain words what the
- * access is for, then Android asks. «نه، ممنون» or Android's «اجازه نمی‌دهم» is remembered and the page stops asking.
+ * Image access (spec ک۵): opened from the clipboard page's «اجازه», or later from its quiet line. It says in plain
+ * words what the access is for, then Android asks. «نه، ممنون» or Android's «اجازه نمی‌دهم» is remembered: the page
+ * keeps one quiet line, and when Android no longer asks, the app's page in Android's settings opens.
  */
 class MirzaImageAccessActivity : Activity() {
     private var asking = false
+    /** «نه» or Android's refusal came before: Android may answer by itself now, without showing its question. */
+    private var wasDeclined = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (MirzaImageAccess.isGranted(this)) return finish()
+        wasDeclined = MirzaImageAccess.declined(this) || MirzaImageAccess.isPartial(this)
         val dialog = MirzaDialog.show(
             this,
             tr("نمایش عکس‌های صفحه", "Show screenshots"),
@@ -49,6 +53,15 @@ class MirzaImageAccessActivity : Activity() {
             applicationContext,
             tr("برای نمایش عکس صفحه‌ی تازه، دسترسی به همه‌ی عکس‌ها لازم است. می‌توانید آن را در تنظیمات اندروید بدهید.", "To show new screenshots, Mirza needs access to all photos. You can allow it in Android's settings."),
         )
+        // Declined before and denied at once with no explanation to give: Android no longer asks for this app, so its
+        // page in Android's settings is where the person can allow it (owner, 1 Dec).
+        if (!full && wasDeclined && !shouldShowRequestPermissionRationale(MirzaImageAccess.permission)) {
+            Monitoring.event("keyboard_image_access_settings_opened")
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+                Snack.show(applicationContext, tr("در «اجازه‌ها»، «عکس‌ها» را اجازه بدهید.", "Under Permissions, allow Photos."), long = true)
+            }
+        }
         answer(full)
     }
 

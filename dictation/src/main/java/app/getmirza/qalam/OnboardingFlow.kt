@@ -19,7 +19,7 @@ object OnboardingFlow {
      */
     fun shown(tryScreen: Boolean): List<OnboardingStep> =
         listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD) +
-            if (tryScreen) listOf(OnboardingStep.TRY, OnboardingStep.DONE) else emptyList()
+            if (tryScreen) listOf(OnboardingStep.TRY) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -61,6 +61,8 @@ object OnboardingFlow {
             // Screens that are no longer shown: the welcome page does their work now, or the run is done.
             OnboardingStep.MODE, OnboardingStep.SIGN_IN -> if (signedIn) OnboardingStep.KEYBOARD else OnboardingStep.WELCOME
             OnboardingStep.BUBBLE -> OnboardingStep.READY
+            // «عالی شد!» is no longer shown (owner, 1 Dec): the try screen ends the run.
+            OnboardingStep.DONE -> OnboardingStep.READY
             // The try screen goes back through the keyboard check, which passes on to it again when all is still on
             // (owner, 30 Nov: a turn of the phone must not skip the moment the user first sees Mirza write).
             OnboardingStep.TRY -> OnboardingStep.KEYBOARD
@@ -69,9 +71,13 @@ object OnboardingFlow {
         }
     }
 
-    /** The try screen is done once dictated text reached its field: then «ادامه» shows instead of «بعداً». */
+    /** The try screen is done once dictated text reached its field: then «تمام» shows instead of «بعداً». */
     fun tried(text: String): Boolean = text.isNotBlank()
 
-    /** Leaving the try screen: with text, the «عالی شد!» page shows it back; skipped, the first run ends. */
-    fun afterTry(text: String): OnboardingStep = if (tried(text)) OnboardingStep.DONE else OnboardingStep.READY
+    /**
+     * Leaving the try screen ends the first run, with text or skipped. The «عالی شد!» page after it was dropped (owner,
+     * 1 Dec, phone test: it added nothing); the try screen itself says it worked.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun afterTry(text: String): OnboardingStep = OnboardingStep.READY
 }

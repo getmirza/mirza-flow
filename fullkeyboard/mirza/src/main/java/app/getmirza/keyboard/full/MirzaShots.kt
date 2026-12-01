@@ -127,6 +127,8 @@ class MirzaShots(
         object None : PageRow()
         /** Image access was never asked: the page offers it (first use). */
         object Ask : PageRow()
+        /** Access was declined (or only some photos given): one quiet line says how to allow it (owner, 1 Dec). */
+        object AskAgain : PageRow()
         data class Newest(val shot: Shot) : PageRow()
     }
 
@@ -211,7 +213,7 @@ class MirzaShots(
 
     fun pageRow(): PageRow = when {
         blocked() -> PageRow.None
-        !granted() -> if (MirzaImageAccess.declined(context) || MirzaImageAccess.isPartial(context)) PageRow.None else PageRow.Ask
+        !granted() -> if (MirzaImageAccess.declined(context) || MirzaImageAccess.isPartial(context)) PageRow.AskAgain else PageRow.Ask
         else -> newest?.takeIf { now() - it.takenAt in -MirzaShotChip.CLOCK_SLACK_MS until CARD_MS }?.let { PageRow.Newest(it) } ?: PageRow.None
     }
 
@@ -283,15 +285,16 @@ class MirzaShots(
     }
 }
 
-/** Screenshots from Android's image library: the newest image in a «Screenshots» folder. */
+/** Screenshots from Android's image library: the newest image that [selection] calls a screenshot. */
 class MediaStoreShotSource(private val context: Context) : ShotSource {
     private val images: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
 
     override fun newest(): Shot? {
         val path = if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Images.Media.DATA
+        val (where, whereArgs) = selection(path)
         val args = Bundle().apply {
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$path LIKE ?")
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%Screenshot%"))
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, whereArgs)
             putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media.DATE_ADDED))
             putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
@@ -303,6 +306,17 @@ class MediaStoreShotSource(private val context: Context) : ShotSource {
             return Shot(id, Uri.withAppendedPath(images, id.toString()).toString(), c.getLong(1) * 1000)
         }
         return null
+    }
+
+    companion object {
+        /**
+         * Which images are screenshots: a «Screenshots» folder anywhere (Pictures/Screenshots on Pixel, DCIM/Screenshots
+         * on Samsung and Xiaomi), a file named «Screenshot…» saved elsewhere, or a folder Android calls «Screenshots».
+         * LIKE is case-blind for these letters.
+         */
+        fun selection(pathColumn: String): Pair<String, Array<String>> =
+            "($pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?)" to
+                arrayOf("%Screenshot%", "Screenshot%", "%Screenshot%")
     }
 
     override fun open(shot: Shot): InputStream? = context.contentResolver.openInputStream(Uri.parse(shot.uri))

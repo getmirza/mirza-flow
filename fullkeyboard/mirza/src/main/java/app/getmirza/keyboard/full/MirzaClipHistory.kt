@@ -18,12 +18,13 @@ data class ClipItem(
 
 /**
  * The clipboard history's rules (spec ک۱), as pure functions on an immutable list, newest first.
- * Defaults (chosen for B3): unpinned items expire after 1 hour (like Gboard); at most 30 unpinned and 30 pinned
+ * Defaults (chosen for B3): unpinned items expire after 24 hours (owner, 1 Dec: 1 hour, like Gboard, looked like a
+ * wiped history after each install); at most 30 unpinned and 30 pinned
  * items; one item at most 5,000 characters (longer copies are not kept, they still paste from the system clipboard);
  * at most 60,000 characters in all.
  */
 object MirzaClipHistory {
-    const val EXPIRY_MS = 60 * 60 * 1000L
+    const val EXPIRY_MS = 24 * 60 * 60 * 1000L
     const val MAX_ITEMS = 30
     const val MAX_PINNED = 30
     const val MAX_ITEM_CHARS = 5_000

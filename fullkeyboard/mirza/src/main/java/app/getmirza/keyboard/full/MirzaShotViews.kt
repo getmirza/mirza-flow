@@ -118,6 +118,7 @@ class MirzaShotChipView(context: Context, private val palette: TopBarPalette, pr
 object MirzaShotCard {
     const val TAG = "shot"
     const val TAG_ASK = "shot-ask"
+    const val TAG_ASK_AGAIN = "shot-ask-again"
 
     fun build(context: Context, palette: TopBarPalette, shots: MirzaShots, row: MirzaShots.PageRow, onMenu: (Shot) -> Unit, onAction: (ShotAction, Shot?) -> Unit): View? = when (row) {
         MirzaShots.PageRow.None -> null
@@ -152,6 +153,25 @@ object MirzaShotCard {
                     isClickable = true
                     setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onAction(action, null) }
                 }, LinearLayout.LayoutParams(0, context.dp(30), 1f).apply { if (tag == "not-now") marginStart = context.dp(6) })
+            })
+        }
+        // After «نه» or «selected photos only» (owner, 1 Dec: screenshots never showed and nothing said why).
+        MirzaShots.PageRow.AskAgain -> LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            tag = TAG_ASK_AGAIN
+            background = outline(context, palette)
+            setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
+            minimumHeight = context.dp(MirzaClipboardPanel.TILE_DP)
+            contentDescription = tr("اجازه‌ی دیدن اسکرین‌شات‌ها", "Allow screenshots")
+            isClickable = true
+            setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onAction(ShotAction.ALLOW, null) }
+            addView(TextView(context).apply {
+                text = tr("برای دیدن اسکرین‌شات‌ها اینجا بزنید و اجازه بدهید.", "Tap here and allow access to see your screenshots.")
+                textSize = 12f
+                setTextColor(palette.icon)
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             })
         }
         is MirzaShots.PageRow.Newest -> picture(

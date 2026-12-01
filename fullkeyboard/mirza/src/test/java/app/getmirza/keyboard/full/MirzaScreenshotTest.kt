@@ -147,6 +147,33 @@ class MirzaScreenshotTest {
         assertTrue(MirzaImageAccess.declined(context))
         page.hide(); page.show(800, 0)
         assertTrue("not asked again", tagged(page.view, MirzaShotCard.TAG_ASK).isEmpty())
+        // Owner, 1 Dec: screenshots never showed and nothing said why. After «نه» one quiet line stays, and a tap on
+        // it opens the explanation again.
+        val line = tagged(page.view, MirzaShotCard.TAG_ASK_AGAIN).single()
+        assertTrue(views(line).filterIsInstance<TextView>().any { it.text == "برای دیدن اسکرین‌شات‌ها اینجا بزنید و اجازه بدهید." })
+        line.performClick()
+        assertEquals(ShotAction.ALLOW to null, actions.last())
+    }
+
+    @Test
+    fun `ک۵ when android no longer asks, «اجازه می‌دهم» opens the app's page in android settings`() {
+        MirzaImageAccess.setDeclined(context, true)
+        val activity = org.robolectric.Robolectric.buildActivity(MirzaImageAccessActivity::class.java).setup().get()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        views(dialog.window!!.decorView).filterIsInstance<TextView>().first { it.text == "اجازه می‌دهم" }.performClick()
+        idle()
+        // Denied at once, and Android would not explain again: it answers by itself from now on.
+        activity.onRequestPermissionsResult(41, arrayOf(MirzaImageAccess.permission), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
+        val next = shadowOf(activity).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, next?.action)
+        assertEquals("package:" + context.packageName, next?.dataString)
+    }
+
+    @Test
+    fun `ک۵ screenshots are found in every usual folder and by their file name`() {
+        val (selection, args) = MediaStoreShotSource.selection("relative_path")
+        assertEquals("(relative_path LIKE ? OR _display_name LIKE ? OR bucket_display_name LIKE ?)", selection)
+        assertEquals(listOf("%Screenshot%", "Screenshot%", "%Screenshot%"), args.toList())
     }
 
     @Test
@@ -439,14 +466,15 @@ class MirzaScreenshotTest {
     }
 
     @Test
-    fun `ک۵ partial photo access counts as no access and the page does not ask again`() {
+    fun `ک۵ partial photo access counts as no access and the page offers only the quiet line`() {
         // Android 14: «فقط عکس‌های انتخاب‌شده» grants only READ_MEDIA_VISUAL_USER_SELECTED.
         shadowOf(context).grantPermissions(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         val source = FakeSource(fresh())
         val shots = shots(source)
         shots.onStartInput(); idle()
         assertEquals(0, source.calls)
-        assertEquals("not offered again", MirzaShots.PageRow.None, shots.pageRow())
+        // Owner, 1 Dec: a quiet line says what to do instead of nothing (the explanation said what full access is for).
+        assertEquals(MirzaShots.PageRow.AskAgain, shots.pageRow())
     }
 
     @Test
