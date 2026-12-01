@@ -46,7 +46,7 @@ class MirzaSavedTextsActivity : Activity() {
 
         val shortcut = EditText(this).apply {
             styleOutlined()
-            hint = tr("واژهٔ کوتاه (مثلاً «آدرس»)", "Short word (e.g. «adr»)")
+            hint = tr("واژه‌ی کوتاه (مثلاً «آدرس»)", "Short word (e.g. «adr»)")
             isSingleLine = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(MirzaSavedTexts.MAX_SHORTCUT))
             // What is typed here is the person's private data: no keyboard may learn it (review of #85).
@@ -64,7 +64,7 @@ class MirzaSavedTextsActivity : Activity() {
         val page = scrollPage {
             addView(pageHeader(tr("متن‌های آماده", "Saved texts"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card {
-                addView(text(tr("واژهٔ کوتاه را بنویس تا متن در نوار بالای کیبرد بیاید. «امروز» تاریخ امروز را می‌دهد. این متن‌ها فقط روی همین گوشی می‌مانند.", "Type the short word and the text shows in the keyboard's bar. «امروز» gives today's date. These texts stay on this phone."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+                addView(text(tr("واژه‌ی کوتاه را بنویس تا متن در نوار بالای کیبرد بیاید. «امروز» تاریخ امروز را می‌دهد. این متن‌ها فقط روی همین گوشی می‌مانند.", "Type the short word and the text shows in the keyboard's bar. «امروز» gives today's date. These texts stay on this phone."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
                 addView(shortcut, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
                 addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
                 addView(primaryButton(tr("افزودن", "Add")) {
@@ -75,7 +75,7 @@ class MirzaSavedTextsActivity : Activity() {
                             draw()
                         }
                         MirzaSavedTexts.Added.INVALID ->
-                            Toast.makeText(this@MirzaSavedTextsActivity, tr("یک واژهٔ بی‌فاصله و یک متن بنویس.", "Write one word without spaces and a text."), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MirzaSavedTextsActivity, tr("یک واژه‌ی بی‌فاصله و یک متن بنویس.", "Write one word without spaces and a text."), Toast.LENGTH_SHORT).show()
                         // The typed text stays in the fields, so nothing is lost while the person deletes an old one.
                         MirzaSavedTexts.Added.FULL ->
                             Toast.makeText(this@MirzaSavedTextsActivity, fullMessage(), Toast.LENGTH_LONG).show()

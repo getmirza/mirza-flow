@@ -183,7 +183,7 @@ class MirzaFeatureGuardTest {
         for (b in kb.buttons(bar)) assertTrue("${kb.name(b)} fills the bar's height, its icon centred", b.height == 46 && (b as ImageView).scaleType == ImageView.ScaleType.CENTER)
 
         kb.tap(bar, tr("بیشتر", "More"))
-        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحهٔ کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
+        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
@@ -383,7 +383,7 @@ class MirzaFeatureGuardTest {
         assertEquals(MirzaPrivacyPage.TITLE, sections[4].title)
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
-        assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقهٔ کلیپ‌بورد", "Clipboard history"))))
+        assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"))))
         assertTrue(rows(2).containsAll(listOf(tr("نمایش حرف بالای کلید", "Show letter above key"), tr("ردیف عدد", "Number row"))))
         assertTrue(rows(3).containsAll(listOf(tr("لرزش هنگام زدن کلید", "Vibrate on key press"), tr("صدای کلید", "Key sound"))))
     }

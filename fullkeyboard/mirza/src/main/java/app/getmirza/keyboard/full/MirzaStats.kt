@@ -72,9 +72,9 @@ object MirzaStats {
     fun number(n: Long): String = if (AppLanguage.isFa) Digits.to(n.toString(), DigitShape.PERSIAN) else n.toString()
     fun number(n: Int): String = number(n.toLong())
 
-    /** The settings row's line: «۴ واژه با صدا، ۶ ضربهٔ کمتر». */
+    /** The settings row's line: «۴ واژه با صدا، ۶ ضربه‌ی کمتر». */
     fun summary(c: Counts): String = tr(
-        "${number(c.voiceWords)} واژه با صدا، ${number(c.suggestionKeys + c.swipeKeys)} ضربهٔ کمتر",
+        "${number(c.voiceWords)} واژه با صدا، ${number(c.suggestionKeys + c.swipeKeys)} ضربه‌ی کمتر",
         "${number(c.voiceWords)} words by voice, ${number(c.suggestionKeys + c.swipeKeys)} key presses saved",
     )
 

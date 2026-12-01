@@ -34,7 +34,7 @@ import com.anysoftkeyboard.dictionaries.sqlite.FallbackUserDictionary
 import java.util.concurrent.Executors
 
 /**
- * «فرهنگ واژهٔ شخصی» (owner, 24 Nov): the words the keyboard learns or the person adds, per language, in Mirza's look.
+ * «فرهنگ واژه‌ی شخصی» (owner, 24 Nov): the words the keyboard learns or the person adds, per language, in Mirza's look.
  * Reads and writes the keyboard engine's own personal dictionary, so suggestions and swipe typing use the words.
  */
 class MirzaUserWordsActivity : Activity() {
@@ -52,12 +52,12 @@ class MirzaUserWordsActivity : Activity() {
 
         val input = EditText(this).apply {
             styleOutlined()
-            hint = tr("واژهٔ تازه", "New word")
+            hint = tr("واژه‌ی تازه", "New word")
             isSingleLine = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(48))
         }
         val page = scrollPage {
-            addView(pageHeader(tr("فرهنگ واژهٔ شخصی", "Personal dictionary"), textButton(tr("بستن", "Close")) { finish() }))
+            addView(pageHeader(tr("فرهنگ واژه‌ی شخصی", "Personal dictionary"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card {
                 addView(segmented(this@MirzaUserWordsActivity, LANGUAGE_NAMES, 0) { i -> open(LOCALES[i]) })
                 addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })

@@ -49,7 +49,7 @@ object MirzaPrivacyPage {
             onChange = { MirzaPrivacy.setUsage(activity, it) }
         })
         if (MirzaWordReports.shown) {
-            addView(ToggleRow(activity, WORDS, tr("واژهٔ تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
+            addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
                 isChecked = MirzaWordReports.isOn(activity)
                 // On opens the disclosure; only its «موافقم» turns reports on (C2 review 1, finding 5).
                 onChange = { on ->

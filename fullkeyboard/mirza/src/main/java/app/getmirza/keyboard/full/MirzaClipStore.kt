@@ -134,7 +134,7 @@ class MirzaClipStore(
         private const val PREFS = "mirza_clipboard"
         private const val HISTORY_ON = "history_on"
 
-        /** The settings switch «سابقهٔ کلیپ‌بورد» (on by default). */
+        /** The settings switch «سابقه‌ی کلیپ‌بورد» (on by default). */
         fun isHistoryOn(context: Context) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HISTORY_ON, true)
 

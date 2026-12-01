@@ -14,7 +14,7 @@ import app.getmirza.qalam.tr
 
 /**
  * The update's few screens outside the keyboard, over whatever is open (a see-through activity): the one-time
- * «اجازهٔ نصب از این برنامه» with a plain explanation, the start of the install after the person's tap (Android's own
+ * «اجازه‌ی نصب از این برنامه» with a plain explanation, the start of the install after the person's tap (Android's own
  * «نصب» screen opens over this one when the phone wants it), and «تازه‌ها» after an update.
  */
 class MirzaUpdateActivity : Activity() {
@@ -51,8 +51,8 @@ class MirzaUpdateActivity : Activity() {
             } else {
                 updater.startDownload(userAsked = true)
                 say(
-                    if (updater.route() == Route.SILENT) tr("دریافت نسخهٔ تازه شروع شد. وقتی تمام شد، پس از بستن کیبرد خودش نصب می‌شود.", "The new version is downloading. When it's done, it installs itself after you close the keyboard.")
-                    else tr("دریافت نسخهٔ تازه شروع شد. وقتی تمام شد، در نوار بالای کیبرد «به‌روزرسانی» را بزنید.", "The new version is downloading. When it's done, tap “Update” in the keyboard's top bar."),
+                    if (updater.route() == Route.SILENT) tr("دریافت نسخه‌ی تازه شروع شد. وقتی تمام شد، پس از بستن کیبرد خودش نصب می‌شود.", "The new version is downloading. When it's done, it installs itself after you close the keyboard.")
+                    else tr("دریافت نسخه‌ی تازه شروع شد. وقتی تمام شد، در نوار بالای کیبرد «به‌روزرسانی» را بزنید.", "The new version is downloading. When it's done, tap “Update” in the keyboard's top bar."),
                 )
             }
         }
@@ -65,7 +65,7 @@ class MirzaUpdateActivity : Activity() {
             this,
             tr("یک اجازه لازم است", "One permission needed"),
             tr(
-                "برای نصب نسخهٔ تازه، اندروید یک بار می‌پرسد که میرزا اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید. پس از آن، در بیشتر گوشی‌ها نسخه‌های تازه خودشان نصب می‌شوند.",
+                "برای نصب نسخه‌ی تازه، اندروید یک بار می‌پرسد که میرزا اجازه‌ی نصب داشته باشد. در صفحه‌ی بعد آن را روشن کنید و برگردید. پس از آن، در بیشتر گوشی‌ها نسخه‌های تازه خودشان نصب می‌شوند.",
                 "To install the new version, Android asks once whether Mirza may install apps. Turn it on on the next screen and come back. After that, on most phones new versions install themselves.",
             ),
             listOf(
@@ -73,7 +73,7 @@ class MirzaUpdateActivity : Activity() {
                 DialogButton(tr("رفتن به تنظیمات", "Open settings"), DialogButton.Style.PRIMARY) {
                     waitingForPermission = true
                     runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
-                        .onFailure { waitingForPermission = false; say(tr("صفحهٔ تنظیمات باز نشد.", "The settings screen didn't open.")) }
+                        .onFailure { waitingForPermission = false; say(tr("صفحه‌ی تنظیمات باز نشد.", "The settings screen didn't open.")) }
                 },
             ),
         )
@@ -83,7 +83,7 @@ class MirzaUpdateActivity : Activity() {
     private fun showNotes() {
         val version = intent.getStringExtra(EXTRA_VERSION).orEmpty()
         val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty().ifEmpty { tr("یادداشتی برای این نسخه نیست.", "There are no notes for this version.") }
-        val dialog = MirzaDialog.show(this, tr("تازه‌های نسخهٔ ${MirzaUpdateText.version(version)}", "What's new in $version"), notes, listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
+        val dialog = MirzaDialog.show(this, tr("تازه‌های نسخه‌ی ${MirzaUpdateText.version(version)}", "What's new in $version"), notes, listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
         dialog.setOnDismissListener { finish() }
     }
 

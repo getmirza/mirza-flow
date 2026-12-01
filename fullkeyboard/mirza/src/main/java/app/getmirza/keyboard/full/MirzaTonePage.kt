@@ -19,7 +19,7 @@ import app.getmirza.qalam.tr
 object MirzaTonePage {
     val TITLE get() = tr("لحن‌یاد", "Tone learner")
     val CLEAR get() = tr("پاک کردن همه", "Delete all")
-    val NOT_ENOUGH get() = tr("هنوز نوشتهٔ کافی نیست", "Not enough typing yet")
+    val NOT_ENOUGH get() = tr("هنوز نوشته‌ی کافی نیست", "Not enough typing yet")
     val OFF_HERE get() = tr("خاموش", "Off")
     val EMPTY get() = tr("هنوز چیزی یاد گرفته نشده است.", "Nothing learnt yet.")
 

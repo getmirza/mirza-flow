@@ -534,7 +534,7 @@ class MirzaToneServiceTest {
         for (said in listOf("خودِ متن نگه داشته نمی‌شود", "فقط روی همین گوشی", "در حالت خصوصی", "با صدا گفته‌اید", "چسبانده‌اید")) {
             assertTrue("«$said»", said in MirzaTone.STORED_NOTE)
         }
-        for (said in listOf("فقط وقتی خودتان «مثل خودم» را بزنید", "واژهٔ ثابت", "هیچ متنی از نوشته‌های قبلی شما در آن نیست", "روشن کردن لحن‌یاد یعنی")) {
+        for (said in listOf("فقط وقتی خودتان «مثل خودم» را بزنید", "واژه‌ی ثابت", "هیچ متنی از نوشته‌های قبلی شما در آن نیست", "روشن کردن لحن‌یاد یعنی")) {
             assertTrue("«$said»", said in MirzaTone.SENT_NOTE)
         }
         assertTrue("off by default is said", "تا خودتان روشنش نکنید خاموش است" in MirzaTone.CONTROL_NOTE)

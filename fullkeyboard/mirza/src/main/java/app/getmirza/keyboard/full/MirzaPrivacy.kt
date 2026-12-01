@@ -44,11 +44,11 @@ object MirzaPrivacy {
                 "در حالت خصوصی و در کادرهای حساس هیچ‌کدام از این‌ها انجام نمی‌شود.",
         ),
         // K3 (spec ص۹): the same words as the «لحن‌یاد» page and keyboard/PRIVACY_WORDS_DRAFT.md.
-        Line("شیوهٔ نوشتن شما در هر برنامه (اگر روشنش کنید)", Where.PHONE, MirzaTone.STORED_NOTE),
+        Line("شیوه‌ی نوشتن شما در هر برنامه (اگر روشنش کنید)", Where.PHONE, MirzaTone.STORED_NOTE),
         Line("«مثل خودم»", Where.SERVER, MirzaTone.SENT_NOTE),
         Line("گزارش استفاده", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید."),
         Line("گزارش خطا", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود."),
-        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبرد", Where.SERVER, "فقط با «موافقم» شما: واژهٔ تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل.") else null,
+        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبرد", Where.SERVER, "فقط با «موافقم» شما: واژه‌ی تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل.") else null,
     )
 
     /** What private mode does, for the page. */

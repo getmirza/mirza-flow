@@ -70,7 +70,7 @@ class MirzaOwner28bTest {
     @Test
     fun `the code page stays after Enter, for the next line of code, and it opens from the three dots`() {
         kb.tap(kb.topBar.view, tr("بیشتر", "More"))
-        kb.tap(kb.topBar.view, tr("صفحهٔ کد", "Code page"))
+        kb.tap(kb.topBar.view, tr("صفحه‌ی کد", "Code page"))
         val page = kb.service.keys().keyboardId
         assertEquals("the code page is open", com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_CODE_PAGE_ID, page)
         kb.press(KeyCodes.ENTER)

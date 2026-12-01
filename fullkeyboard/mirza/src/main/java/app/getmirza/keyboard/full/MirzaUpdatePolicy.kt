@@ -185,7 +185,7 @@ object MirzaUpdatePolicy {
     data class Device(
         val sdk: Int,
         val targetSdk: Int,
-        /** «اجازهٔ نصب از این برنامه» is on (PackageManager.canRequestPackageInstalls). */
+        /** «اجازه‌ی نصب از این برنامه» is on (PackageManager.canRequestPackageInstalls). */
         val canRequestInstalls: Boolean,
         /** The manifest declares UPDATE_PACKAGES_WITHOUT_USER_ACTION. */
         val declaresSilentPermission: Boolean,
@@ -315,15 +315,15 @@ object MirzaUpdateText {
 
     fun answer(answer: MirzaUpdatePolicy.Answer, running: String): String = when (answer) {
         MirzaUpdatePolicy.Answer.NOT_REACHED -> tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again.")
-        MirzaUpdatePolicy.Answer.LATEST -> tr("نسخهٔ شما (${version(running)}) تازه‌ترین است.", "Your version ($running) is the latest.")
-        MirzaUpdatePolicy.Answer.FOUND -> tr("نسخهٔ تازه آماده است.", "A new version is ready.")
+        MirzaUpdatePolicy.Answer.LATEST -> tr("نسخه‌ی شما (${version(running)}) تازه‌ترین است.", "Your version ($running) is the latest.")
+        MirzaUpdatePolicy.Answer.FOUND -> tr("نسخه‌ی تازه آماده است.", "A new version is ready.")
     }
 
     val chipUpdate get() = tr("به‌روزرسانی", "Update")
-    val chipReady get() = tr("نسخهٔ تازهٔ میرزا آماده است", "A new Mirza version is ready")
+    val chipReady get() = tr("نسخه‌ی تازه‌ی میرزا آماده است", "A new Mirza version is ready")
     val chipForced get() = tr("این نسخه باید به‌روز شود", "This version must be updated")
     fun chipDownloading(percent: Int?) =
-        tr("در حال دریافت نسخهٔ تازه", "Downloading the new version") + (percent?.let { " ${Dates.persianDigits(it.toString())}٪" } ?: "…")
+        tr("در حال دریافت نسخه‌ی تازه", "Downloading the new version") + (percent?.let { " ${Dates.persianDigits(it.toString())}٪" } ?: "…")
     val chipUpdated get() = tr("میرزا به‌روز شد", "Mirza was updated")
     val chipNotes get() = tr("تازه‌ها", "What's new")
     val close get() = tr("بستن", "Close")

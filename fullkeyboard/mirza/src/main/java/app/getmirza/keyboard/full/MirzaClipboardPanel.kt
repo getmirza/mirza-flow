@@ -190,7 +190,7 @@ class MirzaClipboardPanel(
         for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
         empty.text = when {
             all.isNotEmpty() -> ""
-            !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
         empty.visibility = if (all.isEmpty() && shotTile == null) View.VISIBLE else View.GONE
@@ -367,7 +367,7 @@ class MirzaClipboardPanel(
     private fun keepShot(shot: Shot) {
         // Refused (review TOPROW 1, F2): say why, and count no pin.
         val refusal = when {
-            !MirzaClipStore.isHistoryOn(context) -> tr("سابقهٔ کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
             !MirzaClipHistory.canPin(clipboard.store.visible()) -> tr("جای سنجاق تازه نیست؛ یکی را بردارید.", "No room for another pin; unpin one first.")
             else -> null
         }

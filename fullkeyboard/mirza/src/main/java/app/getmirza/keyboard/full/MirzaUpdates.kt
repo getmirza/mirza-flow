@@ -800,9 +800,9 @@ object MirzaUpdates {
 
     private fun offerDialog(activity: Activity, updater: MirzaUpdater, offer: MirzaUpdateFeed) {
         val name = AppIdentity.displayName
-        val message = tr("نسخهٔ ${MirzaUpdateText.version(offer.versionName)} آماده است.", "Version ${offer.versionName} is ready.") +
+        val message = tr("نسخه‌ی ${MirzaUpdateText.version(offer.versionName)} آماده است.", "Version ${offer.versionName} is ready.") +
             (if (offer.notes.isNotEmpty()) "\n\n${offer.notes}" else "") +
-            (if (offer.forced) tr("\n\nاین نسخه برای ادامهٔ کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
+            (if (offer.forced) tr("\n\nاین نسخه برای ادامه‌ی کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
         val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) {
             activity.startActivity(MirzaUpdateActivity.intent(activity, MirzaUpdateActivity.MODE_INSTALL))
         }

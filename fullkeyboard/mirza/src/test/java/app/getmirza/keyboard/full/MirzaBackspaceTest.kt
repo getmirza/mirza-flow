@@ -667,7 +667,7 @@ class MirzaBackspaceTest {
         waitFor("saved") { idle(10); file.isFile }
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val typing = MirzaKeysSettings.sections(activity)[1].view!!
-        val row = views(typing).first { it.contentDescription == "سابقهٔ کلیپ‌بورد" || it.contentDescription == "Clipboard history" }
+        val row = views(typing).first { it.contentDescription == "سابقه‌ی کلیپ‌بورد" || it.contentDescription == "Clipboard history" }
         row.performClick()
         waitFor("deleted and off") { idle(10); !file.exists() && !MirzaClipStore.isHistoryOn(context) && store.items.isEmpty() }
         store.add("بعدی", System.currentTimeMillis(), false)

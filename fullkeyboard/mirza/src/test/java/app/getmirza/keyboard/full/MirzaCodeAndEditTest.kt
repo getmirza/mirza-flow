@@ -60,7 +60,7 @@ class MirzaCodeAndEditTest {
     private fun keys() = kb.service.keys().keys
     private fun bar() = kb.topBar.view
     private fun english() { repeat(4) { if (language() != "en") kb.press(KeyCodes.MODE_ALPHABET) }; assertEquals("en", language()) }
-    private fun codePage() { kb.press(KeyCodes.MODE_SYMBOLS); kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحهٔ کد", "Code page")) } // in «⋯» since 28 Nov
+    private fun codePage() { kb.press(KeyCodes.MODE_SYMBOLS); kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحه‌ی کد", "Code page")) } // in «⋯» since 28 Nov
     private fun keyboardHeight() = kb.service.keys().height
     private fun label(code: Int) = keys().first { it.primaryCode == code }.label.toString()
     private fun app(name: String) = EditorInfo().apply { packageName = name; inputType = EditorInfo.TYPE_CLASS_TEXT }
@@ -165,7 +165,7 @@ class MirzaCodeAndEditTest {
         assertEquals("({[<>]})", kb.field.value)
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertTrue("the page key goes back to the first symbols page", '٪'.code in keys().map { it.primaryCode })
-        kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحهٔ کد", "Code page")) // in «⋯» since 28 Nov
+        kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحه‌ی کد", "Code page")) // in «⋯» since 28 Nov
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         assertTrue("«ABC» goes back to the letters", 'ص'.code in keys().map { it.primaryCode })
     }
@@ -335,7 +335,7 @@ class MirzaCodeAndEditTest {
         kb.press('('.code)
         kb.press(')'.code)
         assertEquals("the Persian symbols page writes the parentheses as shown, with no hidden mark", "میروم()", kb.field.value)
-        kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحهٔ کد", "Code page")) // in «⋯» since 28 Nov
+        kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحه‌ی کد", "Code page")) // in «⋯» since 28 Nov
         kb.tap(bar(), switchName(true))
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         assertEquals("off again: Persian digits", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())

@@ -129,7 +129,7 @@ object MirzaShotCard {
             setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
             minimumHeight = context.dp(MirzaClipboardPanel.TILE_DP)
             addView(TextView(context).apply {
-                text = tr("عکس صفحهٔ تازه هم این‌جا بیاید؟", "Show your newest screenshot here too?")
+                text = tr("عکس صفحه‌ی تازه هم این‌جا بیاید؟", "Show your newest screenshot here too?")
                 textSize = 12f
                 setTextColor(palette.icon)
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -138,7 +138,7 @@ object MirzaShotCard {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 for ((label, name, tag, action) in listOf(
-                    Choice(tr("اجازه", "Allow"), tr("اجازهٔ دیدن عکس صفحه", "Allow screenshots"), "allow", ShotAction.ALLOW),
+                    Choice(tr("اجازه", "Allow"), tr("اجازه‌ی دیدن عکس صفحه", "Allow screenshots"), "allow", ShotAction.ALLOW),
                     Choice(tr("نه", "No"), tr("نه، ممنون", "No, thanks"), "not-now", ShotAction.NOT_NOW),
                 )) addView(TextView(context).apply {
                     text = label

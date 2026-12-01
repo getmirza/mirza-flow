@@ -244,7 +244,7 @@ class MirzaTopBar(
             }
             if (action == OverflowAction.INCOGNITO) incognitoView = btn
             if (action == OverflowAction.IRANIAN_TEXTS) iranianTextsView = btn
-            if (action == OverflowAction.CODE_PAGE) btn.contentDescription = tr("صفحهٔ کد", "Code page")
+            if (action == OverflowAction.CODE_PAGE) btn.contentDescription = tr("صفحه‌ی کد", "Code page")
             overflowContent.addView(
                 btn,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -442,7 +442,7 @@ class MirzaTopBar(
             }
             onCodePage?.let { open ->
                 symbolRow.addView(
-                    makeOverflowChip(tr("کد", "Code")) { open() }.apply { textSize = 13f; contentDescription = tr("صفحهٔ کد", "Code page") },
+                    makeOverflowChip(tr("کد", "Code")) { open() }.apply { textSize = 13f; contentDescription = tr("صفحه‌ی کد", "Code page") },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f),
                 )
             }

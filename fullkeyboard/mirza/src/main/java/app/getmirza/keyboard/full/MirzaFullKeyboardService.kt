@@ -311,7 +311,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!codePage) disarm()
         setCodePage(codePage)
         if (codePage) showModifiers()
-        keyAccess?.pageShown(if (codePage) tr("صفحهٔ کد", "Code page") else MirzaKeyNames.symbols())
+        keyAccess?.pageShown(if (codePage) tr("صفحه‌ی کد", "Code page") else MirzaKeyNames.symbols())
     }
 
     /**

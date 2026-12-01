@@ -25,7 +25,7 @@ class MirzaImageAccessActivity : Activity() {
             this,
             tr("نمایش عکس‌های صفحه", "Show screenshots"),
             tr(
-                "میرزا با این اجازه، عکس صفحهٔ تازه‌ای را که گرفته‌اید در کلیپ‌بورد کیبرد نشان می‌دهد تا با یک ضربه، یا پس از بریدن، بفرستید. عکس‌ها از گوشی بیرون نمی‌روند و فقط وقتی خودتان «فرستادن» را بزنید به برنامه‌ای که در آن می‌نویسید داده می‌شوند. بدون این اجازه هم کلیپ‌بورد کامل کار می‌کند.",
+                "میرزا با این اجازه، عکس صفحه‌ی تازه‌ای را که گرفته‌اید در کلیپ‌بورد کیبرد نشان می‌دهد تا با یک ضربه، یا پس از بریدن، بفرستید. عکس‌ها از گوشی بیرون نمی‌روند و فقط وقتی خودتان «فرستادن» را بزنید به برنامه‌ای که در آن می‌نویسید داده می‌شوند. بدون این اجازه هم کلیپ‌بورد کامل کار می‌کند.",
                 "With this permission Mirza shows your newest screenshot in the keyboard's clipboard, so you can send it with one tap, or crop it first. Pictures never leave the phone; one goes to the app you are typing in only when you tap “Send”. The clipboard works fully without this permission.",
             ),
             listOf(
@@ -47,7 +47,7 @@ class MirzaImageAccessActivity : Activity() {
         // «Selected photos only» (Android 14+): new screenshots never show; said once, then not asked again.
         if (!full && granted(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)) Snack.show(
             applicationContext,
-            tr("برای نمایش عکس صفحهٔ تازه، دسترسی به همهٔ عکس‌ها لازم است. می‌توانید آن را در تنظیمات اندروید بدهید.", "To show new screenshots, Mirza needs access to all photos. You can allow it in Android's settings."),
+            tr("برای نمایش عکس صفحه‌ی تازه، دسترسی به همه‌ی عکس‌ها لازم است. می‌توانید آن را در تنظیمات اندروید بدهید.", "To show new screenshots, Mirza needs access to all photos. You can allow it in Android's settings."),
         )
         answer(full)
     }
