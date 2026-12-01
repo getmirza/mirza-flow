@@ -140,6 +140,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("subscription_cache", "").orEmpty()
         set(value) = prefs.edit().putString("subscription_cache", value).apply()
 
+    /**
+     * The gift («gift») or a package («plan») ran out since it was last seen active; empty otherwise. The keyboard
+     * app's Settings shows a card about it until «اشتراک‌ها» is opened (owner, 1 Dec).
+     */
+    var subscriptionEnded: String
+        get() = prefs.getString("subscription_ended", "").orEmpty()
+        set(value) = prefs.edit().putString("subscription_ended", value).apply()
+
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)

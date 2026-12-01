@@ -5,6 +5,8 @@ import android.content.Intent
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.view.View
+import app.getmirza.qalam.Dates
 import app.getmirza.qalam.DictationSubscription
 import app.getmirza.qalam.GiftLevel
 import app.getmirza.qalam.GiftStatus
@@ -44,6 +46,11 @@ class GiftCard(
     private val onSignIn: () -> Unit,
     /** On the subscriptions page itself: no way to «اشتراک‌ها» on the card. */
     private val onSubscriptionsPage: Boolean = false,
+    /**
+     * Settings (owner, 1 Dec): the status goes to the «اشتراک‌ها» row's caption through this, and the card shows only
+     * when something needs doing: little left, the gift or package ran out, or offline on while time is left.
+     */
+    private val onStatus: ((String) -> Unit)? = null,
     /** Blocking read of the status; the server's by default. */
     private val fetch: () -> DictationSubscription = { api.subscription() },
 ) {
@@ -56,7 +63,10 @@ class GiftCard(
         if (cached != null) draw(cached, read = true, refreshing = true) else drawLoading()
         io.execute {
             val sub = runCatching { fetch() }
-            sub.getOrNull()?.let(::writeCache)
+            sub.getOrNull()?.let { new ->
+                noteEnded(cached, new)
+                writeCache(new)
+            }
             activity.runOnUiThread {
                 if (activity.isFinishing) return@runOnUiThread
                 sub.fold({ draw(it, read = true) }, { draw(cached, read = false) })
@@ -66,6 +76,7 @@ class GiftCard(
 
     private fun drawSignedOut() {
         reset(warn = false)
+        status(tr("با ورود، یک هفته دیکته‌ی رایگان", "Sign in for a free week of dictation"), show = false)
         val offline = prefs.useOfflineModel && prefs.isOfflineModelDownloaded()
         body.addView(caption(if (offline) tr("دیکته‌ی آفلاین روشن است", "Offline dictation is on") else tr("دیکته‌ی آنلاین", "Online dictation")))
         body.addView(activity.text(tr("برای کیفیت بهتر، یک هفته دیکته‌ی رایگان بگیرید.", "For better quality, get a free week of dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
@@ -76,6 +87,7 @@ class GiftCard(
 
     private fun drawLoading() {
         reset(warn = false)
+        status(tr("در حال گرفتن وضعیت…", "Getting your status…"), show = false)
         if (onSubscriptionsPage) body.addView(caption(tr("الان", "Now")))
         body.addView(waitRow(tr("در حال گرفتن وضعیت…", "Getting your status…")))
         body.addView(subscriptionsLink())
@@ -91,6 +103,7 @@ class GiftCard(
         if (!read && sub == null) return drawFailed()
         val level = GiftStatus.level(sub, System.currentTimeMillis())
         reset(warn = level == GiftLevel.LOW)
+        if ((sub == null || level == GiftLevel.NONE) && onStatus != null) return drawSettingsNone(read)
         if (sub == null || level == GiftLevel.NONE) {
             if (onSubscriptionsPage) {
                 body.addView(caption(tr("الان", "Now")))
@@ -99,12 +112,16 @@ class GiftCard(
             } else {
                 body.addView(activity.text(tr("اشتراک ندارید. دیکته‌ی آفلاین و تایپ رایگان است.", "No subscription. Offline dictation and typing are free."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             }
-            status(read, refreshing)
+            freshness(read, refreshing)
             body.addView(subscriptionsLink())
             return
         }
-        val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("اشتراک دیکته‌ی آنلاین", "Online dictation subscription")
+        val name = if (sub!!.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("اشتراک دیکته‌ی آنلاین", "Online dictation subscription")
         val until = sub.expiresAt?.let(::endDate)
+        status(
+            if (read) tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left") else tr("وضعیت گرفته نشد", "Couldn't get your status"),
+            show = level == GiftLevel.LOW || prefs.useOfflineModel,
+        )
         if (onSubscriptionsPage) {
             body.addView(caption(if (level == GiftLevel.LOW) ending(sub) else tr("الان", "Now"), if (level == GiftLevel.LOW) MirzaTokens.Accent.warning else MirzaTokens.textSecondary))
             body.addView(activity.text(name, MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary))
@@ -118,7 +135,7 @@ class GiftCard(
             if (sub.trial) body.addView(bar(sub.secondsLeft, GIFT_SECONDS, level == GiftLevel.LOW), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(6) })
             until?.let { body.addView(activity.text(tr("تا $it", "until $it"), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) }
         }
-        status(read, refreshing)
+        freshness(read, refreshing)
         // Offline chosen when the time ran out stays on after a purchase, and the paid time would go unused (review,
         // 1 Dec, finding 2). Say so, with one tap back; never switch by itself.
         if (prefs.useOfflineModel) {
@@ -138,19 +155,47 @@ class GiftCard(
 
     private fun drawFailed() {
         reset(warn = false)
+        status(tr("وضعیت گرفته نشد", "Couldn't get your status"), show = false)
         if (onSubscriptionsPage) body.addView(caption(tr("الان", "Now")))
-        status(read = false, refreshing = false)
+        freshness(read = false, refreshing = false)
         body.addView(subscriptionsLink())
     }
 
     /** Under a status: «در حال به‌روز کردن…» while the last known one is read again, or the failure with «دوباره». */
-    private fun status(read: Boolean, refreshing: Boolean) {
+    private fun freshness(read: Boolean, refreshing: Boolean) {
         if (refreshing) body.addView(waitRow(tr("در حال به‌روز کردن…", "Updating…")))
         else if (!read) {
             body.addView(activity.text(tr("وضعیت گرفته نشد", "Couldn't get your status"), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
             body.addView(linkButton(tr("دوباره", "Try again")) { refresh() })
         }
+    }
+
+    /** Settings: the row's caption, and whether the card shows (only when something needs doing). */
+    private fun status(caption: String, show: Boolean) {
+        val report = onStatus ?: return
+        report(Dates.persianDigits(caption))
+        view.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    /** Settings with no gift or package: no card, unless one ran out since it was last seen (until «اشتراک‌ها» opens). */
+    private fun drawSettingsNone(read: Boolean) {
+        val ended = prefs.subscriptionEnded
+        status(if (read) tr("اشتراک ندارید", "No subscription") else tr("وضعیت گرفته نشد", "Couldn't get your status"), show = ended.isNotEmpty())
+        if (ended.isEmpty()) return
+        view.background = UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD), MirzaTokens.warning.main, activity.dp(1))
+        body.addView(caption(if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("اشتراک تمام شد", "Your subscription is used up"), MirzaTokens.Accent.warning))
+        body.addView(activity.text(tr("می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "You can subscribe, or go on with free offline dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+        body.addView(activity.primaryButton(tr("دیدن اشتراک‌ها", "See subscriptions")) { openSubscriptions() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+    }
+
+    /** Remembers that the gift or a package ran out since the last read, so Settings can say so once. */
+    private fun noteEnded(before: DictationSubscription?, now: DictationSubscription) {
+        val wasOn = before != null && GiftStatus.level(before, System.currentTimeMillis()) != GiftLevel.NONE
+        val isOn = GiftStatus.level(now, System.currentTimeMillis()) != GiftLevel.NONE
+        if (isOn) prefs.subscriptionEnded = ""
+        else if (wasOn) prefs.subscriptionEnded = if (before!!.trial) "gift" else "plan"
     }
 
     private fun ending(sub: DictationSubscription) =

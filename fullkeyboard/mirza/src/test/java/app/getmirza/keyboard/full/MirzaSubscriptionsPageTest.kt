@@ -54,6 +54,7 @@ class MirzaSubscriptionsPageTest {
         prefs.accessToken = ""
         prefs.userId = ""
         prefs.subscriptionCache = ""
+        prefs.subscriptionEnded = ""
         prefs.useOfflineModel = false
     }
 
@@ -124,10 +125,67 @@ class MirzaSubscriptionsPageTest {
         assertTrue(texts(c.view).contains("در حال گرفتن وضعیت…"))
     }
 
-    @Test fun `on Settings no subscription is one line and the way to the subscriptions`() {
-        val c = card(Executor { it.run() }) { none }
+    // ---- Settings (owner, 1 Dec): «اشتراک‌ها» is a row with the status; a card on top only when something needs doing ----
+
+    private fun settingsCard(io: Executor, captions: MutableList<String>, fetch: () -> DictationSubscription) =
+        GiftCard(activity, prefs, MirzaApi(prefs), io, onSignIn = {}, onStatus = { captions += it }, fetch = fetch)
+
+    @Test fun `on Settings the status is the row's caption and no card shows in the normal state`() {
+        val captions = ArrayList<String>()
+        val io = Held()
+        val c = settingsCard(io, captions) { gift(2700) }
         c.refresh()
-        assertEquals(listOf("اشتراک ندارید. دیکته‌ی آفلاین و تایپ رایگان است.", "دیدن اشتراک‌ها"), texts(c.view))
+        assertEquals("در حال گرفتن وضعیت…", captions.last())
+        assertEquals(View.GONE, c.view.visibility)
+        io.runAll()
+        assertEquals("هدیه‌ی ثبت‌نام: ۴۵ دقیقه مانده", captions.last())
+        assertEquals(View.GONE, c.view.visibility)
+        prefs.subscriptionCache = "" // never had one: no «ran out» card (that case is its own test)
+        settingsCard(Executor { it.run() }, captions) { none }.also { it.refresh(); assertEquals(View.GONE, it.view.visibility) }
+        assertEquals("اشتراک ندارید", captions.last())
+        settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }.also { it.refresh() }
+        assertEquals("وضعیت گرفته نشد", captions.last())
+    }
+
+    @Test fun `on Settings a low gift shows the orange card`() {
+        val captions = ArrayList<String>()
+        val c = settingsCard(Executor { it.run() }, captions) { gift(480) }
+        c.refresh()
+        assertEquals(View.VISIBLE, c.view.visibility)
+        assertTrue(texts(c.view).contains("هدیه رو به تمام شدن است"))
+        assertEquals("هدیه‌ی ثبت‌نام: ۸ دقیقه مانده", captions.last())
+    }
+
+    @Test fun `on Settings offline on with time left shows the card with the way back online`() {
+        prefs.useOfflineModel = true
+        val c = settingsCard(Executor { it.run() }, ArrayList()) { gift(2700) }
+        c.refresh()
+        assertEquals(View.VISIBLE, c.view.visibility)
+        tap(c.view, "برگشت به آنلاین")
+        assertFalse(prefs.useOfflineModel)
+        assertEquals("the card goes once nothing needs doing", View.GONE, c.view.visibility)
+    }
+
+    @Test fun `on Settings a gift that ran out shows the card until the subscriptions page is opened`() {
+        settingsCard(Executor { it.run() }, ArrayList()) { gift(600 + 2000) }.refresh()
+        val c = settingsCard(Executor { it.run() }, ArrayList()) { none }
+        c.refresh()
+        assertEquals(View.VISIBLE, c.view.visibility)
+        val t = texts(c.view)
+        assertTrue(t.toString(), t.contains("هدیه تمام شد"))
+        assertTrue(t.toString(), t.contains("دیدن اشتراک‌ها"))
+        prefs.subscriptionEnded = "" // what «اشتراک‌ها» does when it opens
+        c.refresh()
+        assertEquals(View.GONE, c.view.visibility)
+    }
+
+    @Test fun `signed out, the row invites to sign in and no card shows`() {
+        prefs.accessToken = ""
+        val captions = ArrayList<String>()
+        val c = settingsCard(Executor { it.run() }, captions) { none }
+        c.refresh()
+        assertEquals(View.GONE, c.view.visibility)
+        assertEquals("با ورود، یک هفته دیکته‌ی رایگان", captions.last())
     }
 
     @Test fun `on the page the status reads «الان», the name and what is left`() {

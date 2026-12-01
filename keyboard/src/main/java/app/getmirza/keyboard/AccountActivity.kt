@@ -83,7 +83,7 @@ class AccountActivity : android.app.Activity() {
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
-        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() })
+        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() }, onStatus = { giftCaption = it; refreshCaptions() })
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
@@ -94,15 +94,20 @@ class AccountActivity : android.app.Activity() {
         val extras = KeyboardSettingsExtras.sections?.invoke(this)
         // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
         // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
+        // «اشتراک‌ها» first, with the status as its caption (owner, 1 Dec): the card on top only when something needs doing.
+        val subscriptions = SettingsSection(tr("اشتراک‌ها", "Subscriptions"), "", null, liveCaption = { giftCaption }) {
+            startActivity(Intent(this, SubscriptionsActivity::class.java))
+        }
         val sections = extras?.let {
-            it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
+            listOf(subscriptions) + it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
                 SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
                     startActivity(Intent(this, WritingsActivity::class.java))
                 } +
                 SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support)
         }
         mainPage = scrollPage {
-            addView(pageHeader(tr("تنظیمات", "Settings"), textButton(tr("بستن", "Close")) { finish() }))
+            // The keyboard apps (owner, 1 Dec): the account icon where «بستن» was; Back closes Settings.
+            addView(pageHeader(tr("تنظیمات", "Settings"), if (sections != null) accountSlot else textButton(tr("بستن", "Close")) { finish() }))
             // The full keyboard's app opens here: while the keyboard is not on or not chosen, say so first.
             if (sections != null) addView(setupRow)
             if (sections == null) {
@@ -111,8 +116,8 @@ class AccountActivity : android.app.Activity() {
                 addView(settings.view)
                 addView(support)
             } else {
-                // The full keyboard (owner, 1 Dec, flow screen 7): the gift on top, then the settings, then the
-                // account with «اشتراک‌ها»; no purchase button on this page.
+                // The full keyboard (owner, 1 Dec): a card on top only when something needs doing, then the list,
+                // «اشتراک‌ها» first; the account is behind the icon at the top; no purchase button on this page.
                 addView(topCards)
                 addView(gift.view)
                 addView(card(padV = 4) {
@@ -120,12 +125,6 @@ class AccountActivity : android.app.Activity() {
                         if (i > 0) addView(rowDivider(this@AccountActivity))
                         addView(sectionRow(section))
                     }
-                })
-                addView(accountCard)
-                addView(card(padV = 4) {
-                    addView(sectionRow(SettingsSection(tr("اشتراک‌ها", "Subscriptions"), tr("هدیه، بسته‌های ماهانه، دیکته‌ی آفلاین", "Gift, monthly plans, offline dictation"), null) {
-                        startActivity(Intent(this@AccountActivity, SubscriptionsActivity::class.java))
-                    }))
                 })
             }
             addView(privacyButton())
@@ -153,10 +152,40 @@ class AccountActivity : android.app.Activity() {
         if (intent.getBooleanExtra(EXTRA_SIGN_IN, false)) showSignIn()
     }
 
-    /** «ورود و گرفتن هدیه»: the account card with its sign-in, in view. */
+    /** «ورود و گرفتن هدیه»: the account with its sign-in, in view (the keyboard apps: its own page). */
     private fun showSignIn() {
         closeSection()
+        if (KeyboardSettingsExtras.sections != null) return openAccount()
         mainPage.post { (mainPage as? android.widget.ScrollView)?.smoothScrollTo(0, accountCard.top) }
+    }
+
+    /** The «اشتراک‌ها» row's caption, from [gift]. */
+    private var giftCaption = ""
+
+    /** The account icon at the top of the keyboard apps' Settings, drawn again with the account. */
+    private val accountSlot by lazy { FrameLayout(this) }
+
+    private fun drawAccountButton() {
+        accountSlot.removeAllViews()
+        val badge = AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openAccount() }
+        // The badge is 36 dp; the touch target is 48 dp around it, and the whole of it is the button.
+        badge.isClickable = false
+        badge.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        accountSlot.apply {
+            isClickable = true
+            contentDescription = tr("حساب", "Account")
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
+            foreground = pressable(this@AccountActivity)
+            setOnClickListener { openAccount() }
+        }
+        accountSlot.addView(badge, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+    }
+
+    /** The account (name, photo, sign-out, or the sign-in) on its own page; Back returns to the list. */
+    private fun openAccount() {
+        if (openSection != null) closeSection()
+        openSection(SettingsSection(tr("حساب میرزا", "Mirza account"), "", accountCard))
     }
 
     /** «کیبرد میرزا روشن نیست»: one line, a tap fixes it; hidden once the keyboard is on and chosen. */
@@ -238,6 +267,7 @@ class AccountActivity : android.app.Activity() {
 
     /** Who is signed in, or the sign-in button; drawn again after a sign-in or sign-out. */
     private fun drawAccount() {
+        if (KeyboardSettingsExtras.sections != null) drawAccountButton()
         account.removeAllViews()
         account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
         if (api.auth.isSignedIn) {

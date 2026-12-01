@@ -42,6 +42,8 @@ class SubscriptionsActivity : android.app.Activity() {
         window.statusBarColor = MirzaTokens.background
         window.navigationBarColor = MirzaTokens.background
         val prefs = Prefs(this)
+        // Seen: Settings stops saying the gift or package ran out (owner, 1 Dec).
+        prefs.subscriptionEnded = ""
         val api = MirzaApi(prefs)
         // Signed out: back to Settings, at its sign-in.
         val signIn = {

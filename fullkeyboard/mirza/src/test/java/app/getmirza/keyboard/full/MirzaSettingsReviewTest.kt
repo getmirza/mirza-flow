@@ -47,6 +47,7 @@ class MirzaSettingsReviewTest {
     fun tearDown() {
         KeyboardSettingsExtras.sections = null
         Prefs(context).accessToken = ""
+        Prefs(context).userDisplayName = ""
     }
 
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
@@ -91,18 +92,76 @@ class MirzaSettingsReviewTest {
         assertEquals(null, shadowOf(activity).nextStartedActivity)
     }
 
-    @Test
-    fun `signing out draws the gift card again, signed out`() {
-        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+    // Owner, 1 Dec: the account moved behind the round icon at the top, where «بستن» was. Back closes Settings.
+    private fun signIn() {
         fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
         Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+        Prefs(context).userDisplayName = "مهدی"
+    }
+
+    private fun accountButton(activity: android.app.Activity) = views(activity.window.decorView).single { it.contentDescription == "حساب" }
+
+    @Test
+    fun `the account icon replaces «بستن», at least 48 dp, and opens the account page`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        signIn()
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().visible().get()
+        idle()
+        val list = texts(activity.window.decorView)
+        assertFalse(list.toString(), list.contains("بستن"))
+        assertFalse("the account is no longer on the list", list.contains("خروج"))
+        val button = accountButton(activity)
+        val d = context.resources.displayMetrics.density
+        assertTrue("touch target ${button.width}x${button.height}", button.width >= 48 * d && button.height >= 48 * d)
+        assertTrue("the first letter of the name", texts(button).contains("م"))
+        button.performClick()
+        idle()
+        assertTrue(texts(activity.window.decorView).toString(), texts(activity.window.decorView).contains("خروج"))
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        idle()
+        assertFalse("Back goes to the list", texts(activity.window.decorView).contains("خروج"))
+        assertFalse(activity.isFinishing)
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        assertTrue("Back on the list closes Settings", activity.isFinishing)
+    }
+
+    @Test
+    fun `signed out, the account icon opens the sign-in`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
-        val gift = AccountActivity::class.java.getDeclaredField("gift").apply { isAccessible = true }.get(activity)
-        val giftView = gift.javaClass.getDeclaredField("view").apply { isAccessible = true }.get(gift) as View
-        assertFalse(texts(giftView).contains("ورود و گرفتن هدیه"))
+        accountButton(activity).performClick()
+        idle()
+        val t = texts(activity.window.decorView)
+        assertTrue(t.toString(), t.any { it.startsWith("برای تبدیل صدا به متن وارد شوید") })
+    }
+
+    @Test
+    fun `«اشتراک‌ها» is the first row of the list, with the status under it`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        idle()
+        val t = texts(activity.window.decorView)
+        val first = t.indexOf("اشتراک‌ها")
+        assertTrue(t.toString(), first >= 0)
+        assertEquals("signed out", "با ورود، یک هفته دیکته‌ی رایگان", t[first + 1])
+        assertTrue("before the other rows", first < t.indexOf("زبان‌ها"))
+        assertEquals("one «اشتراک‌ها» row", 1, t.count { it == "اشتراک‌ها" })
+    }
+
+    @Test
+    fun `signing out draws the status again, signed out`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        signIn()
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        idle()
+        accountButton(activity).performClick()
+        idle()
         views(activity.window.decorView).first { it is TextView && it.text.toString() == "خروج" }.performClick()
         idle()
-        assertTrue(texts(giftView).toString(), texts(giftView).contains("ورود و گرفتن هدیه"))
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        idle()
+        val t = texts(activity.window.decorView)
+        assertEquals("با ورود، یک هفته دیکته‌ی رایگان", t[t.indexOf("اشتراک‌ها") + 1])
     }
 }
