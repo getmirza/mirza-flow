@@ -269,7 +269,8 @@ class AccountActivity : android.app.Activity() {
     private fun drawAccount() {
         if (KeyboardSettingsExtras.sections != null) drawAccountButton()
         account.removeAllViews()
-        account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
+        // The keyboard apps show the account on its own page, whose header already says «حساب میرزا».
+        if (KeyboardSettingsExtras.sections == null) account.addView(cardTitle(tr("حساب میرزا", "Mirza account")))
         if (api.auth.isSignedIn) {
             signInPanel?.destroy()
             signInPanel = null
