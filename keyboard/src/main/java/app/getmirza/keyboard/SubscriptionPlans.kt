@@ -43,6 +43,9 @@ object CoinPacks {
 }
 
 object SubscriptionPlans {
+    /** The plan chosen on «اشتراک‌ها»; the Bazaar and Myket screens start its purchase once they are connected. */
+    const val EXTRA_SKU = "app.getmirza.keyboard.extra.PLAN_SKU"
+
     val all = listOf(
         SubscriptionPlan("dictation_1h_monthly", hours = 1, priceToman = 99_000),
         SubscriptionPlan("dictation_5h_monthly", hours = 5, priceToman = 199_000),

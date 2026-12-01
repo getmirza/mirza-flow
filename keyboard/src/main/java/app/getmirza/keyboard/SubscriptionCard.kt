@@ -28,8 +28,8 @@ import java.util.concurrent.ExecutorService
 private val SELLING_STORES = setOf("bazaar", "myket")
 
 /** Build-specific purchase screens; main code opens them by name and never links either billing library. */
-private const val BAZAAR_SCREEN = "app.getmirza.keyboard.billing.BazaarSubscriptionActivity"
-private const val MYKET_SCREEN = "app.getmirza.keyboard.billing.MyketSubscriptionActivity"
+internal const val BAZAAR_SCREEN = "app.getmirza.keyboard.billing.BazaarSubscriptionActivity"
+internal const val MYKET_SCREEN = "app.getmirza.keyboard.billing.MyketSubscriptionActivity"
 private const val MYKET_SYNC = "app.getmirza.keyboard.billing.MyketPurchaseSync"
 
 /**
@@ -133,8 +133,6 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         runCatching { activity.startActivity(Intent().setClassName(activity, screen)) }
     }
 
-    private var opening = false
-
     /** Myket-only restore without a main-source dependency on Myket's billing library. */
     private fun retryMyketPurchases() {
         runCatching {
@@ -145,23 +143,8 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
         }
     }
 
-    /** Site build: gets the package's payment link from the shop and opens it in the browser. [sku]: a plan or a coin pack. */
-    private fun buyOnSite(sku: String) {
-        if (opening) return
-        opening = true
-        Snack.show(activity, tr("در حال باز کردن صفحه‌ی پرداخت…", "Opening the payment page…"))
-        io.execute {
-            val link = runCatching { api.keyboardPurchaseLink(sku) }
-            activity.runOnUiThread {
-                opening = false
-                if (activity.isFinishing) return@runOnUiThread
-                link.onSuccess { url ->
-                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        .onFailure { Snack.show(activity, tr("مرورگری برای پرداخت پیدا نشد.", "No browser to pay in."), long = true) }
-                }.onFailure { Snack.show(activity, SubscriptionPlans.siteBuyError(it), long = true) }
-            }
-        }
-    }
+    /** Site build: opens the shop's payment page for [sku] (a plan or a coin pack). */
+    private fun buyOnSite(sku: String) = SitePurchase.open(activity, api, io, sku)
 }
 
 /** The main line while the free week runs (owner, 22 Nov); null otherwise. */

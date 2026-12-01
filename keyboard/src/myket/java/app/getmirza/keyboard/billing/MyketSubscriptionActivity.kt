@@ -42,6 +42,8 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private var ownsConnection = false
     private var connected = false
     private var busy = false
+    private var pendingSku: String? = null
+    private var pendingTries = 0
     private var prices: Map<String, String> = emptyMap()
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
@@ -79,9 +81,11 @@ class MyketSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید بسته، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a pack.")
             return
         }
+        if (savedInstanceState == null) pendingSku = intent.getStringExtra(SubscriptionPlans.EXTRA_SKU)?.takeIf { SubscriptionPlans.bySku(it) != null }
         drawPlans()
         refreshStatus()
         connect()
+        startPending()
     }
 
     override fun onDestroy() {
@@ -135,6 +139,22 @@ class MyketSubscriptionActivity : ComponentActivity() {
             say(tr("به مایکت وصل نشد. دوباره امتحان کنید.", "Could not reach Myket. Try again."))
             releaseHelper()
         }
+    }
+
+    /**
+     * The plan chosen on «اشتراک‌ها»: bought once Myket is connected and the silent restore of an earlier purchase is
+     * done (the two share [busy]); given up after about 15 s, and the plan buttons stay.
+     */
+    private fun startPending() {
+        val sku = pendingSku ?: return
+        if (isClosing()) return
+        if (!connected || busy) {
+            if (++pendingTries > 50) { pendingSku = null; return }
+            window.decorView.postDelayed({ startPending() }, 300)
+            return
+        }
+        pendingSku = null
+        buy(sku)
     }
 
     private fun buy(sku: String) {

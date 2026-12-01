@@ -15,6 +15,12 @@ data class DictationSubscription(
     /** True while the active subscription is the free week of the first sign-in. The shop sends it (until then, false). */
     val trial: Boolean = false,
 ) {
+    /** The server's own field names, so [parse] reads it back (the keyboard app keeps the last status). */
+    fun toJson(): String = JSONObject()
+        .put("active", active).put("seconds_left", secondsLeft).put("expires_at", expiresAt ?: JSONObject.NULL)
+        .put("active_sessions", activeSessions).put("max_sessions", maxSessions ?: JSONObject.NULL).put("trial", trial)
+        .toString()
+
     companion object {
         fun parse(raw: String): DictationSubscription {
             val json = JSONObject(raw)

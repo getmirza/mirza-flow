@@ -45,6 +45,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     private lateinit var payment: Payment
     private var connection: Connection? = null
     private var connected = false
+    private var pendingPlan: SubscriptionPlan? = null
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
     private val message by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textPrimary) }
@@ -81,6 +82,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید اشتراک، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a subscription.")
             return
         }
+        if (savedInstanceState == null) pendingPlan = intent.getStringExtra(SubscriptionPlans.EXTRA_SKU)?.let(SubscriptionPlans::bySku)
         drawPlans(prices = emptyMap())
         refreshStatus()
         payment = Payment(this, PaymentConfiguration(localSecurityCheck = SecurityCheck.Disable))
@@ -89,6 +91,8 @@ class BazaarSubscriptionActivity : ComponentActivity() {
                 connected = true
                 loadPrices()
                 restore(silent = true)
+                // The plan chosen on «اشتراک‌ها»: its purchase starts once, as soon as Bazaar is reachable.
+                pendingPlan?.let { plan -> pendingPlan = null; buy(plan) }
             }
             connectionFailed { error ->
                 api.logTelemetry("bazaar_billing_connect_failed", mapOf("error" to error.javaClass.simpleName))

@@ -17,7 +17,6 @@ import app.getmirza.qalam.card
 import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
-import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.scrollPage
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
@@ -26,13 +25,13 @@ import java.util.concurrent.Executors
 
 /**
  * «اشتراک‌ها» (owner, 1 Dec, flow screen 8): a page of its own, opened from every «دیدن اشتراک‌ها» on Settings and
- * from the keyboard when the gift or the package is used up. What is left now, the monthly plans, buying through the
- * build's store ([SubscriptionCard]), and the free offline dictation as the other way on.
+ * from the keyboard when the gift or the package is used up. As the approved mockup (owner's phone test, 1 Dec: no
+ * repeated status, no rules, no coins): what is left now ([GiftCard]), the monthly plans with one «خرید»
+ * ([KeyboardPlansCard]), and the free offline dictation as the other way on.
  */
 class SubscriptionsActivity : android.app.Activity() {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-subscriptions") }
     private lateinit var status: GiftCard
-    private lateinit var buy: SubscriptionCard
     private lateinit var offline: OfflineCard
     private var offlineCard: android.view.View? = null
 
@@ -45,26 +44,20 @@ class SubscriptionsActivity : android.app.Activity() {
         val prefs = Prefs(this)
         val api = MirzaApi(prefs)
         // Signed out: back to Settings, at its sign-in.
-        status = GiftCard(this, prefs, api, io, onSignIn = {
+        val signIn = {
             startActivity(android.content.Intent(this, AccountActivity::class.java).putExtra(AccountActivity.EXTRA_SIGN_IN, true)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
-        }, onSubscriptionsPage = true)
-        buy = SubscriptionCard(this, api, io)
+        }
+        status = GiftCard(this, prefs, api, io, onSignIn = signIn, onSubscriptionsPage = true)
+        val buyPlan = KeyboardPlansCard.defaultBuy(this, api, io)
+        // Signed out, «خرید» goes to the sign-in first: the hours are added to an account.
+        val plans = KeyboardPlansCard(this) { plan -> if (api.auth.isSignedIn) buyPlan(plan) else signIn() }
         offline = OfflineCard(this, prefs, compact = true)
         val page = scrollPage {
             addView(pageHeader(tr("اشتراک‌ها", "Subscriptions"), textButton(tr("بستن", "Close")) { finish() }))
             addView(status.view)
-            addView(card {
-                addView(cardTitle(tr("دیکته‌ی آنلاین، ماهانه", "Online dictation, monthly")))
-                // The site build's purchase card names each plan on its own button (review, 1 Dec): no second list.
-                if (BuildConfig.STORE.isNotEmpty()) SubscriptionPlans.all.forEachIndexed { i, plan ->
-                    if (i > 0) addView(rowDivider(this@SubscriptionsActivity))
-                    addView(text(plan.label(), MirzaTokens.Type.body1), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
-                }
-                addView(text(storeLine(), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
-            })
-            addView(buy.view)
+            addView(plans.view)
             addView(card {
                 offlineCard = this
                 addView(cardTitle(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")))
@@ -92,17 +85,9 @@ class SubscriptionsActivity : android.app.Activity() {
         Monitoring.screen("keyboard_subscriptions")
     }
 
-    /** Where the plans are paid: the build's store, or the site's payment page. */
-    private fun storeLine() = when (BuildConfig.STORE) {
-        "bazaar" -> tr("پرداخت با کافه‌بازار. دیکته‌ی آفلاین و تایپ همیشه رایگان است.", "Paid through Cafe Bazaar. Offline dictation and typing are always free.")
-        "myket" -> tr("پرداخت با مایکت. دیکته‌ی آفلاین و تایپ همیشه رایگان است.", "Paid through Myket. Offline dictation and typing are always free.")
-        else -> tr("پرداخت در صفحه‌ی امن میرزا. دیکته‌ی آفلاین و تایپ همیشه رایگان است.", "Paid on Mirza's secure page. Offline dictation and typing are always free.")
-    }
-
     override fun onResume() {
         super.onResume()
         status.refresh()
-        buy.refresh()
         offline.refresh()
     }
 

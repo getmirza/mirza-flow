@@ -132,6 +132,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("user_id", "").orEmpty()
         set(value) = prefs.edit().putString("user_id", value).apply()
 
+    /**
+     * The last subscription status read from the server, as «user id, newline, JSON», so the keyboard app's status
+     * card can show it at once while it reads it again (owner, 1 Dec: the card was empty while loading).
+     */
+    var subscriptionCache: String
+        get() = prefs.getString("subscription_cache", "").orEmpty()
+        set(value) = prefs.edit().putString("subscription_cache", value).apply()
+
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
