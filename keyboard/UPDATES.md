@@ -23,8 +23,8 @@ The full keyboard reads only its own lists, beside the voice keyboard's (`app/be
 
 | Build | Reads | APK files next to the list |
 |---|---|---|
-| Site build (`updateChannel` stable, default) | `https://getmirza.ir/app/keyboard-full/latest.json` | `https://getmirza.ir/app/keyboard-full/mirza-keyboard-full-<versionName>.apk` |
-| Test build (`-PupdateChannel=beta`) | the line above, then `https://getmirza.ir/app/beta/keyboard-full/latest.json`; the higher `version_code` wins, the public list on a tie | `https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-full-<versionName>.apk` |
+| Site build (`updateChannel` stable, default) | `https://getmirza.ir/app/keyboard-full/latest.json` | `https://getmirza.ir/app/keyboard-full/mirza-keyboard-<versionName>.apk` |
+| Test build (`-PupdateChannel=beta`) | the line above, then `https://getmirza.ir/app/beta/keyboard-full/latest.json`; the higher `version_code` wins, the public list on a tie | `https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-<versionName>.apk` |
 | Store build (`-Pstore=bazaar` or `-Pstore=myket`, U3) | the site list; the chip opens the store page; it never downloads or installs. The build adds `fullkeyboard/mirza/src/store/AndroidManifest.xml`: no `REQUEST_INSTALL_PACKAGES`, no `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, no installer receivers. Packs and remote settings (sections 7, 8) work as in the site build | — |
 | Debug build with a test address (emulator test, section 5) | only that address | only from that address's own origin |
 
@@ -71,7 +71,7 @@ Wave 2b review (U-1, U-2), what else protects the install:
 {
   "latest_version": "1.0.18-alpha19",
   "version_code": 19,
-  "update_url": "https://getmirza.ir/app/keyboard-full/mirza-keyboard-full-1.0.18-alpha19.apk",
+  "update_url": "https://getmirza.ir/app/keyboard-full/mirza-keyboard-1.0.18-alpha19.apk",
   "size_bytes": 41234567,
   "sha256": "<64 lowercase hex characters of the APK's SHA-256>",
   "min_sdk": 26,
@@ -180,7 +180,7 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
    (review of PR #100); the fix is on branch `fix/full-keyboard-fast-typing-order`. Publish only after that fix is
    merged and the gate passes.
 2. Folder: `mirza-web/downloads/keyboard-full/` (test builds: `mirza-web/downloads/beta/keyboard-full/`); create it once.
-3. Copy the APK there as `mirza-keyboard-full-<versionName>.apk` (write to a temporary name, then rename).
+3. Copy the APK there as `mirza-keyboard-<versionName>.apk` (write to a temporary name, then rename).
 4. Back up the current `latest.json` to `latest.json.bak`, then write the new one with `jq` from the APK:
    `sha256sum`, `stat -c %s`, `versionName`/`versionCode` from `fullkeyboard/mirza/build.gradle`, the notes from the
    full keyboard's section at the end of `keyboard/CHANGELOG.md`; set `forced` only for a security or server reason.
