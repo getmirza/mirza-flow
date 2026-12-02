@@ -867,6 +867,8 @@ class VoicePanel(
             // In the status line's place, so showing it never moves the microphone (flow screen 10).
             addView(noCreditButtons().also { noCreditRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(actionButtons().also { actionRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(signInButton().also { signInRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
@@ -1381,7 +1383,7 @@ class VoicePanel(
         val name = languageName(language)
         val model = OfflineModels.current(this, language)
         if (!OfflineModel.isReady(this, model)) {
-            render(DictationState.Failed(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}.")))
+            render(DictationState.Failed(tr("$name هنوز روی گوشی دانلود نشده.", "$name isn't downloaded yet."), action = DictationState.FailAction.DOWNLOAD))
             return
         }
         // The engine loads the new language's model on the next dictation; nothing is loaded now.
@@ -1516,6 +1518,108 @@ class VoicePanel(
         val intent = if (packageManager.resolveActivity(settings, 0) != null) settings else packageManager.getLaunchIntentForPackage(packageName)
         intent ?: return
         runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** A failure's one way on (alpha62): its short line, one button, and «گزارش» after a failed dictation. */
+    private var actionRow: View? = null
+    private var actionMessage: TextView? = null
+    private var actionButton: TextView? = null
+    private var reportLink: TextView? = null
+    private var shownFailure: DictationState.Failed? = null
+
+    private fun actionButtons(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        actionMessage = TextView(context).apply {
+            textSize = 13f
+            setTextColor(theme.error)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        addView(actionMessage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        actionButton = TextView(context).apply {
+            textSize = 14f
+            setTextColor(theme.keyText)
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(24), 0, dp(24), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), theme.keyBorder)
+                cornerRadius = dp(18).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { shownFailure?.let(::takeAction) }
+        }
+        row.addView(actionButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        reportLink = TextView(context).apply {
+            text = tr("گزارش", "Report")
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { shownFailure?.let(::openReport) }
+        }
+        row.addView(reportLink, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    private fun takeAction(failure: DictationState.Failed) {
+        Monitoring.event("keyboard_failure_action", mapOf("action" to failure.action.name.lowercase()))
+        when (failure.action) {
+            DictationState.FailAction.RETRY -> {
+                controller.clearFailure()
+                showFailureAction(null)
+                startDictation()
+            }
+            DictationState.FailAction.DOWNLOAD -> runCatching { startActivity(subscriptionsPage(true)) }
+            DictationState.FailAction.ALLOW_MIC -> openSettingsWith { putExtra(EXTRA_ASK_MIC, true) }
+            DictationState.FailAction.NONE -> Unit
+        }
+    }
+
+    /** The report form, with only the failure's code in it (never anything the person said or typed). */
+    private fun openReport(failure: DictationState.Failed) {
+        Monitoring.event("keyboard_failure_report_opened")
+        openSettingsWith { putExtra(EXTRA_REPORT, failure.code.ifEmpty { "unknown" }) }
+    }
+
+    private fun openSettingsWith(extra: Intent.() -> Unit) {
+        val settings = Intent(ACTION_SETTINGS).setPackage(packageName).apply(extra)
+        val intent = if (packageManager.resolveActivity(settings, 0) != null) settings else packageManager.getLaunchIntentForPackage(packageName)
+        intent ?: return
+        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun showFailureAction(failure: DictationState.Failed?) {
+        val row = actionRow ?: return
+        if (failure == null) {
+            if (row.visibility != View.VISIBLE) return
+            shownFailure = null
+            row.visibility = View.GONE
+            statusView?.visibility = View.VISIBLE
+            return
+        }
+        shownFailure = failure
+        actionMessage?.text = failure.message
+        actionButton?.text = when (failure.action) {
+            DictationState.FailAction.RETRY -> tr("دوباره", "Try again")
+            DictationState.FailAction.DOWNLOAD -> tr("دانلود", "Download")
+            DictationState.FailAction.ALLOW_MIC -> tr("اجازه", "Allow")
+            DictationState.FailAction.NONE -> ""
+        }
+        reportLink?.visibility = if (failure.action == DictationState.FailAction.RETRY) View.VISIBLE else View.GONE
+        row.visibility = View.VISIBLE
+        statusView?.visibility = View.INVISIBLE
+        if (!keepsNothing()) FirstRun.of(prefs).deadEnd("keyboard_failure_${failure.action.name.lowercase()}")
     }
 
     private fun showSignInPrompt(on: Boolean) {
@@ -1660,14 +1764,19 @@ class VoicePanel(
             render(DictationState.Failed(SIGN_IN_SHORT, signIn = true))
             return
         }
+        // Offline chosen and the engine not on the phone: «دانلود» opens its download (alpha62), not a detour.
+        if (prefs.useOfflineModel && !offlineReady()) {
+            render(DictationState.Failed(tr("دیکته‌ی آفلاین هنوز روی گوشی نیست.", "Offline dictation isn't on the phone yet."), action = DictationState.FailAction.DOWNLOAD))
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // The keyboard app's try screen is open: Android's question comes there (owner, 1 Dec: no page of its own).
             if (MicRequest.onTry?.invoke() == true) {
                 statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), STATUS_LINES)
                 return
             }
-            val app = tr(AppIdentity.displayName.fa, AppIdentity.displayName.en)
-            render(DictationState.Failed(if (keysRow == null) tr("اجازه‌ی میکروفون را در اپ «میرزا قلم» بدهید", "Allow the microphone in the Mirza app") else tr("میکروفون اجازه ندارد: در تنظیمات گوشی، به «$app» اجازه‌ی میکروفون بده.", "The microphone is not allowed: in the phone's settings, allow the microphone for “$app”.")))
+            // One short line and «اجازه», which asks Android itself (alpha62: no "in the phone's settings").
+            render(DictationState.Failed(tr("میکروفون اجازه ندارد.", "The microphone isn't allowed."), action = DictationState.FailAction.ALLOW_MIC))
             return
         }
         hintsDropped = false
@@ -1732,6 +1841,7 @@ class VoicePanel(
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo && !prefs.useOfflineModel)
         if (!noCredit) showSignInPrompt(state is DictationState.Failed && state.signIn && !undo)
+        if (!noCredit) showFailureAction((state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo })
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
@@ -1906,6 +2016,10 @@ class VoicePanel(
         const val EXTRA_OFFLINE = "app.getmirza.qalam.extra.OFFLINE"
         /** With [ACTION_SETTINGS]: the page opens at the sign-in (the keyboard app's AccountActivity answers it). */
         const val EXTRA_SIGN_IN = "app.getmirza.keyboard.SIGN_IN"
+        /** With [ACTION_SETTINGS]: the report form opens with this error code in it («گزارش», alpha62). */
+        const val EXTRA_REPORT = "app.getmirza.keyboard.REPORT"
+        /** With [ACTION_SETTINGS]: the page asks Android for the microphone at once («اجازه», alpha62). */
+        const val EXTRA_ASK_MIC = "app.getmirza.keyboard.ASK_MIC"
         /** Signed out, no offline engine: the line above the panel's one «ورود» (Hamidi, 2 Dec). */
         private val SIGN_IN_SHORT: String get() = tr("برای دیکته وارد حساب میرزا شوید.", "Sign in to Mirza to dictate.")
         /** Flow screen 10, above its two buttons: true for the gift and for a paid package alike. */

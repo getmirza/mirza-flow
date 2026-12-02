@@ -31,7 +31,8 @@ class FirstRunTest {
         assertEquals("first_run_step", name)
         assertEquals("enable_keyboard", props["step"])
         assertEquals("done", props["result"])
-        assertEquals("install-1", props["install_id"])
+        // Review of alpha61, finding 3: the install's id is already every event's anonymous id; not sent again.
+        assertTrue(props.toString(), "install_id" !in props)
         assertEquals(60_000L, props["ms_since_install"])
     }
 
@@ -49,6 +50,8 @@ class FirstRunTest {
         run.deadEnd("settings_status_failed")
         assertEquals(2, events.size)
         assertTrue(events.all { it.first == "first_run_dead_end" })
-        assertEquals(setOf("install_id", "ms_since_install", "where"), events.first().second.keys)
+        assertEquals(setOf("ms_since_install", "where"), events.first().second.keys)
+        // The store's key says the dead end was shown (review of alpha61, finding 4).
+        assertTrue(store.sent.toString(), store.sent.contains("dead_end_shown:keyboard_sign_in"))
     }
 }

@@ -38,6 +38,18 @@ class MirzaTypingDailyFieldTest {
         assertTrue(MirzaTypingDaily.get(context).props().keys.none { it.contains("text") })
     }
 
+    // Review of alpha61, finding 1: with the usage switch off nothing is counted.
+    @Test
+    fun `with the usage switch off nothing is counted`() {
+        app.getmirza.qalam.Monitoring.usageAllowed = { false }
+        try {
+            kb.type("سلام")
+            assertEquals(0L, typed())
+        } finally {
+            app.getmirza.qalam.Monitoring.usageAllowed = { true }
+        }
+    }
+
     // The first-run funnel's first typed word: not from a password field or private mode, and once.
     @Test
     fun `the first typed word is sent once, never from a password field or private mode`() {

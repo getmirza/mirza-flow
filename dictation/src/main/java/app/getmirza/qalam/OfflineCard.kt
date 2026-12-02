@@ -122,6 +122,7 @@ class OfflineCard(
             // Light to accurate; the old model is listed only while it is the one on.
             val models = OfflineModels.forLanguage(model.language) + listOfNotNull(model.takeUnless { it.offered })
             val ram = totalRamMb()
+            preselected = if (chooserOnly && !ready && busy == null) models.firstOrNull { it.offered && OfflineModels.fits(it, ram) } else null
             offlineActions.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 background = UiStyle.rect(Color.TRANSPARENT, context.dp(MirzaTokens.Radius.SHAPE), MirzaTokens.divider, context.dp(1))
@@ -184,7 +185,7 @@ class OfflineCard(
             }
             if (!onPhone && !coming && (!fits || busy != null)) alpha = 0.55f
         }
-        row.addView(mark(on = active && onPhone, available = onPhone), LinearLayout.LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(12) })
+        row.addView(mark(on = (active && onPhone) || spec == preselected, available = onPhone || spec == preselected), LinearLayout.LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(12) })
         val middle = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         middle.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -279,6 +280,20 @@ class OfflineCard(
             OfflineSetup.use(activity, model)
             main.post { if (!activity.isDestroyed) renderOffline() }
         }, "mirza-offline-switch").start()
+    }
+
+    /**
+     * The first run's chooser (alpha62): the light level is chosen from the start, so one tap on «ادامه» downloads it.
+     * Null once one is on the phone or downloading.
+     */
+    var preselected: OfflineModelSpec? = null
+        private set
+
+    /** Starts the preselected level's download; false when there is none. */
+    fun downloadPreselected(): Boolean {
+        val model = preselected ?: return false
+        download(model)
+        return true
     }
 
     /** Asks for [model]'s download (or its rest); the card follows it through [onDownload]. */

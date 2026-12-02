@@ -22,12 +22,23 @@ object UserErrors {
     val CUT get() = tr("اتصال وسط کار قطع شد. اگر فیلترشکن روشن است، شاید از آن باشد؛ دوباره امتحان کنید.", "The connection dropped midway. If a VPN is on, it may be the cause; try again.")
     val SLOW get() = tr("اتصال خیلی کند است و جواب دیر رسید؛ دوباره امتحان کنید.", "The connection is very slow and the answer came too late; try again.")
     val SERVER_DOWN get() = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
-    val NOT_ALLOWED get() = tr("این کار برای حسابتان باز نیست. یک بار از حساب بیرون بیایید و دوباره وارد شوید؛ اگر باز هم شد، از «تنظیمات › گزارش مشکل» بنویسید.", "Your account can't do this. Sign out and in again; if it happens again, write to us from Settings › Report a problem.")
+    // No "go to Settings" (alpha62): where a report helps, the panel offers «گزارش» itself.
+    val NOT_ALLOWED get() = tr("این کار برای حسابتان باز نیست؛ یک بار از حساب بیرون بیایید و دوباره وارد شوید.", "Your account can't do this; sign out and in again.")
     val TOO_MANY get() = tr("درخواست‌ها پشت سر هم زیاد بود؛ یک دقیقه‌ی دیگر امتحان کنید.", "Too many requests in a row; try again in a minute.")
     val TOO_BIG get() = tr("این فایل از اندازه‌ی مجاز بزرگ‌تر است.", "This file is larger than allowed.")
     val UNREADABLE get() = tr("این فایل خوانده نمی‌شود؛ شاید خراب است یا نوعش پشتیبانی نمی‌شود.", "This file can't be read; it may be damaged or of a type we don't support.")
     val NOT_FOUND get() = tr("پیدا نشد؛ دوباره امتحان کنید.", "Not found; try again.")
-    val UNKNOWN get() = tr("کار انجام نشد؛ دوباره امتحان کنید. اگر باز هم شد، از «تنظیمات › گزارش مشکل» بنویسید.", "That didn't work; try again. If it happens again, write to us from Settings › Report a problem.")
+    val UNKNOWN get() = tr("کار انجام نشد؛ دوباره امتحان کنید.", "That didn't work; try again.")
+
+    /**
+     * A short code for the report form («گزارش»): the HTTP status, the server's error code, or the kind of failure;
+     * never a message, never anything the person said or typed.
+     */
+    fun code(error: Throwable?): String = when (error) {
+        null -> "unknown"
+        is ApiException -> if (error.code > 0) "http_${error.code}" else "server_" + error.message.orEmpty().filter { it.isLetterOrDigit() || it == '_' }.take(32).ifEmpty { "error" }
+        else -> error.javaClass.simpleName.ifEmpty { "error" }.take(40)
+    }
 
     /** [action] (tr("ارسال صدا نشد", "Sending the audio failed")) goes in front, then why and what to do. */
     fun text(error: Throwable?, action: String? = null): String {

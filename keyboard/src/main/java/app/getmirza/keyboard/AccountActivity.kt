@@ -86,9 +86,10 @@ class AccountActivity : android.app.Activity() {
         gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() }, onStatus = { giftCaption = it; refreshCaptions() },
             onSignedOut = { drawAccount() })
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
+        supportForm = SupportForm(this, api, io)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
-            addView(SupportForm(this@AccountActivity, api, io).view)
+            addView(supportForm.view)
             addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
             DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
         }
@@ -107,7 +108,7 @@ class AccountActivity : android.app.Activity() {
                 SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
                     startActivity(Intent(this, WritingsActivity::class.java))
                 } +
-                SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support)
+                SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support).also { supportSection = it }
         }
         mainPage = scrollPage {
             // The keyboard apps (owner, 1 Dec): the account icon where «بستن» was; Back closes Settings.
@@ -148,12 +149,31 @@ class AccountActivity : android.app.Activity() {
         setContentView(root)
         drawAccount()
         if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) showSignIn()
+        handleShortcuts(intent)
         Monitoring.screen("keyboard_app_settings")
+    }
+
+    /** The report form and the microphone question, opened straight from the keyboard (alpha62: no "go to Settings"). */
+    private lateinit var supportForm: SupportForm
+    private var supportSection: SettingsSection? = null
+
+    private fun handleShortcuts(intent: Intent?) {
+        intent ?: return
+        intent.getStringExtra(app.getmirza.qalam.VoicePanel.EXTRA_REPORT)?.let { code ->
+            closeSection()
+            supportSection?.let { openSection(it) } ?: mainPage.post { (mainPage as? android.widget.ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+            supportForm.prefillCode(code)
+        }
+        if (intent.getBooleanExtra(app.getmirza.qalam.VoicePanel.EXTRA_ASK_MIC, false) &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_SIGN_IN, false)) showSignIn()
+        handleShortcuts(intent)
     }
 
     /** «ورود و گرفتن هدیه»: the account with its sign-in, in view (the keyboard apps: its own page). */

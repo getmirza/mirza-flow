@@ -345,6 +345,20 @@ class MirzaClipboardPrivacyTest {
         assertTrue(c.store.items.isEmpty())
     }
 
+    // Alpha62: the empty page with the history off said "off in settings"; now one tap here turns it on.
+    @Test
+    fun `ک۸ with the history off the empty page turns it on with one tap`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        page.show(800, 0)
+        val empty = views(page.view).filterIsInstance<android.widget.TextView>().single { it.text == MirzaClipboardPanel.HISTORY_OFF_TAP }
+        assertFalse(empty.text.contains("تنظیمات"))
+        empty.performClick()
+        assertTrue(MirzaClipStore.isHistoryOn(context))
+    }
+
     // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----
 
     @Test

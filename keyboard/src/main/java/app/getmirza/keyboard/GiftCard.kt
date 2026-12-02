@@ -109,6 +109,7 @@ class GiftCard(
     }
 
     private fun drawLoading() {
+        failed = false // a read is on its way: a tap on the row starts no second one (review of alpha61)
         reset(warn = false)
         status(tr("در حال گرفتن وضعیت…", "Getting your status…"), show = false)
         if (onSubscriptionsPage) body.addView(caption(tr("الان", "Now")))
@@ -143,7 +144,7 @@ class GiftCard(
         val name = if (sub!!.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("اشتراک دیکته‌ی آنلاین", "Online dictation subscription")
         val until = sub.expiresAt?.let(::endDate)
         status(
-            if (read) tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left") else tr("وضعیت گرفته نشد", "Couldn't get your status"),
+            if (read) tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left") else RETRY_CAPTION,
             show = level == GiftLevel.LOW || prefs.useOfflineModel,
         )
         if (onSubscriptionsPage) {

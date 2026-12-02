@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.showTail
 import android.content.Context
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -327,17 +328,16 @@ class MirzaVoiceFrameTest {
         assertEquals("measuring changes no line setting of the status", 3, status.maxLines)
         assertEquals(3, status.minLines)
         assertTrue("the frame is too short for three lines here: ${status.height} of ${status.lineHeight * 3}", status.height < status.lineHeight * 3)
-        // A message of several lines (signed in, the microphone not allowed), set as the voice screen sets it.
-        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
-        app.getmirza.qalam.Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
-        org.robolectric.Shadows.shadowOf(context as android.app.Application).denyPermissions(android.Manifest.permission.RECORD_AUDIO)
-        kb.tap(kb.voiceView, tr("شروع دیکته", "Start dictation"))
+        // A message of several lines, set as the voice screen sets its status (failures now show a short line and a
+        // button in its place, alpha62; long dictated text and notes still go here).
+        val long = "یک متن بلند که در سه خط جا نمی‌شود و باید بالا برود تا آخرش دیده شود؛ ".repeat(3) + "پایان پیام."
+        status.showTail(long, 3)
         kb.idle()
         height()
         kb.idle()
         height()
         val message = status.text.toString()
-        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("اجازه‌ی میکروفون بده.", "allow the microphone for “Mirza Voice Keyboard”.")))
+        assertTrue("the whole message is the status's text: «$message»", message.endsWith("پایان پیام."))
         val layout = status.layout
         assertTrue("the message does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
         assertEquals("its end is in view", layout.height - status.height, status.scrollY)

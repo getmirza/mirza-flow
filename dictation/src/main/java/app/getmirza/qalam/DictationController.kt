@@ -20,8 +20,21 @@ sealed interface DictationState {
     data class Finishing(val live: String) : DictationState
     data object Cleaning : DictationState
     /** [noCredit]: refused because nothing pays for online dictation now (no hours left and no coins). */
-    /** [signIn]: no account and no offline engine; the panel offers one «ورود» (Hamidi, 2 Dec). */
-    data class Failed(val message: String, val noCredit: Boolean = false, val signIn: Boolean = false) : DictationState
+    /**
+     * [signIn]: no account and no offline engine; the panel offers one «ورود» (Hamidi, 2 Dec). [action]: the one way
+     * on the panel offers instead of a message that sends the person to Settings (alpha62); [code] goes into the report
+     * form with «گزارش» (never any text of the person's).
+     */
+    data class Failed(
+        val message: String,
+        val noCredit: Boolean = false,
+        val signIn: Boolean = false,
+        val action: FailAction = FailAction.NONE,
+        val code: String = "",
+    ) : DictationState
+
+    /** The way on after a failure: say it again, download the engine, or allow the microphone. */
+    enum class FailAction { NONE, RETRY, DOWNLOAD, ALLOW_MIC }
 
     companion object {
         /**
@@ -238,7 +251,7 @@ class DictationController(
         } else {
             report("dictation_cleanup_short", "cleanup kept ${KeptWords.count(cleaned)} of ${KeptWords.count(raw)} words")
             deliver(raw, rawOrigin)
-            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"))
+            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"), code = "cleanup_dropped", retry = false)
         }
     }
 
@@ -363,7 +376,7 @@ class DictationController(
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
         }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
-        if (!micStarted) fail(tr("میکروفون در دسترس نیست", "The microphone isn't available"))
+        if (!micStarted) fail(tr("میکروفون در دسترس نیست", "The microphone isn't available"), code = "mic_unavailable")
     }
 
     fun release() {
@@ -425,11 +438,11 @@ class DictationController(
             if (state == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
-                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"))
+                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"), code = "cleanup_slow", retry = false)
             } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
-                fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."))
+                fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."), code = "slow_kept", retry = false)
             } else {
-                fail(tr("اینترنت کند است. دوباره بگو.", "The connection is too slow. Please say it again."))
+                fail(tr("اینترنت کند است. دوباره بگو.", "The connection is too slow. Please say it again."), code = "slow")
             }
         }
     }
@@ -599,7 +612,7 @@ class DictationController(
         report("dictation_connection", "realtime link failed in state ${state::class.simpleName}", error)
         // Auth errors are not retriable
         if (error is ApiException && error.code == 401) {
-            fail(errorText(error))
+            fail(errorText(error), code = UserErrors.code(error))
             return
         }
         // Link lost after release: the audio is still buffered, so transcribe it in batch.
@@ -609,7 +622,7 @@ class DictationController(
         }
         // Only retry while still recording (not cleaning/etc.)
         if (state !is DictationState.Recording) {
-            fail(errorText(error))
+            fail(errorText(error), code = UserErrors.code(error))
             return
         }
 
@@ -617,7 +630,7 @@ class DictationController(
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
         if (staysOnPhone() && (retryCount >= MAX_RETRIES || tooLongToReplay)) {
-            fail(errorText(error)) // no whole-audio send for an attempt that stays on the phone
+            fail(errorText(error), code = UserErrors.code(error)) // no whole-audio send for an attempt that stays on the phone
         } else if (retryCount < MAX_RETRIES && !tooLongToReplay) {
             // Retry: the mic keeps running and the new session gets everything recorded so
             // far, so frames queued on the dead socket are not lost. Its transcript starts
@@ -655,7 +668,7 @@ class DictationController(
                 false
             }
         }
-        if (left) return fail(onPhoneFailed())
+        if (left) return fail(onPhoneFailed(), code = "on_phone_failed")
         if (state is DictationState.Recording) set(DictationState.Recording(""))
     }
 
@@ -758,7 +771,7 @@ class DictationController(
     private fun sendWholeAudio(why: String) {
         if (staysOnPhone()) {
             // No silent change from the phone to the server: the attempt ends with the text it has, or says it failed.
-            if (!hasText()) return fail(onPhoneFailed())
+            if (!hasText()) return fail(onPhoneFailed(), code = "on_phone_failed")
             session?.cancel()
             return onFinished(null, completed = false)
         }
@@ -780,7 +793,7 @@ class DictationController(
     private fun sendBufferedAudio() {
         val audio = collectAsyncAudio()
         if (audio.isEmpty()) {
-            discardSpool().also { fail(tr("صدایی ضبط نشد", "Nothing was recorded")) }
+            discardSpool().also { fail(tr("صدایی ضبط نشد", "Nothing was recorded"), code = "nothing_recorded") }
             return
         }
         set(DictationState.Finishing(SENDING_AUDIO))
@@ -794,7 +807,7 @@ class DictationController(
                         val cleaned = cleanText(text.trim())
                         val command = if (cleaned.isEmpty()) null else commandIn(cleaned)
                         if (cleaned.isEmpty()) {
-                            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
+                            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
                         } else if (command != null) {
                             deliverCommand(command)
                             set(DictationState.Idle)
@@ -810,7 +823,7 @@ class DictationController(
                                         onSuccess = { deliverCleaned(cleaned, TextOrigin.SERVER, it) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
-                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
                                         },
                                     )
                                 }
@@ -827,12 +840,12 @@ class DictationController(
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
                             if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
-                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"))
+                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false)
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
                             fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
                         } else {
-                            fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")))
+                            fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")), code = UserErrors.code(error))
                         }
                     },
                 )
@@ -877,7 +890,7 @@ class DictationController(
                 } else if (message.noCredit) {
                     fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
                 } else {
-                    fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")))
+                    fail(UserErrors.text(ApiException(0, message.detail), tr("دیکته انجام نشد", "Dictation failed")), code = UserErrors.code(ApiException(0, message.code ?: "error")))
                 }
             }
             is ServerMessage.Session -> {
@@ -901,7 +914,7 @@ class DictationController(
         ports.stopMic()
         val raw = cleanText(transcript.liveText.trim())
         if (raw.isEmpty()) {
-            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard")) }
+            discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
             return
         }
         // A command is a final transcript with no unresolved tail: the end does not make a partial final (review 3, finding 4).
@@ -941,7 +954,7 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())
-                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")))
+                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
                     },
                 )
             }
@@ -953,7 +966,8 @@ class DictationController(
         if (state is DictationState.Failed) set(DictationState.Idle)
     }
 
-    private fun fail(message: String, noCredit: Boolean = false) {
+    /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept. */
+    private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
         if (state is DictationState.Failed) return
         report("dictation_failed", message)
         ports.stopMic()
@@ -964,7 +978,10 @@ class DictationController(
         keepSpool()
         handOnKeptAudio()
         inAsyncMode = false
-        set(DictationState.Failed(message, noCredit))
+        // Signed out (401): the panel's «ورود», not «دوباره» (alpha62).
+        val signIn = code == "http_401"
+        set(DictationState.Failed(message, noCredit, signIn = signIn,
+            action = if (retry && !noCredit && !signIn) DictationState.FailAction.RETRY else DictationState.FailAction.NONE, code = code))
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */

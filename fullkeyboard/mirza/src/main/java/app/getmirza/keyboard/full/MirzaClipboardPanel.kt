@@ -190,9 +190,17 @@ class MirzaClipboardPanel(
         for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
         empty.text = when {
             all.isNotEmpty() -> ""
-            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            // A direct way on, not "in settings" (alpha62): a tap turns the history on here.
+            !MirzaClipStore.isHistoryOn(context) -> HISTORY_OFF_TAP
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
+        val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context)
+        empty.isClickable = off
+        empty.setOnClickListener(if (off) View.OnClickListener {
+            MirzaClipStore.setHistoryOn(context, true)
+            app.getmirza.qalam.Monitoring.event("keyboard_clipboard_history_on_from_page")
+            render()
+        } else null)
         empty.visibility = if (all.isEmpty() && shotTile == null) View.VISIBLE else View.GONE
     }
 
@@ -367,7 +375,7 @@ class MirzaClipboardPanel(
     private fun keepShot(shot: Shot) {
         // Refused (review TOPROW 1, F2): say why, and count no pin.
         val refusal = when {
-            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد در تنظیمات خاموش است.", "Clipboard history is off in settings.")
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
             !MirzaClipHistory.canPin(clipboard.store.visible()) -> tr("جای سنجاق تازه نیست؛ یکی را بردارید.", "No room for another pin; unpin one first.")
             else -> null
         }
@@ -549,6 +557,8 @@ class MirzaClipboardPanel(
     }
 
     companion object {
+        /** The empty page with the history off: what is off and the tap that turns it on (alpha62). */
+        val HISTORY_OFF_TAP: String get() = tr("سابقه‌ی کلیپ‌بورد خاموش است؛ برای روشن کردن بزنید.", "Clipboard history is off; tap to turn it on.")
         /** The id of the system clip shown before the history has it. */
         const val SYSTEM_ID = -1L
 

@@ -152,6 +152,24 @@ class MirzaSubscriptionsPageTest {
         assertTrue(texts(failed.view).toString(), texts(failed.view).contains("دوباره"))
     }
 
+    // Review of alpha61, findings 2 and 5: a failed read with a known status says how to try again too, and a read in
+    // progress is no failure (a tap on the row then starts no second read).
+    @Test fun `a failed read with a known status shows the retry caption, and loading clears the failure`() {
+        val captions = ArrayList<String>()
+        Held().let { io -> settingsCard(io, captions) { gift(2700) }.apply { refresh(); io.runAll() } }
+        val c = settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }
+        c.refresh()
+        assertEquals("وضعیت گرفته نشد؛ برای دوباره بزنید", captions.last())
+        assertTrue(c.failed)
+        val held = Held()
+        val again = settingsCard(held, captions) { gift(2700) }
+        prefs.subscriptionCache = ""
+        again.draw(null, read = false)
+        assertTrue(again.failed)
+        again.refresh()
+        assertFalse("loading is no failure", again.failed)
+    }
+
     // Hamidi, 2 Dec (alpha53): his account had been merged into another on 30 Nov, so the sign-in server refused the
     // saved session at the first open (signed_out, refresh_refused). Settings was already drawn signed in, and the
     // status read failed with 401: «وضعیت گرفته نشد» under a signed-in avatar. Now the card notices the sign-out:

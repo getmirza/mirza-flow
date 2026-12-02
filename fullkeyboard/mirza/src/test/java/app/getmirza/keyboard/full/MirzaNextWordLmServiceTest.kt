@@ -4,6 +4,7 @@ import android.view.inputmethod.EditorInfo
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +47,25 @@ class MirzaNextWordLmServiceTest {
     private fun answer() {
         while (waiting.isNotEmpty()) waiting.removeFirst().run()
         kb.idle()
+    }
+
+    // Hamidi, 2 Dec: "sometimes a word appears on the keyboard, what is it?". The first time the model's word shows on
+    // this phone, one short line says what it is; once, never again.
+    @Test
+    fun `the first next-word suggestion on the phone is explained once`() {
+        MirzaNextWordHint.resetForTests(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        start { _, _ -> listOf("خوبی", "دوست", "عزیزم") }
+        kb.type("سلام")
+        kb.space()
+        answer()
+        fun bar() = kb.views(kb.topBar.view).filterIsInstance<android.widget.TextView>().filter { it.visibility == android.view.View.VISIBLE }.map { it.text.toString() }
+        assertTrue(bar().toString(), bar().contains(MirzaNextWordHint.TEXT))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaNextWordHint.SHOW_MS + 500))
+        assertFalse(bar().contains(MirzaNextWordHint.TEXT))
+        kb.type("من")
+        kb.space()
+        answer()
+        assertFalse("once", bar().contains(MirzaNextWordHint.TEXT))
     }
 
     @Test

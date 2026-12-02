@@ -3,8 +3,8 @@ package app.getmirza.qalam
 /**
  * The first-run funnel (owner, 2 Dec: "you must measure user behaviour"): how many reach the first dictation, how
  * long it takes, and where people stop. One event per step ([STEP_EVENT]: step, result) and one per dead end
- * ([DEAD_END_EVENT]: where; a screen that shows an error row or "go to settings"), each with the install's random id
- * and the time since install. Never any text; each step result and each dead end once per install.
+ * ([DEAD_END_EVENT]: where; a screen that shows an error row or "go to settings"), each with the time since install;
+ * the install's random id is every event's anonymous id. Never any text; each step result and each dead end once per install.
  */
 class FirstRun(
     private val store: Store,
@@ -27,13 +27,15 @@ class FirstRun(
 
     fun step(step: Step, result: Result) = once("step:${step.wire}:${result.wire}", STEP_EVENT, mapOf("step" to step.wire, "result" to result.wire))
 
-    fun deadEnd(where: String) = once("dead:$where", DEAD_END_EVENT, mapOf("where" to where))
+    /** A dead end shown to the person at [where]; sent once per place (key "dead_end_shown:"). */
+    fun deadEnd(where: String) = once("dead_end_shown:$where", DEAD_END_EVENT, mapOf("where" to where))
 
     private fun once(key: String, event: String, extra: Map<String, Any?>) {
         if (store.sent(key)) return
         store.markSent(key)
         val since = store.installedAtMs.takeIf { it > 0 }?.let { (now() - it).coerceAtLeast(0) } ?: -1L
-        send(event, mapOf("install_id" to store.installId, "ms_since_install" to since) + extra)
+        // The install's id is already every event's anonymous id (AppStart): not sent again (review of alpha61).
+        send(event, mapOf("ms_since_install" to since) + extra)
     }
 
     companion object {

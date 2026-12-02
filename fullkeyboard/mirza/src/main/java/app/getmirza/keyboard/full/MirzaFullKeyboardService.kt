@@ -672,7 +672,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The first-run funnel: the first word typed and ended by a space (owner, 2 Dec); not in a private or sensitive field.
         if (primaryCode == KeyCodes.SPACE && currentComposedWord.typedWord.isNotEmpty() && !keepsNothing())
             app.getmirza.qalam.FirstRun.of(funnelPrefs).step(app.getmirza.qalam.FirstRun.Step.FIRST_TYPED_WORD, app.getmirza.qalam.FirstRun.Result.DONE)
-        if (!keepsNothing()) typingDaily().apply {
+        if (countsTyping()) typingDaily().apply {
             keyAfterPick(delete = primaryCode == KeyCodes.DELETE)
             if (primaryCode > 0 && Character.isLetter(primaryCode)) typedLetter()
         }
@@ -1196,7 +1196,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
             if (!keepsNothing()) {
                 MirzaStats.swiped(word) // م۹
-                typingDaily().swiped(word.length - 1)
+                if (countsTyping()) typingDaily().swiped(word.length - 1)
             }
             if (toneLearns()) tone.word(word, space = false) // K3
         } else {
@@ -1231,7 +1231,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (handlingKey || ic == null) return lastWord.clear()
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
-            typingDaily().picked(index, fromModel = suggestion.toString() in modelOnly,
+            if (countsTyping()) typingDaily().picked(index, fromModel = suggestion.toString() in modelOnly,
                 savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
@@ -1540,6 +1540,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Words on the strip that only the next-word model gave (full_typing_daily's source of a pick). */
     private var modelOnly: Set<String> = emptySet()
     private fun typingDaily() = MirzaTypingDaily.get(this)
+    /** full_typing_daily counts: not in private mode or a sensitive field, and not with the usage switch off (review of alpha61). */
+    private fun countsTyping() = !keepsNothing() && app.getmirza.qalam.Monitoring.usageAllowed()
 
     /** The strip: the engine's [suggestions], and the language model's words [lmWords] for the same text once they are known. */
     private fun showSuggestions(suggestions: List<CharSequence>, highlightedSuggestionIndex: Int, lmWords: List<String>) {
@@ -1557,7 +1559,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
         // full_typing_daily: which words on the strip only the next-word model gave.
         modelOnly = lmWords.filter { w -> list.none { it.toString() == w } }.toSet()
-        if (!keepsNothing() && trimmed.suggestions.isNotEmpty()) typingDaily().apply {
+        // Hamidi, 2 Dec: the first time a word of the model shows on this phone, one line says what it is (once).
+        if (!keepsNothing() && trimmed.suggestions.any { it.toString() in modelOnly } && MirzaNextWordHint.takeOnce(this)) {
+            topBar?.showNotice(MirzaNextWordHint.TEXT)
+            swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
+            swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaNextWordHint.SHOW_MS)
+        }
+        if (countsTyping() && trimmed.suggestions.isNotEmpty()) typingDaily().apply {
             val fromModel = trimmed.suggestions.count { it.toString() in modelOnly }
             shown(model = fromModel, tables = trimmed.suggestions.size - fromModel)
             if (lmWords.isNotEmpty()) lmActive(true)

@@ -51,8 +51,10 @@ object Monitoring {
 
     /** Something the user did. [props] are short values only: kinds, counts, seconds; never text. */
     fun event(name: String, props: Map<String, Any?> = emptyMap()) {
+        // The usage switch off: nothing of the event is kept, not even the error reports' breadcrumb (review of alpha61).
+        if (!usageAllowed()) return
         runCatching { errors?.breadcrumb("action", if (props.isEmpty()) name else "$name ${props.entries.joinToString(" ") { "${it.key}=${it.value}" }}") }
-        if (usageAllowed()) usage?.send(UsageEvent.custom(name, screen, props))
+        usage?.send(UsageEvent.custom(name, screen, props))
     }
 
     /** Online or offline, as a tag on error reports. */

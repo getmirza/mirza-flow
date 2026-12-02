@@ -249,22 +249,32 @@ class OnboardingScreen(
         body.addView(title(tr("زبان و کیفیت را انتخاب کنید", "Choose your language and quality")))
         body.addView(line(tr("یکی را دانلود کنید؛ فقط یک بار. بعد بدون اینترنت و بدون حساب دیکته می‌کنید. بعداً در تنظیمات هم می‌توانید عوضش کنید.", "Download one, just once. Then you dictate without internet and without an account. You can change it later in Settings.")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // «سبک» is chosen from the start (alpha62): one tap on «ادامه» downloads it and goes on once it is on the phone.
+        var goOnWhenReady = false
+        var card: OfflineCard? = null
         val next = activity.primaryButton(tr("ادامه", "Continue")) {
             if (OfflineSetup.isReady(activity)) show(OnboardingFlow.afterDownload(ready = true))
+            else if (card?.downloadPreselected() == true) goOnWhenReady = true
         }
         chooser?.destroy()
-        val card = OfflineCard(activity, prefs, chooserOnly = true) {
+        val made = OfflineCard(activity, prefs, chooserOnly = true) {
             val ready = OfflineSetup.isReady(activity)
-            next.isEnabled = ready
-            next.alpha = if (ready) 1f else 0.4f
+            if (ready && goOnWhenReady && step == OnboardingStep.DOWNLOAD) {
+                goOnWhenReady = false
+                next.post { show(OnboardingFlow.afterDownload(ready = true)) }
+            }
+            val can = ready || card?.preselected != null
+            next.isEnabled = can
+            next.alpha = if (can) 1f else 0.4f
         }
-        chooser = card
-        body.addView(android.widget.ScrollView(activity).apply { addView(card.view) }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(8) })
+        card = made
+        chooser = made
+        body.addView(android.widget.ScrollView(activity).apply { addView(made.view) }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(8) })
         body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.textButton(tr("تغییر به حالت آنلاین", "Switch to online")) { show(OnboardingStep.WELCOME) }.apply {
             setTextColor(MirzaTokens.textSecondary)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        card.refresh()
+        made.refresh()
     }
 
     /**

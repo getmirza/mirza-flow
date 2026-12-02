@@ -385,7 +385,7 @@ class DictationControllerTest {
         speak(ServerMessage.Finished("tr1"))
 
         assertTrue(ports.committed.isEmpty())
-        assertEquals(DictationState.Failed("صدایی شنیده نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی شنیده نشد", action = DictationState.FailAction.RETRY, code = "no_speech"), controller.state)
     }
 
     @Test
@@ -402,7 +402,8 @@ class DictationControllerTest {
     fun `unauthorized socket asks to sign in again`() {
         controller.press()
         ports.listener!!.onFailure(ApiException(401, "unauthorized"))
-        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
+        // Signed out (401): the panel offers «ورود», not «دوباره» (alpha62).
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT, signIn = true, code = "http_401"), controller.state)
     }
 
     @Test
@@ -410,7 +411,7 @@ class DictationControllerTest {
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Error("Audio buffer exceeds limit"))
-        assertEquals(DictationState.Failed("دیکته انجام نشد. " + UserErrors.UNKNOWN), controller.state)
+        assertEquals(DictationState.Failed("دیکته انجام نشد. " + UserErrors.UNKNOWN, action = DictationState.FailAction.RETRY, code = "server_error"), controller.state)
         assertTrue(!ports.micOn)
     }
 
@@ -610,7 +611,7 @@ class DictationControllerTest {
 
         controller.release()
         // Should fail with meaningful message
-        assertEquals(DictationState.Failed("صدایی ضبط نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی ضبط نشد", action = DictationState.FailAction.RETRY, code = "nothing_recorded"), controller.state)
     }
 
     @Test
@@ -714,7 +715,8 @@ class DictationControllerTest {
 
         // Should fail immediately, no retries
         assertEquals(1, ports.openCount)
-        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
+        // Signed out (401): the panel offers «ورود», not «دوباره» (alpha62).
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT, signIn = true, code = "http_401"), controller.state)
         assertTrue(!ports.micOn)
     }
 
@@ -1045,7 +1047,7 @@ class DictationControllerTest {
         ports.runDelayed()
 
         assertEquals(null, ports.asyncAudio)
-        assertEquals(DictationState.Failed("صدایی شنیده نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی شنیده نشد", action = DictationState.FailAction.RETRY, code = "no_speech"), controller.state)
     }
 
     // ---- The audio kept on the phone when nothing worked is handed on for a later try ------------------------
