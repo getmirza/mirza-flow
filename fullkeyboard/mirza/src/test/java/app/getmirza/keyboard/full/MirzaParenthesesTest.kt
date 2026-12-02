@@ -317,6 +317,23 @@ class MirzaParenthesesTest {
         }
     }
 
+    // Owner, 2 Dec, reproduced on the emulator in Chrome's address bar (an address field that is mostly a search box):
+    // «سلام (خوبی)» typed by the shapes on the keys came out «سلام) خوبی(». After a Persian word the keys write the
+    // shape they show there too; no mark is written in an address bar.
+    @Test
+    fun `پ۱۴ in an address bar persian text in parentheses reads as written`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI))
+        persian("سلام")
+        kb.space()
+        open()
+        persian("خوبی")
+        close()
+        val text = kb.field.value
+        assertEquals("سلام (خوبی)", text)
+        assertEquals("سلام (خوبی)", BidiReading.fromRight(text, BidiReading.Field.FIRST_LETTER))
+        assertFalse(text.any { it == rlm })
+    }
+
     @Test
     fun `پ۱۴ the number pad writes plain parentheses and no mark`() {
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))

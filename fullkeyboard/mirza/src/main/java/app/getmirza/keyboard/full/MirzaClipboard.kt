@@ -38,7 +38,8 @@ import app.getmirza.qalam.tr
  *   never on the page, never pinned or saved, and its chip shows dots only (none in private mode).
  * - marked sensitive by the copying app (a password manager): excluded the same way.
  * - first seen when the keyboard opens (copied while the keyboard's process was not running, so its source is not
- *   known): shown as the current clip and pinnable by hand, but not saved by itself.
+ *   known): saved too, unless private mode, the field it opens in, the copying app's sensitive flag or an earlier
+ *   exclusion says no (owner's phone, 1 Dec; before, such copies were shown but never kept).
  * - Android ends the keyboard's process often, and the verdicts go with it. So the COPY TIME of an excluded clip (a
  *   number from Android, nothing from its text) is kept on the phone ([MirzaClipStore.excludedStamps]): after a
  *   restart the same clip is still excluded (second review, 25 Nov). Nothing derived from a clip's text is written
@@ -285,8 +286,10 @@ class MirzaClipboard(
             // Heard, but copied before anything is known of the state: shown as the current clip, not saved by itself.
             guard == null -> Verdict.UNKNOWN_SOURCE
             heard -> Verdict.SAVE
-            clip.key == MirzaClipStore.lastSeen(context) -> Verdict.SAVE
-            else -> Verdict.UNKNOWN_SOURCE
+            // First seen at a keyboard open (copied while the keyboard's process was not running): kept too, judged by
+            // private mode and the field it opens in (owner's phone, 1 Dec: Android ends the keyboard's process often,
+            // and such copies never reached the history). A sensitive flag or an earlier exclusion still keeps it out.
+            else -> Verdict.SAVE
         }
         verdicts[clip.key] = verdict
         if ((verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) && clip.stamp > 0) MirzaClipStore.addExcludedStamp(context, clip.stamp)

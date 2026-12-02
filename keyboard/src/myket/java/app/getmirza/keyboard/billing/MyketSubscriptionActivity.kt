@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import app.getmirza.keyboard.BuildConfig
 import app.getmirza.keyboard.CoinPacks
 import app.getmirza.keyboard.MyketPurchaseDecision
+import app.getmirza.keyboard.PendingPurchase
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionPlans
 import app.getmirza.keyboard.describe
@@ -42,8 +43,10 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private var ownsConnection = false
     private var connected = false
     private var busy = false
-    private var pendingSku: String? = null
-    private var pendingTries = 0
+    /** The plan chosen on «اشتراک‌ها»: bought only after the silent restore found nothing of ours owned. */
+    private var pending = PendingPurchase(null)
+    /** The silent restore found an earlier paid purchase while a plan was waiting: say that it was added instead. */
+    private var announceEarlier = false
     private var prices: Map<String, String> = emptyMap()
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
@@ -81,11 +84,16 @@ class MyketSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید بسته، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a pack.")
             return
         }
-        if (savedInstanceState == null) pendingSku = intent.getStringExtra(SubscriptionPlans.EXTRA_SKU)?.takeIf { SubscriptionPlans.bySku(it) != null }
+        if (savedInstanceState == null) pending = PendingPurchase.of(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
         drawPlans()
         refreshStatus()
         connect()
-        startPending()
+    }
+
+    /** singleTop: a second «خرید» while this screen is open starts nothing more (review of alpha53, 1 Dec). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        api.logTelemetry("myket_purchase_screen_again")
     }
 
     override fun onDestroy() {
@@ -141,23 +149,13 @@ class MyketSubscriptionActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The plan chosen on «اشتراک‌ها»: bought once Myket is connected and the silent restore of an earlier purchase is
-     * done (the two share [busy]); given up after about 15 s, and the plan buttons stay.
-     */
-    private fun startPending() {
-        val sku = pendingSku ?: return
-        if (isClosing()) return
-        if (!connected || busy) {
-            if (++pendingTries > 50) { pendingSku = null; return }
-            window.decorView.postDelayed({ startPending() }, 300)
-            return
-        }
-        pendingSku = null
-        buy(sku)
+    /** A plan tapped on this screen; a plan still waiting from «اشتراک‌ها» is dropped. */
+    private fun buy(sku: String) {
+        pending.drop()
+        startPurchase(sku)
     }
 
-    private fun buy(sku: String) {
+    private fun startPurchase(sku: String) {
         if (!connected) {
             connect()
             say(tr("هنوز به مایکت وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Myket yet. Try again in a moment."))
@@ -214,6 +212,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     busy = false
                     api.logTelemetry("myket_inventory_failed", mapOf("response" to result.response))
                     if (!silent) say(tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."))
+                    else if (pending.restoreFailed()) say(NOT_BOUGHT)
                     return@queryInventoryAsync
                 }
                 prices = sellableSkus.mapNotNull { sku -> inventory.getSkuDetails(sku)?.price?.let { sku to it } }.toMap()
@@ -221,17 +220,30 @@ class MyketSubscriptionActivity : ComponentActivity() {
                 val purchases = inventory.allPurchases
                 val ours = myketRestorableSkus(purchases.map { it.sku }).toSet()
                 val owned = purchases.filter { it.sku in ours }
-                if (owned.isEmpty()) {
-                    busy = false
-                    if (!silent) say(tr("خرید مصرف‌نشده‌ای در مایکت پیدا نشد.", "No unconsumed purchase was found in Myket."))
-                } else {
-                    handOver(owned, silent)
+                when (val next = pending.restored(ownedAny = owned.isNotEmpty())) {
+                    // A paid purchase whose hand-over failed: it is added, and no second payment starts (review, 1 Dec).
+                    PendingPurchase.Next.EarlierAdded -> {
+                        api.logTelemetry("myket_pending_skipped_owned")
+                        announceEarlier = true
+                        handOver(owned, silent = false)
+                    }
+                    is PendingPurchase.Next.Buy -> {
+                        busy = false
+                        startPurchase(next.sku)
+                    }
+                    PendingPurchase.Next.Nothing -> if (owned.isEmpty()) {
+                        busy = false
+                        if (!silent) say(tr("خرید مصرف‌نشده‌ای در مایکت پیدا نشد.", "No unconsumed purchase was found in Myket."))
+                    } else {
+                        handOver(owned, silent)
+                    }
                 }
             }
         }.onFailure {
             busy = false
             api.logTelemetry("myket_inventory_failed", mapOf("error" to it.javaClass.simpleName))
             if (!silent) say(tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."))
+            else if (pending.restoreFailed()) say(NOT_BOUGHT)
         }
     }
 
@@ -252,8 +264,11 @@ class MyketSubscriptionActivity : ComponentActivity() {
         val purchase = purchases.pollFirst()
         if (purchase == null) {
             busy = false
+            val earlier = announceEarlier
+            announceEarlier = false
             when {
                 failureMessage != null -> say(failureMessage)
+                granted > 0 && earlier -> say(tr("خرید قبلی شما در مایکت پیدا شد و به حساب اضافه شد. خرید تازه‌ای انجام نشد.", "Your earlier Myket purchase was found and added to your account. No new purchase was made."))
                 granted > 0 && !silent -> say(tr("بسته به حساب شما اضافه شد.", "The pack was added to your account."))
             }
             refreshStatus()
@@ -336,5 +351,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private companion object {
         // The shop binds the purchase token to the signed-in account; the payload contains no credential or identity.
         const val DEVELOPER_PAYLOAD = "mirza-keyboard"
+        /** The chosen plan was not bought because Myket's earlier purchases could not be read first. */
+        val NOT_BOUGHT get() = tr("خریدهای قبلی از مایکت خوانده نشد، برای همین خرید انجام نشد. اگر بسته می‌خواهید، دوباره روی آن بزنید.", "Earlier Myket purchases could not be read, so nothing was bought. Tap the pack again if you want it.")
     }
 }

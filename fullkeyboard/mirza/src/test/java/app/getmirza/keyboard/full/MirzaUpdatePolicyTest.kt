@@ -191,6 +191,11 @@ class MirzaUpdatePolicyTest {
         assertEquals(Answer.LATEST, MirzaUpdatePolicy.answer(reached = true, offer = null))
         assertEquals(Answer.FOUND, MirzaUpdatePolicy.answer(reached = false, offer = feed(18)))
         assertEquals("the site answered, but with no usable list", Answer.NOT_FOUND, MirzaUpdatePolicy.answer(reached = false, offer = null, siteAnswered = true))
+        // Review of alpha53 (1 Dec), finding 6: one list read and another one not (an error, or no answer) is not "the latest".
+        assertEquals(Answer.NOT_FOUND, MirzaUpdatePolicy.answer(reached = true, offer = null, siteAnswered = true, all = false))
+        assertEquals(Answer.NOT_FOUND, MirzaUpdatePolicy.answer(reached = true, offer = null, siteAnswered = false, all = false))
+        assertEquals(Answer.LATEST, MirzaUpdatePolicy.answer(reached = true, offer = null, siteAnswered = false, all = true))
+        assertEquals(Answer.FOUND, MirzaUpdatePolicy.answer(reached = true, offer = feed(18), siteAnswered = true, all = false))
         val notReached = MirzaUpdateText.answer(Answer.NOT_REACHED, "1.0.17-alpha18")
         assertFalse(notReached, notReached.contains("تازه‌ترین"))
         assertTrue(notReached, notReached.contains("اینترنت"))

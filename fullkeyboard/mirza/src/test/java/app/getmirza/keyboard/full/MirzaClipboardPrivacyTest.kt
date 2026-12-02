@@ -146,15 +146,38 @@ class MirzaClipboardPrivacyTest {
         assertFalse(saved.contains("secret"))
     }
 
+    // Owner's phone, 1 Dec: the history stayed empty. Android ends the keyboard's process often, and a copy made while
+    // it was not running was only shown as the current clip, never kept. Now the keyboard's next open keeps it, once,
+    // unless private mode or the field it opens in says no, or the history is off.
     @Test
-    fun `C2 a chip typed over for a clip of unknown source leaves no hash of its text on disk`() {
+    fun `ک۱ a copy made while the keyboard was not running is kept at the next open, once`() {
         copyAt("کپی پیش از باز شدن", System.currentTimeMillis())
         val clipboard = clipboard()
         clipboard.onStartInput(textField)
         assertNotNull(clipboard.chip.shown)
-        clipboard.onTyping()
-        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
-        assertFalse(saved.contains("کپی پیش از باز شدن".hashCode().toString()))
+        assertEquals(listOf("کپی پیش از باز شدن"), clipboard.store.items.map { it.text })
+        clipboard.onFinishInput()
+        clipboard.onStartInput(textField)
+        assertEquals(1, clipboard.store.items.size)
+    }
+
+    @Test
+    fun `ک۱ a copy made while the keyboard was not running is not kept in private mode, in a password field, or with the history off`() {
+        copyAt("در حالت خصوصی", System.currentTimeMillis())
+        privateMode = true
+        clipboard().onStartInput(textField)
+        privateMode = false
+        copyAt("در کادر رمز", System.currentTimeMillis() + 1)
+        clipboard().onStartInput(passwordField)
+        MirzaClipStore.setHistoryOn(context, false)
+        copyAt("بی سابقه", System.currentTimeMillis() + 2)
+        val off = clipboard()
+        off.onStartInput(textField)
+        assertTrue(off.store.items.isEmpty())
+        MirzaClipStore.setHistoryOn(context, true)
+        val after = clipboard()
+        after.onStartInput(textField)
+        assertFalse(after.store.items.any { it.text == "در حالت خصوصی" || it.text == "در کادر رمز" })
     }
 
     // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----

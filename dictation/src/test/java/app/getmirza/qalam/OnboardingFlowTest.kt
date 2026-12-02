@@ -19,7 +19,7 @@ class OnboardingFlowTest {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
     }
 
-    @Test fun `the keyboard app ends with the try screen and its success page`() {
+    @Test fun `the keyboard app ends with the try screen, with no success page after it`() {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
     }
 

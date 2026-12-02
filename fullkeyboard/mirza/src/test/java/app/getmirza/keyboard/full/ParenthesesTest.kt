@@ -70,6 +70,25 @@ class ParenthesesTest {
 
     // ---- the rules ----
 
+    // Owner, 2 Dec (emulator, Chrome's address bar): «سلام (خوبی)» came out reversed. An address bar is mostly a
+    // search box; after a Persian word the key writes the shape it shows, as in a text field.
+    @Test
+    fun `پ۱۴ in an address bar a parenthesis after a persian word writes the shape it shows, an address stays plain`() {
+        assertEquals(')'.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.URL, persianBefore = true))
+        assertEquals('('.code, MirzaParentheses.written(')'.code, rtlKeys = true, FieldKind.URL, persianBefore = true))
+        assertEquals('('.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.URL, persianBefore = false))
+        assertEquals('('.code, MirzaParentheses.written('('.code, rtlKeys = false, FieldKind.URL, persianBefore = true))
+        for (kind in listOf(FieldKind.PASSWORD, FieldKind.EMAIL, FieldKind.PHONE, FieldKind.NUMBER, FieldKind.CARD, FieldKind.ONE_TIME_CODE)) {
+            assertEquals("$kind", '('.code, MirzaParentheses.written('('.code, rtlKeys = true, kind, persianBefore = true))
+        }
+        assertTrue(MirzaParentheses.persianBefore("سلام "))
+        assertTrue(MirzaParentheses.persianBefore("hello سلام ۱۲ "))
+        assertFalse(MirzaParentheses.persianBefore("example.com/"))
+        assertFalse(MirzaParentheses.persianBefore("سلام\nhello "))
+        assertFalse(MirzaParentheses.persianBefore("سلام\n"))
+        assertFalse(MirzaParentheses.persianBefore(""))
+    }
+
     @Test
     fun `پ۱۴ on the persian keys a parenthesis key writes the other character, in a text field only`() {
         assertEquals(')'.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.TEXT))

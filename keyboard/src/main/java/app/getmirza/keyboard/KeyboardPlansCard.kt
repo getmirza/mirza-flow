@@ -28,6 +28,8 @@ import java.util.concurrent.Executor
 class KeyboardPlansCard(
     private val activity: Activity,
     private val store: String = BuildConfig.STORE,
+    /** A double tap on «خرید» starts one purchase (review of alpha53, 1 Dec). */
+    private val gate: TapGate = TapGate(),
     private val buy: (SubscriptionPlan) -> Unit,
 ) {
     private var chosen = SubscriptionPlans.all.first()
@@ -38,7 +40,7 @@ class KeyboardPlansCard(
         rows.values.forEach { addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) }) }
         addView(activity.text(storeLine(store), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        addView(activity.primaryButton(tr("خرید", "Buy")) { buy(chosen) },
+        addView(activity.primaryButton(tr("خرید", "Buy")) { if (gate.pass()) buy(chosen) },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
     }
 
@@ -90,24 +92,37 @@ class KeyboardPlansCard(
     }
 }
 
-/** Site build: gets a package's payment link from the shop and opens it in the browser; the hours show on return. */
+/**
+ * Site build: gets a package's payment link from the shop and opens it in the browser; the hours show on return.
+ * One link at a time per page. The wait belongs to the page that asked (review of alpha53, 1 Dec, finding 3): a page
+ * closed before its link came, or an executor that refused the job, never leaves «خرید» stuck for the next page.
+ */
 object SitePurchase {
-    private var opening = false
+    private var opening: java.lang.ref.WeakReference<Activity>? = null
+
+    private fun waitingOn(activity: Activity): Boolean =
+        opening?.get()?.let { it === activity && !it.isFinishing && !it.isDestroyed } == true
 
     fun open(activity: Activity, api: MirzaApi, io: Executor, sku: String) {
-        if (opening) return
-        opening = true
+        if (waitingOn(activity)) return
+        val mine = java.lang.ref.WeakReference(activity)
+        opening = mine
         Snack.show(activity, tr("در حال باز کردن صفحه‌ی پرداخت…", "Opening the payment page…"))
-        io.execute {
+        val job = Runnable {
             val link = runCatching { api.keyboardPurchaseLink(sku) }
             activity.runOnUiThread {
-                opening = false
+                if (opening === mine) opening = null
                 if (activity.isFinishing) return@runOnUiThread
                 link.onSuccess { url ->
                     runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                         .onFailure { Snack.show(activity, tr("مرورگری برای پرداخت پیدا نشد.", "No browser to pay in."), long = true) }
                 }.onFailure { Snack.show(activity, SubscriptionPlans.siteBuyError(it), long = true) }
             }
+        }
+        try {
+            io.execute(job)
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            if (opening === mine) opening = null // the page is closing: nothing waits
         }
     }
 }

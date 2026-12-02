@@ -16,6 +16,7 @@
              the purchase over. -->
         <activity
             android:name=".billing.BazaarSubscriptionActivity"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false" />
     </application>

@@ -177,14 +177,24 @@ class MirzaUpdater(
             var reached = false
             var all = true
             var siteAnswered = false
+            val problems = ArrayList<Map<String, Any?>>()
             val feeds = config.lists.map { (url, channel) ->
                 val list = fetchList(url, channel)
                 if (list.answered) reached = true else all = false
                 list.problem?.let { problem ->
                     siteAnswered = true
-                    report(MirzaUpdatePolicy.LIST_ERROR to mapOf("channel" to channel) + problem)
+                    problems += mapOf("channel" to channel) + problem
                 }
                 list.feed
+            }
+            // Every time from the button; from the background at most once a day (review of alpha53, 1 Dec).
+            if (problems.isNotEmpty()) {
+                val now = clock()
+                val lastReport = prefs.getLong(K_LIST_ERROR_AT, 0)
+                if (manual || lastReport <= 0 || now < lastReport || now - lastReport >= LIST_ERROR_EVERY_MS) {
+                    if (!manual) prefs.edit().putLong(K_LIST_ERROR_AT, now).apply()
+                    problems.forEach { report(MirzaUpdatePolicy.LIST_ERROR to it) }
+                }
             }
             // A build refused once (wrong digest, a redirect, not this app's newer version) is not taken in again.
             val refused = refused()
@@ -200,7 +210,7 @@ class MirzaUpdater(
                 // Every list answered and none forces a version any more: a kept forced offer was taken back.
                 forcedOnly && all && prefs.getInt(O_CODE, 0) > 0 && prefs.getBoolean(O_FORCED, false) -> { clearOffer(); changed() }
             }
-            main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found, siteAnswered), found) }
+            main(0) { onAnswer(MirzaUpdatePolicy.answer(reached, found, siteAnswered, all), found) }
         }
     }
 
@@ -225,7 +235,13 @@ class MirzaUpdater(
                     else {
                         val text = source.buffer.readUtf8()
                         val json = runCatching { JSONObject(text) }.getOrNull()
-                        if (json == null) ListAnswer(false, null, mapOf("reason" to "bad_list")) else ListAnswer(true, parse(json, channel))
+                        val feed = json?.let { parse(it, channel) }
+                        when {
+                            json == null -> ListAnswer(false, null, mapOf("reason" to "bad_list"))
+                            // A list with no version in it is not "nothing newer" (review of alpha53, 1 Dec).
+                            feed == null -> ListAnswer(false, null, mapOf("reason" to "no_version"))
+                            else -> ListAnswer(true, feed)
+                        }
                     }
                 }
             }
@@ -586,6 +602,9 @@ class MirzaUpdater(
         private const val K_SESSION_TAPPED = "session_tapped"
         private const val K_PERCENT = "percent"
         private const val K_LAST_TRY = "last_try"
+        /** When a list error was last reported from a background check (review of alpha53, 1 Dec). */
+        private const val K_LIST_ERROR_AT = "list_error_at"
+        private const val LIST_ERROR_EVERY_MS = 24 * 60 * 60 * 1000L
         private const val K_USER_ASKED = "user_asked"
         private const val K_AUTO_TRIES = "auto_tries"
         private const val K_SILENT_REFUSED = "silent_refused"

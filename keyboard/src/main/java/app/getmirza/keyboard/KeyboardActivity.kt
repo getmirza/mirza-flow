@@ -119,6 +119,12 @@ class KeyboardActivity : android.app.Activity() {
             keyboardApp = true,
             welcomeIcon = R.drawable.ic_keyboard_app_icon,
         )
+        // A saved finished step (an older version's «عالی شد!», or the bubble step) ends the run inside the
+        // constructor: home is already showing, and no empty onboarding page goes over it (review of alpha53, 1 Dec).
+        if (prefs.onboardingCompleted) {
+            screen.destroy()
+            return
+        }
         onboarding = screen
         content.removeAllViews()
         content.addView(screen.view, FrameLayout.LayoutParams(MATCH, MATCH))

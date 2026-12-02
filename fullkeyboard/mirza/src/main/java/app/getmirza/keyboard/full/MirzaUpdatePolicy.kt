@@ -256,14 +256,15 @@ object MirzaUpdatePolicy {
     enum class Answer { NOT_REACHED, NOT_FOUND, LATEST, FOUND }
 
     /**
-     * «بررسی به‌روزرسانی»: "you have the latest" only when a list really answered. [siteAnswered]: some list got an
-     * answer from the site that was not a usable list (an error status, a redirect, too long, not JSON); then the
-     * connection works and the message must not blame it.
+     * «بررسی به‌روزرسانی»: "you have the latest" only when every list really answered ([all]). [siteAnswered]: some
+     * list got an answer from the site that was not a usable list (an error status, a redirect, too long, not JSON, no
+     * version in it); then the connection works and the message must not blame it. One list read and another not is
+     * "nothing found now", not "the latest" (review of alpha53, 1 Dec).
      */
-    fun answer(reached: Boolean, offer: MirzaUpdateFeed?, siteAnswered: Boolean = false): Answer = when {
+    fun answer(reached: Boolean, offer: MirzaUpdateFeed?, siteAnswered: Boolean = false, all: Boolean = reached): Answer = when {
         offer != null -> Answer.FOUND
-        reached -> Answer.LATEST
-        siteAnswered -> Answer.NOT_FOUND
+        reached && all && !siteAnswered -> Answer.LATEST
+        reached || siteAnswered -> Answer.NOT_FOUND
         else -> Answer.NOT_REACHED
     }
 

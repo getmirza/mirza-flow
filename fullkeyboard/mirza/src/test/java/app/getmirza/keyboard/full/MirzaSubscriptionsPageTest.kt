@@ -202,7 +202,9 @@ class MirzaSubscriptionsPageTest {
 
     @Test fun `the plans card buys the plan that was chosen`() {
         val bought = ArrayList<SubscriptionPlan>()
-        val plans = KeyboardPlansCard(activity, store = "bazaar", buy = { bought += it })
+        var now = 0L
+        // Taps a few seconds apart: a double tap starts one purchase (MirzaPurchaseReviewTest).
+        val plans = KeyboardPlansCard(activity, store = "bazaar", gate = app.getmirza.keyboard.TapGate { now += 5_000; now }, buy = { bought += it })
         val t = texts(plans.view)
         assertTrue(t.toString(), t.contains("دیکته‌ی آنلاین، ماهانه"))
         assertTrue(t.toString(), t.contains("پرداخت با کافه‌بازار. دیکته‌ی آفلاین و تایپ همیشه رایگان است."))

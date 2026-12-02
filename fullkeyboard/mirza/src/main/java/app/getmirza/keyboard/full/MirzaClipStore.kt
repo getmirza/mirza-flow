@@ -56,7 +56,7 @@ class MirzaClipStore(
     fun visible(): List<ClipItem> = MirzaClipHistory.prune(items, clock())
 
     fun add(text: String, copiedAt: Long, formatted: Boolean) = change { MirzaClipHistory.add(it, text, minOf(copiedAt, clock()), formatted) }
-    fun pin(id: Long, on: Boolean) = change { MirzaClipHistory.pin(it, id, on) }
+    fun pin(id: Long, on: Boolean) = change { MirzaClipHistory.pin(it, id, on, now = clock()) }
     /** Adds [text] (if needed) and pins it, in one step. */
     fun addPinned(text: String, copiedAt: Long, formatted: Boolean) = change { list ->
         val added = MirzaClipHistory.add(list, text, minOf(copiedAt, clock()), formatted)

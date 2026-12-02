@@ -496,6 +496,38 @@ class MirzaTopBar(
         sync()
     }
 
+    /**
+     * A short line in place of the row (owner, 2 Dec: why swipe does not work here); null takes it away. It wins over
+     * every row while it shows, so the person sees it.
+     */
+    private var noticeRow: TextView? = null
+
+    fun showNotice(text: String?) {
+        if (text == null) {
+            if (noticeRow?.visibility != View.VISIBLE) return
+            noticeRow?.visibility = View.GONE
+            noticeRow?.text = ""
+            sync()
+            return
+        }
+        val row = noticeRow ?: TextView(context).apply {
+            setTextColor(palette.icon)
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textDirection = View.TEXT_DIRECTION_RTL
+            maxLines = 2
+            setPadding(context.dp(12), 0, context.dp(12), 0)
+            setBackgroundColor(palette.background)
+            tag = NOTICE_TAG
+            view.addView(this, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        }.also { noticeRow = it }
+        row.text = text
+        row.contentDescription = text
+        row.visibility = View.VISIBLE
+        row.bringToFront()
+        row.announceForAccessibility(text)
+    }
+
     fun setIranianTextsAvailable(available: Boolean) {
         iranianTextsView?.visibility = if (available) View.VISIBLE else View.GONE
     }
@@ -766,6 +798,7 @@ class MirzaTopBar(
     }
 
     companion object {
+        const val NOTICE_TAG = "notice"
         const val MIC_WIDTH_DP = 52
         /** The start-edge toggle (owner, 26 Nov). 40 dp: a small target that leaves room for three suggestions at 360 dp. */
         const val TOGGLE_WIDTH_DP = 40

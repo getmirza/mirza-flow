@@ -37,6 +37,8 @@ interface ShotSource {
 object MirzaImageAccess {
     private const val PREFS = "mirza_shots"
     private const val DECLINED = "access_declined"
+    private const val ANDROID_REFUSED = "android_refused"
+    private const val UNANSWERED = "android_unanswered"
     private const val CHIP_DONE = "chip_done"
     private const val LAST_ADDED = "last_added"
 
@@ -58,6 +60,16 @@ object MirzaImageAccess {
 
     fun declined(context: Context): Boolean = prefs(context).getBoolean(DECLINED, false)
     fun setDeclined(context: Context, declined: Boolean) { prefs(context).edit().putBoolean(DECLINED, declined).apply() }
+
+    /**
+     * Android's own question, as for the microphone ([app.getmirza.qalam.MicPermission]): [androidRefused] is a real
+     * refusal (Android showed its question and the person said no); [unanswered] counts questions closed without an
+     * answer in a row. Mirza's own «نه، ممنون» is neither (review of alpha53, 1 Dec).
+     */
+    fun androidRefused(context: Context): Boolean = prefs(context).getBoolean(ANDROID_REFUSED, false)
+    fun setAndroidRefused(context: Context, refused: Boolean) { prefs(context).edit().putBoolean(ANDROID_REFUSED, refused).putInt(UNANSWERED, 0).apply() }
+    fun unanswered(context: Context): Int = prefs(context).getInt(UNANSWERED, 0)
+    fun setUnanswered(context: Context, count: Int) { prefs(context).edit().putInt(UNANSWERED, count).apply() }
 
     /** The screenshot whose chip already showed once (the chip shows once per screenshot). */
     fun chipDone(context: Context): Long = prefs(context).getLong(CHIP_DONE, -1)
@@ -299,9 +311,11 @@ class MediaStoreShotSource(private val context: Context) : ShotSource {
             putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
         }
-        val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED)
+        val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, path, MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
         context.contentResolver.query(images, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return null
+            // The same rule again in Kotlin, on the row the image library gave back.
+            if (!isScreenshotFolder(folderOf(c.getString(2)), c.getString(3))) return null
             val id = c.getLong(0)
             return Shot(id, Uri.withAppendedPath(images, id.toString()).toString(), c.getLong(1) * 1000)
         }
@@ -310,13 +324,23 @@ class MediaStoreShotSource(private val context: Context) : ShotSource {
 
     companion object {
         /**
-         * Which images are screenshots: a «Screenshots» folder anywhere (Pictures/Screenshots on Pixel, DCIM/Screenshots
-         * on Samsung and Xiaomi), a file named «Screenshot…» saved elsewhere, or a folder Android calls «Screenshots».
-         * LIKE is case-blind for these letters.
+         * Which images are screenshots: only those in a screenshots folder (Pictures/Screenshots on Pixel,
+         * DCIM/Screenshots on Samsung and Xiaomi, or a folder Android calls «Screenshots»). A file named «Screenshot…»
+         * saved in another folder, by a messenger for example, is not one the person took (review of alpha53, 1 Dec;
+         * the explanation says «گرفته‌اید»). LIKE is case-blind for these letters.
          */
         fun selection(pathColumn: String): Pair<String, Array<String>> =
-            "($pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?)" to
-                arrayOf("%Screenshot%", "Screenshot%", "%Screenshot%")
+            "($pathColumn LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?)" to
+                // Android 9's column is the whole file path: the word must be in a folder, before a «/».
+                arrayOf(if (pathColumn == @Suppress("DEPRECATION") MediaStore.Images.Media.DATA) "%Screenshot%/%" else "%Screenshot%", "%Screenshot%")
+
+        /** [path]: the folder (relative path, or the folder of the file path on Android 9); [bucket]: the folder's name. */
+        fun isScreenshotFolder(path: String?, bucket: String?): Boolean =
+            listOfNotNull(path, bucket).any { it.contains("screenshot", ignoreCase = true) }
+
+        /** Android 9 gives the whole file path: only its folder counts, not the file's own name. */
+        private fun folderOf(path: String?): String? =
+            if (Build.VERSION.SDK_INT >= 29) path else path?.substringBeforeLast('/', missingDelimiterValue = "")
     }
 
     override fun open(shot: Shot): InputStream? = context.contentResolver.openInputStream(Uri.parse(shot.uri))

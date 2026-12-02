@@ -586,6 +586,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onFinishInputView(finishingInput: Boolean) {
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
+        swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
+        topBar?.showNotice(null)
         inputSession++
         lastWord.clear()
         clearOwnWords()
@@ -1111,10 +1113,60 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }.getOrNull()
 
-    override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean =
-        clipSearch?.isOpen != true && super.onGestureTypingInputStart(x, y, key, eventTime)
+    /**
+     * A drag on the letters while swipe cannot run here (owner, 2 Dec): its reason, its start and how far it went.
+     * Nothing is written for it; the key under the finger at the end is typed as before, and [onGestureTypingInputDone]
+     * says why once per field ([MirzaSwipeNotice]).
+     */
+    private class SwipeProbe(val reason: MirzaSwipeNotice.Reason, val x: Int, val y: Int, var far: Long = 0)
+    private var swipeProbe: SwipeProbe? = null
+    /** The input session in which the swipe line was said (once per field). */
+    private var swipeNoticeSession = -1
+    private val hideSwipeNotice = Runnable { topBar?.showNotice(null) }
+    private val swipeNoticeTimer = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
+        swipeProbe = null
+        if (clipSearch?.isOpen == true) return false
+        val alphabet = currentKeyboard != null && currentKeyboard === currentAlphabetKeyboard
+        val letter = !key.isFunctional && Character.isLetter(key.primaryCode)
+        val reason = if (!letter || swipeNoticeSession == inputSession) null else MirzaSwipeNotice.reason(
+            swipeOn = isGestureTypingOn,
+            alphabet = alphabet,
+            predictionOn = isPredictionOn(),
+            layoutSupports = isGestureTypingSupportedFor(currentAlphabetKeyboard),
+            detectorReady = isGestureDetectorReady(),
+        )
+        // A field with suggestions off gets no swipe words (a password): no swipe there, whatever the decoder holds.
+        if (reason == null) return isPredictionOn() && super.onGestureTypingInputStart(x, y, key, eventTime)
+        swipeProbe = SwipeProbe(reason, x, y)
+        return true
+    }
+
+    override fun onGestureTypingInput(x: Int, y: Int, eventTime: Long) {
+        val probe = swipeProbe ?: return super.onGestureTypingInput(x, y, eventTime)
+        val dx = (x - probe.x).toLong()
+        val dy = (y - probe.y).toLong()
+        probe.far = maxOf(probe.far, dx * dx + dy * dy)
+    }
 
     override fun onGestureTypingInputDone(): Boolean {
+        swipeProbe?.let { probe ->
+            swipeProbe = null
+            // A drag over more than about one key, not a wobble of a tap.
+            val key = (resources.displayMetrics.widthPixels * 0.08f).toLong()
+            if (probe.far >= key * key && swipeNoticeSession != inputSession) {
+                swipeNoticeSession = inputSession
+                topBar?.let { bar ->
+                    bar.showNotice(MirzaSwipeNotice.text(probe.reason))
+                    swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
+                    swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaSwipeNotice.SHOW_MS)
+                }
+                // Not when the person turned private mode on; a field private by itself (a password) still counts.
+                if (!userPrivate) Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+            }
+            return false
+        }
         ownWordsEditAtCursor()
         beforeWord.reset()
         val ic = editConnection
@@ -1297,7 +1349,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // an e-mail or a code is not Persian text: there the key writes what it shows.
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
         // پ۱۷: code is left to right; in code mode every key writes what it shows.
-        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind)
+        // An address bar (a search box): a parenthesis after a Persian word is Persian text (owner, 2 Dec). Read only
+        // for a parenthesis key on the Persian keys in such a field.
+        val persianBefore = rtl && fieldDigits.field.kind == FieldKind.URL && (primaryCode == '('.code || primaryCode == ')'.code) &&
+            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)?.let(MirzaParentheses::persianBefore) == true
+        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind, persianBefore)
         inSeparator = true
         try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
         parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()

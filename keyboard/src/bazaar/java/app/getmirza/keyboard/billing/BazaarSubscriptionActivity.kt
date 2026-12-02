@@ -3,6 +3,7 @@ package app.getmirza.keyboard.billing
 import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
+import app.getmirza.keyboard.PendingPurchase
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionPlans
 import app.getmirza.keyboard.describe
@@ -45,7 +46,10 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     private lateinit var payment: Payment
     private var connection: Connection? = null
     private var connected = false
-    private var pendingPlan: SubscriptionPlan? = null
+    /** The plan chosen on «اشتراک‌ها»: bought only after Bazaar said no subscription of ours is active (review, 1 Dec). */
+    private var pending = PendingPurchase(null)
+    /** A Bazaar purchase screen is open: a second tap starts nothing (review of alpha53, 1 Dec). */
+    private var purchasing = false
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
     private val message by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textPrimary) }
@@ -82,7 +86,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید اشتراک، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a subscription.")
             return
         }
-        if (savedInstanceState == null) pendingPlan = intent.getStringExtra(SubscriptionPlans.EXTRA_SKU)?.let(SubscriptionPlans::bySku)
+        if (savedInstanceState == null) pending = PendingPurchase.of(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
         drawPlans(prices = emptyMap())
         refreshStatus()
         payment = Payment(this, PaymentConfiguration(localSecurityCheck = SecurityCheck.Disable))
@@ -90,9 +94,8 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             connectionSucceed {
                 connected = true
                 loadPrices()
+                // The plan chosen on «اشتراک‌ها» is bought from the restore's answer, never beside it.
                 restore(silent = true)
-                // The plan chosen on «اشتراک‌ها»: its purchase starts once, as soon as Bazaar is reachable.
-                pendingPlan?.let { plan -> pendingPlan = null; buy(plan) }
             }
             connectionFailed { error ->
                 api.logTelemetry("bazaar_billing_connect_failed", mapOf("error" to error.javaClass.simpleName))
@@ -100,6 +103,12 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             }
             disconnected { connected = false }
         }
+    }
+
+    /** singleTop: a second «خرید» while this screen is open starts nothing more (review of alpha53, 1 Dec). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        api.logTelemetry("bazaar_purchase_screen_again")
     }
 
     override fun onDestroy() {
@@ -111,7 +120,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     private fun drawPlans(prices: Map<String, String>) {
         plans.removeAllViews()
         for (plan in SubscriptionPlans.all) {
-            plans.addView(primaryButton(plan.label(prices[plan.sku])) { buy(plan) },
+            plans.addView(primaryButton(plan.label(prices[plan.sku])) { pending.drop(); buy(plan) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
@@ -129,19 +138,23 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             say(tr("هنوز به بازار وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Bazaar yet. Try again in a moment."))
             return
         }
+        if (purchasing) return
+        purchasing = true
         api.logTelemetry("bazaar_purchase_start", mapOf("sku" to plan.sku))
         payment.subscribeProduct(activityResultRegistry, PurchaseRequest(productId = plan.sku)) {
             purchaseSucceed { purchase ->
+                purchasing = false
                 api.logTelemetry("bazaar_purchase_paid", mapOf("sku" to purchase.productId))
                 handOver(listOf(purchase), silent = false)
             }
-            purchaseCanceled { api.logTelemetry("bazaar_purchase_canceled", mapOf("sku" to plan.sku)) }
+            purchaseCanceled { purchasing = false; api.logTelemetry("bazaar_purchase_canceled", mapOf("sku" to plan.sku)) }
             purchaseFailed { error -> failed(plan, error) }
             failedToBeginFlow { error -> failed(plan, error) }
         }
     }
 
     private fun failed(plan: SubscriptionPlan, error: Throwable) {
+        purchasing = false
         api.logTelemetry("bazaar_purchase_failed", mapOf("sku" to plan.sku, "error" to error.javaClass.simpleName))
         say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
     }
@@ -155,17 +168,28 @@ class BazaarSubscriptionActivity : ComponentActivity() {
         payment.getSubscribedProducts {
             querySucceed { purchases ->
                 val ours = purchases.filter { it.purchaseState == PurchaseState.PURCHASED && SubscriptionPlans.bySku(it.productId) != null }
-                if (ours.isEmpty()) {
-                    if (!silent) say(tr("خرید فعالی در بازار پیدا نشد.", "No active purchase was found in Bazaar."))
-                } else {
-                    handOver(ours, silent)
+                when (val next = pending.restored(ownedAny = ours.isNotEmpty())) {
+                    // An active subscription of ours (perhaps its hand-over failed): it is added, and no second one starts.
+                    PendingPurchase.Next.EarlierAdded -> {
+                        api.logTelemetry("bazaar_pending_skipped_owned")
+                        handOver(ours, silent = false, earlier = true)
+                    }
+                    is PendingPurchase.Next.Buy -> SubscriptionPlans.bySku(next.sku)?.let { buy(it) }
+                    PendingPurchase.Next.Nothing -> if (ours.isEmpty()) {
+                        if (!silent) say(tr("خرید فعالی در بازار پیدا نشد.", "No active purchase was found in Bazaar."))
+                    } else {
+                        handOver(ours, silent)
+                    }
                 }
             }
-            queryFailed { if (!silent) say(tr("خریدها از بازار خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Bazaar. Try again.")) }
+            queryFailed {
+                if (!silent) say(tr("خریدها از بازار خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Bazaar. Try again."))
+                else if (pending.restoreFailed()) say(tr("اشتراک‌های قبلی از بازار خوانده نشد، برای همین خرید انجام نشد. اگر اشتراک می‌خواهید، دوباره روی آن بزنید.", "Earlier Bazaar subscriptions could not be read, so nothing was bought. Tap the plan again if you want it."))
+            }
         }
     }
 
-    private fun handOver(purchases: List<PurchaseInfo>, silent: Boolean) {
+    private fun handOver(purchases: List<PurchaseInfo>, silent: Boolean, earlier: Boolean = false) {
         if (io.isShutdown) return // a late Bazaar answer after the screen closed; the next opening restores it
         if (!silent) say(tr("در حال ثبت خرید…", "Adding the purchase…"))
         io.execute {
@@ -186,6 +210,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
                 val failure = error
                 when {
                     failure != null -> say(SubscriptionPlans.verifyError(failure))
+                    earlier -> say(tr("اشتراک قبلی شما در بازار پیدا شد و فعال شد. خرید تازه‌ای انجام نشد.", "Your earlier Bazaar subscription was found and is active. No new purchase was made."))
                     !silent -> say(tr("اشتراک شما فعال شد.", "Your subscription is active."))
                 }
                 refreshStatus()

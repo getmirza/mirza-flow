@@ -14,7 +14,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
-import com.anysoftkeyboard.android.PowerSaving;
 import com.anysoftkeyboard.api.KeyCodes;
 import com.anysoftkeyboard.base.utils.GenericAutoClose;
 import com.anysoftkeyboard.base.utils.Logger;
@@ -28,7 +27,6 @@ import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView;
 import com.anysoftkeyboard.rx.GenericOnError;
 import com.menny.android.anysoftkeyboard.AnyApplication;
 import com.menny.android.anysoftkeyboard.R;
-import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.disposables.Disposables;
 import java.util.ArrayList;
@@ -101,20 +99,13 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
       mGestureTypingEnabled = false;
       destroyAllDetectors();
     } else {
+      // Mirza (owner, 2 Dec): swipe does not depend on the battery. Battery saver and a low battery no longer turn
+      // it off; only the person's own swipe setting does. Sound and vibration power saving stay as they were.
       addDisposable(
-          Observable.combineLatest(
-                  PowerSaving.observePowerSavingState(
-                      getApplicationContext(),
-                      R.string.settings_key_power_save_mode_gesture_control),
-                  prefs()
-                      .getBoolean(
-                          R.string.settings_key_gesture_typing,
-                          R.bool.settings_default_gesture_typing)
-                      .asObservable(),
-                  (powerState, gestureTyping) -> {
-                    if (powerState) return false;
-                    return gestureTyping;
-                  })
+          prefs()
+              .getBoolean(
+                  R.string.settings_key_gesture_typing, R.bool.settings_default_gesture_typing)
+              .asObservable()
               .subscribe(
                   enabled -> {
                     mGestureTypingEnabled = enabled;
@@ -179,7 +170,12 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     destroyAllDetectors();
   }
 
-  private boolean isGestureTypingSupportedFor(@Nullable AnyKeyboard keyboard) {
+  /** The person's swipe setting is on (and the phone is not a low-RAM one). */
+  protected boolean isGestureTypingOn() {
+    return mGestureTypingEnabled;
+  }
+
+  protected boolean isGestureTypingSupportedFor(@Nullable AnyKeyboard keyboard) {
     return keyboard != null
         && keyboard.supportsGestureTyping()
         && anyDictionarySupportsGestureTyping(keyboard);

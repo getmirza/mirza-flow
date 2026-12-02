@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import app.getmirza.qalam.DialogButton
+import app.getmirza.qalam.MicPermission
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Snack
@@ -18,13 +19,10 @@ import app.getmirza.qalam.tr
  */
 class MirzaImageAccessActivity : Activity() {
     private var asking = false
-    /** «نه» or Android's refusal came before: Android may answer by itself now, without showing its question. */
-    private var wasDeclined = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (MirzaImageAccess.isGranted(this)) return finish()
-        wasDeclined = MirzaImageAccess.declined(this) || MirzaImageAccess.isPartial(this)
         val dialog = MirzaDialog.show(
             this,
             tr("نمایش عکس‌های صفحه", "Show screenshots"),
@@ -53,15 +51,27 @@ class MirzaImageAccessActivity : Activity() {
             applicationContext,
             tr("برای نمایش عکس صفحه‌ی تازه، دسترسی به همه‌ی عکس‌ها لازم است. می‌توانید آن را در تنظیمات اندروید بدهید.", "To show new screenshots, Mirza needs access to all photos. You can allow it in Android's settings."),
         )
-        // Declined before and denied at once with no explanation to give: Android no longer asks for this app, so its
-        // page in Android's settings is where the person can allow it (owner, 1 Dec).
-        if (!full && wasDeclined && !shouldShowRequestPermissionRationale(MirzaImageAccess.permission)) {
-            Monitoring.event("keyboard_image_access_settings_opened")
-            runCatching {
-                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
-                Snack.show(applicationContext, tr("در «اجازه‌ها»، «عکس‌ها» را اجازه بدهید.", "Under Permissions, allow Photos."), long = true)
+        // Android no longer asks for this app: its page in Android's settings is where the person can allow it (owner,
+        // 1 Dec). On Android 11+ a question closed without an answer also comes back «denied» with no explanation, so
+        // «blocked» needs a real refusal before or a second unanswered question in a row, as for the microphone
+        // (review of alpha53, 1 Dec). «Selected photos only» is an answer, not a refusal.
+        val partial = granted(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        if (!full && !partial) {
+            val rationale = shouldShowRequestPermissionRationale(MirzaImageAccess.permission)
+            when (MicPermission.answer(false, rationale, MirzaImageAccess.androidRefused(this), MirzaImageAccess.unanswered(this))) {
+                MicPermission.Answer.REFUSED -> MirzaImageAccess.setAndroidRefused(this, true)
+                MicPermission.Answer.UNANSWERED -> MirzaImageAccess.setUnanswered(this, MirzaImageAccess.unanswered(this) + 1)
+                MicPermission.Answer.BLOCKED -> {
+                    MirzaImageAccess.setAndroidRefused(this, true)
+                    Monitoring.event("keyboard_image_access_settings_opened")
+                    runCatching {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+                        Snack.show(applicationContext, tr("در «اجازه‌ها»، «عکس‌ها» را اجازه بدهید.", "Under Permissions, allow Photos."), long = true)
+                    }
+                }
+                MicPermission.Answer.ALLOWED -> Unit
             }
-        }
+        } else if (full) MirzaImageAccess.setAndroidRefused(this, false)
         answer(full)
     }
 

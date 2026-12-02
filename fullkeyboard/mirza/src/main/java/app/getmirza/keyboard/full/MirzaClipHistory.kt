@@ -96,10 +96,20 @@ object MirzaClipHistory {
         return pinned.size < MAX_PINNED && pinned.sumOf { it.text.length } + extra <= MAX_TOTAL_CHARS
     }
 
-    /** Pins or unpins [id]; a pin past the caps is refused and the list is returned unchanged. */
-    fun pin(items: List<ClipItem>, id: Long, on: Boolean): List<ClipItem> {
+    /**
+     * Pins or unpins [id]; a pin past the caps is refused and the list is returned unchanged. An unpin starts the
+     * item's life again at [now] (owner's phone, 1 Dec: an item older than the expiry, kept only by its pin, vanished
+     * at once after the unpin). [now] null leaves its time as it was.
+     */
+    fun pin(items: List<ClipItem>, id: Long, on: Boolean, now: Long? = null): List<ClipItem> {
         if (on && !canPin(items, id)) return items
-        return items.map { if (it.id == id) it.copy(pinned = on) else it }
+        return items.map {
+            when {
+                it.id != id -> it
+                !on && it.pinned && now != null -> it.copy(pinned = false, copiedAt = now)
+                else -> it.copy(pinned = on)
+            }
+        }
     }
 
     fun delete(items: List<ClipItem>, id: Long) = items.filter { it.id != id }

@@ -21,7 +21,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
-import com.anysoftkeyboard.android.PowerSaving;
 import com.anysoftkeyboard.api.KeyCodes;
 import com.anysoftkeyboard.base.utils.Logger;
 import com.anysoftkeyboard.dictionaries.Dictionary;
@@ -189,22 +188,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
                 aBoolean -> mAllowSuggestionsRestart = aBoolean,
                 GenericOnError.onError("settings_key_allow_suggestions_restart")));
 
+    // Mirza (owner, 2 Dec): suggestions, and the word lists that swipe reads from them, do not depend on the battery.
+    // In battery saver or on a low battery they stayed off, so swipe had no words and wrote nothing. Only the person's
+    // own suggestions setting decides now.
     final Observable<Boolean> powerSavingShowSuggestionsObservable =
-        Observable.combineLatest(
-            prefs()
-                .getBoolean(
-                    R.string.settings_key_show_suggestions,
-                    R.bool.settings_default_show_suggestions)
-                .asObservable(),
-            PowerSaving.observePowerSavingState(
-                getApplicationContext(), R.string.settings_key_power_save_mode_suggestions_control),
-            (prefsShowSuggestions, powerSavingState) -> {
-              if (powerSavingState) {
-                return false;
-              } else {
-                return prefsShowSuggestions;
-              }
-            });
+        prefs()
+            .getBoolean(
+                R.string.settings_key_show_suggestions, R.bool.settings_default_show_suggestions)
+            .asObservable();
 
     addDisposable(
         Observable.combineLatest(

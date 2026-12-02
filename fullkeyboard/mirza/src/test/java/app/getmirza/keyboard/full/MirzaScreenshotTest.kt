@@ -122,7 +122,8 @@ class MirzaScreenshotTest {
         idle()
 
         assertEquals(listOf("متن کپی شده"), page.shownItems.map { it.text })
-        page.view.findViewWithTag<View>(MirzaClipboardPanel.SYSTEM_ID).performClick()
+        // The copy is kept in the history at the keyboard's open (owner's phone, 1 Dec), so its tile is the saved item.
+        page.view.findViewWithTag<View>(page.shownItems.single().id).performClick()
         assertEquals(listOf("متن کپی شده"), pasted)
         assertNull("no screenshot chip", shots.chip.shown)
         assertEquals("the image library is never read, watched or opened", 0, source.calls)
@@ -158,6 +159,8 @@ class MirzaScreenshotTest {
     @Test
     fun `ک۵ when android no longer asks, «اجازه می‌دهم» opens the app's page in android settings`() {
         MirzaImageAccess.setDeclined(context, true)
+        // Android refused for real before (it showed its question and the person said no): it no longer asks.
+        MirzaImageAccess.setAndroidRefused(context, true)
         val activity = org.robolectric.Robolectric.buildActivity(MirzaImageAccessActivity::class.java).setup().get()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         views(dialog.window!!.decorView).filterIsInstance<TextView>().first { it.text == "اجازه می‌دهم" }.performClick()
@@ -170,10 +173,45 @@ class MirzaScreenshotTest {
     }
 
     @Test
-    fun `ک۵ screenshots are found in every usual folder and by their file name`() {
+    fun `ک۵ screenshots are found in every usual screenshots folder and nowhere else`() {
+        // Review of alpha53 (1 Dec), finding 5: a file named «Screenshot…» saved by a messenger is not one the person
+        // took, and the explanation says «گرفته‌اید». Only a screenshots folder counts.
         val (selection, args) = MediaStoreShotSource.selection("relative_path")
-        assertEquals("(relative_path LIKE ? OR _display_name LIKE ? OR bucket_display_name LIKE ?)", selection)
-        assertEquals(listOf("%Screenshot%", "Screenshot%", "%Screenshot%"), args.toList())
+        assertEquals("(relative_path LIKE ? OR bucket_display_name LIKE ?)", selection)
+        assertEquals(listOf("%Screenshot%", "%Screenshot%"), args.toList())
+        for ((path, bucket) in listOf(
+            "Pictures/Screenshots/" to "Screenshots", // Pixel
+            "DCIM/Screenshots/" to "Screenshots", // Samsung, Xiaomi, OnePlus
+            "Pictures/Screenshot/" to "Screenshot",
+            "DCIM/screenshots/" to "screenshots",
+            null to "Screenshots", // Android 9: only the folder name
+        )) assertTrue("$path $bucket", MediaStoreShotSource.isScreenshotFolder(path, bucket))
+        for ((path, bucket) in listOf(
+            "Pictures/Telegram/" to "Telegram",
+            "Download/" to "Download",
+            "DCIM/Camera/" to "Camera",
+            null to null,
+        )) assertFalse("$path $bucket", MediaStoreShotSource.isScreenshotFolder(path, bucket))
+    }
+
+    // Review of alpha53 (1 Dec), finding 7: Android 11+ answers «denied» with no explanation also when its question was
+    // closed without an answer. That is not «blocked»: as for the microphone (MicPermission), only a real refusal
+    // before, or a second unanswered question in a row, sends the person to Android's settings.
+    @Test
+    fun `ک۵ a closed android question after mirza's «نه» does not open android settings, a second one in a row does`() {
+        MirzaImageAccess.setDeclined(context, true)
+        /** Android's settings page, if the activity opened it (Robolectric also lists the permission request itself). */
+        fun askAndClose(): android.content.Intent? {
+            val activity = org.robolectric.Robolectric.buildActivity(MirzaImageAccessActivity::class.java).setup().get()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            views(dialog.window!!.decorView).filterIsInstance<TextView>().first { it.text == "اجازه می‌دهم" }.performClick()
+            idle()
+            activity.onRequestPermissionsResult(41, arrayOf(MirzaImageAccess.permission), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
+            val started = generateSequence { shadowOf(activity).nextStartedActivity }.toList()
+            return started.firstOrNull { it.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
+        }
+        assertNull("one closed question: asked again next time", askAndClose())
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, askAndClose()?.action)
     }
 
     @Test

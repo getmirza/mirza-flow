@@ -36,6 +36,13 @@ When the layout is right, that equals the sentence as it was meant.
 | 9 | «سلام (Google) خوبی» | fixed left to right | as written | wrong: read from the right it is «خوبی (Google) سلام» | **not mended** (see limits) |
 | 10 | «الف)» | fixed left to right | «)» after the word | wrong: «)» lands at the far right | **not mended** (see limits) |
 
+| 11 | «سلام (خوبی)» typed by the key shapes in an address bar that is a search box (Chrome's, owner 2 Dec) | address (URI) | as written | **wrong** (alpha53, emulator): rule 2 kept the address keys plain, so the line read «سلام) خوبی(» | right: after a Persian word the keys write the shape they show there too; an address (no Persian letter before the cursor on its line) stays plain; no mark is written there |
+
+Emulator check, 2 Dec (keys picked by shape on the Persian symbols page): a Chrome page text box, a right-to-left
+text box and Google Messages read «سلام (خوبی)» right before and after this change; Chrome's address bar read it
+reversed before and right after. Telegram and a notes app were not on the emulator. Which app the owner used is not
+known.
+
 So the owner's "very bad experience" has three real causes here: case 2 (a bug of ours), case 6 (every keyboard), and
 cases 9–10 (the app's field, every keyboard).
 

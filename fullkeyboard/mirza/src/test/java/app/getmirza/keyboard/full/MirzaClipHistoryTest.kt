@@ -46,6 +46,20 @@ class MirzaClipHistoryTest {
         assertFalse(h.pin(again, again[0].id, false)[0].pinned)
     }
 
+    // Owner's phone, 1 Dec (alpha52 events): open with 1 item, pin, unpin, and 2 minutes later 0 items. An item older
+    // than the expiry, kept only by its pin, went at once after the unpin. An unpin starts its life again from now.
+    @Test
+    fun `an unpinned item starts its life again at the unpin, it does not vanish at once`() {
+        var items = h.add(emptyList(), "قدیمی", now = 0)
+        items = h.pin(items, items.single().id, true)
+        val unpinAt = MirzaClipHistory.EXPIRY_MS + 10 * minute
+        items = h.pin(items, items.single().id, false, now = unpinAt)
+        assertFalse(items.single().pinned)
+        assertEquals(unpinAt, items.single().copiedAt)
+        assertEquals("two minutes after the unpin", listOf("قدیمی"), texts(h.prune(items, now = unpinAt + 2 * minute)))
+        assertEquals(0, h.prune(items, now = unpinAt + MirzaClipHistory.EXPIRY_MS).size)
+    }
+
     // Owner, 1 Dec: after each new install the history looked empty, and an hour was too short a life. A day now.
     @Test
     fun `unpinned items expire after a day`() {

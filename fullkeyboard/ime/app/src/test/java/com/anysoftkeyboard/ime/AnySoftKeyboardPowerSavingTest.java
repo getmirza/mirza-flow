@@ -27,24 +27,15 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     PowerSavingTest.sendBatteryState(true);
   }
 
+  // Mirza (owner, 2 Dec): suggestions, which swipe reads its words from, do not depend on the battery. (The
+  // suggestion lists themselves differ in this fork; see the base failures of the tests that check them.)
   @Test
-  public void testDoesNotAskForSuggestionsIfInLowBattery() {
+  public void testKeepsSuggestionsInLowBattery() {
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
     PowerSavingTest.sendBatteryState(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping(" ");
-
-    PowerSavingTest.sendBatteryState(false);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
-    verifySuggestions(true, "h", "he");
-    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
-    verifySuggestions(true, "he", "hell", "hello", "he'll");
-    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
-    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
   }
 
   @Test
@@ -71,27 +62,14 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     verifySuggestions(true, "hel", "he'll", "hello", "hell");
   }
 
+  // Mirza (owner, 2 Dec): power saving set to "always" keeps the suggestions too.
   @Test
-  public void testDoesNotAskForSuggestionsIfPowerSavingAlways() {
+  public void testKeepsSuggestionsIfPowerSavingAlways() {
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
     SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode, "always");
     PowerSavingTest.sendBatteryState(false);
-
-    verifyNoSuggestionsInteractions();
-    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping(" ");
-
-    PowerSavingTest.sendBatteryState(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
-    verifySuggestions(true);
-    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
-    verifySuggestions(true);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
   }
 
   @Test
@@ -131,18 +109,15 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
     Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
 
+    // Mirza (owner, 2 Dec): a low battery no longer closes the dictionaries (swipe reads its words from them).
     PowerSavingTest.sendBatteryState(true);
-    Assert.assertFalse(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
-    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest()).closeDictionaries();
-    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never())
-        .setupSuggestionsForKeyboard(Mockito.anyList(), Mockito.any());
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
     Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
 
     PowerSavingTest.sendBatteryState(false);
     Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
     Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
-    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest())
-        .setupSuggestionsForKeyboard(Mockito.anyList(), Mockito.any());
     Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
 
     SharedPrefsHelper.setPrefsValue("candidates_on", false);
@@ -289,8 +264,9 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     Assert.assertNotEquals(0xFF000000, normal2.getPrimaryColor());
   }
 
+  // Mirza (owner, 2 Dec): swipe does not depend on the battery; a low battery keeps it on.
   @Test
-  public void testDisablesGestureTypingOnLowPower() {
+  public void testKeepsGestureTypingOnLowPower() {
     Assert.assertEquals(0, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
     simulateFinishInputFlow();
 
@@ -303,11 +279,11 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
 
     PowerSavingTest.sendBatteryState(true);
 
-    Assert.assertEquals(0, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
     simulateFinishInputFlow();
     simulateOnStartInputFlow();
 
-    Assert.assertEquals(0, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
 
     PowerSavingTest.sendBatteryState(false);
 

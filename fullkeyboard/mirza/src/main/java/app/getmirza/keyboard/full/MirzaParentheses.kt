@@ -18,7 +18,29 @@ object MirzaParentheses {
      * writes the other parenthesis, because Persian text draws it mirrored: the shape on the key is the shape in the
      * text. A password, an address, an e-mail, a number or a code is not Persian text: there the key writes what it shows.
      */
-    fun written(code: Int, rtlKeys: Boolean, kind: FieldKind): Int = if (rtlKeys && kind == FieldKind.TEXT) mirror(code) else code
+    fun written(code: Int, rtlKeys: Boolean, kind: FieldKind, persianBefore: Boolean = false): Int = when {
+        !rtlKeys -> code
+        kind == FieldKind.TEXT -> mirror(code)
+        // An address bar is mostly a search box (owner, 2 Dec: Chrome's address bar showed «سلام (خوبی)» reversed).
+        // After a Persian word it holds Persian text, so the key writes the shape it shows there too; at the start
+        // of the line or after a Latin word it is an address, and the key writes what it shows.
+        kind == FieldKind.URL && persianBefore -> mirror(code)
+        else -> code
+    }
+
+    /**
+     * The last letter with a direction before the cursor, in its line, is right to left (Persian, Arabic). False when
+     * the line has none in [before] (its start, or only digits and marks).
+     */
+    fun persianBefore(before: CharSequence): Boolean {
+        for (i in before.length - 1 downTo 0) {
+            when (Character.getDirectionality(before[i])) {
+                Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR, Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            }
+        }
+        return false
+    }
 
     /**
      * An opening bracket or opening quote, by the character's own Unicode class (open punctuation, initial quote):

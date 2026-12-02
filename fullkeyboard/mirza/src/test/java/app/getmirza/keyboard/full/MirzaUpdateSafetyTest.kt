@@ -279,6 +279,30 @@ class MirzaUpdateSafetyTest {
         assertTrue(events.toString(), events.any { it.startsWith("full_update_list_error") && "reason=bad_list" in it })
     }
 
+    // Review of alpha53 (1 Dec), finding 6: a list the site answers with no version in it is not "you have the latest".
+    @Test
+    fun `a list with no version code is nothing found now, and is reported`() {
+        server.feed = """{"latest_version":"1.0.18","update_url":"${server.apkUrl}"}"""
+        assertEquals(Answer.NOT_FOUND, check(updater()))
+        assertTrue(events.toString(), events.any { it.startsWith("full_update_list_error") && "reason=no_version" in it })
+    }
+
+    @Test
+    fun `a list error is reported at most once a day from the background, every time from the button`() {
+        server.listStatus = 404
+        val u = updater()
+        check(u)
+        check(u)
+        assertEquals("background: once", 1, events.count { it.startsWith("full_update_list_error") })
+        var answer: Answer? = null
+        u.check(manual = true) { a, _ -> answer = a }
+        assertEquals(Answer.NOT_FOUND, answer)
+        assertEquals("the button: reported", 2, events.count { it.startsWith("full_update_list_error") })
+        now += 25 * 60 * 60 * 1000L
+        check(u)
+        assertEquals("a day later: once more", 3, events.count { it.startsWith("full_update_list_error") })
+    }
+
     @Test
     fun `no server at the address is the connection`() {
         val closed = server.origin
