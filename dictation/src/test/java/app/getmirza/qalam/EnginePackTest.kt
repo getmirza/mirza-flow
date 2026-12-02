@@ -55,7 +55,7 @@ class EnginePackTest {
     @Test fun `the pack for a phone is chosen by its processor type`() {
         assertEquals("arm64-v8a", EnginePack.abi(arrayOf("arm64-v8a", "armeabi-v7a", "armeabi")))
         assertEquals("armeabi-v7a", EnginePack.abi(arrayOf("armeabi-v7a", "armeabi")))
-        assertNull(EnginePack.abi(arrayOf("x86_64", "x86")))
+        assertNull(EnginePack.abi(arrayOf("x86"))) // x86_64 has a pack since 2 Dec; 32-bit x86 none
     }
 
     @Test fun `pack names and urls follow the published layout`() {
@@ -85,5 +85,15 @@ class EnginePackTest {
 
         bridge.close()
         assertTrue(Probe.recognizerReleased)
+    }
+
+    // Coordinator, 2 Dec: an x86_64 pack for the emulator and the rare x86_64 phones. A device that reports x86_64 first
+    // (the emulator also lists arm64 through its translator, which the engine's library cannot use) gets x86_64.
+    @Test
+    fun `an x86_64 device gets the x86_64 pack, an arm phone still its own`() {
+        assertEquals("x86_64", EnginePack.abi(arrayOf("x86_64", "arm64-v8a")))
+        assertEquals("arm64-v8a", EnginePack.abi(arrayOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("6774eb8cadce0de3a4d65746942f71c10db2569f423c7ca4927bbb288a661d32", EnginePack.expectedSha256("x86_64"))
+        assertEquals("https://getmirza.ir/app/engine/qalam-engine-2.0.1-x86_64.zip", EnginePack.url("x86_64"))
     }
 }
