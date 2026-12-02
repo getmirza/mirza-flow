@@ -1067,6 +1067,26 @@ class DictationControllerTest {
         assertEquals(1, kept)
     }
 
+    // Review of alpha62, finding 1: audio kept on the phone becomes text later by itself (DictationRecoveryWorker); no
+    // «دوباره», which would record anew.
+    @Test
+    fun `audio kept on the phone for a later try offers no retry`() {
+        val dir = java.nio.file.Files.createTempDirectory("spool").toFile()
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(dir), onAudioKept = { kept++ })
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(4)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
+        assertEquals(1, kept)
+        val failed = controller.state as DictationState.Failed
+        assertEquals(DictationState.FailAction.NONE, failed.action)
+        assertEquals(DictationController.AUDIO_KEPT_TEXT, failed.message)
+        dir.deleteRecursively()
+    }
+
     @Test
     fun `nothing is handed on when the text was inserted or nothing was said`() {
         var kept = 0

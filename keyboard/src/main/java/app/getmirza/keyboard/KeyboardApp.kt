@@ -17,8 +17,7 @@ class KeyboardApp : Application() {
  * [betaUpdateUrl] so nothing that reads [app.getmirza.qalam.AppIdentity] ever offers it the voice keyboard's builds.
  */
 fun startMirzaKeyboard(application: Application, betaUpdateUrl: String = "https://getmirza.ir/app/beta/keyboard/latest.json") = with(application) {
-    // Emulator tests: adb push a 16 kHz mono PCM16 file to Android/data/<package>/files/test-mic.pcm.
-    if (BuildConfig.DEBUG) app.getmirza.qalam.MicRecorder.testInput = getExternalFilesDir(null)?.resolve("test-mic.pcm")
+    // The emulator's recorded-file microphone is debug-only and compiled out of release (MirzaDebugMicInput, src/debugMic).
     AppStart.begin(this, AppStart.Config(
         // The sign-in identity (redirect app.getmirza.keyboard:/oauth, registered at USSO), not the install id: the full
         // keyboard test app (app.getmirza.keyboard.full) signs in as this app; with its own id the server refused it.

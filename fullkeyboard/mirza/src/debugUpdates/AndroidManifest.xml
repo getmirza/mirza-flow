@@ -2,10 +2,17 @@
 <!--
   Debug builds only (build.gradle adds this to the debug variant): the emulator test serves a test latest.json and APK
   over plain HTTP from the host (10.0.2.2). Release builds keep Android's default (no plain HTTP) and read only getmirza.ir.
+  MirzaDebugMicInput (src/debugMic): a recorded file as the microphone on the emulator; checkReleaseNoDebugMic proves
+  release APKs lack it.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application
         android:networkSecurityConfig="@xml/mirza_debug_update_network"
-        tools:replace="android:networkSecurityConfig" />
+        tools:replace="android:networkSecurityConfig">
+        <provider
+            android:name="app.getmirza.keyboard.full.MirzaDebugMicInput"
+            android:authorities="${applicationId}.debugmic"
+            android:exported="false" />
+    </application>
 </manifest>

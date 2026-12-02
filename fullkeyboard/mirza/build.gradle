@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 62
-        versionName '1.0.36-alpha62'
+        versionCode 63
+        versionName '1.0.36-alpha63'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -73,6 +73,9 @@ android {
             manifest.srcFile 'src/full/AndroidManifest.xml'
             // src/debugUpdates: plain HTTP to the emulator's host for the update test; its manifest is added below.
             res.srcDirs = ['src/full/res', 'src/debugUpdates/res']
+            // src/debugMic: a recorded file as the microphone on the emulator (debug only; checkReleaseNoDebugMic).
+            java.srcDirs += ['src/debugMic/java']
+            kotlin.srcDirs += ['src/debugMic/java']
         }
         release {
             manifest.srcFile 'src/full/AndroidManifest.xml'
@@ -230,4 +233,31 @@ tasks.register('checkReleaseSpeed', Exec) {
     dependsOn 'assembleRelease'
     commandLine rootProject.file('scripts/speed_check.sh'), '--release',
             layout.buildDirectory.file('outputs/apk/release/mirza-release.apk').get().asFile
+}
+
+
+// The debug-only microphone stand-in (src/debugMic) must never reach a release APK (coordinator, 2 Dec): every release
+// APK is checked for its class and its provider after it is built.
+def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
+    doLast {
+        def apks = fileTree("${buildDir}/outputs/apk/release") { include '*.apk' }.files
+        if (apks.isEmpty()) throw new GradleException('checkReleaseNoDebugMic: no release APK')
+        apks.each { apk ->
+            def zip = new java.util.zip.ZipFile(apk)
+            try {
+                zip.entries().findAll { it.name.endsWith('.dex') || it.name == 'AndroidManifest.xml' }.each { e ->
+                    def bytes = zip.getInputStream(e).bytes
+                    for (needle in ['MirzaDebugMicInput', 'mic_test.pcm', 'test-mic.pcm']) {
+                        // dex strings are MUTF-8; the binary manifest's are UTF-16.
+                        def found = new String(bytes, 'ISO-8859-1').contains(needle) || new String(bytes, 'UTF-16LE').contains(needle)
+                        if (found) throw new GradleException("checkReleaseNoDebugMic: ${needle} found in ${apk.name}!${e.name}")
+                    }
+                }
+            } finally { zip.close() }
+        }
+        println "checkReleaseNoDebugMic: ${apks*.name} carry no debug microphone"
+    }
+}
+afterEvaluate {
+    tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic }
 }

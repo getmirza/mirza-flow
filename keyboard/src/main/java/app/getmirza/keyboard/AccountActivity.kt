@@ -155,6 +155,8 @@ class AccountActivity : android.app.Activity() {
 
     /** The report form and the microphone question, opened straight from the keyboard (alpha62: no "go to Settings"). */
     private lateinit var supportForm: SupportForm
+    /** When «اجازه» asked Android for the microphone (0: not from there), to tell a dialog from Android's own «no». */
+    private var micAskedAt = 0L
     private var supportSection: SettingsSection? = null
 
     private fun handleShortcuts(intent: Intent?) {
@@ -166,7 +168,15 @@ class AccountActivity : android.app.Activity() {
         }
         if (intent.getBooleanExtra(app.getmirza.qalam.VoicePanel.EXTRA_ASK_MIC, false) &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            // «اجازه» always visibly does something (review of alpha62): refused before and Android will not ask again,
+            // so its settings page opens now; otherwise Android asks once, and a «denied» with no dialog opens it too.
+            val mic = app.getmirza.qalam.MicPermission
+            if (mic.straightToSettings(mic.refusedBefore(this), shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))) {
+                mic.openAppSettings(this)
+            } else {
+                micAskedAt = android.os.SystemClock.elapsedRealtime()
+                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            }
         }
     }
 
@@ -345,7 +355,8 @@ class AccountActivity : android.app.Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_MIC) return
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
-        app.getmirza.qalam.MicPermission.afterResult(this)
+        app.getmirza.qalam.MicPermission.afterResult(this, micAskedAt)
+        micAskedAt = 0L
     }
 
     @Deprecated("Android's photo picker answers here")

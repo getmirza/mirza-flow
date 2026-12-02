@@ -259,13 +259,20 @@ class OnboardingScreen(
         chooser?.destroy()
         val made = OfflineCard(activity, prefs, chooserOnly = true) {
             val ready = OfflineSetup.isReady(activity)
-            if (ready && goOnWhenReady && step == OnboardingStep.DOWNLOAD) {
-                goOnWhenReady = false
-                next.post { show(OnboardingFlow.afterDownload(ready = true)) }
+            when (OnboardingFlow.downloadWait(goOnWhenReady && step == OnboardingStep.DOWNLOAD, ready, ModelDownloads.state != null)) {
+                OnboardingFlow.DownloadWait.GO_ON -> {
+                    goOnWhenReady = false
+                    next.post { show(OnboardingFlow.afterDownload(ready = true)) }
+                }
+                OnboardingFlow.DownloadWait.STOP -> goOnWhenReady = false // a failed download ends the wait
+                OnboardingFlow.DownloadWait.WAIT -> Unit
             }
             val can = ready || card?.preselected != null
             next.isEnabled = can
             next.alpha = if (can) 1f else 0.4f
+            // On mobile data the button says so, with the size, before the download (review of alpha62).
+            val metered = activity.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+            next.text = OnboardingFlow.downloadLabel(metered && !ready && ModelDownloads.state == null, card?.preselected?.let { OfflineModels.downloadMb(activity, it) })
         }
         card = made
         chooser = made

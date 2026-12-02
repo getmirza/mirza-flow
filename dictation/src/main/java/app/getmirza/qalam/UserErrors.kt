@@ -34,11 +34,15 @@ object UserErrors {
      * A short code for the report form («گزارش»): the HTTP status, the server's error code, or the kind of failure;
      * never a message, never anything the person said or typed.
      */
-    fun code(error: Throwable?): String = when (error) {
+    fun code(error: Throwable?): String = safeCode(when (error) {
         null -> "unknown"
-        is ApiException -> if (error.code > 0) "http_${error.code}" else "server_" + error.message.orEmpty().filter { it.isLetterOrDigit() || it == '_' }.take(32).ifEmpty { "error" }
-        else -> error.javaClass.simpleName.ifEmpty { "error" }.take(40)
-    }
+        is ApiException -> if (error.code > 0) "http_${error.code}" else "server_" + safeCode(error.message.orEmpty()).ifEmpty { "error" }
+        else -> error.javaClass.simpleName.ifEmpty { "error" }
+    })
+
+    /** Only [A-Za-z0-9_], at most 32 characters (review of alpha62); "unknown" when nothing is left. */
+    fun safeCode(raw: String): String =
+        raw.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }.take(32).ifEmpty { "unknown" }
 
     /** [action] (tr("ارسال صدا نشد", "Sending the audio failed")) goes in front, then why and what to do. */
     fun text(error: Throwable?, action: String? = null): String {

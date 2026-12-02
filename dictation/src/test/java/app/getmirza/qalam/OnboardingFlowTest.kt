@@ -139,4 +139,19 @@ class OnboardingFlowTest {
         assertEquals(DOWNLOAD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false))
         assertEquals(KEYBOARD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = true))
     }
+
+    // Review of alpha62, finding 5: on mobile data the button says so, with the real size, before the download starts.
+    @Test fun `the download button names mobile data and the size when the network is metered`() {
+        assertEquals("ادامه", OnboardingFlow.downloadLabel(metered = false, downloadMb = 43))
+        assertEquals("دانلود با اینترنت همراه (۴۳ مگابایت)", OnboardingFlow.downloadLabel(metered = true, downloadMb = 43))
+        assertEquals("ادامه", OnboardingFlow.downloadLabel(metered = true, downloadMb = null))
+    }
+
+    // Review of alpha62, finding 7: a failed download ends the wait, so a later download does not jump on by itself.
+    @Test fun `after one tap the step goes on when the download is done, and stops waiting when it failed`() {
+        assertEquals(OnboardingFlow.DownloadWait.GO_ON, OnboardingFlow.downloadWait(waiting = true, ready = true, downloading = false))
+        assertEquals(OnboardingFlow.DownloadWait.WAIT, OnboardingFlow.downloadWait(waiting = true, ready = false, downloading = true))
+        assertEquals(OnboardingFlow.DownloadWait.STOP, OnboardingFlow.downloadWait(waiting = true, ready = false, downloading = false))
+        assertEquals(OnboardingFlow.DownloadWait.STOP, OnboardingFlow.downloadWait(waiting = false, ready = true, downloading = false))
+    }
 }

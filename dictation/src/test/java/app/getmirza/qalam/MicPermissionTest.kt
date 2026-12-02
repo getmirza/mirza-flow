@@ -37,4 +37,21 @@ class MicPermissionTest {
     fun `a second unanswered question in a row is blocked - an install that was blocked before this version`() {
         assertEquals(Answer.BLOCKED, answer(rationale = false, unanswered = 1))
     }
+
+    // Review of alpha62, finding 2: «اجازه» must always visibly do something. A «denied» that came back at once, with no
+    // dialog shown (Android answers by itself), is blocked: the app's settings page opens in the same flow.
+    @Test
+    fun `a denial with no dialog shown is blocked, a slow one is the person's answer`() {
+        assertEquals(Answer.BLOCKED, MicPermission.answerTimed(granted = false, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 80))
+        assertEquals(Answer.UNANSWERED, MicPermission.answerTimed(granted = false, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 4_000))
+        assertEquals(Answer.REFUSED, MicPermission.answerTimed(granted = false, rationale = true, refusedBefore = false, unanswered = 0, elapsedMs = 80))
+        assertEquals(Answer.ALLOWED, MicPermission.answerTimed(granted = true, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 80))
+    }
+
+    @Test
+    fun `asked before and refused - the settings page opens without asking again`() {
+        assertEquals(true, MicPermission.straightToSettings(refusedBefore = true, rationale = false))
+        assertEquals(false, MicPermission.straightToSettings(refusedBefore = false, rationale = false))
+        assertEquals(false, MicPermission.straightToSettings(refusedBefore = true, rationale = true))
+    }
 }

@@ -26,7 +26,8 @@ class SupportForm(private val activity: Activity, private val api: MirzaApi, pri
 
     /** Opened from a failure's «گزارش» (alpha62): its code goes first in the message; the person writes the rest. */
     fun prefillCode(code: String) {
-        val line = tr("کد خطا: $code", "Error code: $code")
+        val safe = UserErrors.safeCode(code) // the intent's extra is not trusted as it is
+        val line = tr("کد خطا: $safe", "Error code: $safe")
         if (!messageField.text.contains(line)) messageField.setText("$line\n")
         messageField.setSelection(messageField.text.length)
         messageField.requestFocus()

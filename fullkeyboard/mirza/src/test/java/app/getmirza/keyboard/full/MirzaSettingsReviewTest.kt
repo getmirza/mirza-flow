@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.AccountActivity
 import app.getmirza.qalam.KeyboardSettingsExtras
 import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.VoicePanel as app_VoicePanel
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,5 +166,30 @@ class MirzaSettingsReviewTest {
         idle()
         val t = texts(activity.window.decorView)
         assertEquals("با ورود، یک هفته دیکته‌ی رایگان", t[t.indexOf("اشتراک‌ها") + 1])
+    }
+
+    // Review of alpha62, finding 2: the keyboard's «اجازه» opens Settings with EXTRA_ASK_MIC; one tap always visibly does
+    // something. First time: Android is asked; a «denied» that comes back at once (no dialog) opens the app's page.
+    @Test
+    fun `«اجازه» asks once, and a denial with no dialog opens the app's settings page at once`() {
+        app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        context.getSharedPreferences("mic_permission", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val intent = android.content.Intent(context, AccountActivity::class.java).putExtra(app_VoicePanel.EXTRA_ASK_MIC, true)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java, intent).setup().get()
+        idle()
+        assertEquals(Manifest.permission.RECORD_AUDIO, shadowOf(activity).lastRequestedPermission.requestedPermissions.single())
+        activity.onRequestPermissionsResult(shadowOf(activity).lastRequestedPermission.requestCode,
+            arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
+    }
+
+    @Test
+    fun `«اجازه» after a real refusal opens the app's settings page without asking`() {
+        app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        context.getSharedPreferences("mic_permission", android.content.Context.MODE_PRIVATE).edit().putBoolean("refused", true).commit()
+        val intent = android.content.Intent(context, AccountActivity::class.java).putExtra(app_VoicePanel.EXTRA_ASK_MIC, true)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java, intent).setup().get()
+        idle()
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
     }
 }

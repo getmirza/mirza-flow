@@ -11,6 +11,25 @@ enum class ProcessingMode { OFFLINE, ONLINE }
  * these questions and shows whatever step comes back.
  */
 object OnboardingFlow {
+    /** After one tap on «ادامه» started the download: go on when it is done; a failed one ends the wait (review of alpha62). */
+    enum class DownloadWait { GO_ON, WAIT, STOP }
+
+    fun downloadWait(waiting: Boolean, ready: Boolean, downloading: Boolean): DownloadWait = when {
+        !waiting -> DownloadWait.STOP
+        ready -> DownloadWait.GO_ON
+        downloading -> DownloadWait.WAIT
+        else -> DownloadWait.STOP
+    }
+
+    /**
+     * The download step's button (review of alpha62): on mobile data it says so, with what is still to download in
+     * megabytes (the engine and the model; [OfflineModels.downloadMb]), before anything starts; otherwise «ادامه».
+     */
+    fun downloadLabel(metered: Boolean, downloadMb: Int?): String {
+        if (!metered || downloadMb == null) return tr("ادامه", "Continue")
+        return tr("دانلود با اینترنت همراه (${Dates.persianDigits(downloadMb.toString())} مگابایت)", "Download on mobile data ($downloadMb MB)")
+    }
+
     /**
      * Owner, 21 Nov: "the first run is far too complicated; fewer taps". The run is now three screens: welcome (sign
      * in right there, or «بدون حساب» for offline), the download for offline, the keyboard; then the home page. The

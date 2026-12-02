@@ -314,6 +314,58 @@ class MirzaVoiceFrameTest {
         }
     }
 
+    // Review of alpha62, finding 4: the same, with a long message that comes the real way: a dictation's live words.
+    @Test
+    fun `a short frame shows the newest words of a long dictation through the real path`() {
+        MirzaNumberRow.set(context, false)
+        setHeight(85)
+        kb.start()
+        kb.tap(kb.voiceView, keyboard)
+        kb.tap(kb.topBar.view, voiceMode)
+        systemBar(48)
+        kb.tap(kb.voiceView, moreTools)
+        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+        app.getmirza.qalam.Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+        app.getmirza.qalam.Prefs(context).useOfflineModel = false
+        org.robolectric.Shadows.shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val panel = MirzaFullKeyboardService::class.java.getDeclaredField("voicePanel").apply { isAccessible = true }.get(kb.service) as app.getmirza.qalam.VoicePanel
+        var link: app.getmirza.qalam.RealtimeListener? = null
+        panel.openLink = { listener, _, _, _ -> link = listener; object : app.getmirza.qalam.RealtimeSession() {
+            override fun sendAudio(buffer: ByteArray, length: Int) = Unit
+            override fun queuedBytes(): Long = 0
+            override fun end() = Unit
+            override fun cancel() = Unit
+        } }
+        val audio = java.io.File.createTempFile("mic", ".pcm").apply { writeBytes(ByteArray(3_200)) }
+        app.getmirza.qalam.MicRecorder.testInput = audio
+        try {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            org.robolectric.Shadows.shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            org.robolectric.Shadows.shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+            kb.tap(kb.voiceView, tr("شروع دیکته", "Start dictation"))
+            link!!.onOpen()
+            val said = "امروز صبح زود بیدار شدم و بعد از صبحانه به اداره رفتم و چند جلسه‌ی طولانی داشتم که تا عصر طول کشید و آخرش خسته شدم"
+            link!!.onMessage(app.getmirza.qalam.ServerMessage.Partial(said))
+            kb.idle()
+            height()
+            kb.idle()
+            height()
+            val status = status()
+            val shown = status.text.toString()
+            assertTrue("the newest words are the status's end: «$shown»", shown.endsWith("خسته شدم"))
+            val layout = status.layout
+            assertTrue("the words do not fit the short status (${layout.height} in ${status.height})", layout.height > status.height)
+            assertEquals("its end is in view", layout.height - status.height, status.scrollY)
+        } finally {
+            kb.service.onFinishInputView(true)
+            kb.waitFor("the microphone stopped") { Thread.getAllStackTraces().keys.none { it.name == "mirza-mic-test" && it.isAlive } }
+            app.getmirza.qalam.MicRecorder.testInput = null
+            audio.delete()
+        }
+    }
+
     @Test
     fun `a short frame leaves the status its three lines, and its newest words are in view`() {
         MirzaNumberRow.set(context, false)

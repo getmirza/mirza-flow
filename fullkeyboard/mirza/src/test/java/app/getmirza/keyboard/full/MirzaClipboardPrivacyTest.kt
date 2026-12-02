@@ -359,6 +359,21 @@ class MirzaClipboardPrivacyTest {
         assertTrue(MirzaClipStore.isHistoryOn(context))
     }
 
+    // Review of alpha62, finding 6: in private mode (or a private field) the page does not offer to turn the history on.
+    @Test
+    fun `ک۸ in private mode the empty page does not offer to turn the history on`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        privateMode = true
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        page.show(800, 0)
+        val texts = views(page.view).filterIsInstance<android.widget.TextView>()
+        assertTrue(texts.none { it.text == MirzaClipboardPanel.HISTORY_OFF_TAP })
+        texts.filter { it.isClickable && it.text.contains("سابقه") }.forEach { it.performClick() }
+        assertFalse(MirzaClipStore.isHistoryOn(context))
+    }
+
     // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----
 
     @Test

@@ -976,19 +976,25 @@ class DictationController(
         session = null
         synchronized(audioLock) { asyncAudioBuffer.clear() }
         keepSpool()
-        handOnKeptAudio()
+        val kept = handOnKeptAudio()
         inAsyncMode = false
         // Signed out (401): the panel's «ورود», not «دوباره» (alpha62).
         val signIn = code == "http_401"
+        // The audio went to the later try (DictationRecoveryWorker): it becomes text by itself; «دوباره» would record
+        // anew, so none is offered (review of alpha62, finding 1).
+        // Only when the audio is really on the phone (a spool), as the slow path says (DictationNoHangTest).
+        if (kept && spoolStore != null && !noCredit && !signIn) return set(DictationState.Failed(AUDIO_KEPT_TEXT, code = code))
         set(DictationState.Failed(message, noCredit, signIn = signIn,
             action = if (retry && !noCredit && !signIn) DictationState.FailAction.RETRY else DictationState.FailAction.NONE, code = code))
     }
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
-    private fun handOnKeptAudio() {
-        if (audioDone || !mayKeepAudio() || recordedBytes < MIN_SPEECH_BYTES) return
+    /** True when the audio was handed on for a later try now. */
+    private fun handOnKeptAudio(): Boolean {
+        if (audioDone || !mayKeepAudio() || recordedBytes < MIN_SPEECH_BYTES) return false
         audioDone = true
         runCatching { onAudioKept() }
+        return true
     }
 
     /** Plain Persian for the user: what happened and what to do, never a code ([UserErrors]). */
@@ -997,6 +1003,8 @@ class DictationController(
     companion object {
         /** Progress shown as the live text of [DictationState.Finishing] while no word has come yet. */
         val CONNECTING_AFTER_RELEASE: String get() = tr("در حال اتصال…", "Connecting…")
+        /** The audio is kept on the phone and becomes text by itself once there is internet (no «دوباره»). */
+        val AUDIO_KEPT_TEXT: String get() = tr("صدا نگه داشته شد؛ وقتی اینترنت برگشت، متن نوشته می‌شود", "The audio is kept; it becomes text once the internet is back")
         val SENDING_AUDIO: String get() = tr("در حال ارسال صدا…", "Sending audio…")
 
         /** Connection failures allowed in total before the recording is sent for batch transcription. */

@@ -30,19 +30,39 @@ object MicPermission {
         else -> Answer.UNANSWERED
     }
 
-    fun afterResult(activity: Activity) {
+    /** Faster than a person can answer: Android said «denied» by itself, with no dialog (review of alpha62). */
+    const val INSTANT_MS = 400L
+
+    /** As [answer], and a «denied» with no rationale that came back within [INSTANT_MS] is blocked. */
+    fun answerTimed(granted: Boolean, rationale: Boolean, refusedBefore: Boolean, unanswered: Int, elapsedMs: Long): Answer =
+        if (!granted && !rationale && elapsedMs in 0 until INSTANT_MS) Answer.BLOCKED
+        else answer(granted, rationale, refusedBefore, unanswered)
+
+    /** A real refusal on record and no rationale to show: Android will not ask again, so the settings page opens at once. */
+    fun straightToSettings(refusedBefore: Boolean, rationale: Boolean): Boolean = refusedBefore && !rationale
+
+    fun refusedBefore(activity: Activity) = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("refused", false)
+
+    /** The app's page in Android's settings, where the microphone can still be allowed. */
+    fun openAppSettings(activity: Activity) {
+        Monitoring.event("mic_permission_blocked")
+        Snack.show(activity, tr("اجازه‌ی میکروفون بسته است. در صفحه‌ی باز‌شده «مجوزها» ← «میکروفون» را روشن کنید.", "The microphone is blocked. On the page that opens, turn on Permissions → Microphone."), long = true)
+        runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) }
+    }
+
+    /** [askedAtMs]: when the question was asked (0: not known), so a «denied» with no dialog opens the settings page. */
+    fun afterResult(activity: Activity, askedAtMs: Long = 0L) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val granted = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val rationale = !granted && activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-        when (answer(granted, rationale, prefs.getBoolean("refused", false), prefs.getInt("unanswered", 0))) {
+        val elapsed = if (askedAtMs > 0) android.os.SystemClock.elapsedRealtime() - askedAtMs else Long.MAX_VALUE
+        when (answerTimed(granted, rationale, prefs.getBoolean("refused", false), prefs.getInt("unanswered", 0), elapsed)) {
             Answer.ALLOWED -> prefs.edit().clear().apply()
             Answer.REFUSED -> prefs.edit().putBoolean("refused", true).putInt("unanswered", 0).apply()
             Answer.UNANSWERED -> prefs.edit().putInt("unanswered", prefs.getInt("unanswered", 0) + 1).apply()
             Answer.BLOCKED -> {
                 prefs.edit().putBoolean("refused", true).putInt("unanswered", 0).apply()   // blocked stays blocked
-                Monitoring.event("mic_permission_blocked")
-                Snack.show(activity, tr("اجازه‌ی میکروفون بسته است. در صفحه‌ی باز‌شده «مجوزها» ← «میکروفون» را روشن کنید.", "The microphone is blocked. On the page that opens, turn on Permissions → Microphone."), long = true)
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+                openAppSettings(activity)
             }
         }
     }

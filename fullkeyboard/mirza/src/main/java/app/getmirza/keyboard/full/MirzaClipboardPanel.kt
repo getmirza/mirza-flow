@@ -190,11 +190,13 @@ class MirzaClipboardPanel(
         for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
         empty.text = when {
             all.isNotEmpty() -> ""
-            // A direct way on, not "in settings" (alpha62): a tap turns the history on here.
+            // A direct way on, not "in settings" (alpha62): a tap turns the history on here; never in private mode or a
+            // private field (review of alpha62).
+            !MirzaClipStore.isHistoryOn(context) && clipboard.isPrivateNow() -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
             !MirzaClipStore.isHistoryOn(context) -> HISTORY_OFF_TAP
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
-        val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context)
+        val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow()
         empty.isClickable = off
         empty.setOnClickListener(if (off) View.OnClickListener {
             MirzaClipStore.setHistoryOn(context, true)
