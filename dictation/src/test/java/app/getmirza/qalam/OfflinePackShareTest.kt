@@ -314,4 +314,16 @@ class OfflinePackShareTest {
         val noRoom = OfflinePackShare.verify(built(), "arm64-v8a", pins, File(root, "recv/tmp"), onWrite = { throw java.io.IOException("ENOSPC") })
         assertEquals(OfflinePackShare.Result.IO_ERROR, noRoom.result)
     }
+
+    // Coordinator, 2 Dec: one size for a pack everywhere, the file the person sends or receives; the installed size
+    // only as a second clause. Measured: the light model with the x86_64 engine made a 42,921,218-byte file.
+    @Test
+    fun `the size shown is the file's, the same on the share button and the confirmation`() {
+        val light = OfflineModels.all.first { it.id == "shenava-stream-32m" }
+        val file = OfflinePackShare.packBytes(light, "x86_64")
+        assertTrue("near the real 42.9 MB file: $file", file in 42_800_000L..43_100_000L)
+        assertEquals("۴۳ مگابایت، پس از نصب ۷۱", OfflinePackShare.sizeText(light, "x86_64"))
+        // Every model that is shared has its file size.
+        for (m in OfflinePackShare.appPins().models) assertTrue(m.id, OfflinePackShare.packBytes(m, "arm64-v8a") > 0)
+    }
 }

@@ -145,6 +145,9 @@ class OnboardingFlowTest {
         assertEquals("ادامه", OnboardingFlow.downloadLabel(metered = false, downloadMb = 43))
         assertEquals("دانلود با اینترنت همراه (۴۳ مگابایت)", OnboardingFlow.downloadLabel(metered = true, downloadMb = 43))
         assertEquals("ادامه", OnboardingFlow.downloadLabel(metered = true, downloadMb = null))
+        // Coordinator, 2 Dec: with no network the button never offers a download.
+        assertEquals("اینترنت وصل نیست", OnboardingFlow.downloadLabel(metered = true, downloadMb = 43, online = false))
+        assertEquals("اینترنت وصل نیست", OnboardingFlow.downloadLabel(metered = false, downloadMb = 43, online = false))
     }
 
     // Review of alpha62, finding 7: a failed download ends the wait, so a later download does not jump on by itself.

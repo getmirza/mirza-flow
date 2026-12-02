@@ -142,10 +142,19 @@ class OfflineCard(
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
         // A pack from another phone (owner, 2 Dec): no download needed.
         if (offline && busy == null && OfflinePackSharing.canImport(context)) {
-            offlineButtons.addView(context.textButton(
-                if (chooserOnly) tr("مدل را از گوشی دیگری داری؟", "Have the model from another phone?") else tr("نصب از فایل", "Install from a file"),
-            ) { Monitoring.event("offline_pack_import_opened", mapOf("from" to if (chooserOnly) "onboarding" else "settings")); OfflinePackSharing.openImport(activity) }
-                .apply { setTextColor(MirzaTokens.Accent.primary) }, LinearLayout.LayoutParams(WRAP, WRAP))
+            val label = if (chooserOnly) tr("مدل را از گوشی دیگری داری؟", "Have the model from another phone?") else tr("نصب از فایل", "Install from a file")
+            val open = {
+                Monitoring.event("offline_pack_import_opened", mapOf("from" to if (chooserOnly) "onboarding" else "settings"))
+                OfflinePackSharing.openImport(activity)
+            }
+            // The first run with no network (coordinator, 2 Dec): a file from another phone is the only way on, so the
+            // link becomes the main button.
+            if (chooserOnly && !ready && !OfflineEngine.isOnline(context)) {
+                offlineButtons.addView(context.primaryButton(label) { open() }, LinearLayout.LayoutParams(MATCH, WRAP))
+            } else {
+                offlineButtons.addView(context.textButton(label) { open() }
+                    .apply { setTextColor(MirzaTokens.Accent.primary) }, LinearLayout.LayoutParams(WRAP, WRAP))
+            }
         }
         if (offline && ready && busy == null && !chooserOnly) {
             offlineButtons.addView(context.textButton(tr("حذف همه‌ی فایل‌های آفلاین", "Delete all offline files")) {
@@ -219,8 +228,8 @@ class OfflineCard(
         if (coming) middle.addView(GradientBar(activity).apply { fraction = busy!!.fraction }, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
         // Owner, 2 Dec: a downloaded model goes to another phone as one file (engine and model), size shown.
         if (onPhone && busy == null && !chooserOnly && OfflinePackShare.mayShare(spec) && EnginePack.isInstalled(context) && OfflinePackSharing.canShare(context)) {
-            val mbShare = OfflinePackSharing.sizeMb(context, spec)
-            middle.addView(context.textButton(tr("ارسال به گوشی دیگر ($mbShare مگابایت)", "Send to another phone ($mbShare MB)").let { Dates.persianDigits(it) }) { share(spec) }.apply {
+            val size = OfflinePackSharing.sizeText(spec)
+            middle.addView(context.textButton(tr("ارسال به گوشی دیگر ($size)", "Send to another phone ($size)")) { share(spec) }.apply {
                 setTextColor(MirzaTokens.Accent.primary)
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(4) })
         }

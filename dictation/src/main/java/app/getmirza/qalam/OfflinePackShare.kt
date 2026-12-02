@@ -124,6 +124,33 @@ object OfflinePackShare {
         }
     }
 
+    /**
+     * Compressed size of each part as it travels in a pack (DEFLATE level 6, as [build] writes it), measured on the
+     * hosted files on 2 Dec (light model with the x86_64 engine: 42,921,218 bytes, the real file was the same).
+     */
+    private val PACKED_ENGINE = mapOf("arm64-v8a" to 9_054_803L, "armeabi-v7a" to 8_168_312L, "x86_64" to 10_071_044L)
+    private val PACKED_MODEL = mapOf(
+        "shenava-stream-32m" to 32_848_864L, "koochik" to 94_360_074L, "koochik-plus" to 157_721_753L,
+        "en-conformer-small" to 18_973_311L, "en-conformer-medium" to 38_108_641L, "en-fastconformer-large" to 101_037_178L,
+    )
+
+    /** The share file's size: what the person sends or receives (coordinator, 2 Dec: one size everywhere). */
+    fun packBytes(model: OfflineModelSpec, abi: String): Long =
+        (PACKED_ENGINE[abi] ?: 0L) + (PACKED_MODEL[model.id] ?: model.downloadBytes) + 2_000
+
+    /** What installing writes: the engine and the model unpacked. */
+    fun installedBytes(model: OfflineModelSpec, abi: String): Long =
+        (ENGINE_FILES[abi]?.values?.sumOf { it.bytes } ?: 0L) + model.downloadBytes
+
+    private fun mb(bytes: Long) = (bytes + 500_000) / 1_000_000
+
+    /** «۴۳ مگابایت، پس از نصب ۷۱»: the file's size, then the installed size as a second clause. */
+    fun sizeText(model: OfflineModelSpec, abi: String): String {
+        val file = mb(packBytes(model, abi))
+        val installed = mb(installedBytes(model, abi))
+        return tr(Dates.persianDigits("$file مگابایت، پس از نصب $installed"), "$file MB, $installed MB once installed")
+    }
+
     fun fileName(model: OfflineModelSpec, engineVersion: String, abi: String) = "mirza-offline-${model.id}-$engineVersion-$abi.zip"
 
     /** The licence notice that travels with the files. */
@@ -316,17 +343,8 @@ object OfflinePackSharing {
         runCatching { context.startActivity(android.content.Intent(ACTION_IMPORT).setPackage(context.packageName)) }
     }
 
-    /**
-     * The share file's size, in decimal megabytes: the model (already compressed) and the engine as it travels
-     * compressed (the hosted engine zip for this phone type, about 9-10 MB), not as unpacked on the phone (24-27 MB).
-     */
-    fun sizeMb(context: android.content.Context, model: OfflineModelSpec): Int {
-        val engine = EnginePack.abi()?.let { ENGINE_ZIP_BYTES[it] } ?: 0L
-        return ((engine + model.downloadBytes + 500_000) / 1_000_000).toInt()
-    }
-
-    /** The hosted engine zips' sizes (engine.json): what the engine adds to a share file. */
-    private val ENGINE_ZIP_BYTES = mapOf("arm64-v8a" to 9_034_981L, "armeabi-v7a" to 8_152_713L, "x86_64" to 10_025_332L)
+    /** The share button's size line: the file's size, the same as on the receiving phone's confirmation. */
+    fun sizeText(model: OfflineModelSpec): String = OfflinePackShare.sizeText(model, EnginePack.abi() ?: "arm64-v8a")
 
     /** Blocking: writes the pack into the app's cache and returns the share sheet for it. */
     fun shareIntent(context: android.content.Context, model: OfflineModelSpec): android.content.Intent {
@@ -379,13 +397,13 @@ object OfflinePackSharing {
     /** «نصب مدل <name> (<size>)؟» on the confirmation. */
     fun question(checked: OfflinePackShare.Imported): String {
         val model = checked.model ?: return ""
-        val mb = Dates.persianDigits(((checked.bytes + 500_000) / 1_000_000).toString())
+        val size = OfflinePackShare.sizeText(model, EnginePack.abi() ?: "arm64-v8a")
         val name = model.label() + when (model.language) {
             "fa" -> tr(" فارسی", " Persian")
             "en" -> tr(" انگلیسی", " English")
             else -> ""
         }
-        return tr("نصب مدل $name ($mb مگابایت)؟", "Install the $name model (${(checked.bytes + 500_000) / 1_000_000} MB)?")
+        return tr("نصب مدل $name ($size)؟", "Install the $name model ($size)?")
     }
 
     fun message(r: OfflinePackShare.Imported): String = when (r.result) {

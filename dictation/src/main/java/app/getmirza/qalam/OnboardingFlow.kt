@@ -29,7 +29,9 @@ object OnboardingFlow {
      * The download step's button (review of alpha62): on mobile data it says so, with what is still to download in
      * megabytes (the engine and the model; [OfflineModels.downloadMb]), before anything starts; otherwise «ادامه».
      */
-    fun downloadLabel(metered: Boolean, downloadMb: Int?): String {
+    fun downloadLabel(metered: Boolean, downloadMb: Int?, online: Boolean = true): String {
+        // No network: never offer a download (coordinator, 2 Dec); the link to a file from another phone stands out.
+        if (!online) return tr("اینترنت وصل نیست", "No internet connection")
         if (!metered || downloadMb == null) return tr("ادامه", "Continue")
         return tr("دانلود با اینترنت همراه (${Dates.persianDigits(downloadMb.toString())} مگابایت)", "Download on mobile data ($downloadMb MB)")
     }

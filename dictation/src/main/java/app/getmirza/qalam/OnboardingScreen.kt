@@ -272,12 +272,15 @@ class OnboardingScreen(
                 OnboardingFlow.DownloadWait.STOP -> goOnWhenReady = false // a failed download ends the wait
                 OnboardingFlow.DownloadWait.WAIT -> Unit
             }
-            val can = ready || card?.preselected != null
+            // No network (coordinator, 2 Dec): no download is offered; the file from another phone is the way on.
+            val online = OfflineEngine.isOnline(activity)
+            val can = ready || (card?.preselected != null && online)
             next.isEnabled = can
             next.alpha = if (can) 1f else 0.4f
             // On mobile data the button says so, with the size, before the download (review of alpha62).
             val metered = activity.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == true
-            next.text = OnboardingFlow.downloadLabel(metered && !ready && ModelDownloads.state == null, card?.preselected?.let { OfflineModels.downloadMb(activity, it) })
+            next.text = if (ready) tr("ادامه", "Continue")
+                else OnboardingFlow.downloadLabel(metered && ModelDownloads.state == null, card?.preselected?.let { OfflineModels.downloadMb(activity, it) }, online)
         }
         card = made
         chooser = made
