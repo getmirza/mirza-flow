@@ -140,4 +140,39 @@ class LiveOfflineSessionTest {
         send(session, loud = true, times = 1)
         assertTrue(heard.failure is IllegalStateException)
     }
+
+    /** Holds tasks until the test runs them: the engine "loads" until then. */
+    private class Held : AbstractExecutorService() {
+        val tasks = ArrayDeque<Runnable>()
+        private var down = false
+        override fun execute(command: Runnable) {
+            if (down) throw java.util.concurrent.RejectedExecutionException()
+            tasks.addLast(command)
+        }
+        fun runAll() { while (tasks.isNotEmpty()) tasks.removeFirst().run() }
+        override fun shutdown() { down = true }
+        override fun shutdownNow(): MutableList<Runnable> { down = true; return mutableListOf() }
+        override fun isShutdown() = down
+        override fun isTerminated() = down
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    // Coordinator, 2 Dec (alpha63 emulator: the engine took 5.3 s to load and the speech said meanwhile was lost):
+    // audio that comes while the engine loads is kept and decoded once it is ready, in order.
+    @Test
+    fun `speech said while the engine loads is decoded once it is ready`() {
+        val model = FakeModel()
+        val heard = Heard()
+        val worker = Held()
+        val session = LiveOfflineSession(model, heard, worker)
+        val loud = ByteArray(3_200) { if (it % 2 == 1) 0x40 else 0 }
+        repeat(3) { session.sendAudio(loud, loud.size) } // the engine is still loading
+        assertTrue("nothing decoded yet", model.opened.isEmpty())
+        worker.runAll() // the engine is ready
+        assertTrue(heard.opened)
+        assertEquals("w1 w2 w3", model.opened.single().text())
+        session.sendAudio(loud, loud.size)
+        worker.runAll()
+        assertEquals("w1 w2 w3 w4", model.opened.single().text())
+    }
 }
