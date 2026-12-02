@@ -285,7 +285,6 @@ class OfflineCard(
         renderOffline()
     }
 
-    /** Turns on [model], which is on the phone. Off the main thread: releasing the loaded model waits for a decode in progress. */
     /** Builds the share file off the main thread, then opens the share sheet. */
     private fun share(model: OfflineModelSpec) {
         Snack.show(activity, tr("در حال آماده کردن فایل…", "Preparing the file…"))
@@ -293,13 +292,15 @@ class OfflineCard(
             val intent = runCatching { OfflinePackSharing.shareIntent(activity, model) }
             main.post {
                 if (activity.isDestroyed) return@post
-                intent.fold({ runCatching { activity.startActivity(it) } }, {
+                // The file is removed when the share sheet returns (OfflinePackSharing.onShareReturned) and at app start.
+                intent.fold({ runCatching { activity.startActivityForResult(it, OfflinePackSharing.REQ_SHARE) } }, {
                     Snack.show(activity, tr("فایل آماده نشد؛ دوباره امتحان کنید.", "The file couldn't be prepared; try again."))
                 })
             }
         }, "mirza-offline-share").start()
     }
 
+    /** Turns on [model], which is on the phone. Off the main thread: releasing the loaded model waits for a decode in progress. */
     private fun pickModel(model: OfflineModelSpec) {
         if (model.id == OfflineModels.current(context, model.language).id) return
         Monitoring.event("offline_model_picked", mapOf("model" to model.id, "on_phone" to true))

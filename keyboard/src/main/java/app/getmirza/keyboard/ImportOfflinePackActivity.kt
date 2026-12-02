@@ -27,7 +27,16 @@ import java.util.concurrent.Executors
  * ([OfflinePackShare.import]); no network is used.
  */
 class ImportOfflinePackActivity : android.app.Activity() {
-    private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-pack-import") }
+    companion object {
+        /** One import at a time for the app: it outlives a turned screen, and the new screen shows its result. */
+        private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-pack-import") }
+        @Volatile private var running = false
+        @Volatile private var lastResult: OfflinePackShare.Imported? = null
+        @Volatile private var current: ImportOfflinePackActivity? = null
+        private const val REQ_PICK = 71
+        private const val MAX_BYTES = 900L * 1024 * 1024
+        private const val STATE_STARTED = "started"
+    }
     private val status by lazy { text("", MirzaTokens.Type.body1, MirzaTokens.textPrimary) }
     private val done by lazy { primaryButton(tr("تمام", "Done")) { finish() }.apply { isEnabled = false; alpha = 0.4f } }
 
@@ -44,11 +53,28 @@ class ImportOfflinePackActivity : android.app.Activity() {
                 addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
             })
         })
-        val uri = incoming(intent)
-        when {
-            uri != null -> start(uri)
-            savedInstanceState == null -> pick()
+        current = this
+        // Made again (a turned screen): the import already running goes on and reports here; nothing starts twice
+        // (review of alpha64).
+        if (savedInstanceState != null) {
+            if (running) status.text = tr("در حال بررسی و نصب… چند لحظه صبر کنید.", "Checking and installing… one moment.")
+            else lastResult?.let(::show)
+            return
         }
+        lastResult = null
+        val uri = incoming(intent)
+        if (uri != null) start(uri) else pick()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_STARTED, true)
+    }
+
+    private fun show(result: OfflinePackShare.Imported) {
+        status.text = OfflinePackSharing.message(result)
+        done.isEnabled = true
+        done.alpha = 1f
     }
 
     private fun incoming(intent: Intent?): Uri? = when (intent?.action) {
@@ -74,12 +100,16 @@ class ImportOfflinePackActivity : android.app.Activity() {
     }
 
     private fun start(uri: Uri) {
+        if (running) return
+        running = true
         status.text = tr("در حال بررسی و نصب… چند لحظه صبر کنید.", "Checking and installing… one moment.")
+        val app = applicationContext
+        val resolver = contentResolver
         io.execute {
-            val copy = File(cacheDir, "offline-import.zip")
-            val result = runCatching {
+            val copy = File(app.cacheDir, "offline-import.zip")
+            val result = try { runCatching {
                 // Bounded: a pack is the engine and one model, well under this.
-                contentResolver.openInputStream(uri)!!.use { input ->
+                resolver.openInputStream(uri)!!.use { input ->
                     copy.outputStream().use { out ->
                         val buf = ByteArray(1 shl 16)
                         var total = 0L
@@ -92,25 +122,20 @@ class ImportOfflinePackActivity : android.app.Activity() {
                         }
                     }
                 }
-                OfflinePackSharing.import(this, copy)
-            }.getOrElse { OfflinePackShare.Imported(OfflinePackShare.Result.NOT_A_PACK) }
-            copy.delete()
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
-                status.text = OfflinePackSharing.message(result)
-                done.isEnabled = true
-                done.alpha = 1f
+                OfflinePackSharing.import(app, copy)
+            }.getOrElse { OfflinePackShare.Imported(OfflinePackShare.Result.NOT_A_PACK) } } finally {
+                // The copy and the work folder go whatever happened (review of alpha64).
+                copy.delete()
+                File(app.cacheDir, "offline-import").deleteRecursively()
             }
+            lastResult = result
+            running = false
+            current?.let { screen -> screen.runOnUiThread { if (!screen.isFinishing) screen.show(result) } }
         }
     }
 
     override fun onDestroy() {
-        io.shutdown()
+        if (current === this) current = null
         super.onDestroy()
-    }
-
-    private companion object {
-        const val REQ_PICK = 71
-        const val MAX_BYTES = 900L * 1024 * 1024
     }
 }

@@ -1071,7 +1071,9 @@ class DictationControllerTest {
     @Test
     fun `when the whole-audio send fails too, the audio is kept and a later try is asked for`() {
         var kept = 0
-        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, onAudioKept = { kept++ })
+        // The audio is on the phone (a spool): only then is a later try asked for (review of alpha64).
+        val dir = java.nio.file.Files.createTempDirectory("spool").toFile().apply { deleteOnExit() }
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(dir), onAudioKept = { kept++ })
         controller.press()
         ports.listener!!.onOpen()
         talk(4)
@@ -1088,7 +1090,8 @@ class DictationControllerTest {
     @Test
     fun `a spool that could not be written offers «دوباره», not kept`() {
         val notADir = java.io.File.createTempFile("spool", ".bin")
-        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(notADir), onAudioKept = {})
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(notADir), onAudioKept = { kept++ })
         controller.press()
         ports.listener!!.onOpen()
         talk(4)
@@ -1098,6 +1101,8 @@ class DictationControllerTest {
         val failed = controller.state as DictationState.Failed
         assertEquals(DictationState.FailAction.RETRY, failed.action)
         assertTrue(failed.message != DictationController.AUDIO_KEPT_TEXT)
+        // Review of alpha64, finding 4: no later try is asked for audio that is not on the phone.
+        assertEquals(0, kept)
         notADir.delete()
     }
 

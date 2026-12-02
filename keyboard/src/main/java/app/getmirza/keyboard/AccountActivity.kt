@@ -361,6 +361,7 @@ class AccountActivity : android.app.Activity() {
 
     @Deprecated("Android's photo picker answers here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        app.getmirza.qalam.OfflinePackSharing.onShareReturned(this, requestCode)
         if (!photo.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 

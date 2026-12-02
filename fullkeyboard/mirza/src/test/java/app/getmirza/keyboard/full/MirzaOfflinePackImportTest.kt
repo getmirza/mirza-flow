@@ -54,4 +54,32 @@ class MirzaOfflinePackImportTest {
         }
         assertTrue(texts(activity.window.decorView).toString(), texts(activity.window.decorView).any { it.contains("بسته‌ی دیکته‌ی آفلاین میرزا نیست") })
     }
+
+    // Review of alpha64, finding 3: a turned screen does not start the import again.
+    @Test
+    fun `a turned screen does not start a second import`() {
+        val junk = File(context.cacheDir, "junk2.zip").apply { writeText("not a pack") }
+        val intent = Intent(context, ImportOfflinePackActivity::class.java).setAction(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(junk), "application/zip")
+        val controller = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup()
+        val state = android.os.Bundle()
+        controller.saveInstanceState(state)
+        junk.delete() // a second import would now read nothing and still say "not a pack"; the first one's result must show
+        val again = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup(state).get()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline && texts(again.window.decorView).none { it.contains("میرزا نیست") }) {
+            Thread.sleep(20)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        assertTrue(texts(again.window.decorView).toString(), texts(again.window.decorView).any { it.contains("میرزا نیست") })
+        assertTrue("no picker opened by the new screen", shadowOf(again).nextStartedActivity == null)
+    }
+
+    // Review of alpha64, finding 5: leftovers of a share or an import go at the next start.
+    @Test
+    fun `leftover share and import files are removed`() {
+        File(context.cacheDir, "offline-share").apply { mkdirs(); File(this, "x.zip").writeText("x") }
+        File(context.cacheDir, "offline-import.zip").writeText("x")
+        OfflinePackSharing.cleanUp(context)
+        assertTrue(!File(context.cacheDir, "offline-share").exists() && !File(context.cacheDir, "offline-import.zip").exists())
+    }
 }

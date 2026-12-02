@@ -57,7 +57,8 @@ object MicPermission {
             Answer.UNANSWERED -> {
                 prefs.edit().putInt("unanswered", prefs.getInt("unanswered", 0) + 1).apply()
                 // The tap always visibly does something: the question was closed, or Android did not show it.
-                Snack.show(activity, tr("اجازه‌ی میکروفون داده نشد؛ برای دیدن دوباره‌ی پرسش، دوباره بزنید.", "The microphone wasn't allowed; tap again to see the question again."))
+                // No promise that Android asks again (review of alpha64): if it does not, the next tap opens its page.
+                Snack.show(activity, tr("اجازه‌ی میکروفون داده نشد. اگر پرسشی ندیدید، دوباره بزنید تا صفحه‌ی اجازه‌ها باز شود.", "The microphone wasn't allowed. If you saw no question, tap again to open the permissions page."))
             }
             Answer.BLOCKED -> {
                 prefs.edit().putBoolean("refused", true).putInt("unanswered", 0).apply()   // blocked stays blocked

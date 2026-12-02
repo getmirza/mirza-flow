@@ -2,6 +2,7 @@ package app.getmirza.qalam
 
 import app.getmirza.qalam.MicPermission.Answer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -62,8 +63,10 @@ class MicPermissionTest {
 
     @Test
     fun `a slow phone is judged the same as a fast one`() {
-        // The answer depends on the flags only; nothing takes the time it took.
-        assertEquals(full(false, true), full(false, true))
+        // Nothing takes the time it took (no such input): the same closed question gives the same answer on any phone,
+        // and only what this install saw before tells the first closed question from a second one.
+        assertEquals(Answer.UNANSWERED, full(rationaleBefore = false, rationaleAfter = false, unanswered = 0))
+        assertEquals(Answer.BLOCKED, full(rationaleBefore = false, rationaleAfter = false, unanswered = 1))
         assertEquals(Answer.REFUSED, full(rationaleBefore = true, rationaleAfter = true))
     }
 

@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +36,10 @@ class OfflinePackShareTest {
     )
     private val pins = OfflinePackShare.Pins(
         engineVersion = "2.0.1",
-        engineFiles = mapOf("arm64-v8a" to mapOf("engine.jar" to sha(jar), "libsherpa-onnx-jni.so" to sha(lib))),
+        engineFiles = mapOf("arm64-v8a" to mapOf(
+            "engine.jar" to OfflinePackShare.Pin(sha(jar), jar.size.toLong()),
+            "libsherpa-onnx-jni.so" to OfflinePackShare.Pin(sha(lib), lib.size.toLong()),
+        )),
         models = listOf(spec),
     )
 
@@ -117,7 +121,123 @@ class OfflinePackShareTest {
     fun `the app's own pins cover every engine type and every shareable model`() {
         val app = OfflinePackShare.appPins()
         assertEquals(setOf("arm64-v8a", "armeabi-v7a", "x86_64"), app.engineFiles.keys)
+        assertTrue("every engine part has its size", app.engineFiles.values.all { m -> m.values.all { it.bytes > 0 } })
         assertTrue(app.models.isNotEmpty())
         assertFalse("NGC model never shared", app.models.any { !OfflinePackShare.mayShare(it) && OfflinePackShare.shareable(it.id) })
+    }
+
+    // ---- Security review of alpha64: sizes, names, duplicates, atomic install ----
+
+    private val manifest = JSONObject().put("format", 1).put("model", "test-model").put("engine", "2.0.1").put("abi", "arm64-v8a").toString()
+
+    /** A pack written by hand: [entries] in order (name to bytes), as an attacker would. */
+    private fun pack(name: String, entries: List<Pair<String, ByteArray>>): File {
+        val f = File(root, name)
+        ZipOutputStream(f.outputStream()).use { z ->
+            for ((n, b) in entries) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
+        }
+        return f
+    }
+
+    private fun goodEntries() = listOf(OfflinePackShare.MANIFEST to manifest.toByteArray(), OfflinePackShare.NOTICE to "n".toByteArray(),
+        "engine/engine.jar" to jar, "engine/libsherpa-onnx-jni.so" to lib) + modelBytes.map { "model/${it.key}" to it.value }
+
+    @Test
+    fun `a deflate bomb is refused with little written to disk`() {
+        // 200 MB of zeros under a pinned name: compresses to about 200 KB.
+        val bomb = File(root, "bomb.zip")
+        ZipOutputStream(bomb.outputStream()).use { z ->
+            for ((n, b) in goodEntries().filter { it.first != "model/model.onnx" }) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
+            z.putNextEntry(ZipEntry("model/model.onnx"))
+            val zeros = ByteArray(1 shl 20)
+            repeat(200) { z.write(zeros) }
+            z.closeEntry()
+        }
+        val work = File(root, "recv/tmp")
+        var peak = 0L
+        val r = OfflinePackShare.import(bomb, "arm64-v8a", pins, work, engineTo, modelTo = { modelTo }, onWrite = { peak = maxOf(peak, it) })
+        assertEquals(OfflinePackShare.Result.BAD_CHECKSUM, r.result)
+        assertTrue("at most the pinned size plus one read is written: $peak", peak <= 4096 + 65_536)
+        assertFalse(File(modelTo, "model.onnx").exists())
+    }
+
+    @Test
+    fun `a part of the wrong size is refused`() {
+        val e = goodEntries().map { if (it.first == "engine/engine.jar") it.first to (jar + 0) else it }
+        assertEquals(OfflinePackShare.Result.BAD_CHECKSUM, import(pack("size.zip", e)).result)
+    }
+
+    @Test
+    fun `a duplicate entry is refused`() {
+        val e = goodEntries() + ("model/tokens.txt" to "x".toByteArray())
+        val f = File(root, "dup.zip")
+        // java.util.zip refuses to write a duplicate name; write the second one under a near name and patch the bytes.
+        ZipOutputStream(f.outputStream()).use { z -> for ((n, b) in e.dropLast(1)) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
+            z.putNextEntry(ZipEntry("model/tokens.tx_")); z.write("x".toByteArray()); z.closeEntry() }
+        val bytes = f.readBytes()
+        val needle = "model/tokens.tx_".toByteArray()
+        var i = 0
+        while (true) {
+            i = indexOf(bytes, needle, i); if (i < 0) break
+            bytes[i + needle.size - 1] = 't'.code.toByte(); i++
+        }
+        f.writeBytes(bytes)
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, import(f).result)
+    }
+
+    private fun indexOf(h: ByteArray, n: ByteArray, from: Int): Int {
+        outer@ for (i in from..h.size - n.size) { for (j in n.indices) if (h[i + j] != n[j]) continue@outer; return i }
+        return -1
+    }
+
+    @Test
+    fun `an entry that is not pinned is refused`() {
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, import(pack("extra.zip", goodEntries() + ("model/extra.bin" to ByteArray(8)))).result)
+    }
+
+    @Test
+    fun `zip-slip names are refused`() {
+        for (n in listOf("../evil", "model/../../evil", "/abs/evil", "model\\..\\evil")) {
+            assertEquals(n, OfflinePackShare.Result.NOT_A_PACK, import(pack("slip.zip", goodEntries() + (n to ByteArray(4)))).result)
+        }
+        assertFalse(File(root, "evil").exists())
+    }
+
+    @Test
+    fun `too many entries are refused`() {
+        val e = goodEntries() + (1..200).map { "pad/$it" to ByteArray(1) }
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, import(pack("many.zip", e)).result)
+    }
+
+    @Test
+    fun `a big manifest is refused`() {
+        val big = JSONObject(manifest).put("pad", "x".repeat(100_000)).toString()
+        val e = listOf(OfflinePackShare.MANIFEST to big.toByteArray()) + goodEntries().drop(1)
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, import(pack("bigman.zip", e)).result)
+    }
+
+    @Test
+    fun `a pack with a model that may not be shared is refused`() {
+        val ngc = spec.copy(id = "ngc-model", license = "NGC terms of use")
+        val p = pins.copy(models = pins.models + ngc)
+        val m = JSONObject(manifest).put("model", "ngc-model").toString()
+        val f = pack("ngc.zip", listOf(OfflinePackShare.MANIFEST to m.toByteArray()) + goodEntries().drop(1))
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.import(f, "arm64-v8a", p, File(root, "recv/tmp"), engineTo, modelTo = { modelTo }).result)
+    }
+
+    @Test
+    fun `a failure midway keeps the old install working`() {
+        // An old install of the same model and engine is in place.
+        assertEquals(OfflinePackShare.Result.OK, import(built()).result)
+        val oldModel = File(modelTo, "model.onnx").readBytes()
+        val oldLib = File(engineTo, "libsherpa-onnx-jni.so").readBytes()
+        // The move into place fails after the engine went in: nothing of the new one stays, the old one still works.
+        val r = OfflinePackShare.import(built(), "arm64-v8a", pins, File(root, "recv/tmp"), engineTo, modelTo = { modelTo },
+            beforeMove = { step -> if (step == "model") throw java.io.IOException("disk full") })
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, r.result)
+        assertTrue(File(modelTo, "model.onnx").readBytes().contentEquals(oldModel))
+        assertTrue(File(engineTo, "libsherpa-onnx-jni.so").readBytes().contentEquals(oldLib))
+        assertTrue(modelBytes.keys.all { File(modelTo, it).isFile })
+        assertFalse("the work folder is gone", File(root, "recv/tmp").exists())
     }
 }

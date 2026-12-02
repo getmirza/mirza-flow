@@ -470,9 +470,9 @@ class DictationController(
         micGeneration++
         session?.cancel()
         session = null
-        synchronized(audioLock) { asyncAudioBuffer.clear() }
+        val onPhone = synchronized(audioLock) { asyncAudioBuffer.clear(); spool != null }
         keepSpool() // aborted before any text was inserted: recovery may still turn it into text
-        handOnKeptAudio()
+        handOnKeptAudio(onPhone)
         inAsyncMode = false
         if (state !is DictationState.Idle) set(DictationState.Idle)
     }
@@ -977,7 +977,7 @@ class DictationController(
         // The audio is on the phone only if its file was opened and every piece was written (review of alpha63).
         val onPhone = synchronized(audioLock) { asyncAudioBuffer.clear(); spool != null }
         keepSpool()
-        val kept = handOnKeptAudio()
+        val kept = handOnKeptAudio(onPhone)
         inAsyncMode = false
         // Signed out (401): the panel's «ورود», not «دوباره» (alpha62).
         val signIn = code == "http_401"
@@ -991,8 +991,9 @@ class DictationController(
 
     /** Speech that did not become text stays on the phone; ask for a later try (once per dictation). */
     /** True when the audio was handed on for a later try now. */
-    private fun handOnKeptAudio(): Boolean {
-        if (audioDone || !mayKeepAudio() || recordedBytes < MIN_SPEECH_BYTES) return false
+    private fun handOnKeptAudio(onPhone: Boolean): Boolean {
+        // Only audio whose file really is on the phone (review of alpha64): otherwise nothing could be tried later.
+        if (!onPhone || audioDone || !mayKeepAudio() || recordedBytes < MIN_SPEECH_BYTES) return false
         audioDone = true
         runCatching { onAudioKept() }
         return true
