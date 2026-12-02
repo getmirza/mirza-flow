@@ -867,6 +867,8 @@ class VoicePanel(
             // In the status line's place, so showing it never moves the microphone (flow screen 10).
             addView(noCreditButtons().also { noCreditRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(signInButton().also { signInRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
@@ -1471,6 +1473,59 @@ class VoicePanel(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
     }
 
+    /** Signed out with no offline engine: the short line and one «ورود», in the status line's place (Hamidi, 2 Dec). */
+    private var signInRow: View? = null
+
+    private fun signInButton(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        addView(TextView(context).apply {
+            text = SIGN_IN_SHORT
+            textSize = 13f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(TextView(context).apply {
+            text = tr("ورود", "Sign in")
+            textSize = 14f
+            setTextColor(theme.keyText)
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(24), 0, dp(24), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), theme.keyBorder)
+                cornerRadius = dp(18).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                Monitoring.event("keyboard_sign_in_opened")
+                openSignIn()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    /** The app's sign-in, opened directly; an app without that page opens at its settings or start page. */
+    private fun openSignIn() {
+        val settings = Intent(ACTION_SETTINGS).setPackage(packageName).putExtra(EXTRA_SIGN_IN, true)
+        val intent = if (packageManager.resolveActivity(settings, 0) != null) settings else packageManager.getLaunchIntentForPackage(packageName)
+        intent ?: return
+        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun showSignInPrompt(on: Boolean) {
+        val row = signInRow ?: return
+        if (on && !keepsNothing()) FirstRun.of(prefs).deadEnd("keyboard_sign_in")
+        if (!on && row.visibility != View.VISIBLE) return
+        row.visibility = if (on) View.VISIBLE else View.GONE
+        statusView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
+    }
+
     /** Shows flow screen 10 in place of the status line, or the status line again. */
     private fun showNoCredit(on: Boolean) {
         noCreditRow?.visibility = if (on) View.VISIBLE else View.GONE
@@ -1601,10 +1656,8 @@ class VoicePanel(
     private fun startDictation() {
         // Offline needs no account: the engine on the phone is enough (card #43).
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
-            render(DictationState.Failed(
-                if (keysRow == null) tr("برای دیکته، با دکمه‌ی تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button")
-                else tr("برای دیکته وارد حساب میرزا شو: دکمه‌ی تنظیمات را بزن.", "Sign in to Mirza to dictate: tap the settings button."),
-            ))
+            // One short line and one button that opens the sign-in itself, not "go to settings" (Hamidi, 2 Dec).
+            render(DictationState.Failed(SIGN_IN_SHORT, signIn = true))
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -1678,6 +1731,7 @@ class VoicePanel(
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo && !prefs.useOfflineModel)
+        if (!noCredit) showSignInPrompt(state is DictationState.Failed && state.signIn && !undo)
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
@@ -1850,6 +1904,10 @@ class VoicePanel(
         const val ACTION_SUBSCRIPTIONS = "app.getmirza.qalam.OPEN_SUBSCRIPTIONS"
         /** With [ACTION_SUBSCRIPTIONS]: the page opens at its free offline dictation, to download the engine. */
         const val EXTRA_OFFLINE = "app.getmirza.qalam.extra.OFFLINE"
+        /** With [ACTION_SETTINGS]: the page opens at the sign-in (the keyboard app's AccountActivity answers it). */
+        const val EXTRA_SIGN_IN = "app.getmirza.keyboard.SIGN_IN"
+        /** Signed out, no offline engine: the line above the panel's one «ورود» (Hamidi, 2 Dec). */
+        private val SIGN_IN_SHORT: String get() = tr("برای دیکته وارد حساب میرزا شوید.", "Sign in to Mirza to dictate.")
         /** Flow screen 10, above its two buttons: true for the gift and for a paid package alike. */
         private val NO_CREDIT_SHORT: String get() = tr("زمان دیکته‌ی آنلاین شما تمام شد.", "Your online dictation time is used up.")
         private val OFFLINE_ON: String get() = tr("دیکته‌ی آفلاین روشن شد. میکروفون را بزنید.", "Offline dictation is on. Tap the microphone.")

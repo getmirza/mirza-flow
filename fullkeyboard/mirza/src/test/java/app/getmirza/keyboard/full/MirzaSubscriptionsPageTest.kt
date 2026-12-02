@@ -143,8 +143,34 @@ class MirzaSubscriptionsPageTest {
         prefs.subscriptionCache = "" // never had one: no «ran out» card (that case is its own test)
         settingsCard(Executor { it.run() }, captions) { none }.also { it.refresh(); assertEquals(View.GONE, it.view.visibility) }
         assertEquals("اشتراک ندارید", captions.last())
-        settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }.also { it.refresh() }
-        assertEquals("وضعیت گرفته نشد", captions.last())
+        // Hamidi, 2 Dec: «وضعیت گرفته نشد» stood alone with nothing to do. A failure now says how to try again, and the
+        // card shows its «دوباره».
+        val failed = settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }.also { it.refresh() }
+        assertEquals("وضعیت گرفته نشد؛ برای دوباره بزنید", captions.last())
+        assertTrue(failed.failed)
+        assertEquals(View.VISIBLE, failed.view.visibility)
+        assertTrue(texts(failed.view).toString(), texts(failed.view).contains("دوباره"))
+    }
+
+    // Hamidi, 2 Dec (alpha53): his account had been merged into another on 30 Nov, so the sign-in server refused the
+    // saved session at the first open (signed_out, refresh_refused). Settings was already drawn signed in, and the
+    // status read failed with 401: «وضعیت گرفته نشد» under a signed-in avatar. Now the card notices the sign-out:
+    // it shows the sign-in, says the session ended, and tells the page to draw the account again.
+    @Test fun `a session that ends while the status is read shows the sign-in, not a dead status`() {
+        val captions = ArrayList<String>()
+        var redrawn = 0
+        val c = GiftCard(activity, prefs, MirzaApi(prefs), Executor { it.run() }, onSignIn = {}, onStatus = { captions += it },
+            onSignedOut = { redrawn++ }, fetch = {
+                MirzaApi(prefs).auth.signOut()
+                prefs.sessionEndedNotice = true
+                throw app.getmirza.qalam.ApiException(401, "Your session has expired")
+            })
+        c.refresh()
+        assertEquals(1, redrawn)
+        assertEquals("نشست شما تمام شد؛ دوباره وارد شوید", captions.last())
+        assertEquals(View.VISIBLE, c.view.visibility)
+        assertTrue(texts(c.view).toString(), texts(c.view).contains("ورود"))
+        assertFalse(texts(c.view).toString(), texts(c.view).any { it.contains("وضعیت گرفته نشد") })
     }
 
     @Test fun `on Settings a low gift shows the orange card`() {
@@ -179,12 +205,14 @@ class MirzaSubscriptionsPageTest {
         assertEquals(View.GONE, c.view.visibility)
     }
 
-    @Test fun `signed out, the row invites to sign in and no card shows`() {
+    // Hamidi, 2 Dec: signed out, the next step is the sign-in, so the card with its button shows on Settings too.
+    @Test fun `signed out, the row invites to sign in and the card offers it`() {
         prefs.accessToken = ""
         val captions = ArrayList<String>()
         val c = settingsCard(Executor { it.run() }, captions) { none }
         c.refresh()
-        assertEquals(View.GONE, c.view.visibility)
+        assertEquals(View.VISIBLE, c.view.visibility)
+        assertTrue(texts(c.view).contains("ورود و گرفتن هدیه"))
         assertEquals("با ورود، یک هفته دیکته‌ی رایگان", captions.last())
     }
 

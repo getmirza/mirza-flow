@@ -1,0 +1,90 @@
+package app.getmirza.keyboard.full
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner, 2 Dec ("you must measure user behaviour"): one daily event, full_typing_daily, says whether the next-word model
+ * made the suggestions better: letters typed, keys saved, picks by source and place, picks undone within 3 keys, and
+ * what was shown from each source. Counts only, never any text.
+ */
+class MirzaTypingDailyTest {
+    private val day = 24 * 60 * 60 * 1000L
+
+    @Test
+    fun `the counts and the ratio`() {
+        val d = MirzaTypingDaily.Counter()
+        repeat(80) { d.typedLetter() }
+        d.shown(model = 2, tables = 3)
+        d.shown(model = 1, tables = 2)
+        d.picked(position = 0, fromModel = true, savedKeys = 4)
+        d.picked(position = 1, fromModel = false, savedKeys = 6)
+        d.picked(position = 2, fromModel = false, savedKeys = 0)
+        d.swiped(savedKeys = 10)
+        d.lmActive(true)
+        val p = d.props()
+        assertEquals(80L, p["chars_typed"])
+        assertEquals(10L, p["keys_saved_suggestion"])
+        assertEquals(10L, p["keys_saved_swipe"])
+        assertEquals(3L, p["picks_total"])
+        assertEquals(1L, p["picks_from_model"])
+        assertEquals(2L, p["picks_from_tables"])
+        assertEquals(3L, p["shown_from_model"])
+        assertEquals(5L, p["shown_from_tables"])
+        assertEquals(1L, p["pick_position_1"])
+        assertEquals(1L, p["pick_position_2"])
+        assertEquals(1L, p["pick_position_3"])
+        assertEquals(true, p["lm_active"])
+        // 100 × 20 / (80 + 20)
+        assertEquals(20L, p["keys_saved_ratio_x100"])
+    }
+
+    @Test
+    fun `a pick deleted or changed within the next 3 keys counts once, a later delete does not`() {
+        val d = MirzaTypingDaily.Counter()
+        d.picked(0, fromModel = true, savedKeys = 3)
+        d.keyAfterPick(delete = false)
+        d.keyAfterPick(delete = true)
+        d.keyAfterPick(delete = true)
+        assertEquals(1L, d.props()["picks_then_deleted"])
+        d.picked(0, fromModel = true, savedKeys = 3)
+        repeat(3) { d.keyAfterPick(delete = false) }
+        d.keyAfterPick(delete = true)
+        assertEquals(1L, d.props()["picks_then_deleted"])
+    }
+
+    @Test
+    fun `sent at most once a day, then counting starts again`() {
+        val d = MirzaTypingDaily.Counter()
+        val sent = ArrayList<Map<String, Any?>>()
+        d.typedLetter()
+        d.sendIfDue(now = 10 * day + 1_000) { sent += it }
+        assertEquals("the first day is not over", 0, sent.size)
+        d.typedLetter()
+        d.sendIfDue(now = 11 * day + 5) { sent += it }
+        assertEquals(1, sent.size)
+        assertEquals(2L, sent.single()["chars_typed"])
+        d.sendIfDue(now = 11 * day + 60_000) { sent += it }
+        assertEquals("once a day", 1, sent.size)
+        assertEquals(0L, d.props()["chars_typed"])
+    }
+
+    @Test
+    fun `a day with nothing typed sends nothing`() {
+        val d = MirzaTypingDaily.Counter()
+        val sent = ArrayList<Map<String, Any?>>()
+        d.sendIfDue(now = 1_000) { sent += it }
+        d.sendIfDue(now = 3 * day) { sent += it }
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `saved and read back keeps the counts`() {
+        val d = MirzaTypingDaily.Counter()
+        repeat(5) { d.typedLetter() }
+        d.picked(1, fromModel = true, savedKeys = 2)
+        val back = MirzaTypingDaily.Counter.decode(d.encode())
+        assertEquals(d.props(), back.props())
+    }
+}

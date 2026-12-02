@@ -83,7 +83,8 @@ class AccountActivity : android.app.Activity() {
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
-        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() }, onStatus = { giftCaption = it; refreshCaptions() })
+        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() }, onStatus = { giftCaption = it; refreshCaptions() },
+            onSignedOut = { drawAccount() })
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
@@ -95,11 +96,14 @@ class AccountActivity : android.app.Activity() {
         // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
         // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
         // «اشتراک‌ها» first, with the status as its caption (owner, 1 Dec): the card on top only when something needs doing.
+        // A status that could not be read: the row tries again instead of opening a page (Hamidi, 2 Dec).
         val subscriptions = SettingsSection(tr("اشتراک‌ها", "Subscriptions"), "", null, liveCaption = { giftCaption }) {
-            startActivity(Intent(this, SubscriptionsActivity::class.java))
+            if (gift.failed) gift.refresh() else startActivity(Intent(this, SubscriptionsActivity::class.java))
         }
+        // The keyboard's own rows first, the main path; «اشتراک‌ها» after them (Hamidi, 2 Dec: a status row first, with
+        // nothing to do, broke the path).
         val sections = extras?.let {
-            listOf(subscriptions) + it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
+            it + subscriptions + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
                 SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
                     startActivity(Intent(this, WritingsActivity::class.java))
                 } +

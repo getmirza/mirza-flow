@@ -90,9 +90,7 @@ class VoiceOnlyKeyboardUnchangedTest {
     fun `without an account the voice keyboard says what it said`() {
         val root = panelView()
         named(root, tr("شروع دیکته", "Start dictation")).performClick()
-        assertEquals(
-            tr("برای دیکته، با دکمه‌ی تنظیمات وارد حساب میرزا شوید", "To dictate, sign in to Mirza with the settings button"),
-            status(root).text.toString(),
-        )
+        // Hamidi, 2 Dec: the one keyboard product says the short line and offers «ورود» (no settings detour).
+        assertEquals(tr("برای دیکته وارد حساب میرزا شوید.", "Sign in to Mirza to dictate."), status(root).text.toString())
     }
 }

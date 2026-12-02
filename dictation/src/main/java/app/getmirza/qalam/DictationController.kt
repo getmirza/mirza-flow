@@ -20,7 +20,8 @@ sealed interface DictationState {
     data class Finishing(val live: String) : DictationState
     data object Cleaning : DictationState
     /** [noCredit]: refused because nothing pays for online dictation now (no hours left and no coins). */
-    data class Failed(val message: String, val noCredit: Boolean = false) : DictationState
+    /** [signIn]: no account and no offline engine; the panel offers one «ورود» (Hamidi, 2 Dec). */
+    data class Failed(val message: String, val noCredit: Boolean = false, val signIn: Boolean = false) : DictationState
 
     companion object {
         /**

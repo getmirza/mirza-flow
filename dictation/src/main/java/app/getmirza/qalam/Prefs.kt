@@ -188,6 +188,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getInt(KEY_BUBBLE_Y, -1)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
 
+    /** The first-run funnel's steps and dead ends already sent ([FirstRun]), one per line; never any text. */
+    var firstRunSent: String
+        get() = prefs.getString("first_run_sent", "").orEmpty()
+        set(value) = prefs.edit().putString("first_run_sent", value).apply()
+
     /** When the app was first opened (ms); 0 until then. The start of "time to first dictation". */
     var firstOpenAtMs: Long
         get() = prefs.getLong("first_open_at_ms", 0L)

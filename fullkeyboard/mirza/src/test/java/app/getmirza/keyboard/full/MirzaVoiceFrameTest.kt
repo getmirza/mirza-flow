@@ -327,14 +327,17 @@ class MirzaVoiceFrameTest {
         assertEquals("measuring changes no line setting of the status", 3, status.maxLines)
         assertEquals(3, status.minLines)
         assertTrue("the frame is too short for three lines here: ${status.height} of ${status.lineHeight * 3}", status.height < status.lineHeight * 3)
-        // A message of several lines (not signed in), set as the voice screen sets it.
+        // A message of several lines (signed in, the microphone not allowed), set as the voice screen sets it.
+        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+        app.getmirza.qalam.Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+        org.robolectric.Shadows.shadowOf(context as android.app.Application).denyPermissions(android.Manifest.permission.RECORD_AUDIO)
         kb.tap(kb.voiceView, tr("شروع دیکته", "Start dictation"))
         kb.idle()
         height()
         kb.idle()
         height()
         val message = status.text.toString()
-        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("دکمه‌ی تنظیمات را بزن.", "tap the settings button.")))
+        assertTrue("the whole message is the status's text: «$message»", message.endsWith(tr("اجازه‌ی میکروفون بده.", "allow the microphone for “Mirza Voice Keyboard”.")))
         val layout = status.layout
         assertTrue("the message does not fit the short status (${layout.height} in ${status.height}), or this test checks nothing", layout.height > status.height)
         assertEquals("its end is in view", layout.height - status.height, status.scrollY)

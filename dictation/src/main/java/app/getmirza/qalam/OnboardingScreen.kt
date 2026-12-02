@@ -83,6 +83,7 @@ class OnboardingScreen(
 
     /** Signing in finished (the browser came back): on to the keyboard. */
     fun signedIn() {
+        FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.DONE)
         if (step == OnboardingStep.WELCOME || step == OnboardingStep.SIGN_IN) show(OnboardingFlow.afterSignIn())
     }
 
@@ -117,6 +118,11 @@ class OnboardingScreen(
         prefs.onboardingStep = next.name
         if (changed) {
             Monitoring.event("onboarding_step", mapOf("step" to next.name.lowercase()))
+            // The funnel (owner, 2 Dec): the try screen comes only once the keyboard is on and chosen.
+            if (next == OnboardingStep.TRY) FirstRun.of(prefs).apply {
+                step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.DONE)
+                step(FirstRun.Step.PICK_KEYBOARD, FirstRun.Result.DONE)
+            }
             Monitoring.screen("onboarding_${next.name.lowercase()}")
         }
         renderDots()
@@ -230,6 +236,7 @@ class OnboardingScreen(
     private fun choose(mode: ProcessingMode) {
         prefs.useOfflineModel = mode == ProcessingMode.OFFLINE
         Monitoring.event("onboarding_mode_chosen", mapOf("mode" to mode.name.lowercase()))
+        if (mode == ProcessingMode.OFFLINE && !api.auth.isSignedIn) FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.SKIPPED)
         show(OnboardingFlow.afterMode(mode, api.auth.isSignedIn, OfflineSetup.isReady(activity)))
     }
 
@@ -320,6 +327,7 @@ class OnboardingScreen(
         val action = activity.textButton(tr("بعداً", "Later")) {
             val text = tryField?.text?.toString().orEmpty()
             Monitoring.event(if (OnboardingFlow.tried(text)) "onboarding_try_done" else "onboarding_try_skipped")
+            FirstRun.of(prefs).step(FirstRun.Step.TRY_IT, if (OnboardingFlow.tried(text)) FirstRun.Result.DONE else FirstRun.Result.SKIPPED)
             show(OnboardingFlow.afterTry(text))
         }.apply { setTextColor(MirzaTokens.textSecondary) }
         // No microphone yet: the first tap of the keyboard's microphone asks Android here (owner, 1 Dec).

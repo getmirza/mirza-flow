@@ -137,16 +137,18 @@ class MirzaSettingsReviewTest {
     }
 
     @Test
-    fun `«اشتراک‌ها» is the first row of the list, with the status under it`() {
+    fun `«اشتراک‌ها» comes after the keyboard rows, with the status under it, and signed out the page offers the sign-in`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
-        val first = t.indexOf("اشتراک‌ها")
-        assertTrue(t.toString(), first >= 0)
-        assertEquals("signed out", "با ورود، یک هفته دیکته‌ی رایگان", t[first + 1])
-        assertTrue("before the other rows", first < t.indexOf("زبان‌ها"))
+        val row = t.indexOf("اشتراک‌ها")
+        assertTrue(t.toString(), row >= 0)
+        assertEquals("signed out", "با ورود، یک هفته دیکته‌ی رایگان", t[row + 1])
+        // Hamidi, 2 Dec: the status row first, with nothing to do, broke the path. The keyboard rows come first now.
+        assertTrue("after the keyboard rows", row > t.indexOf("زبان‌ها"))
         assertEquals("one «اشتراک‌ها» row", 1, t.count { it == "اشتراک‌ها" })
+        assertTrue("signed out: one clear sign-in", t.contains("ورود و گرفتن هدیه"))
     }
 
     @Test

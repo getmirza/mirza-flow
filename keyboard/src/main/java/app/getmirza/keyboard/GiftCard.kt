@@ -51,9 +51,15 @@ class GiftCard(
      * when something needs doing: little left, the gift or package ran out, or offline on while time is left.
      */
     private val onStatus: ((String) -> Unit)? = null,
+    /** The session ended while the status was read (the sign-in server refused it): the page draws its account again. */
+    private val onSignedOut: () -> Unit = {},
     /** Blocking read of the status; the server's by default. */
     private val fetch: () -> DictationSubscription = { api.subscription() },
 ) {
+    /** The last read failed; Settings' row then tries again instead of opening the page. */
+    var failed = false
+        private set
+
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val view: LinearLayout = activity.card { addView(body) }
 
@@ -69,14 +75,31 @@ class GiftCard(
             }
             activity.runOnUiThread {
                 if (activity.isFinishing) return@runOnUiThread
+                // Signed out while reading (Hamidi, 2 Dec: his account was merged, the server refused the session): the
+                // sign-in, not a dead «وضعیت گرفته نشد» under an account that is no longer there.
+                if (sub.isFailure && !api.auth.isSignedIn) {
+                    drawSignedOut()
+                    onSignedOut()
+                    return@runOnUiThread
+                }
                 sub.fold({ draw(it, read = true) }, { draw(cached, read = false) })
             }
         }
     }
 
     private fun drawSignedOut() {
+        failed = false
         reset(warn = false)
-        status(tr("با ورود، یک هفته دیکته‌ی رایگان", "Sign in for a free week of dictation"), show = false)
+        // Signed out, the next step is the sign-in: the card shows on Settings too (Hamidi, 2 Dec).
+        if (prefs.sessionEndedNotice) {
+            app.getmirza.qalam.FirstRun.of(prefs).deadEnd("session_ended")
+            status(tr("نشست شما تمام شد؛ دوباره وارد شوید", "Your session ended; sign in again"), show = true)
+            body.addView(activity.text(tr("نشست شما تمام شد؛ دوباره وارد شوید", "Your session ended; sign in again"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            body.addView(activity.primaryButton(tr("ورود", "Sign in")) { onSignIn() },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            return
+        }
+        status(tr("با ورود، یک هفته دیکته‌ی رایگان", "Sign in for a free week of dictation"), show = true)
         val offline = prefs.useOfflineModel && prefs.isOfflineModelDownloaded()
         body.addView(caption(if (offline) tr("دیکته‌ی آفلاین روشن است", "Offline dictation is on") else tr("دیکته‌ی آنلاین", "Online dictation")))
         body.addView(activity.text(tr("برای کیفیت بهتر، یک هفته دیکته‌ی رایگان بگیرید.", "For better quality, get a free week of dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
@@ -100,6 +123,7 @@ class GiftCard(
     internal fun draw(sub: DictationSubscription?, read: Boolean, refreshing: Boolean = false) {
         lastSub = sub
         lastRead = read
+        failed = !read
         if (!read && sub == null) return drawFailed()
         val level = GiftStatus.level(sub, System.currentTimeMillis())
         reset(warn = level == GiftLevel.LOW)
@@ -155,7 +179,9 @@ class GiftCard(
 
     private fun drawFailed() {
         reset(warn = false)
-        status(tr("وضعیت گرفته نشد", "Couldn't get your status"), show = false)
+        // Never a dead row: the caption says how to try again, and the card shows its «دوباره» (Hamidi, 2 Dec).
+        app.getmirza.qalam.FirstRun.of(prefs).deadEnd("settings_status_failed")
+        status(RETRY_CAPTION, show = true)
         if (onSubscriptionsPage) body.addView(caption(tr("الان", "Now")))
         freshness(read = false, refreshing = false)
         body.addView(subscriptionsLink())
@@ -181,8 +207,12 @@ class GiftCard(
     /** Settings with no gift or package: no card, unless one ran out since it was last seen (until «اشتراک‌ها» opens). */
     private fun drawSettingsNone(read: Boolean) {
         val ended = prefs.subscriptionEnded
-        status(if (read) tr("اشتراک ندارید", "No subscription") else tr("وضعیت گرفته نشد", "Couldn't get your status"), show = ended.isNotEmpty())
-        if (ended.isEmpty()) return
+        status(if (read) tr("اشتراک ندارید", "No subscription") else RETRY_CAPTION, show = ended.isNotEmpty() || !read)
+        if (ended.isEmpty()) {
+            // Not read now: the card shows its «دوباره», never a dead row (Hamidi, 2 Dec).
+            if (!read) freshness(read = false, refreshing = false)
+            return
+        }
         view.background = UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD), MirzaTokens.warning.main, activity.dp(1))
         body.addView(caption(if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("اشتراک تمام شد", "Your subscription is used up"), MirzaTokens.Accent.warning))
         body.addView(activity.text(tr("می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "You can subscribe, or go on with free offline dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
@@ -257,6 +287,8 @@ class GiftCard(
     }
 
     private companion object {
+        /** The «اشتراک‌ها» row when the status could not be read: what to do, not only what failed. */
+        val RETRY_CAPTION: String get() = tr("وضعیت گرفته نشد؛ برای دوباره بزنید", "Couldn't get your status; tap to try again")
         const val GIFT_SECONDS = 3600L
     }
 }

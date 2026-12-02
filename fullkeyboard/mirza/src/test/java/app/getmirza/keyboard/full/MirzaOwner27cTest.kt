@@ -320,9 +320,11 @@ class MirzaOwner27cTest {
         kb.start()
         layout()
         kb.tap(kb.voiceView, mic) // not signed in, no model on the phone
+        // Hamidi, 2 Dec: one short line and one «ورود» that opens the sign-in, not "tap the settings button".
         val said = status().text.toString()
         assertTrue("names the account: «$said»", "حساب میرزا" in said)
-        assertTrue("names the button to tap: «$said»", "دکمه‌ی تنظیمات" in said && "بزن" in said)
+        assertTrue(kb.buttons(kb.voiceView).map(kb::name).toString(), "ورود" in kb.buttons(kb.voiceView).map(kb::name))
+        assertFalse("no settings detour: «$said»", "تنظیمات" in said)
     }
 
     // ---- Audit F05: the last five dictations, one tap away ----
