@@ -166,7 +166,11 @@ class VoicePanel(
 
     /** Opens a dictation's link to the recogniser; tests replace it (no network). */
     var openLink: (listener: RealtimeListener, languages: List<String>, attemptId: String, terms: () -> List<String>) -> RealtimeSession =
-        { listener, languages, attemptId, terms -> DictationEngines.open(this, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, terms) }
+        { listener, languages, attemptId, terms ->
+            // The dictation's cleanup has no rewrite style: the server cleans it when the person's cleanup is on.
+            DictationEngines.open(this, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, terms,
+                cleanup = englishRecordSession == null && prefs.cleanupEnabled)
+        }
 
     /** Where the hints are read; tests run it in place. */
     var background: (Runnable) -> Unit = { io.execute(it) }

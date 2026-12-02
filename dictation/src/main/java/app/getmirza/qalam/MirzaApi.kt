@@ -554,6 +554,8 @@ class MirzaApi(private val prefs: Prefs) {
         purpose: String? = null,
         /** Read when the link opens and its first message is written, not before (spec ص۸). */
         terms: () -> List<String> = { emptyList() },
+        /** Asks the server to clean the dictation itself (toolkit 0.1.184); see [realtimeConfigJson]. */
+        cleanup: Boolean = false,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -564,7 +566,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup)))
             }
             warmer.warm()
         }
@@ -581,11 +583,12 @@ class MirzaApi(private val prefs: Prefs) {
         attemptMode: String?,
         purpose: String?,
         terms: () -> List<String>,
+        cleanup: Boolean,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms()))
+                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup))
                     listener.onOpen()
                 }
             }

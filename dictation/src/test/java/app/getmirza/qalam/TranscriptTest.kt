@@ -79,4 +79,14 @@ class TranscriptTest {
         assertEquals(null, other.code)
         assertEquals(false, other.noCredit)
     }
+
+    // Toolkit 0.1.184 (coordinator, 2 Dec): the server cleans the dictation itself when the link asks for it, so the
+    // flag is sent with cleanup on and no rewrite style; never otherwise.
+    @Test
+    fun `the link asks the server to clean up only with cleanup on and no style`() {
+        assertEquals(true, JSONObject(realtimeConfigJson(16_000, cleanup = true)).optBoolean("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, cleanup = false)).has("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, cleanup = true, style = "formal")).has("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000)).has("cleanup"))
+    }
 }

@@ -99,6 +99,12 @@ fun realtimeConfigJson(
     purpose: String? = null,
     /** Words the recogniser should expect (spec ص۸), sent as `context.terms`; see keyboard/VOICE_COMMANDS.md. */
     terms: List<String> = emptyList(),
+    /**
+     * The person's cleanup is on (toolkit 0.1.184: the server cleans the text itself, fast). Sent as `cleanup: true`
+     * only when no rewrite [style] is chosen; /dictation/cleanup is unchanged.
+     */
+    cleanup: Boolean = false,
+    style: String? = null,
 ): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
@@ -113,6 +119,7 @@ fun realtimeConfigJson(
             }
             if (purpose != null) put("purpose", purpose)
             if (terms.isNotEmpty()) put("context", JSONObject().put("terms", org.json.JSONArray(terms)))
+            if (cleanup && style == null) put("cleanup", true)
         }
         .toString()
 

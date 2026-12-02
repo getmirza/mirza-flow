@@ -142,6 +142,8 @@ object DictationEngines {
         attemptId: String? = null,
         /** Words for the recogniser to expect (spec ص۸); online only, read when the link opens. */
         terms: () -> List<String> = { emptyList() },
+        /** The person's cleanup is on for this dictation: the server cleans it (toolkit 0.1.184). */
+        cleanup: Boolean = false,
     ): RealtimeSession {
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,
@@ -158,6 +160,6 @@ object DictationEngines {
         val offline = OfflineEngine.get(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
     }
 }

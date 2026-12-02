@@ -1560,10 +1560,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // full_typing_daily: which words on the strip only the next-word model gave.
         modelOnly = lmWords.filter { w -> list.none { it.toString() == w } }.toSet()
         // Hamidi, 2 Dec: the first time a word of the model shows on this phone, one line says what it is (once).
-        if (!keepsNothing() && trimmed.suggestions.any { it.toString() in modelOnly } && MirzaNextWordHint.takeOnce(this)) {
-            topBar?.showNotice(MirzaNextWordHint.TEXT)
-            swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
-            swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaNextWordHint.SHOW_MS)
+        // A bubble above the strip, never in the suggestions' place (coordinator, 2 Dec); marked as shown only once it shows.
+        if (!keepsNothing() && trimmed.suggestions.any { it.toString() in modelOnly } && !MirzaNextWordHint.shown(this)) {
+            topBar?.view?.let { strip ->
+                val palette = resolvePalette()
+                val firstX = (topBar?.toggleSlotWidthPx ?: 0) + (strip.width - (topBar?.toggleSlotWidthPx ?: 0) - (topBar?.micSlotWidthPx ?: 0)) / 6
+                strip.post {
+                    if (!MirzaNextWordHint.shown(this) && MirzaNextWordHint.showBubble(strip, firstX, palette.icon, palette.background) != null)
+                        MirzaNextWordHint.markShown(this)
+                }
+            }
         }
         if (countsTyping() && trimmed.suggestions.isNotEmpty()) typingDaily().apply {
             val fromModel = trimmed.suggestions.count { it.toString() in modelOnly }

@@ -50,22 +50,32 @@ class MirzaNextWordLmServiceTest {
     }
 
     // Hamidi, 2 Dec: "sometimes a word appears on the keyboard, what is it?". The first time the model's word shows on
-    // this phone, one short line says what it is; once, never again.
+    // this phone, a small bubble above the strip says what it is, for 3 s, once (coordinator, 2 Dec: it never replaces
+    // the suggestions; they stay visible and tappable under it; a tap anywhere closes it).
     @Test
-    fun `the first next-word suggestion on the phone is explained once`() {
+    fun `the first next-word suggestion on the phone is explained once, in a bubble above the strip`() {
         MirzaNextWordHint.resetForTests(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         start { _, _ -> listOf("خوبی", "دوست", "عزیزم") }
+        kb.attachWindow() // a bubble needs the keyboard's window on the screen, as on a phone
         kb.type("سلام")
         kb.space()
         answer()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        fun bubble() = org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()).latestPopupWindow?.takeIf { it.isShowing }
+        val shown = bubble()
+        assertTrue("a bubble is showing", shown != null)
+        assertTrue(kb.views(shown!!.contentView).filterIsInstance<android.widget.TextView>().any { it.text.toString() == MirzaNextWordHint.TEXT })
+        assertFalse("never a touch trap", shown.isFocusable)
+        assertTrue("a tap outside closes it", shown.isOutsideTouchable)
+        assertEquals("the suggestions stay", listOf("خوبی", "دوست", "عزیزم"), kb.service.strip())
         fun bar() = kb.views(kb.topBar.view).filterIsInstance<android.widget.TextView>().filter { it.visibility == android.view.View.VISIBLE }.map { it.text.toString() }
-        assertTrue(bar().toString(), bar().contains(MirzaNextWordHint.TEXT))
+        assertFalse("not on the bar in the suggestions' place", bar().contains(MirzaNextWordHint.TEXT))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaNextWordHint.SHOW_MS + 500))
-        assertFalse(bar().contains(MirzaNextWordHint.TEXT))
+        assertFalse("gone after 3 s", shown.isShowing)
         kb.type("من")
         kb.space()
         answer()
-        assertFalse("once", bar().contains(MirzaNextWordHint.TEXT))
+        assertTrue("once", bubble() == null)
     }
 
     @Test
