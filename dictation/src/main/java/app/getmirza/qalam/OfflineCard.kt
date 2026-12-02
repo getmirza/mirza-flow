@@ -55,6 +55,7 @@ class OfflineCard(
     val view: View = if (chooserOnly) LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         addView(offlineActions, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(offlineButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
     } else if (compact) LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, context.dp(12), 0, context.dp(12))
@@ -139,6 +140,13 @@ class OfflineCard(
             else -> tr("دقیق‌تر و با متن مرتب. برای دیکته بدون اینترنت «آفلاین» را بزنید.", "More accurate, with tidy text. To dictate without internet, choose Offline.")
         }
         offlineState.visibility = if (offlineState.text.isEmpty()) View.GONE else View.VISIBLE
+        // A pack from another phone (owner, 2 Dec): no download needed.
+        if (offline && busy == null && OfflinePackSharing.canImport(context)) {
+            offlineButtons.addView(context.textButton(
+                if (chooserOnly) tr("مدل را از گوشی دیگری داری؟", "Have the model from another phone?") else tr("نصب از فایل", "Install from a file"),
+            ) { Monitoring.event("offline_pack_import_opened", mapOf("from" to if (chooserOnly) "onboarding" else "settings")); OfflinePackSharing.openImport(activity) }
+                .apply { setTextColor(MirzaTokens.Accent.primary) }, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
         if (offline && ready && busy == null && !chooserOnly) {
             offlineButtons.addView(context.textButton(tr("حذف همه‌ی فایل‌های آفلاین", "Delete all offline files")) {
                 prefs.useOfflineModel = false
@@ -209,6 +217,13 @@ class OfflineCard(
         middle.addView(context.text(Dates.persianDigits(spec.note() + tr("، ", ", ") + size), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(2) })
         if (coming) middle.addView(GradientBar(activity).apply { fraction = busy!!.fraction }, LinearLayout.LayoutParams(MATCH, context.dp(4)).apply { topMargin = context.dp(8) })
+        // Owner, 2 Dec: a downloaded model goes to another phone as one file (engine and model), size shown.
+        if (onPhone && busy == null && !chooserOnly && OfflinePackShare.mayShare(spec) && EnginePack.isInstalled(context) && OfflinePackSharing.canShare(context)) {
+            val mbShare = OfflinePackSharing.sizeMb(context, spec)
+            middle.addView(context.textButton(tr("ارسال به گوشی دیگر ($mbShare مگابایت)", "Send to another phone ($mbShare MB)").let { Dates.persianDigits(it) }) { share(spec) }.apply {
+                setTextColor(MirzaTokens.Accent.primary)
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(4) })
+        }
         ModelDownloads.errors[spec.id]?.let { middle.addView(context.text(it, MirzaTokens.Type.caption, MirzaTokens.Accent.error), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4) }) }
         row.addView(middle, LinearLayout.LayoutParams(0, WRAP, 1f))
         when {
@@ -271,6 +286,20 @@ class OfflineCard(
     }
 
     /** Turns on [model], which is on the phone. Off the main thread: releasing the loaded model waits for a decode in progress. */
+    /** Builds the share file off the main thread, then opens the share sheet. */
+    private fun share(model: OfflineModelSpec) {
+        Snack.show(activity, tr("در حال آماده کردن فایل…", "Preparing the file…"))
+        Thread({
+            val intent = runCatching { OfflinePackSharing.shareIntent(activity, model) }
+            main.post {
+                if (activity.isDestroyed) return@post
+                intent.fold({ runCatching { activity.startActivity(it) } }, {
+                    Snack.show(activity, tr("فایل آماده نشد؛ دوباره امتحان کنید.", "The file couldn't be prepared; try again."))
+                })
+            }
+        }, "mirza-offline-share").start()
+    }
+
     private fun pickModel(model: OfflineModelSpec) {
         if (model.id == OfflineModels.current(context, model.language).id) return
         Monitoring.event("offline_model_picked", mapOf("model" to model.id, "on_phone" to true))

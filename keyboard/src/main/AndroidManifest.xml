@@ -127,7 +127,26 @@
         <receiver
             android:name="app.getmirza.qalam.UpdateReceiver"
             android:exported="false" />
-        <!-- Share the diagnostic log from Settings (read-only, per-share grant). -->
+        <!-- Owner, 2 Dec: an offline dictation pack from another phone (Telegram, Bluetooth, a file manager, or the
+             app's own «نصب از فایل»). Everything in the file is checked against hashes in the app before installing. -->
+        <activity
+            android:name=".ImportOfflinePackActivity"
+            android:exported="true"
+            android:label="@string/import_offline_pack_label">
+            <intent-filter>
+                <action android:name="app.getmirza.qalam.IMPORT_OFFLINE_PACK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+        </activity>
+        <!-- Share the diagnostic log from Settings, and an offline pack (read-only, per-share grant). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.logs"

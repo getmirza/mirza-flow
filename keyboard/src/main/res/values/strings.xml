@@ -4,6 +4,7 @@
     <string name="keyboard_app_name">کیبرد صوتی فارسی میرزا</string>
     <string name="ime_name">کیبرد صوتی فارسی میرزا</string>
     <string name="accessibility_label">حباب دیکته‌ی میرزا</string>
+    <string name="import_offline_pack_label">نصب دیکته‌ی آفلاین میرزا</string>
     <string name="accessibility_summary">دکمه‌ی میکروفون شناور کنار هر کادر متن</string>
     <string name="accessibility_description">کیبرد صوتی فارسی میرزا با این دسترسی تشخیص می‌دهد کدام کادر متنی فعال است تا دکمه‌ی شناور میکروفون را کنارش نشان دهد و متن دیکته‌شده‌ی شما را در همان کادر بنویسد. محتوای صفحه ذخیره یا ارسال نمی‌شود؛ فقط صدایی که خودتان با دکمه ضبط می‌کنید برای تبدیل به متن به میرزا فرستاده می‌شود.</string>
     <string name="onboarding_welcome_detail">در هر برنامه‌ای حرف بزنید و متن مرتب تحویل بگیرید؛\nحتی بدون اینترنت.</string>
