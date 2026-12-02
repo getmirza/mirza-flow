@@ -9,9 +9,10 @@ import app.getmirza.qalam.tr
  * - The silent restore runs first; the plan chosen on «اشتراک‌ها» ([choose]) is bought only after it answered and found
  *   nothing of ours owned. An owned earlier purchase is handed over instead; a failed restore buys nothing and says so.
  * - One thing at a time: a tap during the restore, the hand-over or an open payment screen says why nothing happens.
- * - An open payment screen that came back without an answer ([onResume]), or that gave none for [LAUNCH_TIMEOUT_MS],
- *   no longer blocks «خرید».
- * - A plan sent to the screen while it is open ([newPlan]) goes the same way, or is said to wait.
+ * - An open payment stays open until its answer (paid, canceled, failed) or [LAUNCH_TIMEOUT_MS]; coming back to the
+ *   screen without an answer does not end it, so no second payment starts beside it (check of alpha59).
+ * - A plan sent to the screen while it is open ([newPlan]) goes the same way; while something runs it is dropped, and
+ *   the person is told to tap again.
  */
 class StorePurchaseFlow<P>(
     private val billing: Billing<P>,
@@ -83,7 +84,7 @@ class StorePurchaseFlow<P>(
     fun choose(sku: String?) {
         // A restore runs for the plan already chosen: that one stays (review of alpha57, rule C).
         if (restoring && pending.waiting) {
-            if (PendingPurchase.of(sku).waiting) say(waitText())
+            if (PendingPurchase.of(sku).waiting) say(planDroppedText())
             return
         }
         pending = PendingPurchase.of(sku)
@@ -105,8 +106,6 @@ class StorePurchaseFlow<P>(
     }
 
     /** The screen is in front again: a payment screen that gave no answer has ended. */
-    fun onResume() { launchedAt = null }
-
     /** «بازیابی خرید» ([silent] false), or the silent restore when the store connects. */
     fun restore(silent: Boolean) {
         if (!connected) {
@@ -161,10 +160,10 @@ class StorePurchaseFlow<P>(
         val chosen = PendingPurchase.of(sku)
         if (!chosen.waiting) return
         expireSteps()
-        // A restore, a hand-over or a payment runs: the plan waiting stays, and the new one is not taken (final review
-        // of alpha58). Not connected yet: the plan waits for the restore when the store connects.
+        // A restore, a hand-over or a payment runs: the plan waiting stays, and the new one is dropped, not kept for
+        // later (check of alpha59). Not connected yet: the plan waits for the restore when the store connects.
         if (busy) {
-            sayBusy()
+            say(planDroppedText()) // not kept: the person taps it again afterwards
             return
         }
         pending = chosen
@@ -222,6 +221,8 @@ class StorePurchaseFlow<P>(
         fun timeoutText() = tr("پاسخ دیر شد؛ دوباره امتحان کنید.", "That took too long; try again.")
 
         fun waitText() = tr("چند لحظه صبر کنید؛ خریدهای قبلی در حال بررسی است.", "One moment: earlier purchases are being checked.")
+        /** A plan sent while something runs is not kept (check of alpha59): the person taps it again afterwards. */
+        fun planDroppedText() = tr("یک خرید در جریان است؛ بعد از تمام شدنش دوباره بزنید.", "A purchase is in progress; tap again when it is done.")
         fun openText() = tr("صفحه‌ی پرداخت باز است؛ اول آن را تمام یا لغو کنید.", "The payment screen is open; finish or cancel it first.")
     }
 }

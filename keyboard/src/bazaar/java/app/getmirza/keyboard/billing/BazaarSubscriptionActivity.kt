@@ -116,12 +116,6 @@ class BazaarSubscriptionActivity : ComponentActivity() {
         if (api.auth.isSignedIn) flow.newPlan(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
     }
 
-    /** Back from Bazaar's payment screen without an answer: «خرید» works again (review of alpha54). */
-    override fun onResume() {
-        super.onResume()
-        flow.onResume()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PLAN, flow.waitingPlan)

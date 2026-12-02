@@ -107,15 +107,25 @@ class StorePurchaseFlowTest {
         assertEquals(listOf(StorePurchaseFlow.openText()), said)
     }
 
-    // The payment screen came back without an answer, or gave none for long: the purchase may have gone through, so
-    // the next tap restores first, and an owned purchase is handed over instead of a second payment.
-    @Test fun `after the screen came back without an answer, a tap restores first and pays nothing twice`() {
+    // Check of alpha59, item 1: coming back from the payment screen with no answer does not free «خرید»; the payment
+    // stays open until its answer comes or the timeout passes, so no second payment can start beside it.
+    @Test fun `after the screen came back without an answer, a tap opens no second payment, and the late answer is handed over`() {
         ready()
         tapThrough()
-        flow.onResume()
-        tapThrough(owned = listOf("token-paid"))
+        // The screen is in front again with no answer from the store: nothing ends the payment.
+        flow.tap(plan)
         assertEquals("no second payment", 1, store.launches.size)
-        assertEquals(Triple(listOf("token-paid"), false, true), store.handed.single())
+        assertEquals(listOf(StorePurchaseFlow.openText()), said)
+        store.launches.single().second("token-paid")
+        assertEquals(Triple(listOf("token-paid"), false, false), store.handed.single())
+    }
+
+    @Test fun `a canceled payment frees «خرید» at once`() {
+        ready()
+        tapThrough()
+        store.launches.single().second(null)
+        tapThrough()
+        assertEquals(2, store.launches.size)
     }
 
     @Test fun `after a payment with no answer for long, a tap restores first and pays nothing twice`() {
@@ -130,7 +140,7 @@ class StorePurchaseFlowTest {
     @Test fun `the first payment's late answer does not free a newer payment`() {
         ready()
         tapThrough()
-        flow.onResume()
+        now += StorePurchaseFlow.LAUNCH_TIMEOUT_MS
         tapThrough()
         assertEquals(2, store.launches.size)
         store.launches[0].second(null)
@@ -157,7 +167,7 @@ class StorePurchaseFlowTest {
         store.queries[1](emptyList())
         assertEquals(listOf(plan), store.launches.map { it.first })
         flow.newPlan("dictation_10h_monthly")
-        assertEquals(listOf(StorePurchaseFlow.openText()), said)
+        assertEquals(listOf(StorePurchaseFlow.planDroppedText()), said)
         assertEquals(1, store.launches.size)
     }
 
@@ -215,7 +225,7 @@ class StorePurchaseFlowTest {
     @Test fun `a paid answer for an old payment that comes during a newer restore is handed over, and no payment opens`() {
         ready()
         tapThrough()
-        flow.onResume() // the first payment came back with no answer
+        now += StorePurchaseFlow.LAUNCH_TIMEOUT_MS // the first payment gave no answer for long
         flow.tap(plan) // a newer restore runs
         store.launches[0].second("token-late")
         assertEquals(listOf("token-late"), store.handed.single().first)
@@ -230,7 +240,7 @@ class StorePurchaseFlowTest {
         flow.onConnected()
         flow.choose("dictation_10h_monthly")
         assertEquals(plan, flow.waitingPlan)
-        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
+        assertEquals(listOf(StorePurchaseFlow.planDroppedText()), said)
         store.queries.single()(emptyList())
         assertEquals(listOf(plan), store.launches.map { it.first })
     }
@@ -251,11 +261,11 @@ class StorePurchaseFlowTest {
         assertEquals(before + 1, store.queries.size)
     }
 
-    @Test fun `a new plan during the hand-over is not taken, and the person is told to wait`() {
+    @Test fun `a new plan during the hand-over is dropped, and the person is told to tap again`() {
         flow.onConnected()
         store.queries.single()(listOf("token-1"))
         flow.newPlan(plan)
-        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
+        assertEquals(listOf(StorePurchaseFlow.planDroppedText()), said)
         store.handDone.single()()
         assertTrue(store.launches.isEmpty())
     }
@@ -264,7 +274,7 @@ class StorePurchaseFlowTest {
         flow.choose(plan)
         flow.onConnected()
         flow.newPlan("dictation_10h_monthly")
-        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
+        assertEquals(listOf(StorePurchaseFlow.planDroppedText()), said)
         store.queries.single()(emptyList())
         assertEquals(listOf(plan), store.launches.map { it.first })
     }
@@ -274,7 +284,7 @@ class StorePurchaseFlowTest {
     @Test fun `a replaced hand-over is followed by a restore when the busy step ends, with no tap`() {
         ready()
         tapThrough() // payment 1 opens
-        flow.onResume() // and comes back with no answer
+        now += StorePurchaseFlow.LAUNCH_TIMEOUT_MS // and gives no answer for long
         tapThrough(owned = listOf("token-1")) // a restore finds token-1: hand-over 1 runs
         store.launches[0].second("token-late") // payment 1's late answer: hand-over 2 replaces hand-over 1
         assertEquals(2, store.handed.size)
