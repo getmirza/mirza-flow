@@ -11,6 +11,10 @@ enum class ProcessingMode { OFFLINE, ONLINE }
  * these questions and shows whatever step comes back.
  */
 object OnboardingFlow {
+    /** Back on [step] from another screen: the download step goes on once the model is on the phone (a pack import). */
+    fun onReturn(step: OnboardingStep, offlineReady: Boolean): OnboardingStep =
+        if (step == OnboardingStep.DOWNLOAD && offlineReady) afterDownload(ready = true) else step
+
     /** After one tap on «ادامه» started the download: go on when it is done; a failed one ends the wait (review of alpha62). */
     enum class DownloadWait { GO_ON, WAIT, STOP }
 

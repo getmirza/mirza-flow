@@ -22,9 +22,22 @@ object OfflinePackShare {
     const val NOTICE = "NOTICE.txt"
     const val MIME = "application/zip"
 
-    enum class Result(val wire: String) { OK("ok"), BAD_CHECKSUM("bad_checksum"), WRONG_ABI("wrong_abi"), NOT_A_PACK("not_a_pack") }
+    enum class Result(val wire: String) {
+        OK("ok"), BAD_CHECKSUM("bad_checksum"), WRONG_ABI("wrong_abi"), NOT_A_PACK("not_a_pack"),
+        /** The phone's storage failed (full disk): not the file's fault. */
+        IO_ERROR("io_error"),
+    }
 
-    data class Imported(val result: Result, val model: OfflineModelSpec? = null)
+    /**
+     * A checked pack ([verify]) or an installed one ([install]). [staged] holds the checked files until the person
+     * chooses «نصب» or «لغو» ([discard]); [bytes] is what installing it writes.
+     */
+    data class Imported(
+        val result: Result,
+        val model: OfflineModelSpec? = null,
+        val staged: File? = null,
+        val bytes: Long = 0,
+    )
 
     /** One pinned part: its SHA-256 and its exact size. */
     data class Pin(val sha256: String, val bytes: Long)
@@ -62,7 +75,54 @@ object OfflinePackShare {
         ),
     )
 
-    fun appPins() = Pins(EnginePack.VERSION, ENGINE_FILES, OfflineModels.all.filter(::mayShare))
+    /** Only models the app offers and may pass on (re-check of alpha65: an import never picks a legacy model). */
+    fun appPins() = Pins(EnginePack.VERSION, ENGINE_FILES, OfflineModels.all.filter { mayShare(it) && it.offered })
+
+    /** Slack over the parts' pinned sizes for zip headers and the two small files' compressed size. */
+    const val MARGIN_BYTES = 1L * 1024 * 1024
+
+    /**
+     * The biggest file a real pack can be: the largest engine and the largest model of [pins] (stored at most
+     * uncompressed), the manifest and notice at their caps, and [MARGIN_BYTES]. About 220 MB for the app's pins.
+     */
+    fun maxPackBytes(pins: Pins): Long {
+        val engine = pins.engineFiles.values.maxOfOrNull { m -> m.values.sumOf { it.bytes } } ?: 0L
+        val model = pins.models.maxOfOrNull { it.downloadBytes } ?: 0L
+        return engine + model + 2 * MAX_SMALL + MARGIN_BYTES
+    }
+
+    /**
+     * The entry count the zip's end record announces (EOCD, last 64 KB + 22 bytes), read before the file is opened
+     * as a zip, so a file announcing a million entries never builds a table. -1 when there is no end record.
+     */
+    fun announcedEntries(file: File): Int {
+        java.io.RandomAccessFile(file, "r").use { f ->
+            val len = f.length()
+            val tail = minOf(len, 65_557L).toInt()
+            if (tail < 22) return -1
+            val b = ByteArray(tail)
+            f.seek(len - tail)
+            f.readFully(b)
+            for (i in tail - 22 downTo 0) {
+                if (b[i] == 0x50.toByte() && b[i + 1] == 0x4b.toByte() && b[i + 2] == 5.toByte() && b[i + 3] == 6.toByte()) {
+                    return (b[i + 10].toInt() and 0xFF) or ((b[i + 11].toInt() and 0xFF) shl 8)
+                }
+            }
+            return -1
+        }
+    }
+
+    /**
+     * After a stop between moving an old folder aside and moving the new one in (re-check of alpha65): an aside copy
+     * alone comes back; with the new folder in place it is dropped. Run at app start before any engine or model check.
+     */
+    fun recover(targets: List<File>) {
+        for (target in targets) {
+            val aside = File(target.parentFile, target.name + ".old")
+            if (!aside.exists()) continue
+            if (target.exists()) aside.deleteRecursively() else aside.renameTo(target)
+        }
+    }
 
     fun fileName(model: OfflineModelSpec, engineVersion: String, abi: String) = "mirza-offline-${model.id}-$engineVersion-$abi.zip"
 
@@ -116,86 +176,111 @@ object OfflinePackShare {
     }
 
     /**
-     * Checks [zip] completely, then installs it: the engine into [engineTo], the model into [modelTo]. Security review
-     * of alpha64: only the pinned names are taken, each at most its pinned size (a deflate bomb stops at once); an
-     * unknown or repeated name, a path-like name, too many entries or a big manifest refuse the file. Everything is
-     * checked in [work], then moved into place folder by folder; a failure leaves the old install as it was. [work] is
-     * always removed. [onWrite] and [beforeMove] are for tests.
+     * Checks [zip] completely into [work] and installs nothing (re-check of alpha65: the import screen is open to other
+     * apps, so only the person's «نصب» installs, through [install]). Security review of alpha64: the end record's
+     * entry count and the file size are checked before the zip is opened; only pinned names are taken, each at most
+     * its pinned size; an unknown, repeated or path-like name, a big manifest, or a model the app does not offer
+     * refuses the file. Names are checked before the phone type. On refusal [work] is removed; on success it holds the
+     * checked files until [install] or [discard].
      */
-    fun import(
-        zip: File, phoneAbi: String?, pins: Pins, work: File, engineTo: File, modelTo: (OfflineModelSpec) -> File,
-        onWrite: (Long) -> Unit = {}, beforeMove: (String) -> Unit = {},
-    ): Imported {
+    fun verify(zip: File, phoneAbi: String?, pins: Pins, work: File, onWrite: (Long) -> Unit = {}): Imported {
         work.deleteRecursively()
-        work.mkdirs()
+        var ok = false
         try {
-            return importChecked(zip, phoneAbi, pins, work, engineTo, modelTo, onWrite, beforeMove)
+            work.mkdirs()
+            val r = verifyChecked(zip, phoneAbi, pins, work, onWrite)
+            ok = r.result == Result.OK
+            return r
         } catch (e: Refused) {
             return Imported(e.result)
+        } catch (e: java.io.IOException) {
+            // A broken zip says so as a ZipException; anything else is the phone's storage.
+            return Imported(if (e is java.util.zip.ZipException) Result.NOT_A_PACK else Result.IO_ERROR)
         } catch (e: Exception) {
             return Imported(Result.NOT_A_PACK)
         } finally {
-            work.deleteRecursively()
+            if (!ok) work.deleteRecursively()
         }
     }
 
-    private fun importChecked(
-        zip: File, phoneAbi: String?, pins: Pins, work: File, engineTo: File, modelTo: (OfflineModelSpec) -> File,
-        onWrite: (Long) -> Unit, beforeMove: (String) -> Unit,
-    ): Imported = ZipFile(zip).use { z ->
-        val entries = z.entries().toList()
-        if (entries.size > MAX_ENTRIES) throw Refused(Result.NOT_A_PACK)
-        val names = entries.map { it.name }
-        if (names.size != names.toSet().size) throw Refused(Result.NOT_A_PACK)
-        // Names are never used as paths; a path-like one still means the file was made to harm.
-        if (names.any { it.startsWith("/") || it.contains("..") || it.contains('\\') }) throw Refused(Result.NOT_A_PACK)
-        val manifestEntry = z.getEntry(MANIFEST) ?: throw Refused(Result.NOT_A_PACK)
-        val manifestFile = File(work, "manifest")
-        z.getInputStream(manifestEntry).use { copyCapped(it, manifestFile, MAX_SMALL, onWrite, Result.NOT_A_PACK) }
-        val manifest = runCatching { JSONObject(manifestFile.readText()) }.getOrNull() ?: throw Refused(Result.NOT_A_PACK)
-        if (manifest.optInt("format") != FORMAT || manifest.optString("engine") != pins.engineVersion) throw Refused(Result.NOT_A_PACK)
-        // Only models this app shares, whatever the file says.
-        val model = pins.models.firstOrNull { it.id == manifest.optString("model") && mayShare(it) } ?: throw Refused(Result.NOT_A_PACK)
-        val abi = manifest.optString("abi")
-        if (abi != phoneAbi) return@use Imported(Result.WRONG_ABI, model)
-        val engineHashes = pins.engineFiles[abi] ?: return@use Imported(Result.WRONG_ABI, model)
-        val wanted: Map<String, Pin> = engineHashes.mapKeys { "engine/${it.key}" } +
-            model.files.associate { "model/${it.name}" to Pin(it.sha256, it.bytes) }
-        if (names.any { it != MANIFEST && it != NOTICE && it !in wanted }) throw Refused(Result.NOT_A_PACK)
-        z.getEntry(NOTICE)?.let { e -> z.getInputStream(e).use { copyCapped(it, File(work, "notice"), MAX_SMALL, onWrite, Result.NOT_A_PACK) } }
-        // Each part: at most its pinned size, then exactly that size and its hash.
-        val newEngine = File(work, "engine").apply { mkdirs() }
-        val newModel = File(work, "model").apply { mkdirs() }
-        for ((name, pin) in wanted) {
-            val entry = z.getEntry(name) ?: throw Refused(Result.BAD_CHECKSUM)
-            val dest = File(if (name.startsWith("engine/")) newEngine else newModel, name.substringAfter('/'))
-            val got = z.getInputStream(entry).use { copyCapped(it, dest, pin.bytes, onWrite) }
-            if (got != pin.bytes || !EnginePackFiles.sha256(dest).equals(pin.sha256, ignoreCase = true)) throw Refused(Result.BAD_CHECKSUM)
+    /** The person chose «لغو»: the checked files go. */
+    fun discard(checked: Imported) {
+        checked.staged?.deleteRecursively()
+    }
+
+    private fun verifyChecked(zip: File, phoneAbi: String?, pins: Pins, work: File, onWrite: (Long) -> Unit): Imported {
+        if (zip.length() > maxPackBytes(pins)) throw Refused(Result.NOT_A_PACK)
+        val announced = announcedEntries(zip)
+        if (announced < 0 || announced > MAX_ENTRIES) throw Refused(Result.NOT_A_PACK)
+        return ZipFile(zip).use { z ->
+            val entries = z.entries().toList()
+            if (entries.size > MAX_ENTRIES) throw Refused(Result.NOT_A_PACK)
+            val names = entries.map { it.name }
+            if (names.size != names.toSet().size) throw Refused(Result.NOT_A_PACK)
+            // Names are never used as paths; a path-like one still means the file was made to harm.
+            if (names.any { it.startsWith("/") || it.contains("..") || it.contains('\\') }) throw Refused(Result.NOT_A_PACK)
+            val manifestEntry = z.getEntry(MANIFEST) ?: throw Refused(Result.NOT_A_PACK)
+            val manifestFile = File(work, "manifest")
+            z.getInputStream(manifestEntry).use { copyCapped(it, manifestFile, MAX_SMALL, onWrite, Result.NOT_A_PACK) }
+            val manifest = runCatching { JSONObject(manifestFile.readText()) }.getOrNull() ?: throw Refused(Result.NOT_A_PACK)
+            if (manifest.optInt("format") != FORMAT || manifest.optString("engine") != pins.engineVersion) throw Refused(Result.NOT_A_PACK)
+            // Only models this app offers and shares, whatever the file says.
+            val model = pins.models.firstOrNull { it.id == manifest.optString("model") && mayShare(it) && it.offered }
+                ?: throw Refused(Result.NOT_A_PACK)
+            val abi = manifest.optString("abi")
+            // Names before the phone type: an unknown file is "not a pack" whatever phone type it names.
+            val engineNames = pins.engineFiles.values.flatMap { it.keys }.toSet().map { "engine/$it" }
+            val allowed = setOf(MANIFEST, NOTICE) + engineNames + model.files.map { "model/${it.name}" }
+            if (names.any { it !in allowed }) throw Refused(Result.NOT_A_PACK)
+            if (abi != phoneAbi) return@use Imported(Result.WRONG_ABI, model)
+            val engineHashes = pins.engineFiles[abi] ?: return@use Imported(Result.WRONG_ABI, model)
+            val wanted: Map<String, Pin> = engineHashes.mapKeys { "engine/${it.key}" } +
+                model.files.associate { "model/${it.name}" to Pin(it.sha256, it.bytes) }
+            z.getEntry(NOTICE)?.let { e -> z.getInputStream(e).use { copyCapped(it, File(work, "notice"), MAX_SMALL, onWrite, Result.NOT_A_PACK) } }
+            // Each part: at most its pinned size, then exactly that size and its hash.
+            val newEngine = File(work, "engine").apply { mkdirs() }
+            val newModel = File(work, "model").apply { mkdirs() }
+            for ((name, pin) in wanted) {
+                val entry = z.getEntry(name) ?: throw Refused(Result.BAD_CHECKSUM)
+                val dest = File(if (name.startsWith("engine/")) newEngine else newModel, name.substringAfter('/'))
+                val got = z.getInputStream(entry).use { copyCapped(it, dest, pin.bytes, onWrite) }
+                if (got != pin.bytes || !EnginePackFiles.sha256(dest).equals(pin.sha256, ignoreCase = true)) throw Refused(Result.BAD_CHECKSUM)
+            }
+            newEngine.listFiles()?.forEach { it.setReadOnly() }
+            Imported(Result.OK, model, staged = work, bytes = wanted.values.sumOf { it.bytes })
         }
-        newEngine.listFiles()?.forEach { it.setReadOnly() }
-        // Into place, one folder at a time: the old folder is moved aside first and comes back if anything fails.
-        val moved = ArrayList<Pair<File, File?>>() // target to its old copy
+    }
+
+    /**
+     * The person chose «نصب»: moves the checked files into place folder by folder; each old folder is moved aside
+     * first and comes back if anything fails ([recover] finishes the job after a stop). The staged files always go.
+     */
+    fun install(checked: Imported, engineTo: File, modelTo: (OfflineModelSpec) -> File, beforeMove: (String) -> Unit = {}): Imported {
+        val work = checked.staged
+        val model = checked.model
+        if (checked.result != Result.OK || work == null || model == null) return Imported(Result.NOT_A_PACK)
+        val moved = ArrayList<Pair<File, File?>>()
         try {
-            for ((step, from, target) in listOf(Triple("engine", newEngine, engineTo), Triple("model", newModel, modelTo(model)))) {
+            for ((step, from, target) in listOf(Triple("engine", File(work, "engine"), engineTo), Triple("model", File(work, "model"), modelTo(model)))) {
                 beforeMove(step)
                 val old = File(target.parentFile, target.name + ".old").takeIf { target.exists() }
                 old?.let { it.deleteRecursively(); if (!target.renameTo(it)) throw java.io.IOException("could not move ${target.name}") }
                 moved += target to old
                 target.parentFile?.mkdirs()
-                if (!from.renameTo(target)) {
-                    // Another storage volume (the model may live on external files): copy, then the copy is the target.
-                    from.copyRecursively(target, overwrite = true)
-                }
+                // Another storage volume (the model may live on external files): copy instead.
+                if (!from.renameTo(target)) from.copyRecursively(target, overwrite = true)
             }
+            for ((_, old) in moved) old?.deleteRecursively()
+            return Imported(Result.OK, model)
         } catch (e: Exception) {
             for ((target, old) in moved.asReversed()) {
                 target.deleteRecursively()
                 old?.renameTo(target)
             }
-            throw e
+            return Imported(Result.IO_ERROR, model)
+        } finally {
+            work.deleteRecursively()
         }
-        for ((_, old) in moved) old?.deleteRecursively()
-        Imported(Result.OK, model)
     }
 }
 
@@ -262,15 +347,45 @@ object OfflinePackSharing {
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    /** Blocking: checks and installs the pack in [file]; on success the model is the one in use for its language. */
-    fun import(context: android.content.Context, file: File): OfflinePackShare.Imported {
-        val r = OfflinePackShare.import(
-            file, EnginePack.abi(), OfflinePackShare.appPins(), File(context.cacheDir, "offline-import"),
-            EnginePack.dir(context), modelTo = { OfflineModel.targetDir(context, it) },
-        )
-        Monitoring.event("offline_pack_imported", mapOf("result" to r.result.wire) + (r.model?.let { mapOf("model" to it.id) } ?: emptyMap()))
+    /** Blocking: checks the pack in [file]; nothing is installed (the person confirms first, [install]). */
+    fun check(context: android.content.Context, file: File): OfflinePackShare.Imported {
+        val r = OfflinePackShare.verify(file, EnginePack.abi(), OfflinePackShare.appPins(), File(context.cacheDir, "offline-import"))
+        if (r.result != OfflinePackShare.Result.OK) event(r)
+        return r
+    }
+
+    /** Blocking: the person chose «نصب». On success the model is the one in use for its language. */
+    fun install(context: android.content.Context, checked: OfflinePackShare.Imported): OfflinePackShare.Imported {
+        val r = OfflinePackShare.install(checked, EnginePack.dir(context), modelTo = { OfflineModel.targetPath(context, it) })
+        event(r)
         if (r.result == OfflinePackShare.Result.OK) r.model?.let { OfflineSetup.use(context, it) }
         return r
+    }
+
+    /** The person chose «لغو»: the checked files go, and nothing changes. */
+    fun cancel(checked: OfflinePackShare.Imported) {
+        OfflinePackShare.discard(checked)
+        Monitoring.event("offline_pack_imported", mapOf("result" to "cancelled") + (checked.model?.let { mapOf("model" to it.id) } ?: emptyMap()))
+    }
+
+    private fun event(r: OfflinePackShare.Imported) =
+        Monitoring.event("offline_pack_imported", mapOf("result" to r.result.wire) + (r.model?.let { mapOf("model" to it.id) } ?: emptyMap()))
+
+    /** At app start, before any engine or model check: a stopped install's folders are put right ([OfflinePackShare.recover]). */
+    fun recover(context: android.content.Context) {
+        OfflinePackShare.recover(listOf(EnginePack.dir(context)) + OfflineModels.all.map { OfflineModel.targetPath(context, it) })
+    }
+
+    /** «نصب مدل <name> (<size>)؟» on the confirmation. */
+    fun question(checked: OfflinePackShare.Imported): String {
+        val model = checked.model ?: return ""
+        val mb = Dates.persianDigits(((checked.bytes + 500_000) / 1_000_000).toString())
+        val name = model.label() + when (model.language) {
+            "fa" -> tr(" فارسی", " Persian")
+            "en" -> tr(" انگلیسی", " English")
+            else -> ""
+        }
+        return tr("نصب مدل $name ($mb مگابایت)؟", "Install the $name model (${(checked.bytes + 500_000) / 1_000_000} MB)?")
     }
 
     fun message(r: OfflinePackShare.Imported): String = when (r.result) {
@@ -278,5 +393,6 @@ object OfflinePackSharing {
         OfflinePackShare.Result.BAD_CHECKSUM -> tr("این فایل سالم نیست یا تغییر کرده؛ چیزی نصب نشد.", "This file is damaged or changed; nothing was installed.")
         OfflinePackShare.Result.WRONG_ABI -> tr("این فایل برای نوع دیگری از گوشی است؛ چیزی نصب نشد.", "This file is for another type of phone; nothing was installed.")
         OfflinePackShare.Result.NOT_A_PACK -> tr("این فایل بسته‌ی دیکته‌ی آفلاین میرزا نیست.", "This file isn't a Mirza offline dictation pack.")
+        OfflinePackShare.Result.IO_ERROR -> tr("جای خالی گوشی کافی نیست یا نوشتن ناموفق بود؛ چیزی تغییر نکرد.", "Not enough free space on the phone, or writing failed; nothing changed.")
     }
 }

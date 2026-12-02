@@ -266,6 +266,10 @@ object OfflineModel {
     fun deleteAll(context: Context) = OfflineModels.all.forEach { delete(context, it) }
 
     /** Where a new download of [model] is written. */
+    /** [targetDir] without making it (recovery must see whether it is there). */
+    fun targetPath(context: Context, model: OfflineModelSpec): File =
+        context.getExternalFilesDir(null)?.let { File(it, model.dir) } ?: File(context.filesDir, model.dir)
+
     fun targetDir(context: Context, model: OfflineModelSpec): File {
         val dir = context.getExternalFilesDir(model.dir) ?: File(context.filesDir, model.dir)
         dir.mkdirs()

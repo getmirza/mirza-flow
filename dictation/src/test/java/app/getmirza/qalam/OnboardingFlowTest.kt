@@ -154,4 +154,12 @@ class OnboardingFlowTest {
         assertEquals(OnboardingFlow.DownloadWait.STOP, OnboardingFlow.downloadWait(waiting = true, ready = false, downloading = false))
         assertEquals(OnboardingFlow.DownloadWait.STOP, OnboardingFlow.downloadWait(waiting = false, ready = true, downloading = false))
     }
+
+    // Alpha66 emulator check: back from «مدل را از گوشی دیگری داری؟» with the model installed, the download step goes on
+    // by itself; it stays while nothing is on the phone.
+    @Test fun `back on the download step with the model on the phone goes on`() {
+        assertEquals(OnboardingStep.KEYBOARD, OnboardingFlow.onReturn(OnboardingStep.DOWNLOAD, offlineReady = true))
+        assertEquals(OnboardingStep.DOWNLOAD, OnboardingFlow.onReturn(OnboardingStep.DOWNLOAD, offlineReady = false))
+        assertEquals(OnboardingStep.TRY, OnboardingFlow.onReturn(OnboardingStep.TRY, offlineReady = true))
+    }
 }

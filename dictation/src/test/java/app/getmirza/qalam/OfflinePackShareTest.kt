@@ -61,8 +61,11 @@ class OfflinePackShareTest {
     private val engineTo = File(root, "recv/engine")
     private val modelTo = File(root, "recv/model")
 
-    private fun import(zip: File, phoneAbi: String = "arm64-v8a") =
-        OfflinePackShare.import(zip, phoneAbi, pins, File(root, "recv/tmp"), engineTo, modelTo = { modelTo })
+    /** Checked, then installed as when the person taps «نصب» on the confirmation. */
+    private fun import(zip: File, phoneAbi: String = "arm64-v8a"): OfflinePackShare.Imported {
+        val v = OfflinePackShare.verify(zip, phoneAbi, pins, File(root, "recv/tmp"))
+        return if (v.result != OfflinePackShare.Result.OK) v else OfflinePackShare.install(v, engineTo, modelTo = { modelTo })
+    }
 
     @Test
     fun `a good pack installs the engine and the model`() {
@@ -155,7 +158,7 @@ class OfflinePackShareTest {
         }
         val work = File(root, "recv/tmp")
         var peak = 0L
-        val r = OfflinePackShare.import(bomb, "arm64-v8a", pins, work, engineTo, modelTo = { modelTo }, onWrite = { peak = maxOf(peak, it) })
+        val r = OfflinePackShare.verify(bomb, "arm64-v8a", pins, work, onWrite = { peak = maxOf(peak, it) })
         assertEquals(OfflinePackShare.Result.BAD_CHECKSUM, r.result)
         assertTrue("at most the pinned size plus one read is written: $peak", peak <= 4096 + 65_536)
         assertFalse(File(modelTo, "model.onnx").exists())
@@ -222,7 +225,7 @@ class OfflinePackShareTest {
         val p = pins.copy(models = pins.models + ngc)
         val m = JSONObject(manifest).put("model", "ngc-model").toString()
         val f = pack("ngc.zip", listOf(OfflinePackShare.MANIFEST to m.toByteArray()) + goodEntries().drop(1))
-        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.import(f, "arm64-v8a", p, File(root, "recv/tmp"), engineTo, modelTo = { modelTo }).result)
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.verify(f, "arm64-v8a", p, File(root, "recv/tmp")).result)
     }
 
     @Test
@@ -232,12 +235,83 @@ class OfflinePackShareTest {
         val oldModel = File(modelTo, "model.onnx").readBytes()
         val oldLib = File(engineTo, "libsherpa-onnx-jni.so").readBytes()
         // The move into place fails after the engine went in: nothing of the new one stays, the old one still works.
-        val r = OfflinePackShare.import(built(), "arm64-v8a", pins, File(root, "recv/tmp"), engineTo, modelTo = { modelTo },
+        val v = OfflinePackShare.verify(built(), "arm64-v8a", pins, File(root, "recv/tmp"))
+        val r = OfflinePackShare.install(v, engineTo, modelTo = { modelTo },
             beforeMove = { step -> if (step == "model") throw java.io.IOException("disk full") })
-        assertEquals(OfflinePackShare.Result.NOT_A_PACK, r.result)
+        assertEquals(OfflinePackShare.Result.IO_ERROR, r.result)
         assertTrue(File(modelTo, "model.onnx").readBytes().contentEquals(oldModel))
         assertTrue(File(engineTo, "libsherpa-onnx-jni.so").readBytes().contentEquals(oldLib))
         assertTrue(modelBytes.keys.all { File(modelTo, it).isFile })
         assertFalse("the work folder is gone", File(root, "recv/tmp").exists())
+    }
+
+    // ---- Re-check of alpha65 ----
+
+    // Finding 4: the activity is exported; checking installs nothing. Only install() (the person's «نصب») does.
+    @Test
+    fun `checking a pack installs nothing until it is installed`() {
+        val v = OfflinePackShare.verify(built(), "arm64-v8a", pins, File(root, "recv/tmp"))
+        assertEquals(OfflinePackShare.Result.OK, v.result)
+        assertEquals(spec.id, v.model?.id)
+        assertFalse(File(engineTo, "engine.jar").exists())
+        assertFalse(File(modelTo, "model.onnx").exists())
+        OfflinePackShare.discard(v)
+        assertFalse("a cancelled check leaves nothing behind", File(root, "recv/tmp").exists())
+    }
+
+    // Finding 1: the phone died between moving the old folder aside and moving the new one in.
+    @Test
+    fun `a folder left aside by a stopped install is put back, or dropped when the new one is in place`() {
+        val target = File(root, "inst/models/m").apply { mkdirs(); File(this, "a").writeText("new") }
+        val aside = File(root, "inst/models/m.old").apply { mkdirs(); File(this, "a").writeText("old") }
+        OfflinePackShare.recover(listOf(target))
+        assertFalse("both there: the aside copy goes", aside.exists())
+        assertEquals("new", File(target, "a").readText())
+        target.deleteRecursively()
+        File(root, "inst/models/m.old").apply { mkdirs(); File(this, "a").writeText("old") }
+        OfflinePackShare.recover(listOf(target))
+        assertEquals("only the aside copy: it comes back", "old", File(target, "a").readText())
+        assertFalse(File(root, "inst/models/m.old").exists())
+    }
+
+    // Finding 2: the entry count from the end of the file, before opening it as a zip.
+    @Test
+    fun `a file announcing too many entries is refused before it is opened`() {
+        val f = pack("count.zip", goodEntries())
+        val b = f.readBytes()
+        val eocd = (b.size - 22 downTo 0).first { b[it] == 0x50.toByte() && b[it + 1] == 0x4b.toByte() && b[it + 2] == 5.toByte() && b[it + 3] == 6.toByte() }
+        b[eocd + 10] = 0xFF.toByte(); b[eocd + 11] = 0xFF.toByte() // total entries 65535
+        f.writeBytes(b)
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.verify(f, "arm64-v8a", pins, File(root, "recv/tmp")).result)
+        assertEquals(65535, OfflinePackShare.announcedEntries(f))
+    }
+
+    @Test
+    fun `the biggest pack size comes from the pins`() {
+        val most = OfflinePackShare.maxPackBytes(pins)
+        assertEquals(lib.size + jar.size + modelBytes.values.sumOf { it.size } + 2 * 64 * 1024 + OfflinePackShare.MARGIN_BYTES, most)
+        val app = OfflinePackShare.maxPackBytes(OfflinePackShare.appPins())
+        assertTrue("about 220 MB, not 900: $app", app in 150_000_000L..260_000_000L)
+    }
+
+    // Finding 5: a model the app no longer offers is never selected by an import.
+    @Test
+    fun `a model the app does not offer is refused`() {
+        val legacy = spec.copy(id = "legacy", offered = false)
+        val p = pins.copy(models = pins.models + legacy)
+        val m = JSONObject(manifest).put("model", "legacy").toString()
+        val f = pack("legacy.zip", listOf(OfflinePackShare.MANIFEST to m.toByteArray()) + goodEntries().drop(1))
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.verify(f, "arm64-v8a", p, File(root, "recv/tmp")).result)
+        assertFalse(OfflinePackShare.appPins().models.any { !it.offered })
+    }
+
+    // Finding 6: an unknown file is "not a pack" whatever phone type it names; a full disk has its own answer.
+    @Test
+    fun `names are checked before the phone type, and a full disk is no bad file`() {
+        val m = JSONObject(manifest).put("abi", "x86_64").toString()
+        val f = pack("unknown.zip", listOf(OfflinePackShare.MANIFEST to m.toByteArray()) + goodEntries().drop(1) + ("model/extra.bin" to ByteArray(8)))
+        assertEquals(OfflinePackShare.Result.NOT_A_PACK, OfflinePackShare.verify(f, "arm64-v8a", pins, File(root, "recv/tmp")).result)
+        val noRoom = OfflinePackShare.verify(built(), "arm64-v8a", pins, File(root, "recv/tmp"), onWrite = { throw java.io.IOException("ENOSPC") })
+        assertEquals(OfflinePackShare.Result.IO_ERROR, noRoom.result)
     }
 }

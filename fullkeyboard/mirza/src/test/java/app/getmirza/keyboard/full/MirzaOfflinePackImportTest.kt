@@ -44,6 +44,7 @@ class MirzaOfflinePackImportTest {
 
     @Test
     fun `a file that is not a pack is refused with a clear line`() {
+        ImportOfflinePackActivity.resetForTests()
         val junk = File(context.cacheDir, "junk.zip").apply { writeText("not a pack") }
         val intent = Intent(context, ImportOfflinePackActivity::class.java).setAction(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(junk), "application/zip")
         val activity = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup().get()
@@ -55,16 +56,24 @@ class MirzaOfflinePackImportTest {
         assertTrue(texts(activity.window.decorView).toString(), texts(activity.window.decorView).any { it.contains("بسته‌ی دیکته‌ی آفلاین میرزا نیست") })
     }
 
-    // Review of alpha64, finding 3: a turned screen does not start the import again.
+    // Review of alpha64, finding 3, and re-check of alpha65, finding 3: a turned screen does not start the import
+    // again, and a second file during a job is told so.
     @Test
-    fun `a turned screen does not start a second import`() {
+    fun `a turned screen does not start a second import, and a second file is told one is running`() {
+        ImportOfflinePackActivity.resetForTests()
         val junk = File(context.cacheDir, "junk2.zip").apply { writeText("not a pack") }
         val intent = Intent(context, ImportOfflinePackActivity::class.java).setAction(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(junk), "application/zip")
+        val held = ArrayList<Runnable>()
+        ImportOfflinePackActivity.io = java.util.concurrent.Executor { held += it }
         val controller = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup()
+        // A second file arrives while the first is being checked.
+        val second = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup().get()
+        assertTrue(texts(second.window.decorView).toString(), texts(second.window.decorView).any { it.contains("یک نصب در جریان است") })
+        assertEquals("only the first file is being checked", 1, held.size)
         val state = android.os.Bundle()
         controller.saveInstanceState(state)
-        junk.delete() // a second import would now read nothing and still say "not a pack"; the first one's result must show
         val again = Robolectric.buildActivity(ImportOfflinePackActivity::class.java, intent).setup(state).get()
+        held.forEach { it.run() } // the first check ends
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline && texts(again.window.decorView).none { it.contains("میرزا نیست") }) {
             Thread.sleep(20)
@@ -72,6 +81,7 @@ class MirzaOfflinePackImportTest {
         }
         assertTrue(texts(again.window.decorView).toString(), texts(again.window.decorView).any { it.contains("میرزا نیست") })
         assertTrue("no picker opened by the new screen", shadowOf(again).nextStartedActivity == null)
+        ImportOfflinePackActivity.resetForTests()
     }
 
     // Review of alpha64, finding 5: leftovers of a share or an import go at the next start.

@@ -92,6 +92,11 @@ class OnboardingScreen(
      * tick what is now done, and go on by itself once all three are.
      */
     fun refresh() {
+        // Back from a pack import with the model on the phone: no download needed, on to the keyboard.
+        if (step == OnboardingStep.DOWNLOAD) {
+            val next = OnboardingFlow.onReturn(step, OfflineSetup.isReady(activity))
+            if (next != step) return show(next)
+        }
         if (step == OnboardingStep.KEYBOARD) show(OnboardingStep.KEYBOARD)
         // On the try screen another keyboard was picked: back to the keyboard step, or the try would use that keyboard.
         if (step == OnboardingStep.TRY && !MirzaKeyboard.isInUse(activity)) show(OnboardingStep.KEYBOARD)

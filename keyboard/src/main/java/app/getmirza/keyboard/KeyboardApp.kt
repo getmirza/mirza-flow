@@ -19,6 +19,9 @@ class KeyboardApp : Application() {
 fun startMirzaKeyboard(application: Application, betaUpdateUrl: String = "https://getmirza.ir/app/beta/keyboard/latest.json") = with(application) {
     // The emulator's recorded-file microphone is debug-only and compiled out of release (MirzaDebugMicInput, src/debugMic).
     // A shared or half-imported offline pack left from the last run (tens of MB) goes now (review of alpha64).
+    // A stopped pack install's folders are put right first, before anything checks the engine or a model (re-check of
+    // alpha65): a few renames at most.
+    runCatching { app.getmirza.qalam.OfflinePackSharing.recover(this) }
     Thread({ app.getmirza.qalam.OfflinePackSharing.cleanUp(this) }, "mirza-pack-cleanup").start()
     AppStart.begin(this, AppStart.Config(
         // The sign-in identity (redirect app.getmirza.keyboard:/oauth, registered at USSO), not the install id: the full
