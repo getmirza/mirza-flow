@@ -38,8 +38,8 @@ import app.getmirza.qalam.tr
  *   never on the page, never pinned or saved, and its chip shows dots only (none in private mode).
  * - marked sensitive by the copying app (a password manager): excluded the same way.
  * - first seen when the keyboard opens (copied while the keyboard's process was not running, so its source is not
- *   known): saved too, unless private mode, the field it opens in, the copying app's sensitive flag or an earlier
- *   exclusion says no (owner's phone, 1 Dec; before, such copies were shown but never kept).
+ *   known): shown on the page and as the chip, kept in memory only, and written to the phone only when the person
+ *   pins it; never a marked or secret-looking one (review of alpha57, rule A).
  * - Android ends the keyboard's process often, and the verdicts go with it. So the COPY TIME of an excluded clip (a
  *   number from Android, nothing from its text) is kept on the phone ([MirzaClipStore.excludedStamps]): after a
  *   restart the same clip is still excluded (second review, 25 Nov). Nothing derived from a clip's text is written
@@ -290,23 +290,13 @@ class MirzaClipboard(
             // Heard, but copied before anything is known of the state: shown as the current clip, not saved by itself.
             guard == null -> Verdict.UNKNOWN_SOURCE
             heard -> Verdict.SAVE
-            // First seen at a keyboard open (copied while the keyboard's process was not running): kept too (owner's
-            // phone, 1 Dec: Android ends the keyboard's process often, and such copies never reached the history), but
-            // its source is not known (review of alpha54, finding 1). So only ordinary text, with the history on and
-            // the person's private switch off now; a secret-looking text, or one seen before while the history was off,
-            // is shown as the current clip and not kept.
-            clip.stamp > 0 && clip.stamp in MirzaClipStore.seenStamps(context) -> Verdict.UNKNOWN_SOURCE
-            // No copy time from Android: it could not be known again later (seen while the history was off, say),
-            // so it is not saved automatically; a pin still keeps it (review of alpha55, finding 5).
-            clip.stamp <= 0 -> Verdict.UNKNOWN_SOURCE
-            looksSecret(clip.text) || personPrivate() || !MirzaClipStore.isHistoryOn(context) -> {
-                if (clip.stamp > 0) MirzaClipStore.addSeenStamp(context, clip.stamp)
-                Verdict.UNKNOWN_SOURCE
-            }
-            else -> Verdict.SAVE
+            // Already saved when the keyboard heard it (before its process ended).
+            clip.stamp > 0 && clip.key == MirzaClipStore.lastSeen(context) -> Verdict.SAVE
+            // First seen at a keyboard open: copied while the keyboard was closed, from a source not known. It is
+            // shown (the page, the chip) but never written to the phone by itself; a pin keeps it (review of alpha57,
+            // rule A).
+            else -> Verdict.UNKNOWN_SOURCE
         }
-        // Seen while the history is off, whatever the verdict: never taken in later (only the copy time is kept).
-        if (clip.stamp > 0 && !MirzaClipStore.isHistoryOn(context)) MirzaClipStore.addSeenStamp(context, clip.stamp)
         verdicts[clip.key] = verdict
         if ((verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) && clip.stamp > 0) MirzaClipStore.addExcludedStamp(context, clip.stamp)
         while (verdicts.size > MAX_VERDICTS) verdicts.remove(verdicts.keys.first())
@@ -316,12 +306,9 @@ class MirzaClipboard(
     /** Saves [clip] in the history when its verdict allows it, the history is on and private mode is off (spec ک۸). */
     private fun keep(clip: SystemClip, verdict: Verdict) {
         if (verdict != Verdict.SAVE || isPrivate()) return
-        if (!MirzaClipStore.isHistoryOn(context)) {
-            // Seen while the history is off: turning it on later does not take this copy in (review of alpha54,
-            // finding 2). Only the copy time is kept, nothing from the text.
-            if (clip.stamp > 0) MirzaClipStore.addSeenStamp(context, clip.stamp)
-            return
-        }
+        // History off: nothing is written. Turned on later, this copy is met at a keyboard open and not written by
+        // itself (rule A).
+        if (!MirzaClipStore.isHistoryOn(context)) return
         if (clip.key == MirzaClipStore.lastSeen(context)) return
         MirzaClipStore.setLastSeen(context, clip.key)
         store.add(clip.text, clip.copiedAt, clip.formatted)
@@ -333,7 +320,8 @@ class MirzaClipboard(
         if (c.key.isEmpty() || verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) return
         chip.doneKey = c.key
         // On disk only for a clip that was saved: the key holds a hash of the text (second review, 25 Nov).
-        if (verdict == Verdict.SAVE) MirzaClipStore.setChipDone(context, c.key)
+        // With the history off nothing made from the text reaches the phone (review of alpha57, rule A).
+        if (verdict == Verdict.SAVE && MirzaClipStore.isHistoryOn(context)) MirzaClipStore.setChipDone(context, c.key)
     }
 
     private fun showChip(shown: MirzaClipChip.Shown?) {
@@ -368,19 +356,12 @@ class MirzaClipboard(
          */
         fun looksSecret(text: String): Boolean {
             val t = text.trim()
-            // A link or an e-mail address is not a secret (review of alpha55, finding 6).
-            if (URL.matches(t) || EMAIL.matches(t)) return false
             if (t.length in 4..8 && t.all { it.isDigit() }) return true
             if (t.length !in 6..128 || t.any { it.isWhitespace() }) return false
             val classes = listOf(t.any { it.isLowerCase() }, t.any { it.isUpperCase() }, t.any { it.isDigit() },
                 t.any { !it.isLetterOrDigit() }).count { it }
             return classes >= 3
         }
-
-        /** A link: http://, https:// or www., a host with a dot, then an optional port and path; no spaces (review of alpha56). */
-        private val URL = Regex("^(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww][Ww][Ww]\\.)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?::\\d{1,5})?(?:[/?#]\\S*)?$")
-        /** An e-mail address: a plain local part, a domain with a dot, and a letter-only ending of 2–24 letters. */
-        private val EMAIL = Regex("^[A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}$")
 
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy, also before 13. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"

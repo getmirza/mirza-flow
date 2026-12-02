@@ -75,7 +75,14 @@ class StorePurchaseFlow<P>(
     val waitingPlan: String? get() = pending.waitingSku
 
     /** The plan chosen on «اشتراک‌ها», when the screen opens (or the saved [waitingPlan] when it is made again). */
-    fun choose(sku: String?) { pending = PendingPurchase.of(sku) }
+    fun choose(sku: String?) {
+        // A restore runs for the plan already chosen: that one stays (review of alpha57, rule C).
+        if (restoring && pending.waiting) {
+            if (PendingPurchase.of(sku).waiting) say(waitText())
+            return
+        }
+        pending = PendingPurchase.of(sku)
+    }
 
     fun onConnected() {
         connected = true
@@ -165,14 +172,10 @@ class StorePurchaseFlow<P>(
         val id = ++launchId
         launchedAt = now()
         billing.launch(sku) { paid ->
-            val current = id == launchId && launchedAt != null
             if (id == launchId) launchedAt = null
-            when {
-                paid == null -> Unit
-                current -> handOver(listOf(paid), silent = false, earlier = false)
-                // The answer of a payment already given up: the store holds the purchase, and a restore hands it over.
-                else -> if (!busy) restore(silent = true)
-            }
+            // Every paid answer is handed over at once, whatever payment it belongs to and whatever runs now; the shop
+            // grants once per purchase, so a second hand-over is safe (review of alpha57, rule B).
+            if (paid != null) handOver(listOf(paid), silent = false, earlier = false)
         }
     }
 

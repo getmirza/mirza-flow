@@ -147,19 +147,58 @@ class MirzaClipboardPrivacyTest {
         assertFalse(saved.contains("secret"))
     }
 
-    // Owner's phone, 1 Dec: the history stayed empty. Android ends the keyboard's process often, and a copy made while
-    // it was not running was only shown as the current clip, never kept. Now the keyboard's next open keeps it, once,
-    // unless private mode or the field it opens in says no, or the history is off.
+    // Owner's phone, 1 Dec: the history stayed empty, because Android ends the keyboard's process often. Review of
+    // alpha57, rule A: a copy made while the keyboard was closed has no known source, so it is shown (on the page and
+    // as the chip) but never written to the phone by itself; a pin keeps it.
     @Test
-    fun `ک۱ a copy made while the keyboard was not running is kept at the next open, once`() {
-        copyAt("کپی پیش از باز شدن", System.currentTimeMillis())
+    fun `ک۱ a copy made while the keyboard was closed is shown, and not on disk until it is pinned`() {
+        copyAt("فردا ساعت ۵ جلسه داریم", System.currentTimeMillis())
         val clipboard = clipboard()
         clipboard.onStartInput(textField)
         assertNotNull(clipboard.chip.shown)
-        assertEquals(listOf("کپی پیش از باز شدن"), clipboard.store.items.map { it.text })
+        assertEquals("فردا ساعت ۵ جلسه داریم", clipboard.shownSystemClip()?.text)
+        assertTrue(clipboard.store.items.isEmpty())
+        assertFalse("nothing on disk", file.exists() && file.readText().isNotEmpty())
         clipboard.onFinishInput()
         clipboard.onStartInput(textField)
-        assertEquals(1, clipboard.store.items.size)
+        assertTrue(clipboard.store.items.isEmpty())
+        assertTrue(clipboard.pinSystemClip())
+        assertEquals(listOf("فردا ساعت ۵ جلسه داریم"), clipboard.store.items.map { it.text })
+        assertTrue(file.exists() && file.readText().isNotEmpty())
+    }
+
+    // Rule A: a link or an e-mail address that looks like a secret is no exception; it is not written, and a pin is
+    // refused.
+    @Test
+    fun `ک۱ a secret-looking e-mail or link copied while closed is not on disk and cannot be pinned`() {
+        fun tick() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        for (t in listOf("Xk7pQ2vL@ab.cd", "https://ab.cd/Xk7pQ2vL9")) {
+            tick()
+            copyAt(t, System.currentTimeMillis())
+            val c = clipboard()
+            c.onStartInput(textField)
+            assertTrue(t, MirzaClipboard.looksSecret(t))
+            assertFalse(t, c.canPinSystemClip())
+            assertFalse(t, c.pinSystemClip())
+            assertTrue(t, c.store.items.isEmpty())
+            c.stop()
+        }
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        for (t in listOf("Xk7pQ2vL@ab.cd", "https://ab.cd/Xk7pQ2vL9")) assertFalse(saved, saved.contains(t.hashCode().toString()))
+        assertFalse(file.exists() && file.readText().isNotEmpty())
+    }
+
+    // Rule A, 4: with the history off nothing made from a copy's text reaches the phone, also when its chip is used.
+    @Test
+    fun `ک۱ with the history off a used chip writes nothing from the text`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        val c = clipboard()
+        c.onStartInput(textField)
+        copy("یک متن تازه")
+        assertNotNull(c.chip.shown)
+        c.dismissChip()
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all
+        assertFalse(saved.toString(), saved["chip_done"]?.toString()?.isNotEmpty() == true)
     }
 
     @Test
@@ -207,7 +246,7 @@ class MirzaClipboardPrivacyTest {
     // Review of alpha54, finding 1: a copy made while the keyboard was closed has no known source. A secret is never
     // kept by itself: Android's sensitive mark, a password-like token, or a short all-digit code.
     @Test
-    fun `ک۱ a password-like, code-like or marked copy made while the keyboard was closed is not kept, a sentence is`() {
+    fun `ک۱ a password-like, code-like or marked copy made while the keyboard was closed is not kept, a sentence is shown`() {
         val t = System.currentTimeMillis() - 60_000
         // Android stamps each copy with its own time (the test's clipboard uses its clock): a second passes between copies.
         fun tick() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
@@ -231,20 +270,10 @@ class MirzaClipboardPrivacyTest {
         copyAt(sentence, t + 20_000L)
         val c = clipboard()
         c.onStartInput(textField)
-        assertEquals(listOf(sentence), c.store.items.map { it.text })
+        assertTrue("shown, not written by itself (rule A)", c.store.items.isEmpty())
+        assertEquals(sentence, c.shownSystemClip()?.text)
         // Ordinary single words and links are not secrets.
         for (w in listOf("سلام", "https://getmirza.ir/app", "hello")) assertFalse(w, MirzaClipboard.looksSecret(w))
-    }
-
-    // Review of alpha55, finding 6: links and e-mail addresses are not secrets, whatever their letters.
-    @Test
-    fun `ک۱ links and e-mail addresses are not taken for secrets`() {
-        for (t in listOf("https://Example.com/Ab1?x=2", "http://a.B/c1", "www.Site2.Com/Path", "Sara.K2@Example.com", "HTTPS://Site.Org:8080/A1"))
-            assertFalse(t, MirzaClipboard.looksSecret(t))
-        for (t in listOf("Xk7#pQ2v", "Pa55word!", "839201")) assertTrue(t, MirzaClipboard.looksSecret(t))
-        // Review of alpha56, findings 3 and 6: only a real link or e-mail shape is let through.
-        for (t in listOf("Xk7#pQ2v@ab.cd", "www.Xk7#pQ2v", "Ab1://x", "Xk7#pQ2v://", "a1B@c.d2", "x:Ab1#//y"))
-            assertTrue(t, MirzaClipboard.looksSecret(t))
     }
 
     // Review of alpha55, finding 4: a secret-looking or marked copy is not kept by a tap on its pin either; an

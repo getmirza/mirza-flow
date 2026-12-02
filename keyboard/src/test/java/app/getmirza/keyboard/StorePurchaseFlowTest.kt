@@ -210,15 +210,29 @@ class StorePurchaseFlowTest {
         assertEquals(3, store.queries.size)
     }
 
-    @Test fun `a paid answer that comes after its payment was given up is handed over through a restore`() {
+    // Review of alpha57, rule B: every paid answer is handed over at once, whatever payment it belongs to and whatever
+    // step runs; the shop grants once per purchase, so a second hand-over is safe.
+    @Test fun `a paid answer for an old payment that comes during a newer restore is handed over, and no payment opens`() {
         ready()
         tapThrough()
-        now += StorePurchaseFlow.LAUNCH_TIMEOUT_MS
-        flow.onResume()
+        flow.onResume() // the first payment came back with no answer
+        flow.tap(plan) // a newer restore runs
         store.launches[0].second("token-late")
-        assertEquals("a restore picks it up", 3, store.queries.size)
-        store.queries.last()(listOf("token-late"))
         assertEquals(listOf("token-late"), store.handed.single().first)
+        store.queries.last()(listOf("token-late"))
+        assertEquals("no second payment", 1, store.launches.size)
+        assertTrue(store.handed.all { it.first == listOf("token-late") })
+    }
+
+    // Rule C: a plan sent while a restore runs does not replace the one that restore is for.
+    @Test fun `a new choice during a restore does not replace the waiting plan`() {
+        flow.choose(plan)
+        flow.onConnected()
+        flow.choose("dictation_10h_monthly")
+        assertEquals(plan, flow.waitingPlan)
+        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
+        store.queries.single()(emptyList())
+        assertEquals(listOf(plan), store.launches.map { it.first })
     }
 
     @Test fun `a hand-over that never ends is given up, and its late end runs a restore`() {
