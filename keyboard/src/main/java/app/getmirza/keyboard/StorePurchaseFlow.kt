@@ -41,6 +41,11 @@ class StorePurchaseFlow<P>(
     private var launchedAt: Long? = null
     private var launchId = 0
     private var pending = PendingPurchase(null)
+    /**
+     * A hand-over was replaced or given up, so its outcome is not known: the store is read again as soon as no step
+     * runs (final review of alpha58). Checked at the end of every step ([settle]).
+     */
+    private var restoreDue = false
 
     private val purchasing: Boolean
         get() {
@@ -59,7 +64,7 @@ class StorePurchaseFlow<P>(
         val t = now()
         var expired = false
         restoringSince?.let { if (t - it >= STEP_TIMEOUT_MS) { restoringSince = null; restoreId++; expired = true } }
-        handingSince?.let { if (t - it >= STEP_TIMEOUT_MS) { handingSince = null; handId++; expired = true } }
+        handingSince?.let { if (t - it >= STEP_TIMEOUT_MS) { handingSince = null; handId++; restoreDue = true; expired = true } }
         if (expired) {
             say(timeoutText())
             dropWaiting()
@@ -114,13 +119,14 @@ class StorePurchaseFlow<P>(
             return
         }
         restoringSince = now()
+        restoreDue = false // this restore is the one that was due
         val id = ++restoreId
         billing.queryOwned { owned ->
             if (id != restoreId) return@queryOwned
             restoringSince = null
             if (owned == null) {
                 if (!silent) say(texts.readFailed) else if (pending.restoreFailed()) say(texts.notBought)
-                return@queryOwned
+                return@queryOwned settle()
             }
             when (val next = pending.restored(ownedAny = owned.isNotEmpty())) {
                 PendingPurchase.Next.EarlierAdded -> handOver(owned, silent = false, earlier = true)
@@ -128,6 +134,7 @@ class StorePurchaseFlow<P>(
                 PendingPurchase.Next.Nothing ->
                     if (owned.isEmpty()) { if (!silent) say(texts.nothingFound) } else handOver(owned, silent, earlier = false)
             }
+            settle()
         }
     }
 
@@ -154,14 +161,14 @@ class StorePurchaseFlow<P>(
         val chosen = PendingPurchase.of(sku)
         if (!chosen.waiting) return
         expireSteps()
-        if (purchasing) {
+        // A restore, a hand-over or a payment runs: the plan waiting stays, and the new one is not taken (final review
+        // of alpha58). Not connected yet: the plan waits for the restore when the store connects.
+        if (busy) {
             sayBusy()
             return
         }
         pending = chosen
-        // Restoring now: its answer takes the plan. Handing over: the restore runs when it is over. Not connected yet:
-        // the restore runs when the store connects.
-        if (connected && !restoring && !handing) restore(silent = true)
+        if (connected) restore(silent = true)
     }
 
     private fun startPurchase(sku: String) {
@@ -173,6 +180,7 @@ class StorePurchaseFlow<P>(
         launchedAt = now()
         billing.launch(sku) { paid ->
             if (id == launchId) launchedAt = null
+            if (paid == null) settle()
             // Every paid answer is handed over at once, whatever payment it belongs to and whatever runs now; the shop
             // grants once per purchase, so a second hand-over is safe (review of alpha57, rule B).
             if (paid != null) handOver(listOf(paid), silent = false, earlier = false)
@@ -180,16 +188,27 @@ class StorePurchaseFlow<P>(
     }
 
     private fun handOver(purchases: List<P>, silent: Boolean, earlier: Boolean) {
+        // Replacing a hand-over that still runs: its outcome will not be known, so the store is read again later.
+        if (handingSince != null) restoreDue = true
         handingSince = now()
         val id = ++handId
         billing.handOver(purchases, silent, earlier) {
             if (id != handId) {
-                // A hand-over given up earlier has ended now: read the store again, so nothing is left behind.
-                if (connected && !busy) restore(silent = true)
-                return@handOver
+                // A hand-over replaced or given up earlier has ended now: read the store again when no step runs.
+                restoreDue = true
+                return@handOver settle()
             }
             handingSince = null
-            if (pending.waiting && connected) restore(silent = true)
+            if (pending.waiting) restoreDue = true
+            settle()
+        }
+    }
+
+    /** At the end of every step: a restore that is due runs once nothing else does. */
+    private fun settle() {
+        if (restoreDue && connected && !busy) {
+            restoreDue = false
+            restore(silent = true)
         }
     }
 

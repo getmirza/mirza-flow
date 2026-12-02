@@ -297,13 +297,19 @@ class MirzaClipboard(
             // rule A).
             else -> Verdict.UNKNOWN_SOURCE
         }
-        verdicts[clip.key] = verdict
+        // Decided while the history is off: it is never written by itself, also not after the history is turned on in
+        // this process (final review of alpha58). It is still shown, and a pin keeps it.
+        val kept = if (verdict == Verdict.SAVE && !MirzaClipStore.isHistoryOn(context)) Verdict.UNKNOWN_SOURCE else verdict
+        verdicts[clip.key] = kept
         if ((verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) && clip.stamp > 0) MirzaClipStore.addExcludedStamp(context, clip.stamp)
         while (verdicts.size > MAX_VERDICTS) verdicts.remove(verdicts.keys.first())
-        return verdict
+        return kept
     }
 
-    /** Saves [clip] in the history when its verdict allows it, the history is on and private mode is off (spec ک۸). */
+    /**
+     * Saves [clip] in the history when its verdict allows it, the history is on and private mode is off (spec ک۸). A
+     * verdict made while the history was off never allows it ([verdictFor]).
+     */
     private fun keep(clip: SystemClip, verdict: Verdict) {
         if (verdict != Verdict.SAVE || isPrivate()) return
         // History off: nothing is written. Turned on later, this copy is met at a keyboard open and not written by

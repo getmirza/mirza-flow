@@ -188,6 +188,21 @@ class MirzaClipboardPrivacyTest {
         assertFalse(file.exists() && file.readText().isNotEmpty())
     }
 
+    // Final review of alpha58, finding 3: a copy heard while the history was off is not written later in the same
+    // process, when the history is turned on and the keyboard opens again.
+    @Test
+    fun `ک۱ a copy heard while the history was off is not written when the history is turned on in the same process`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        val c = clipboard()
+        c.onStartInput(textField)
+        copy("شنیده در خاموشی، همان پردازش")
+        c.onFinishInput()
+        MirzaClipStore.setHistoryOn(context, true)
+        c.onStartInput(textField)
+        assertTrue(c.store.items.toString(), c.store.items.isEmpty())
+        assertEquals("still shown", "شنیده در خاموشی، همان پردازش", c.shownSystemClip()?.text)
+    }
+
     // Rule A, 4: with the history off nothing made from a copy's text reaches the phone, also when its chip is used.
     @Test
     fun `ک۱ with the history off a used chip writes nothing from the text`() {

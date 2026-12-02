@@ -241,28 +241,53 @@ class StorePurchaseFlowTest {
         store.queries.last()(listOf("token-1"))
         assertEquals(1, store.handed.size)
         now += StorePurchaseFlow.STEP_TIMEOUT_MS
-        tapThrough(owned = emptyList())
+        tapThrough(owned = emptyList()) // given up; the tap's own restore runs, and a payment opens
         assertEquals(1, store.launches.size)
-        // Its late end runs a restore once the screen is free again.
-        store.launches.single().second(null)
         val before = store.queries.size
+        store.launches.single().second(null)
+        assertEquals("the tap's restore was the one due", before, store.queries.size)
+        // Its late end runs a restore once the screen is free again.
         store.handDone.single()()
         assertEquals(before + 1, store.queries.size)
     }
 
-    @Test fun `a new plan during the hand-over is bought after it, through a fresh restore`() {
+    @Test fun `a new plan during the hand-over is not taken, and the person is told to wait`() {
         flow.onConnected()
         store.queries.single()(listOf("token-1"))
         flow.newPlan(plan)
-        assertTrue(store.launches.isEmpty())
+        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
         store.handDone.single()()
-        assertEquals(2, store.queries.size)
-        store.queries[1](emptyList())
+        assertTrue(store.launches.isEmpty())
+    }
+
+    @Test fun `a new plan during the restore for another plan never replaces it`() {
+        flow.choose(plan)
+        flow.onConnected()
+        flow.newPlan("dictation_10h_monthly")
+        assertEquals(listOf(StorePurchaseFlow.waitText()), said)
+        store.queries.single()(emptyList())
         assertEquals(listOf(plan), store.launches.map { it.first })
     }
 
-    // Review of alpha55, finding 8: the screen keeps the waiting plan when Android makes it again (it saves
-    // [waitingPlan] and gives it back to [choose]); once the restore answered, nothing is kept.
+    // Final review of alpha58, finding 4: a hand-over that was replaced or given up leaves a restore due, and it runs
+    // when the busy step ends, with no tap.
+    @Test fun `a replaced hand-over is followed by a restore when the busy step ends, with no tap`() {
+        ready()
+        tapThrough() // payment 1 opens
+        flow.onResume() // and comes back with no answer
+        tapThrough(owned = listOf("token-1")) // a restore finds token-1: hand-over 1 runs
+        store.launches[0].second("token-late") // payment 1's late answer: hand-over 2 replaces hand-over 1
+        assertEquals(2, store.handed.size)
+        val before = store.queries.size
+        store.handDone[0]() // hand-over 1 ends late: hand-over 2 still runs, so nothing yet
+        assertEquals(before, store.queries.size)
+        store.handDone[1]() // hand-over 2 ends: the due restore runs
+        assertEquals(before + 1, store.queries.size)
+        store.queries.last()(listOf("token-1"))
+        assertEquals("what hand-over 1 may have missed is handed over", listOf("token-1"), store.handed.last().first)
+        assertEquals(1, store.launches.size)
+    }
+
     @Test fun `the waiting plan is kept until the restore answered`() {
         flow.choose(plan)
         assertEquals(plan, flow.waitingPlan)
