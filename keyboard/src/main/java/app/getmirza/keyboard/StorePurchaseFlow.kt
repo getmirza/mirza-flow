@@ -60,7 +60,15 @@ class StorePurchaseFlow<P>(
         var expired = false
         restoringSince?.let { if (t - it >= STEP_TIMEOUT_MS) { restoringSince = null; restoreId++; expired = true } }
         handingSince?.let { if (t - it >= STEP_TIMEOUT_MS) { handingSince = null; handId++; expired = true } }
-        if (expired) say(timeoutText())
+        if (expired) {
+            say(timeoutText())
+            dropWaiting()
+        }
+    }
+
+    /** A step was given up: the plan that waited on it is not bought, and the person is told (review of alpha56). */
+    private fun dropWaiting() {
+        if (pending.restoreFailed()) say(texts.notBought)
     }
 
     /** The plan chosen on «اشتراک‌ها» and not yet acted on; the screen saves it when Android makes it again. */
@@ -81,6 +89,7 @@ class StorePurchaseFlow<P>(
         handingSince = null
         restoreId++
         handId++
+        dropWaiting()
     }
 
     /** The screen is in front again: a payment screen that gave no answer has ended. */
@@ -115,7 +124,10 @@ class StorePurchaseFlow<P>(
         }
     }
 
-    /** A plan tapped on the screen. */
+    /**
+     * A plan tapped on the screen. Every payment starts with a fresh restore (review of alpha56): an earlier payment
+     * may have gone through without an answer, so an owned purchase is handed over and no second payment opens.
+     */
     fun tap(sku: String) {
         if (!connected) {
             say(texts.notConnected)
@@ -126,8 +138,8 @@ class StorePurchaseFlow<P>(
             sayBusy()
             return
         }
-        pending.drop()
-        startPurchase(sku)
+        pending = PendingPurchase.of(sku)
+        restore(silent = true)
     }
 
     /** A plan sent to the screen while it is open (singleTop). */
@@ -153,8 +165,14 @@ class StorePurchaseFlow<P>(
         val id = ++launchId
         launchedAt = now()
         billing.launch(sku) { paid ->
+            val current = id == launchId && launchedAt != null
             if (id == launchId) launchedAt = null
-            if (paid != null) handOver(listOf(paid), silent = false, earlier = false)
+            when {
+                paid == null -> Unit
+                current -> handOver(listOf(paid), silent = false, earlier = false)
+                // The answer of a payment already given up: the store holds the purchase, and a restore hands it over.
+                else -> if (!busy) restore(silent = true)
+            }
         }
     }
 
@@ -162,7 +180,11 @@ class StorePurchaseFlow<P>(
         handingSince = now()
         val id = ++handId
         billing.handOver(purchases, silent, earlier) {
-            if (id != handId) return@handOver
+            if (id != handId) {
+                // A hand-over given up earlier has ended now: read the store again, so nothing is left behind.
+                if (connected && !busy) restore(silent = true)
+                return@handOver
+            }
             handingSince = null
             if (pending.waiting && connected) restore(silent = true)
         }

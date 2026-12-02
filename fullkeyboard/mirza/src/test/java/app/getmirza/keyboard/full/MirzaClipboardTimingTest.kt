@@ -168,6 +168,23 @@ class MirzaClipboardTimingTest {
         assertTrue(clipboard.pinSystemClip())
     }
 
+    // A copy heard while the history was off, from before anything the keyboard knew (not saved then), is not taken in
+    // when the keyboard opens again with the history on.
+    @Test
+    fun `ک۱ a copy of unknown time heard while the history was off is not taken in later`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        val before = clipboard()
+        before.onInputSession(textField)
+        copy("پیش از همه، در خاموشی", at = clock - 60_000)
+        clock += 100
+        before.systemClipChanged()
+        before.stop()
+        MirzaClipStore.setHistoryOn(context, true)
+        clock += 1_000
+        clipboard().onStartInput(textField)
+        assertEquals(emptyList<String>(), saved())
+    }
+
     /** A record made just after the copy does not make the copy's own moment known. */
     @Test
     fun `C2c-2 a copy from just before the first thing the keyboard knows is not saved by itself`() {

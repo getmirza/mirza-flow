@@ -242,7 +242,8 @@ class MirzaClipboard(
         // A marked or secret-looking copy is not kept by a pin either (review of alpha55, finding 4).
         if (clip.sensitive || looksSecret(clip.text)) return false
         store.addPinned(clip.text, clip.copiedAt, clip.formatted)
-        MirzaClipStore.setLastSeen(context, clip.key)
+        // Without Android's copy time the key is only a hash of the text: not written (review of alpha56, finding 5).
+        if (clip.stamp > 0) MirzaClipStore.setLastSeen(context, clip.key)
         return true
     }
 
@@ -296,7 +297,7 @@ class MirzaClipboard(
             // is shown as the current clip and not kept.
             clip.stamp > 0 && clip.stamp in MirzaClipStore.seenStamps(context) -> Verdict.UNKNOWN_SOURCE
             // No copy time from Android: it could not be known again later (seen while the history was off, say),
-            // so it is not kept by itself (review of alpha55, finding 5).
+            // so it is not saved automatically; a pin still keeps it (review of alpha55, finding 5).
             clip.stamp <= 0 -> Verdict.UNKNOWN_SOURCE
             looksSecret(clip.text) || personPrivate() || !MirzaClipStore.isHistoryOn(context) -> {
                 if (clip.stamp > 0) MirzaClipStore.addSeenStamp(context, clip.stamp)
@@ -304,6 +305,8 @@ class MirzaClipboard(
             }
             else -> Verdict.SAVE
         }
+        // Seen while the history is off, whatever the verdict: never taken in later (only the copy time is kept).
+        if (clip.stamp > 0 && !MirzaClipStore.isHistoryOn(context)) MirzaClipStore.addSeenStamp(context, clip.stamp)
         verdicts[clip.key] = verdict
         if ((verdict == Verdict.EXCLUDED || verdict == Verdict.EXCLUDED_PRIVATE) && clip.stamp > 0) MirzaClipStore.addExcludedStamp(context, clip.stamp)
         while (verdicts.size > MAX_VERDICTS) verdicts.remove(verdicts.keys.first())
@@ -366,7 +369,7 @@ class MirzaClipboard(
         fun looksSecret(text: String): Boolean {
             val t = text.trim()
             // A link or an e-mail address is not a secret (review of alpha55, finding 6).
-            if ("://" in t || t.startsWith("www.", ignoreCase = true) || EMAIL.matches(t)) return false
+            if (URL.matches(t) || EMAIL.matches(t)) return false
             if (t.length in 4..8 && t.all { it.isDigit() }) return true
             if (t.length !in 6..128 || t.any { it.isWhitespace() }) return false
             val classes = listOf(t.any { it.isLowerCase() }, t.any { it.isUpperCase() }, t.any { it.isDigit() },
@@ -374,7 +377,10 @@ class MirzaClipboard(
             return classes >= 3
         }
 
-        private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+        /** A link: http://, https:// or www., a host with a dot, then an optional port and path; no spaces (review of alpha56). */
+        private val URL = Regex("^(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww][Ww][Ww]\\.)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?::\\d{1,5})?(?:[/?#]\\S*)?$")
+        /** An e-mail address: a plain local part, a domain with a dot, and a letter-only ending of 2–24 letters. */
+        private val EMAIL = Regex("^[A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}$")
 
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy, also before 13. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"

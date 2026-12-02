@@ -239,9 +239,12 @@ class MirzaClipboardPrivacyTest {
     // Review of alpha55, finding 6: links and e-mail addresses are not secrets, whatever their letters.
     @Test
     fun `ک۱ links and e-mail addresses are not taken for secrets`() {
-        for (t in listOf("https://Example.com/Ab1?x=2", "http://a.B/c1", "www.Site2.Com/Path", "Sara.K2@Example.com", "ftp://Files.Org/a1"))
+        for (t in listOf("https://Example.com/Ab1?x=2", "http://a.B/c1", "www.Site2.Com/Path", "Sara.K2@Example.com", "HTTPS://Site.Org:8080/A1"))
             assertFalse(t, MirzaClipboard.looksSecret(t))
         for (t in listOf("Xk7#pQ2v", "Pa55word!", "839201")) assertTrue(t, MirzaClipboard.looksSecret(t))
+        // Review of alpha56, findings 3 and 6: only a real link or e-mail shape is let through.
+        for (t in listOf("Xk7#pQ2v@ab.cd", "www.Xk7#pQ2v", "Ab1://x", "Xk7#pQ2v://", "a1B@c.d2", "x:Ab1#//y"))
+            assertTrue(t, MirzaClipboard.looksSecret(t))
     }
 
     // Review of alpha55, finding 4: a secret-looking or marked copy is not kept by a tap on its pin either; an
@@ -274,7 +277,7 @@ class MirzaClipboardPrivacyTest {
     // Review of alpha55, finding 5: a copy without Android's copy time cannot be known again later, so one first met
     // at a keyboard open is never kept by itself (it would come back in after the history is turned on).
     @Test
-    fun `ک۱ a copy with no copy time met at a keyboard open is not kept by itself`() {
+    fun `ک۱ a copy with no copy time met at a keyboard open is not saved automatically`() {
         system.setPrimaryClip(ClipData.newPlainText("", "بی‌زمان"))
         android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(system.primaryClip!!.description, 0L)
         assertEquals(0L, system.primaryClipDescription!!.timestamp)
@@ -283,6 +286,10 @@ class MirzaClipboardPrivacyTest {
         MirzaClipStore.setHistoryOn(context, true)
         val after = clipboard().apply { onStartInput(textField) }
         assertFalse(after.store.items.toString(), after.store.items.any { it.text == "بی‌زمان" })
+        // Review of alpha56, finding 5: a pin keeps it, and writes no key made from its text.
+        assertTrue(after.pinSystemClip())
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertFalse(saved, saved.contains("بی‌زمان".hashCode().toString()))
     }
 
     @Test
