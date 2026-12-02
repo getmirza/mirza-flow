@@ -36,6 +36,9 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     PowerSavingTest.sendBatteryState(true);
     Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
     Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+    // The words themselves: this engine harness offers only the typed word in this fork (the other
+    // suggestion-content tests fail on the base commit too), so MirzaSwipeAvailabilityTest checks them through the
+    // real keyboard and the fork's word list.
   }
 
   @Test

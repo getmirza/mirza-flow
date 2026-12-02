@@ -1162,8 +1162,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
                     swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaSwipeNotice.SHOW_MS)
                 }
-                // Not when the person turned private mode on; a field private by itself (a password) still counts.
-                if (!userPrivate) Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+                // No usage event in private mode or a sensitive field (password, code, card…), as for the clipboard
+                // (review of alpha54, finding 3).
+                if (!keepsNothing()) Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
             }
             return false
         }

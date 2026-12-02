@@ -286,9 +286,16 @@ class MirzaClipboard(
             // Heard, but copied before anything is known of the state: shown as the current clip, not saved by itself.
             guard == null -> Verdict.UNKNOWN_SOURCE
             heard -> Verdict.SAVE
-            // First seen at a keyboard open (copied while the keyboard's process was not running): kept too, judged by
-            // private mode and the field it opens in (owner's phone, 1 Dec: Android ends the keyboard's process often,
-            // and such copies never reached the history). A sensitive flag or an earlier exclusion still keeps it out.
+            // First seen at a keyboard open (copied while the keyboard's process was not running): kept too (owner's
+            // phone, 1 Dec: Android ends the keyboard's process often, and such copies never reached the history), but
+            // its source is not known (review of alpha54, finding 1). So only ordinary text, with the history on and
+            // the person's private switch off now; a secret-looking text, or one seen before while the history was off,
+            // is shown as the current clip and not kept.
+            clip.stamp > 0 && clip.stamp in MirzaClipStore.seenStamps(context) -> Verdict.UNKNOWN_SOURCE
+            looksSecret(clip.text) || personPrivate() || !MirzaClipStore.isHistoryOn(context) -> {
+                if (clip.stamp > 0) MirzaClipStore.addSeenStamp(context, clip.stamp)
+                Verdict.UNKNOWN_SOURCE
+            }
             else -> Verdict.SAVE
         }
         verdicts[clip.key] = verdict
@@ -299,7 +306,13 @@ class MirzaClipboard(
 
     /** Saves [clip] in the history when its verdict allows it, the history is on and private mode is off (spec ک۸). */
     private fun keep(clip: SystemClip, verdict: Verdict) {
-        if (verdict != Verdict.SAVE || isPrivate() || !MirzaClipStore.isHistoryOn(context)) return
+        if (verdict != Verdict.SAVE || isPrivate()) return
+        if (!MirzaClipStore.isHistoryOn(context)) {
+            // Seen while the history is off: turning it on later does not take this copy in (review of alpha54,
+            // finding 2). Only the copy time is kept, nothing from the text.
+            if (clip.stamp > 0) MirzaClipStore.addSeenStamp(context, clip.stamp)
+            return
+        }
         if (clip.key == MirzaClipStore.lastSeen(context)) return
         MirzaClipStore.setLastSeen(context, clip.key)
         store.add(clip.text, clip.copiedAt, clip.formatted)
@@ -340,7 +353,20 @@ class MirzaClipboard(
 
     companion object {
         const val EVENT = "keyboard_clipboard"
-        /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy. */
+        /**
+         * A copied secret, by its look alone (review of alpha54): one token without spaces of 6–128 characters with at
+         * least 3 of lower case, upper case, digits and symbols (a password), or 4–8 digits only (a one-time code).
+         */
+        fun looksSecret(text: String): Boolean {
+            val t = text.trim()
+            if (t.length in 4..8 && t.all { it.isDigit() }) return true
+            if (t.length !in 6..128 || t.any { it.isWhitespace() }) return false
+            val classes = listOf(t.any { it.isLowerCase() }, t.any { it.isUpperCase() }, t.any { it.isDigit() },
+                t.any { !it.isLetterOrDigit() }).count { it }
+            return classes >= 3
+        }
+
+        /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy, also before 13. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val MAX_VERDICTS = 32
         private const val MAX_GUARD_LOG = 64

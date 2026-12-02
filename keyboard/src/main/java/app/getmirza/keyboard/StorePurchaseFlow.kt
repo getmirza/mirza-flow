@@ -1,0 +1,149 @@
+package app.getmirza.keyboard
+
+import app.getmirza.qalam.tr
+
+/**
+ * The order of a store purchase on the Bazaar and Myket screens (reviews of alpha53 and alpha54). Plain Kotlin: each
+ * screen gives its store's library as [Billing], and the tests give a fake one.
+ *
+ * - The silent restore runs first; the plan chosen on «اشتراک‌ها» ([choose]) is bought only after it answered and found
+ *   nothing of ours owned. An owned earlier purchase is handed over instead; a failed restore buys nothing and says so.
+ * - One thing at a time: a tap during the restore, the hand-over or an open payment screen says why nothing happens.
+ * - An open payment screen that came back without an answer ([onResume]), or that gave none for [LAUNCH_TIMEOUT_MS],
+ *   no longer blocks «خرید».
+ * - A plan sent to the screen while it is open ([newPlan]) goes the same way, or is said to wait.
+ */
+class StorePurchaseFlow<P>(
+    private val billing: Billing<P>,
+    private val texts: Texts,
+    private val say: (String) -> Unit,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    interface Billing<P> {
+        /** Our purchases the store holds that still count (purchased, not expired). Null: the query failed. */
+        fun queryOwned(done: (List<P>?) -> Unit)
+        /** Opens the store's payment for [sku]; [done] once: the paid purchase, or null (canceled or failed, said there). */
+        fun launch(sku: String, done: (P?) -> Unit)
+        /** Gives [purchases] to the shop; [earlier]: found instead of a new payment. [done] when it is over. */
+        fun handOver(purchases: List<P>, silent: Boolean, earlier: Boolean, done: () -> Unit)
+    }
+
+    data class Texts(val notConnected: String, val readFailed: String, val nothingFound: String, val notBought: String)
+
+    var connected = false
+        private set
+    private var restoring = false
+    private var handing = false
+    private var launchedAt: Long? = null
+    private var launchId = 0
+    private var pending = PendingPurchase(null)
+
+    private val purchasing: Boolean
+        get() {
+            val at = launchedAt ?: return false
+            if (now() - at >= LAUNCH_TIMEOUT_MS) launchedAt = null
+            return launchedAt != null
+        }
+
+    val busy: Boolean get() = restoring || handing || purchasing
+
+    /** The plan chosen on «اشتراک‌ها», when the screen opens. */
+    fun choose(sku: String?) { pending = PendingPurchase.of(sku) }
+
+    fun onConnected() {
+        connected = true
+        restore(silent = true)
+    }
+
+    fun onDisconnected() { connected = false }
+
+    /** The screen is in front again: a payment screen that gave no answer has ended. */
+    fun onResume() { launchedAt = null }
+
+    /** «بازیابی خرید» ([silent] false), or the silent restore when the store connects. */
+    fun restore(silent: Boolean) {
+        if (!connected) {
+            if (!silent) say(texts.notConnected)
+            return
+        }
+        if (busy) {
+            if (!silent) sayBusy()
+            return
+        }
+        restoring = true
+        billing.queryOwned { owned ->
+            restoring = false
+            if (owned == null) {
+                if (!silent) say(texts.readFailed) else if (pending.restoreFailed()) say(texts.notBought)
+                return@queryOwned
+            }
+            when (val next = pending.restored(ownedAny = owned.isNotEmpty())) {
+                PendingPurchase.Next.EarlierAdded -> handOver(owned, silent = false, earlier = true)
+                is PendingPurchase.Next.Buy -> startPurchase(next.sku)
+                PendingPurchase.Next.Nothing ->
+                    if (owned.isEmpty()) { if (!silent) say(texts.nothingFound) } else handOver(owned, silent, earlier = false)
+            }
+        }
+    }
+
+    /** A plan tapped on the screen. */
+    fun tap(sku: String) {
+        if (!connected) {
+            say(texts.notConnected)
+            return
+        }
+        if (busy) {
+            sayBusy()
+            return
+        }
+        pending.drop()
+        startPurchase(sku)
+    }
+
+    /** A plan sent to the screen while it is open (singleTop). */
+    fun newPlan(sku: String?) {
+        val chosen = PendingPurchase.of(sku)
+        if (!chosen.waiting) return
+        if (purchasing) {
+            sayBusy()
+            return
+        }
+        pending = chosen
+        // Restoring now: its answer takes the plan. Handing over: the restore runs when it is over. Not connected yet:
+        // the restore runs when the store connects.
+        if (connected && !restoring && !handing) restore(silent = true)
+    }
+
+    private fun startPurchase(sku: String) {
+        if (busy) {
+            sayBusy()
+            return
+        }
+        val id = ++launchId
+        launchedAt = now()
+        billing.launch(sku) { paid ->
+            if (id == launchId) launchedAt = null
+            if (paid != null) handOver(listOf(paid), silent = false, earlier = false)
+        }
+    }
+
+    private fun handOver(purchases: List<P>, silent: Boolean, earlier: Boolean) {
+        handing = true
+        billing.handOver(purchases, silent, earlier) {
+            handing = false
+            if (pending.waiting && connected) restore(silent = true)
+        }
+    }
+
+    private fun sayBusy() = say(if (purchasing) openText() else waitText())
+
+    companion object {
+        const val LAUNCH_TIMEOUT_MS = 120_000L
+
+        fun waitText() = tr("چند لحظه صبر کنید؛ خریدهای قبلی در حال بررسی است.", "One moment: earlier purchases are being checked.")
+        fun openText() = tr("صفحه‌ی پرداخت باز است؛ اول آن را تمام یا لغو کنید.", "The payment screen is open; finish or cancel it first.")
+    }
+}
+
+/** Myket: only a purchase in the purchased state counts (0; 1 canceled, 2 refunded). Packs are one-off, with no expiry. */
+fun myketOwnedNow(purchaseState: Int): Boolean = purchaseState == 0

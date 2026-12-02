@@ -61,12 +61,13 @@ class MirzaClipboardPrivacyTest {
         Monitoring.errors = null
     }
 
+    private var personPrivate = false
     private val file get() = File(dir, "history.txt")
     private fun store(clock: () -> Long = System::currentTimeMillis) =
         MirzaClipStore(file, { it.run() }, { it.run() }, clock, historyOn = { MirzaClipStore.isHistoryOn(context) }, onError = { errors += it })
 
     private fun clipboard(store: MirzaClipStore = store()) =
-        MirzaClipboard(context, isPrivate = { privateMode }, store = store).also { it.start(); clipboards += it }
+        MirzaClipboard(context, isPrivate = { privateMode }, store = store, personPrivate = { personPrivate }).also { it.start(); clipboards += it }
 
     private fun page(clipboard: MirzaClipboard) =
         MirzaClipboardPanel(context, TopBarPalette.LIGHT, clipboard, onPaste = { pasted += it }, onKeys = {}).apply {
@@ -167,9 +168,12 @@ class MirzaClipboardPrivacyTest {
         privateMode = true
         clipboard().onStartInput(textField)
         privateMode = false
+        fun tick() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        tick()
         copyAt("در کادر رمز", System.currentTimeMillis() + 1)
         clipboard().onStartInput(passwordField)
         MirzaClipStore.setHistoryOn(context, false)
+        tick()
         copyAt("بی سابقه", System.currentTimeMillis() + 2)
         val off = clipboard()
         off.onStartInput(textField)
@@ -178,6 +182,67 @@ class MirzaClipboardPrivacyTest {
         val after = clipboard()
         after.onStartInput(textField)
         assertFalse(after.store.items.any { it.text == "در حالت خصوصی" || it.text == "در کادر رمز" })
+    }
+
+    // Review of alpha54, finding 2: a copy the keyboard saw while the history was off is not taken in when the history
+    // is turned on later, whether the keyboard heard the copy or met it when it opened. Only its copy time is kept.
+    @Test
+    fun `ک۱ a copy seen while the history was off is not taken in when the history is turned on`() {
+        MirzaClipStore.setHistoryOn(context, false)
+        copyAt("دیده در خاموشی", System.currentTimeMillis())
+        clipboard().apply { onStartInput(textField); assertTrue(store.items.isEmpty()); stop() }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        val open = clipboard().apply { onStartInput(textField) }
+        copyAt("شنیده در خاموشی", System.currentTimeMillis()) // heard while the keyboard is open
+        assertTrue(open.store.items.isEmpty())
+        open.stop()
+        MirzaClipStore.setHistoryOn(context, true)
+        val after = clipboard()
+        after.onStartInput(textField)
+        assertFalse(after.store.items.toString(), after.store.items.any { it.text == "شنیده در خاموشی" })
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        for (t in listOf("دیده در خاموشی", "شنیده در خاموشی")) assertFalse(saved, saved.contains(t.hashCode().toString()) || saved.contains(t))
+    }
+
+    // Review of alpha54, finding 1: a copy made while the keyboard was closed has no known source. A secret is never
+    // kept by itself: Android's sensitive mark, a password-like token, or a short all-digit code.
+    @Test
+    fun `ک۱ a password-like, code-like or marked copy made while the keyboard was closed is not kept, a sentence is`() {
+        val t = System.currentTimeMillis() - 60_000
+        // Android stamps each copy with its own time (the test's clipboard uses its clock): a second passes between copies.
+        fun tick() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        val secrets = listOf("Xk7#pQ2v", "hunter2Secret!", "a1b2c3D4", "839201", "4821")
+        for ((i, s) in secrets.withIndex()) {
+            tick()
+            copyAt(s, t + i * 1_000L)
+            val c = clipboard()
+            c.onStartInput(textField)
+            assertFalse(s, c.store.items.any { it.text == s })
+            c.stop() // the keyboard's process ends: the next copy is made while it is closed
+        }
+        tick()
+        val marked = ClipData.newPlainText("", "یک متن معمولی علامت‌خورده")
+        marked.description.extras = android.os.PersistableBundle().apply { putBoolean(MirzaClipboard.EXTRA_IS_SENSITIVE, true) }
+        android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(marked.description, t + 10_000L)
+        system.setPrimaryClip(marked)
+        clipboard().apply { onStartInput(textField); stop() }
+        val sentence = "فردا ساعت ۵ جلسه داریم"
+        tick()
+        copyAt(sentence, t + 20_000L)
+        val c = clipboard()
+        c.onStartInput(textField)
+        assertEquals(listOf(sentence), c.store.items.map { it.text })
+        // Ordinary single words and links are not secrets.
+        for (w in listOf("سلام", "https://getmirza.ir/app", "hello")) assertFalse(w, MirzaClipboard.looksSecret(w))
+    }
+
+    @Test
+    fun `ک۱ a copy made while the keyboard was closed is not kept while the person's private switch is on`() {
+        personPrivate = true
+        copyAt("متن عادی", System.currentTimeMillis())
+        val c = clipboard()
+        c.onStartInput(textField)
+        assertTrue(c.store.items.isEmpty())
     }
 
     // ---- C2: nothing about the clipboard leaves the phone or stays on disk in private mode ----

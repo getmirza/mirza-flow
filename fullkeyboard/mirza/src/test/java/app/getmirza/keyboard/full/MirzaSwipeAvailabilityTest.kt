@@ -132,6 +132,28 @@ class MirzaSwipeAvailabilityTest {
         assertEquals("سلام", kb.field.value)
     }
 
+    // Review of alpha54, finding 5: in battery saver and on a low battery the strip still offers real words from the
+    // word list, the same as without them.
+    @Test
+    fun `S1 the strip offers the same real words in battery saver and on a low battery`() {
+        kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) // the first open is voice
+        kb.putOnScreen()
+        fun wordsFor(typed: String): List<String> {
+            kb.reopen()
+            kb.type(typed)
+            kb.settle()
+            return kb.service.strip()
+        }
+        val normal = wordsFor("سل")
+        assertTrue(normal.toString(), normal.contains("سلام"))
+        powerSave(true)
+        assertEquals(normal, wordsFor("سل"))
+        powerSave(false)
+        charger(false)
+        sendBattery(low = true)
+        assertEquals(normal, wordsFor("سل"))
+    }
+
     @Test
     fun `S1 the person's own swipe setting still turns it off`() {
         SharedPrefsHelper.setPrefsValue(R.string.settings_key_gesture_typing, false)
@@ -144,26 +166,36 @@ class MirzaSwipeAvailabilityTest {
     // ---- S2, S3: where swipe cannot run, one line says why, once per field, and one event ----
 
     @Test
-    fun `S2 a drag in a password field says why swipe does not work, once in the field, and sends one event`() {
+    fun `S2 a drag in a password field says why swipe does not work, once in the field, and sends no event there`() {
         kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD })
         drag("سلام")
         assertTrue(barTexts().toString(), barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
-        assertEquals(swipeEvents().toString(), 1, swipeEvents().size)
-        assertTrue(swipeEvents().single(), "reason=field_no_predictions" in swipeEvents().single())
-        assertTrue(swipeEvents().single(), "field=password" in swipeEvents().single())
+        // Review of alpha54, finding 3: no usage event in a sensitive field (the clipboard's rule).
+        assertEquals(swipeEvents().toString(), 0, swipeEvents().size)
         // About three seconds later the line goes.
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3_500))
         assertFalse(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
         // Once per field: a second drag in the same field says nothing more.
         drag("سلام")
         assertFalse(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
-        assertEquals(1, swipeEvents().size)
-        // Another field: said again.
+        // Another field, not sensitive, that asks for no suggestions: said again, and one event with its kind.
         kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
         drag("سلام")
         assertTrue(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
-        assertEquals(2, swipeEvents().size)
+        assertEquals(swipeEvents().toString(), 1, swipeEvents().size)
+        assertTrue(swipeEvents().single(), "reason=field_no_predictions" in swipeEvents().single())
+        assertTrue(swipeEvents().single(), "field=text" in swipeEvents().single())
         assertFalse("no text of the field is in the event", swipeEvents().any { "سلام" in it })
+    }
+
+    @Test
+    fun `S3 no swipe event in a one-time-code field or in private mode`() {
+        kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT; hintText = "کد تأیید" })
+        drag("سلام")
+        kb.open(kb.textField())
+        kb.service.privateMode(true)
+        drag("سلام")
+        assertEquals(swipeEvents().toString(), 0, swipeEvents().size)
     }
 
     @Test

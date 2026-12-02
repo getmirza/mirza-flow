@@ -170,6 +170,18 @@ class MirzaClipStore(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("excluded", kept.joinToString(",")).apply()
         }
 
+        /**
+         * Copy times (nothing from the text) of the last few clips the keyboard saw and did not keep by itself: a
+         * secret-looking copy, or one seen while the history was off. They are not taken in later.
+         */
+        fun seenStamps(context: Context): Set<Long> =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("seen_stamps", "").orEmpty()
+                .split(',').mapNotNull { it.toLongOrNull() }.toSet()
+        fun addSeenStamp(context: Context, stamp: Long) {
+            val kept = (seenStamps(context) - stamp).toList().takeLast(15) + stamp
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("seen_stamps", kept.joinToString(",")).apply()
+        }
+
         /** The clip whose chip was used, dismissed or typed over, so it does not come back after a restart (C3). */
         fun chipDone(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("chip_done", "").orEmpty()
         fun setChipDone(context: Context, key: String) =

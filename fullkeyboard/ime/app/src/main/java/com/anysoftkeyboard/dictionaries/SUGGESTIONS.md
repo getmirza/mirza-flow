@@ -106,5 +106,5 @@ Configuration changes dynamically impact the suggestion engine via RxJava observ
 
 Additional system-level states like `PowerSaving` also intersect with word predictions, particularly through gesture typing mechanisms in `AnySoftKeyboardWithGestureTyping.java`.
 
-- **PowerSaving mode**: When the `settings_key_power_save_mode_gesture_control` is active, another `Observable.combineLatest` reactive stream will intercept the `settings_key_gesture_typing` preference and forcibly set `mGestureTypingEnabled = false`.
+- **PowerSaving mode** (Mirza, 2 Dec): battery saver and a low battery no longer turn swipe or word suggestions off; only `settings_key_gesture_typing` and `settings_key_show_suggestions` decide.
 - **Gesture Dictionary Bypassing**: When gesture typing is disabled, the system bypasses `WordListDictionaryListener` (which acts as a `DictionaryBackgroundLoader.Listener`). This prevents the `GestureTypingDetector` from parsing the dictionary arrays (`char[][]` paths) to correlate screen swipes with specific dictionary words.
