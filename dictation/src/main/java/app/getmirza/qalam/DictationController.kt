@@ -974,7 +974,8 @@ class DictationController(
         generation++
         session?.cancel()
         session = null
-        synchronized(audioLock) { asyncAudioBuffer.clear() }
+        // The audio is on the phone only if its file was opened and every piece was written (review of alpha63).
+        val onPhone = synchronized(audioLock) { asyncAudioBuffer.clear(); spool != null }
         keepSpool()
         val kept = handOnKeptAudio()
         inAsyncMode = false
@@ -982,8 +983,8 @@ class DictationController(
         val signIn = code == "http_401"
         // The audio went to the later try (DictationRecoveryWorker): it becomes text by itself; «دوباره» would record
         // anew, so none is offered (review of alpha62, finding 1).
-        // Only when the audio is really on the phone (a spool), as the slow path says (DictationNoHangTest).
-        if (kept && spoolStore != null && !noCredit && !signIn) return set(DictationState.Failed(AUDIO_KEPT_TEXT, code = code))
+        // Only when the audio file really is on the phone; a spool that failed to open or write keeps nothing.
+        if (kept && onPhone && !noCredit && !signIn) return set(DictationState.Failed(AUDIO_KEPT_TEXT, code = code))
         set(DictationState.Failed(message, noCredit, signIn = signIn,
             action = if (retry && !noCredit && !signIn) DictationState.FailAction.RETRY else DictationState.FailAction.NONE, code = code))
     }

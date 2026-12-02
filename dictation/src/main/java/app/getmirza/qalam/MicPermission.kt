@@ -22,21 +22,17 @@ object MicPermission {
 
     private const val PREFS = "mic_permission"
 
-    /** Pure: what «denied» means, from Android's rationale flag and what this install saw before. */
-    fun answer(granted: Boolean, rationale: Boolean, refusedBefore: Boolean, unanswered: Int): Answer = when {
+    /**
+     * Pure: what «denied» means, from Android's rationale flag after the question ([rationale]) and before it
+     * ([rationaleBefore]: true means the person had refused once, so this denial with the flag now gone is the
+     * permanent one), and what this install saw before. No timing (review of alpha63).
+     */
+    fun answer(granted: Boolean, rationale: Boolean, refusedBefore: Boolean, unanswered: Int, rationaleBefore: Boolean = false): Answer = when {
         granted -> Answer.ALLOWED
         rationale -> Answer.REFUSED
-        refusedBefore || unanswered >= 1 -> Answer.BLOCKED
+        rationaleBefore || refusedBefore || unanswered >= 1 -> Answer.BLOCKED
         else -> Answer.UNANSWERED
     }
-
-    /** Faster than a person can answer: Android said «denied» by itself, with no dialog (review of alpha62). */
-    const val INSTANT_MS = 400L
-
-    /** As [answer], and a «denied» with no rationale that came back within [INSTANT_MS] is blocked. */
-    fun answerTimed(granted: Boolean, rationale: Boolean, refusedBefore: Boolean, unanswered: Int, elapsedMs: Long): Answer =
-        if (!granted && !rationale && elapsedMs in 0 until INSTANT_MS) Answer.BLOCKED
-        else answer(granted, rationale, refusedBefore, unanswered)
 
     /** A real refusal on record and no rationale to show: Android will not ask again, so the settings page opens at once. */
     fun straightToSettings(refusedBefore: Boolean, rationale: Boolean): Boolean = refusedBefore && !rationale
@@ -50,16 +46,19 @@ object MicPermission {
         runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) }
     }
 
-    /** [askedAtMs]: when the question was asked (0: not known), so a «denied» with no dialog opens the settings page. */
-    fun afterResult(activity: Activity, askedAtMs: Long = 0L) {
+    /** [rationaleBefore]: Android's rationale flag read just before the question was asked (false: not known). */
+    fun afterResult(activity: Activity, rationaleBefore: Boolean = false) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val granted = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val rationale = !granted && activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-        val elapsed = if (askedAtMs > 0) android.os.SystemClock.elapsedRealtime() - askedAtMs else Long.MAX_VALUE
-        when (answerTimed(granted, rationale, prefs.getBoolean("refused", false), prefs.getInt("unanswered", 0), elapsed)) {
+        when (answer(granted, rationale, prefs.getBoolean("refused", false), prefs.getInt("unanswered", 0), rationaleBefore)) {
             Answer.ALLOWED -> prefs.edit().clear().apply()
             Answer.REFUSED -> prefs.edit().putBoolean("refused", true).putInt("unanswered", 0).apply()
-            Answer.UNANSWERED -> prefs.edit().putInt("unanswered", prefs.getInt("unanswered", 0) + 1).apply()
+            Answer.UNANSWERED -> {
+                prefs.edit().putInt("unanswered", prefs.getInt("unanswered", 0) + 1).apply()
+                // The tap always visibly does something: the question was closed, or Android did not show it.
+                Snack.show(activity, tr("اجازه‌ی میکروفون داده نشد؛ برای دیدن دوباره‌ی پرسش، دوباره بزنید.", "The microphone wasn't allowed; tap again to see the question again."))
+            }
             Answer.BLOCKED -> {
                 prefs.edit().putBoolean("refused", true).putInt("unanswered", 0).apply()   // blocked stays blocked
                 openAppSettings(activity)

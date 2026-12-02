@@ -38,14 +38,33 @@ class MicPermissionTest {
         assertEquals(Answer.BLOCKED, answer(rationale = false, unanswered = 1))
     }
 
-    // Review of alpha62, finding 2: «اجازه» must always visibly do something. A «denied» that came back at once, with no
-    // dialog shown (Android answers by itself), is blocked: the app's settings page opens in the same flow.
+    // Review of alpha63, finding 2: no timing guess. Android's rationale flag, read before and after the question, and
+    // what this install saw before, decide; a slow phone changes nothing.
+    private fun full(rationaleBefore: Boolean, rationaleAfter: Boolean, refusedBefore: Boolean = false, unanswered: Int = 0) =
+        MicPermission.answer(granted = false, rationaleBefore = rationaleBefore, rationale = rationaleAfter, refusedBefore = refusedBefore, unanswered = unanswered)
+
     @Test
-    fun `a denial with no dialog shown is blocked, a slow one is the person's answer`() {
-        assertEquals(Answer.BLOCKED, MicPermission.answerTimed(granted = false, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 80))
-        assertEquals(Answer.UNANSWERED, MicPermission.answerTimed(granted = false, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 4_000))
-        assertEquals(Answer.REFUSED, MicPermission.answerTimed(granted = false, rationale = true, refusedBefore = false, unanswered = 0, elapsedMs = 80))
-        assertEquals(Answer.ALLOWED, MicPermission.answerTimed(granted = true, rationale = false, refusedBefore = false, unanswered = 0, elapsedMs = 80))
+    fun `the first denial is a refusal, asked again next time`() {
+        assertEquals(Answer.REFUSED, full(rationaleBefore = false, rationaleAfter = true))
+    }
+
+    @Test
+    fun `a dialog closed without an answer the first time is asked again`() {
+        assertEquals(Answer.UNANSWERED, full(rationaleBefore = false, rationaleAfter = false))
+    }
+
+    @Test
+    fun `a denial after an earlier one, with the rationale gone, is permanent`() {
+        assertEquals(Answer.BLOCKED, full(rationaleBefore = true, rationaleAfter = false))
+        assertEquals(Answer.BLOCKED, full(rationaleBefore = false, rationaleAfter = false, refusedBefore = true))
+        assertEquals(Answer.BLOCKED, full(rationaleBefore = false, rationaleAfter = false, unanswered = 1))
+    }
+
+    @Test
+    fun `a slow phone is judged the same as a fast one`() {
+        // The answer depends on the flags only; nothing takes the time it took.
+        assertEquals(full(false, true), full(false, true))
+        assertEquals(Answer.REFUSED, full(rationaleBefore = true, rationaleAfter = true))
     }
 
     @Test

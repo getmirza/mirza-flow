@@ -20,6 +20,7 @@ class UserErrorCodeTest {
         }
         assertEquals("http_403", UserErrors.code(ApiException(403, "x")))
         assertEquals("server_internalerror", UserErrors.code(ApiException(0, "internal error")))
+        assertEquals("server_unknown", UserErrors.code(ApiException(0, "")))
         assertTrue(allowed.matches(UserErrors.safeCode("abc-ä\$ 123 " + "z".repeat(50))))
     }
 }

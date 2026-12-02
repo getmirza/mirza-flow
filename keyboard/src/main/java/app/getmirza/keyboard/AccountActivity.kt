@@ -155,8 +155,8 @@ class AccountActivity : android.app.Activity() {
 
     /** The report form and the microphone question, opened straight from the keyboard (alpha62: no "go to Settings"). */
     private lateinit var supportForm: SupportForm
-    /** When «اجازه» asked Android for the microphone (0: not from there), to tell a dialog from Android's own «no». */
-    private var micAskedAt = 0L
+    /** Android's rationale flag just before «اجازه» asked (review of alpha63: the standard check, no timing). */
+    private var micRationaleBefore = false
     private var supportSection: SettingsSection? = null
 
     private fun handleShortcuts(intent: Intent?) {
@@ -174,7 +174,7 @@ class AccountActivity : android.app.Activity() {
             if (mic.straightToSettings(mic.refusedBefore(this), shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))) {
                 mic.openAppSettings(this)
             } else {
-                micAskedAt = android.os.SystemClock.elapsedRealtime()
+                micRationaleBefore = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO)
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
             }
         }
@@ -355,8 +355,8 @@ class AccountActivity : android.app.Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_MIC) return
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
-        app.getmirza.qalam.MicPermission.afterResult(this, micAskedAt)
-        micAskedAt = 0L
+        app.getmirza.qalam.MicPermission.afterResult(this, micRationaleBefore)
+        micRationaleBefore = false
     }
 
     @Deprecated("Android's photo picker answers here")

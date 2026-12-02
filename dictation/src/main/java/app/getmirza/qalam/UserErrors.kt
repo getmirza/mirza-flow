@@ -36,7 +36,7 @@ object UserErrors {
      */
     fun code(error: Throwable?): String = safeCode(when (error) {
         null -> "unknown"
-        is ApiException -> if (error.code > 0) "http_${error.code}" else "server_" + safeCode(error.message.orEmpty()).ifEmpty { "error" }
+        is ApiException -> if (error.code > 0) "http_${error.code}" else "server_" + safeCode(error.message.orEmpty())
         else -> error.javaClass.simpleName.ifEmpty { "error" }
     })
 

@@ -21,6 +21,22 @@ class DictationControllerTest {
 
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
+    // Review of alpha63, finding 3 (toolkit v0.1.184, app/apps/transcribe/realtime.py): with `cleanup: true` the live
+    // link's finals stay raw (the server cleans the finished parts beside them); the text is cleaned once, by
+    // /dictation/cleanup named with the link's task, whose parts are then ready. The live text is never taken as cleaned.
+    @Test
+    fun `the live text stays raw and is cleaned once, by the cleanup call naming the link's task`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خب سلام "))
+        controller.release()
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("task-7"))
+        assertEquals("one cleanup, with the raw text and the task", "خب سلام دنیا" to "task-7", ports.cleanupArgs)
+        assertTrue("nothing written before the cleanup answers", ports.committed.isEmpty())
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()
@@ -1065,6 +1081,24 @@ class DictationControllerTest {
 
         assertTrue(controller.state is DictationState.Failed)
         assertEquals(1, kept)
+    }
+
+    // Review of alpha63, finding 1: "kept" only when the audio file really is on the phone. A spool that could not be
+    // written (open failed: here its folder is a plain file) keeps nothing, so «دوباره» is offered.
+    @Test
+    fun `a spool that could not be written offers «دوباره», not kept`() {
+        val notADir = java.io.File.createTempFile("spool", ".bin")
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(notADir), onAudioKept = {})
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(4)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
+        val failed = controller.state as DictationState.Failed
+        assertEquals(DictationState.FailAction.RETRY, failed.action)
+        assertTrue(failed.message != DictationController.AUDIO_KEPT_TEXT)
+        notADir.delete()
     }
 
     // Review of alpha62, finding 1: audio kept on the phone becomes text later by itself (DictationRecoveryWorker); no

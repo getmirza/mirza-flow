@@ -100,8 +100,10 @@ fun realtimeConfigJson(
     /** Words the recogniser should expect (spec ص۸), sent as `context.terms`; see keyboard/VOICE_COMMANDS.md. */
     terms: List<String> = emptyList(),
     /**
-     * The person's cleanup is on (toolkit 0.1.184: the server cleans the text itself, fast). Sent as `cleanup: true`
-     * only when no rewrite [style] is chosen; /dictation/cleanup is unchanged.
+     * The person's cleanup is on. Sent as `cleanup: true` only when no rewrite [style] is chosen. Toolkit 0.1.184
+     * (app/apps/transcribe/realtime.py): the live link's text stays raw; the server cleans its finished parts while the
+     * person speaks, and /dictation/cleanup named with the link's task returns those parts at once. The app still makes
+     * that one cleanup call, unchanged.
      */
     cleanup: Boolean = false,
     style: String? = null,

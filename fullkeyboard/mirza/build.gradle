@@ -242,20 +242,33 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
     doLast {
         def apks = fileTree("${buildDir}/outputs/apk/release") { include '*.apk' }.files
         if (apks.isEmpty()) throw new GradleException('checkReleaseNoDebugMic: no release APK')
+        def needles = ['MirzaDebugMicInput', 'mic_test.pcm', 'test-mic.pcm', 'debugmic']
         apks.each { apk ->
             def zip = new java.util.zip.ZipFile(apk)
             try {
-                zip.entries().findAll { it.name.endsWith('.dex') || it.name == 'AndroidManifest.xml' }.each { e ->
+                // Every entry: its name, and the contents of code, the manifest, resources and every asset (review of
+                // alpha63). Native libraries (.so) and the big model files are names-only: they hold no app strings.
+                zip.entries().each { e ->
+                    for (needle in needles) {
+                        if (e.name.toLowerCase().contains(needle.toLowerCase()))
+                            throw new GradleException("checkReleaseNoDebugMic: entry name ${e.name} in ${apk.name}")
+                    }
+                    if (e.isDirectory() || e.name.endsWith('.so')) return
+                    def scan = e.name.endsWith('.dex') || e.name == 'AndroidManifest.xml' || e.name == 'resources.arsc' ||
+                        e.name.startsWith('assets/') || e.name.startsWith('res/') || e.name.startsWith('META-INF/')
+                    if (!scan) return
                     def bytes = zip.getInputStream(e).bytes
-                    for (needle in ['MirzaDebugMicInput', 'mic_test.pcm', 'test-mic.pcm']) {
-                        // dex strings are MUTF-8; the binary manifest's are UTF-16.
-                        def found = new String(bytes, 'ISO-8859-1').contains(needle) || new String(bytes, 'UTF-16LE').contains(needle)
-                        if (found) throw new GradleException("checkReleaseNoDebugMic: ${needle} found in ${apk.name}!${e.name}")
+                    def ascii = new String(bytes, 'ISO-8859-1')
+                    def utf16 = new String(bytes, 'UTF-16LE')
+                    for (needle in needles) {
+                        // dex strings are MUTF-8; the binary manifest's and resources' are UTF-16 (or UTF-8).
+                        if (ascii.contains(needle) || utf16.contains(needle))
+                            throw new GradleException("checkReleaseNoDebugMic: ${needle} found in ${apk.name}!${e.name}")
                     }
                 }
             } finally { zip.close() }
         }
-        println "checkReleaseNoDebugMic: ${apks*.name} carry no debug microphone"
+        println "checkReleaseNoDebugMic: ${apks*.name} carry no debug microphone (every entry scanned)"
     }
 }
 afterEvaluate {

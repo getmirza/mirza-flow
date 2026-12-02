@@ -168,19 +168,26 @@ class MirzaSettingsReviewTest {
         assertEquals("با ورود، یک هفته دیکته‌ی رایگان", t[t.indexOf("اشتراک‌ها") + 1])
     }
 
-    // Review of alpha62, finding 2: the keyboard's «اجازه» opens Settings with EXTRA_ASK_MIC; one tap always visibly does
-    // something. First time: Android is asked; a «denied» that comes back at once (no dialog) opens the app's page.
+    // Review of alpha62, finding 2, and alpha63, finding 2: one tap on the keyboard's «اجازه» always visibly does
+    // something. First time with no rationale before or after (the question closed, or Android did not show it): a
+    // line says so and the next tap asks again; the second such answer is permanent and opens the app's page.
     @Test
-    fun `«اجازه» asks once, and a denial with no dialog opens the app's settings page at once`() {
+    fun `«اجازه» asks once, a closed question says so, and the next denial opens the app's settings page`() {
         app.denyPermissions(Manifest.permission.RECORD_AUDIO)
         context.getSharedPreferences("mic_permission", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        val intent = android.content.Intent(context, AccountActivity::class.java).putExtra(app_VoicePanel.EXTRA_ASK_MIC, true)
-        val activity = Robolectric.buildActivity(AccountActivity::class.java, intent).setup().get()
-        idle()
-        assertEquals(Manifest.permission.RECORD_AUDIO, shadowOf(activity).lastRequestedPermission.requestedPermissions.single())
-        activity.onRequestPermissionsResult(shadowOf(activity).lastRequestedPermission.requestCode,
-            arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
-        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
+        fun tap(): android.content.Intent? {
+            val intent = android.content.Intent(context, AccountActivity::class.java).putExtra(app_VoicePanel.EXTRA_ASK_MIC, true)
+            val activity = Robolectric.buildActivity(AccountActivity::class.java, intent).setup().get()
+            idle()
+            val asked = shadowOf(activity).lastRequestedPermission ?: return shadowOf(activity).nextStartedActivity
+            assertEquals(Manifest.permission.RECORD_AUDIO, asked.requestedPermissions.single())
+            activity.onRequestPermissionsResult(asked.requestCode, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_DENIED))
+            idle()
+            return generateSequence { shadowOf(activity).nextStartedActivity }.firstOrNull { it.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
+        }
+        assertEquals("first: no settings page, a line instead", null, tap())
+        assertEquals(1, context.getSharedPreferences("mic_permission", android.content.Context.MODE_PRIVATE).getInt("unanswered", 0))
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, tap()?.action)
     }
 
     @Test
