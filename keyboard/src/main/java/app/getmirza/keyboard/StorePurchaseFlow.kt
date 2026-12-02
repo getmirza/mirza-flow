@@ -32,8 +32,12 @@ class StorePurchaseFlow<P>(
 
     var connected = false
         private set
-    private var restoring = false
-    private var handing = false
+    /** When the restore or the hand-over in progress started (null: none); each ends after [STEP_TIMEOUT_MS]. */
+    private var restoringSince: Long? = null
+    private var handingSince: Long? = null
+    /** Answers of a restore or hand-over that was given up (timeout, lost connection) are not acted on. */
+    private var restoreId = 0
+    private var handId = 0
     private var launchedAt: Long? = null
     private var launchId = 0
     private var pending = PendingPurchase(null)
@@ -45,9 +49,24 @@ class StorePurchaseFlow<P>(
             return launchedAt != null
         }
 
+    private val restoring: Boolean get() = restoringSince != null
+    private val handing: Boolean get() = handingSince != null
+
     val busy: Boolean get() = restoring || handing || purchasing
 
-    /** The plan chosen on «اشتراک‌ها», when the screen opens. */
+    /** A restore or hand-over that has run for [STEP_TIMEOUT_MS] is given up, and the person is told (review of alpha55). */
+    private fun expireSteps() {
+        val t = now()
+        var expired = false
+        restoringSince?.let { if (t - it >= STEP_TIMEOUT_MS) { restoringSince = null; restoreId++; expired = true } }
+        handingSince?.let { if (t - it >= STEP_TIMEOUT_MS) { handingSince = null; handId++; expired = true } }
+        if (expired) say(timeoutText())
+    }
+
+    /** The plan chosen on «اشتراک‌ها» and not yet acted on; the screen saves it when Android makes it again. */
+    val waitingPlan: String? get() = pending.waitingSku
+
+    /** The plan chosen on «اشتراک‌ها», when the screen opens (or the saved [waitingPlan] when it is made again). */
     fun choose(sku: String?) { pending = PendingPurchase.of(sku) }
 
     fun onConnected() {
@@ -55,7 +74,14 @@ class StorePurchaseFlow<P>(
         restore(silent = true)
     }
 
-    fun onDisconnected() { connected = false }
+    /** The store's connection is gone: nothing in progress will answer now. */
+    fun onDisconnected() {
+        connected = false
+        restoringSince = null
+        handingSince = null
+        restoreId++
+        handId++
+    }
 
     /** The screen is in front again: a payment screen that gave no answer has ended. */
     fun onResume() { launchedAt = null }
@@ -66,13 +92,16 @@ class StorePurchaseFlow<P>(
             if (!silent) say(texts.notConnected)
             return
         }
+        expireSteps()
         if (busy) {
             if (!silent) sayBusy()
             return
         }
-        restoring = true
+        restoringSince = now()
+        val id = ++restoreId
         billing.queryOwned { owned ->
-            restoring = false
+            if (id != restoreId) return@queryOwned
+            restoringSince = null
             if (owned == null) {
                 if (!silent) say(texts.readFailed) else if (pending.restoreFailed()) say(texts.notBought)
                 return@queryOwned
@@ -92,6 +121,7 @@ class StorePurchaseFlow<P>(
             say(texts.notConnected)
             return
         }
+        expireSteps()
         if (busy) {
             sayBusy()
             return
@@ -104,6 +134,7 @@ class StorePurchaseFlow<P>(
     fun newPlan(sku: String?) {
         val chosen = PendingPurchase.of(sku)
         if (!chosen.waiting) return
+        expireSteps()
         if (purchasing) {
             sayBusy()
             return
@@ -128,9 +159,11 @@ class StorePurchaseFlow<P>(
     }
 
     private fun handOver(purchases: List<P>, silent: Boolean, earlier: Boolean) {
-        handing = true
+        handingSince = now()
+        val id = ++handId
         billing.handOver(purchases, silent, earlier) {
-            handing = false
+            if (id != handId) return@handOver
+            handingSince = null
             if (pending.waiting && connected) restore(silent = true)
         }
     }
@@ -139,6 +172,10 @@ class StorePurchaseFlow<P>(
 
     companion object {
         const val LAUNCH_TIMEOUT_MS = 120_000L
+        /** A restore or a hand-over to the shop that has not ended by then is given up. */
+        const val STEP_TIMEOUT_MS = 60_000L
+
+        fun timeoutText() = tr("پاسخ دیر شد؛ دوباره امتحان کنید.", "That took too long; try again.")
 
         fun waitText() = tr("چند لحظه صبر کنید؛ خریدهای قبلی در حال بررسی است.", "One moment: earlier purchases are being checked.")
         fun openText() = tr("صفحه‌ی پرداخت باز است؛ اول آن را تمام یا لغو کنید.", "The payment screen is open; finish or cancel it first.")
@@ -147,3 +184,13 @@ class StorePurchaseFlow<P>(
 
 /** Myket: only a purchase in the purchased state counts (0; 1 canceled, 2 refunded). Packs are one-off, with no expiry. */
 fun myketOwnedNow(purchaseState: Int): Boolean = purchaseState == 0
+
+/**
+ * The Myket purchases the screen and the background sync send to the shop and consume (review of alpha55, finding 1):
+ * paid ones ([myketOwnedNow]) of packs this app sells ([myketRestorableSkus]).
+ */
+fun <T> myketCountable(purchases: List<T>, sku: (T) -> String, state: (T) -> Int): List<T> {
+    val paid = purchases.filter { myketOwnedNow(state(it)) }
+    val ours = myketRestorableSkus(paid.map(sku)).toSet()
+    return paid.filter { sku(it) in ours }
+}

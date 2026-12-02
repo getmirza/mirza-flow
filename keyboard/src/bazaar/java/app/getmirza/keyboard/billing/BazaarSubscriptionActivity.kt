@@ -90,7 +90,8 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید اشتراک، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a subscription.")
             return
         }
-        if (savedInstanceState == null) flow.choose(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
+        // Made again by Android (process ended while away, review of alpha55): the plan still waiting goes on.
+        flow.choose(if (savedInstanceState == null) intent.getStringExtra(SubscriptionPlans.EXTRA_SKU) else savedInstanceState.getString(STATE_PLAN))
         drawPlans(prices = emptyMap())
         refreshStatus()
         payment = Payment(this, PaymentConfiguration(localSecurityCheck = SecurityCheck.Disable))
@@ -119,6 +120,11 @@ class BazaarSubscriptionActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         flow.onResume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PLAN, flow.waitingPlan)
     }
 
     override fun onDestroy() {
@@ -223,5 +229,9 @@ class BazaarSubscriptionActivity : ComponentActivity() {
 
     private fun say(text: String) {
         message.text = text
+    }
+
+    private companion object {
+        const val STATE_PLAN = "waiting_plan"
     }
 }

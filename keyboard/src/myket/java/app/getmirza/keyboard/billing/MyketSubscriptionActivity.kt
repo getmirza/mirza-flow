@@ -7,12 +7,11 @@ import app.getmirza.keyboard.BuildConfig
 import app.getmirza.keyboard.CoinPacks
 import app.getmirza.keyboard.MyketPurchaseDecision
 import app.getmirza.keyboard.StorePurchaseFlow
-import app.getmirza.keyboard.myketOwnedNow
+import app.getmirza.keyboard.myketCountable
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionPlans
 import app.getmirza.keyboard.describe
 import app.getmirza.keyboard.myketPurchaseDecision
-import app.getmirza.keyboard.myketRestorableSkus
 import app.getmirza.qalam.ApiException
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.MATCH
@@ -92,7 +91,8 @@ class MyketSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید بسته، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a pack.")
             return
         }
-        if (savedInstanceState == null) flow.choose(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
+        // Made again by Android (process ended while away, review of alpha55): the plan still waiting goes on.
+        flow.choose(if (savedInstanceState == null) intent.getStringExtra(SubscriptionPlans.EXTRA_SKU) else savedInstanceState.getString(STATE_PLAN))
         drawPlans()
         refreshStatus()
         connect()
@@ -109,6 +109,11 @@ class MyketSubscriptionActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         flow.onResume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PLAN, flow.waitingPlan)
     }
 
     override fun onDestroy() {
@@ -185,9 +190,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     prices = sellableSkus.mapNotNull { sku -> inventory.getSkuDetails(sku)?.price?.let { sku to it } }.toMap()
                     drawPlans()
                     // Only packs of ours that are paid and not canceled or refunded (review of alpha54, finding 8).
-                    val purchases = inventory.allPurchases.filter { myketOwnedNow(it.purchaseState) }
-                    val ours = myketRestorableSkus(purchases.map { it.sku }).toSet()
-                    done(purchases.filter { it.sku in ours })
+                    done(myketCountable(inventory.allPurchases, { it.sku }, { it.purchaseState }))
                 }
             }.onFailure {
                 api.logTelemetry("myket_inventory_failed", mapOf("error" to it.javaClass.simpleName))
@@ -334,6 +337,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private companion object {
         // The shop binds the purchase token to the signed-in account; the payload contains no credential or identity.
         const val DEVELOPER_PAYLOAD = "mirza-keyboard"
+        const val STATE_PLAN = "waiting_plan"
         /** The chosen plan was not bought because Myket's earlier purchases could not be read first. */
         val NOT_BOUGHT get() = tr("خریدهای قبلی از مایکت خوانده نشد، برای همین خرید انجام نشد. اگر بسته می‌خواهید، دوباره روی آن بزنید.", "Earlier Myket purchases could not be read, so nothing was bought. Tap the pack again if you want it.")
     }

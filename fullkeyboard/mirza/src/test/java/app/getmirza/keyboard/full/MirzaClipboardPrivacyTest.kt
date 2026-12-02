@@ -236,6 +236,55 @@ class MirzaClipboardPrivacyTest {
         for (w in listOf("سلام", "https://getmirza.ir/app", "hello")) assertFalse(w, MirzaClipboard.looksSecret(w))
     }
 
+    // Review of alpha55, finding 6: links and e-mail addresses are not secrets, whatever their letters.
+    @Test
+    fun `ک۱ links and e-mail addresses are not taken for secrets`() {
+        for (t in listOf("https://Example.com/Ab1?x=2", "http://a.B/c1", "www.Site2.Com/Path", "Sara.K2@Example.com", "ftp://Files.Org/a1"))
+            assertFalse(t, MirzaClipboard.looksSecret(t))
+        for (t in listOf("Xk7#pQ2v", "Pa55word!", "839201")) assertTrue(t, MirzaClipboard.looksSecret(t))
+    }
+
+    // Review of alpha55, finding 4: a secret-looking or marked copy is not kept by a tap on its pin either; an
+    // ordinary copy of unknown source still is.
+    @Test
+    fun `ک۱ a secret-looking or marked copy cannot be pinned, an ordinary one can`() {
+        fun tick() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        copyAt("Xk7#pQ2v", System.currentTimeMillis())
+        val a = clipboard().apply { onStartInput(textField) }
+        assertFalse(a.canPinSystemClip())
+        assertFalse(a.pinSystemClip())
+        a.stop()
+        tick()
+        val marked = ClipData.newPlainText("", "یک متن علامت‌خورده")
+        marked.description.extras = android.os.PersistableBundle().apply { putBoolean(MirzaClipboard.EXTRA_IS_SENSITIVE, true) }
+        system.setPrimaryClip(marked)
+        val b = clipboard().apply { onStartInput(textField) }
+        assertFalse(b.pinSystemClip())
+        b.stop()
+        tick()
+        copyAt("یک یادداشت عادی", System.currentTimeMillis())
+        MirzaClipStore.setHistoryOn(context, false)
+        val c = clipboard().apply { onStartInput(textField) } // history off: not kept by itself
+        MirzaClipStore.setHistoryOn(context, true)
+        assertTrue(c.pinSystemClip())
+        assertEquals(listOf("یک یادداشت عادی"), c.store.items.map { it.text })
+        assertFalse(c.store.items.any { it.text == "Xk7#pQ2v" || it.text == "یک متن علامت‌خورده" })
+    }
+
+    // Review of alpha55, finding 5: a copy without Android's copy time cannot be known again later, so one first met
+    // at a keyboard open is never kept by itself (it would come back in after the history is turned on).
+    @Test
+    fun `ک۱ a copy with no copy time met at a keyboard open is not kept by itself`() {
+        system.setPrimaryClip(ClipData.newPlainText("", "بی‌زمان"))
+        android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(system.primaryClip!!.description, 0L)
+        assertEquals(0L, system.primaryClipDescription!!.timestamp)
+        MirzaClipStore.setHistoryOn(context, false)
+        clipboard().apply { onStartInput(textField); stop() }
+        MirzaClipStore.setHistoryOn(context, true)
+        val after = clipboard().apply { onStartInput(textField) }
+        assertFalse(after.store.items.toString(), after.store.items.any { it.text == "بی‌زمان" })
+    }
+
     @Test
     fun `ک۱ a copy made while the keyboard was closed is not kept while the person's private switch is on`() {
         personPrivate = true

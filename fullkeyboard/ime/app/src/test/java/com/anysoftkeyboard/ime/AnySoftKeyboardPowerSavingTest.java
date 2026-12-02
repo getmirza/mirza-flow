@@ -43,8 +43,6 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
 
   @Test
   public void testAskForSuggestionsIfInLowBatteryButPrefIsDisabled() {
-    SharedPrefsHelper.setPrefsValue(
-        R.string.settings_key_power_save_mode_suggestions_control, false);
     PowerSavingTest.sendBatteryState(true);
     mAnySoftKeyboardUnderTest.simulateTextTyping("h");
     verifySuggestions(true, "h", "he");
@@ -274,7 +272,6 @@ public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
     simulateFinishInputFlow();
 
     SharedPrefsHelper.setPrefsValue(R.string.settings_key_gesture_typing, true);
-    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode_gesture_control, true);
 
     simulateOnStartInputFlow();
 

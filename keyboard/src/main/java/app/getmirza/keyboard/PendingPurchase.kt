@@ -16,6 +16,9 @@ class PendingPurchase(private var sku: String?) {
 
     val waiting: Boolean get() = sku != null
 
+    /** The plan still waiting, to keep it when the screen is made again. */
+    val waitingSku: String? get() = sku
+
     /** The store's restore query answered; [ownedAny]: a purchase of ours is owned and not yet used. */
     fun restored(ownedAny: Boolean): Next {
         val chosen = sku ?: return Next.Nothing

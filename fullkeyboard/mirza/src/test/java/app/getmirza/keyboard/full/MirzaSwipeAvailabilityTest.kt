@@ -47,7 +47,6 @@ class MirzaSwipeAvailabilityTest {
     @Before
     fun setUp() {
         SharedPrefsHelper.setPrefsValue(R.string.settings_key_gesture_typing, true)
-        SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode_gesture_control, true)
         Monitoring.errors = object : Monitoring.ErrorSink {
             override fun setUser(id: String?) {}
             override fun setTag(key: String, value: String) {}

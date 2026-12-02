@@ -132,6 +132,83 @@ class StorePurchaseFlowTest {
         assertTrue(store.launches.isEmpty())
     }
 
+    // Review of alpha55, finding 1: the keyboard's background sync (MyketPurchaseSync) and the Myket screen use one
+    // filter; a canceled (1) or refunded (2) purchase is never sent to the shop or consumed.
+    private data class P(val sku: String, val state: Int)
+
+    @Test fun `myket sync and screen send only paid packs of ours`() {
+        val all = listOf(P("dictation_1h_monthly", 0), P("dictation_5h_monthly", 1), P("dictation_10h_monthly", 2), P("someone_else", 0))
+        assertEquals(listOf(P("dictation_1h_monthly", 0)), myketCountable(all, { it.sku }, { it.state }))
+    }
+
+    // Review of alpha55, finding 3: a restore or a hand-over that never ends does not block the screen for good.
+    @Test fun `a store that never answers the restore frees the screen after the timeout and says so`() {
+        flow.choose(plan)
+        flow.onConnected()
+        now += StorePurchaseFlow.STEP_TIMEOUT_MS
+        flow.tap(plan)
+        assertEquals(listOf(StorePurchaseFlow.timeoutText()), said.take(1))
+        assertEquals("the tap after the timeout goes", listOf(plan), store.launches.map { it.first })
+        // The restore's late answer buys nothing: the plan was dropped by the tap.
+        store.queries.single()(emptyList())
+        assertEquals(1, store.launches.size)
+    }
+
+    @Test fun `a lost connection frees a restore and a hand-over in progress`() {
+        flow.onConnected()
+        flow.onDisconnected()
+        flow.onConnected()
+        assertEquals("a fresh restore runs", 2, store.queries.size)
+        store.queries[1](listOf("token-9"))
+        assertEquals(1, store.handed.size)
+        flow.onDisconnected()
+        flow.onConnected()
+        assertEquals(3, store.queries.size)
+    }
+
+    @Test fun `a paid answer that comes after the timeout is still handed over`() {
+        flow.onConnected()
+        store.queries.single()(emptyList())
+        flow.tap(plan)
+        now += StorePurchaseFlow.LAUNCH_TIMEOUT_MS
+        flow.tap(plan) // the first payment is taken as ended; a second one opens
+        store.launches[0].second("token-late")
+        assertEquals(Triple(listOf("token-late"), false, false), store.handed.single())
+    }
+
+    @Test fun `a hand-over that never ends frees the screen after the timeout`() {
+        flow.onConnected()
+        store.queries.single()(listOf("token-1"))
+        assertEquals(1, store.handed.size)
+        flow.tap(plan)
+        assertTrue(store.launches.isEmpty())
+        now += StorePurchaseFlow.STEP_TIMEOUT_MS
+        flow.tap(plan)
+        assertEquals(1, store.launches.size)
+    }
+
+    @Test fun `a new plan during the hand-over is bought after it, through a fresh restore`() {
+        flow.onConnected()
+        store.queries.single()(listOf("token-1"))
+        flow.newPlan(plan)
+        assertTrue(store.launches.isEmpty())
+        store.handDone.single()()
+        assertEquals(2, store.queries.size)
+        store.queries[1](emptyList())
+        assertEquals(listOf(plan), store.launches.map { it.first })
+    }
+
+    // Review of alpha55, finding 8: the screen keeps the waiting plan when Android makes it again (it saves
+    // [waitingPlan] and gives it back to [choose]); once the restore answered, nothing is kept.
+    @Test fun `the waiting plan is kept until the restore answered`() {
+        flow.choose(plan)
+        assertEquals(plan, flow.waitingPlan)
+        flow.onConnected()
+        assertEquals(plan, flow.waitingPlan)
+        store.queries.single()(listOf("token-1"))
+        assertEquals(null, flow.waitingPlan)
+    }
+
     @Test fun `myket counts only purchases in the purchased state`() {
         assertTrue(myketOwnedNow(purchaseState = 0))
         assertTrue(!myketOwnedNow(purchaseState = 1))
