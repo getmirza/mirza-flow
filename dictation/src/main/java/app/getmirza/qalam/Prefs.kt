@@ -145,8 +145,11 @@ class Prefs(private val context: Context) {
      * app's Settings shows a card about it until «اشتراک‌ها» is opened (owner, 1 Dec).
      */
     var subscriptionEnded: String
-        get() = prefs.getString("subscription_ended", "").orEmpty()
-        set(value) = prefs.edit().putString("subscription_ended", value).apply()
+        // Kept as «user id, newline, value», so another account on this phone is not told (merge review, 3 Dec).
+        get() = prefs.getString("subscription_ended", "").orEmpty().let { raw ->
+            if ('\n' !in raw) "" else raw.substringAfter('\n').takeIf { raw.substringBefore('\n') == userId }.orEmpty()
+        }
+        set(value) = prefs.edit().putString("subscription_ended", if (value.isEmpty()) "" else "$userId\n$value").apply()
 
     /**
      * The account whose library record and conversations are kept on this phone ([userId] at the time). Empty until the

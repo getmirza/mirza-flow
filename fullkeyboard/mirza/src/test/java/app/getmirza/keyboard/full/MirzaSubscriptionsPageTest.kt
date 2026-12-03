@@ -250,4 +250,15 @@ class MirzaSubscriptionsPageTest {
         assertFalse(t.toString(), t.any { it.startsWith("•") })
         assertEquals(t.toString(), 1, t.count { it == "دیکته‌ی آنلاین، ماهانه" })
     }
+
+    // Merge review, 3 Dec: «the gift ran out» belongs to the account it happened to, like the last known status.
+    @Test fun `an ended gift is said only to the account it ended for`() {
+        prefs.userId = "user-1"
+        prefs.subscriptionEnded = "gift"
+        assertEquals("gift", prefs.subscriptionEnded)
+        prefs.userId = "user-2"
+        assertEquals("", prefs.subscriptionEnded)
+        prefs.userId = "user-1"
+        assertEquals("gift", prefs.subscriptionEnded)
+    }
 }
