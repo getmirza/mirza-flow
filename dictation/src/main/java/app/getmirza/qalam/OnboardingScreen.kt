@@ -403,7 +403,9 @@ class OnboardingScreen(
             hint = tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”")
             gravity = Gravity.TOP or Gravity.START
             minLines = 2
-            maxLines = 4 // a long dictation scrolls inside the field: «ادامه» stays above the keyboard (review, 3 Dec)
+            // A long dictation scrolls inside the field, so «ادامه» stays above the keyboard (review, 3 Dec). On a small
+            // phone (360x640, seen on the emulator) only two lines fit with the keyboard open.
+            maxLines = if (activity.resources.configuration.screenHeightDp < 720) 2 else 4
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
