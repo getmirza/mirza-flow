@@ -307,6 +307,7 @@ class PointerTracker {
     if (mKeyAlreadyProcessed) {
       return;
     }
+    mirzaSymbolsSlide(x, y);
     final KeyState keyState = mKeyState;
     final int oldKeyIndex = keyState.getKeyIndex();
     int keyIndex = keyState.onMoveKey(x, y);
@@ -374,6 +375,32 @@ class PointerTracker {
       }
     }
     showKeyPreviewAndUpdateKey(keyState.getKeyIndex());
+  }
+
+  /**
+   * The finger left «۱۲۳» (see AnyKeyboardView.MirzaSymbolsSlide): the key is released, the symbols page opens, and the touch goes on
+   * as one that came from no key, so the next key under the finger is pressed on the new page and typed on the lift.
+   */
+  private void mirzaSymbolsSlide(int x, int y) {
+    final AnyKeyboardView.MirzaSymbolsSlide slide = AnyKeyboardView.sMirzaSymbolsSlide;
+    final int index = mKeyState.getKeyIndex();
+    final Keyboard.Key key = getKey(index);
+    if (slide == null
+        || key == null
+        || key.getPrimaryCode() != KeyCodes.MODE_SYMBOLS
+        || key.isInside(x, y)
+        || mProxy.isAtTwoFingersState()
+        || isInGestureTyping()
+        || !slide.symbolsSlideAllowed()) {
+      return;
+    }
+    mHandler.cancelLongPressTimer();
+    mProxy.hidePreview(index, this);
+    updateKey(NOT_A_KEY);
+    if (mListener != null) mListener.onRelease(KeyCodes.MODE_SYMBOLS);
+    slide.openSymbolsForSlide();
+    mKeyboardLayoutHasBeenChanged = false;
+    mKeyState.onMoveToNewKey(NOT_A_KEY, x, y);
   }
 
   void onUpEvent(int x, int y, long eventTime) {

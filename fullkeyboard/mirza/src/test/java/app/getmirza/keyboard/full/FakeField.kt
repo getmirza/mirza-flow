@@ -185,7 +185,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     }
 
     private fun put(value: CharSequence, asComposing: Boolean, newCursor: Int) {
-        val range = if (selStart != selEnd) intArrayOf(selStart, selEnd) else composed()
+        val range = if (selStart != selEnd) intArrayOf(minOf(selStart, selEnd), maxOf(selStart, selEnd)) else composed()
         text.replace(range[0], range[1], value)
         text.removeSpan(composing)
         if (asComposing) text.setSpan(composing, range[0], range[0] + value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -197,10 +197,12 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     val beforeReads = HashMap<Int, Int>()
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
         beforeReads[n] = (beforeReads[n] ?: 0) + 1
-        return afterRead(if (nullReplies) null else value.substring(maxOf(0, selStart - n), selStart))
+        val lo = minOf(selStart, selEnd) // a reversed selection reads as Android's BaseInputConnection reads it
+        return afterRead(if (nullReplies) null else value.substring(maxOf(0, lo - n), lo))
     }
-    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = if (nullReplies) null else value.substring(selEnd, minOf(text.length, selEnd + n))
-    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(selStart, selEnd)
+    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? =
+        if (nullReplies) null else maxOf(selStart, selEnd).let { hi -> value.substring(hi, minOf(text.length, hi + n)) }
+    override fun getSelectedText(flags: Int): CharSequence? = if (nullReplies || nullSelection) null else value.substring(minOf(selStart, selEnd), maxOf(selStart, selEnd))
 
     /** One coherent answer, as an Android 12+ text field gives it. */
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
@@ -304,9 +306,13 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     /** Every key-up event the keyboard sent, whole. */
     val keyUps = mutableListOf<KeyEvent>()
 
+    /** A Shift key is down (sent as its own key event). */
+    private var shiftHeld = false
+
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) keyDowns += event
         if (event.action == KeyEvent.ACTION_UP) keyUps += event
+        if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT) shiftHeld = event.action == KeyEvent.ACTION_DOWN
         if (event.action != KeyEvent.ACTION_UP) return true
         sentKeys += event.keyCode
         when (event.keyCode) {
@@ -318,22 +324,26 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
             }
             KeyEvent.KEYCODE_ENTER -> commitText("\n", 1)
             // An editor's arrow keys up and down: one line, the same place in it, or the start or end of the text.
+            // With Shift (held as a key or in the event) the selection's moving end goes and its anchor stays.
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val v = text.toString()
-                val lineStart = v.lastIndexOf('\n', selStart - 1) + 1
-                val column = selStart - lineStart
-                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (lineStart == 0) move(0) else {
+                val selecting = event.isShiftPressed || shiftHeld
+                val from = if (selecting) selEnd else selStart
+                val lineStart = v.lastIndexOf('\n', from - 1) + 1
+                val column = from - lineStart
+                val to = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    if (lineStart == 0) 0 else {
                         val prevStart = v.lastIndexOf('\n', lineStart - 2) + 1
-                        move(minOf(prevStart + column, lineStart - 1))
+                        minOf(prevStart + column, lineStart - 1)
                     }
                 } else {
-                    val lineEnd = v.indexOf('\n', selStart).let { if (it < 0) v.length else it }
-                    if (lineEnd == v.length) move(v.length) else {
+                    val lineEnd = v.indexOf('\n', from).let { if (it < 0) v.length else it }
+                    if (lineEnd == v.length) v.length else {
                         val nextEnd = v.indexOf('\n', lineEnd + 1).let { if (it < 0) v.length else it }
-                        move(minOf(lineEnd + 1 + column, nextEnd))
+                        minOf(lineEnd + 1 + column, nextEnd)
                     }
                 }
+                if (selecting) move(selStart, to) else move(to)
             }
             KeyEvent.KEYCODE_SPACE -> commitText(" ", 1)
         }

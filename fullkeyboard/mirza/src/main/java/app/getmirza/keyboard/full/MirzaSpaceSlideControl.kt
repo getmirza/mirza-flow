@@ -33,6 +33,11 @@ class MirzaSpaceSlideControl(
     private var targetReported = false
     /** A line move sent arrow keys: the line is read again before the next sideways step. */
     private var lineMoved = false
+    /** A second finger touched (coordinator, 3 Dec, iPhone): the slide moves the end of a selection from [anchor]. */
+    private var selecting = false
+    private var anchor = 0
+    /** The selection's moving end, as the slide last set it (null: unknown after a line move until read). */
+    private var focus: Int? = null
 
     override fun onSpaceSlideStart(held: Boolean) {
         pressCancelled()
@@ -41,11 +46,32 @@ class MirzaSpaceSlideControl(
         target = null
         targetReported = false
         lineMoved = false
+        selecting = false
+        focus = null
         readLine()
+    }
+
+    /** Where the cursor (or the selection's moving end) is now; an editor read only after a line move. */
+    private fun placeNow(): Int? {
+        focus?.let { return it }
+        target?.let { return it }
+        if (!lineMoved) return selection().second
+        val et = runCatching { connection()?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull() ?: return null
+        val start = et.startOffset + et.selectionStart
+        val end = et.startOffset + et.selectionEnd
+        return if (selecting && end == anchor) start else end
+    }
+
+    override fun onSpaceSlideSelect() {
+        if (!active || selecting) return
+        anchor = placeNow() ?: return
+        selecting = true
+        focus = anchor
     }
 
     private fun readLine() {
         val ic = connection() ?: return
+        if (selecting) return readLineAtFocus(ic)
         val (selStart, selEnd) = selection()
         val before = runCatching { ic.getTextBeforeCursor(MirzaCursorSlide.WINDOW, 0) }.getOrNull() ?: return
         val selected = if (selEnd > selStart) runCatching { ic.getSelectedText(0) }.getOrNull() ?: "" else ""
@@ -63,6 +89,23 @@ class MirzaSpaceSlideControl(
         slide = MirzaCursorSlide(line, at)
     }
 
+    /** The line around the selection's moving end, from one read of the editor's text. */
+    private fun readLineAtFocus(ic: InputConnection) {
+        val et = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull() ?: return
+        val text = et.text ?: return
+        val start = et.startOffset + et.selectionStart
+        val end = et.startOffset + et.selectionEnd
+        val at = (focus ?: if (end == anchor) start else end) - et.startOffset
+        if (at < 0 || at > text.length) return
+        val (line, inLine) = MirzaCursorSlide.line(
+            text.subSequence(maxOf(0, at - MirzaCursorSlide.WINDOW), at),
+            text.subSequence(at, minOf(text.length, at + MirzaCursorSlide.WINDOW)),
+        )
+        focus = at + et.startOffset
+        lineStart = at + et.startOffset - inLine
+        slide = MirzaCursorSlide(line, inLine)
+    }
+
     /**
      * Owner, 29 Nov (Samsung: hold space, then move the cursor up and down too). The editor moves the cursor one line
      * on the screen with the arrow key. Only in a field of several lines, and never past the start or end of the text:
@@ -71,6 +114,7 @@ class MirzaSpaceSlideControl(
     override fun onSpaceSlideLine(up: Boolean) {
         if (!active || !multiLine()) return
         val ic = connection() ?: return
+        if (selecting) return selectLine(ic, up)
         val edge = runCatching { if (up) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0) }.getOrNull()
         if (edge.isNullOrEmpty()) return
         stepStarts()
@@ -82,11 +126,39 @@ class MirzaSpaceSlideControl(
         target = null
     }
 
+    /**
+     * A line up or down for the selection's moving end: Shift with the arrow key, as a hardware keyboard selects. Only
+     * when that end is not at the text's start (up) or end (down), so no arrow key can carry the focus away.
+     */
+    private fun selectLine(ic: InputConnection, up: Boolean) {
+        val et = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull() ?: return
+        val text = et.text ?: return
+        val end = (focus ?: (et.startOffset + et.selectionEnd)) - et.startOffset
+        // At the text's start or end no arrow is sent (a shorter answer than the whole text only stops it sooner).
+        if (if (up) end <= 0 && et.startOffset == 0 else end >= text.length) return
+        stepStarts()
+        val code = if (up) android.view.KeyEvent.KEYCODE_DPAD_UP else android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        val shift = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+        val shiftKey = android.view.KeyEvent.KEYCODE_SHIFT_LEFT
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, shiftKey, 0, shift))
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, shift))
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, code, 0, shift))
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, shiftKey, 0, 0))
+        lineMoved = true
+        slide = null
+        target = null
+        focus = null
+    }
+
     override fun onSpaceSlideStep(left: Boolean) {
         if (slide == null && lineMoved) readLine()
         val offset = slide?.step(left) ?: return // the line's edge: nothing moves
         val place = lineStart + offset
         stepStarts()
+        if (selecting) {
+            if (runCatching { connection()?.setSelection(anchor, place) }.getOrNull() == true) focus = place
+            return
+        }
         if (runCatching { connection()?.setSelection(place, place) }.getOrNull() == true) {
             target = place
             targetReported = false
@@ -96,11 +168,13 @@ class MirzaSpaceSlideControl(
     override fun onSpaceSlideEnd() {
         active = false
         slide = null
-        if ((target != null && targetReported) || (target == null && lineMoved)) {
+        if (selecting || (target != null && targetReported) || (target == null && lineMoved)) {
             target = null
             catchUp()
         }
         lineMoved = false
+        selecting = false
+        focus = null
     }
 
     /**
@@ -151,6 +225,10 @@ class MirzaSpaceLanguageSlide(
 
     override fun onSpaceSlideLine(up: Boolean) {
         if (!language) cursor.onSpaceSlideLine(up)
+    }
+
+    override fun onSpaceSlideSelect() {
+        if (!language) cursor.onSpaceSlideSelect()
     }
 
     override fun flickSwitchesLanguage() = MirzaSpaceLanguage.on

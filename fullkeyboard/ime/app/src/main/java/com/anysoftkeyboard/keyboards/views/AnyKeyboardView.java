@@ -93,6 +93,25 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   public static final long SPACE_SLIDE_HOLD_MS = 400;
   private static final float SPACE_SLIDE_LINE_DP = 24f;
   private final float mSpaceSlideLinePx;
+  // Mirza (coordinator, 3 Dec, iPhone): one held slide reaches any line. A finger pushed above the keys, or resting at
+  // their bottom edge (within SPACE_SLIDE_EDGE_DP), keeps moving lines: the first after SPACE_SLIDE_EDGE_FIRST_MS, then
+  // one per SPACE_SLIDE_EDGE_EVERY_MS until it leaves the edge or lifts.
+  private static final float SPACE_SLIDE_EDGE_DP = 8f;
+  private static final long SPACE_SLIDE_EDGE_FIRST_MS = 300;
+  private static final long SPACE_SLIDE_EDGE_EVERY_MS = 120;
+  private final float mSpaceSlideEdgePx;
+  /** -1: the finger is above the keys, 1: at their bottom edge, 0: neither. */
+  private int mSpaceSlideEdge;
+  private final Runnable mSpaceSlideEdgeRepeat =
+      new Runnable() {
+        @Override
+        public void run() {
+          final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+          if (!mSpaceSliding || !mSpaceSlideHeld || mSpaceSlideEdge == 0 || slide == null) return;
+          slide.onSpaceSlideLine(mSpaceSlideEdge < 0);
+          postDelayed(this, SPACE_SLIDE_EDGE_EVERY_MS);
+        }
+      };
   /** This slide holds the cursor (it began after a rest of SPACE_SLIDE_HOLD_MS): up and down move lines. */
   private boolean mSpaceSlideHeld;
   private float mSpaceSlideAnchorY;
@@ -117,6 +136,12 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     /** One line up or down, in a held slide only. */
     default void onSpaceSlideLine(boolean up) {}
 
+    /**
+     * A second finger touched while the slide goes on (as on the iPhone): from now until the slide ends, the slide
+     * moves the end of a selection that starts at the cursor.
+     */
+    default void onSpaceSlideSelect() {}
+
     /** A quick sideways flick switches the language: no wait before it starts, and a lift past the start counts. */
     default boolean flickSwitchesLanguage() {
       return false;
@@ -136,6 +161,33 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   }
 
   public static volatile MirzaSpaceSlide sMirzaSpaceSlide;
+
+  /**
+   * Mirza (coordinator, 3 Dec, iPhone): a finger that slides off «۱۲۳» opens the symbols page there and then; the key it
+   * lifts on is typed (the app brings the letters back). Set by the Mirza app; null keeps the engine's behaviour.
+   */
+  public interface MirzaSymbolsSlide {
+    /** The letters are shown, so a slide off «۱۲۳» may open the symbols. */
+    boolean symbolsSlideAllowed();
+
+    /** Opens the symbols page for a slide. */
+    void openSymbolsForSlide();
+  }
+
+  public static volatile MirzaSymbolsSlide sMirzaSymbolsSlide;
+
+  /** This touch went down on «۱۲۳» over the letters: it may slide to a symbol, so it is never a swipe gesture. */
+  private boolean mSymbolsSlideTouch;
+
+  private boolean isSymbolsSlideStart(float x, float y) {
+    final MirzaSymbolsSlide slide = sMirzaSymbolsSlide;
+    final Keyboard keyboard = getKeyboard();
+    if (slide == null || keyboard == null || !slide.symbolsSlideAllowed()) return false;
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      if (key.getPrimaryCode() == KeyCodes.MODE_SYMBOLS && key.isInside((int) x, (int) y)) return true;
+    }
+    return false;
+  }
 
   public AnyKeyboardView(Context context, AttributeSet attrs) {
     this(context, attrs, 0);
@@ -157,6 +209,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     mSpaceSlideStartPx = SPACE_SLIDE_START_DP * density;
     mSpaceSlideStepPx = SPACE_SLIDE_STEP_DP * density;
     mSpaceSlideLinePx = SPACE_SLIDE_LINE_DP * density;
+    mSpaceSlideEdgePx = SPACE_SLIDE_EDGE_DP * density;
 
     mExtensionKeyboardPopupOffset = 0;
     mDisposables.add(
@@ -335,6 +388,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         if (sideways) spaceSlideStep(left);
         spaceSlideSteps(me.getX(index));
         spaceSlideLines(me.getY(index));
+        spaceSlideEdge(me.getY(index));
         return true;
       }
       if (Math.abs(dx) <= Math.abs(dy)) return false;
@@ -362,8 +416,15 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     if (action == MotionEvent.ACTION_MOVE) {
       if (index >= 0) {
         spaceSlideSteps(me.getX(index));
-        if (mSpaceSlideHeld) spaceSlideLines(me.getY(index));
+        if (mSpaceSlideHeld) {
+          spaceSlideLines(me.getY(index));
+          spaceSlideEdge(me.getY(index));
+        }
       }
+    } else if (action == MotionEvent.ACTION_POINTER_DOWN
+        && me.getPointerId(me.getActionIndex()) != mSpaceSlidePointerId) {
+      final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+      if (slide != null) slide.onSpaceSlideSelect();
     } else if (action == MotionEvent.ACTION_UP
         || action == MotionEvent.ACTION_CANCEL
         || (action == MotionEvent.ACTION_POINTER_UP
@@ -380,6 +441,15 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     disableTouchesTillFingersAreUp();
     final MirzaSpaceSlide slide = sMirzaSpaceSlide;
     if (slide != null) slide.onSpaceSlideStart(held);
+  }
+
+  /** Starts or stops the line repeat of a finger at the keys' top or bottom edge (held slides only). */
+  private void spaceSlideEdge(float y) {
+    final int edge = y < 0 ? -1 : (y >= getHeight() - mSpaceSlideEdgePx ? 1 : 0);
+    if (edge == mSpaceSlideEdge) return;
+    mSpaceSlideEdge = edge;
+    removeCallbacks(mSpaceSlideEdgeRepeat);
+    if (edge != 0) postDelayed(mSpaceSlideEdgeRepeat, SPACE_SLIDE_EDGE_FIRST_MS);
   }
 
   private void spaceSlideLines(float y) {
@@ -438,6 +508,8 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
 
   private void endSpaceSlide() {
     mSpaceSliding = false;
+    mSpaceSlideEdge = 0;
+    removeCallbacks(mSpaceSlideEdgeRepeat);
     final MirzaSpaceSlide slide = sMirzaSpaceSlide;
     if (slide != null) slide.onSpaceSlideEnd();
   }
@@ -460,6 +532,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
 
     PointerTracker pointerTracker = getPointerTracker(me);
     spaceLongPressOnRelease(me, pointerTracker);
+    if (action == MotionEvent.ACTION_DOWN) mSymbolsSlideTouch = isSymbolsSlideStart(me.getX(), me.getY());
     mGestureTypingPathShouldBeDrawn = pointerTracker.isInGestureTyping();
     mGestureDrawingHelper.handleTouchEvent(me);
     // Gesture detector must be enabled only when mini-keyboard is not
@@ -467,6 +540,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     if (!mMiniKeyboardPopup.isShowing()
         && !mGestureTypingPathShouldBeDrawn
         && !mSpaceSlideCandidate // Mirza: a sideways touch on space is a tap or a cursor slide, never a swipe
+        && !mSymbolsSlideTouch // Mirza: a slide from «۱۲۳» goes to a key, it is not a swipe
         && mGestureDetector.onTouchEvent(me)) {
       Logger.d(TAG, "Gesture detected!");
       mKeyPressTimingHandler.cancelAllMessages();
