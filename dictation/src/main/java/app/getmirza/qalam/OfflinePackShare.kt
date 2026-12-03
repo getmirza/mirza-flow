@@ -148,7 +148,9 @@ object OfflinePackShare {
     fun sizeText(model: OfflineModelSpec, abi: String): String {
         val file = mb(packBytes(model, abi))
         val installed = mb(installedBytes(model, abi))
-        return tr(Dates.persianDigits("$file مگابایت، پس از نصب $installed"), "$file MB, $installed MB once installed")
+        val fileFa = Dates.persianDigits(file.toString())
+        val installedFa = Dates.persianDigits(installed.toString())
+        return tr("$fileFa مگابایت، پس از نصب $installedFa", "$file MB, $installed MB once installed")
     }
 
     fun fileName(model: OfflineModelSpec, engineVersion: String, abi: String) = "mirza-offline-${model.id}-$engineVersion-$abi.zip"
