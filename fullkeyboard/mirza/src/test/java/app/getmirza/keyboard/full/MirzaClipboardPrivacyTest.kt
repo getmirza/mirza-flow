@@ -216,6 +216,29 @@ class MirzaClipboardPrivacyTest {
         assertFalse(saved.toString(), saved["chip_done"]?.toString()?.isNotEmpty() == true)
     }
 
+    // Flaky unit tests, 3 Dec: «off» was written later, on the store's worker thread, so a copy made just after the
+    // switch was still judged with the history on (its chip, its key, the item). A busy worker (a slow phone, a long
+    // file write) shows it every time.
+    @Test
+    fun `ک۸ turning the history off holds at once, also while the store's worker is busy`() {
+        val busy = java.util.concurrent.CountDownLatch(1)
+        MirzaClipStore.get(context).clearAll { busy.await() }
+        try {
+            MirzaClipStore.setHistoryOn(context, false)
+            assertFalse("off at once", MirzaClipStore.isHistoryOn(context))
+            val c = clipboard()
+            c.onStartInput(textField)
+            copy("درست پس از خاموش کردن")
+            assertNotNull(c.chip.shown)
+            c.dismissChip()
+            assertTrue(c.store.items.toString(), c.store.items.isEmpty())
+            val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all
+            assertFalse(saved.toString(), saved.containsKey("seen") || saved.containsKey("chip_done"))
+        } finally {
+            busy.countDown()
+        }
+    }
+
     @Test
     fun `ک۱ a copy made while the keyboard was not running is not kept in private mode, in a password field, or with the history off`() {
         copyAt("در حالت خصوصی", System.currentTimeMillis())
