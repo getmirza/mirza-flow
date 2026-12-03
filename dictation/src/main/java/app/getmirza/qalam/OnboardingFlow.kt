@@ -96,8 +96,11 @@ object OnboardingFlow {
         }
     }
 
-    /** The try screen is done once dictated text reached its field: then «تمام» shows instead of «بعداً». */
-    fun tried(text: String): Boolean = text.isNotBlank()
+    /**
+     * The try screen is done once dictated text reached its field: a dictation wrote text ([dictated], the first
+     * dictation's mark) and the field holds it. Typed text alone is no try (review, 3 Dec).
+     */
+    fun tried(text: String, dictated: Boolean): Boolean = dictated && text.isNotBlank()
 
     /**
      * Leaving the try screen, with text or skipped, goes to the closing screen (owner, 3 Dec: the run needs a good
@@ -111,12 +114,12 @@ object OnboardingFlow {
     /** The try screen's one button (owner, 3 Dec): «رد شدن» until dictated text came, then «ادامه» in the main style. */
     data class TryButton(val label: String, val primary: Boolean)
 
-    fun tryButton(text: String): TryButton =
-        if (tried(text)) TryButton(tr("ادامه", "Continue"), primary = true) else TryButton(tr("رد شدن", "Skip"), primary = false)
+    fun tryButton(text: String, dictated: Boolean): TryButton =
+        if (tried(text, dictated)) TryButton(tr("ادامه", "Continue"), primary = true) else TryButton(tr("رد شدن", "Skip"), primary = false)
 
-    /** The funnel step for leaving the try screen: done with text, skipped without. */
-    fun leaveTry(run: FirstRun, text: String) =
-        run.step(FirstRun.Step.TRY_IT, if (tried(text)) FirstRun.Result.DONE else FirstRun.Result.SKIPPED)
+    /** The funnel step for leaving the try screen: done with dictated text, skipped without. */
+    fun leaveTry(run: FirstRun, text: String, dictated: Boolean) =
+        run.step(FirstRun.Step.TRY_IT, if (tried(text, dictated)) FirstRun.Result.DONE else FirstRun.Result.SKIPPED)
 
     /** The funnel step for the closing screen's «شروع کنید». */
     fun leaveClosing(run: FirstRun) = run.step(FirstRun.Step.CLOSING, FirstRun.Result.DONE)

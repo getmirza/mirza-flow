@@ -92,9 +92,10 @@ class OnboardingFlowTest {
     // Owner, 3 Dec: one full-width button at the bottom of the try screen: «رد شدن» before text came, «ادامه» (main
     // style) after.
     @Test fun `the try screen's button reads «رد شدن» before a try and «ادامه» after it`() {
-        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton(""))
-        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton("  \n"))
-        assertEquals(OnboardingFlow.TryButton("ادامه", primary = true), OnboardingFlow.tryButton("سلام"))
+        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton("", dictated = true))
+        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton("  \n", dictated = true))
+        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton("سلام", dictated = false))
+        assertEquals(OnboardingFlow.TryButton("ادامه", primary = true), OnboardingFlow.tryButton("سلام", dictated = true))
     }
 
     // The funnel keeps its order: the try's step, then the closing step.
@@ -107,7 +108,7 @@ class OnboardingFlowTest {
             override fun sent(key: String) = key in keys
             override fun markSent(key: String) { keys += key }
         }, now = { 1L }, send = { _, props -> sent += "${props["step"]}:${props["result"]}" })
-        OnboardingFlow.leaveTry(run, "سلام")
+        OnboardingFlow.leaveTry(run, "سلام", dictated = true)
         OnboardingFlow.leaveClosing(run)
         assertEquals(listOf("try_it:done", "closing:done"), sent)
         assertTrue("the closing step comes after the try in the funnel",
@@ -154,9 +155,11 @@ class OnboardingFlowTest {
     }
 
     @Test fun `the try is done only when dictated text reached the field`() {
-        assertEquals(false, OnboardingFlow.tried(""))
-        assertEquals(false, OnboardingFlow.tried("   \n"))
-        assertEquals(true, OnboardingFlow.tried("سلام"))
+        assertEquals(false, OnboardingFlow.tried("", dictated = true))
+        assertEquals(false, OnboardingFlow.tried("   \n", dictated = true))
+        assertEquals(true, OnboardingFlow.tried("سلام", dictated = true))
+        // Review, 3 Dec: typed text is no try (the field took keys, not the voice).
+        assertEquals(false, OnboardingFlow.tried("سلام", dictated = false))
     }
 
     @Test fun `the old step name EVERYWHERE restores to ready`() {

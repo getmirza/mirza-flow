@@ -345,8 +345,8 @@ class OnboardingScreen(
      * The last screen of the keyboard app's first run: try the real keyboard right here, before anything else
      * (owner, 30 Nov, after Hamidi's «Friction»: the run ended on Settings, with the account and the prices, and the
      * user never saw Mirza write). The field takes the focus so the Mirza keyboard opens under it; a sentence to say
-     * is shown. «بعداً» next to the title skips the try; once text arrives a short line says it worked and the
-     * button reads «تمام», which ends the run (owner, 1 Dec: no «عالی شد!» page after it).
+     * is shown. One button at the bottom: «رد شدن» skips the try; once dictated text arrives a short line says it
+     * worked and the button reads «ادامه», which goes to the closing screen (owner, 3 Dec).
      */
     private fun tryScreen() {
         // Owner, 3 Dec: one full-width button at the bottom (the window resizes, so it stays above the open keyboard,
@@ -355,12 +355,13 @@ class OnboardingScreen(
         lateinit var action: TextView
         fun leave() {
             val text = tryField?.text?.toString().orEmpty()
-            Monitoring.event(if (OnboardingFlow.tried(text)) "onboarding_try_done" else "onboarding_try_skipped")
-            OnboardingFlow.leaveTry(FirstRun.of(prefs), text)
+            Monitoring.event(if (OnboardingFlow.tried(text, prefs.firstDictationCounted)) "onboarding_try_done" else "onboarding_try_skipped")
+            OnboardingFlow.leaveTry(FirstRun.of(prefs), text, prefs.firstDictationCounted)
+            keptTryText = ""
             show(OnboardingFlow.afterTry(text))
         }
         fun styleAction(text: String) {
-            val b = OnboardingFlow.tryButton(text)
+            val b = OnboardingFlow.tryButton(text, prefs.firstDictationCounted)
             action.text = b.label
             if (b.primary) {
                 action.setTextColor(UiStyle.onFilled())
@@ -370,7 +371,7 @@ class OnboardingScreen(
                 action.background = UiStyle.outlinedBg(activity)
             }
         }
-        action = activity.secondaryButton(OnboardingFlow.tryButton("").label) { leave() }
+        action = activity.secondaryButton(OnboardingFlow.tryButton("", false).label) { leave() }
         // No microphone yet: the first tap of the keyboard's microphone asks Android here (owner, 1 Dec).
         // Only while this screen is in front: a stopped activity would ask Android behind another app (review, 1 Dec).
         MicRequest.onTry = {
@@ -379,7 +380,13 @@ class OnboardingScreen(
             front
         }
         body.addView(title(tr("حالا امتحان کنید", "Now try it")), LinearLayout.LayoutParams(MATCH, WRAP))
-        // Below the header: a column that scrolls, so a small screen with the keyboard open still reaches the success line.
+        // What to say stays in view, under the title, even with the keyboard open on a small phone (review, 3 Dec: it
+        // scrolled away and left only «رد شدن» to see).
+        body.addView(line(tr("میکروفون آبی را بزنید و بگویید:", "Tap the blue microphone and say:")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        body.addView(activity.text(tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        // Below them: the field, in a column that scrolls when there is little room.
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val scroll = android.widget.ScrollView(activity).apply {
             addView(column)
@@ -388,16 +395,15 @@ class OnboardingScreen(
             setFadingEdgeLength(activity.dp(24))
         }
         body.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        column.addView(line(tr("میکروفون آبی را بزنید و بگویید:", "Tap the blue microphone and say:")),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        column.addView(activity.text(tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+
         // Shown as soon as dictated text reaches the field, even a first word while the person still speaks: it says
         // what happened (the voice was written), not that the sentence is done (owner, 3 Dec: shown after «سلام»).
         val done = activity.text(tr("نوشته شد! در هر برنامه‌ای همین‌طور می‌نویسد.", "Written! It writes like this in every app."), MirzaTokens.Type.body2).apply {
             setTextColor(MirzaTokens.Accent.success)
             visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        lateinit var update: () -> Unit
         val field = EditText(activity).apply {
             styleOutlined()
             hint = tr("متن اینجا نوشته می‌شود…", "The text is written here…")
@@ -408,13 +414,22 @@ class OnboardingScreen(
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    val ok = OnboardingFlow.tried(s?.toString().orEmpty())
-                    done.visibility = if (ok) View.VISIBLE else View.GONE
-                    styleAction(s?.toString().orEmpty())
+                    keptTryText = s?.toString().orEmpty()
+                    update()
+                    // The first dictation's mark is set just after its text lands in the field: look again shortly.
+                    postDelayed({ if (tryField === this@apply) update() }, 500)
                 }
             })
         }
         tryField = field
+        update = {
+            val text = field.text?.toString().orEmpty()
+            done.visibility = if (OnboardingFlow.tried(text, prefs.firstDictationCounted)) View.VISIBLE else View.GONE
+            styleAction(text)
+        }
+        // A turn of the phone builds the screen again: the dictated text comes back with it (review, 3 Dec).
+        if (keptTryText.isNotEmpty()) field.setText(keptTryText)
+        update()
         column.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         // The success line sits just above the button, outside the scroll: seen even with the keyboard open.
         body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
@@ -444,7 +459,11 @@ class OnboardingScreen(
      */
     private fun closing() {
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        body.addView(android.widget.ScrollView(activity).apply { addView(column) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(android.widget.ScrollView(activity).apply {
+            addView(column)
+            isVerticalFadingEdgeEnabled = true // in landscape the tips are below: the fade says there is more
+            setFadingEdgeLength(activity.dp(24))
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         column.addView(android.widget.FrameLayout(activity).apply {
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.success, MirzaTokens.SOFT_BG), activity.dp(36))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -455,14 +474,17 @@ class OnboardingScreen(
             gravity = Gravity.CENTER
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        column.addView(activity.text(tr("کیبرد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.",
-            "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."), MirzaTokens.Type.body1, MirzaTokens.textSecondary).apply {
+        column.addView(activity.text(tr("کیبرد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
+            MirzaTokens.Type.body1, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         val tips = activity.card {
             addView(tip(Icon.MIC, tr("میکروفون آبی را بزنید و حرف بزنید؛ متن نوشته می‌شود.", "Tap the blue microphone and speak; the text is written.")))
-            addView(tip(Icon.KEYBOARD, tr("فاصله را نگه دارید و بکشید تا مکان‌نما جابه‌جا شود.", "Hold the space bar and slide to move the cursor.")))
-            addView(tip(Icon.MORE, tr("با «…» ابزارهای بیشتر را باز کنید: یک‌دستی، برگرد، کد و تنظیمات.", "Open more tools with «…»: one-hand, undo, code and settings.")))
+            // The space bar and «…» are the full keyboard's; the voice keyboard has neither.
+            if (KeyboardSettingsExtras.sections != null) {
+                addView(tip(Icon.KEYBOARD, tr("کلید فاصله را نگه دارید و بکشید تا مکان‌نما جابه‌جا شود.", "Hold the space bar and slide to move the cursor.")))
+                addView(tip(Icon.MORE, tr("با «…» ابزارهای بیشتر را باز کنید: یک‌دستی، برگرد، صفحه‌ی کد و تنظیمات.", "Open more tools with «…»: one-hand, undo, code page and settings.")))
+            }
         }
         column.addView(tips, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
         val raw = prefs.subscriptionCache
@@ -552,4 +574,7 @@ class OnboardingScreen(
 }
 
 /** One step of the keyboard setup: its small label, title, explanation, and the picture of what the user will see. */
+/** The try field's text, kept while the process lives so a turn of the phone brings it back. */
+private var keptTryText = ""
+
 private class KeyboardStepCard(val badge: String, val label: String, val help: String, val picture: View)
