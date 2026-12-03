@@ -184,7 +184,10 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     final Keyboard keyboard = getKeyboard();
     if (slide == null || keyboard == null || !slide.symbolsSlideAllowed()) return false;
     for (Keyboard.Key key : keyboard.getKeys()) {
-      if (key.getPrimaryCode() == KeyCodes.MODE_SYMBOLS && key.isInside((int) x, (int) y)) return true;
+      final int code = key.getPrimaryCode();
+      if ((code == KeyCodes.MODE_SYMBOLS || code == KeyCodes.KEYBOARD_MODE_CHANGE) && key.isInside((int) x, (int) y)) {
+        return true;
+      }
     }
     return false;
   }

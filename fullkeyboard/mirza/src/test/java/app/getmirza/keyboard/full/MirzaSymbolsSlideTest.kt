@@ -49,7 +49,9 @@ class MirzaSymbolsSlideTest {
         view().dispatchTouchEvent(MotionEvent.obtain(down, now(), action, x, y, 0))
     /** The letters are shown (the symbols pages are generic keyboards). */
     private fun letters() = kb.service.keys() !is com.anysoftkeyboard.keyboards.GenericKeyboard
-    private fun symbolsKey() = kb.service.keys().keys.first { it.primaryCode == KeyCodes.MODE_SYMBOLS }
+    private fun symbolsKey() = kb.service.keys().keys.first {
+        it.primaryCode == KeyCodes.MODE_SYMBOLS || it.primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE
+    }
 
     /** Down on «۱۲۳», a slide up off it, then on to the first key [pick] finds on the page now shown, and up there. */
     private fun slideTo(pick: (Keyboard.Key) -> Boolean): Keyboard.Key {
@@ -110,5 +112,53 @@ class MirzaSymbolsSlideTest {
         kb.idle()
         assertEquals(String(Character.toChars(digit.primaryCode)), kb.field.value)
         assertFalse("a tapped page stays open after a digit", letters())
+    }
+
+    @Test
+    fun `on the English letters too a slide from the symbols key types a digit`() {
+        kb.service.onKey(KeyCodes.MODE_ALPHABET, null, 0, intArrayOf(KeyCodes.MODE_ALPHABET), true)
+        kb.idle()
+        assertEquals("en", kb.service.keys().defaultDictionaryLocale.orEmpty().substringBefore('_').substringBefore('-'))
+        val digit = slideTo { it.primaryCode > 0 && Character.isDigit(it.primaryCode) }
+        assertEquals(String(Character.toChars(digit.primaryCode)), kb.field.value)
+        assertTrue("the letters are back", letters())
+    }
+
+    /** Review, 3 Dec: a tap whose finger rolls a few pixels over the key's edge is still a tap. */
+    @Test
+    fun `a tap that rolls a little past the edge of 123 still opens the symbols page and types nothing`() {
+        val key = symbolsKey()
+        val y = Keyboard.Key.getCenterY(key).toFloat()
+        val x = (key.x + key.width - 2).toFloat()
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        pause(16)
+        touch(down, MotionEvent.ACTION_MOVE, x + 4, y)
+        pause(16)
+        touch(down, MotionEvent.ACTION_UP, x + 4, y)
+        kb.idle()
+        assertFalse("the symbols page is open", letters())
+        assertEquals("nothing typed", "", kb.field.value)
+    }
+
+    /** Review, 3 Dec: a slide that lifts on no key leaves the page open, and later text does not close it. */
+    @Test
+    fun `a slide that lifts outside the keys leaves the page, and later text keeps it`() {
+        val from = symbolsKey()
+        val x = Keyboard.Key.getCenterX(from).toFloat()
+        var y = Keyboard.Key.getCenterY(from).toFloat()
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        repeat(6) { pause(16); y -= from.height / 4f; touch(down, MotionEvent.ACTION_MOVE, x, y) }
+        assertFalse(letters())
+        pause(16)
+        touch(down, MotionEvent.ACTION_MOVE, x, -200f)
+        pause(16)
+        touch(down, MotionEvent.ACTION_UP, x, -200f)
+        kb.idle()
+        assertFalse("still the symbols page", letters())
+        kb.service.onText(null, "؟")
+        kb.idle()
+        assertFalse("text from elsewhere does not bring the letters back", letters())
     }
 }

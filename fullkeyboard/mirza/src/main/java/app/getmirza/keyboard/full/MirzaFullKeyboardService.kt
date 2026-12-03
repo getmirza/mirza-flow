@@ -663,6 +663,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         nearByKeyCodes: IntArray?,
         fromUI: Boolean,
     ) {
+        // This key ends a slide from «۱۲۳» (read once; an early return below leaves the page as it is).
+        val afterSlide = symbolsBySlide && primaryCode != KeyCodes.MODE_SYMBOLS
+        if (afterSlide) symbolsBySlide = false
         // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
         clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
         // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
@@ -738,7 +741,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (primaryCode == KeyCodes.ENTER && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
-        lettersAfterSlide(primaryCode)
+        if (afterSlide) lettersAfterSlide(primaryCode)
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
             Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
@@ -1068,7 +1071,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onText(key, text)
         touchWordStart = false
         pushTouchContext()
-        lettersAfterSlide(' '.code)
     }
 
     /** The symbols page was opened by a slide off «۱۲۳» (coordinator, 3 Dec, iPhone), not by a tap. */
@@ -1089,8 +1091,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * key (backspace, shift, the page keys) leaves the page as it is. Either way the slide is over.
      */
     private fun lettersAfterSlide(primaryCode: Int) {
-        if (!symbolsBySlide || primaryCode == KeyCodes.MODE_SYMBOLS) return
-        symbolsBySlide = false
         if (primaryCode > 0 && !isInAlphabetKeyboardMode) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
@@ -1100,6 +1100,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onFirstDownKey(primaryCode: Int) {
         symbolsBySlide = false
         super.onFirstDownKey(primaryCode)
+    }
+
+    /** The finger lifted on no key: a slide from «۱۲۳» ends there and the page stays (review, 3 Dec). */
+    override fun onCancel() {
+        symbolsBySlide = false
+        super.onCancel()
     }
 
     /** The first backspace after a swipe word or a picked word deletes the word and its automatic space at once. */

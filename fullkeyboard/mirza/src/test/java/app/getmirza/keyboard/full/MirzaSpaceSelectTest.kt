@@ -198,4 +198,21 @@ class MirzaSpaceSelectTest {
         kb.idle()
         assertTrue("the last line is reached: ${kb.field.selection}", kb.field.selection.first > text.lastIndexOf('\n'))
     }
+
+    /** Review, 3 Dec: after a selection made backwards, the next slide starts from its start, in the right line. */
+    @Test
+    fun `the slide after a backward selection moves from the selection's start`() {
+        val text = "سلام دوست من عزیز"
+        field(kb.textField(), text, 13)
+        slide(steps(3, 6, 0), steps(10, 4, 0)) // in Persian, right goes back: the selection ends before its anchor
+        assertTrue("a backward selection: ${kb.field.selection}", kb.field.selection.first > kb.field.selection.second)
+        val low = low()
+        slide(steps(3, -6, 0) + steps(5, -4, 0), second = false)
+        val expected = cursorAfter(text, low, steps(3, -6, 0) + steps(5, -4, 0))
+        field(kb.textField(), text, 13)
+        slide(steps(3, 6, 0), steps(10, 4, 0))
+        slide(steps(3, -6, 0) + steps(5, -4, 0), second = false)
+        assertEquals("from the selection's start: ${kb.field.selection}", expected, kb.field.selection.first)
+        assertEquals("nothing typed", text, kb.field.value)
+    }
 }

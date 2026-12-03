@@ -72,7 +72,8 @@ class MirzaSpaceSlideControl(
     private fun readLine() {
         val ic = connection() ?: return
         if (selecting) return readLineAtFocus(ic)
-        val (selStart, selEnd) = selection()
+        // A selection made backwards is reported start after end: the editor reads from its lower end (review, 3 Dec).
+        val (selStart, selEnd) = selection().let { (a, b) -> minOf(a, b) to maxOf(a, b) }
         val before = runCatching { ic.getTextBeforeCursor(MirzaCursorSlide.WINDOW, 0) }.getOrNull() ?: return
         val selected = if (selEnd > selStart) runCatching { ic.getSelectedText(0) }.getOrNull() ?: "" else ""
         val after = runCatching { ic.getTextAfterCursor(MirzaCursorSlide.WINDOW, 0) }.getOrNull() ?: return
@@ -133,7 +134,10 @@ class MirzaSpaceSlideControl(
     private fun selectLine(ic: InputConnection, up: Boolean) {
         val et = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull() ?: return
         val text = et.text ?: return
-        val end = (focus ?: (et.startOffset + et.selectionEnd)) - et.startOffset
+        val start = et.startOffset + et.selectionStart
+        val reported = et.startOffset + et.selectionEnd
+        // An editor that reports the lower end first: the moving end is the one that is not the anchor (review, 3 Dec).
+        val end = (focus ?: if (reported == anchor) start else reported) - et.startOffset
         // At the text's start or end no arrow is sent (a shorter answer than the whole text only stops it sooner).
         if (if (up) end <= 0 && et.startOffset == 0 else end >= text.length) return
         stepStarts()

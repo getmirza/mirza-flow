@@ -387,8 +387,11 @@ class PointerTracker {
     final Keyboard.Key key = getKey(index);
     if (slide == null
         || key == null
-        || key.getPrimaryCode() != KeyCodes.MODE_SYMBOLS
+        || (key.getPrimaryCode() != KeyCodes.MODE_SYMBOLS
+            && key.getPrimaryCode() != KeyCodes.KEYBOARD_MODE_CHANGE)
         || key.isInside(x, y)
+        // A tap that rolls a few pixels past the edge is still a tap (review, 3 Dec): the same margin as a key change.
+        || getSquareDistanceToKeyEdge(x, y, key) < mKeyHysteresisDistanceSquared
         || mProxy.isAtTwoFingersState()
         || isInGestureTyping()
         || !slide.symbolsSlideAllowed()) {
