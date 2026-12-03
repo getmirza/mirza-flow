@@ -1,0 +1,134 @@
+package app.getmirza.keyboard
+
+import app.getmirza.qalam.DictationSubscription
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner, 3 Dec: one subscription card at the top of the main screen (replaces the 1 Dec «اشتراک‌ها» row with the status
+ * as its caption). It always shows: the plan or the gift, the time left with a bar where the size is known, the end
+ * date, and one action — «خرید» or «تمدید» when low or ended, otherwise «جزئیات». Signed out it invites to sign in;
+ * while the status is read it shows the last known one, never an empty card; a failed read says so with «دوباره».
+ */
+class StatusCardModelTest {
+    private val now = 1_800_000_000_000L // 2027-01-15
+    private val far = "2027-02-15T10:00:00"
+    private val soon = "2027-01-15T20:00:00"
+
+    private fun sub(seconds: Long, until: String? = far, trial: Boolean = false, active: Boolean = true) =
+        DictationSubscription(active, secondsLeft = seconds, expiresAt = until, activeSessions = 0, maxSessions = 2, trial = trial)
+
+    private fun face(
+        sub: DictationSubscription?,
+        read: Boolean = true,
+        refreshing: Boolean = false,
+        signedIn: Boolean = true,
+        sessionEnded: Boolean = false,
+        ended: String = "",
+    ) = StatusCardModel.face(signedIn, sessionEnded, sub, read, refreshing, ended, now)
+
+    @Test fun `active plan shows the plan, the time left, the end date and «جزئیات»`() {
+        val f = face(sub(5 * 3600))
+        assertEquals(StatusKind.ACTIVE, f.kind)
+        assertTrue(f.title, f.title.contains("دیکته‌ی آنلاین"))
+        assertTrue(f.amount!!, f.amount!!.contains("مانده"))
+        assertNotNull("the end date", f.until)
+        assertEquals(StatusAction.DETAILS, f.action)
+        assertEquals("جزئیات", StatusCardModel.label(f.action))
+        assertFalse(f.warn)
+    }
+
+    @Test fun `little time left warns in words and offers «تمدید» for a plan, «خرید» for the gift`() {
+        val f = face(sub(5 * 60))
+        assertEquals(StatusKind.LOW, f.kind)
+        assertTrue(f.warn)
+        assertTrue("the warning is in words, not colour alone: ${f.title}", f.title.contains("تمام"))
+        assertEquals(StatusAction.RENEW, f.action)
+        assertEquals("تمدید", StatusCardModel.label(f.action))
+        val gift = face(sub(5 * 60, trial = true))
+        assertTrue(gift.title, gift.title.contains("هدیه") && gift.title.contains("تمام"))
+        assertEquals("a gift cannot be renewed", StatusAction.BUY, gift.action)
+        val ending = face(sub(5 * 3600, until = soon))
+        assertEquals("ends within a day: low too", StatusKind.LOW, ending.kind)
+    }
+
+    // Review, 3 Dec: a plan whose end date has passed is not live, whatever the last known seconds say.
+    @Test fun `a plan whose end date has passed is not shown as live`() {
+        val past = face(sub(5 * 3600, until = "2027-01-10T10:00:00"), read = false)
+        assertTrue("not active: ${past.kind}", past.kind != StatusKind.ACTIVE && past.kind != StatusKind.LOW)
+    }
+
+    @Test fun `an ended plan offers «تمدید», an ended gift «خرید»`() {
+        val f = face(null, ended = "plan")
+        assertEquals(StatusKind.ENDED, f.kind)
+        assertTrue(f.title, f.title.contains("تمام"))
+        assertEquals(StatusAction.RENEW, f.action)
+        assertTrue(f.warn)
+        val gift = face(sub(0, active = false), ended = "gift")
+        assertEquals(StatusKind.ENDED, gift.kind)
+        assertEquals(StatusAction.BUY, gift.action)
+        assertEquals("خرید", StatusCardModel.label(gift.action))
+    }
+
+    @Test fun `no subscription at all offers «خرید» and says what is free`() {
+        val f = face(sub(0, until = null, active = false))
+        assertEquals(StatusKind.NONE, f.kind)
+        assertEquals(StatusAction.BUY, f.action)
+        assertNotNull("says offline dictation and typing are free", f.note)
+    }
+
+    @Test fun `the gift shows its name and a bar of what is left of its hour`() {
+        val f = face(sub(45 * 60, trial = true))
+        assertTrue(f.title, f.title.contains("هدیه"))
+        assertEquals(0.75f, f.progress!!, 0.001f)
+        val plan = face(sub(5 * 3600))
+        assertNull("a plan's size is not sent: no bar", plan.progress)
+    }
+
+    @Test fun `signed out the card invites to sign in`() {
+        val f = face(null, signedIn = false)
+        assertEquals(StatusKind.SIGNED_OUT, f.kind)
+        assertEquals(StatusAction.SIGN_IN, f.action)
+        assertEquals("ورود", StatusCardModel.label(f.action))
+        val ended = face(null, signedIn = false, sessionEnded = true)
+        assertEquals(StatusKind.SESSION_ENDED, ended.kind)
+        assertEquals(StatusAction.SIGN_IN, ended.action)
+    }
+
+    @Test fun `while loading the last known status shows, marked as updating, never an empty card`() {
+        val cached = face(sub(5 * 3600), refreshing = true)
+        assertEquals(StatusKind.ACTIVE, cached.kind)
+        assertTrue(cached.note!!, cached.note!!.contains("به‌روز"))
+        val none = face(null, read = true, refreshing = true)
+        assertEquals("nothing known yet: a loading card with words", StatusKind.LOADING, none.kind)
+        assertTrue(none.title.isNotBlank())
+    }
+
+    @Test fun `a failed read keeps the last known status with a note, or says so with «دوباره»`() {
+        val kept = face(sub(5 * 3600), read = false)
+        assertEquals(StatusKind.ACTIVE, kept.kind)
+        assertTrue(kept.note!!, kept.note!!.contains("به‌روز نشد"))
+        val failed = face(null, read = false)
+        assertEquals(StatusKind.FAILED, failed.kind)
+        assertEquals(StatusAction.RETRY, failed.action)
+        assertEquals("تلاش دوباره", StatusCardModel.label(failed.action))
+    }
+
+    @Test fun `minutes used and left - the gift knows both, a plan only what is left`() {
+        val gift = StatusCardModel.minutes(sub(45 * 60, trial = true))
+        assertEquals(15 * 60L, gift.first)
+        assertEquals(45 * 60L, gift.second)
+        val plan = StatusCardModel.minutes(sub(5 * 3600))
+        assertNull("a plan's use is not sent", plan.first)
+        assertEquals(5 * 3600L, plan.second)
+    }
+
+    @Test fun `the sign-in method is masked`() {
+        assertEquals("۰۹۱۲×××۴۵۶۷", StatusCardModel.maskPhone("09121234567"))
+        assertEquals("ma•••@gmail.com", StatusCardModel.maskEmail("mahdi@gmail.com"))
+    }
+}

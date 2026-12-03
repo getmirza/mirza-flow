@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Owner, 1 Dec: «کیبرد صوتی فارسی میرزا». Android's microphone question shows the app name; the home-screen
+         icon keeps the short name, which launchers do not cut. -->
+    <string name="keyboard_app_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_launcher_name">کیبرد صوتی میرزا</string>
+    <string name="ime_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_display_name">کیبرد صوتی فارسی میرزا</string>
+
+    <!-- AnySoftKeyboard default overrides for Mirza Full Keyboard 1.0 -->
+    <!-- Default keyboard: Persian (Samsung-like layout). English and Arabic stay enabled beside it. -->
+    <string name="settings_default_keyboard_id">57fe6e29-f514-4ae8-a268-88fe2c1d8332</string>
+    <!-- Swipe (glide) typing ON by default. -->
+    <bool name="settings_default_gesture_typing">true</bool>
+    <!-- Number row on English/Arabic (Persian defines its own Persian-digit top row). -->
+    <string name="settings_default_top_row_key">1fae0220-ded6-11e0-9572-0800200c9a66</string>
+    <!-- Clean AOSP bottom row for English/Arabic (Persian defines its own Samsung-like bottom row). -->
+    <string name="settings_default_ext_kbd_bottom_row_key">4bd88cea-f31e-4500-b20d-f51757350d8d</string>
+    <!-- Mirza modern Gboard/Samsung-style theme by default; synced with light/dark mode automatically. -->
+    <string name="settings_default_keyboard_theme_key">f4b8c1d0-6a9e-4b3a-9d21-100000000002</string>
+    <string name="settings_default_night_mode_value">follow_system</string>
+    <!-- Mirza handles crash reporting via Sentry, not ASK's Chewbacca dialog or second launcher icon. -->
+    <bool name="settings_default_show_chewbacca">false</bool>
+    <bool name="settings_default_show_settings_app">false</bool>
+    <!-- Never fullscreen extract mode. -->
+    <bool name="settings_default_landscape_fullscreen">false</bool>
+    <bool name="settings_default_portrait_fullscreen">false</bool>
+    <!-- Gboard-style cursor control when swiping left/right on the spacebar (Globe key switches language). -->
+    <string name="settings_default_swipe_left_space_bar_action">cursor_left</string>
+    <string name="settings_default_swipe_right_space_bar_action">cursor_right</string>
+</resources>

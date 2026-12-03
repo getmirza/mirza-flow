@@ -1,0 +1,63 @@
+diff --git a/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml b/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
+index 90b1a20..47e8598 100644
+--- a/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
++++ b/fullkeyboard/addons/languages/persian/pack/src/main/res/xml/persian_keyboards.xml
+@@ -9,8 +9,8 @@
+      -->
+     <Keyboard nameResId="@string/persian_qwerty" iconResId="@drawable/ic_status_persian" layoutResId="@xml/persian_qwerty"
+             landscapeResId="@xml/persian_qwerty"
+-            id="57fe6e29-f514-4ae8-a268-88fe2c1d8332" defaultDictionaryLocale="fa" description="Persian QWERTY" index="1" />
++            id="57fe6e29-f514-4ae8-a268-88fe2c1d8332" defaultDictionaryLocale="fa" additionalIsLetterExceptions="&#x200C;" description="Persian QWERTY" index="1" />
+     <Keyboard nameResId="@string/persian_qwerty_compact" iconResId="@drawable/ic_status_persian" layoutResId="@xml/persian_qwerty_compact"
+             landscapeResId="@xml/persian_qwerty_compact"
+-            id="777b856e-2b9a-4c81-8df8-268d4f131d6e" defaultDictionaryLocale="fa" description="Persian QWERTY compact for smaller screens" index="2" />
++            id="777b856e-2b9a-4c81-8df8-268d4f131d6e" defaultDictionaryLocale="fa" additionalIsLetterExceptions="&#x200C;" description="Persian QWERTY compact for smaller screens" index="2" />
+ </Keyboards>
+diff --git a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
+index 9d0fe76..2087ed9 100644
+--- a/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
++++ b/fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaTypoFix.kt
+@@ -311,6 +311,23 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
+         return i >= 0 && lexicon.spelling(i) == word && lexicon.score(i) >= MIN_STEM_SCORE
+     }
+ 
++    /**
++     * A fix or a completion keeps every join the person typed (reviews A4-5): at each place between two letters where
++     * [typed] has half-spaces, [word] has exactly as many. So none is taken away («کتاب‌ه» is not «کتابه»), moved
++     * («کت‌ابها» is not «کتاب‌ها») or merged («کتاب‌‌ها» is not «کتاب‌ها»); [word] may add joins where none was typed.
++     */
++    private fun keepsJoins(typed: String, word: String): Boolean {
++        /** How many half-spaces follow each count of letters. */
++        fun joins(s: String): Map<Int, Int> {
++            val at = HashMap<Int, Int>()
++            var letters = 0
++            for (c in s) if (c == PersianLexicon.ZWNJ) at[letters] = (at[letters] ?: 0) + 1 else letters++
++            return at
++        }
++        val inWord = joins(word)
++        return joins(typed).all { (place, count) -> inWord[place] == count }
++    }
++
+     /**
+      * The most common longer word that starts with the typed letters, half-spaces ignored: the engine cannot
+      * complete «میخو» to «می‌خوام» because its words keep the half-space (weakness ۶). Null for under 3 letters.
+@@ -337,9 +354,16 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
+         if (!isPersianWord(t)) return indexOf(picked)
+         val typedFirst = list.isNotEmpty() && list[0].toString() == t
+         // Known to the engine (main or user dictionary): it highlights the typed word itself.
+-        if ((autoCorrect && highlighted == 0 && typedFirst) || known(t)) return indexOf(picked)
+-        val fix = best(t)
+-        val more = completion(t)?.takeIf { it.word != fix?.word }
++        if ((autoCorrect && highlighted == 0 && typedFirst) || known(t)) {
++            // A4: a known word that also begins a half-space word («کتابه» → «کتاب‌ها»): offered after it, never written.
++            completion(t)?.word?.takeIf { w -> PersianLexicon.ZWNJ in w && keepsJoins(t, w) && list.none { it.toString() == w } }
++                ?.let { list.add(minOf(if (typedFirst) 1 else 0, list.size), it) }
++            return indexOf(picked)
++        }
++        // A4 (review A4-5): never take away or move a half-space the person typed: «کتاب‌ه» is not «کتابه»,
++        // «کت‌اب‌ها» and «کت‌ابها» are not «کتاب‌ها». Such a word gets no fix; space writes it as typed.
++        val fix = best(t)?.takeIf { keepsJoins(t, it.word) }
++        val more = completion(t)?.takeIf { it.word != fix?.word && keepsJoins(t, it.word) }
+         // Unfinished, not misspelt: the letters begin a word at least as common as the fix («میخو» is the start of
+         // «می‌خوام», not a typo of «مینو»). That word comes first and space writes the typed letters.
+         val unfinished = fix != null && more != null && more.score >= fix.score

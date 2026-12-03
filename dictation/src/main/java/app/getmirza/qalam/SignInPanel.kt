@@ -41,6 +41,8 @@ class SignInPanel(
     private val api: MirzaApi,
     private val onSignedIn: () -> Unit,
     private val onLeave: () -> Unit = {},
+    /** The keyboard app's first screen (owner, 1 Dec): Google on its own row, Telegram and the phone side by side. */
+    private val compact: Boolean = false,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-sign-in") }
@@ -101,11 +103,21 @@ class SignInPanel(
         if (GoogleSignIn.available(activity)) {
             body.addView(method(tr("ورود با گوگل", "Sign in with Google"), logo(R.drawable.ic_google)) { google() }, stacked())
         }
-        body.addView(method(tr("ورود با تلگرام", "Sign in with Telegram"), logo(R.drawable.ic_telegram)) { telegram() }, stacked())
-        body.addView(method(tr("ورود با شماره موبایل", "Sign in with a mobile number"), IconView(activity, Icon.PHONE, MirzaTokens.textPrimary)) {
+        val byTelegram = method(if (compact) tr("تلگرام", "Telegram") else tr("ورود با تلگرام", "Sign in with Telegram"), logo(R.drawable.ic_telegram)) { telegram() }
+        val byPhone = method(if (compact) tr("موبایل", "Mobile") else tr("ورود با شماره موبایل", "Sign in with a mobile number"), IconView(activity, Icon.PHONE, MirzaTokens.textPrimary)) {
             Monitoring.event("sign_in_start", mapOf("provider" to "phone"))
             phoneStep()
-        }, stacked())
+        }
+        if (compact) {
+            body.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(byTelegram, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(byPhone, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(8) })
+            }, stacked())
+        } else {
+            body.addView(byTelegram, stacked())
+            body.addView(byPhone, stacked())
+        }
         setStatus(null)
     }
 

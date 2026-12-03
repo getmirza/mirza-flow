@@ -10,5 +10,6 @@ object FirstDictation {
         prefs.firstDictationCounted = true
         val since = prefs.firstOpenAtMs.takeIf { it > 0 }?.let { (System.currentTimeMillis() - it) / 1000 }
         Monitoring.event("first_dictation", mapOf("from" to from, "seconds_since_first_open" to (since ?: -1)))
+        FirstRun.of(prefs).step(FirstRun.Step.FIRST_DICTATION_TEXT, FirstRun.Result.DONE)
     }
 }

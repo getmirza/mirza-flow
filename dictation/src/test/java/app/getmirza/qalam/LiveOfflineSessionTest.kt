@@ -27,10 +27,12 @@ class LiveOfflineSessionTest {
     private class FakeModel : LiveDecoder {
         val opened = mutableListOf<Stream>()
         var failOnAccept = false
+        /** The model loaded now: each stream is bound to the one loaded when it was opened. */
+        var loaded: OfflineModelInfo? = null
         override fun isLive() = true
-        override fun openLive(): LiveStream = Stream().also { opened += it }
+        override fun openLive(): LiveStream = Stream(loaded).also { opened += it }
 
-        inner class Stream : LiveStream {
+        inner class Stream(override val model: OfflineModelInfo?) : LiveStream {
             val words = mutableListOf<String>()
             var closed = false
             var finished = false
@@ -86,6 +88,28 @@ class LiveOfflineSessionTest {
         assertEquals(ServerMessage.Partial("w1 w2"), heard.messages.last())
     }
 
+    @Test fun `review 2 A4-3 - the session names the model its streams are bound to, and none after a reload`() {
+        val fa = OfflineModelInfo("fa-live", "fa")
+        val model = FakeModel().apply { loaded = fa }
+        val session = LiveOfflineSession(model, Heard(), Inline())
+        send(session, loud = true, times = 3)
+        model.loaded = OfflineModelInfo("en-live", "en") // switched while the phrase is spoken: the open stream is still fa
+        assertEquals(fa, session.model)
+        send(session, loud = false, times = 10) // the pause opens the next phrase's stream, on the English model
+        assertEquals(2, model.opened.size)
+        assertEquals(null, session.model)
+        model.loaded = fa // switched back: the session stays without a model
+        send(session, loud = true, times = 3)
+        send(session, loud = false, times = 10)
+        assertEquals(null, session.model)
+    }
+
+    @Test fun `a live model that cannot name itself gives a session with no model`() {
+        val session = LiveOfflineSession(FakeModel(), Heard(), Inline())
+        send(session, loud = true, times = 3)
+        assertEquals(null, session.model)
+    }
+
     @Test fun `stopping decodes the last words, then says finished, and closes the stream`() {
         val model = FakeModel(); val heard = Heard()
         val session = LiveOfflineSession(model, heard, Inline())
@@ -115,5 +139,40 @@ class LiveOfflineSessionTest {
         model.failOnAccept = true
         send(session, loud = true, times = 1)
         assertTrue(heard.failure is IllegalStateException)
+    }
+
+    /** Holds tasks until the test runs them: the engine "loads" until then. */
+    private class Held : AbstractExecutorService() {
+        val tasks = ArrayDeque<Runnable>()
+        private var down = false
+        override fun execute(command: Runnable) {
+            if (down) throw java.util.concurrent.RejectedExecutionException()
+            tasks.addLast(command)
+        }
+        fun runAll() { while (tasks.isNotEmpty()) tasks.removeFirst().run() }
+        override fun shutdown() { down = true }
+        override fun shutdownNow(): MutableList<Runnable> { down = true; return mutableListOf() }
+        override fun isShutdown() = down
+        override fun isTerminated() = down
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    // Coordinator, 2 Dec (alpha63 emulator: the engine took 5.3 s to load and the speech said meanwhile was lost):
+    // audio that comes while the engine loads is kept and decoded once it is ready, in order.
+    @Test
+    fun `speech said while the engine loads is decoded once it is ready`() {
+        val model = FakeModel()
+        val heard = Heard()
+        val worker = Held()
+        val session = LiveOfflineSession(model, heard, worker)
+        val loud = ByteArray(3_200) { if (it % 2 == 1) 0x40 else 0 }
+        repeat(3) { session.sendAudio(loud, loud.size) } // the engine is still loading
+        assertTrue("nothing decoded yet", model.opened.isEmpty())
+        worker.runAll() // the engine is ready
+        assertTrue(heard.opened)
+        assertEquals("w1 w2 w3", model.opened.single().text())
+        session.sendAudio(loud, loud.size)
+        worker.runAll()
+        assertEquals("w1 w2 w3 w4", model.opened.single().text())
     }
 }

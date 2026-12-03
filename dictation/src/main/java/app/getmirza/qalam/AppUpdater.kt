@@ -30,7 +30,7 @@ class AppUpdater(
     private val activity: Activity,
     private val io: Executor,
     private val api: MirzaApi,
-    /** The newer version, or null: Home shows a card «نسخهٔ تازه آماده است» while there is one. */
+    /** The newer version, or null: Home shows a card «نسخه‌ی تازه آماده است» while there is one. */
     private val onOffer: (UpdateCheck.Offer?) -> Unit = {},
     /** The background download's state (bar, ready, failed), on the main thread; also once right away on resume. */
     private val onState: (UpdateDownloads.State) -> Unit = {},
@@ -75,7 +75,7 @@ class AppUpdater(
                     found != null && prefs.getString(KEY_INSTALL_ASKED, null) == found.version && !manual -> Unit // already on its way
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
                     found == null && manual && !reached -> Snack.show(activity, tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again."), long = true)
-                    found == null && manual -> Snack.show(activity, tr("نسخهٔ شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
+                    found == null && manual -> Snack.show(activity, tr("نسخه‌ی شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
                 }
             }
         }
@@ -94,7 +94,7 @@ class AppUpdater(
     }
 
     /**
-     * The activity came back: continue an update that waited for «اجازهٔ نصب» in the settings, or look again
+     * The activity came back: continue an update that waited for «اجازه‌ی نصب» in the settings, or look again
      * when the last look is old (an app left open in the background never starts again, so a check only at
      * start would miss new versions for days).
      */
@@ -163,10 +163,10 @@ class AppUpdater(
     private fun offerDialog(offer: UpdateCheck.Offer) {
         if (dialog?.isShowing == true) return
         Monitoring.event("update_offered", mapOf("version" to offer.version, "channel" to offer.channel, "required" to offer.required))
-        val message = tr("نسخهٔ ${Dates.persianDigits(offer.version)} ${AppIdentity.displayName.fa} آماده است.", "${AppIdentity.displayName.en} ${Dates.persianDigits(offer.version)} is ready.") +
-            (if (offer.channel == UpdateCheck.BETA) tr(" (نسخهٔ آزمایشی)", " (test version)") else "") +
+        val message = tr("نسخه‌ی ${Dates.persianDigits(offer.version)} ${AppIdentity.displayName.fa} آماده است.", "${AppIdentity.displayName.en} ${Dates.persianDigits(offer.version)} is ready.") +
+            (if (offer.channel == UpdateCheck.BETA) tr(" (نسخه‌ی آزمایشی)", " (test version)") else "") +
             (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
-            (if (offer.required) tr("\n\nاین نسخه برای ادامهٔ کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
+            (if (offer.required) tr("\n\nاین نسخه برای ادامه‌ی کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
         val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) { start(offer) }
         val buttons = if (offer.required) listOf(update) else listOf(DialogButton(tr("بعداً", "Later")) { snooze(offer) }, update)
         dialog = MirzaDialog.show(activity, tr("به‌روزرسانی ${AppIdentity.displayName.fa}", "Update ${AppIdentity.displayName.en}"), message, buttons, cancelable = !offer.required)
@@ -177,14 +177,14 @@ class AppUpdater(
         val now = UpdateDownloads.state(activity)
         if (now.version == offer.version && now.phase == UpdateDownloads.Phase.READY) { installIfAsked(now); return }
         if (now.version == offer.version && now.phase == UpdateDownloads.Phase.DOWNLOADING) {
-            Snack.show(activity, tr("در حال دریافت است؛ وقتی تمام شد، صفحهٔ نصب باز می‌شود.", "Downloading; the install screen opens when it's done."))
+            Snack.show(activity, tr("در حال دریافت است؛ وقتی تمام شد، صفحه‌ی نصب باز می‌شود.", "Downloading; the install screen opens when it's done."))
             return
         }
         if (canInstall()) { download(offer); return }
-        // Android asks once per app: «اجازهٔ نصب از این منبع».
+        // Android asks once per app: «اجازه‌ی نصب از این منبع».
         dialog = MirzaDialog.show(
             activity, tr("یک اجازه لازم است", "One permission needed"),
-            tr("برای نصب نسخهٔ تازه، اندروید یک‌بار می‌پرسد که ${AppIdentity.displayName.fa} اجازهٔ نصب داشته باشد. در صفحهٔ بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.", "To install the new version, Android asks once whether ${AppIdentity.displayName.en} may install apps. Turn it on on the next screen and come back; the download carries on by itself."),
+            tr("برای نصب نسخه‌ی تازه، اندروید یک‌بار می‌پرسد که ${AppIdentity.displayName.fa} اجازه‌ی نصب داشته باشد. در صفحه‌ی بعد آن را روشن کنید و برگردید؛ دریافت خودش ادامه پیدا می‌کند.", "To install the new version, Android asks once whether ${AppIdentity.displayName.en} may install apps. Turn it on on the next screen and come back; the download carries on by itself."),
             listOf(
                 DialogButton(tr("بعداً", "Later")),
                 DialogButton(tr("رفتن به تنظیمات", "Open settings"), DialogButton.Style.PRIMARY) {
@@ -192,7 +192,7 @@ class AppUpdater(
                     Monitoring.event("update_permission_asked", mapOf("version" to offer.version))
                     runCatching {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
-                    }.onFailure { waitingForPermission = null; Snack.show(activity, tr("صفحهٔ تنظیمات باز نشد.", "The settings screen didn't open.")) }
+                    }.onFailure { waitingForPermission = null; Snack.show(activity, tr("صفحه‌ی تنظیمات باز نشد.", "The settings screen didn't open.")) }
                 },
             ),
         )
@@ -203,7 +203,7 @@ class AppUpdater(
     /** Starts the background download (see [UpdateDownloads]); the app stays usable and shows the progress on its card. */
     private fun download(offer: UpdateCheck.Offer) {
         UpdateDownloads.start(activity, offer)
-        Snack.show(activity, tr("دریافت شروع شد؛ وقتی تمام شد، صفحهٔ نصب باز می‌شود.", "The download started; the install screen opens when it's done."))
+        Snack.show(activity, tr("دریافت شروع شد؛ وقتی تمام شد، صفحه‌ی نصب باز می‌شود.", "The download started; the install screen opens when it's done."))
     }
 
     /** «نصب»: hands the downloaded, checked file to Android's installer. */
@@ -256,7 +256,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 Monitoring.event("update_install_failed", mapOf("version" to version, "status" to status, "message" to message.take(200)))
                 // Aborted is the user's «لغو» on Android's screen: nothing to explain.
                 if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                    Toast.makeText(context, tr("نصب نسخهٔ تازه نشد. دوباره از «به‌روزرسانی» امتحان کنید.", "The new version wasn't installed. Try again from “Update”."), Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, tr("نصب نسخه‌ی تازه نشد. دوباره از «به‌روزرسانی» امتحان کنید.", "The new version wasn't installed. Try again from “Update”."), Toast.LENGTH_LONG).show()
                 }
             }
         }

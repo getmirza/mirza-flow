@@ -1,0 +1,321 @@
+package com.anysoftkeyboard.ime;
+
+import static com.anysoftkeyboard.ime.AnySoftKeyboardThemeOverlayTest.captureOverlay;
+
+import android.content.ComponentName;
+import androidx.test.core.app.ApplicationProvider;
+import com.anysoftkeyboard.AnySoftKeyboardBaseTest;
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner;
+import com.anysoftkeyboard.ViewTestUtils;
+import com.anysoftkeyboard.android.PowerSavingTest;
+import com.anysoftkeyboard.overlay.OverlayData;
+import com.anysoftkeyboard.overlay.OverlyDataCreator;
+import com.anysoftkeyboard.test.SharedPrefsHelper;
+import com.anysoftkeyboard.ui.settings.MainSettingsActivity;
+import com.menny.android.anysoftkeyboard.R;
+import org.junit.After;
+import org.junit.Assert;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mockito;
+
+@RunWith(AnySoftKeyboardRobolectricTestRunner.class)
+public class AnySoftKeyboardPowerSavingTest extends AnySoftKeyboardBaseTest {
+
+  @After
+  public void tearDownPowerSaving() {
+    PowerSavingTest.sendBatteryState(true);
+  }
+
+  // Mirza (owner, 2 Dec): suggestions, which swipe reads its words from, do not depend on the battery. (The
+  // suggestion lists themselves differ in this fork; see the base failures of the tests that check them.)
+  @Test
+  public void testKeepsSuggestionsInLowBattery() {
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+    PowerSavingTest.sendBatteryState(true);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+    // The words themselves: this engine harness offers only the typed word in this fork (the other
+    // suggestion-content tests fail on the base commit too), so MirzaSwipeAvailabilityTest checks them through the
+    // real keyboard and the fork's word list.
+  }
+
+  @Test
+  public void testAskForSuggestionsIfInLowBatteryButPrefIsDisabled() {
+    PowerSavingTest.sendBatteryState(true);
+    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
+    verifySuggestions(true, "h", "he");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
+    verifySuggestions(true, "he", "hell", "hello", "he'll");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
+    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+
+    mAnySoftKeyboardUnderTest.simulateTextTyping(" ");
+    mAnySoftKeyboardUnderTest.resetMockCandidateView();
+
+    PowerSavingTest.sendBatteryState(false);
+    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
+    verifySuggestions(true, "h", "he");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
+    verifySuggestions(true, "he", "hell", "hello", "he'll");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
+    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+  }
+
+  // Mirza (owner, 2 Dec): power saving set to "always" keeps the suggestions too.
+  @Test
+  public void testKeepsSuggestionsIfPowerSavingAlways() {
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode, "always");
+    PowerSavingTest.sendBatteryState(false);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+  }
+
+  @Test
+  public void testAskForSuggestionsIfPowerSavingNever() {
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode, "never");
+    PowerSavingTest.sendBatteryState(true);
+
+    verifyNoSuggestionsInteractions();
+    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
+    verifySuggestions(true, "h", "he");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
+    verifySuggestions(true, "he", "hell", "hello", "he'll");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
+    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+    mAnySoftKeyboardUnderTest.simulateTextTyping(" ");
+
+    PowerSavingTest.sendBatteryState(false);
+    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
+    verifySuggestions(true, "h", "he");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
+    verifySuggestions(true, "he", "hell", "hello", "he'll");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
+    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+    mAnySoftKeyboardUnderTest.simulateTextTyping(" ");
+
+    PowerSavingTest.sendBatteryState(true);
+    mAnySoftKeyboardUnderTest.simulateTextTyping("h");
+    verifySuggestions(true, "h", "he");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("e");
+    verifySuggestions(true, "he", "hell", "hello", "he'll");
+    mAnySoftKeyboardUnderTest.simulateTextTyping("l");
+    verifySuggestions(true, "hel", "he'll", "hello", "hell");
+  }
+
+  @Test
+  public void testDictionariesStateCycle() {
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+
+    // Mirza (owner, 2 Dec): a low battery no longer closes the dictionaries (swipe reads its words from them).
+    PowerSavingTest.sendBatteryState(true);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+
+    PowerSavingTest.sendBatteryState(false);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+
+    SharedPrefsHelper.setPrefsValue("candidates_on", false);
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest()).closeDictionaries();
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never())
+        .setupSuggestionsForKeyboard(Mockito.anyList(), Mockito.any());
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+
+    SharedPrefsHelper.setPrefsValue("candidates_on", true);
+    Assert.assertTrue(mAnySoftKeyboardUnderTest.getSuggest().isSuggestionsEnabled());
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest(), Mockito.never()).closeDictionaries();
+    Mockito.verify(mAnySoftKeyboardUnderTest.getSuggest())
+        .setupSuggestionsForKeyboard(Mockito.anyList(), Mockito.any());
+    Mockito.reset(mAnySoftKeyboardUnderTest.getSuggest());
+  }
+
+  @Test
+  public void testIconShownWhenTriggered() throws Exception {
+    // initial watermark
+    ViewTestUtils.assertCurrentWatermarkDoesNotHaveDrawable(
+        mAnySoftKeyboardUnderTest.getInputView(), R.drawable.ic_watermark_power_saving);
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    ViewTestUtils.assertCurrentWatermarkHasDrawable(
+        mAnySoftKeyboardUnderTest.getInputView(), R.drawable.ic_watermark_power_saving);
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    ViewTestUtils.assertCurrentWatermarkDoesNotHaveDrawable(
+        mAnySoftKeyboardUnderTest.getInputView(), R.drawable.ic_watermark_power_saving);
+  }
+
+  @Test
+  public void testIconShownWhenAlwaysOn() throws Exception {
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode, "always");
+    // initial watermark
+    ViewTestUtils.assertCurrentWatermarkHasDrawable(
+        mAnySoftKeyboardUnderTest.getInputView(), R.drawable.ic_watermark_power_saving);
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    // does not change (since it's still `always`)
+    Mockito.verify(mAnySoftKeyboardUnderTest.getInputView(), Mockito.never())
+        .setWatermark(Mockito.anyList());
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    // does not change (since it's still `always`
+    Mockito.verify(mAnySoftKeyboardUnderTest.getInputView(), Mockito.never())
+        .setWatermark(Mockito.anyList());
+  }
+
+  @Test
+  public void testIconShownWhenNeverOn() throws Exception {
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode, "never");
+    // initial watermark
+    Mockito.verify(mAnySoftKeyboardUnderTest.getInputView(), Mockito.never())
+        .setWatermark(Mockito.anyList());
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    Mockito.verify(mAnySoftKeyboardUnderTest.getInputView(), Mockito.never())
+        .setWatermark(Mockito.anyList());
+
+    Mockito.reset(mAnySoftKeyboardUnderTest.getInputView());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    Mockito.verify(mAnySoftKeyboardUnderTest.getInputView(), Mockito.never())
+        .setWatermark(Mockito.anyList());
+  }
+
+  @Test
+  public void testCallOverlayOnPowerSavingSwitchEvenIfOverlaySettingOff() {
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_apply_remote_app_colors, false);
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode_theme_control, true);
+
+    simulateOnStartInputFlow();
+    Assert.assertFalse(captureOverlay(mAnySoftKeyboardUnderTest).isValid());
+
+    PowerSavingTest.sendBatteryState(true);
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.isKeyboardViewHidden());
+
+    // switched overlay on the fly
+    final OverlayData powerSaving = captureOverlay(mAnySoftKeyboardUnderTest);
+    Assert.assertTrue(powerSaving.isValid());
+    Assert.assertEquals(0xFF000000, powerSaving.getPrimaryColor());
+    Assert.assertEquals(0xFF000000, powerSaving.getPrimaryDarkColor());
+    Assert.assertEquals(0xFF888888, powerSaving.getPrimaryTextColor());
+
+    PowerSavingTest.sendBatteryState(false);
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.isKeyboardViewHidden());
+
+    Assert.assertFalse(captureOverlay(mAnySoftKeyboardUnderTest).isValid());
+  }
+
+  @Test
+  public void testSetPowerSavingOverlayWhenLowBattery() {
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode_theme_control, true);
+
+    final OverlyDataCreator originalOverlayDataCreator =
+        mAnySoftKeyboardUnderTest.getOriginalOverlayDataCreator();
+
+    Assert.assertTrue(
+        originalOverlayDataCreator instanceof AnySoftKeyboardThemeOverlay.ToggleOverlayCreator);
+
+    final OverlayData normal =
+        originalOverlayDataCreator.createOverlayData(
+            new ComponentName(
+                ApplicationProvider.getApplicationContext(), MainSettingsActivity.class));
+    Assert.assertNotEquals(0xFF000000, normal.getPrimaryColor());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    final OverlayData powerSaving =
+        originalOverlayDataCreator.createOverlayData(
+            new ComponentName(
+                ApplicationProvider.getApplicationContext(), MainSettingsActivity.class));
+    Assert.assertTrue(powerSaving.isValid());
+    Assert.assertEquals(0xFF000000, powerSaving.getPrimaryColor());
+    Assert.assertEquals(0xFF000000, powerSaving.getPrimaryDarkColor());
+    Assert.assertEquals(0xFF888888, powerSaving.getPrimaryTextColor());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    final OverlayData normal2 =
+        originalOverlayDataCreator.createOverlayData(
+            new ComponentName(
+                ApplicationProvider.getApplicationContext(), MainSettingsActivity.class));
+    Assert.assertNotEquals(0xFF000000, normal2.getPrimaryColor());
+  }
+
+  // Mirza (owner, 2 Dec): swipe does not depend on the battery; a low battery keeps it on.
+  @Test
+  public void testKeepsGestureTypingOnLowPower() {
+    Assert.assertEquals(0, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+    simulateFinishInputFlow();
+
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_gesture_typing, true);
+
+    simulateOnStartInputFlow();
+
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+    simulateFinishInputFlow();
+    simulateOnStartInputFlow();
+
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    simulateFinishInputFlow();
+    simulateOnStartInputFlow();
+
+    Assert.assertEquals(1, mAnySoftKeyboardUnderTest.mGestureTypingDetectors.size());
+  }
+
+  @Test
+  public void testDoesNotSetPowerSavingThemeWhenLowBatteryIfPrefDisabled() {
+    SharedPrefsHelper.setPrefsValue(R.string.settings_key_power_save_mode_theme_control, false);
+    // this is the default behavior
+    InputViewBinder keyboardView = mAnySoftKeyboardUnderTest.getInputView();
+    Assert.assertNotNull(keyboardView);
+
+    Mockito.reset(keyboardView);
+
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.isKeyboardViewHidden());
+
+    PowerSavingTest.sendBatteryState(true);
+
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.isKeyboardViewHidden());
+
+    keyboardView = mAnySoftKeyboardUnderTest.getInputView();
+    Mockito.verify(keyboardView, Mockito.never()).setKeyboardTheme(Mockito.any());
+
+    PowerSavingTest.sendBatteryState(false);
+
+    Assert.assertFalse(mAnySoftKeyboardUnderTest.isKeyboardViewHidden());
+
+    keyboardView = mAnySoftKeyboardUnderTest.getInputView();
+    Mockito.verify(keyboardView, Mockito.never()).setKeyboardTheme(Mockito.any());
+  }
+}

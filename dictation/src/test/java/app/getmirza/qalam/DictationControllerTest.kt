@@ -21,6 +21,22 @@ class DictationControllerTest {
 
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
+    // Review of alpha63, finding 3 (toolkit v0.1.184, app/apps/transcribe/realtime.py): with `cleanup: true` the live
+    // link's finals stay raw (the server cleans the finished parts beside them); the text is cleaned once, by
+    // /dictation/cleanup named with the link's task, whose parts are then ready. The live text is never taken as cleaned.
+    @Test
+    fun `the live text stays raw and is cleaned once, by the cleanup call naming the link's task`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خب سلام "))
+        controller.release()
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("task-7"))
+        assertEquals("one cleanup, with the raw text and the task", "خب سلام دنیا" to "task-7", ports.cleanupArgs)
+        assertTrue("nothing written before the cleanup answers", ports.committed.isEmpty())
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+        assertEquals(listOf("سلام دنیا."), ports.committed)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()
@@ -76,6 +92,281 @@ class DictationControllerTest {
         assertTrue(controller.state is DictationState.Failed)
     }
 
+    private fun withCommands() {
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, matchCommand = VoiceCommands::match)
+    }
+
+    @Test
+    fun `a voice command runs from the finished raw text, without the server cleanup`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد."))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue("a command writes no text", ports.committed.isEmpty())
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `a command from the whole-audio path runs too, before any cleanup`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("نقطه."))
+        assertEquals(null, ports.cleanupArgs)
+        assertEquals(listOf(VoiceCommand.PERIOD), ports.commands)
+    }
+
+    // Review 1, finding 2 (26 Nov; decision 2): only a completed raw result can be a command.
+    @Test
+    fun `a partial result delivered on a server error is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد")) // the person was saying «خط بعدی را بخوان»
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("خط بعد"), ports.committed)
+    }
+
+    @Test
+    fun `cleanup output that reads as a command is text`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("نقطه نقطه"))
+        controller.release()
+        speak(ServerMessage.Finished("tr1"))
+        ports.cleanupDone!!(Result.success("نقطه"))
+        assertTrue(ports.commands.isEmpty())
+        assertEquals(listOf("نقطه"), ports.committed)
+    }
+
+    @Test
+    fun `the batch path after a failed link writes the partial text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        ports.runDelayed()
+        ports.runDelayed()
+        ports.asyncDone?.invoke(Result.failure(java.io.IOException("down")))
+        assertTrue(ports.commands.isEmpty())
+    }
+
+    // Review 2, finding 1 (26 Nov): a closed link or a timeout is not the recogniser's end; its text is text only.
+    @Test
+    fun `partial command prefix, release, then the link closes is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد")) // the start of «خط بعدی را بخوان»
+        controller.release()
+        ports.listener!!.onClosed()
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("خط بعد"), ports.committed)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `partial command prefix, release, then no end before the wait runs out is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("نقطه"))
+        controller.release()
+        repeat(3) { ports.runDelayed() }
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه"), ports.committed)
+    }
+
+    // Review 3, finding 4 (26 Nov): the recogniser's end does not make a partial final. This test expected a command
+    // here until review 3; a partial followed by the end, with no final transcript, is text.
+    @Test
+    fun `a partial followed by the recogniser's end, with no final, is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `the same words as a final transcript, after the person's stop, are a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("خط بعد"))
+        controller.release()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    // Review 3, finding 4 (26 Nov): a command needs a final transcript, nothing unresolved, and the person's own stop.
+    @Test
+    fun `a final with an unresolved tail at the recogniser's end is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Partial(" را"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد را", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure ends the recording as text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد")) // the microphone was taken while the person said «خط بعدی را بخوان»
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        speak(ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    @Test
+    fun `a microphone failure before the whole-audio answer is text, never a command`() {
+        withCommands()
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.errorSink!!(IllegalStateException("mic taken by a call"))
+        ports.runDelayed() // no end from the link: the whole audio goes as one file
+        ports.asyncDone!!(Result.success("نقطه."))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals(listOf("نقطه."), ports.committed)
+    }
+
+    @Test
+    fun `the recogniser's end without the person's stop is text, never a command`() {
+        withCommands()
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("خط بعد"), ServerMessage.Finished(null))
+        assertTrue("no command", ports.commands.isEmpty())
+        assertEquals("خط بعد", ports.cleanupArgs?.first)
+    }
+
+    // Owner, 1 Dec (flow screen 10): when the gift or the package is used up the keyboard says so and offers the
+    // subscriptions and the free offline dictation; it must know the failure is "no credit", not a broken link.
+    @Test
+    fun `a refusal for no credit is marked, so the keyboard can offer the ways on`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("x", code = "insufficient_quota"))
+        val failed = controller.state as DictationState.Failed
+        assertTrue("marked as no credit", failed.noCredit)
+        assertEquals(DictationState.NO_CREDIT_TEXT, failed.message)
+    }
+
+    // Review of the first-run branch (1 Dec, finding 5): the one-file send after a lost link is refused the same way
+    // (HTTP 402); the keyboard must offer the same two ways on, not a plain message.
+    @Test
+    fun `a refusal for no credit on the one-file send is marked too`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(ApiException(402, "اعتبار کافی نیست")))
+        val failed = controller.state as DictationState.Failed
+        assertTrue("marked as no credit", failed.noCredit)
+        assertEquals(DictationState.NO_CREDIT_TEXT, failed.message)
+    }
+
+    // Finding 6: Qalam and the bubble share this text; Qalam users have coins, not a gift.
+    @Test
+    fun `the no-credit text never speaks of a gift`() {
+        val before = AppIdentity.source
+        try {
+            for (source in listOf("mirza-qalam", "mirza-keyboard")) {
+                AppIdentity.source = source
+                assertTrue(DictationState.NO_CREDIT_TEXT, "هدیه" !in DictationState.NO_CREDIT_TEXT)
+            }
+            AppIdentity.source = "mirza-keyboard"
+            assertTrue(DictationState.NO_CREDIT_TEXT.startsWith("زمان دیکته‌ی آنلاین شما تمام شد."))
+            assertTrue("the keyboard apps say the ways on", "آفلاین" in DictationState.NO_CREDIT_TEXT)
+        } finally {
+            AppIdentity.source = before
+        }
+    }
+
+    // Finding 3: once the person chose offline, the no-credit failure is over; a redraw must not bring it back.
+    @Test
+    fun `choosing offline after no credit clears the failure`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("x", code = "insufficient_quota"))
+        controller.clearFailure()
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `other server errors are not marked as no credit`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("Audio buffer exceeds limit"))
+        assertEquals(false, (controller.state as DictationState.Failed).noCredit)
+    }
+
+    // Review 1, finding 6 (26 Nov; decision 7): the server refuses the whole session when the merged hints overflow.
+    @Test
+    fun `a session refused while hints were sent is tried once again without hints`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(3_200), 3_200)
+        val first = ports.openCount
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("hints dropped once", 1, ports.hintsDropped)
+        assertEquals("a new link", first + 1, ports.openCount)
+        assertTrue("the recorded audio is sent again", ports.session.frames > 0)
+        assertTrue(controller.state is DictationState.Recording)
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals("only once", 1, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
+    }
+
+    @Test
+    fun `a session refused after letting go, with hints, sends the whole audio without them`() {
+        ports.hintsOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(1, ports.hintsDropped)
+        assertTrue("whole audio sent", ports.asyncAudio != null)
+    }
+
+    @Test
+    fun `a session error with no hints fails as before`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Error("Realtime session failed"))
+        assertEquals(0, ports.hintsDropped)
+        assertTrue(controller.state is DictationState.Failed)
+    }
+
     @Test
     fun `cleanup disabled inserts raw text directly`() {
         cleanupOn = false
@@ -110,7 +401,7 @@ class DictationControllerTest {
         speak(ServerMessage.Finished("tr1"))
 
         assertTrue(ports.committed.isEmpty())
-        assertEquals(DictationState.Failed("صدایی شنیده نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی شنیده نشد", action = DictationState.FailAction.RETRY, code = "no_speech"), controller.state)
     }
 
     @Test
@@ -127,7 +418,8 @@ class DictationControllerTest {
     fun `unauthorized socket asks to sign in again`() {
         controller.press()
         ports.listener!!.onFailure(ApiException(401, "unauthorized"))
-        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
+        // Signed out (401): the panel offers «ورود», not «دوباره» (alpha62).
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT, signIn = true, code = "http_401"), controller.state)
     }
 
     @Test
@@ -135,7 +427,7 @@ class DictationControllerTest {
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Error("Audio buffer exceeds limit"))
-        assertEquals(DictationState.Failed("دیکته انجام نشد. " + UserErrors.UNKNOWN), controller.state)
+        assertEquals(DictationState.Failed("دیکته انجام نشد. " + UserErrors.UNKNOWN, action = DictationState.FailAction.RETRY, code = "server_error"), controller.state)
         assertTrue(!ports.micOn)
     }
 
@@ -335,7 +627,7 @@ class DictationControllerTest {
 
         controller.release()
         // Should fail with meaningful message
-        assertEquals(DictationState.Failed("صدایی ضبط نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی ضبط نشد", action = DictationState.FailAction.RETRY, code = "nothing_recorded"), controller.state)
     }
 
     @Test
@@ -355,13 +647,92 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `a result decoded on the phone carries its model language`() {
+        cleanupOn = false // the keyboard skips the server cleanup for a dictation on the phone
+        ports.onDeviceLanguage = "en"
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("Ref AB١٢"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("Ref AB١٢"), ports.committed)
+        assertEquals(listOf(TextOrigin(onDevice = true, model = OfflineModelInfo("test-en", "en"))), ports.origins)
+    }
+
+    @Test
+    fun `live text of a phone link that names no model is not the phone model's`() {
+        // Review 2 A4-3: the model was reloaded during the dictation, so the link's decodes ran on more than one model
+        // and the link names none ([RealtimeSession.model] is null). Nothing may then treat the text as Persian.
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onDeviceModelKnown = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("Ref AB١٢, علي?"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("Ref AB١٢, علي?"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `the phone model failed and the server sent the whole audio - the result is the server's`() {
+        // Review A4-3: the offline link fails, the batch fallback goes to the server; its text must not be treated
+        // as text of the phone model (it would be rewritten by the offline rules).
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
+        controller.press()
+        ports.frameSink!!(byteArrayOf(1, 2, 3), 3)
+        repeat(3) { ports.listener!!.onFailure(RuntimeException("model")) }
+        controller.release()
+        ports.asyncDone!!(Result.success("می روم"))
+
+        assertEquals(listOf("می روم"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `after a phone link fails, live text of the server retry is the server's`() {
+        cleanupOn = false
+        ports.onDeviceLanguage = "fa"
+        ports.onPhoneChosen = false // on the phone only because it was offline: such an attempt may go to the server (C2c)
+        controller.press()
+        ports.onDeviceLanguage = null // the retry goes to the server
+        ports.listener!!.onFailure(RuntimeException("model"))
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("می روم"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+
+        assertEquals(listOf("می روم"), ports.committed)
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
+    fun `text cleaned by the server is the server's even after a phone dictation`() {
+        ports.onDeviceLanguage = "fa"
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("می روم"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        ports.cleanupDone!!(Result.success("می‌روم."))
+
+        assertEquals(listOf(TextOrigin.SERVER), ports.origins)
+    }
+
+    @Test
     fun `auth error during retry is not retried`() {
         controller.press()
         ports.listener!!.onFailure(ApiException(401, "unauthorized"))
 
         // Should fail immediately, no retries
         assertEquals(1, ports.openCount)
-        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT), controller.state)
+        // Signed out (401): the panel offers «ورود», not «دوباره» (alpha62).
+        assertEquals(DictationState.Failed(UserErrors.SIGNED_OUT, signIn = true, code = "http_401"), controller.state)
         assertTrue(!ports.micOn)
     }
 
@@ -692,7 +1063,7 @@ class DictationControllerTest {
         ports.runDelayed()
 
         assertEquals(null, ports.asyncAudio)
-        assertEquals(DictationState.Failed("صدایی شنیده نشد"), controller.state)
+        assertEquals(DictationState.Failed("صدایی شنیده نشد", action = DictationState.FailAction.RETRY, code = "no_speech"), controller.state)
     }
 
     // ---- The audio kept on the phone when nothing worked is handed on for a later try ------------------------
@@ -700,7 +1071,9 @@ class DictationControllerTest {
     @Test
     fun `when the whole-audio send fails too, the audio is kept and a later try is asked for`() {
         var kept = 0
-        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, onAudioKept = { kept++ })
+        // The audio is on the phone (a spool): only then is a later try asked for (review of alpha64).
+        val dir = java.nio.file.Files.createTempDirectory("spool").toFile().apply { deleteOnExit() }
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(dir), onAudioKept = { kept++ })
         controller.press()
         ports.listener!!.onOpen()
         talk(4)
@@ -710,6 +1083,47 @@ class DictationControllerTest {
 
         assertTrue(controller.state is DictationState.Failed)
         assertEquals(1, kept)
+    }
+
+    // Review of alpha63, finding 1: "kept" only when the audio file really is on the phone. A spool that could not be
+    // written (open failed: here its folder is a plain file) keeps nothing, so «دوباره» is offered.
+    @Test
+    fun `a spool that could not be written offers «دوباره», not kept`() {
+        val notADir = java.io.File.createTempFile("spool", ".bin")
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(notADir), onAudioKept = { kept++ })
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(4)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
+        val failed = controller.state as DictationState.Failed
+        assertEquals(DictationState.FailAction.RETRY, failed.action)
+        assertTrue(failed.message != DictationController.AUDIO_KEPT_TEXT)
+        // Review of alpha64, finding 4: no later try is asked for audio that is not on the phone.
+        assertEquals(0, kept)
+        notADir.delete()
+    }
+
+    // Review of alpha62, finding 1: audio kept on the phone becomes text later by itself (DictationRecoveryWorker); no
+    // «دوباره», which would record anew.
+    @Test
+    fun `audio kept on the phone for a later try offers no retry`() {
+        val dir = java.nio.file.Files.createTempDirectory("spool").toFile()
+        var kept = 0
+        controller = DictationController(ports, { cleanupOn }, { states.add(it) }, spoolStore = DictationSpoolStore(dir), onAudioKept = { kept++ })
+        controller.press()
+        ports.listener!!.onOpen()
+        talk(4)
+        controller.release()
+        ports.runDelayed()
+        ports.asyncDone!!(Result.failure(java.io.IOException("Connection reset")))
+        assertEquals(1, kept)
+        val failed = controller.state as DictationState.Failed
+        assertEquals(DictationState.FailAction.NONE, failed.action)
+        assertEquals(DictationController.AUDIO_KEPT_TEXT, failed.message)
+        dir.deleteRecursively()
     }
 
     @Test
@@ -812,6 +1226,11 @@ internal class FakePorts : DictationPorts {
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0
+    /** The engine the next link runs on: the phone's own, or the server. */
+    var onDevice = false
+    /** The person chose dictation on the phone (the setting), as against the phone being offline or signed out. */
+    var onPhoneChosen = true
+    override fun onPhoneByChoice() = onPhoneChosen
     var micOn = false
     var micAvailable = true
     var frameSink: ((ByteArray, Int) -> Unit)? = null
@@ -819,6 +1238,12 @@ internal class FakePorts : DictationPorts {
     var cleanupArgs: Pair<String, String?>? = null
     var cleanupDone: ((Result<String>) -> Unit)? = null
     val committed = mutableListOf<String>()
+    /** Where each committed text was decoded, as the controller reports it (review A4-3). */
+    val origins = mutableListOf<TextOrigin>()
+    /** When set, the next opened links run on the phone with a model in this language. */
+    var onDeviceLanguage: String? = null
+    /** False: the next opened phone links name no model (their decodes ran on more than one). */
+    var onDeviceModelKnown = true
     var asyncAudio: ByteArray? = null
     var asyncDone: ((Result<String>) -> Unit)? = null
     val sessionAttempts = mutableListOf<String>()
@@ -835,7 +1260,13 @@ internal class FakePorts : DictationPorts {
         this.listener = listener
         session = FakeSession()
         val s = session
+        val language = onDeviceLanguage
+        val known = onDeviceModelKnown
+        val onPhone = onDevice || language != null
         return object : RealtimeSession() {
+            override val onDevice: Boolean get() = onPhone
+            override val finishGraceMs: Long get() = if (onPhone) 20_000 else 1500
+            override val model: OfflineModelInfo? get() = language?.takeIf { known }?.let { OfflineModelInfo("test-$it", it) }
             override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
@@ -860,9 +1291,24 @@ internal class FakePorts : DictationPorts {
         cleanupDone = done
     }
 
-    override fun commit(text: String) {
+    override fun commit(text: String) = commit(text, TextOrigin.SERVER)
+
+    override fun commit(text: String, origin: TextOrigin) {
         committed.add(text)
+        origins.add(origin)
     }
+
+    /** Every raw text the controller handed over to be kept (Recent Dictations). */
+    val heard = mutableListOf<String>()
+    override fun heard(raw: String) { heard.add(raw) }
+
+    val commands = mutableListOf<VoiceCommand>()
+    override fun runCommand(command: VoiceCommand) { commands.add(command) }
+
+    var hintsOn = false
+    var hintsDropped = 0
+    override fun hintsSent() = hintsOn
+    override fun dropHints() { hintsOn = false; hintsDropped++ }
 
     override fun post(block: () -> Unit) = block()
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirza: marks the Persian number row; it shows only while the «ردیف عدد» setting is on
+         (Keyboard.MIRZA_ROW_MODE_NUMBER_ROW). -->
+    <integer name="mirza_row_mode_number_row">101</integer>
+</resources>

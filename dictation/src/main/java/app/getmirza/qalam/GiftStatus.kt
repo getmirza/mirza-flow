@@ -1,0 +1,37 @@
+package app.getmirza.qalam
+
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+
+/** How the online time of the signed-in user looks on the keyboard app's settings card. */
+enum class GiftLevel {
+    /** No active gift or package: the card offers the subscriptions. */
+    NONE,
+    /** Time left: a calm card. */
+    OK,
+    /** Ten minutes or less, or a day or less before the end: the card turns orange and shows its button. */
+    LOW,
+}
+
+/**
+ * The card at the top of the keyboard app's settings (owner, 1 Dec, flow screens 7 and 9): the minutes left of the gift
+ * or the package, its end date, and the subscriptions. Pure, so it is tested on the JVM.
+ */
+object GiftStatus {
+    const val LOW_SECONDS = 10 * 60L
+    private const val LOW_MS_BEFORE_END = 24 * 60 * 60 * 1000L
+
+    fun level(sub: DictationSubscription?, nowMs: Long): GiftLevel {
+        if (sub == null || !sub.active || sub.secondsLeft <= 0) return GiftLevel.NONE
+        val end = sub.expiresAt?.let(::endMs)
+        // An end date already passed: nothing is left, whatever the last known seconds say (review, 3 Dec).
+        if (end != null && end <= nowMs) return GiftLevel.NONE
+        val soon = end != null && end - nowMs <= LOW_MS_BEFORE_END
+        return if (sub.secondsLeft <= LOW_SECONDS || soon) GiftLevel.LOW else GiftLevel.OK
+    }
+
+    /** The end time in ms; a time without a zone is the server's (UTC). Null when unreadable. */
+    fun endMs(iso: String): Long? = runCatching { OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(iso).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli() }.getOrNull()
+}

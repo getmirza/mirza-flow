@@ -26,6 +26,9 @@ object EnginePack {
     private val SHA256 = mapOf(
         "arm64-v8a" to "40449c5ab69647005031603354bec35ba9d6fc5fb07f63532b23da23451f5a36",
         "armeabi-v7a" to "785c3e6f5a4a81f8a78acddc99c272c9d1293c50d776a70c984be1939b123942",
+        // The emulator and the rare x86_64 phones (coordinator, 2 Dec). Built 2 Dec from the same AAR; the arm packs
+        // above stay the ones built on 29 Oct (a rebuild is not byte-identical).
+        "x86_64" to "6774eb8cadce0de3a4d65746942f71c10db2569f423c7ca4927bbb288a661d32",
     )
 
     /** The pack for this phone, or null when its processor type has none (the app then says so). */
@@ -43,7 +46,7 @@ object EnginePack {
     /** Checks [zip] against the pinned hash, unpacks it and makes the files read-only (Android requires that for loaded code). */
     fun install(context: Context, zip: File, abi: String) {
         if (!EnginePackFiles.sha256(zip).equals(expectedSha256(abi), ignoreCase = true)) {
-            throw IOException(tr("بستهٔ موتور سالم نیست؛ دوباره دانلود کنید.", "The engine package is damaged; download it again."))
+            throw IOException(tr("بسته‌ی موتور سالم نیست؛ دوباره دانلود کنید.", "The engine package is damaged; download it again."))
         }
         val target = dir(context)
         val tmp = File(root(context), "$VERSION.tmp")
@@ -51,10 +54,10 @@ object EnginePack {
         tmp.mkdirs()
         try {
             EnginePackFiles.extract(zip, tmp, setOf(JAR, LIB))
-            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException(tr("بستهٔ موتور ناقص است.", "The engine package is incomplete."))
+            if (!File(tmp, JAR).isFile || !File(tmp, LIB).isFile) throw IOException(tr("بسته‌ی موتور ناقص است.", "The engine package is incomplete."))
             tmp.listFiles()?.forEach { it.setReadOnly() }
             target.deleteRecursively()
-            if (!tmp.renameTo(target)) throw IOException(tr("ذخیرهٔ موتور ناموفق بود.", "Saving the engine failed."))
+            if (!tmp.renameTo(target)) throw IOException(tr("ذخیره‌ی موتور ناموفق بود.", "Saving the engine failed."))
         } finally {
             tmp.deleteRecursively()
         }

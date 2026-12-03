@@ -92,6 +92,9 @@ android {
 
     // Each store overlay removes self-update and declares only that store's purchase screen.
     sourceSets {
+        // The voice keyboard's own FlowKeyboardService (keeps its keyboard id); not in src/main, which the full keyboard
+        // (fullkeyboard/mirza) also compiles with its own FlowKeyboardService.
+        getByName("main").java.srcDir("src/voiceOnly/java")
         getByName("myket").manifest.srcFile("src/myket/AndroidManifest.xml")
         getByName("bazaar").manifest.srcFile("src/bazaar/AndroidManifest.xml")
         // Off by default (owner, 21 Nov: install without warnings); -PfloatingButton=true builds the test version with the floating button's permissions, so Google

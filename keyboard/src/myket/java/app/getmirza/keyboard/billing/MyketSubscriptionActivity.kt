@@ -6,11 +6,12 @@ import androidx.activity.ComponentActivity
 import app.getmirza.keyboard.BuildConfig
 import app.getmirza.keyboard.CoinPacks
 import app.getmirza.keyboard.MyketPurchaseDecision
+import app.getmirza.keyboard.StorePurchaseFlow
+import app.getmirza.keyboard.myketCountable
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionPlans
 import app.getmirza.keyboard.describe
 import app.getmirza.keyboard.myketPurchaseDecision
-import app.getmirza.keyboard.myketRestorableSkus
 import app.getmirza.qalam.ApiException
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.MATCH
@@ -40,8 +41,19 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private lateinit var api: MirzaApi
     private var helper: IabHelper? = null
     private var ownsConnection = false
-    private var connected = false
-    private var busy = false
+    /** The silent restore found an earlier paid purchase while a plan was waiting: say that it was added instead. */
+    private var announceEarlier = false
+    /** Called when the hand-over in progress is over ([StorePurchaseFlow]). */
+    private var handDone: (() -> Unit)? = null
+    /** Restore first, then buy; one thing at a time (reviews of alpha53 and alpha54; [StorePurchaseFlow]). */
+    private val flow by lazy {
+        StorePurchaseFlow(MyketBilling(), StorePurchaseFlow.Texts(
+            notConnected = tr("هنوز به مایکت وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Myket yet. Try again in a moment."),
+            readFailed = tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."),
+            nothingFound = tr("خرید مصرف‌نشده‌ای در مایکت پیدا نشد.", "No unconsumed purchase was found in Myket."),
+            notBought = NOT_BOUGHT,
+        ), ::say)
+    }
     private var prices: Map<String, String> = emptyMap()
 
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary) }
@@ -69,7 +81,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     MirzaTokens.Type.body2, MirzaTokens.textSecondary,
                 ))
                 addView(plans)
-                addView(secondaryButton(tr("بازیابی خرید", "Restore purchase")) { restore(silent = false) },
+                addView(secondaryButton(tr("بازیابی خرید", "Restore purchase")) { if (!flow.connected) connect(); flow.restore(silent = false) },
                     LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
                 addView(message, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             })
@@ -79,9 +91,23 @@ class MyketSubscriptionActivity : ComponentActivity() {
             status.text = tr("برای خرید بسته، اول وارد حساب میرزا شوید.", "Sign in to Mirza first to buy a pack.")
             return
         }
+        // Made again by Android (process ended while away, review of alpha55): the plan still waiting goes on.
+        flow.choose(if (savedInstanceState == null) intent.getStringExtra(SubscriptionPlans.EXTRA_SKU) else savedInstanceState.getString(STATE_PLAN))
         drawPlans()
         refreshStatus()
         connect()
+    }
+
+    /** singleTop: a plan sent while the screen is open is restored then bought, or said to wait (review of alpha54). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        api.logTelemetry("myket_purchase_screen_again")
+        if (api.auth.isSignedIn) flow.newPlan(intent.getStringExtra(SubscriptionPlans.EXTRA_SKU))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PLAN, flow.waitingPlan)
     }
 
     override fun onDestroy() {
@@ -94,17 +120,17 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private fun drawPlans() {
         plans.removeAllViews()
         for (plan in SubscriptionPlans.all) {
-            plans.addView(primaryButton(plan.label(prices[plan.sku])) { buy(plan.sku) },
+            plans.addView(primaryButton(plan.label(prices[plan.sku])) { tap(plan.sku) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
         for (pack in CoinPacks.all) {
-            plans.addView(primaryButton(pack.label(prices[pack.sku])) { buy(pack.sku) },
+            plans.addView(primaryButton(pack.label(prices[pack.sku])) { tap(pack.sku) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
 
     private fun connect() {
-        if (connected || ownsConnection || isClosing()) return
+        if (flow.connected || ownsConnection || isClosing()) return
         if (BuildConfig.MYKET_RSA_KEY.isBlank()) {
             status.text = tr("کلید مایکت تنظیم نشده", "The Myket key is not configured")
             say(tr("کلید مایکت تنظیم نشده", "The Myket key is not configured"))
@@ -126,8 +152,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
                     say(tr("به مایکت وصل نشد. برنامهٔ مایکت نصب و به‌روز باشد و دوباره امتحان کنید.", "Could not reach Myket. Make sure the Myket app is installed and up to date."))
                     releaseHelper()
                 } else {
-                    connected = true
-                    restore(silent = true)
+                    flow.onConnected()
                 }
             }
         }.onFailure {
@@ -137,87 +162,73 @@ class MyketSubscriptionActivity : ComponentActivity() {
         }
     }
 
-    private fun buy(sku: String) {
-        if (!connected) {
-            connect()
-            say(tr("هنوز به مایکت وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Myket yet. Try again in a moment."))
-            return
-        }
-        if (busy) return
-        busy = true
-        api.logTelemetry("myket_purchase_start", mapOf("sku" to sku))
-        val billing = helper ?: run {
-            busy = false
-            return
-        }
-        runCatching {
-            billing.launchPurchaseFlow(this, sku, { result, purchase ->
-                if (isClosing()) return@launchPurchaseFlow
-                if (result.isFailure || purchase == null) {
-                    busy = false
-                    if (result.response == IabHelper.BILLING_RESPONSE_RESULT_USER_CANCELED) {
-                        api.logTelemetry("myket_purchase_canceled", mapOf("sku" to sku))
-                    } else {
-                        api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "response" to result.response))
-                        say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
-                    }
-                    return@launchPurchaseFlow
-                }
-                api.logTelemetry("myket_purchase_paid", mapOf("sku" to purchase.sku))
-                handOver(listOf(purchase), silent = false)
-            }, DEVELOPER_PAYLOAD)
-        }.onFailure {
-            busy = false
-            api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "error" to it.javaClass.simpleName))
-            say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
-        }
+    /** A plan tapped on this screen: connect first if needed; a tap during the silent restore says to wait. */
+    private fun tap(sku: String) {
+        if (!flow.connected) connect()
+        flow.tap(sku)
     }
 
     private val sellableSkus: List<String> get() = SubscriptionPlans.all.map { it.sku } + CoinPacks.all.map { it.sku }
 
-    private fun restore(silent: Boolean) {
-        if (!connected) {
-            connect()
-            if (!silent) say(tr("هنوز به مایکت وصل نشده. چند لحظه بعد دوباره بزنید.", "Not connected to Myket yet. Try again in a moment."))
-            return
-        }
-        if (busy) return
-        busy = true
-        val billing = helper ?: run {
-            busy = false
-            return
-        }
-        runCatching {
-            billing.queryInventoryAsync(true, sellableSkus) { result, inventory ->
-                if (isClosing()) return@queryInventoryAsync
-                if (result.isFailure || inventory == null) {
-                    busy = false
-                    api.logTelemetry("myket_inventory_failed", mapOf("response" to result.response))
-                    if (!silent) say(tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."))
-                    return@queryInventoryAsync
+    /** Myket's billing client for [StorePurchaseFlow]: owned packs of ours, its payment screen, the shop's check. */
+    private inner class MyketBilling : StorePurchaseFlow.Billing<Purchase> {
+        override fun queryOwned(done: (List<Purchase>?) -> Unit) {
+            val billing = helper ?: return done(null)
+            runCatching {
+                billing.queryInventoryAsync(true, sellableSkus) { result, inventory ->
+                    if (isClosing()) return@queryInventoryAsync
+                    if (result.isFailure || inventory == null) {
+                        api.logTelemetry("myket_inventory_failed", mapOf("response" to result.response))
+                        return@queryInventoryAsync done(null)
+                    }
+                    prices = sellableSkus.mapNotNull { sku -> inventory.getSkuDetails(sku)?.price?.let { sku to it } }.toMap()
+                    drawPlans()
+                    // Only packs of ours that are paid and not canceled or refunded (review of alpha54, finding 8).
+                    done(myketCountable(inventory.allPurchases, { it.sku }, { it.purchaseState }))
                 }
-                prices = sellableSkus.mapNotNull { sku -> inventory.getSkuDetails(sku)?.price?.let { sku to it } }.toMap()
-                drawPlans()
-                val purchases = inventory.allPurchases
-                val ours = myketRestorableSkus(purchases.map { it.sku }).toSet()
-                val owned = purchases.filter { it.sku in ours }
-                if (owned.isEmpty()) {
-                    busy = false
-                    if (!silent) say(tr("خرید مصرف‌نشده‌ای در مایکت پیدا نشد.", "No unconsumed purchase was found in Myket."))
-                } else {
-                    handOver(owned, silent)
-                }
+            }.onFailure {
+                api.logTelemetry("myket_inventory_failed", mapOf("error" to it.javaClass.simpleName))
+                done(null)
             }
-        }.onFailure {
-            busy = false
-            api.logTelemetry("myket_inventory_failed", mapOf("error" to it.javaClass.simpleName))
-            if (!silent) say(tr("خریدها از مایکت خوانده نشد. دوباره امتحان کنید.", "Could not read purchases from Myket. Try again."))
+        }
+
+        override fun launch(sku: String, done: (Purchase?) -> Unit) {
+            val billing = helper ?: return done(null)
+            api.logTelemetry("myket_purchase_start", mapOf("sku" to sku))
+            runCatching {
+                billing.launchPurchaseFlow(this@MyketSubscriptionActivity, sku, { result, purchase ->
+                    if (isClosing()) return@launchPurchaseFlow
+                    if (result.isFailure || purchase == null) {
+                        if (result.response == IabHelper.BILLING_RESPONSE_RESULT_USER_CANCELED) {
+                            api.logTelemetry("myket_purchase_canceled", mapOf("sku" to sku))
+                        } else {
+                            api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "response" to result.response))
+                            say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
+                        }
+                        return@launchPurchaseFlow done(null)
+                    }
+                    api.logTelemetry("myket_purchase_paid", mapOf("sku" to purchase.sku))
+                    done(purchase)
+                }, DEVELOPER_PAYLOAD)
+            }.onFailure {
+                api.logTelemetry("myket_purchase_failed", mapOf("sku" to sku, "error" to it.javaClass.simpleName))
+                say(tr("خرید انجام نشد. دوباره امتحان کنید.", "The purchase did not go through. Try again."))
+                done(null)
+            }
+        }
+
+        override fun handOver(purchases: List<Purchase>, silent: Boolean, earlier: Boolean, done: () -> Unit) {
+            if (earlier) {
+                api.logTelemetry("myket_pending_skipped_owned")
+                announceEarlier = true
+            }
+            handDone = done
+            this@MyketSubscriptionActivity.handOver(purchases, silent)
         }
     }
 
     private fun handOver(purchases: List<Purchase>, silent: Boolean) {
         if (io.isShutdown) return
-        busy = true
         if (!silent) say(tr("در حال ثبت خرید…", "Adding the purchase…"))
         processNext(ArrayDeque(purchases), silent, granted = 0, failureMessage = null)
     }
@@ -231,9 +242,13 @@ class MyketSubscriptionActivity : ComponentActivity() {
         if (isClosing() || io.isShutdown) return
         val purchase = purchases.pollFirst()
         if (purchase == null) {
-            busy = false
+            handDone?.invoke()
+            handDone = null
+            val earlier = announceEarlier
+            announceEarlier = false
             when {
                 failureMessage != null -> say(failureMessage)
+                granted > 0 && earlier -> say(tr("خرید قبلی شما در مایکت پیدا شد و به حساب اضافه شد. خرید تازه‌ای انجام نشد.", "Your earlier Myket purchase was found and added to your account. No new purchase was made."))
                 granted > 0 && !silent -> say(tr("بسته به حساب شما اضافه شد.", "The pack was added to your account."))
             }
             refreshStatus()
@@ -268,7 +283,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
         granted: Int,
         failureMessage: String?,
     ) {
-        val billing = helper ?: return
+        val billing = helper ?: return processNext(purchases, silent, granted, failureMessage)
         runCatching {
             billing.consumeAsync(purchase) { _, result ->
                 api.logTelemetry(
@@ -298,7 +313,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
     }
 
     private fun releaseHelper() {
-        connected = false
+        flow.onDisconnected()
         runCatching { helper?.dispose() }
         helper = null
         if (ownsConnection) {
@@ -316,5 +331,8 @@ class MyketSubscriptionActivity : ComponentActivity() {
     private companion object {
         // The shop binds the purchase token to the signed-in account; the payload contains no credential or identity.
         const val DEVELOPER_PAYLOAD = "mirza-keyboard"
+        const val STATE_PLAN = "waiting_plan"
+        /** The chosen plan was not bought because Myket's earlier purchases could not be read first. */
+        val NOT_BOUGHT get() = tr("خریدهای قبلی از مایکت خوانده نشد، برای همین خرید انجام نشد. اگر بسته می‌خواهید، دوباره روی آن بزنید.", "Earlier Myket purchases could not be read, so nothing was bought. Tap the pack again if you want it.")
     }
 }

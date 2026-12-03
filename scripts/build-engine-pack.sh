@@ -14,7 +14,7 @@ set -euo pipefail
 VERSION=2.0.1
 AAR_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v$VERSION/sherpa-onnx-static-link-onnxruntime-$VERSION.aar"
 AAR_SHA256=07e042d97f3a6bd5b7fe74d4eef0513dc01a714b16c15a903250095aba43a575
-ABIS="arm64-v8a armeabi-v7a"
+ABIS="arm64-v8a armeabi-v7a x86_64"
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$repo/dist/engine}

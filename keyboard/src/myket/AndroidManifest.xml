@@ -21,6 +21,7 @@
 
         <activity
             android:name=".billing.MyketSubscriptionActivity"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false" />
     </application>

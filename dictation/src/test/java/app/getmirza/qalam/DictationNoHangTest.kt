@@ -109,7 +109,8 @@ class DictationNoHangTest {
         assertTrue(state is DictationState.Failed)
         // No audio file on this phone in the test: the message does not promise a later text.
         assertTrue((state as DictationState.Failed).message.contains("دوباره بگو"))
-        assertEquals(1, kept)
+        // No audio file on the phone: no later try is asked for (review of alpha64).
+        assertEquals(0, kept)
         ports.asyncDone!!(Result.success("دیر")) // a late answer does not insert twice
         assertTrue(ports.committed.isEmpty())
     }

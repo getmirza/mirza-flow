@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <color name="mirza_dark_surface">#1A1C1E</color>
+    <color name="mirza_light_surface">#E8EAED</color>
+    <color name="mirza_hc_black">#000000</color>
+    <color name="mirza_hc_white">#FFFFFF</color>
+    <string name="mirza_dark_theme_name">میرزا تیره</string>
+    <string name="mirza_dark_theme_description">Mirza modern dark keyboard theme</string>
+    <string name="mirza_light_theme_name">میرزا روشن</string>
+    <string name="mirza_light_theme_description">Mirza modern light keyboard theme</string>
+    <string name="mirza_high_contrast_dark_theme_name">میرزا کنتراست بالا تیره</string>
+    <string name="mirza_high_contrast_dark_theme_description">Mirza high-contrast dark keyboard theme</string>
+    <string name="mirza_high_contrast_light_theme_name">میرزا کنتراست بالا روشن</string>
+    <string name="mirza_high_contrast_light_theme_description">Mirza high-contrast light keyboard theme</string>
+
+    <style name="MirzaGestureTrailTheme">
+        <item name="gestureTrailStartColor">#DD3366FF</item>
+        <item name="gestureTrailEndColor">#2284A9FF</item>
+        <item name="gestureTrailStartStrokeSize">7dp</item>
+        <item name="gestureTrailEndStrokeSize">2dp</item>
+        <item name="gestureTrailMaxSectionsLength">64</item>
+        <item name="previewGestureTextSize">14sp</item>
+        <item name="previewGestureTextColor">#FFFFFFFF</item>
+        <item name="gestureTrailShadowColor">#441939B7</item>
+        <item name="gestureTrailShadowRadius">3dp</item>
+        <item name="gestureTrailShadowOffsetX">0dp</item>
+        <item name="gestureTrailShadowOffsetY">1dp</item>
+    </style>
+
+    <style name="MirzaBaseTheme" parent="@style/AnyKeyboardBaseTheme">
+        <item name="keyHorizontalGap">4dp</item>
+        <item name="keyVerticalGap">6dp</item>
+        <item name="android:paddingLeft">3dp</item>
+        <item name="android:paddingRight">3dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">6dp</item>
+
+        <item name="keyTextSize">22sp</item>
+        <item name="labelTextSize">14sp</item>
+        <item name="keyTextStyle">normal</item>
+        <item name="shadowRadius">0px</item>
+        <item name="keyboardNameTextSize">13sp</item>
+
+        <item name="hintTextSize">9sp</item>
+        <item name="hintLabelVAlign">top</item>
+        <item name="hintLabelAlign">left</item>
+
+        <item name="keyPreviewTextSize">30sp</item>
+        <item name="keyPreviewLabelTextSize">20sp</item>
+        <item name="previewAnimationType">extend_key</item>
+        <item name="suggestionTextSize">15sp</item>
+    </style>
+
+    <!-- Dark icons: clean white icons, transparent spacebar icon so the pill shows only language name -->
+    <style name="MirzaDarkKeyIconTheme" parent="AnyKeyboardBaseKeyIconTheme">
+        <!-- Thin Solar Linear icons, the same set as the top bar (owner, 22 Nov). -->
+        <item name="iconKeyShift">@drawable/mirza_dark_shift_set</item>
+        <item name="iconKeyBackspace">@drawable/mirza_dark_ic_backspace</item>
+        <item name="iconKeyGlobe">@drawable/mirza_dark_ic_globe</item>
+        <item name="iconKeyAction">@drawable/mirza_dark_action_set</item>
+        <item name="iconKeySpace">@drawable/mirza_empty_icon</item>
+    </style>
+
+    <!-- Light icons: dark icons on light keys, white icon on the blue Enter pill -->
+    <style name="MirzaLightKeyIconTheme" parent="LeanLightKeyIconTheme">
+        <!-- Thin Solar Linear icons, the same set as the top bar (owner, 22 Nov). -->
+        <item name="iconKeyShift">@drawable/mirza_light_shift_set</item>
+        <item name="iconKeyBackspace">@drawable/mirza_light_ic_backspace</item>
+        <item name="iconKeyGlobe">@drawable/mirza_light_ic_globe</item>
+        <item name="iconKeyAction">@drawable/mirza_light_action_set</item>
+        <item name="iconKeySpace">@drawable/mirza_empty_icon</item>
+    </style>
+
+    <style name="MirzaDarkTheme" parent="MirzaBaseTheme">
+        <item name="android:background">@color/mirza_dark_surface</item>
+        <item name="keyBackground">@drawable/mirza_dark_btn_key</item>
+        <item name="keyPreviewBackground">@drawable/mirza_dark_popup_bg</item>
+        <item name="keyTextColor">#FFFFFF</item>
+        <item name="keyPreviewTextColor">#FFFFFF</item>
+        <!-- Key-corner hints (spec م۴) and the space bar's language name (C3, WCAG AA): #BDC1C6 on the #3C4043 key
+             is 5.8:1, readable at 9sp (#9AA0A6 was 4.0:1). -->
+        <item name="hintTextColor">#BDC1C6</item>
+        <item name="keyboardNameTextColor">#BDC1C6</item>
+        <item name="symbolColorScheme">white</item>
+
+        <item name="suggestionBackgroundImage">@color/mirza_dark_surface</item>
+        <item name="suggestionRecommendedTextColor">#FFFFFF</item>
+        <item name="suggestionNormalTextColor">#E8EAED</item>
+        <item name="suggestionOthersTextColor">#9AA0A6</item>
+        <item name="suggestionDividerImage">@drawable/mirza_dark_divider</item>
+    </style>
+
+    <style name="MirzaDarkPopup" parent="@style/AnyKeyboardPopupBaseTheme">
+        <item name="android:background">@drawable/mirza_dark_popup_bg</item>
+        <item name="keyBackground">@drawable/mirza_dark_key_pressed</item>
+        <item name="keyTextStyle">normal</item>
+        <item name="shadowRadius">0px</item>
+        <item name="keyTextColor">#FFFFFF</item>
+    </style>
+
+    <style name="MirzaLightTheme" parent="MirzaBaseTheme">
+        <item name="android:background">@color/mirza_light_surface</item>
+        <item name="keyBackground">@drawable/mirza_light_btn_key</item>
+        <item name="keyPreviewBackground">@drawable/mirza_light_popup_bg</item>
+        <item name="keyTextColor">#202124</item>
+        <item name="keyPreviewTextColor">#202124</item>
+        <item name="hintTextColor">#5F6368</item>
+        <item name="keyboardNameTextColor">#5F6368</item>
+        <item name="symbolColorScheme">black</item>
+
+        <item name="suggestionBackgroundImage">@color/mirza_light_surface</item>
+        <item name="suggestionRecommendedTextColor">#202124</item>
+        <item name="suggestionNormalTextColor">#3C4043</item>
+        <item name="suggestionOthersTextColor">#5F6368</item>
+        <item name="suggestionDividerImage">@drawable/mirza_light_divider</item>
+        <item name="suggestionSelectionHighlight">@drawable/light_candidate_selected_background</item>
+    </style>
+
+    <style name="MirzaLightPopup" parent="@style/AnyKeyboardPopupBaseTheme">
+        <item name="android:background">@drawable/mirza_light_popup_bg</item>
+        <item name="keyBackground">@drawable/mirza_light_key_normal</item>
+        <item name="keyTextStyle">normal</item>
+        <item name="shadowRadius">0px</item>
+        <item name="keyTextColor">#202124</item>
+    </style>
+
+    <!-- High contrast (spec م۸, ا۵): white on black and black on white, each key with a 1dp edge (WCAG 1.4.11). -->
+    <style name="MirzaHighContrastDarkTheme" parent="MirzaDarkTheme">
+        <item name="android:background">@color/mirza_hc_black</item>
+        <item name="keyBackground">@drawable/mirza_hc_dark_btn_key</item>
+        <item name="keyTextColor">#FFFFFF</item>
+        <item name="hintTextColor">#E8EAED</item>
+        <item name="keyboardNameTextColor">#FFFFFF</item>
+        <item name="suggestionBackgroundImage">@color/mirza_hc_black</item>
+        <item name="suggestionRecommendedTextColor">#FFFFFF</item>
+        <item name="suggestionNormalTextColor">#FFFFFF</item>
+        <item name="suggestionOthersTextColor">#E8EAED</item>
+    </style>
+
+    <style name="MirzaHighContrastDarkPopup" parent="MirzaDarkPopup">
+        <item name="keyBackground">@drawable/mirza_hc_dark_key_pressed</item>
+    </style>
+
+    <style name="MirzaHighContrastLightTheme" parent="MirzaLightTheme">
+        <item name="android:background">@color/mirza_hc_white</item>
+        <item name="keyBackground">@drawable/mirza_hc_light_btn_key</item>
+        <item name="keyPreviewBackground">@drawable/mirza_hc_light_popup_bg</item>
+        <item name="keyTextColor">#000000</item>
+        <item name="hintTextColor">#3C4043</item>
+        <item name="keyboardNameTextColor">#000000</item>
+        <item name="suggestionBackgroundImage">@color/mirza_hc_white</item>
+        <item name="suggestionRecommendedTextColor">#000000</item>
+        <item name="suggestionNormalTextColor">#000000</item>
+        <item name="suggestionOthersTextColor">#3C4043</item>
+    </style>
+
+    <style name="MirzaHighContrastLightPopup" parent="MirzaLightPopup">
+        <item name="android:background">@drawable/mirza_hc_light_popup_bg</item>
+        <item name="keyBackground">@drawable/mirza_hc_light_key_normal</item>
+    </style>
+</resources>

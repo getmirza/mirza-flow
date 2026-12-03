@@ -18,6 +18,21 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(val code: Int, message: String) : IOException(message)
 
+/**
+ * One time limit for several calls in a row ([timeoutMs] 0: none). Each call gets the time left; with none left it
+ * throws the same "timeout" a call's own limit throws.
+ */
+class Deadline(private val timeoutMs: Long, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private val end = nowMs() + timeoutMs
+
+    fun bound(call: okhttp3.Call) {
+        if (timeoutMs <= 0) return
+        val left = end - nowMs()
+        if (left <= 0) throw java.io.InterruptedIOException("timeout")
+        call.timeout().timeout(left, TimeUnit.MILLISECONDS)
+    }
+}
+
 /** Thin client for the ai-toolkit dictation endpoints, authenticated with the user's USSO session. */
 class MirzaApi(private val prefs: Prefs) {
     private val http = OkHttpClient.Builder()
@@ -45,25 +60,52 @@ class MirzaApi(private val prefs: Prefs) {
     private val json = "application/json".toMediaType()
 
     /** Blocking (may refresh the token). */
-    private fun request(path: String) = Request.Builder()
+    private fun request(path: String, accessToken: String = auth.accessToken()) = Request.Builder()
         .url(prefs.apiBase.trimEnd('/') + path)
-        .header("Authorization", "Bearer ${auth.accessToken()}")
+        .header("Authorization", "Bearer $accessToken")
 
-    /** Blocking. Returns (cleaned text, promptic uid). */
-    fun cleanup(text: String, transcribeTaskUid: String?, mode: String = "speed"): Pair<String, String> {
+    /**
+     * Blocking. Returns (cleaned text, promptic uid). [timeoutMs] > 0 bounds the whole request, a sign-in renewal
+     * before it included: each call gets only the time left. [onCall] gets every call (renewal, cleanup) before it is
+     * sent, so the keyboard can cancel it (spec ب۶). The defaults keep the voice keyboard's behaviour. [style] asks
+     * for a rewrite instead of the cleanup (V4: `formal`, `friendly`, `shorter`, `register`, `english`, `bullets`;
+     * keyboard/VOICE_PANEL.md); null sends none, as before.
+     */
+    fun cleanup(
+        text: String,
+        transcribeTaskUid: String?,
+        mode: String = "speed",
+        timeoutMs: Long = 0,
+        onCall: (okhttp3.Call) -> Unit = {},
+        style: String? = null,
+        toneProfile: String? = null,
+    ): Pair<String, String> {
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
+            if (style != null) put("style", style)
+            if (toneProfile != null) put("tone_profile", toneProfile)
         }
-        val req = request("/dictation/cleanup")
+        val deadline = Deadline(timeoutMs)
+        fun bounded(call: okhttp3.Call) {
+            deadline.bound(call)
+            onCall(call)
+        }
+        val req = request("/dictation/cleanup", auth.accessToken(onCall = ::bounded))
             .post(body.toString().toRequestBody(json))
             .build()
-        http.newCall(req).execute().use { res ->
+        val call = http.newCall(req)
+        bounded(call)
+        call.execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
-            return out.getString("text") to out.getString("uid")
+            val result = out.getString("text")
+            if (style != null && (out.optString("style") != style || out.optString("raw_text") != text || result.isBlank())) {
+                throw ApiException(502, tr("بازنویسی انجام نشد", "Rewrite failed"))
+            }
+            return result to out.getString("uid")
         }
     }
 
@@ -309,6 +351,17 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(Request.Builder().url(url).get().build()).execute().use { if (it.isSuccessful) it.body?.bytes() else null }
     }.getOrNull()
 
+    /**
+     * Blocking. The words the person saved in their dictation vocabulary on the server (see [VoiceHints]); null when
+     * the answer has no list of words, so the room left is unknown.
+     */
+    fun vocabularyTerms(): List<String>? =
+        http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, body))
+            VoiceHints.serverTerms(body)
+        }
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
@@ -513,6 +566,10 @@ class MirzaApi(private val prefs: Prefs) {
         attemptId: String? = null,
         attemptMode: String? = null,
         purpose: String? = null,
+        /** Read when the link opens and its first message is written, not before (spec ص۸). */
+        terms: () -> List<String> = { emptyList() },
+        /** Asks the server to clean the dictation itself (toolkit 0.1.184); see [realtimeConfigJson]. */
+        cleanup: Boolean = false,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -523,7 +580,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup)))
             }
             warmer.warm()
         }
@@ -539,11 +596,13 @@ class MirzaApi(private val prefs: Prefs) {
         attemptId: String?,
         attemptMode: String?,
         purpose: String?,
+        terms: () -> List<String>,
+        cleanup: Boolean,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose))
+                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup))
                     listener.onOpen()
                 }
             }
@@ -657,6 +716,12 @@ open class RealtimeSession {
 
     /** True when the words come from recognition on the phone, not over the network. */
     open val onDevice: Boolean get() = false
+
+    /**
+     * The phone's speech model that decoded every text of this session so far ([onDevice]); null for the server, and
+     * when it is not known or more than one model decoded.
+     */
+    open val model: OfflineModelInfo? get() = null
 
     open fun sendAudio(buffer: ByteArray, length: Int) {
         val bytes = buffer.toByteString(0, length)

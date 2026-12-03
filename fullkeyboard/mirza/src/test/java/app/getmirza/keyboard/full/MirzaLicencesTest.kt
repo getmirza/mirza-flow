@@ -1,0 +1,82 @@
+package app.getmirza.keyboard.full
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import app.getmirza.keyboard.full.bench.TypingQualityBenchTest
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.annotation.Config
+
+/** Wave 2a review, D3 (release gate): the Leipzig attribution is in the app's settings and matches MIRZA_FORK.md. */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(sdk = [36], application = TypingQualityBenchTest.BenchApp::class)
+class MirzaLicencesTest {
+    private fun texts(v: View): List<String> =
+        (if (v is TextView) listOf(v.text.toString()) else emptyList()) +
+            if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun theSettingsShowTheDictionaryAttribution() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val section = MirzaKeysSettings.sections(activity).last()
+        assertTrue(section.title, section.title == "درباره‌ی کیبرد و مجوزها" || section.title == "About and licences")
+        val shown = texts(section.view!!).joinToString("\n")
+        val required = MirzaLicences.LEIPZIG_CORPORA + listOf(
+            "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",
+            "https://creativecommons.org/licenses/by/4.0/", "https://wortschatz.uni-leipzig.de", "word frequencies",
+            "AnySoftKeyboard", "Apache License 2.0", "Unicode License v3", "Unicode, Inc.", "MASC", "Attribution 3.0", "Tanzil Project", "OpenSubtitles", "Noto Sans Arabic", "Open Font License",
+            // The next-word model (owner, 1 Dec 2026: shipped in every build) names every text it learned from.
+            "Reza2kn/persian-asr-text-2.69M-deduped", "Maral/conversational-persian-subtitles", "Kamtera/Persian-conversational-dataset",
+            "aictsharif/persian-sentiment-comments", "yeganehmohammadi98/persian-multi-source-corpus", "mohammadkrb/fineweb2-HQ-persian",
+            "divarofficial/real_estate_ads", "ODC-By", "ODbL", "MIT", "CC BY 4.0", "ONNX Runtime",
+            // ONNX Runtime's MIT licence travels with its binary: the copyright line and the permission notice in full.
+            "Copyright (c) Microsoft Corporation", "Permission is hereby granted, free of charge",
+            "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+            "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND",
+        )
+        for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
+        val fork = File("../MIRZA_FORK.md").readText()
+        for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
+    }
+
+    @Test
+    fun everyShippedDataFileHasALicenceEntryAndATableRow() {
+        val root = File("..")
+        val shipped = buildList {
+            File(root, "mirza/src/main/assets").listFiles()!!.forEach { add("mirza/src/main/assets/${it.name}") }
+            for (lang in listOf("persian", "arabic", "english")) {
+                val pack = "addons/languages/$lang/pack"
+                for ((dir, ext) in listOf("dictionary" to ".gz", "src/main/res/raw" to ".dict", "src/main/res/xml" to "_autotext.xml", "dictionary/prebuilt" to ".xml")) {
+                    File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }
+                }
+            }
+            add("addons/languages/english/pack/dictionary/inputs")
+        }
+        assertTrue("no data files found", shipped.size > 15)
+        val fork = File(root, "MIRZA_FORK.md").readText()
+        for (f in shipped) {
+            assertTrue("no licence entry for $f", MirzaLicences.DATA_FILES.containsKey(f))
+            assertTrue("MIRZA_FORK.md table lacks $f", fork.contains(f.substringAfterLast('/')))
+        }
+        for (f in MirzaLicences.DATA_FILES.keys) assertTrue("listed but missing: $f", File(root, f).exists())
+    }
+
+    /** Owner, 1 Dec 2026: every build carries the next-word model, and it is the file the build checks. */
+    @Test
+    fun everyBuildShipsTheNextWordModelWithItsChecksum() {
+        val assets = File("src/main/assets")
+        val sums = File("nextword_lm.sha256").readLines().filter { it.isNotBlank() }.associate { l -> l.split(Regex("\\s+")).let { it[1] to it[0] } }
+        for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) {
+            val f = File(assets, name)
+            assertTrue("$name is not in the app's assets", f.isFile)
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+            assertTrue("$name checksum differs from nextword_lm.sha256", sums[name] == sha)
+            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/main/assets/$name"))
+        }
+    }
+}

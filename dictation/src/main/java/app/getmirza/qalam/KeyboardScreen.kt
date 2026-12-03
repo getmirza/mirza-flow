@@ -119,6 +119,7 @@ class KeyboardScreen(
         when {
             !on -> { pickAfterList = true; MirzaKeyboard.openList(activity) }
             !inUse -> MirzaKeyboard.openPicker(activity)
+            settings.micMissing() -> actions.askMicrophone()
             else -> openSettings?.invoke()
         }
     }
@@ -142,18 +143,6 @@ class KeyboardScreen(
 
     fun onLeave() {
         tryOut?.cancel()
-    }
-
-    /** Right after the first run: puts the cursor in the try field, so the Mirza keyboard opens on its own. */
-    fun openKeyboardToTry() {
-        val field = keyboardField ?: return
-        field.requestFocus()
-        // Android shows a keyboard only to a window that has focus; right after the first run it may not have it yet.
-        activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        field.postDelayed({
-            val ime = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-            ime?.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }, 300)
     }
 
     fun destroy() {

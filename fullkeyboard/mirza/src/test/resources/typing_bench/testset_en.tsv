@@ -1,0 +1,153 @@
+# English typing-bench test set. Built by fullkeyboard/scripts/typing_bench/build_english_testset.py.
+# Columns: id, register, source, sentence, licence, author. Each row keeps its own source's licence.
+# Source: Tatoeba English sentences (https://tatoeba.org), lower-cased. Test data only: not in the app.
+1	conversational	tatoeba:11650721	lukas and rima had a big fight that caused their separation.	CC BY 2.0 FR	Amastan
+2	conversational	tatoeba:1553438	i'm getting tired of your complaints.	CC BY 2.0 FR	CK
+3	conversational	tatoeba:13118092	mary has an identical twin sister.	CC BY 2.0 FR	Adelpa
+4	conversational	tatoeba:257826	i listened to some records last night.	CC BY 2.0 FR	CK
+5	conversational	tatoeba:9226085	don't confide in daniel; he's a snitch!	CC BY 2.0 FR	rafaeldejesus8199
+6	conversational	tatoeba:3730179	if i've misjudged you, i'm terribly sorry.	CC BY 2.0 FR	CM
+7	conversational	tatoeba:7395497	she told everybody she was thirsty.	CC BY 2.0 FR	CH
+8	conversational	tatoeba:10495901	i've already been to the seattle space needle.	CC BY 2.0 FR	DJ_Saidez
+9	conversational	tatoeba:10239485	he's almost never home.	CC BY 2.0 FR	ddnktr
+10	conversational	tatoeba:59489	i want to remain anonymous in this.	CC BY 2.0 FR	Lumi_alt
+11	conversational	tatoeba:8243763	those glasses must be salas's.	CC BY 2.0 FR	Amastan
+12	conversational	tatoeba:6698384	sami dismembered the body.	CC BY 2.0 FR	OsoHombre
+13	conversational	tatoeba:7230714	i don't think that it'll be possible to do that.	CC BY 2.0 FR	CK
+14	conversational	tatoeba:8034658	mennad was pretty shy.	CC BY 2.0 FR	OsoHombre
+15	conversational	tatoeba:7961644	i didn't want to hug her.	CC BY 2.0 FR	Amastan
+16	conversational	tatoeba:10672465	some hornbills are believed to live up to forty years.	CC BY 2.0 FR	Amastan
+17	conversational	tatoeba:8034834	mennad will give it a try later.	CC BY 2.0 FR	OsoHombre
+18	conversational	tatoeba:7983500	sami took a really long time to reply.	CC BY 2.0 FR	OsoHombre
+19	conversational	tatoeba:12087689	tom is barbecuing a chicken.	CC BY 2.0 FR	Ergulis
+20	conversational	tatoeba:10735175	i won't let you down again.	CC BY 2.0 FR	megamanenm
+21	conversational	tatoeba:3826527	tom was very arrogant.	CC BY 2.0 FR	CK
+22	conversational	tatoeba:6912080	it wasn't difficult for you to do that, was it?	CC BY 2.0 FR	CK
+23	conversational	tatoeba:13827789	you can answer my questions either in french or german.	CC BY 2.0 FR	tieguy
+24	conversational	tatoeba:12298022	i was just thinking of tom.	CC BY 2.0 FR	CK
+25	conversational	tatoeba:5720794	that ain't going to happen.	CC BY 2.0 FR	CM
+26	conversational	tatoeba:12344052	the cacao tree grows with moisture and heat.	CC BY 2.0 FR	Miktsoanit
+27	conversational	tatoeba:1887134	i can't help you if you don't trust me.	CC BY 2.0 FR	CK
+28	conversational	tatoeba:9980672	yanni wants to replace his kitchen sink.	CC BY 2.0 FR	Amastan
+29	conversational	tatoeba:6040155	is this going to cost us a lot?	CC BY 2.0 FR	CK
+30	conversational	tatoeba:6879259	i'm not usually picky about food.	CC BY 2.0 FR	CK
+31	conversational	tatoeba:265059	i was in fact thirty-one at the time.	CC BY 2.0 FR	
+32	conversational	tatoeba:11418912	the birth of a child completely transforms your life.	CC BY 2.0 FR	Nuel
+33	conversational	tatoeba:7470463	tom and mary said that they felt dizzy and nauseous.	CC BY 2.0 FR	CT
+34	conversational	tatoeba:275380	the commanding officer marched, with soldiers following behind.	CC BY 2.0 FR	
+35	conversational	tatoeba:51578	mr smith lost his way in the dense fog.	CC BY 2.0 FR	AlanF_US
+36	conversational	tatoeba:10026280	yanni gave the plants a little water.	CC BY 2.0 FR	Amastan
+37	conversational	tatoeba:7947452	i wish every day were saturday.	CC BY 2.0 FR	CK
+38	conversational	tatoeba:31528	would you like another piece of cake?	CC BY 2.0 FR	CK
+39	conversational	tatoeba:8122917	he lives in algeria.	CC BY 2.0 FR	Amastan
+40	conversational	tatoeba:12475428	please meditate mindfully.	CC BY 2.0 FR	Miktsoanit
+41	conversational	tatoeba:5817741	i just don't know why it happened.	CC BY 2.0 FR	CK
+42	conversational	tatoeba:3927895	he wounded his wife with a knife.	CC BY 2.0 FR	Amastan
+43	conversational	tatoeba:5939055	you don't look tired.	CC BY 2.0 FR	CK
+44	conversational	tatoeba:10694405	we desperately need food.	CC BY 2.0 FR	sundown
+45	conversational	tatoeba:275803	the traffic was interrupted by the heavy snow.	CC BY 2.0 FR	
+46	conversational	tatoeba:9512305	that's a mango.	CC BY 2.0 FR	CK
+47	conversational	tatoeba:3907238	i forgot to mention it to him.	CC BY 2.0 FR	CH
+48	conversational	tatoeba:7131358	are you still convinced this is the right thing to do?	CC BY 2.0 FR	CK
+49	conversational	tatoeba:507768	we sent out the invitations yesterday.	CC BY 2.0 FR	CM
+50	conversational	tatoeba:7194819	it's a different situation in australia.	CC BY 2.0 FR	CK
+51	conversational	tatoeba:6245650	you seem to be a lot busier than i am.	CC BY 2.0 FR	CK
+52	conversational	tatoeba:6220731	tom said he isn't hungry.	CC BY 2.0 FR	CK
+53	conversational	tatoeba:6676350	i suspect that tom and mary are both retired.	CC BY 2.0 FR	CK
+54	conversational	tatoeba:10016292	i asked her to not get angry with me.	CC BY 2.0 FR	espamatics
+55	conversational	tatoeba:1390421	mary's parents cannot stand tom.	CC BY 2.0 FR	Eldad
+56	conversational	tatoeba:6029406	she talks about it mockingly.	CC BY 2.0 FR	Huskion
+57	conversational	tatoeba:6224050	tom won't allow you to do that anymore.	CC BY 2.0 FR	CK
+58	conversational	tatoeba:5013716	tom left the next year.	CC BY 2.0 FR	CK
+59	conversational	tatoeba:11934370	curses aren't real.	CC BY 2.0 FR	Amastan
+60	conversational	tatoeba:10691853	you need parents with a lot of money go to that school.	CC BY 2.0 FR	sundown
+61	conversational	tatoeba:10516227	it was like a gold rush.	CC BY 2.0 FR	CK
+62	conversational	tatoeba:6106982	layla was the good child of the family.	CC BY 2.0 FR	OsoHombre
+63	conversational	tatoeba:3879705	she spent all the money i gave her.	CC BY 2.0 FR	Amastan
+64	conversational	tatoeba:2793378	i'm not at all interested in physics.	CC BY 2.0 FR	CK
+65	conversational	tatoeba:10179707	all kinds of thoughts were going through yanni's mind.	CC BY 2.0 FR	Amastan
+66	conversational	tatoeba:6787918	i know tom is writing a book.	CC BY 2.0 FR	CK
+67	conversational	tatoeba:2047140	tom has not yet made up his mind.	CC BY 2.0 FR	CK
+68	conversational	tatoeba:9800880	yanni removed skura as a beneficiary of his life insurance policy.	CC BY 2.0 FR	Amastan
+69	conversational	tatoeba:7226110	i suggest that we don't do that.	CC BY 2.0 FR	CK
+70	conversational	tatoeba:8054376	it was really dark out.	CC BY 2.0 FR	OsoHombre
+71	conversational	tatoeba:3903609	i watched a movie with them.	CC BY 2.0 FR	CH
+72	conversational	tatoeba:251417	my birthday is one month from today.	CC BY 2.0 FR	Swift
+73	conversational	tatoeba:11618652	he's listening to the news.	CC BY 2.0 FR	tieguy
+74	conversational	tatoeba:6663292	i told tom he shouldn't believe everything he read.	CC BY 2.0 FR	CK
+75	conversational	tatoeba:7825914	has he already finished his homework?	CC BY 2.0 FR	sharris123
+76	conversational	tatoeba:7492898	the chair isn't near the window.	CC BY 2.0 FR	CK
+77	conversational	tatoeba:11966315	tom left the funeral a bit earlier.	CC BY 2.0 FR	Ergulis
+78	conversational	tatoeba:8102299	friendships must live, and hatreds must die.	CC BY 2.0 FR	Objectivesea
+79	conversational	tatoeba:8007441	mennad was shaking.	CC BY 2.0 FR	OsoHombre
+80	conversational	tatoeba:4016178	what do you think i'm trying to do?	CC BY 2.0 FR	CK
+81	conversational	tatoeba:5754651	i've been in prison.	CC BY 2.0 FR	CM
+82	conversational	tatoeba:7286870	sami went to the bathroom to wash his hands.	CC BY 2.0 FR	OsoHombre
+83	conversational	tatoeba:5158746	tom wrote essays on it.	CC BY 2.0 FR	
+84	conversational	tatoeba:306356	they made a claim for higher pay.	CC BY 2.0 FR	
+85	conversational	tatoeba:1560536	she certainly did take advantage of the lifestyle my success afforded her.	CC BY 2.0 FR	kolin2009
+86	conversational	tatoeba:5099105	wetness will not be intimidated by rain.	CC BY 2.0 FR	Dejo
+87	conversational	tatoeba:6334881	tom wasn't willing to do what we wanted him to do.	CC BY 2.0 FR	CK
+88	conversational	tatoeba:48968	there is a very old temple in the town.	CC BY 2.0 FR	CK
+89	conversational	tatoeba:6500729	tom and mary told me that they wouldn't do that anymore.	CC BY 2.0 FR	CT
+90	conversational	tatoeba:7389235	she's still in her room, studying.	CC BY 2.0 FR	CH
+91	conversational	tatoeba:6653936	tom said that he freaked out.	CC BY 2.0 FR	CK
+92	conversational	tatoeba:3736922	everybody listens to you.	CC BY 2.0 FR	CK
+93	conversational	tatoeba:262010	i prefer soccer to baseball.	CC BY 2.0 FR	CK
+94	conversational	tatoeba:967742	how many letters are there in the english alphabet?	CC BY 2.0 FR	CK
+95	conversational	tatoeba:8528841	he's upstairs sleeping, isn't he?	CC BY 2.0 FR	CH
+96	conversational	tatoeba:34635	mrs. hughes, this is peter brown.	CC BY 2.0 FR	CN
+97	conversational	tatoeba:1702473	tom wants to become rich and famous.	CC BY 2.0 FR	Spamster
+98	conversational	tatoeba:12140808	i really want tom.	CC BY 2.0 FR	CK
+99	conversational	tatoeba:6509781	tom and mary knew they'd just made a big mistake.	CC BY 2.0 FR	CT
+100	conversational	tatoeba:6223127	tom may be immune to that disease.	CC BY 2.0 FR	CK
+101	conversational	tatoeba:9628602	tom needs to be heard.	CC BY 2.0 FR	CK
+102	conversational	tatoeba:59591	these shoes are made in italy.	CC BY 2.0 FR	CK
+103	conversational	tatoeba:6416031	mary told me she didn't feel like doing that.	CC BY 2.0 FR	CF
+104	conversational	tatoeba:8219119	tom isn't interested in me. it's you he's interested in.	CC BY 2.0 FR	Hybrid
+105	conversational	tatoeba:6224792	doing that won't be as difficult you think.	CC BY 2.0 FR	CK
+106	conversational	tatoeba:2648728	tom could say no.	CC BY 2.0 FR	CK
+107	conversational	tatoeba:9754918	how much does it cost to join?	CC BY 2.0 FR	CK
+108	conversational	tatoeba:4353652	the name of tom's wife is mary and his son's is horace.	CC BY 2.0 FR	Tjagotje
+109	conversational	tatoeba:9812413	i spend more time sitting than standing.	CC BY 2.0 FR	CK
+110	conversational	tatoeba:12851481	i don't deserve the cold shoulder from you.	CC BY 2.0 FR	Teangloir
+111	conversational	tatoeba:9247003	yanni doesn't want to ring the doorbell.	CC BY 2.0 FR	Amastan
+112	conversational	tatoeba:9687393	which boy is the most skillful?	CC BY 2.0 FR	Ergulis
+113	conversational	tatoeba:6258613	tom knew tonight would be special.	CC BY 2.0 FR	CK
+114	conversational	tatoeba:1524211	have you already met?	CC BY 2.0 FR	Eldad
+115	conversational	tatoeba:11594323	michael sent linda expensive presents every birthday.	CC BY 2.0 FR	Amastan
+116	conversational	tatoeba:10528049	that didn't strike me as strange.	CC BY 2.0 FR	CK
+117	conversational	tatoeba:1440856	you have to work, not think.	CC BY 2.0 FR	charlotte13
+118	conversational	tatoeba:303298	he went there as his father told him.	CC BY 2.0 FR	
+119	conversational	tatoeba:7397767	he isn't very diplomatic, is he?	CC BY 2.0 FR	CH
+120	conversational	tatoeba:4282309	he tore his calf muscle playing basketball.	CC BY 2.0 FR	orcrist
+121	conversational	tatoeba:42456	that's putting it mildly.	CC BY 2.0 FR	CM
+122	conversational	tatoeba:6899261	i won't ask you about this again.	CC BY 2.0 FR	CK
+123	conversational	tatoeba:6917525	tom and mary are a little early.	CC BY 2.0 FR	CK
+124	conversational	tatoeba:11703536	out of instinct, lorenzo screamed.	CC BY 2.0 FR	Amastan
+125	conversational	tatoeba:8469628	are you sure that it's a human bone?	CC BY 2.0 FR	CK
+126	conversational	tatoeba:294087	he met his english teacher at the station by accident.	CC BY 2.0 FR	CK
+127	conversational	tatoeba:6094786	layla was damaged emotionally.	CC BY 2.0 FR	OsoHombre
+128	conversational	tatoeba:5027034	we're all trying to win.	CC BY 2.0 FR	CK
+129	conversational	tatoeba:283049	it will be a long time before he has fully recovered.	CC BY 2.0 FR	CK
+130	conversational	tatoeba:8340210	they didn't give me a job.	CC BY 2.0 FR	CK
+131	conversational	tatoeba:3168121	today's flight was a rough one.	CC BY 2.0 FR	CK
+132	conversational	tatoeba:12984624	tell me what you like.	CC BY 2.0 FR	menaud
+133	conversational	tatoeba:12187990	how many frets does your guitar have?	CC BY 2.0 FR	CK
+134	conversational	tatoeba:8480354	he's quite weak.	CC BY 2.0 FR	CH
+135	conversational	tatoeba:7541663	tom should be able to explain everything.	CC BY 2.0 FR	CK
+136	conversational	tatoeba:11133506	tom ran back to the camp.	CC BY 2.0 FR	CK
+137	conversational	tatoeba:8227195	i wish that i were a tiger.	CC BY 2.0 FR	CK
+138	conversational	tatoeba:7117708	i'd like to buy a round-trip ticket to boston.	CC BY 2.0 FR	CM
+139	conversational	tatoeba:3116510	tom was determined to get rid of his pot belly.	CC BY 2.0 FR	patgfisher
+140	conversational	tatoeba:1523584	the full stop is missing at the end of the sentence.	CC BY 2.0 FR	sundown
+141	conversational	tatoeba:5738413	tom makes a very good point.	CC BY 2.0 FR	CM
+142	conversational	tatoeba:5287259	the proudest human that walks the earth is a free american citizen.	CC BY 2.0 FR	Hybrid
+143	conversational	tatoeba:3906385	i came to talk to them.	CC BY 2.0 FR	CH
+144	conversational	tatoeba:8527961	he's being sensible, isn't he?	CC BY 2.0 FR	CH
+145	conversational	tatoeba:34042	heavy sound is being looked for.	CC BY 2.0 FR	
+146	conversational	tatoeba:3161958	tom helped mary clean up.	CC BY 2.0 FR	CK
+147	conversational	tatoeba:3334010	it's a good idea.	CC BY 2.0 FR	CK
+148	conversational	tatoeba:6522134	tom and mary look busy, don't they?	CC BY 2.0 FR	CT
+149	conversational	tatoeba:2291840	i always knew you could do it.	CC BY 2.0 FR	CK
+150	conversational	tatoeba:1092839	tom talked mary into taking the job.	CC BY 2.0 FR	CK

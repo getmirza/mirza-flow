@@ -29,7 +29,9 @@ import app.getmirza.qalam.UiStyle.styleOutlined
  *      ready. On failure or cancel it stays here: «تلاش دوباره», or «تغییر به حالت آنلاین» back to the mode.
  *  4. Keyboard, two steps with a picture each: turn Mirza on in Android's list (a switch), then pick it in the
  *     «choose keyboard» window (a radio) and allow the microphone. Cannot go on until all three are done.
- *  4b. Keyboard app only ([keyboardApp]): the last screen, «کیبرد را امتحان کنید», opens the home page's try field.
+ *  4b. Keyboard app only ([keyboardApp]): «حالا امتحان کنید»: a field with the Mirza keyboard open under it, a
+ *      sentence to say, and one full-width button at the bottom: «رد شدن», which becomes «ادامه» once text arrives.
+ *  4c. Keyboard app only: the closing screen, «آماده است!», with three tips and «شروع کنید» (owner, 3 Dec).
  *  5. Bubble (optional): keep your own keyboard and use the floating dictation button in other apps. Either answer
  *     goes on to the try-out; the choice is handed to [onDone] at the end.
  *  6. Try it: a field with the Mirza keyboard open under it; hold its microphone, say a sentence, let go.
@@ -50,6 +52,8 @@ class OnboardingScreen(
     private val onDone: (setUpBubble: Boolean) -> Unit,
     /** The keyboard app: the free week at sign-in and the last «کیبرد را امتحان کنید» screen. Qalam keeps its own first run. */
     private val keyboardApp: Boolean = false,
+    /** The keyboard app's own icon on its welcome screen (owner, 1 Dec); 0 keeps Mirza's mark. */
+    private val welcomeIcon: Int = 0,
     /** False: no keyboard step; the run ends after sign-in or the download (Qalam, owner 24 Nov: the keyboard left it). */
     private val keyboardStep: Boolean = true,
 ) {
@@ -82,6 +86,7 @@ class OnboardingScreen(
 
     /** Signing in finished (the browser came back): on to the keyboard. */
     fun signedIn() {
+        FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.DONE)
         if (step == OnboardingStep.WELCOME || step == OnboardingStep.SIGN_IN) show(OnboardingFlow.afterSignIn())
     }
 
@@ -90,11 +95,20 @@ class OnboardingScreen(
      * tick what is now done, and go on by itself once all three are.
      */
     fun refresh() {
+        // Back from a pack import with the model on the phone: no download needed, on to the keyboard.
+        if (step == OnboardingStep.DOWNLOAD) {
+            val next = OnboardingFlow.onReturn(step, OfflineSetup.isReady(activity))
+            if (next != step) return show(next)
+        }
         if (step == OnboardingStep.KEYBOARD) show(OnboardingStep.KEYBOARD)
+        // On the try screen another keyboard was picked: back to the keyboard step, or the try would use that keyboard.
+        if (step == OnboardingStep.TRY && !MirzaKeyboard.isInUse(activity)) show(OnboardingStep.KEYBOARD)
     }
 
     fun destroy() {
         hideKeyboard()
+        MicRequest.onTry = null
+        TryMark.onWritten = null // the mark itself stays: a turn of the phone builds the try screen again
         chooser?.destroy()
         signInPanel?.destroy()
         signInPanel = null
@@ -105,7 +119,11 @@ class OnboardingScreen(
         val next = if (requested == OnboardingStep.KEYBOARD) {
             OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep)
         } else requested
-        if (next != OnboardingStep.TRY) hideKeyboard()
+        // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
+        val pad = activity.dp(24)
+        val edge = if (next == OnboardingStep.TRY) activity.dp(8) else pad
+        view.setPadding(pad, edge, pad, edge)
+        if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); TryMark.listening = true; keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
         val changed = next != step || body.childCount == 0
@@ -113,6 +131,11 @@ class OnboardingScreen(
         prefs.onboardingStep = next.name
         if (changed) {
             Monitoring.event("onboarding_step", mapOf("step" to next.name.lowercase()))
+            // The funnel (owner, 2 Dec): the try screen comes only once the keyboard is on and chosen.
+            if (next == OnboardingStep.TRY) FirstRun.of(prefs).apply {
+                step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.DONE)
+                step(FirstRun.Step.PICK_KEYBOARD, FirstRun.Result.DONE)
+            }
             Monitoring.screen("onboarding_${next.name.lowercase()}")
         }
         renderDots()
@@ -122,9 +145,10 @@ class OnboardingScreen(
             OnboardingStep.DOWNLOAD -> download()
             OnboardingStep.KEYBOARD -> keyboard()
             OnboardingStep.TRY -> tryScreen()
-            // The run is done: straight to the home page, which has the try-out field and offers the floating button
+            OnboardingStep.CLOSING -> closing()
+            // The run is done (DONE: the «عالی شد!» page of 1 Dec, dropped the same day): straight to the home page, which has the try-out field and offers the floating button
             // (owner, 21 Nov).
-            OnboardingStep.BUBBLE, OnboardingStep.READY -> onDone(false)
+            OnboardingStep.BUBBLE, OnboardingStep.DONE, OnboardingStep.READY -> onDone(false)
         }
     }
 
@@ -146,6 +170,7 @@ class OnboardingScreen(
      * one «ادامه».
      */
     private fun welcome() {
+        if (keyboardApp && !api.auth.isSignedIn) return keyboardWelcome()
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -158,9 +183,6 @@ class OnboardingScreen(
         if (api.auth.isSignedIn) {
             body.addView(activity.primaryButton(tr("ادامه", "Continue")) { online(); show(OnboardingFlow.afterSignIn()) }, LinearLayout.LayoutParams(MATCH, WRAP))
         } else {
-            if (keyboardApp) body.addView(line(tr("با ورود به حساب، یک هفته دیکتهٔ آنلاین رایگان هدیه می‌گیرید: یک ساعت، فقط یک بار برای هر حساب.", "Signing in gives you a free week of online dictation: one hour, once per account.")).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(12) })
             val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() })
             signInPanel = panel
             body.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -172,6 +194,54 @@ class OnboardingScreen(
         }
     }
 
+    /**
+     * The keyboard app's first screen (owner, 1 Dec, flow screen 1): what the keyboard does, then the gift and why one
+     * signs in, the ways in (Google on its own row, Telegram and the phone side by side), and offline last.
+     */
+    private fun keyboardWelcome() {
+        body.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(ImageView(activity).apply {
+                setImageResource(if (welcomeIcon != 0) welcomeIcon else R.drawable.mirza_mark)
+                contentDescription = activity.getString(R.string.keyboard_display_name)
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, activity.dp(MirzaTokens.Radius.CARD).toFloat())
+                    }
+                }
+            }, LinearLayout.LayoutParams(activity.dp(80), activity.dp(80)))
+            addView(activity.text(tr("به‌جای تایپ، فارسی حرف بزنید؛\nمیرزا می‌نویسد", "Speak instead of typing;\nMirza writes"), MirzaTokens.Type.h5).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(20) })
+            addView(activity.text(tr("در تلگرام، واتس‌اپ و هر برنامه‌ی دیگری", "In Telegram, WhatsApp and any other app"), MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(chip(tr("هدیه‌ی ثبت‌نام", "Sign-up gift")), LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(activity.text(tr("یک هفته دیکته‌ی رایگان", "A free week of dictation"), MirzaTokens.Type.subtitle1).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
+            addView(activity.text(Dates.persianDigits(tr("بعد از آن، اشتراک ماهانه از ۹۹ هزار تومان", "After that, monthly plans from 99,000 toman")), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP))
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(12) })
+        val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true)
+        signInPanel = panel
+        body.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP))
+        if (OfflineSetup.isSupported()) {
+            body.addView(activity.textButton(tr("ادامه بدون حساب (آفلاین)", "Continue without an account (offline)")) { choose(ProcessingMode.OFFLINE) }.apply {
+                setTextColor(MirzaTokens.Accent.primary)
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        }
+    }
+
+    /** A small rounded label in the soft blue: «هدیه‌ی ثبت‌نام». */
+    private fun chip(label: String) = activity.text(label, MirzaTokens.Type.label, MirzaTokens.soft(Tone.ACTIVE).text).apply {
+        setPadding(activity.dp(10), activity.dp(2), activity.dp(10), activity.dp(2))
+        background = UiStyle.rect(MirzaTokens.soft(Tone.ACTIVE).background, activity.dp(12))
+    }
+
     private fun online() {
         prefs.useOfflineModel = false
         Monitoring.event("onboarding_mode_chosen", mapOf("mode" to "online"))
@@ -180,6 +250,7 @@ class OnboardingScreen(
     private fun choose(mode: ProcessingMode) {
         prefs.useOfflineModel = mode == ProcessingMode.OFFLINE
         Monitoring.event("onboarding_mode_chosen", mapOf("mode" to mode.name.lowercase()))
+        if (mode == ProcessingMode.OFFLINE && !api.auth.isSignedIn) FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.SKIPPED)
         show(OnboardingFlow.afterMode(mode, api.auth.isSignedIn, OfflineSetup.isReady(activity)))
     }
 
@@ -192,22 +263,42 @@ class OnboardingScreen(
         body.addView(title(tr("زبان و کیفیت را انتخاب کنید", "Choose your language and quality")))
         body.addView(line(tr("یکی را دانلود کنید؛ فقط یک بار. بعد بدون اینترنت و بدون حساب دیکته می‌کنید. بعداً در تنظیمات هم می‌توانید عوضش کنید.", "Download one, just once. Then you dictate without internet and without an account. You can change it later in Settings.")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // «سبک» is chosen from the start (alpha62): one tap on «ادامه» downloads it and goes on once it is on the phone.
+        var goOnWhenReady = false
+        var card: OfflineCard? = null
         val next = activity.primaryButton(tr("ادامه", "Continue")) {
             if (OfflineSetup.isReady(activity)) show(OnboardingFlow.afterDownload(ready = true))
+            else if (card?.downloadPreselected() == true) goOnWhenReady = true
         }
         chooser?.destroy()
-        val card = OfflineCard(activity, prefs, chooserOnly = true) {
+        val made = OfflineCard(activity, prefs, chooserOnly = true) {
             val ready = OfflineSetup.isReady(activity)
-            next.isEnabled = ready
-            next.alpha = if (ready) 1f else 0.4f
+            when (OnboardingFlow.downloadWait(goOnWhenReady && step == OnboardingStep.DOWNLOAD, ready, ModelDownloads.state != null)) {
+                OnboardingFlow.DownloadWait.GO_ON -> {
+                    goOnWhenReady = false
+                    next.post { show(OnboardingFlow.afterDownload(ready = true)) }
+                }
+                OnboardingFlow.DownloadWait.STOP -> goOnWhenReady = false // a failed download ends the wait
+                OnboardingFlow.DownloadWait.WAIT -> Unit
+            }
+            // No network (coordinator, 2 Dec): no download is offered; the file from another phone is the way on.
+            val online = OfflineEngine.isOnline(activity)
+            val can = ready || (card?.preselected != null && online)
+            next.isEnabled = can
+            next.alpha = if (can) 1f else 0.4f
+            // On mobile data the button says so, with the size, before the download (review of alpha62).
+            val metered = activity.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+            next.text = if (ready) tr("ادامه", "Continue")
+                else OnboardingFlow.downloadLabel(metered && ModelDownloads.state == null, card?.preselected?.let { OfflineModels.downloadMb(activity, it) }, online)
         }
-        chooser = card
-        body.addView(android.widget.ScrollView(activity).apply { addView(card.view) }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(8) })
+        card = made
+        chooser = made
+        body.addView(android.widget.ScrollView(activity).apply { addView(made.view) }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(8) })
         body.addView(next, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.textButton(tr("تغییر به حالت آنلاین", "Switch to online")) { show(OnboardingStep.WELCOME) }.apply {
             setTextColor(MirzaTokens.textSecondary)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        card.refresh()
+        made.refresh()
     }
 
     /**
@@ -222,20 +313,20 @@ class OnboardingScreen(
         val mic = micAllowed()
         val card = when {
             !on -> KeyboardStepCard(
-                tr("مرحلهٔ ۱ از ۲", "Step 1 of 2"),
-                tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
-                tr("در صفحهٔ بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمهٔ برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
+                tr("مرحله‌ی ۱ از ۲", "Step 1 of 2"),
+                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
+                tr("در صفحه‌ی بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمه‌ی برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
                 switchRow(keyboardName),
             )
             !inUse -> KeyboardStepCard(
-                tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
-                tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
+                tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
+                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
                 tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”."),
                 radioRow(keyboardName, selected = false),
             )
             else -> KeyboardStepCard(
-                tr("مرحلهٔ ۲ از ۲", "Step 2 of 2"),
-                tr("اجازهٔ میکروفون", "Allow the microphone"),
+                tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
+                tr("اجازه‌ی میکروفون", "Allow the microphone"),
                 tr("میرزا فقط از وقتی میکروفون کیبرد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
                 radioRow(keyboardName, selected = true),
             )
@@ -245,7 +336,8 @@ class OnboardingScreen(
         body.addView(line(card.help), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card { addView(card.picture) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
-        if (on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
+        // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
+        if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
         body.addView(activity.primaryButton(card.label) {
             when {
@@ -256,16 +348,178 @@ class OnboardingScreen(
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    /** The last screen of the keyboard app's first run: one call to action, to the try field with the keyboard open. */
+    /**
+     * The last screen of the keyboard app's first run: try the real keyboard right here, before anything else
+     * (owner, 30 Nov, after Hamidi's «Friction»: the run ended on Settings, with the account and the prices, and the
+     * user never saw Mirza write). The field takes the focus so the Mirza keyboard opens under it; a sentence to say
+     * is shown. One button at the bottom: «رد شدن» skips the try; once dictated text arrives a short line says it
+     * worked and the button reads «ادامه», which goes to the closing screen (owner, 3 Dec).
+     */
     private fun tryScreen() {
-        body.addView(title(tr("کیبرد میرزا آماده است", "The Mirza keyboard is ready")))
-        body.addView(line(tr("حالا امتحان کنید. وقتی صفحه باز شد، جای نوشتن را بزنید، میکروفون آبی کیبرد را بزنید و حرف بزنید.", "Try it now. When the page opens, tap where you type, tap the blue microphone on the keyboard and speak.")),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // Owner, 3 Dec: one full-width button at the bottom (the window resizes, so it stays above the open keyboard,
+        // in thumb reach): «رد شدن» until dictated text came, then «ادامه». The small «تمام» beside the title is gone:
+        // one way on, not two.
+        lateinit var action: TextView
+        fun leave() {
+            val text = tryField?.text?.toString().orEmpty()
+            Monitoring.event(if (OnboardingFlow.tried(text, TryMark.dictated)) "onboarding_try_done" else "onboarding_try_skipped")
+            OnboardingFlow.leaveTry(FirstRun.of(prefs), text, TryMark.dictated)
+            show(OnboardingFlow.afterTry(text))
+        }
+        fun styleAction(text: String) {
+            val b = OnboardingFlow.tryButton(text, TryMark.dictated)
+            action.text = b.label
+            if (b.primary) {
+                action.setTextColor(UiStyle.onFilled())
+                action.background = UiStyle.filledBg(activity)
+            } else {
+                action.setTextColor(MirzaTokens.textPrimary)
+                action.background = UiStyle.outlinedBg(activity)
+            }
+        }
+        action = activity.secondaryButton(OnboardingFlow.tryButton("", false).label) { leave() }
+        // No microphone yet: the first tap of the keyboard's microphone asks Android here (owner, 1 Dec).
+        // Only while this screen is in front: a stopped activity would ask Android behind another app (review, 1 Dec).
+        MicRequest.onTry = {
+            val front = activity.hasWindowFocus() && !activity.isFinishing
+            if (front && !micAllowed()) askMicrophone()
+            front
+        }
+        body.addView(title(tr("حالا امتحان کنید", "Now try it")), LinearLayout.LayoutParams(MATCH, WRAP))
+        // What to say stays in view with the keyboard open on a small phone (review, 3 Dec: at 360x640 it scrolled
+        // away and the field had no room): one line under the title, and the sentence is the field's own hint, right
+        // where the text will be written.
+        val say = line(tr("میکروفون آبی را بزنید و این جمله را بگویید:", "Tap the blue microphone and say this sentence:"))
+        body.addView(say, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+
+        // Shown once the keyboard wrote dictated text into the field (typed text does not count): it says what
+        // happened (the voice was written), not that the sentence is done (owner, 3 Dec: shown after «سلام»).
+        val done = activity.text(tr("نوشته شد! در هر برنامه‌ای همین‌طور می‌نویسد.", "Written! It writes like this in every app."), MirzaTokens.Type.body2).apply {
+            setTextColor(MirzaTokens.Accent.success)
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        lateinit var update: () -> Unit
+        val field = EditText(activity).apply {
+            styleOutlined()
+            hint = tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”")
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 2
+            // A long dictation scrolls inside the field, so «ادامه» stays above the keyboard (review, 3 Dec). On a small
+            // phone (360x640, seen on the emulator) only two lines fit with the keyboard open.
+            maxLines = if (activity.resources.configuration.screenHeightDp < 720) 2 else 4
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    keptTryText = s?.toString().orEmpty()
+                    update()
+                }
+            })
+        }
+        tryField = field
+        update = {
+            val text = field.text?.toString().orEmpty()
+            // Once the voice was written the success line takes the place of what to do: no extra height on a small phone.
+            val ok = OnboardingFlow.tried(text, TryMark.dictated)
+            done.visibility = if (ok) View.VISIBLE else View.GONE
+            say.visibility = if (ok) View.GONE else View.VISIBLE
+            styleAction(text)
+        }
+        // The keyboard writes the text first and then sets the try's mark: it tells this screen when it does.
+        TryMark.listening = true
+        TryMark.onWritten = { field.post { if (tryField === field) update() } }
+        // A turn of the phone builds the screen again: the dictated text comes back with it (review, 3 Dec).
+        if (keptTryText.isNotEmpty()) field.setText(keptTryText)
+        update()
+        body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // The free room goes under the field, so the button stays at the bottom, in thumb reach, above the keyboard.
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton(tr("کیبرد را امتحان کنید", "Try the keyboard")) { onDone(false) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(action, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // Android shows a keyboard only to a focused window; right after the microphone question it may not have it yet.
+        field.requestFocus()
+        // Resize as the page's own setting does, so the field and the success line stay above the keyboard (review, 1 Dec).
+        activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        field.postDelayed({
+            if (tryField === field) activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+        }, 300)
+        // Each time the window gets the focus back (the app reopened, the microphone question closed) the keyboard is
+        // asked for again: Android shows one only to a focused window (seen on the emulator, 1 Dec: it stayed closed).
+        field.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            if (tryField === field) TryMark.listening = focused
+            if (focused && tryField === field) {
+                field.requestFocus()
+                field.post { WindowCompat.getInsetsController(activity.window, field).show(WindowInsetsCompat.Type.ime()) }
+            }
+        }
     }
 
-    /** The small label above a step: «مرحلهٔ ۱ از ۲». */
+    /** The small label above a step: «مرحله‌ی ۱ از ۲». */
+    /**
+     * The first run's ending (owner, 3 Dec: «onboarding needs a good ending»): a short title, that the keyboard now
+     * works in every app, three short tips, the gift or plan in one line when known, and one button that leaves the
+     * first run for the main screen (with its subscription card). Shown once: «شروع کنید» saves the run as done.
+     */
+    private fun closing() {
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        body.addView(android.widget.ScrollView(activity).apply {
+            addView(column)
+            isVerticalFadingEdgeEnabled = true // in landscape the tips are below: the fade says there is more
+            setFadingEdgeLength(activity.dp(24))
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        column.addView(android.widget.FrameLayout(activity).apply {
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.success, MirzaTokens.SOFT_BG), activity.dp(36))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(IconView(activity, Icon.CHECK, MirzaTokens.Accent.success).apply { isClickable = false },
+                android.widget.FrameLayout.LayoutParams(activity.dp(36), activity.dp(36), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(activity.dp(72), activity.dp(72)).apply { topMargin = activity.dp(24) })
+        column.addView(activity.text(tr("آماده است!", "All set!"), MirzaTokens.Type.h4).apply {
+            gravity = Gravity.CENTER
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        column.addView(activity.text(tr("کیبرد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
+            MirzaTokens.Type.body1, MirzaTokens.textSecondary).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        val tips = activity.card {
+            addView(tip(Icon.MIC, tr("میکروفون آبی را بزنید و حرف بزنید؛ متن نوشته می‌شود.", "Tap the blue microphone and speak; the text is written.")))
+            // The space bar and «…» are the full keyboard's; the voice keyboard has neither.
+            if (KeyboardSettingsExtras.sections != null) {
+                addView(tip(Icon.KEYBOARD, tr("کلید فاصله را نگه دارید و بکشید تا مکان‌نما جابه‌جا شود.", "Hold the space bar and slide to move the cursor.")))
+                addView(tip(Icon.MORE, tr("با «…» ابزارهای بیشتر را باز کنید: یک‌دستی، برگرد، صفحه‌ی کد و تنظیمات.", "Open more tools with «…»: one-hand, undo, code page and settings.")))
+            }
+        }
+        column.addView(tips, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
+        val raw = prefs.subscriptionCache
+        val sub = raw.substringBefore('\n', "").takeIf { it.isNotEmpty() && it == prefs.userId }
+            ?.let { runCatching { DictationSubscription.parse(raw.substringAfter('\n')) }.getOrNull() }
+        OnboardingFlow.statusLine(sub, api.auth.isSignedIn, System.currentTimeMillis())?.let {
+            column.addView(activity.text(it, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        }
+        body.addView(activity.primaryButton(tr("شروع کنید", "Get started")) {
+            Monitoring.event("onboarding_closing_done")
+            OnboardingFlow.leaveClosing(FirstRun.of(prefs))
+            show(OnboardingFlow.afterClosing())
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+    }
+
+    /** One tip of the closing screen: an icon and one short line; read as the line alone. */
+    private fun tip(icon: Icon, label: String) = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = activity.dp(56)
+        addView(android.widget.FrameLayout(activity).apply {
+            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.primary, MirzaTokens.SOFT_BG), activity.dp(10))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(IconView(activity, icon, MirzaTokens.Accent.primary).apply { isClickable = false },
+                android.widget.FrameLayout.LayoutParams(activity.dp(20), activity.dp(20), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply { marginEnd = activity.dp(12) })
+        addView(activity.text(label, MirzaTokens.Type.body2), LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+
     private fun stepBadge(label: String) = activity.text(label, MirzaTokens.Type.label, MirzaTokens.Accent.primary).apply {
         setPadding(activity.dp(8), activity.dp(4), activity.dp(8), activity.dp(4))
         background = UiStyle.rect(MirzaTokens.soft(Tone.ACTIVE).background, activity.dp(MirzaTokens.Radius.LABEL))
@@ -324,5 +578,9 @@ class OnboardingScreen(
     private fun line(text: String) = activity.text(text, MirzaTokens.Type.body1, MirzaTokens.textSecondary)
 }
 
+/** The try field's text, kept while the process lives so a turn of the phone brings it back. */
+private var keptTryText = ""
+
 /** One step of the keyboard setup: its small label, title, explanation, and the picture of what the user will see. */
+
 private class KeyboardStepCard(val badge: String, val label: String, val help: String, val picture: View)

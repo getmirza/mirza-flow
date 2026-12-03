@@ -1,7 +1,7 @@
 package app.getmirza.qalam
 
 /** The first-run steps, in the order the user meets them. Saved by name in prefs (see [OnboardingFlow.restore]). */
-enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, READY }
+enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, DONE, READY, CLOSING }
 
 /** How dictation is processed, chosen once in the first run. [OFFLINE] is `Prefs.useOfflineModel = true`. */
 enum class ProcessingMode { OFFLINE, ONLINE }
@@ -11,6 +11,31 @@ enum class ProcessingMode { OFFLINE, ONLINE }
  * these questions and shows whatever step comes back.
  */
 object OnboardingFlow {
+    /** Back on [step] from another screen: the download step goes on once the model is on the phone (a pack import). */
+    fun onReturn(step: OnboardingStep, offlineReady: Boolean): OnboardingStep =
+        if (step == OnboardingStep.DOWNLOAD && offlineReady) afterDownload(ready = true) else step
+
+    /** After one tap on «ادامه» started the download: go on when it is done; a failed one ends the wait (review of alpha62). */
+    enum class DownloadWait { GO_ON, WAIT, STOP }
+
+    fun downloadWait(waiting: Boolean, ready: Boolean, downloading: Boolean): DownloadWait = when {
+        !waiting -> DownloadWait.STOP
+        ready -> DownloadWait.GO_ON
+        downloading -> DownloadWait.WAIT
+        else -> DownloadWait.STOP
+    }
+
+    /**
+     * The download step's button (review of alpha62): on mobile data it says so, with what is still to download in
+     * megabytes (the engine and the model; [OfflineModels.downloadMb]), before anything starts; otherwise «ادامه».
+     */
+    fun downloadLabel(metered: Boolean, downloadMb: Int?, online: Boolean = true): String {
+        // No network: never offer a download (coordinator, 2 Dec); the link to a file from another phone stands out.
+        if (!online) return tr("اینترنت وصل نیست", "No internet connection")
+        if (!metered || downloadMb == null) return tr("ادامه", "Continue")
+        return tr("دانلود با اینترنت همراه (${Dates.persianDigits(downloadMb.toString())} مگابایت)", "Download on mobile data ($downloadMb MB)")
+    }
+
     /**
      * Owner, 21 Nov: "the first run is far too complicated; fewer taps". The run is now three screens: welcome (sign
      * in right there, or «بدون حساب» for offline), the download for offline, the keyboard; then the home page. The
@@ -20,7 +45,7 @@ object OnboardingFlow {
     fun shown(tryScreen: Boolean, keyboardStep: Boolean = true): List<OnboardingStep> =
         listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD) +
             (if (keyboardStep) listOf(OnboardingStep.KEYBOARD) else emptyList()) +
-            if (tryScreen) listOf(OnboardingStep.TRY) else emptyList()
+            if (tryScreen) listOf(OnboardingStep.TRY, OnboardingStep.CLOSING) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -33,13 +58,14 @@ object OnboardingFlow {
     fun afterDownload(ready: Boolean): OnboardingStep = if (ready) OnboardingStep.KEYBOARD else OnboardingStep.DOWNLOAD
 
     /**
-     * The keyboard step is done only when all three are: on in Android's list, in use, microphone allowed. Then the
-     * keyboard app shows its last screen ([tryScreen]: «کیبرد را امتحان کنید»). Without [keyboardStep] (Qalam, which
-     * has no keyboard since owner, 24 Nov) the run ends where the keyboard would come.
+     * The keyboard step is done when the keyboard is on in Android's list and in use. Qalam also waits for the
+     * microphone; the keyboard app ([tryScreen]) asks for it on its try screen, at the first tap of the keyboard's
+     * microphone (owner, 1 Dec: a page of its own was one tap too many). Without [keyboardStep] (Qalam, which has no
+     * keyboard since owner, 24 Nov) the run ends where the keyboard would come.
      */
     fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean, tryScreen: Boolean, keyboardStep: Boolean = true): OnboardingStep = when {
         !keyboardStep -> OnboardingStep.READY
-        !(on && inUse && mic) -> OnboardingStep.KEYBOARD
+        !(on && inUse && (mic || tryScreen)) -> OnboardingStep.KEYBOARD
         tryScreen -> OnboardingStep.TRY
         else -> OnboardingStep.READY
     }
@@ -62,9 +88,54 @@ object OnboardingFlow {
         return when (step) {
             // Screens that are no longer shown: the welcome page does their work now, or the run is done.
             OnboardingStep.MODE, OnboardingStep.SIGN_IN -> if (signedIn) OnboardingStep.KEYBOARD else OnboardingStep.WELCOME
-            OnboardingStep.BUBBLE, OnboardingStep.TRY -> OnboardingStep.READY
+            OnboardingStep.BUBBLE -> OnboardingStep.READY
+            // «عالی شد!» is no longer shown (owner, 1 Dec): the try screen ends the run.
+            OnboardingStep.DONE -> OnboardingStep.READY
+            // The try screen goes back through the keyboard check, which passes on to it again when all is still on
+            // (owner, 30 Nov: a turn of the phone must not skip the moment the user first sees Mirza write).
+            OnboardingStep.TRY -> OnboardingStep.KEYBOARD
             OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
             else -> step
         }
+    }
+
+    /**
+     * The try screen is done once dictated text reached its field: a dictation wrote text ([dictated], the first
+     * dictation's mark) and the field holds it. Typed text alone is no try (review, 3 Dec).
+     */
+    fun tried(text: String, dictated: Boolean): Boolean = dictated && text.isNotBlank()
+
+    /**
+     * Leaving the try screen, with text or skipped, goes to the closing screen (owner, 3 Dec: the run needs a good
+     * ending; replaces 1 Dec, when the try ended the run). Its one button ends the run ([afterClosing]).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun afterTry(text: String): OnboardingStep = OnboardingStep.CLOSING
+
+    fun afterClosing(): OnboardingStep = OnboardingStep.READY
+
+    /** The try screen's one button (owner, 3 Dec): «رد شدن» until dictated text came, then «ادامه» in the main style. */
+    data class TryButton(val label: String, val primary: Boolean)
+
+    fun tryButton(text: String, dictated: Boolean): TryButton =
+        if (tried(text, dictated)) TryButton(tr("ادامه", "Continue"), primary = true) else TryButton(tr("رد شدن", "Skip"), primary = false)
+
+    /** The funnel step for leaving the try screen: done with dictated text, skipped without. */
+    fun leaveTry(run: FirstRun, text: String, dictated: Boolean) =
+        run.step(FirstRun.Step.TRY_IT, if (tried(text, dictated)) FirstRun.Result.DONE else FirstRun.Result.SKIPPED)
+
+    /** The funnel step for the closing screen's «شروع کنید». */
+    fun leaveClosing(run: FirstRun) = run.step(FirstRun.Step.CLOSING, FirstRun.Result.DONE)
+
+    /**
+     * The closing screen's line about time: the gift or plan and what is left, when the last status is known; signed
+     * out, that offline dictation needs no account; else nothing.
+     */
+    fun statusLine(sub: DictationSubscription?, signedIn: Boolean, nowMs: Long): String? {
+        if (!signedIn) return tr("دیکته‌ی آفلاین بدون ورود هم کار می‌کند.", "Offline dictation works without signing in.")
+        sub ?: return null
+        if (GiftStatus.level(sub, nowMs) == GiftLevel.NONE) return tr("اشتراک ندارید؛ دیکته‌ی آفلاین رایگان است.", "No plan; offline dictation is free.")
+        val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("دیکته‌ی آنلاین", "Online dictation")
+        return Dates.persianDigits(tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left"))
     }
 }

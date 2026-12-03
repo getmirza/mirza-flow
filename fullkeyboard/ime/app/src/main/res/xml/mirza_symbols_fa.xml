@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirza Persian symbols, page 1/2 (owner, 24 Nov, Samsung's Persian keyboard as the model): five rows like the
+     letters with the number row, so the keyboard keeps one height and the keys one size. Persian punctuation
+     («، ؛ ؟ ٪», spec م۱), Persian digits on page 1, English digits on page 2. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:ask="http://schemas.android.com/apk/res-auto"
+          android:keyWidth="10%p"
+          android:keyHeight="@integer/key_normal_height">
+    <Row>
+        <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1"/>
+        <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2²"/>
+        <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3³"/>
+        <Key android:codes="1780" android:keyLabel="۴" android:popupCharacters="4"/>
+        <Key android:codes="1781" android:keyLabel="۵" android:popupCharacters="5"/>
+        <Key android:codes="1782" android:keyLabel="۶" android:popupCharacters="6"/>
+        <Key android:codes="1783" android:keyLabel="۷" android:popupCharacters="7"/>
+        <Key android:codes="1784" android:keyLabel="۸" android:popupCharacters="8∞"/>
+        <Key android:codes="1785" android:keyLabel="۹" android:popupCharacters="9"/>
+        <Key android:codes="1776" android:keyLabel="۰" android:popupCharacters="0°"/>
+    </Row>
+    <Row>
+        <Key android:codes="43" android:keyLabel="+" android:popupCharacters="±"/>
+        <Key android:codes="215" android:keyLabel="×"/>
+        <Key android:codes="247" android:keyLabel="÷"/>
+        <Key android:codes="61" android:keyLabel="=" android:popupCharacters="≠"/>
+        <Key android:codes="47" android:keyLabel="/" android:popupCharacters="√÷"/>
+        <Key android:codes="95" android:keyLabel="_"/>
+        <Key android:codes="60" android:keyLabel="&lt;" android:popupCharacters="≤"/>
+        <Key android:codes="62" android:keyLabel="&gt;" android:popupCharacters="≥"/>
+        <Key android:codes="91" android:keyLabel="["/>
+        <Key android:codes="93" android:keyLabel="]"/>
+    </Row>
+    <Row>
+        <Key android:codes="33" android:keyLabel="!"/>
+        <Key android:codes="64" android:keyLabel="\@"/>
+        <Key android:codes="35" android:keyLabel="\#"/>
+        <Key android:codes="65020" android:keyLabel="ریال"/>
+        <Key android:codes="1642" android:keyLabel="٪" android:popupCharacters="%"/>
+        <Key android:codes="94" android:keyLabel="^"/>
+        <Key android:codes="38" android:keyLabel="&amp;"/>
+        <Key android:codes="42" android:keyLabel="*" android:popupCharacters="×"/>
+        <Key android:codes="40" android:keyLabel="("/>
+        <Key android:codes="41" android:keyLabel=")"/>
+    </Row>
+    <Row>
+        <Key android:codes="@integer/key_code_mode_symbols" android:keyLabel="۱/۲" android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="45" android:keyLabel="-"/>
+        <Key android:codes="39" android:keyLabel="\'"/>
+        <Key android:codes="34" android:keyLabel="&quot;"/>
+        <Key android:codes="58" android:keyLabel=":"/>
+        <Key android:codes="1563" android:keyLabel="؛"/>
+        <Key android:codes="1548" android:keyLabel="،"/>
+        <Key android:codes="1567" android:keyLabel="؟"/>
+        <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:rowEdgeFlags="bottom">
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_keyboard_mode_change" android:keyLabel="اب" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
+        <!-- The language key sits where it sits on the letters (owner, 26 Nov): same place and width on every page. -->
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="1548" android:keyLabel="،" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="37%p"/>
+        <Key ask:isFunctional="true" android:codes="8204" android:keyIcon="@drawable/mirza_key_half_space" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="46" android:keyLabel="." android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_enter" android:keyWidth="15%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

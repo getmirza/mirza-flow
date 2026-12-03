@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+  Replaces the voice-only service and app class with the combined voice + AnySoftKeyboard service,
+  and removes AnySoftKeyboard's standalone IME service and launcher icon so only one app icon and
+  one keyboard entry appear on the phone.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Google Play Protect refused to install a side-loaded keyboard that can also read contacts (owner, 24 Nov).
+         AnySoftKeyboard's contacts word list checks this permission and simply stays empty. The floating button's
+         permissions are switched off by the floatingButton flag in build.gradle, as in the voice keyboard. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <!-- The app's own install parts (UPDATE_PACKAGES_WITHOUT_USER_ACTION, MirzaUpdateReceiver) are in
+         src/selfUpdate/AndroidManifest.xml, added to every build except the store builds (U3, build.gradle). -->
+    <!-- Screenshots in the clipboard (spec ک۵, MirzaShots): asked only at first use, from the clipboard page
+         (MirzaImageAccessActivity). Without it the clipboard works and no image code runs. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 14+: declared so Android offers «selected photos only» as its own choice (not a grant that lapses);
+         the keyboard counts it as no access and does not ask again (MirzaImageAccess.isPartial). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <application
+        android:name="app.getmirza.keyboard.full.MirzaFullKeyboardApp"
+        android:allowBackup="false"
+        android:fullBackupOnly="false"
+        android:icon="@drawable/ic_keyboard_app_icon"
+        android:label="@string/keyboard_app_name"
+        android:roundIcon="@drawable/ic_keyboard_app_icon"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        tools:replace="android:name,android:allowBackup,android:fullBackupOnly,android:icon,android:label,android:roundIcon,android:theme">
+        <!-- onnxruntime-android (next-word model) ships a usage reporter that sends events to Microsoft. Nothing the
+             keyboard does may leave the phone without the owner's decision: the reporter is removed here and its
+             events are switched off in code (MirzaNextWordLm.load). -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
+
+
+        <!-- Also accept OAuth / payment callbacks under app.getmirza.keyboard.full alongside app.getmirza.keyboard. -->
+        <activity
+            android:name="app.getmirza.keyboard.KeyboardActivity"
+            android:exported="true"
+            android:label="@string/keyboard_launcher_name"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <!-- Spec ا۶: the first-run question about sending words, asked once from the settings home. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaWordsConsentActivity"
+            android:exported="false" />
+
+        <!-- «فرهنگ واژه‌ی شخصی», opened from the keys section of Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaUserWordsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- «متن‌های آماده» (spec پ۱۲), opened from the typing section of Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaSavedTextsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- The update's permission explanation, install start and «تازه‌ها», over whatever is open (MirzaUpdateActivity). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaUpdateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Image access at first use, with a plain explanation, over whatever is open (spec ک۵). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaImageAccessActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
+        <service
+            android:name="com.menny.android.anysoftkeyboard.SoftKeyboard"
+            tools:node="remove" />
+        <activity
+            android:name="com.menny.android.anysoftkeyboard.LauncherSettingsActivity"
+            tools:node="remove" />
+        <!-- Owner, 26 Nov: the "Welcome to AnySoftKeyboard" page and the engine's setup wizard are not in this app at
+             all. Every way into them opens Mirza's settings (MainSettingsActivity.entryIntent). -->
+        <activity
+            android:name="com.anysoftkeyboard.ui.settings.MainSettingsActivity"
+            tools:node="remove" />
+        <activity
+            android:name="com.anysoftkeyboard.ui.settings.setup.SetupWizardActivity"
+            tools:node="remove" />
+
+        <!-- The unified Mirza full keyboard (voice by default; switches to Persian/English/Arabic keys). -->
+        <!-- Declared under the voice keyboard's class name so its id survives the update (MirzaKeepsVoiceKeyboardIdTest). -->
+        <!-- Replaces the voice keyboard's declaration of the same name (its own class is only in keyboard/src/voiceOnly). -->
+        <service
+            android:name="app.getmirza.qalam.FlowKeyboardService"
+            tools:node="replace"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/mirza_full_method" />
+        </service>
+        <!-- The engine's media FileProvider (image insert, LocalProxy) keeps the app id as its authority; the
+             voice keyboard's manifest names this class for its logs, so put the engine's values back here. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            tools:replace="android:authorities">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/fileprovider_file_paths"
+                tools:replace="android:resource" />
+        </provider>
+        <!-- Mirza's diagnostic log share, under ${applicationId}.logs (AccountActivity, DiagnosticLogRows). -->
+        <provider
+            android:name="app.getmirza.keyboard.full.MirzaLogsFileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_paths" />
+        </provider>
+    </application>
+</manifest>

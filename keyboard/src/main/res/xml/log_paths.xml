@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the diagnostic log may be shared («فرستادن فایل گزارش» in Settings); nothing else is exposed. -->
+<!-- Only the diagnostic log («فرستادن فایل گزارش» in Settings) and an offline pack («ارسال به گوشی دیگر») may be shared. -->
 <paths>
     <external-files-path name="logs" path="logs/" />
     <files-path name="logs-internal" path="logs/" />
+    <cache-path name="offline-share" path="offline-share/" />
 </paths>

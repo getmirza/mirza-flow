@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the space bar: the half-space (نیم‌فاصله, ZWNJ), Persian's most used invisible character. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+          android:keyWidth="30%p">
+    <Row android:rowEdgeFlags="top">
+        <Key android:codes="8204" android:keyLabel="نیم‌فاصله" android:keyEdgeFlags="left|right"/>
+    </Row>
+</Keyboard>

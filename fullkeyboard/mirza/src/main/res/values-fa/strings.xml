@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirza (owner, 24 Nov): the language list that opens from the globe key, in Persian. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ExtraTranslation">
+    <string name="select_keyboard_popup_title">انتخاب زبان</string>
+    <string name="setup_wizard_step_three_action_languages">تنظیم زبان‌ها…</string>
+</resources>

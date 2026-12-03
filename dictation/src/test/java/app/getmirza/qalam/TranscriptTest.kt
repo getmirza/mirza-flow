@@ -68,4 +68,25 @@ class TranscriptTest {
         // A mode without an attempt means nothing and is not sent.
         assertTrue(!JSONObject(realtimeConfigJson(16_000, attemptMode = ATTEMPT_SEGMENTS)).has("attempt_mode"))
     }
+
+    @Test fun `an error keeps the server's code, so no credit can be told apart`() {
+        val m = parseServerMessage("""{"type":"error","error_code":"insufficient_quota","detail":"x"}""") as ServerMessage.Error
+        assertEquals("insufficient_quota", m.code)
+        assertEquals(true, m.noCredit)
+        val exhausted = parseServerMessage("""{"type":"error","error_code":"subscription_exhausted","detail":"x"}""") as ServerMessage.Error
+        assertEquals(true, exhausted.noCredit)
+        val other = parseServerMessage("""{"type":"error","detail":"Realtime session failed"}""") as ServerMessage.Error
+        assertEquals(null, other.code)
+        assertEquals(false, other.noCredit)
+    }
+
+    // Toolkit 0.1.184 (coordinator, 2 Dec): the server cleans the dictation itself when the link asks for it, so the
+    // flag is sent with cleanup on and no rewrite style; never otherwise.
+    @Test
+    fun `the link asks the server to clean up only with cleanup on and no style`() {
+        assertEquals(true, JSONObject(realtimeConfigJson(16_000, cleanup = true)).optBoolean("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, cleanup = false)).has("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000, cleanup = true, style = "formal")).has("cleanup"))
+        assertTrue(!JSONObject(realtimeConfigJson(16_000)).has("cleanup"))
+    }
 }

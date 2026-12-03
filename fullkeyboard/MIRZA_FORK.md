@@ -1,0 +1,90 @@
+# AnySoftKeyboard inside Mirza (full keyboard 1.0)
+
+Source: https://github.com/AnySoftKeyboard/AnySoftKeyboard at commit
+1ee43e7f037b905e1c762e3beceac1c0178797b6 (2026-11-09), Apache License 2.0 (see LICENSE).
+Language packs (Persian, Arabic, English) from the same repository, Apache License 2.0.
+Persian word data (work package D1, 25 Nov 2026; rebuild with `addons/languages/persian/pack/dictionary/tools/build.sh`):
+- Word list `addons/languages/persian/pack/dictionary/prebuilt/PersianPrebuild.xml` (81,965 words after wave 2a removed 47 misspellings; the engine builds
+  `persian_words_1.dict` and `persian_words_2.dict`, 1.07 MB together, from it; 0.60 MB before), the half-space map
+  `mirza/src/main/assets/persian_halfspace.tsv`, the typo-fix table `mirza/src/main/assets/persian_words.tsv` and the
+  next-word table `mirza/src/main/assets/persian_nextwords.tsv`. D1b (26 Nov 2026): the real-word table
+  `mirza/src/main/assets/persian_realwords.tsv` (`dictionary/tools/realwords.py`: 56,060 words of the same four corpora,
+  seen at least 10 times, that the typo-fix table lacks, with their corpus score; 1.0 MB) — space keeps such a word
+  unless its fix is far more common (`PersianTypoFixer.MAX_REAL_WORD_GAP` = 120). The gap is on the score scale of the
+  shipped `persian_words.tsv`: a downloaded dictionary pack with another score scale shifts the comparison, so such a
+  pack must keep the scale (or the gap be re-measured). D1b review 1: hand-reviewed lists `realwords_keep.tsv` (real
+  words marked "always keep", score 255) and `realwords_drop.tsv` (corpus typos left out), and the reviewed «…ی» pairs
+  in `halfspace.py`. K4 (27 Nov 2026): every table word that changes what space writes is in one of the two lists
+  (`RealWordReviewTest`; `keyboard/reviews/REALWORDS_REVIEW.md`); the table has 55,348 words.
+- Sources, all from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der
+  Wissenschaften zu Leipzig; InfAI), https://wortschatz.uni-leipzig.de. Licence: CC BY 4.0. Checked on 25 Nov 2026 at
+  https://wortschatz.uni-leipzig.de/en/usage: "The text corpora offered for download are made available under the
+  Creative Commons licence CC BY" (the site's other data and services are CC BY-NC; only the downloads are used).
+  Word counts (`-words.txt`) and sentences of: `pes_community_2017` (forums, spoken-style Persian; weight 0.5),
+  `pes_wikipedia_2021_1M` (0.25), `fas_newscrawl_2019_1M` (0.2), `fas_news_2019_100K` (0.05). The list before D1
+  (`fas_news_2020_100K`, `fas_newscrawl_2011_100K` and hand-tuned boosts for chat words) is kept: its words stay and
+  its scores are floors. Attribution: D. Goldhahn, T. Eckart, U. Quasthoff, "Building Large Monolingual Dictionaries
+  at the Leipzig Corpora Collection: From 100 to 200 Languages", LREC 2012. The app ships only words, scores and
+  word pairs, never corpus sentences.
+- Hand lists written for Mirza (no outside source): `dictionary/tools/everyday.txt` (apps, brands, chat words, spoken
+  verbs, months, cities, names), `dictionary/tools/offensive.txt` (kept typeable, never offered) and
+  `dictionary/tools/misspellings.txt` (wave 2a: 47 corpus misspellings such as «دانلد», removed by `misspellings.py`).
+- In the app: settings → «دربارهٔ کیبرد و مجوزها» shows this attribution (corpora, institutions, citation, CC BY 4.0,
+  source and licence links, what was derived) beside the engine's and the font's notices
+  (`mirza/src/main/java/app/getmirza/keyboard/full/MirzaLicences.kt`; `MirzaLicencesTest` checks both stay in step).
+- Not used: OpenSubtitles-based frequency lists (the subtitles' own copyright is unclear), the persian-writing skill's
+  bundled list (from shahind/Persian-Words-Database, licence not stated with the copy), any Mirza user text or speech.
+- The typing bench's test sentences are not in these corpora (`scripts/typing_bench/build_testset.py --check`: 0 of
+  300 in the two news corpora added by D1; the community and Wikipedia corpora were already in the split).
+
+## Data file licences (work package D1-R4, 26 Nov 2026)
+
+One row per shipped data file. «Commercial redistribution»: yes / no / unknown (unknown = the owner must decide; nothing
+was removed). Checked on 26 Nov 2026 from the repo and the sources' pages. `MirzaLicences.DATA_FILES` and the licence
+screen follow this table (`MirzaLicencesTest`).
+
+| File | Source and version | Licence | Commercial redistribution | Notice needed |
+|---|---|---|---|---|
+| `emoji.tsv` | Unicode `emoji-test.txt` 15.1 (`mirza/tools/emoji.py`) | Unicode License v3 | yes | Copyright line and permission notice (screen: UNICODE) |
+| `iranian_texts.tsv` | Original Mirza messages, published Iranian calendar dates, and classical Persian verses | Original copy, calendar date facts, and public-domain verse | yes | Each verse names its source in the picker. See [content and sources](../keyboard/IRANIAN_CONTENT.md). |
+| `persian_halfspace.tsv`, `persian_words.tsv`, `persian_nextwords.tsv`, `persian_realwords.tsv`, `PersianPrebuild.xml`, `persian_words_1.dict`, `persian_words_2.dict` | Leipzig Corpora Collection, corpora listed above, plus Mirza hand lists | CC BY 4.0 (downloads page) | yes | Attribution, citation, licence link (screen: LEIPZIG) |
+| `nextword_lm.int8.onnx`, `nextword_lm_pieces.tsv` | Next-word model g1 trained by Mirza (27 Nov 2026, `lab/small-fa-bench/STEP8_GPU.md` in the hub): 8.8M parameters, int8; training mix from the run's record `a16k.json`: Leipzig, fineweb2-HQ-persian (60M words), Reza2kn persian-asr-text, Kamtera questions and answers, Maral subtitles, aictsharif comments, yeganehmohammadi98 multi-source (60M words), divar ads (5M words). Its word pieces were learned from a sample that also held FarhanFarsi/subkade subtitles | Apache 2.0, CC BY 4.0, MIT, ODC-By 1.0, ODbL 1.0 (dataset cards); subkade: "other" (pieces only) | yes for the dataset cards' licences (a card is its uploader's claim, not the text owner's); **unknown** for subkade's "other" (owner's rule, 22 Nov: unsure is not forbidden) | Every set named with its licence (screen: NEXTWORD_LM); ONNX Runtime MIT notice |
+| `lulua.combined.gz`, `arabic_words_1.dict`, `arabic_words_2.dict`, `arabic_words_3.dict` | lulua word list (PromyLOPh/lulua), 2019 (`date=1572789457`, version 1). lulua's page names OpenSubtitles 2018, the UN Parallel Corpus v1.0 and the Tanzil Quran text as its corpora | The AnySoftKeyboard copy is Apache 2.0, but the data comes from third-party corpora: OpenSubtitles subtitles have unclear copyright; the UN corpus has its own terms; Tanzil text is CC BY 3.0, verbatim use only | **unknown** (OpenSubtitles, UN); Tanzil word counts: probably yes | Tanzil Project name and link, OpenSubtitles and UN source naming (screen: ARABIC) |
+| `en_wordlist.combined.gz`, `english_words_1.dict`, `english_words_2.dict` | AnySoftKeyboard English list, header `version=54, date=1414726273` (AOSP-style list) and the frequency inputs below | Apache 2.0 as published by AnySoftKeyboard; the origin of the 2014 base list is not documented in the repo | **unknown** | Apache notice, MASC and Wikipedia notices (screen: ENGLISH) |
+| `inputs` (English: 144 text files such as `110CYL067.txt`, `sw2014-ms98-a-trans.txt`, Wikipedia pages) | MASC of the Open American National Corpus and Wikipedia pages (`LICENSE_for_en_wikipedia.txt`) | MASC: CC BY 3.0 US (anc.org/data/masc, "for any purpose"); the site footer says "All rights reserved". Wikipedia: CC BY-SA 3.0 | MASC: probably yes; **unknown** for the footer conflict and for ShareAlike on Wikipedia pages | Attribution (screen: ENGLISH). Build input only: the app ships words and counts, not this text |
+| `touch_bias.tsv` | Next-letter shares for the touch areas (WP A6, `scripts/touchbias.py`), counted from `PersianPrebuild.xml`, `en_wordlist.combined.gz` and `lulua.combined.gz`; holds no words, only how often each letter follows 0–2 letters | as its three sources | yes for the Persian part; **unknown** for the English and Arabic parts, as their sources | The three sources' notices (screens: LEIPZIG, ENGLISH, ARABIC) |
+| `wrong_language.tsv` | The most common words of `persian_words.tsv` and `en_wordlist.combined.gz`, each with the keys the other layout has at the same places (spec پ۱۳, `scripts/wronglang.py`); words only, no counts | as its two sources | yes for the Persian part; **unknown** for the English part, as its source | The two sources' notices (screens: LEIPZIG, ENGLISH) |
+| `additionals.xml`, `websites.xml` | AnySoftKeyboard hand lists (words, site names) | Apache 2.0 | yes | Engine notice (screen: ENGINE) |
+| `persian_autotext.xml`, `arabic_autotext.xml`, `english_autotext.xml` (AutoText) | AnySoftKeyboard / Android Open Source Project (copyright 2008 AOSP in the English file) | Apache 2.0 | yes | Engine notice (screen: ENGINE) |
+
+Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
+redistributed as word frequencies. Both are left for the owner (see the pull request).
+
+## Next-word language model (in every build since 1.0.36, owner 1 Dec 2026)
+
+Persian next words and completions come from a small language model trained by Mirza (`MirzaNextWordLm`,
+`MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). Every build ships it in
+`mirza/src/main/assets` (`nextword_lm.int8.onnx`, 13 MB, and `nextword_lm_pieces.tsv`), kept in git like the other data
+files. `mirza/nextword_lm.sha256` holds their SHA-256; the `verifyNextWordModel` task (run before every build) stops the
+build if a file is missing or differs. A new model is put in with `scripts/nextword_lm_assets.sh <folder>`, which also
+rewrites the checksums and the bench's reference answers. Its training sources and licences are the table row above and
+the NEXTWORD_LM notice in the app's settings (`MirzaLicences`).
+A `language_model` content pack, if the site ever lists one, replaces the built-in copy from the next start
+(keyboard/UPDATES.md, section 7); without one the built-in copy is used from the first Persian typing. The speed gate
+(slowest 5% of runs above 20 ms, three slow answers at most) drops the model for good on that install and keeps the word
+tables; a file that cannot be read keeps the tables too. The model runs on the phone, reads only the words before the
+cursor, sends nothing and learns nothing; it adds words to the strip and never changes what space writes.
+`-PlmTest=true` still makes the owner's side-by-side test package (`.lmtest`), now with the same assets.
+
+Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
+Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
+
+Mirza's changes are listed in git history under this folder (`git log -- fullkeyboard`).
+Owner decision for this base: 2026-11-22 (Trello card «کیبرد کامل میرزا ۱.۰»).
+
+Build (on uln, never on the workstation; the app module is `:mirza`, `:ime:app` is only the engine library):
+`cd fullkeyboard && ./gradlew --max-workers=4 :mirza:testDebugUnitTest :mirza:assembleDebug`
+→ `mirza/build/outputs/apk/debug/mirza-debug.apk`. Emulator steps: `keyboard/EMULATOR_TESTING.md`.
+
+Arabic keys use Noto Sans Arabic (Medium, Bold) by the Noto Project, SIL Open Font License 1.1
+(`mirza/licenses/NotoSansArabic-OFL.txt`); Persian and English use Mirza's Estedad.

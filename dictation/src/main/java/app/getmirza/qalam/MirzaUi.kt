@@ -268,7 +268,7 @@ object Snack {
     }
 }
 
-/** The design's switch: a rounded track and a white knob; blue when on. Mirrors itself in right-to-left. */
+/** The design's switch: a rounded track and a white knob; blue with the knob at the end when on. Mirrors itself in right-to-left. */
 class MirzaToggle(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -306,16 +306,20 @@ class MirzaToggle(context: Context) : View(context) {
         val left = (width - w) / 2f
         val top = (height - h) / 2f
         rect.set(left, top, left + w, top + h)
-        paint.color = if (isEnabled) blend(MirzaTokens.alpha(MirzaTokens.grey500, 0.48f), MirzaTokens.ink, position)
+        // On: the brand blue track in light and dark (owner, 26 Nov: the dark look's pale "on" track read as off).
+        paint.color = if (isEnabled) blend(MirzaTokens.alpha(MirzaTokens.grey500, 0.48f), MirzaTokens.primary.main, position)
         else MirzaTokens.alpha(MirzaTokens.grey500, 0.24f)
         c.drawRoundRect(rect, h / 2, h / 2, paint)
-        val knob = context.dp(16).toFloat()
-        val inset = (h - knob) / 2f
-        val travel = w - knob - inset * 2
+        // The thumb sits at the end when on (the left in right-to-left) and is smaller when off, as in Material.
+        val big = context.dp(16).toFloat()
+        val inset = (h - big) / 2f
+        val travel = w - big - inset * 2
+        val knob = big * (0.75f + 0.25f * position)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        val x = if (rtl) rect.right - inset - knob - travel * position else rect.left + inset + travel * position
-        paint.color = if (position > 0.5f) MirzaTokens.onInk else Color.WHITE
-        c.drawOval(x, top + inset, x + knob, top + inset + knob, paint)
+        val x = (if (rtl) rect.right - inset - big - travel * position else rect.left + inset + travel * position) + (big - knob) / 2f
+        val y = top + inset + (big - knob) / 2f
+        paint.color = Color.WHITE
+        c.drawOval(x, y, x + knob, y + knob, paint)
     }
 
     private fun blend(a: Int, b: Int, t: Float): Int {

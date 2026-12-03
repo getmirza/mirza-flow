@@ -45,15 +45,15 @@ class SubscriptionSessionTest {
         val coins = ServerMessage.Session("coin", "no_seconds", null)
         val hours = ServerMessage.Session("subscription", null, 3540)
         assertEquals(
-            "بستهٔ دیکتهٔ فعالی ندارید؛ دیکتهٔ آنلاین از سکه‌های شما کم می‌شود.",
+            "بسته‌ی دیکته‌ی فعالی ندارید؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.",
             sessionNotice(coins, lastPaidFrom = null),
         )
         assertNull(sessionNotice(coins, lastPaidFrom = "coin"))
-        assertEquals("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود؛ ۵۹ دقیقه مانده.", sessionNotice(hours, lastPaidFrom = "coin"))
+        assertEquals("این دیکته از بسته‌ی دیکته‌ی شما کم می‌شود؛ ۵۹ دقیقه مانده.", sessionNotice(hours, lastPaidFrom = "coin"))
         assertNull(sessionNotice(hours, lastPaidFrom = "subscription"))
         assertNotNull(sessionNotice(coins, lastPaidFrom = "subscription"))
         // Under a minute left: no «۰ دقیقه».
-        assertEquals("این دیکته از بستهٔ دیکتهٔ شما کم می‌شود.", sessionNotice(ServerMessage.Session("subscription", null, 30), null))
+        assertEquals("این دیکته از بسته‌ی دیکته‌ی شما کم می‌شود.", sessionNotice(ServerMessage.Session("subscription", null, 30), null))
     }
 
     @Test

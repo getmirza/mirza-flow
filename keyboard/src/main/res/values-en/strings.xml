@@ -4,6 +4,7 @@
     <string name="keyboard_app_name">Mirza Persian Voice Keyboard</string>
     <string name="ime_name">Mirza Persian Voice Keyboard</string>
     <string name="accessibility_label">Mirza dictation bubble</string>
+    <string name="import_offline_pack_label">Install Mirza offline dictation</string>
     <string name="accessibility_summary">A floating microphone button next to every text box</string>
     <string name="accessibility_description">Mirza Persian Voice Keyboard uses this access to see which text box is active, to show the floating microphone next to it and write your dictated text into that box. Nothing on the screen is saved or sent; only the sound you record with the button is sent to Mirza to become text.</string>
     <string name="onboarding_welcome_detail">Speak in any app and get tidy text back;\neven without internet.</string>

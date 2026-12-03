@@ -1,0 +1,141 @@
+package app.getmirza.keyboard.full
+
+import android.view.inputmethod.EditorInfo
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.AnyKeyboard
+import com.anysoftkeyboard.keyboards.Keyboard
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. In a
+ * Persian text field on the Persian keys a bracket comes out in the shape the key shows (the other character is stored,
+ * because Persian text draws it mirrored); on the English keys, on the code page and on the phone pad the key writes
+ * what it shows. The walk covers the letters and every symbols page of both languages (each key's character, its
+ * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
+ * popup that types a bracket by another road fails here. Emoji, kaomoji and saved texts are typed as written on purpose
+ * (they are text, not keys) and are not walked.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaParenthesesPathsTest {
+    private val kb = KeyboardHarness()
+
+    @Before
+    fun setUp() {
+        Keyboard.sMirzaNumberRowShown = true
+        MirzaSymbolStore.resetForTests()
+        kb.start()
+    }
+
+    @After
+    fun tearDown() {
+        kb.stop()
+        MirzaSymbolStore.resetForTests()
+    }
+
+    private val message = EditorInfo().apply {
+        packageName = "org.telegram.messenger"
+        inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES
+        hintText = "پیام"
+    }
+    private val phone = EditorInfo().apply { packageName = "com.android.contacts"; inputType = EditorInfo.TYPE_CLASS_PHONE }
+
+    private fun language() = kb.service.keys().defaultDictionaryLocale.orEmpty().take(2)
+    private fun brackets(s: CharSequence?): String = s?.toString().orEmpty().filter { it == '(' || it == ')' }
+    private fun mirror(c: Char) = if (c == '(') ')' else '('
+    private fun isBracket(code: Int) = code == '('.code || code == ')'.code
+
+    /** Where a road starts: the field, the letters, and how to reach its page from them. */
+    private data class Page(val name: String, val field: EditorInfo, val lang: String, val open: () -> Unit, val mirrors: Boolean)
+
+    /** One road that types a bracket: what it shows and how it types. */
+    private data class Road(val name: String, val shown: Char, val type: () -> Unit)
+
+    private fun letters(lang: String) = repeat(4) { if (language() != lang) kb.press(KeyCodes.MODE_ALPHABET) }
+
+    /** The roads of the page shown now. Each one checks, when it runs, that its key is on the page. */
+    private fun roads(page: String): List<Road> {
+        val out = ArrayList<Road>()
+        for (key in kb.service.keys().keys) {
+            val label = key.label?.toString().orEmpty()
+            val code = key.primaryCode
+            fun onPage() = assertNotNull("$page: the key «$label» is on the page", kb.service.keys().keys.firstOrNull { it.primaryCode == code })
+            if (isBracket(code)) {
+                assertEquals("$page: a bracket key shows its bracket", 1, label.length)
+                out += Road("$page key «$label»", label[0]) { onPage(); kb.press(code) }
+            }
+            val any = key as? AnyKeyboard.AnyKey
+            val shifted = if (key.getCodesCount() > 0) key.getCodeAtIndex(0, true) else 0
+            if (isBracket(shifted) && shifted != code) {
+                out += Road("$page shifted «$label» → «${shifted.toChar()}»", shifted.toChar()) { onPage(); kb.press(shifted) }
+            }
+            for (c in brackets(key.popupCharacters)) {
+                out += Road("$page long press of «$label» → «$c»", c) { onPage(); kb.longPress(code, c) }
+            }
+            for (t in listOfNotNull(any?.text, any?.typedText)) if (brackets(t).isNotEmpty()) {
+                out += Road("$page text key «$t»", brackets(t)[0]) { onPage(); kb.service.onText(key, t); kb.idle() }
+            }
+        }
+        return out
+    }
+
+    private fun run(page: Page, road: Road): String? {
+        kb.open(page.field)
+        kb.field.appReplace("", 0)
+        kb.idle()
+        letters(page.lang)
+        if (page.field === message) { kb.type(if (page.lang == "fa") "سل" else "ab"); kb.space() }
+        page.open()
+        road.type()
+        val written = brackets(kb.field.value).firstOrNull() ?: return "${road.name}: nothing written («${kb.field.value}»)"
+        val expected = if (page.mirrors) mirror(road.shown) else road.shown
+        return if (written == expected) null else "${road.name}: shows «${road.shown}», wrote «$written» (expected «$expected»)"
+    }
+
+    @Test
+    fun `every key, page and popup that types a bracket follows the parentheses rule`() {
+        val pages = ArrayList<Page>()
+        for (lang in listOf("fa", "en")) {
+            val rtl = lang == "fa"
+            pages += Page("$lang letters", message, lang, {}, rtl)
+            for (n in 1..2) pages += Page("$lang symbols $n", message, lang, { repeat(n) { kb.press(KeyCodes.MODE_SYMBOLS) } }, rtl)
+            // The code page writes code: left to right, every key as it shows.
+            pages += Page("$lang code page", message, lang, {
+                kb.service.onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true); kb.idle()
+            }, false)
+        }
+        // A phone number is not Persian text: the pad writes what it shows.
+        pages += Page("phone pad", phone, "fa", {}, false)
+
+        val wrong = ArrayList<String>()
+        val perPage = LinkedHashMap<String, Int>()
+        for (page in pages) {
+            kb.open(page.field)
+            letters(page.lang)
+            page.open()
+            val list = roads(page.name)
+            perPage[page.name] = list.size
+            for (road in list) run(page, road)?.let { wrong += it }
+        }
+        for (lang in listOf("fa", "en")) {
+            val keys = perPage.getValue("$lang symbols 1")
+            assertTrue("$lang symbols page 1 has both bracket keys: $perPage", keys >= 2)
+            assertTrue("$lang code page has its brackets: $perPage", perPage.getValue("$lang code page") >= 2)
+        }
+        assertTrue("the phone pad's long press has its brackets: $perPage", perPage.getValue("phone pad") >= 2)
+        assertTrue("roads that skip the rule:\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+}

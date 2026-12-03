@@ -28,6 +28,8 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Volatile private var bridge: SpeechBridge? = null
     /** The model file [bridge] was loaded from; another choice means loading again. */
     private var loadedPath: String? = null
+    /** The model [bridge] was loaded from. Read and written only under this engine's lock, with [bridge]. */
+    private var loaded: OfflineModelInfo? = null
 
     @Synchronized
     override fun prepare() {
@@ -37,16 +39,17 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         release()
         fun path(name: String) = File(dir, name).absolutePath
         val started = System.currentTimeMillis()
-        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model ${spec.id} (${spec.language}, ${spec.runtime})")
+        AppLog.d("engine", "loading offline engine (${spec.runtime}) and model ${spec.id} (${spec.language}, ${spec.runtime})")
         try {
-            val loader = EnginePack.classLoader(context)
             bridge = when (spec.runtime) {
-                ModelRuntime.NEMO_CTC -> SherpaBridge(loader, path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
+                ModelRuntime.NEMO_CTC -> SherpaBridge(EnginePack.classLoader(context), path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
                 ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
-                    loader, path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
+                    EnginePack.classLoader(context), path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
                 )
+                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX))
             }
             loadedPath = dir.absolutePath
+            loaded = OfflineModelInfo(spec.id, spec.language)
         } catch (e: Throwable) {
             // Reflection wraps the real cause; the log should show it.
             val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
@@ -67,8 +70,12 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         return text
     }
 
-    /** True when the chosen model decodes live ([ModelRuntime.STREAMING_TRANSDUCER]); then [openLive] works. */
-    override fun isLive(): Boolean = OfflineModels.current(context).runtime == ModelRuntime.STREAMING_TRANSDUCER
+    /** The decode and the model it ran on, in one hold of the lock: a reload cannot come between them. */
+    @Synchronized
+    override fun decodeTagged(samples: FloatArray): Decoded = Decoded(decode(samples), loaded)
+
+    /** True when the chosen model decodes live ([ModelRuntime.isLive]); then [openLive] works. */
+    override fun isLive(): Boolean = OfflineModels.current(context).runtime.isLive
 
     /**
      * A live stream on the loaded model. Every call on it holds this engine's lock and fails cleanly when the model
@@ -77,10 +84,12 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Synchronized
     override fun openLive(): LiveStream {
         prepare()
-        val owner = bridge as? SherpaStreamingBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
+        val owner = bridge as? LiveBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
         val live = owner.openStream()
+        val info = loaded
         val engine = this
         return object : LiveStream {
+            override val model: OfflineModelInfo? = info
             private fun <T> guarded(block: () -> T): T = synchronized(engine) {
                 check(bridge === owner) { "the offline model changed during the dictation" }
                 block()
@@ -98,6 +107,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         runCatching { bridge?.close() }
         bridge = null
         loadedPath = null
+        loaded = null
     }
 
     companion object {
@@ -130,6 +140,10 @@ object DictationEngines {
         sampleRate: Int,
         languageHints: List<String>,
         attemptId: String? = null,
+        /** Words for the recogniser to expect (spec ص۸); online only, read when the link opens. */
+        terms: () -> List<String> = { emptyList() },
+        /** The person's cleanup is on for this dictation: the server cleans it (toolkit 0.1.184). */
+        cleanup: Boolean = false,
     ): RealtimeSession {
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,
@@ -146,6 +160,6 @@ object DictationEngines {
         val offline = OfflineEngine.get(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION)
+        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
     }
 }

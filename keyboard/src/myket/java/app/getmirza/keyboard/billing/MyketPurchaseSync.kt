@@ -7,7 +7,7 @@ import app.getmirza.keyboard.BuildConfig
 import app.getmirza.keyboard.MyketPurchaseDecision
 import app.getmirza.keyboard.SubscriptionPlans
 import app.getmirza.keyboard.myketPurchaseDecision
-import app.getmirza.keyboard.myketRestorableSkus
+import app.getmirza.keyboard.myketCountable
 import app.getmirza.qalam.ApiException
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.Prefs
@@ -64,9 +64,8 @@ object MyketPurchaseSync {
                         finish()
                         return@queryInventoryAsync
                     }
-                    val purchases = inventory.allPurchases
-                    val ours = myketRestorableSkus(purchases.map { it.sku }).toSet()
-                    verifyNext(billing, ArrayDeque(purchases.filter { it.sku in ours }))
+                    // Only paid packs of ours, as the Myket screen sends (review of alpha55, finding 1).
+                    verifyNext(billing, ArrayDeque(myketCountable(inventory.allPurchases, { it.sku }, { it.purchaseState })))
                 }
             }.onFailure {
                 api.logTelemetry("myket_inventory_failed", mapOf("error" to it.javaClass.simpleName))

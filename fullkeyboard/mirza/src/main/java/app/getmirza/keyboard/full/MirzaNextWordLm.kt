@@ -1,0 +1,437 @@
+package app.getmirza.keyboard.full
+
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import app.getmirza.keyboard.BuildConfig
+import app.getmirza.qalam.DirectBoot
+import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * Persian next words and completions from Mirza's small language model, shipped in every build (MIRZA_FORK.md).
+ * After a word and space, and while a word is typed, the strip shows the tables' words at once
+ * ([MirzaNextWords], the person's own next words); the model's words for the same text come from [worker] a few
+ * milliseconds later and take the first places. The model only adds words to the strip: what space writes is the
+ * engine's choice as before, and nothing is learned from the model's words. It reads the words before the cursor on
+ * the phone and sends nothing anywhere.
+ *
+ * The model (assets [MODEL], [PIECES], in git and checked by the build) is loaded on [worker] when the keyboard
+ * starts. A phone without the engine (32-bit: the build leaves it out), or one that fails the speed gate
+ * ([MAX_P95_MS]), keeps the tables alone.
+ */
+object MirzaNextWordLm {
+    /** Names of the model's files: in every build's assets (owner, 1 Dec 2026), or in a newer pack (MirzaPackKind.LANGUAGE_MODEL*). */
+    const val MODEL = "nextword_lm.int8.onnx"
+    const val PIECES = "nextword_lm_pieces.tsv"
+
+    /** The speed gate: with the slowest 5% of model runs above this, the model stays off for this install. */
+    const val MAX_P95_MS = 20.0
+
+    /** How much text before the cursor is read for the words before (the model sees 59 pieces of them at most). */
+    const val LOOK_BEHIND = 300
+
+    /** Starts of the model that may end without an answer (the process died while it loaded) before it stays off. */
+    private const val MAX_TRIES = 2
+
+    /** Slow speed gates (each at a later keyboard start) before the model stays off for this install. */
+    private const val MAX_SLOW = 3
+    private const val GATE_DELAY_MS = 5_000L
+    private const val TAG = "MirzaNextWordLm"
+    private const val GATE_EVENT = "full_lm_speed_gate"
+    private const val EXHAUSTED_EVENT = "full_lm_tries_exhausted"
+    private const val NO_ENGINE_EVENT = "full_lm_no_engine"
+    private const val SPEED_EVENT = "full_lm_speed"
+
+    /** The model's real answers on this phone that are timed once per start and reported as one [SPEED_EVENT]. */
+    const val SPEED_RUNS = 100
+    private const val PREFS = "mirza_nextword_lm"
+
+    fun interface Words {
+        /** The model's words after [context] that start with the letters [prefix], best first. Runs on [worker]. */
+        fun words(context: List<String>, prefix: String): List<String>
+
+        /** [Engine.score]: log-probabilities of [words] as the next word after [context]; null: none (past [deadline]). Runs on [worker]. */
+        fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
+
+        /** [Engine.search]: the model's words after [context] starting with [prefix], with their log-probabilities. Runs on [worker]. */
+        fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
+    }
+
+    /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
+    interface Engine : AutoCloseable {
+        /** The run times (nanoseconds) of the speed gate, after a warm-up. */
+        fun benchmark(): LongArray
+        fun predict(context: List<String>, prefix: String): List<String>
+
+        /** Log-probabilities of [words] as the next whole word after [context] (NaN: not scored); null: past [deadline] (nanoTime). */
+        fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
+
+        /** The search's words after [context] starting with [prefix], with their whole-word log-probabilities, best first. */
+        fun search(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
+    }
+
+    /**
+     * Opens the engine from the model (a memory-mapped file or asset, so its 13 MB are not copied onto the heap) and
+     * its pieces; tests put a fake here (no engine, no model file needed).
+     */
+    @Volatile var engine: (ByteBuffer, MirzaLmPieces) -> Engine = { model, pieces ->
+        val env = OrtEnvironment.getEnvironment()
+        env.setTelemetry(false)                                            // nothing leaves the phone
+        val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }
+        MirzaLmPredictor(pieces, env, env.createSession(model, options))
+    }
+
+    /**
+     * The engine's native library is on this phone. The build leaves it out for 32-bit phones; there no model file is
+     * read at all. Tests put their own here.
+     */
+    @Volatile var hasEngine: (Context) -> Boolean = { app ->
+        File(app.applicationInfo.nativeLibraryDir ?: "", "libonnxruntime.so").isFile
+    }
+
+    /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
+    @Volatile var words: Words? = null
+
+    /** Set by the app ([MirzaFullKeyboardApp]): the keyboard's tests run under another app and keep the tables alone. */
+    @Volatile var allowed = false
+
+    /** The one thread that reads the words before the cursor and runs the model: a key press never waits for it. */
+    @Volatile var worker: Executor = Executor { defaultWorker.execute(it) }
+    private val defaultWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-nextword-lm").apply { isDaemon = true } } }
+    private var started = false
+
+    /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
+    @Volatile var gate: (Engine) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
+
+    /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
+    @Volatile var gateDelayMs = GATE_DELAY_MS
+
+    /**
+     * The loader's usage events (numbers and the kind's name only, never text): the speed gate's result and the start
+     * whose count of unanswered starts ran out. Sent by [MirzaPacks.report], so a private keyboard sends none.
+     */
+    @Volatile var report: (Pair<String, Map<String, Any?>>) -> Unit = { MirzaPacks.report(it) }
+
+    /** The packs kinds the model comes from (downloaded and dropped together). */
+    val KINDS = setOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)
+
+    /** The loader's states: [Off] (no model: not loaded, or switched off), [Loading] (its start), [Ready] (its words are asked). */
+    sealed interface State {
+        data object Off : State
+        data class Loading(val generation: Int) : State
+        data class Ready(val generation: Int) : State
+    }
+
+    private val lock = Any()
+    /** Counts the loads and the switch-offs; a load or an answer of an older generation is dropped. Guarded by [lock]. */
+    private var generation = 0
+    @Volatile var state: State = State.Off
+        private set
+
+    /** The loaded model and the generation it belongs to; null: nothing to ask. */
+    fun ready(): Pair<Int, Words>? = synchronized(lock) { words?.let { generation to it } }
+
+    /** An answer or a load of generation [gen] is still wanted: the model was not switched off or loaded again since. */
+    fun isCurrent(gen: Int): Boolean = synchronized(lock) { gen == generation }
+
+    /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. A load still in its start is dropped. */
+    fun unload() = synchronized(lock) {
+        generation++
+        state = State.Off
+        words = null
+    }
+
+    /** The files the model runs from, and the key its speed gate is kept under: a pack's file, else the build's assets. */
+    private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteBuffer, val pieces: String)
+
+    /** Loads the model off the main thread, once per process; the first start after a download runs the speed gate. */
+    fun start(context: Context) {
+        if (!allowed || started) return
+        started = true
+        val app = context.applicationContext
+        // Its settings are in storage that opens with the phone's first unlock.
+        DirectBoot.whenUnlocked(app) {
+            worker.execute {
+                runCatching { load(app) }.onFailure { android.util.Log.w(TAG, "not loaded, the tables stay: ${it.javaClass.simpleName}: ${it.message}") }
+            }
+        }
+    }
+
+    /** The key the counters are kept under for this build's copy in its assets (every build ships one). */
+    private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
+
+    private fun assetFiles(app: Context, key: String): Files? {
+        val model = runCatching { mapAsset(app) }.getOrNull() ?: return null
+        val pieces = runCatching { app.assets.open(PIECES).bufferedReader().use { it.readText() } }.getOrNull() ?: return null
+        return Files(key, null, model, pieces)
+    }
+
+    /**
+     * The model asset memory-mapped from the APK (stored uncompressed: build.gradle `noCompress`). Where the asset has
+     * no file descriptor (a compressed copy, the desktop test runner) it is read once into native memory, off the heap.
+     */
+    private fun mapAsset(app: Context): ByteBuffer = runCatching {
+        app.assets.openFd(MODEL).use { fd ->
+            FileInputStream(fd.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length) }
+        }
+    }.getOrElse { app.assets.open(MODEL).use { readDirect(it) } }
+
+    /** [input] read into one direct (native) buffer, in chunks: no heap array of the whole file. */
+    internal fun readDirect(input: java.io.InputStream): ByteBuffer {
+        var buffer = ByteBuffer.allocateDirect(maxOf(input.available(), 1 shl 20))
+        val chunk = ByteArray(64 shl 10)
+        while (true) {
+            val n = input.read(chunk)
+            if (n < 0) break
+            if (buffer.remaining() < n) {
+                buffer.flip()
+                buffer = ByteBuffer.allocateDirect(maxOf(buffer.capacity() * 2, buffer.limit() + n)).put(buffer)
+            }
+            buffer.put(chunk, 0, n)
+        }
+        buffer.flip()
+        return buffer
+    }
+
+    /** Reports [event] once on this install for [key] (not at every start that finds the same state). */
+    private fun reportOnce(prefs: android.content.SharedPreferences, event: String, key: String, props: Map<String, Any?>) {
+        if (prefs.getString("reported_$event", null) == key) return
+        prefs.edit().putString("reported_$event", key).apply()
+        report(event to props)
+    }
+
+    internal fun load(app: Context) {
+        val gen = synchronized(lock) {
+            generation++
+            generation.also { state = State.Loading(it) }
+        }
+        try {
+            loadModel(app, gen)
+        } finally {
+            synchronized(lock) { if (state == State.Loading(gen)) state = State.Off }
+        }
+    }
+
+    private fun loadModel(app: Context, gen: Int) {
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!hasEngine(app)) {
+            android.util.Log.i(TAG, "no engine on this phone: the tables stay")
+            reportOnce(prefs, NO_ENGINE_EVENT, "install", mapOf("abi" to abi()))
+            return
+        }
+        // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
+        val refs = MirzaPacks.modelInUse()
+        val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
+        val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
+        if (slow >= MAX_SLOW) {
+            android.util.Log.i(TAG, "off for this file: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
+            return
+        }
+        val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
+        if (tries >= MAX_TRIES) {
+            android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
+            reportOnce(prefs, EXHAUSTED_EVENT, key, mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "tries" to tries))
+            refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered") }
+            return
+        }
+        val pack = if (refs != null) MirzaPacks.modelFiles(refs) ?: return else null
+        prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
+        val lm = try {
+            // The model's buffer and the pieces' text are this call's only: nothing keeps them once the session is made.
+            openEngine(app, pack, key) ?: return
+        } catch (t: Throwable) {
+            // The start ended with an answer (an error), not a dead process: it is not an unanswered start.
+            prefs.edit().putInt("tries", 0).commit()
+            // Out of memory is the phone's, not the file's: the pack is dropped, and may be downloaded again.
+            pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable") }
+            throw t
+        }
+        // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
+        pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
+        val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
+        if (!measured) {
+            // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
+            Thread.sleep(gateDelayMs)
+            val speed = gate(lm)
+            val fast = speed.p95Ms <= MAX_P95_MS
+            val count = if (fast) 0 else slow + 1
+            prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
+                .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
+            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
+            report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
+                "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
+                "slow_count" to count, "abi" to abi()))
+            if (!fast) {
+                lm.close()
+                // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
+                if (count >= MAX_SLOW) pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
+                return
+            }
+        }
+        prefs.edit().putInt("tries", 0).apply()
+        synchronized(lock) {
+            // Switched off during the gate (or loaded again): this model is not used, and nothing is set.
+            if (generation != gen) {
+                lm.close()
+                android.util.Log.i(TAG, "switched off while loading: not used")
+                return
+            }
+            words = timed(lm)
+            state = State.Ready(gen)
+        }
+        android.util.Log.i(TAG, "ready")
+    }
+
+    private fun openEngine(app: Context, pack: MirzaPacks.ModelFiles?, key: String): Engine? {
+        val files = (if (pack != null) Files(key, pack, pack.model, pack.pieces) else assetFiles(app, key)) ?: return null
+        return engine(files.model, MirzaLmPieces.parse(files.pieces))
+    }
+
+    private fun abi() = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    private fun round2(ms: Double) = Math.round(ms * 100) / 100.0
+
+    /**
+     * The model's words, with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
+     * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
+     * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
+     */
+    private fun timed(lm: Engine): Words {
+        val times = LongArray(SPEED_RUNS)
+        var n = 0
+        return object : Words {
+            override fun words(context: List<String>, prefix: String): List<String> {
+                val t0 = System.nanoTime()
+                val out = lm.predict(context, prefix)
+                if (n < SPEED_RUNS) {
+                    times[n++] = System.nanoTime() - t0
+                    if (n == SPEED_RUNS) {
+                        val s = speed(times)
+                        report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
+                            "max_ms" to round2(s.maxMs), "abi" to abi()))
+                    }
+                }
+                return out
+            }
+
+            override fun score(context: List<String>, words: List<String>, deadline: Long) = lm.score(context, words, deadline)
+
+            override fun completions(context: List<String>, prefix: String) = lm.search(context, prefix)
+        }
+    }
+
+    data class Speed(val runs: Int, val meanMs: Double, val p50Ms: Double, val p95Ms: Double, val maxMs: Double) {
+        override fun toString() = "runs=$runs mean=%.2f ms p50=%.2f ms p95=%.2f ms max=%.2f ms".format(java.util.Locale.ROOT, meanMs, p50Ms, p95Ms, maxMs)
+    }
+
+    /** The speed gate's numbers from the run times (nanoseconds) of [MirzaLmPredictor.benchmark]. */
+    fun speed(nanos: LongArray): Speed {
+        val ms = nanos.map { it / 1e6 }.sorted()
+        fun at(share: Double) = ms[(Math.ceil(share * ms.size).toInt() - 1).coerceIn(0, ms.size - 1)]
+        return Speed(ms.size, ms.average(), at(0.5), at(0.95), ms.last())
+    }
+
+    // ---- The text the model is asked about (the bench's ngram.runs: the same cleaning the model was trained with) ----
+
+    private const val ZW = '\u200c'
+    private const val PUNCTUATION = ".!?\u061f\u061b:\n\u00ab\u00bb()\"\u060c,"
+
+    private fun isArabicBlock(c: Char) = c in '\u0600'..'\u06ff' || c == ZW
+
+    /** Arabic-block punctuation and digits: a "word" with one of them ends the run. */
+    private fun notWord(c: Char) = c in '\u0600'..'\u061f' || c in '\u0660'..'\u0669' || c in '\u06f0'..'\u06f9' || c == '\u06d4'
+
+    /** [text] with the letter forms the model was trained on (Persian yeh and kaf, no vowel marks). */
+    fun clean(text: CharSequence): String {
+        val out = StringBuilder(text.length)
+        for (c in text) {
+            when (c) {
+                'ي', 'ى' -> out.append('ی')
+                'ك' -> out.append('ک')
+                'ۀ', 'ة' -> out.append('ه')
+                '\u200d', '\u200e', '\u200f', '\u0670', '\u0640', '\u0654' -> {}
+                in '\u064b'..'\u0652' -> {}
+                else -> out.append(c)
+            }
+        }
+        return out.toString()
+    }
+
+    /** The letters typed of a word, as the model takes them (no half-space); null: not a Persian word, the model is not asked. */
+    fun prefix(typed: CharSequence): String? =
+        clean(typed).replace(ZW.toString(), "").takeIf { p -> p.all { it in '\u0600'..'\u06ff' && !notWord(it) } }
+
+    /**
+     * The run of Persian words that ends at the word being typed: [before] is the text before the cursor, which ends
+     * with [typed] (the word being typed, or nothing after a finished word). Punctuation, a line end and a Persian
+     * digit end a run; other characters (Latin letters) are skipped, as in the model's training text. [cut]: [before]
+     * may start inside a word. Null: the field does not show this state (another key came since), nobody is asked.
+     */
+    fun context(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
+        if (!before.endsWith(typed)) return null
+        var text = before.subSequence(0, before.length - typed.length)
+        // Letters glued to the cursor are a word of their own that the engine is not typing: no next word there.
+        if (text.lastOrNull()?.let { it.isLetterOrDigit() || it == ZW } == true) return null
+        if (cut) text = text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) "" else text.subSequence(it + 1, text.length) }
+        val s = clean(text)
+        val run = ArrayList<String>()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (isArabicBlock(c)) {
+                var j = i
+                while (j < s.length && isArabicBlock(s[j])) j++
+                val word = s.substring(i, j).trim(ZW)
+                if (word.isEmpty() || word.any(::notWord)) run.clear() else run += word
+                i = j
+                continue
+            }
+            if (c in PUNCTUATION) run.clear()
+            i++
+        }
+        return run
+    }
+
+    /** The tables' completions of the word being typed that the model ranks, at most this many (MirzaCompletion, owner 3 Dec 2026). */
+    const val COMPLETIONS = 6
+
+    /**
+     * The words the model ranks for the strip: its own [own] words, then the tables' completions of [typed] in [list]
+     * (at most [COMPLETIONS]; not the typed word, not the word space writes at [highlighted], only words that start
+     * with the letters typed). After a finished word ([typed] empty): the model's own words only.
+     */
+    fun toRank(list: List<CharSequence>, highlighted: Int, typed: CharSequence, own: List<String>): List<String> {
+        val letters = prefix(typed)
+        if (typed.isEmpty() || letters == null) return own
+        val tables = list.asSequence().withIndex()
+            .filter { (i, w) -> i != highlighted && w.toString() != typed.toString() && prefix(w)?.let { it.length > letters.length && it.startsWith(letters) } == true }
+            .map { it.value.toString() }.filter { it !in own }.distinct().take(COMPLETIONS).toList()
+        return own + tables
+    }
+
+    /**
+     * [words] best first by the model's [scores] (log-probabilities; NaN: not scored, after the scored ones; ties keep
+     * their order). Without scores (no answer in time) the model's own first [own] words only, as before the ranking.
+     */
+    fun ranked(words: List<String>, scores: DoubleArray?, own: Int = words.size): List<String> {
+        if (scores == null || scores.size != words.size) return words.take(own)
+        return words.indices.sortedByDescending { i -> scores[i].takeIf { !it.isNaN() } ?: Double.NEGATIVE_INFINITY }.map { words[it] }
+    }
+
+    /**
+     * The strip with the model's [words]: after a finished word ([typed] empty) they take the first places; while a
+     * word is typed they come after the typed word and the word space writes ([highlighted]), which keep their
+     * places. The tables' words follow; a word is shown once.
+     */
+    fun merge(list: List<CharSequence>, highlighted: Int, typed: CharSequence, words: List<String>): List<CharSequence> {
+        if (words.isEmpty() || (typed.isNotEmpty() && list.isEmpty())) return list
+        val at = if (typed.isEmpty()) 0 else minOf(list.size, maxOf(highlighted, 0) + 1)
+        val head = list.subList(0, at)
+        val mine = words.filter { word -> head.none { it.toString() == word } }
+        return head + mine + list.subList(at, list.size).filter { it.toString() !in mine }
+    }
+}

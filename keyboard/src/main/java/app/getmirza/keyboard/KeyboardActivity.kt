@@ -63,6 +63,13 @@ class KeyboardActivity : android.app.Activity() {
         window.navigationBarColor = MirzaTokens.background
         prefs = Prefs(this)
         api = MirzaApi(prefs)
+        // The full keyboard's app is its settings, like SwiftKey's (owner, 24 Nov: "the first page with a text box is
+        // the wrong page"). The welcome still comes first; a sign-in or payment return is still handled here.
+        if (settingsHome && prefs.onboardingCompleted && intent?.data == null) {
+            openSettings()
+            finish()
+            return
+        }
         root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
         // System bars and the on-screen keyboard: pad the screen so nothing hides under them.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -79,7 +86,7 @@ class KeyboardActivity : android.app.Activity() {
         setContentView(root)
         if (!prefs.onboardingCompleted) showOnboarding() else showHome()
         handle(intent)
-        if (BuildConfig.IN_APP_UPDATE) updater = AppUpdater(this, io, api, onOffer = { updateCard.showOffer(it) }, onState = { updateCard.showProgress(it) }).also { it.check(manual = false) }
+        if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api, onOffer = { updateCard.showOffer(it) }, onState = { updateCard.showProgress(it) }).also { it.check(manual = false) }
     }
 
     /** The newer-version card, the same as in Mirza Qalam; kept across rebuilds of the home page. */
@@ -100,14 +107,24 @@ class KeyboardActivity : android.app.Activity() {
                 if (setUpBubble) prefs.bubbleEnabled = true
                 onboarding?.destroy()
                 onboarding = null
-                showHome()
-                // Straight into the try field with the Mirza keyboard open (owner, 22 Nov): what to do next is the keyboard itself.
-                keyboardPage?.openKeyboardToTry()
+                if (settingsHome) {
+                    openSettings()
+                    finish()
+                } else showHome()
+                // The first run tried the keyboard and ended on its closing screen (owner, 3 Dec): home opens with its
+                // subscription card in view, no keyboard over it.
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
-                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمهٔ شناور، دو اجازهٔ «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحهٔ کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
+                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
             keyboardApp = true,
+            welcomeIcon = R.drawable.ic_keyboard_app_icon,
         )
+        // A saved finished step (an older version's «عالی شد!», or the bubble step) ends the run inside the
+        // constructor: home is already showing, and no empty onboarding page goes over it (review of alpha53, 1 Dec).
+        if (prefs.onboardingCompleted) {
+            screen.destroy()
+            return
+        }
         onboarding = screen
         content.removeAllViews()
         content.addView(screen.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -117,9 +134,17 @@ class KeyboardActivity : android.app.Activity() {
         // Order of the page: the update (when there is one), what is still off, try it, recent writing.
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
+        // Owner, 3 Dec: the subscription card at the top of the main screen, under the update card when there is one.
+        // A session that ends while the status is read: the page (and its account badge) is drawn again, signed out.
+        val status = StatusCard(this, prefs, api, io, onSignIn = { openSettings() }, onSignedOut = { showHome() }).also { statusCard = it }
+        val top = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(updateCard.view)
+            addView(status.view)
+        }
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
+        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -129,7 +154,14 @@ class KeyboardActivity : android.app.Activity() {
 
     private fun openSettings() = startActivity(Intent(this, AccountActivity::class.java))
 
+    /** The full keyboard (it adds settings pages): its home is the settings page. */
+    private val settingsHome get() = app.getmirza.qalam.KeyboardSettingsExtras.sections != null
+
+    /** The subscription card on the home page (the voice keyboard app; the full keyboard's home is Settings). */
+    private var statusCard: StatusCard? = null
+
     private fun refresh() {
+        statusCard?.refresh()
         keyboardPage?.refresh()
         recent?.refresh()
     }
@@ -182,6 +214,7 @@ class KeyboardActivity : android.app.Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return // the full keyboard went on to its settings page
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.

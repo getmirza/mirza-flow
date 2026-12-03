@@ -1,0 +1,49 @@
+package app.getmirza.qalam
+
+import android.app.Activity
+import android.view.View
+
+/**
+ * One page of a two-level settings screen: a row on the first page ([title], [caption]) that opens [view], or runs
+ * [open] instead (a page of its own, such as the dictation history). With [liveCaption] the caption is read each time
+ * it is shown, so it follows what the page changed (the languages that are on).
+ */
+class SettingsSection(
+    val title: String,
+    private val fixedCaption: String,
+    val view: View?,
+    private val liveCaption: (() -> String)? = null,
+    val open: (() -> Unit)? = null,
+    /** The row's icon on the settings list (owner, 3 Dec: every row has one). */
+    val icon: Icon? = null,
+    /** Which headed group of the settings list the row is in ([Group]). */
+    val group: Group = Group.KEYBOARD,
+) {
+    val caption: String get() = liveCaption?.invoke() ?: fixedCaption
+
+    /**
+     * The settings list's headed groups, in the order shown (owner, 3 Dec: short headed sections, the most used first).
+     */
+    enum class Group(val title: () -> String) {
+        KEYBOARD({ tr("کیبرد", "Keyboard") }),
+        DICTATION({ tr("دیکته", "Dictation") }),
+        ACCOUNT({ tr("حساب و اشتراک", "Account and plan") }),
+        // Privacy has one row of its own name: it shares a heading with help (review, 3 Dec).
+        HELP({ tr("حریم خصوصی و راهنما", "Privacy and help") }),
+    }
+}
+
+/**
+ * Extra settings pages from the full keyboard app (app.getmirza.keyboard.full): languages, typing, keys, sound
+ * (owner, 24 Nov). When set, the settings screen has two levels like Samsung's and SwiftKey's: a list of pages first,
+ * each page on its own (owner, 24 Nov). The voice keyboard leaves it null and keeps its one-page settings.
+ */
+object KeyboardSettingsExtras {
+    var sections: ((Activity) -> List<SettingsSection>)? = null
+
+    /**
+     * A short card for the top of the settings home, or null (the full keyboard's words question after a few days of
+     * use, owner 1 Dec). The card calls its second argument once answered, to be taken away.
+     */
+    var topCard: ((Activity, () -> Unit) -> View?)? = null
+}

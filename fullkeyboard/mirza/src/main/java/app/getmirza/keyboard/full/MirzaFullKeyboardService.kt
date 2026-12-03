@@ -1,0 +1,2974 @@
+package app.getmirza.keyboard.full
+
+import app.getmirza.keyboard.R
+import android.content.ComponentName
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.Drawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.os.SystemClock
+import android.view.Window
+import com.anysoftkeyboard.mirza.MirzaSpeed
+import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import app.getmirza.dictation.R as DictR
+import app.getmirza.qalam.DirectBoot
+import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.MirzaApi
+import app.getmirza.qalam.OfflineEngine
+import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.VoicePanel
+import app.getmirza.qalam.tr
+import android.view.inputmethod.ExtractedTextRequest
+import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.AnyKeyboard
+import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
+import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
+import com.menny.android.anysoftkeyboard.R as AskR
+import com.menny.android.anysoftkeyboard.SoftKeyboard
+
+/** Fields whose own keyboard is a number pad: Enter keeps it. */
+private val PAD_KINDS = setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
+
+/**
+ * Unified IME service for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+ *
+ * Hosts Mirza's [VoicePanel] as the default view and AnySoftKeyboard's full keyboard view
+ * (Persian Samsung-like layout, English, Arabic, swipe typing, 3 suggestions, 5-button toolbar)
+ * inside one root container so switching between voice and keys is instant and keeps both
+ * engines' state intact. It opens in the mode last left: voice the first time ([KeyboardModeController]).
+ */
+open class MirzaFullKeyboardService : SoftKeyboard() {
+    private val modeController by lazy { KeyboardModeController(KeyboardModeController.PrefsStore(this)) }
+    internal lateinit var voicePanel: VoicePanel
+
+    /**
+     * The offline voice text being written, as the Persian rules changed it (A4): the model's words and one record per
+     * changed word, with offsets from the start of the written text. Null for any other voice text. Memory only;
+     * [recordOfflineTidy] gives the records to the word-level restore once the text is in the field.
+     */
+    internal var lastOfflineTidy: PersianTidy.Result? = null
+        private set
+
+    /** The own-word records are the ones [recordOfflineTidy] just made, and the keyboard changed nothing since. */
+    private var offlineTidyFresh = false
+    private var frameMetricsOn = false
+
+    private var voiceView: View? = null
+    /** A back key press this service took in [onKeyDown]; its key-up is consumed too. */
+    private var backPressHandled = false
+    private var askShell: FrameLayout? = null
+    private var topBar: MirzaTopBar? = null
+    private var emojiPanel: MirzaEmojiPanel? = null
+    /**
+     * Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. Its settings and
+     * history live in credential-protected storage, so it is created only after the first unlock ([clip], B3).
+     */
+    private val clipboard by lazy { MirzaClipboard(this, isPrivate = ::privateNow, personPrivate = { userPrivate }) }
+    private var clipboardReady = false
+    private val clip: MirzaClipboard? get() = if (clipboardReady) clipboard else null
+    private var clipPanel: MirzaClipboardPanel? = null
+    /** Spec ک۱: the clipboard search strip; while it is open the keys type into its query, never into the field. */
+    private var clipSearch: MirzaClipSearchBar? = null
+    /** Screenshots, image send and crop (spec ک۵–ک۷, B4); like the clipboard, only after the first unlock. */
+    private val shotFeature by lazy {
+        MirzaShotFeature(
+            this,
+            MirzaShots(this, blocked = { privateNow() || !MirzaShots.allows(fieldDigits.field.kind) }, source = shotSource(), io = shotIo()),
+            closePages = ::closePages,
+            frame = { askContainerView?.let { (it.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0) to it.bottomPadding } },
+            showClip = { topBar?.showClip(it) },
+            session = { inputSession },
+        ).also { feature ->
+            // Read only when allowed (not private, not a sensitive field, with access): kept like a copy.
+            feature.shots.onSeen = { shot -> clip?.store?.addShot(shot.uri, tr("عکس صفحه", "Screenshot"), shot.takenAt) }
+        }
+    }
+    private val shots: MirzaShotFeature? get() = if (clipboardReady) shotFeature else null
+    /** The phone's image library and the worker that reads it; tests give fakes (KeyboardHarness). */
+    internal open fun shotSource(): ShotSource = MediaStoreShotSource(this)
+    internal open fun shotIo(): java.util.concurrent.Executor = MirzaShots.defaultIo
+
+    /** Where the text before a word is read (F2: off the main thread). Tests run it on the main looper. */
+    internal open fun beforeWordReader(): java.util.concurrent.Executor = MirzaBeforeWord.defaultReader
+    /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
+    private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
+    /** Occasions, verses and courtesy phrases (spec ه۳, ه۵, WP I3): the occasion's chip and the «شعر و پیام» page. */
+    private val occasionBar by lazy { MirzaOccasionBar(this) { openIranianTexts(occasion = true) } }
+    private var iranianPanel: MirzaIranianTextsPanel? = null
+    private var editPanel: MirzaEditPanel? = null
+    /** Ctrl and Alt of the code page (spec پ۱۶): armed by a tap, used by the next key. */
+    private val modifiers = MirzaModifiers()
+    /** Code mode (spec پ۱۷): the code page is open, or the person chose it for this app. Two flags, read on the key path. */
+    private var codePageOpen = false
+    private var codeChoice = false
+    private val codeOn: Boolean get() = codePageOpen || codeChoice
+    /** The top bar offers code mode now (a terminal app with no choice yet); gone at the first key. */
+    private var codeOffered = false
+    private var codeChip: MirzaCodeChipView? = null
+    private var oneHandedState = 0 // 0 = merged, 1 = right, 2 = left
+    /** The cursor is at the field's start (an empty field): the top bar shows its buttons, not old suggestions. */
+    private var cursorAtStart = true
+    private val api by lazy { MirzaApi(Prefs(this)) }
+    /** The first-run funnel's store (only the install id and what was sent). */
+    private val funnelPrefs by lazy { Prefs(this) }
+    /** The last «مرتب کن»: the text before, and the text now at its place, for «برگردان» (V2: also after restored words). */
+    private var tidyUndo: MirzaTidyUndo? = null
+    private var rewritePanel: MirzaRewritePanel? = null
+    private var rewriteProposal: MirzaRewrite.Proposal? = null
+    private var rewriteRunning = false
+    private var voiceRewriteReview = false
+    /**
+     * The Persian transcript the voice English review holds (V4 review 1). Whenever the review ends without the
+     * person's choice written, it goes into the field as a normal dictation ([discardRewrite]): never lost.
+     */
+    private var voiceTranscript: String? = null
+    /** What the AI row shows for its server request (spec ب۶), and the request itself (timer, cancel). */
+    private val aiHandler by lazy { android.os.Handler(mainLooper) }
+    private val serverActions by lazy {
+        ServerActionRunner(
+            ServerActionState(),
+            main = object : ServerActionRunner.MainThread {
+                override fun post(block: () -> Unit) { aiHandler.post(block) }
+                override fun postDelayed(delayMs: Long, block: () -> Unit): ServerActionState.Cancellable {
+                    val task = Runnable(block)
+                    aiHandler.postDelayed(task, delayMs)
+                    return ServerActionState.Cancellable { aiHandler.removeCallbacks(task) }
+                }
+            },
+            background = { work -> Thread(work, "mirza-ai").start() },
+            session = { editorSession },
+        )
+    }
+    private val serverAction get() = serverActions.state
+    /** Counts editor sessions: a server answer is applied only in the session that asked for it. */
+    private var editorSession = 0
+
+    /** How the last word was written, for the first backspace after it (spec پ۴, پ۴ب). */
+    private val lastWord = MirzaLastWord()
+    /** Counts the times a field opens or closes: a [lastWord] record is valid only in the session that wrote it. */
+    private var inputSession = 0
+    /** The checked cursor for the engine's undo of an auto-correction ([revertLastWord]); -1: none. */
+    private var revertEnd = -1
+    /** The person's words the keyboard changed in this field, for the cursor on a word (spec پ۴الف). Memory only. */
+    private val ownWords = MirzaOwnWords()
+    /** Set while the engine restarts suggestions on the word at the cursor: the change found there, if any. */
+    private var ownWordRestarting: MirzaOwnWords.Change? = null
+    /** The change whose typed word the strip shows now; a tap on that word restores it. */
+    private var ownWordOffer: MirzaOwnWords.Change? = null
+    /** The own word the strip shows now, also after its offer was dropped: its chip then does nothing. */
+    private var ownWordShown: MirzaOwnWords.Change? = null
+    /**
+     * Words the person restored twice are not auto-corrected again (spec پ۴). One worker reads and writes the list
+     * in order (B4), only after the first unlock (B3), in the app's credential-protected no-backup folder.
+     */
+    private val restoredStore by lazy { MirzaRestoredWordsStore.shared(applicationContext) }
+    private val restoredWords get() = restoredStore.words
+    /** True while a key is handled: what the key itself writes (a swipe word confirmed by the next letter) is not a pick. */
+    private var handlingKey = false
+    /** Digits follow the field: the number row's shape, the per-app choice, paste shapes (spec پ۹, ع۱–ع۵; B1, B2). */
+    private val fieldDigits = MirzaFieldDigits({ MirzaDigitMemoryStore.peek() }) { MirzaLetterDigits.shape() }
+    private val digitHandler by lazy { android.os.Handler(mainLooper) }
+    private val digitRefresh = Runnable { refreshDigitRow() }
+    /** The selected text the «بیشتر» row offered to convert (ع۴); the tap converts only this exact selection. */
+    private var digitOffer: SelectionSnapshot? = null
+    /**
+     * The last conversion: the converted selection and the text it replaced (D-3). While the selection is exactly that,
+     * the next tap writes the original back exactly; any other edit or selection forgets it.
+     */
+    private var digitUndo: Pair<SelectionSnapshot, String>? = null
+    /** The last key typed a digit and nothing else moved the cursor since (D-4): the number goes on. */
+    private var digitRunOpen = false
+    /** The shape of the chip's first choice (ع۳); null: the chip pastes the text as copied only. */
+    private var chipDigitShape: DigitShape? = null
+
+    override fun onCreate() {
+        // Owner, 27 Nov: the phone lists one Mirza keyboard, not one per language (set before the engine reports them).
+        MirzaOneSystemEntry.start(this)
+        super.onCreate()
+        MirzaPacks.installTables()
+        MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
+        MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = symbolsSlide
+        MirzaTouchBias.install(this) // A6: probability-sized touch areas
+        MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
+        freeVoiceEdgesForBack()
+        voicePanel = VoicePanel(
+            ims = this,
+            onShowKeys = { switchToKeys() },
+            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
+        )
+        hookVoicePrivacy()
+        voicePanel.onCreate()
+        // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
+        voicePanel.beforeWrite = { occasionBar.onTyping(); beforeKeyboardEdit(null) }
+        // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
+        // language is the one of the model that decoded this result, not the current choice (review A4-3).
+        voicePanel.offlineText = { text, language ->
+            lastOfflineTidy = if (language == "fa") PersianTidy.tidy(text) else null
+            lastOfflineTidy?.text ?: text
+        }
+        voicePanel.offlineWritten = ::recordOfflineTidy
+        // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.
+        voicePanel.voiceCommands = true
+        // The voice screen's fixed row (owner, 27 Nov): its Enter is the keys' Enter, with the same picture (ن۱).
+        voicePanel.keysRow = VoicePanel.KeysRow(
+            enter = { onKey(KeyCodes.ENTER, null, 0, intArrayOf(KeyCodes.ENTER), true) },
+            enterIcon = {
+                (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.getDrawableForKeyCode(KeyCodes.ENTER)
+                    ?.current?.constantState?.newDrawable(resources)?.mutate()
+            },
+        )
+        voicePanel.reviewEnglishTranscript = { startAiEdit(MirzaRewrite.ENGLISH, it) }
+        voicePanel.privateNow = ::privateNow
+        voicePanel.sensitiveField = { fieldDigits.field.sensitive }
+        voicePanel.dictationWritten = MirzaStats::voiceWritten // م۹, memory only
+        voicePanel.typedWords = { typedWords(applicationContext) }
+        voicePanel.typedWordsVersion = { UserWords.version.get() }
+        // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
+        DirectBoot.whenUnlocked(this) {
+            restoredStore.load()
+            MirzaDigitMemoryStore.get(this)
+            MirzaSymbolStore.get(this)
+            MirzaSavedTextStore.get(this)
+            MirzaCodeModeStore.get(this)
+            clipboardReady = true
+            clipboard.start()
+            // An input view made while locked has no clipboard row: make it again.
+            if (topBar != null) setInputView(onCreateInputView())
+        }
+    }
+
+    override fun onDestroy() {
+        if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
+        if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceLanguageSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
+        if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide === symbolsSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = null
+        digitHandler.removeCallbacks(digitRefresh)
+        occasionBar.onClose()
+        if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
+        endEditorSession()
+        clipPanel?.detach()
+        clip?.stop()
+        shots?.shots?.stop()
+        voicePanel.onDestroy()
+        super.onDestroy()
+    }
+
+    private var askContainerView: KeyboardViewContainerView? = null
+    private var currentLanguage = "fa"
+    private var persianUseNoted = false
+
+    /**
+     * Persian and English use Mirza's Estedad; Arabic uses Noto Sans Arabic, a typeface drawn for Arabic (SIL OFL 1.1,
+     * licenses/NotoSansArabic-OFL.txt), so Arabic letters are not shown in a Persian typeface (owner, 22 Nov).
+     */
+    private fun applyFont(language: String) {
+        val arabic = language == "ar"
+        val regular = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_medium else DictR.font.estedad_medium) }.getOrNull()
+        val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else DictR.font.estedad_bold) }.getOrNull()
+        (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(regular, bold)
+        askContainerView?.candidateView?.setCustomTypeface(regular, bold)
+    }
+
+    override fun onAlphabetKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        // Owner, 27 Nov: a capital at the start of a sentence is for Latin letters only. Persian and Arabic have no
+        // capitals; their shift is another page of letters and must never come by itself.
+        if (keyboard.autoCap && !MirzaAutoCapital.allowed(keyboard.keys.map { it.primaryCode })) keyboard.autoCap = false
+        super.onAlphabetKeyboardSet(keyboard)
+        val language = keyboard.defaultDictionaryLocale?.substringBefore('_')?.substringBefore('-') ?: "fa"
+        MirzaTypoFix.persianActive = language == "fa"
+        // The next-word model is downloaded only once the keyboard was used in Persian (MirzaPacks.noteUse).
+        if (language == "fa" && !persianUseNoted) { persianUseNoted = true; MirzaPacks.noteUse("persian") }
+        MirzaTouchBias.shared.language = language
+        if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
+        if (language != currentLanguage) {
+            currentLanguage = language
+            applyFont(language)
+        }
+        refreshDigitRow(keyboard)
+        keepTopBarRoom()
+        // The symbols page closed (spec م۲): its row goes and the counts are written, off the main thread.
+        topBar?.setSymbols(null)
+        // پ۱۶: Ctrl and Alt stay only on the step from the code page straight to the letters; another language clears them.
+        if (!codePageOpen) disarm()
+        setCodePage(false)
+        MirzaSymbolStore.save()
+        keyAccess?.pageShown(MirzaKeyNames.language(language))
+    }
+
+    /**
+     * A symbols page opened. The bar keeps its tools: no symbols there (owner, 28 Nov: "Samsung shows no dot, question
+     * mark or bracket up there, and it is not needed; the keys have them"). Spec م۲ is withdrawn; the code page is in «⋯».
+     */
+    override fun onSymbolsKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
+        super.onSymbolsKeyboardSet(keyboard)
+        val pad = fieldDigits.field.kind in PAD_KINDS
+        topBar?.setSymbols(if (pad) null else emptyList())
+        val codePage = keyboard.keyboardId == com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_CODE_PAGE_ID
+        if (!codePage) disarm()
+        setCodePage(codePage)
+        if (codePage) showModifiers()
+        keyAccess?.pageShown(if (codePage) tr("صفحه‌ی کد", "Code page") else MirzaKeyNames.symbols())
+    }
+
+    /**
+     * The engine hides its suggestion strip where it predicts nothing (phone, number, password fields; suggestions
+     * off), and Mirza's top bar sits on the strip's room: the bar went with it, and with it the clipboard chip that
+     * pastes a copied number into a phone field (ع۳). The bar is the keyboard's own row, so its room stays.
+     */
+    private fun keepTopBarRoom() {
+        inputViewContainer?.setActionsStripVisibility(true)
+        syncTopBarVisibility()
+    }
+
+    /** The keys as the screen reader sees them (ا۵); told when another page is set. */
+    private var keyAccess: MirzaKeyAccessibility? = null
+
+    /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
+    private var builtLook: String? = null
+
+    override fun onCreateInputView(): View {
+        builtLook = MirzaLook.key(this)
+        MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
+        val askContainer = super.onCreateInputView() as KeyboardViewContainerView
+        keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
+        val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
+
+        discardRewrite()
+        val bar = MirzaTopBar(
+            context = this,
+            palette = resolvePalette(),
+            onToolbarAction = ::handleToolbarAction,
+            onOverflowAction = ::handleOverflowAction,
+            onAiAction = ::handleAiAction,
+            onRewrite = { startAiEdit(it) },
+            ownToneOffered = { toneProfile() != null },
+            onOverflowOpen = ::offerDigitConversion,
+            onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
+            onCodePage = { onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true) },
+        )
+        topBar = bar
+        codeChip = MirzaCodeChipView(
+            this,
+            resolvePalette(),
+            onToggle = { if (armedOnLetters) disarm() else chooseCodeMode(!codeChoice) },
+            onClose = { if (armedOnLetters) disarm() else chooseCodeMode(false) },
+        )
+            .also { bar.setCodeRow(it.view) }
+        syncCodeRow()
+        bar.setRewritesOffered(!keepsNothing())
+        bar.setAiAvailable(!fieldDigits.field.sensitive)
+        // A bar built after voice text was tidied (A4: the voice screen was up) still offers «برگردان».
+        if (tidyUndo != null) bar.setAiState("مرتب شد", true)
+        val emoji = MirzaEmojiPanel(
+            context = this,
+            palette = resolvePalette(),
+            onEmoji = { beforeKeyboardEdit(selectionNow()); onText(null, it); if (toneLearns()) tone.text(it) },
+            onDelete = { ownWordsEditAtCursor(); super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
+            onKeys = ::closePages,
+        )
+        emojiPanel = emoji
+        clipSearch?.close()
+        clipPanel?.detach() // the old page leaves the store's listeners (C5)
+        clipPanel = null
+        clipSearch = null
+        val clips = clip?.let { clipboard ->
+            val clipChip = MirzaClipChipView(
+                this,
+                resolvePalette(),
+                onPaste = { clipboard.takeChip()?.let(::pasteClip) },
+                onClose = { clipboard.dismissChip() },
+                // The field's digit shape (ع۳): the same clip, its digits converted at the tap.
+                onPasteConverted = { clipboard.takeChip()?.let { text -> pasteClip(chipDigitShape?.let { Digits.to(text, it) } ?: text) } },
+            )
+            bar.setClipRow(shotFeature.chipRow(resolvePalette(), clipChip.view) { clipboard.chip.shown != null })
+            clipboard.onChipChanged = { shown ->
+                shown?.let { clipChip.bind(it, chipChoice(it, clipboard)) }
+                shotFeature.syncChips()
+            }
+            // A rebuilt bar starts with the chip already offered, before the update row can claim the place (U-5).
+            clipboard.chip.shown?.let { shown -> clipChip.bind(shown, chipChoice(shown, clipboard)); bar.showClip(true) }
+            val palette = resolvePalette()
+            val search = MirzaClipSearchBar(
+                this, palette,
+                onPick = { item -> closePages(); pasteClip(item.text) },
+                onClose = { togglePage(ToolbarAction.CLIPBOARD) },
+            )
+            clipSearch = search
+            MirzaClipboardPanel(
+                this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closePages,
+                shots = shotFeature.shots, onShot = shotFeature::onAction, search = search,
+            )
+        }
+        val crop = shots?.createCropPanel(resolvePalette())
+        val rewrite = MirzaRewritePanel(this, resolvePalette())
+        rewritePanel = rewrite
+        clipPanel = clips
+        updateBar.attach(bar, resolvePalette())
+        occasionBar.attach(bar, resolvePalette())
+        val iranian = MirzaIranianTextsPanel(this, resolvePalette(), onPick = ::writeIranianText, onKeys = ::closePages)
+        iranianPanel = iranian
+        val edit = MirzaEditPanel(this, resolvePalette(), onAction = ::handleEditAction, onKeys = ::closePages)
+        editPanel = edit
+
+        askContainerView = askContainer
+        askContainer.candidateView?.apply {
+            setEvenDistribution(true)
+            // The start-edge toggle and the mic take their room from the strip (owner, 26 Nov).
+            setPadding(bar.toggleSlotWidthPx, 0, bar.micSlotWidthPx, 0)
+        }
+        applyFont(currentLanguage)
+        hideAskStripActions(askContainer)
+        askContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                if (child != null && isAskStripAction(child)) {
+                    child.visibility = View.GONE
+                }
+                syncTopBarVisibility()
+            }
+
+            override fun onChildViewRemoved(parent: View?, child: View?) {
+                syncTopBarVisibility()
+            }
+        })
+
+        val shell = FrameLayout(this).apply {
+            addView(
+                askContainer,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(
+                bar.view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    stripHeight,
+                    Gravity.TOP,
+                ),
+            )
+            clipSearch?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP)) }
+            // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
+            addView(
+                emoji.view,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM),
+            )
+            clips?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
+            crop?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM)) }
+            addView(iranian.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
+            addView(edit.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
+            addView(rewrite.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
+        }
+        askShell = shell
+
+        // Speed (spec س۴): an empty frame holds the voice panel's place; the panel is built on the first show of voice.
+        val voice = FrameLayout(this)
+        voiceView = voice
+
+        val root = object : FrameLayout(this) {
+            // The keys alone give the height (owner, 27 Nov: "the height still changes in voice mode"). A plain frame
+            // took the taller of the keys and the voice screen's own content, so the tools bar or a tools page made
+            // the keyboard taller.
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                measureChild(shell, widthSpec, heightSpec)
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(shell.measuredHeight, MeasureSpec.EXACTLY))
+            }
+        }.apply {
+            // One fixed frame (owner, 24 Nov): the voice panel fills the space of the keys, so switching never
+            // changes the keyboard's height. The keys stay laid out (invisible) under the voice panel.
+            addView(
+                voice,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.BOTTOM,
+                ),
+            )
+            addView(
+                shell,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
+                ),
+            )
+        }
+        syncModeVisibility()
+        // Speed meter (spec س): the next drawn frame closes an open or a switch measurement.
+        root.viewTreeObserver.addOnDrawListener { MirzaSpeed.frameDrawn() }
+        return root
+    }
+
+    override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
+        MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
+        // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
+        if (builtLook != null && builtLook != MirzaLook.key(this)) {
+            MirzaLook.apply(this)
+            setInputView(onCreateInputView())
+        }
+        // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
+        fieldDigits.start(attribute)
+        startCodeMode()
+        if (!restarting) privateInSession = false
+        parenOpened = false
+        digitRunOpen = false
+        digitOffer = null
+        digitUndo = null
+        MirzaClipVariants.digitHook = pasteDigits
+        super.onStartInputView(attribute, restarting)
+        stopLearningInSensitiveField()
+        keepTopBarRoom()
+        hideAskStripActions(inputViewContainer)
+        modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
+        voicePanel.onStartInputView(restarting)
+        closePages()
+        cursorAtStart = attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0
+        MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(fieldDigits.field.kind, isPredictionOn())
+        MirzaTouchBias.shared.resetPresses()
+        touchWordStart = cursorAtStart
+        pushTouchContext()
+        inputSession++
+        lastWord.clear()
+        clearOwnWords()
+        words?.notFromKeys()
+        topBar?.showToolbar()
+        topBar?.setIncognito(privateNow())
+        // A sensitive field (a password, a code, a card or IBAN, a phone, an e-mail): no «میرزا» row, nothing of it goes
+        // to a server (D-5; C2 review 1, finding 2).
+        topBar?.setRewritesOffered(!keepsNothing())
+        topBar?.setAiAvailable(!fieldDigits.field.sensitive)
+        clip?.onStartInput(attribute)
+        shots?.shots?.onStartInput()
+        MirzaUpdates.keyboardPrivate = privateNow()
+        updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
+        topBar?.setIranianTextsAvailable(!keepsNothing())
+        MirzaPacks.onKeyboardOpen()
+        if (!restarting) {
+            // Another field: a running request would write into it, so it ends here.
+            endEditorSession()
+            tidyUndo = null
+            topBar?.setAiState(null, false)
+        }
+        refreshDigitRow()
+        syncCodeRow()
+        syncModeVisibility()
+    }
+
+    /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        discardRewrite()
+        if (attribute?.packageName != fieldDigits.field.packageName) toneFlush() // K3: the typing belongs to the app it was typed in
+        // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
+        fieldDigits.start(attribute)
+        beforeWord.reset()
+        heldDelete.release() // a hold never goes on into another input session
+        super.onStartInput(attribute, restarting)
+        clip?.onInputSession(attribute)
+        voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
+    }
+
+    override fun onFinishInput() {
+        discardRewrite()
+        heldDelete.release()
+        voicePanel.onInputRestarted()
+        super.onFinishInput()
+    }
+
+    /** Mirza's clipboard has its own privacy rules; the engine keeps no clipboard copy in memory (C1). */
+    override fun isEngineClipboardHistoryAllowed(): Boolean = false
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        // The keyboard closed: an answer must not edit a field the user no longer sees.
+        endEditorSession()
+        swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
+        topBar?.showNotice(null)
+        inputSession++
+        lastWord.clear()
+        clearOwnWords()
+        clip?.onFinishInput()
+        words?.flush() // off the typing path: the reporter sends on its own thread (spec ا۶)
+        shots?.shots?.onFinishInput()
+        closePages()
+        MirzaSymbolStore.save()
+        MirzaStats.flush(this) // م۹: the counts go to disk when the keyboard closes, never on a key
+        MirzaTypingDaily.flush(this)
+        toneFlush() // K3: the same for «لحن‌یاد»
+        digitHandler.removeCallbacks(digitRefresh)
+        fieldDigits.finish()
+        digitOffer = null
+        digitUndo = null
+        if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
+        updateBar.onClose()
+        occasionBar.onClose()
+        modeController.onFinishInputView()
+        voicePanel.onFinishInputView()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onEvaluateInputViewShown(): Boolean {
+        super.onEvaluateInputViewShown()
+        return true
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        if (!frameMetricsOn) {
+            frameMetricsOn = true
+            // Slow frames of the keyboard window (spec س۶), counted off the main thread.
+            win.addOnFrameMetricsAvailableListener({ _, metrics, _ ->
+                MirzaSpeed.frame(metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1_000_000.0)
+            }, android.os.Handler(MirzaSpeedThread.looper))
+        }
+        super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        voicePanel.configureWindow(win)
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (modeController.mode == KeyboardMode.VOICE && !voiceRewriteReview) {
+            voicePanel.computeInsets(outInsets)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
+        super.onConfigurationChanged(newConfig)
+        setInputView(onCreateInputView())
+    }
+
+    /** Keep the keys clean: show only the incognito watermark when private mode is active. */
+    override fun generateWatermark(): MutableList<Drawable> {
+        val list = mutableListOf<Drawable>()
+        if (suggest.isIncognitoMode) {
+            ContextCompat.getDrawable(this, AskR.drawable.ic_watermark_incognito)?.let { list.add(it) }
+        }
+        return list
+    }
+
+    override fun onKey(
+        primaryCode: Int,
+        key: Keyboard.Key?,
+        multiTapIndex: Int,
+        nearByKeyCodes: IntArray?,
+        fromUI: Boolean,
+    ) {
+        // This key ends a slide from «۱۲۳» (read once; an early return below leaves the page as it is).
+        val afterSlide = symbolsBySlide && primaryCode != KeyCodes.MODE_SYMBOLS
+        if (afterSlide) symbolsBySlide = false
+        // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
+        clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
+        // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
+        if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
+        // A held backspace (owner, 15 and 26 Nov): this repeat deletes a letter, a word, or waits (constant time).
+        val held = if (primaryCode == KeyCodes.DELETE) heldDelete.step(SystemClock.uptimeMillis(), fieldDigits.field.kind != FieldKind.PASSWORD) else MirzaHeldDelete.Step.LETTER
+        if (held == MirzaHeldDelete.Step.SKIP) return
+        // full_typing_daily (owner, 2 Dec): counts only, and nothing in private mode or a sensitive field.
+        // The first-run funnel: the first word typed and ended by a space (owner, 2 Dec); not in a private or sensitive field.
+        if (primaryCode == KeyCodes.SPACE && currentComposedWord.typedWord.isNotEmpty() && !keepsNothing())
+            app.getmirza.qalam.FirstRun.of(funnelPrefs).step(app.getmirza.qalam.FirstRun.Step.FIRST_TYPED_WORD, app.getmirza.qalam.FirstRun.Result.DONE)
+        if (countsTyping()) typingDaily().apply {
+            keyAfterPick(delete = primaryCode == KeyCodes.DELETE)
+            if (primaryCode > 0 && Character.isLetter(primaryCode)) typedLetter()
+        }
+        updateBar.onTyping()
+        occasionBar.onTyping()
+        lmAsk++ // a model answer on its way was for the text before this key
+        spaceSlide.forget()
+        if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
+        digitUndo = null
+        if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
+        when (primaryCode) {
+            KeyCodes.VOICE_INPUT -> {
+                switchToVoice()
+                voicePanel.startListening()
+                return
+            }
+            KeyCodes.SETTINGS -> {
+                openMirzaSettings()
+                return
+            }
+            KeyCodes.DELETE -> if (deleteWholeWord() || deleteMarkedParenthesis() || (held == MirzaHeldDelete.Step.WORD && deleteHeldWord())) {
+                touchWordStart = false
+                pushTouchContext()
+                clip?.onTyping()
+                shots?.shots?.onTyping()
+                syncTopBarVisibility()
+                return
+            }
+        }
+        // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
+        if (primaryCode != KeyCodes.DELETE) lastWord.clear()
+        clip?.onTyping()
+        shots?.shots?.onTyping()
+        // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
+        val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
+        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow() || codeOn) {
+            // D-4: the field is read once per number, at its first digit (emulator: median 1.7 ms, p95 8.6 ms per
+            // read); the next digits of the same run are known to follow a digit. Timed in debug builds.
+            if (digitRunOpen) return@onKey DIGIT_BEFORE
+            val t = SystemClock.elapsedRealtimeNanos()
+            currentInputConnection?.getTextBeforeCursor(2, 0).also {
+                if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
+            }
+        }
+        if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
+        if (code > 0) wordStartsFromKeys(code)
+        else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
+        handlingKey = true
+        try {
+            super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
+        } finally {
+            handlingKey = false
+            mixedKeptAsTyped = false // asked inside the key only (spec پ۷)
+            // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
+            // half-space or a vowel mark is part of the word: the fence goes on.
+            if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
+        }
+        digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
+        // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
+        // and the number pads stay.
+        if (primaryCode == KeyCodes.ENTER && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+            onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        }
+        if (afterSlide) lettersAfterSlide(primaryCode)
+        if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
+            Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
+        }
+        if (toneLearns()) { if (code > 0) tone.key(code) else if (primaryCode == KeyCodes.DELETE) tone.delete() } // K3, constant time
+        // A6: a separator starts a word; a backspace leaves unknown what is before the cursor.
+        if (code > 0) touchWordStart = !MirzaOwnWords.isWordChar(code) else if (primaryCode == KeyCodes.DELETE) touchWordStart = false
+        pushTouchContext()
+        // After the first backspace (an auto-correction undone, or a normal delete) the next ones delete letters.
+        if (primaryCode == KeyCodes.DELETE) lastWord.clear()
+        // A correction made by this key is bound to what is in the field now, or dropped (B1).
+        else if (lastWord.origin == MirzaLastWord.Origin.CORRECTED) {
+            if (mWordRevertLength > 0) lastWord.bindCorrection(mWordRevertLength, inputSession, snapshot(mWordRevertLength))
+            else lastWord.clear()
+            recordOwnWord()
+        }
+        syncTopBarVisibility()
+    }
+
+    // ---- Probability-sized touch areas (A6, spec پ۴ج) ------------------------------------------------------------
+
+    /** The cursor follows a separator or the start of the field, so an empty word is the start of a word. */
+    private var touchWordStart = false
+
+    /** The letters before the cursor in the composed word, for the next touch (never read on the touch path). */
+    private fun pushTouchContext() {
+        MirzaTouchBias.shared.setContext(currentComposedWord.typedWord, currentComposedWord.cursorPosition(), touchWordStart)
+        askTouchLm()
+    }
+
+    /** Counts the touch contexts pushed: the model's next letters are kept only for the last one. */
+    @Volatile private var touchAsk = 0
+
+    /**
+     * The next-word model's next letters for the touch areas ([MirzaTouchBias.setModelRow]): asked on its worker after
+     * the context is pushed; until the answer comes (and where the model may not read the text: [lmAllowedHere]) the
+     * touch areas use the letter table alone.
+     */
+    private fun askTouchLm() {
+        val ask = ++touchAsk
+        val bias = MirzaTouchBias.shared
+        val ready = MirzaNextWordLm.ready()
+        val word = currentComposedWord.typedWord.let { it.subSequence(0, currentComposedWord.cursorPosition().coerceIn(0, it.length)).toString() }
+        val language = bias.table?.language(bias.language)
+        if (ready == null || language == null || bias.language != "fa" || !lmAllowedHere() || (word.isEmpty() && !touchWordStart) || ownWordRestarting != null) {
+            bias.setModelRow(null, null)
+            return
+        }
+        val (gen, lm) = ready
+        val prefix = MirzaNextWordLm.prefix(word) ?: return bias.setModelRow(null, null)
+        val ic = currentInputConnection ?: return
+        val asked = MirzaNextWordLm.LOOK_BEHIND + word.length
+        MirzaNextWordLm.worker.execute {
+            if (ask != touchAsk || !MirzaNextWordLm.isCurrent(gen)) return@execute
+            val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
+            val context = MirzaNextWordLm.context(before, word, cut = before.length >= asked) ?: return@execute
+            val row = runCatching { MirzaTouchBias.nextLetters(language, prefix, lm.completions(context, prefix)) }.getOrNull() ?: return@execute
+            mainHandler.post { if (ask == touchAsk && MirzaNextWordLm.isCurrent(gen)) bias.setModelRow(word, row) }
+        }
+    }
+
+    override fun onPress(primaryCode: Int) {
+        if (primaryCode == KeyCodes.DELETE) heldDelete.press(SystemClock.uptimeMillis())
+        MirzaTouchBias.shared.pressDown()
+        super.onPress(primaryCode)
+    }
+
+    override fun onRelease(primaryCode: Int) {
+        if (primaryCode == KeyCodes.DELETE) heldDelete.release()
+        super.onRelease(primaryCode)
+        MirzaTouchBias.shared.pressUp()
+    }
+
+    /** A6: a long press that acted (a popup, a long-press code) took the key's press; no release comes for it. */
+    override fun onLongPressDone(key: Keyboard.Key) {
+        super.onLongPressDone(key)
+        if (!key.repeatable) MirzaTouchBias.shared.pressUp()
+    }
+
+    // ---- My own word on the cursor (spec پ۴الف) ---------------------------------------------------------------------
+
+    /** A correction bound to the field ([MirzaLastWord.bindCorrection]): its word and place, outside private mode. */
+    private fun recordOwnWord() {
+        if (lastWord.origin != MirzaLastWord.Origin.CORRECTED || lastWord.end < 0 || privateNow()) return
+        val written = lastWord.text.dropLast(1) // the separator after the word
+        ownWords.record(lastWord.typed, written, lastWord.end - lastWord.text.length, inputSession, lastWord.typedFromKeys)
+        // The field up to the cursor as the keyboard knows it now: every later report is compared with it (R1).
+        ownWords.measured(ownWordsTextBefore())
+    }
+
+    /** The keyboard is about to write at the cursor (last known, no read of the field on the key path). */
+    private fun ownWordsEditAtCursor() {
+        if (!ownWords.isEmpty) ownWords.editAt(minOf(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous))
+    }
+
+    private fun clearOwnWords() {
+        ownWords.clear()
+        ownWordOffer = null
+    }
+
+    // ---- What the keyboard itself writes (wave 2b review O-1, X-1) --------------------------------------------------
+
+    /** The keyboard edited the field since the last selection report (the digit run, D-4). */
+    private var ownEditSinceReport = false
+    /** Characters the keyboard's own edits deleted since the last report: their place moves back that far. */
+    private var pendingDeleted = 0
+    /** A composing region the keyboard marked since the last report: a following write replaces text from there. */
+    private var pendingRegion = Int.MAX_VALUE
+    private var connectionTarget: android.view.inputmethod.InputConnection? = null
+    private var connectionWrapper: android.view.inputmethod.InputConnection? = null
+
+    /**
+     * The connection the engine and Mirza write through (review R3): the app's own connection, with each edit noted
+     * first ([noteOwnEdit]). The framework accessor [getCurrentInputConnection] is left as it is.
+     */
+    override fun getEditConnection(): android.view.inputmethod.InputConnection? {
+        if (clipSearch?.isOpen == true) return null // ک۱: a swipe or the engine writes nothing into the field meanwhile
+        val target = super.getEditConnection() ?: return null // the engine's own noting of the cursor (س۲) stays
+        if (target !== connectionTarget) {
+            connectionTarget = target
+            connectionWrapper = OwnEditConnection(target, ::noteOwnEdit)
+        }
+        return connectionWrapper
+    }
+
+    /** The framework's own key sending (sendKeyChar) writes through the app's connection: noted here (R3). */
+    override fun sendKeyChar(charCode: Char) {
+        noteOwnEdit(OwnEditConnection.Kind.INSERT, 0)
+        super.sendKeyChar(charCode)
+    }
+
+    /**
+     * The keyboard is about to change the field: where it may change it, from what the engine last heard of the
+     * selection and the word being composed, minus what was deleted since (a lower bound; a wrong guess only drops more).
+     */
+    private fun noteOwnEdit(kind: OwnEditConnection.Kind, count: Int) {
+        ownEditSinceReport = true
+        val sel = minOf(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous)
+        val composing = mGlobalCandidateStartPositionDangerous.takeIf { it >= 0 } ?: sel
+        val at = minOf(sel, composing) - pendingDeleted
+        when (kind) {
+            OwnEditConnection.Kind.SELECT -> ownWords.ownEdit(Int.MAX_VALUE)
+            // Marking a region changes no text; the write that follows replaces from its start.
+            OwnEditConnection.Kind.REGION -> { pendingRegion = minOf(pendingRegion, count); ownWords.ownEdit(Int.MAX_VALUE) }
+            OwnEditConnection.Kind.INSERT -> ownWords.ownEdit(minOf(at, pendingRegion))
+            OwnEditConnection.Kind.DELETE -> { ownWords.ownEdit(at - count); pendingDeleted += count }
+            OwnEditConnection.Kind.AT -> ownWords.ownEdit(count)
+            // The app pastes, cuts, undoes or sends: what it writes was not typed here (R4).
+            OwnEditConnection.Kind.ANYWHERE -> { ownWords.ownEdit(0); endTypedState() }
+        }
+    }
+
+    /**
+     * The text from the field's start to the cursor for the own-word check after the keyboard's own edit (R1): one
+     * read, cheaper than the whole field (emulator: the whole-field read cost a median of 5 ms). Asked for more than
+     * the limit, an answer shorter than that starts at the field's start; a longer field gives null.
+     */
+    private fun ownWordsTextBefore(): CharSequence? {
+        val ic = currentInputConnection ?: return null
+        val t = SystemClock.elapsedRealtimeNanos()
+        return runCatching { ic.getTextBeforeCursor(OWN_WORDS_TEXT_LIMIT + 1, 0)?.takeIf { it.length <= OWN_WORDS_TEXT_LIMIT } }.getOrNull().also {
+            if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaOwnWordRead", "before us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
+        }
+    }
+
+    /** One read of the field's whole text for the own-word check (R1); null when the app does not say or it is long. */
+    private fun ownWordsText(): CharSequence? {
+        val ic = editConnection ?: return null
+        val t = SystemClock.elapsedRealtimeNanos()
+        return runCatching {
+            val e = ic.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = OWN_WORDS_TEXT_LIMIT }, 0) ?: return@runCatching null
+            val text = e.text ?: return@runCatching null
+            text.takeIf { e.startOffset == 0 && it.length <= OWN_WORDS_TEXT_LIMIT }
+        }.getOrNull().also {
+            if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaOwnWordRead", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
+        }
+    }
+
+    /** What only holds while the person types: the whole-word backspace, the undo of a correction, the digit run. */
+    private fun endTypedState() {
+        words?.notFromKeys() // a paste, an emoji, a conversion: what follows is not a word from the keys (spec ا۶)
+        digitUndo = null
+        digitRunOpen = false
+        lastWord.clear()
+        mWordRevertLength = 0
+        parenOpened = false // پ۱۴: what follows the parenthesis was not typed
+    }
+
+    /** One checked read of the selection now, as a range; null when the app does not say. */
+    private fun selectionNow(): IntRange? = snapshot(0)?.let { it.selStart..it.selEnd }
+
+    /**
+     * X-1: the keyboard is about to change the field in a way the person did not type (paste, digit conversion, emoji,
+     * voice, «مرتب کن» / «برگردان», a restored own word). The whole-word backspace and the undo of a correction end;
+     * the own-word records before [range] stay, the rest go; without a checked [range] they all go. A restore of
+     * [restoring] instead moves the later records by exactly its length change.
+     */
+    private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null, exact: Boolean = false) {
+        offlineTidyFresh = false
+        endTypedState()
+        ownWordOffer = null
+        when {
+            restoring != null -> ownWords.restored(restoring, exact)
+            range != null && range.first >= 0 -> ownWords.editAt(range.first)
+            else -> ownWords.clear()
+        }
+    }
+
+    /**
+     * One coherent read around the cursor for [MirzaOwnWords.at]: Android 12+ answers in one call; older phones use the
+     * extracted text. Null when the app does not answer or does not know the offsets.
+     */
+    private fun ownWordField(): MirzaOwnWords.Field? {
+        val ic = editConnection ?: return null
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                ic.getSurroundingText(OWN_WORD_AROUND, OWN_WORD_AROUND, 0)?.takeIf { it.offset >= 0 }?.let { st ->
+                    val a = st.selectionStart
+                    val b = st.selectionEnd
+                    if (a < 0 || b < a || b > st.text.length) return@runCatching null
+                    // A short reply does not prove the field ends there (O-1): [ownWordAtCursor] checks a word at its end.
+                    return@runCatching MirzaOwnWords.Field(st.text, st.offset, st.offset + a, st.offset + b, false)
+                }
+            }
+            val e = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+            val text = e.text ?: return@runCatching null
+            val a = e.selectionStart
+            val b = e.selectionEnd
+            if (e.startOffset < 0 || a < 0 || b < a || b > text.length) return@runCatching null
+            MirzaOwnWords.Field(text, e.startOffset, e.startOffset + a, e.startOffset + b, false)
+        }.getOrNull()
+    }
+
+    /**
+     * The change whose written word the cursor is on, checked twice (V2 review 1, findings 2 and 4). One read around
+     * the cursor finds it. Only then: a word at that read's end needs one short read after the cursor that ends exactly
+     * at the word's end (the field ends there); and one read of the whole field ([full], else read now) must still hold
+     * the text the keyboard verified and agree with the first read. Anything else: null.
+     */
+    private fun ownWordAtCursor(full: CharSequence? = null): MirzaOwnWords.Change? {
+        if (ownWords.isEmpty || privateNow()) return null
+        val ic = editConnection ?: return null
+        val f = ownWordField() ?: return ownWordRefused("no read")
+        val sure = ownWords.at(f, inputSession)
+        val change = sure ?: ownWords.at(f.copy(toFieldEnd = true), inputSession) ?: return ownWordRefused("no word")
+        if (sure == null) {
+            val rest = change.written.substring(f.selEnd - change.start)
+            val after = runCatching { ic.getTextAfterCursor(rest.length + 1, 0) }.getOrNull() ?: return ownWordRefused("no after")
+            if (after.toString() != rest) return ownWordRefused("not the end")
+        }
+        val whole = (full ?: ownWordsText())?.toString() ?: return ownWordRefused("no whole")
+        if (!ownWords.confirms(whole)) return ownWordRefused("changed")
+        if (!whole.regionMatches(f.offset, f.text.toString(), 0, f.text.length)) return ownWordRefused("reads differ")
+        return change
+    }
+
+    /** Debug builds only: why no own word is offered (a reason, never the text). */
+    private fun ownWordRefused(reason: String): MirzaOwnWords.Change? {
+        if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaOwnWordRead", "refused: $reason")
+        return null
+    }
+
+    /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
+    override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
+        ownWordOffer = null
+        beforeWord.reset()
+        words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
+        // One privacy rule for the offer and the tap (O-2): nothing in private mode.
+        ownWordRestarting = if (spaceSlide.active) null else ownWordAtCursor() // A7: read once after a slide
+        try {
+            super.performRestartWordSuggestion(ic)
+        } finally {
+            ownWordRestarting = null
+            pushTouchContext()
+        }
+    }
+
+    /**
+     * The person tapped their own word: it replaces the written word at its recorded place, checked again in one read
+     * of the field just now. Any mismatch, no reply or a refused edit leaves the text as it is.
+     */
+    private fun restoreOwnWord(change: MirzaOwnWords.Change) {
+        val ic = editConnection ?: return
+        val full = ownWordsText()?.toString() ?: return clearSuggestions()
+        if (ownWordAtCursor(full) != change) return clearSuggestions()
+        // Nothing else of the keyboard is waiting for a report: the text after the restore is known exactly (R1).
+        val clean = !ownWords.hasPending
+        lastWord.clear()
+        mWordRevertLength = 0
+        // A word «مرتب کن» changed (V2): written only into the field just read, checked again in the batch and after.
+        if (change.tidy) {
+            abortCorrectionAndResetPredictionState(false)
+            return writeInField(full, change.start, change.end, change.typed) { result ->
+                when (result) {
+                    MirzaRangeEdit.FieldResult.NOT_WRITTEN -> clearSuggestions()
+                    MirzaRangeEdit.FieldResult.UNSURE -> {
+                        tidyUndo = null
+                        beforeKeyboardEdit(null)
+                    }
+                    MirzaRangeEdit.FieldResult.VERIFIED -> {
+                        beforeKeyboardEdit(null, restoring = change, exact = clean)
+                        // «برگردان» follows it; the server's change teaches the typing nothing.
+                        tidyUndo?.restored(change, full)
+                    }
+                }
+            }
+        }
+        ic.beginBatchEdit()
+        abortCorrectionAndResetPredictionState(false)
+        val replaced = ic.setComposingRegion(change.start, change.end) && ic.setComposingText(change.typed, 1)
+        ic.finishComposingText()
+        ic.endBatchEdit()
+        if (!replaced) return
+        beforeKeyboardEdit(null, restoring = change, exact = clean)
+        if (privateNow()) return
+        // The same signal as a backspace restore (spec پ۴): restored twice, never corrected again. A word picked from
+        // the bar as typed is learned (D2).
+        restoredStore.restored(change.typed)
+        learn(change.typed)
+        // The record holds only words the keys typed and the keyboard corrected, so this one may be reported.
+        if (!keepsNothing()) words?.reportRestore(change.typed, change.written.trim(), change.fromKeys, fieldDigits.field.kind, privateNow())
+    }
+
+    // ---- Backspace after a word written in one action (spec پ۴, پ۴ب) -------------------------------------------------
+
+    /**
+     * One coherent read of the field: up to [before] characters before the cursor and the selection, in field offsets
+     * (B1). Android 12+ answers in one call; older phones use the extracted text. Null when the app does not answer
+     * or does not know the offsets: callers then do an ordinary backspace.
+     */
+    private fun snapshot(before: Int): MirzaLastWord.Snapshot? {
+        val ic = editConnection ?: return null
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                ic.getSurroundingText(before, 0, 0)?.takeIf { it.offset >= 0 }?.let { st ->
+                    val a = st.selectionStart
+                    val b = st.selectionEnd
+                    if (a < 0 || b < a || b > st.text.length) return@runCatching null
+                    return@runCatching MirzaLastWord.Snapshot(st.text.subSequence(0, a), st.offset + a, st.offset + b)
+                }
+            }
+            val e = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+            val text = e.text ?: return@runCatching null
+            val a = e.selectionStart
+            val b = e.selectionEnd
+            if (e.startOffset < 0 || a < 0 || b < a || b > text.length) return@runCatching null
+            MirzaLastWord.Snapshot(text.subSequence(maxOf(0, a - before), a), e.startOffset + a, e.startOffset + b)
+        }.getOrNull()
+    }
+
+    /**
+     * Text the person did not type as the tracked word is about to go in (paste, voice, «مرتب کن», emoji): the
+     * whole-word delete and the undo of a correction end here (X1).
+     */
+    private fun foreignInsert() = beforeKeyboardEdit(selectionNow())
+
+    /** Text from a key's popup, quick text or the emoji page goes in at the cursor (R4: one checked read of where). */
+    override fun onText(key: Keyboard.Key?, text: CharSequence?) {
+        clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
+        beforeKeyboardEdit(selectionNow())
+        super.onText(key, text)
+        touchWordStart = false
+        pushTouchContext()
+    }
+
+    /** The symbols page was opened by a slide off «۱۲۳» (coordinator, 3 Dec, iPhone), not by a tap. */
+    private var symbolsBySlide = false
+
+    /** A slide off «۱۲۳» opens the symbols page on the letters (not on the code page or in the clipboard search). */
+    private val symbolsSlide = object : com.anysoftkeyboard.keyboards.views.AnyKeyboardView.MirzaSymbolsSlide {
+        override fun symbolsSlideAllowed() = isInAlphabetKeyboardMode && !codePageOpen && clipSearch?.isOpen != true
+
+        override fun openSymbolsForSlide() {
+            onKey(KeyCodes.MODE_SYMBOLS, null, 0, intArrayOf(KeyCodes.MODE_SYMBOLS), true)
+            symbolsBySlide = !isInAlphabetKeyboardMode
+        }
+    }
+
+    /**
+     * After the key a slide from «۱۲۳» lifted on: a character (digit, sign, space) brings the letters back; a function
+     * key (backspace, shift, the page keys) leaves the page as it is. Either way the slide is over.
+     */
+    private fun lettersAfterSlide(primaryCode: Int) {
+        if (primaryCode > 0 && !isInAlphabetKeyboardMode) {
+            onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        }
+    }
+
+    /** A new touch: a slide from «۱۲۳» that lifted on no key is over (the page stays). */
+    override fun onFirstDownKey(primaryCode: Int) {
+        symbolsBySlide = false
+        super.onFirstDownKey(primaryCode)
+    }
+
+    /** The finger lifted on no key: a slide from «۱۲۳» ends there and the page stays (review, 3 Dec). */
+    override fun onCancel() {
+        symbolsBySlide = false
+        super.onCancel()
+    }
+
+    /** The first backspace after a swipe word or a picked word deletes the word and its automatic space at once. */
+    private fun deleteWholeWord(): Boolean {
+        if (lastWord.origin != MirzaLastWord.Origin.SWIPE && lastWord.origin != MirzaLastWord.Origin.PICKED) return false
+        val ic = editConnection ?: return false.also { lastWord.clear() }
+        val length = lastWord.backspace(snapshot(lastWord.lookBehind), inputSession)
+        if (length == 0) return false
+        ic.beginBatchEdit()
+        // Ends the word in progress (a swiped word is still being composed) and the engine's pending swipe.
+        abortCorrectionAndResetPredictionState(false)
+        val deleted = ic.deleteSurroundingText(length, 0)
+        ic.endBatchEdit()
+        if (deleted && toneLearns()) tone.deleteWord() // K3
+        // The app refused: the key is not lost, it does an ordinary backspace (B2).
+        return deleted
+    }
+
+    private val heldDelete = MirzaHeldDelete()
+
+    /**
+     * A held backspace in its word steps: the word before the cursor goes with the spaces after it. The strip stays
+     * empty while the hold goes on; when the finger lifts, the engine takes up the word at the cursor as after any
+     * backspace (its onRelease).
+     */
+    private fun deleteHeldWord(): Boolean {
+        val ic = editConnection
+        // No answer from the app, or a selection: an ordinary backspace.
+        val length = ic?.let(::heldWordBefore)?.let { MirzaHeldDelete.wordLength(it) } ?: 0
+        var deleted = false
+        if (ic != null && length > 0) {
+            ic.beginBatchEdit()
+            abortCorrectionAndResetPredictionState(false)
+            deleted = ic.deleteSurroundingText(length, 0)
+            ic.endBatchEdit()
+        }
+        if (deleted && toneLearns()) tone.deleteWord() // K3
+        // The hold must not get slower than its letters were in a field that cannot do word steps.
+        if (!deleted) heldDelete.wordFailed()
+        return deleted
+    }
+
+    /**
+     * What a word step reads: at most [MirzaHeldDelete.LOOK_BEHIND] characters before the cursor, in one call, and
+     * never the whole field (before Android 12, and in apps without the newer read, a long field would cost every
+     * step). Null: no answer, or a selection.
+     */
+    private fun heldWordBefore(ic: android.view.inputmethod.InputConnection): CharSequence? = runCatching {
+        val st = if (android.os.Build.VERSION.SDK_INT >= 31) ic.getSurroundingText(MirzaHeldDelete.LOOK_BEHIND, 0, 0) else null
+        if (st != null) {
+            val a = st.selectionStart
+            if (a < 0 || a != st.selectionEnd || a > st.text.length) null else st.text.subSequence(0, a)
+        } else if (mGlobalSelectionStartPositionDangerous != mGlobalCursorPositionDangerous) {
+            null
+        } else {
+            ic.getTextBeforeCursor(MirzaHeldDelete.LOOK_BEHIND, 0)
+        }
+    }.getOrNull()
+
+    /**
+     * A drag on the letters while swipe cannot run here (owner, 2 Dec): its reason, its start and how far it went.
+     * Nothing is written for it; the key under the finger at the end is typed as before, and [onGestureTypingInputDone]
+     * says why once per field ([MirzaSwipeNotice]).
+     */
+    private class SwipeProbe(val reason: MirzaSwipeNotice.Reason, val x: Int, val y: Int, var far: Long = 0)
+    private var swipeProbe: SwipeProbe? = null
+    /** The input session in which the swipe line was said (once per field). */
+    private var swipeNoticeSession = -1
+    private val hideSwipeNotice = Runnable { topBar?.showNotice(null) }
+    private val swipeNoticeTimer = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
+        swipeProbe = null
+        if (clipSearch?.isOpen == true) return false
+        val alphabet = currentKeyboard != null && currentKeyboard === currentAlphabetKeyboard
+        val letter = !key.isFunctional && Character.isLetter(key.primaryCode)
+        val reason = if (!letter || swipeNoticeSession == inputSession) null else MirzaSwipeNotice.reason(
+            swipeOn = isGestureTypingOn,
+            alphabet = alphabet,
+            predictionOn = isPredictionOn(),
+            layoutSupports = isGestureTypingSupportedFor(currentAlphabetKeyboard),
+            detectorReady = isGestureDetectorReady(),
+        )
+        // A field with suggestions off gets no swipe words (a password): no swipe there, whatever the decoder holds.
+        if (reason == null) return isPredictionOn() && super.onGestureTypingInputStart(x, y, key, eventTime)
+        swipeProbe = SwipeProbe(reason, x, y)
+        return true
+    }
+
+    override fun onGestureTypingInput(x: Int, y: Int, eventTime: Long) {
+        val probe = swipeProbe ?: return super.onGestureTypingInput(x, y, eventTime)
+        val dx = (x - probe.x).toLong()
+        val dy = (y - probe.y).toLong()
+        probe.far = maxOf(probe.far, dx * dx + dy * dy)
+    }
+
+    override fun onGestureTypingInputDone(): Boolean {
+        swipeProbe?.let { probe ->
+            swipeProbe = null
+            // A drag over more than about one key, not a wobble of a tap.
+            val key = (resources.displayMetrics.widthPixels * 0.08f).toLong()
+            if (probe.far >= key * key && swipeNoticeSession != inputSession) {
+                swipeNoticeSession = inputSession
+                topBar?.let { bar ->
+                    bar.showNotice(MirzaSwipeNotice.text(probe.reason))
+                    swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
+                    swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaSwipeNotice.SHOW_MS)
+                }
+                // No usage event in private mode or a sensitive field (password, code, card…), as for the clipboard
+                // (review of alpha54, finding 3).
+                if (!keepsNothing()) Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+            }
+            return false
+        }
+        ownWordsEditAtCursor()
+        beforeWord.reset()
+        val ic = editConnection
+        val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
+        val written = super.onGestureTypingInputDone()
+        if (written) occasionBar.onTyping()
+        // The first word of an empty field (owner, 27 Nov): the engine fills the strip inside the call above, before
+        // the app reports the cursor past the word, so the bar still took the field for empty and kept its buttons.
+        if (written && cursorAtStart) {
+            cursorAtStart = false
+            topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(inputViewContainer?.candidateView?.suggestions.orEmpty().size, false))
+        }
+        if (written && ic != null) {
+            val word = currentComposedWord.typedWord.toString()
+            lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
+            if (!keepsNothing()) {
+                MirzaStats.swiped(word) // م۹
+                if (countsTyping()) typingDaily().swiped(word.length - 1)
+            }
+            if (toneLearns()) tone.word(word, space = false) // K3
+        } else {
+            lastWord.clear()
+        }
+        return written
+    }
+
+    override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
+        lmAsk++ // a model answer on its way was for the text before this pick
+        // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
+        val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
+        savedOffers = emptyList()
+        if (saved != null && !handlingKey) return writeSavedText(saved)
+        val offer = ownWordOffer
+        val shown = ownWordShown
+        ownWordOffer = null
+        // The chip of an offer that was dropped since (a report, V2 review 1 finding 2): it writes nothing anywhere.
+        if (offer == null && shown != null && !handlingKey && suggestion.toString() == shown.typed) return clearSuggestions()
+        // The person's own word, offered for the word at the cursor: only that word changes, with no space after it.
+        if (offer != null && !handlingKey && suggestion.toString() == offer.typed) {
+            if (privateNow()) return clearSuggestions()
+            return restoreOwnWord(offer)
+        }
+        ownWordsEditAtCursor()
+        val typed = currentComposedWord.typedWord.toString()
+        super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
+        if (!handlingKey && typed.isNotEmpty() && suggestion.toString() == typed) learn(typed)
+        if (!handlingKey && typed.isNotEmpty()) reportWord(WordReporter.Kind.PICK, typed, suggestion.toString(), suggestion.toString())
+        val ic = editConnection
+        if (handlingKey || ic == null) return lastWord.clear()
+        if (!keepsNothing()) {
+            MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
+            if (countsTyping()) typingDaily().picked(index, fromModel = suggestion.toString() in modelOnly,
+                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
+        }
+        if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
+        lastWord.picked(suggestion.toString(), inputSession, snapshot(suggestion.length + 2))
+    }
+
+    override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
+        // Spec پ۷: space or punctuation never writes a word of the other script in place of the typed one.
+        val crossScript = handlingKey && !MirzaMixedScript.sameScript(typedWord, wordToCommit)
+        val written = if (crossScript) typedWord else wordToCommit
+        val unchanged = written.contentEquals(typedWord)
+        mixedKeptAsTyped = crossScript || (handlingKey && unchanged && mixedHeld == typedWord.toString())
+        mixedHeld = null
+        val committed = if (inSeparator && unchanged) spellChecked(written) else written
+        super.commitWordToInput(committed, typedWord)
+        // Space or punctuation wrote another word than the one typed: an auto-correction.
+        if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
+        if (handlingKey && !unchanged) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
+    }
+
+    /**
+     * The engine undoes an auto-correction (or its own last insert) on backspace. It may do so only for the correction
+     * the keyboard recorded, still exactly at the cursor (B1): one checked read of the field decides. Anything else
+     * is an ordinary one-character backspace.
+     */
+    override fun revertLastWord() {
+        val length = mWordRevertLength
+        val snap = if (length > 0 && lastWord.origin == MirzaLastWord.Origin.CORRECTED && lastWord.text.length == length) snapshot(length) else null
+        if (length > 0 && !lastWord.matches(snap, inputSession)) {
+            lastWord.clear()
+            mWordRevertLength = 0
+            return super.revertLastWord() // with nothing to revert, the engine sends one backspace
+        }
+        val restoring = length > 0
+        val typed = lastWord.typed
+        val written = lastWord.text
+        val typedFromKeys = lastWord.typedFromKeys
+        val correctedAt = if (restoring && lastWord.end >= 0) lastWord.end - lastWord.text.length else -1
+        revertEnd = snap?.selEnd ?: -1
+        try {
+            super.revertLastWord()
+        } finally {
+            revertEnd = -1
+        }
+        lastWord.clear()
+        // The typed word is back: its own-word record is used up (O-2).
+        if (restoring && currentComposedWord.typedWord.toString() == typed && correctedAt >= 0) ownWords.dropAt(correctedAt)
+        // Not in private mode (also on in password fields): nothing is learned there.
+        if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) {
+            restoredStore.restored(typed)
+            if (!keepsNothing()) words?.reportRestore(typed, written.trim(), typedFromKeys, fieldDigits.field.kind, privateNow()) // the record holds the space too
+            // D2: restored twice, so the person insists on it: never corrected again, and learned.
+            if (!restoredWords.mayCorrect(typed)) learn(typed)
+        }
+    }
+
+    /** Every word the personal dictionary gains is a voice hint for the next dictation (spec ص۸, review 1). */
+    override fun addWordToDictionary(word: String) {
+        super.addWordToDictionary(word)
+        if (!privateNow()) voicePanel.wordLearned(word)
+    }
+
+    override fun removeFromUserDictionary(wordToRemove: String) {
+        super.removeFromUserDictionary(wordToRemove)
+        voicePanel.wordForgotten(wordToRemove)
+    }
+
+    /** A plain-text one-time-code field is private too (review 1, finding 5): one rule for learning and hints. */
+    override fun fieldAsksPrivate(info: EditorInfo?): Boolean = MirzaPrivacy.fieldAsksPrivate(fieldDigits.field.kind)
+
+    /** The saved texts the strip offers now (spec پ۱۲); a tap on one writes [MirzaSavedTexts.Offer.text]. */
+    private var savedOffers: List<MirzaSavedTexts.Offer> = emptyList()
+    /** The strip's place of the first of [savedOffers]. */
+    private var savedOffersAt = 0
+
+    /**
+     * Writes a saved text in place of the typed shortcut, with a space after it, as a picked word (one backspace takes
+     * it out, spec پ۴ب). It goes around the engine's pick: nothing of it is learned, no next word is linked to it.
+     * One read checks the shortcut is right before the cursor; otherwise the text is left as it is.
+     */
+    private fun writeSavedText(offer: MirzaSavedTexts.Offer) {
+        val ic = editConnection ?: return
+        val typed = currentComposedWord.typedWord.toString()
+        ownWordsEditAtCursor()
+        lastWord.clear()
+        ic.beginBatchEdit()
+        try {
+            abortCorrectionAndResetPredictionState(false)
+            if (typed.isEmpty() || ic.getTextBeforeCursor(typed.length, 0)?.toString() != typed) return
+            ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText(offer.text + " ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        lastWord.picked(offer.text, inputSession, snapshot(offer.text.length + 2))
+    }
+
+    /** Puts [word] in the personal dictionary (not in private mode; a word the dictionaries know stays as it is). */
+    private fun learn(word: String) {
+        if (!mayLearnTypedWord() || suggest.isValidWord(word)) return
+        addWordToDictionary(word)
+    }
+
+    /** D2: an offensive word (score 1 in the Persian list) is never written by a swipe; it stays typeable. */
+    override fun filterGestureCandidates(candidates: MutableList<String>) {
+        val fixer = MirzaTypoFix.fixer
+        if (fixer != null && MirzaTypoFix.persianActive) candidates.removeAll { fixer.isOffensive(it) }
+        // پ۱۴: the swipe gives a word, and the engine writes the first one right after this.
+        // A swipe that gives no word writes no mark; the parenthesis still waits for its first letter.
+        if (parenOpened && candidates.isNotEmpty()) markOpenedLine(MirzaParentheses.isLeftToRightLetter(candidates[0].codePointAt(0)))
+    }
+
+    /** پ۱۴ (K2): a swiped word right after an opening bracket gets no space before it («(they», not «( they»). */
+    override fun isGestureJoinedTo(codePointBefore: Int): Boolean = MirzaParentheses.opens(codePointBefore)
+
+    override fun getRevertCursorPosition(): Int = revertEnd
+
+    override fun isAutoCorrect(): Boolean =
+        !codeOn && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
+
+    /**
+     * Spec پ۷ (A5): the text before the word being typed, read once per word. F2 (spec س۳): read off the main thread,
+     * started when the word starts; a suggestion update never waits for the app.
+     */
+    private val beforeWordLazy = lazy { MirzaBeforeWord(beforeWordReader()) { mainHandler.post(it) } }
+    private val beforeWord by beforeWordLazy
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** Inside the engine's separator (space, punctuation, a digit: any non-letter): the word's decision is made here. */
+    private var inSeparator = false
+
+    override fun handleSeparator(primaryCode: Int) {
+        // پ۱۴: the engine writes the other parenthesis on right-to-left letters, in every field. A password, an address,
+        // an e-mail or a code is not Persian text: there the key writes what it shows.
+        val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        // پ۱۷: code is left to right; in code mode every key writes what it shows.
+        // An address bar (a search box): a parenthesis after a Persian word is Persian text (owner, 2 Dec). Read only
+        // for a parenthesis key on the Persian keys in such a field.
+        val persianBefore = rtl && fieldDigits.field.kind == FieldKind.URL && (primaryCode == '('.code || primaryCode == ')'.code) &&
+            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)?.let(MirzaParentheses::persianBefore) == true
+        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind, persianBefore)
+        inSeparator = true
+        try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
+        parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
+        parenOpenedAt = -1
+    }
+
+    // ---- Parentheses (spec پ۱۴, keyboard/PARENTHESES.md) -------------------------------------------------------------
+
+    /** The last character written is an opening parenthesis from right-to-left keys in a text field with suggestions. */
+    private var parenOpened = false
+
+    /** Where the app reported the cursor after that parenthesis (-1: not reported yet). */
+    private var parenOpenedAt = -1
+
+    /** The marks the keyboard wrote itself: only these go with their parenthesis on backspace. */
+    private val ownMarks = MirzaParentheses.OwnMarks()
+
+    /** The app reports the cursor: once it is not where the parenthesis left it, the next letter is not its first one. */
+    private fun parenOpenedReport(selStart: Int, selEnd: Int) {
+        if (isOwnSelectionReport) return // the late report of an edit before the parenthesis
+        if (selStart == selEnd && parenOpenedAt < 0) parenOpenedAt = selEnd
+        else if (selStart != selEnd || selEnd != parenOpenedAt) parenOpened = false
+    }
+
+    /**
+     * The first character after an opening parenthesis from the Persian keys. A Latin letter ([latin]) at the start of
+     * a line would turn the line left to right in a field that follows its first letter, and «(test) سلام» would
+     * show the Latin word at the left: the right-to-left mark goes before the parenthesis. One read of the field, only
+     * here; where the app does not tell the place of the cursor, no mark is written (it could not be known again).
+     */
+    private fun markOpenedLine(latin: Boolean) {
+        parenOpened = false
+        if (!latin) return
+        val ic = editConnection ?: return
+        val now = snapshot(MirzaParentheses.LOOK_BEHIND) ?: return
+        if (now.selStart != now.selEnd || !MirzaParentheses.opensLine(now.before)) return
+        markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
+        ic.beginBatchEdit()
+        if (ic.deleteSurroundingText(1, 0)) {
+            ic.commitText("${MirzaParentheses.RLM}(", 1)
+            ownMarks.wrote(now.selStart - 1, inputSession)
+        }
+        ic.endBatchEdit()
+    }
+
+    /** A backspace on a parenthesis with a mark the keyboard wrote takes both, so no invisible character is left behind. */
+    private fun deleteMarkedParenthesis(): Boolean {
+        if (!ownMarks.any(inputSession)) return false
+        val ic = editConnection ?: return false
+        val now = snapshot(2) ?: return false
+        if (now.selStart != now.selEnd || !MirzaParentheses.endsWithMarked(now.before)) return false
+        if (!ownMarks.take(now.selStart - 2, inputSession)) return false
+        markExpectingSelectionUpdate()
+        return ic.deleteSurroundingText(2, 0)
+    }
+
+    private fun startBeforeWordRead() {
+        val ic = currentInputConnection ?: return
+        val from = currentComposedWord.cursorPosition()
+        beforeWord.start(
+            from,
+            read = { ic.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + from + MirzaBeforeWord.SLACK, 0) },
+            wordBeforeCursor = { currentComposedWord.typedWord.let { it.subSequence(0, currentComposedWord.cursorPosition().coerceIn(0, it.length)) } },
+        ) {
+            // The answer changes what space does with this word: the bar's mark follows (one more update, ~1 ms).
+            val typed = currentComposedWord.typedWord
+            if (typed.isNotEmpty() && MirzaMixedScript.mayCorrect(typed, null) != MirzaMixedScript.mayCorrect(typed, beforeWord.text)) {
+                performUpdateSuggestions()
+            }
+        }
+    }
+
+    /** Space leaves a Latin word in a Persian sentence, an address and the like as typed (MirzaMixedScript). */
+    private fun mixedScriptMayCorrect(): Boolean {
+        val word = currentComposedWord
+        if (word.isEmpty) return true
+        if (!beforeWord.ready) {
+            if (inSeparator) {
+                // A separator came before the answer (a word typed within one read): read now, as A5 did.
+                val at = word.cursorPosition()
+                beforeWord.set(runCatching { currentInputConnection?.getTextBeforeCursor(MirzaMixedScript.LOOK_BEHIND + at, 0) }
+                    .getOrNull()?.let { if (it.length >= at) it.subSequence(0, it.length - at) else null })
+            } else if (!beforeWord.started) {
+                startBeforeWordRead()
+            }
+        }
+        return MirzaMixedScript.mayCorrect(word.typedWord, beforeWord.text).also { if (!it) mixedHeld = word.typedWord.toString() }
+    }
+
+    /** The engine's words for the word being typed (spec م۷: they go with an underlined word); the bar's offers not. */
+    private var spellWords: List<CharSequence> = emptyList()
+
+    /** Spec م۷: a Persian word no list knows, ended as typed, gets the misspelled mark; not in private or sensitive fields. */
+    private fun spellChecked(word: CharSequence): CharSequence {
+        if (privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || !MirzaTypoFix.persianActive) return word
+        // A name field: names are in no list.
+        val type = currentInputEditorInfo?.inputType ?: 0
+        if (type and EditorInfo.TYPE_MASK_VARIATION == EditorInfo.TYPE_TEXT_VARIATION_PERSON_NAME) return word
+        val typed = word.toString()
+        val fixer = MirzaTypoFix.fixer
+        if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
+        val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+            MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
+        } else emptyList()
+        return MirzaSpellCheck.mark(this, typed, offers)
+    }
+
+    /** The last word this rule left as typed, and whether the word just written is one (never learned: review of #89). */
+    private var mixedHeld: String? = null
+    private var mixedKeptAsTyped = false
+
+    override fun setSuggestions(
+        suggestions: List<CharSequence>,
+        highlightedSuggestionIndex: Int,
+    ) {
+        val ask = ++lmAsk // a model answer still on its way was for the strip before this one
+        showSuggestions(suggestions, highlightedSuggestionIndex, emptyList())
+        askLm(ask, suggestions, highlightedSuggestionIndex)
+    }
+
+    // ---- Next words and completions from the language model (test build, MirzaNextWordLm) ---------------------------
+
+    /** Counts the strips the engine set: the model's answer is shown only on the strip it was asked for. */
+    @Volatile private var lmAsk = 0
+
+    /** Inside the engine's strip after a finished word (the next words). */
+    private var lmNextWords = false
+
+    override fun setNextWordSuggestions(suggestions: List<CharSequence>) {
+        lmNextWords = true
+        try { super.setNextWordSuggestions(suggestions) } finally { lmNextWords = false }
+    }
+
+    /**
+     * Asks the model for the strip just shown: Persian keys, an ordinary text field with suggestions on, not private.
+     * The words before the cursor are read and the model runs on [MirzaNextWordLm.worker]; the answer is shown when
+     * the strip and the typed word are still the same. Space writes what it wrote before: [MirzaNextWordLm.merge].
+     */
+    private fun askLm(ask: Int, suggestions: List<CharSequence>, highlighted: Int) {
+        val (gen, lm) = MirzaNextWordLm.ready() ?: return
+        val typed = currentComposedWord.typedWord.toString()
+        if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
+        if (!lmAllowedHere()) return
+        if (ownWordRestarting != null || currentComposedWord.cursorPosition() != typed.length) return
+        val prefix = MirzaNextWordLm.prefix(typed) ?: return
+        val ic = currentInputConnection ?: return
+        val asked = MirzaNextWordLm.LOOK_BEHIND + typed.length
+        MirzaNextWordLm.worker.execute {
+            // More keys came while this waited: only the last strip is answered; a model switched off since is not asked.
+            if (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen)) return@execute
+            val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
+            val context = MirzaNextWordLm.context(before, typed, cut = before.length >= asked) ?: return@execute
+            val fixer = MirzaTypoFix.fixer
+            val started = System.nanoTime()
+            // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
+            fun offered(word: String) = word != typed && ('\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true
+            val own = runCatching { lm.words(context, prefix) }
+                .onFailure { android.util.Log.w("MirzaNextWordLm", "no answer: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
+                .filter(::offered)
+            // The tables' completions of the word ranked with the model's own words; past the key's time limit
+            // (MAX_P95_MS from the start of this answer) the model's own words alone, as before.
+            val toRank = MirzaNextWordLm.toRank(suggestions, highlighted, typed, own)
+            val scores = if (toRank.size == own.size) null else runCatching {
+                lm.score(context, toRank.map { MirzaNextWordLm.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
+            }.getOrNull()
+            val words = MirzaNextWordLm.ranked(toRank, scores, own.size).filter(::offered)
+            if (words.isEmpty()) return@execute
+            mainHandler.post {
+                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && MirzaNextWordLm.isCurrent(gen)) showSuggestions(suggestions, highlighted, words)
+            }
+        }
+    }
+
+    /**
+     * Where the next-word model may read the words before the cursor: Persian keys, an ordinary text field (not a
+     * password, code, card, e-mail…) with suggestions on, and not private mode (by the person or by the field).
+     */
+    private fun lmAllowedHere(): Boolean =
+        MirzaTypoFix.persianActive && isPredictionOn() && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+
+    /**
+     * The swipe's candidates ranked again with the next-word model and the words before the cursor ([MirzaSwipeLm]).
+     * The model runs on its worker; the swipe waits at most [MirzaSwipeLm.BUDGET_MS] for it, else keeps the decoder's order.
+     */
+    override fun rankGestureCandidates(candidates: MutableList<String>, weights: List<Double>) {
+        if (candidates.size < 2 || weights.size < candidates.size || !lmAllowedHere()) return
+        val (gen, lm) = MirzaNextWordLm.ready() ?: return
+        val ic = currentInputConnection ?: return
+        val words = candidates.take(MirzaSwipeLm.TOP).map { MirzaNextWordLm.clean(it) }
+        val deadline = System.nanoTime() + MirzaSwipeLm.BUDGET_MS * 1_000_000L
+        val task = java.util.concurrent.FutureTask<DoubleArray?> {
+            if (System.nanoTime() > deadline || !MirzaNextWordLm.isCurrent(gen)) return@FutureTask null
+            val before = ic.getTextBeforeCursor(MirzaNextWordLm.LOOK_BEHIND, 0) ?: return@FutureTask null
+            // A word glued to the cursor gets a space before the swiped word: it is a word before.
+            val glued = before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\u200c' } == true
+            val context = MirzaNextWordLm.context(if (glued) "$before " else before, "", cut = before.length >= MirzaNextWordLm.LOOK_BEHIND)
+                ?: return@FutureTask null
+            lm.score(context, words, deadline)
+        }
+        MirzaNextWordLm.worker.execute(task)
+        val scores = runCatching { task.get(maxOf(0L, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS) }.getOrNull()
+        val ranked = MirzaSwipeLm.rerank(candidates, weights, scores)
+        if (ranked !== candidates) {
+            candidates.clear()
+            candidates.addAll(ranked)
+        }
+    }
+
+    /** Words on the strip that only the next-word model gave (full_typing_daily's source of a pick). */
+    private var modelOnly: Set<String> = emptySet()
+    private fun typingDaily() = MirzaTypingDaily.get(this)
+    /** full_typing_daily counts: not in private mode or a sensitive field, and not with the usage switch off (review of alpha61). */
+    private fun countsTyping() = !keepsNothing() && app.getmirza.qalam.Monitoring.usageAllowed()
+
+    /** The strip: the engine's [suggestions], and the language model's words [lmWords] for the same text once they are known. */
+    private fun showSuggestions(suggestions: List<CharSequence>, highlightedSuggestionIndex: Int, lmWords: List<String>) {
+        val own = ownWordRestarting?.takeIf { suggestions.isNotEmpty() }
+        // Spec پ۷: the bar does not mark a word of the other script as the one space writes (commitWordToInput keeps it out).
+        val spaceAt = highlightedSuggestionIndex.takeIf { it < 0 || MirzaMixedScript.sameScript(currentComposedWord.typedWord, suggestions.getOrNull(it) ?: "") } ?: -1
+        val (list, highlighted) = if (own == null) suggestions to spaceAt
+            else MirzaOwnWords.offer(own.typed, suggestions, spaceAt)
+        // Spec پ۱۲: a saved shortcut or «امروز» offers its text beside the typed word (one map read; not in a password field).
+        val typedNow = currentComposedWord.typedWord
+        savedOffers = if (fieldDigits.field.kind == FieldKind.PASSWORD || typedNow.isEmpty()) emptyList() else MirzaSavedTextStore.peek()?.offers(typedNow).orEmpty() + wrongLanguageOffer(typedNow)
+        spellWords = if (!keepsNothing() && typedNow.isNotEmpty()) list else emptyList()
+        val merged = MirzaSavedTexts.merge(MirzaNextWordLm.merge(list, highlighted, typedNow, lmWords), highlighted, savedOffers)
+        savedOffersAt = merged.offersAt
+        val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
+        // full_typing_daily: which words on the strip only the next-word model gave.
+        modelOnly = lmWords.filter { w -> list.none { it.toString() == w } }.toSet()
+        // Hamidi, 2 Dec: the first time a word of the model shows on this phone, one line says what it is (once).
+        // A bubble above the strip, never in the suggestions' place (coordinator, 2 Dec); marked as shown only once it shows.
+        if (!keepsNothing() && trimmed.suggestions.any { it.toString() in modelOnly } && !MirzaNextWordHint.shown(this)) {
+            topBar?.view?.let { strip ->
+                val palette = resolvePalette()
+                val firstX = (topBar?.toggleSlotWidthPx ?: 0) + (strip.width - (topBar?.toggleSlotWidthPx ?: 0) - (topBar?.micSlotWidthPx ?: 0)) / 6
+                strip.post {
+                    if (!MirzaNextWordHint.shown(this) && MirzaNextWordHint.showBubble(strip, firstX, palette.icon, palette.background) != null)
+                        MirzaNextWordHint.markShown(this)
+                }
+            }
+        }
+        if (countsTyping() && trimmed.suggestions.isNotEmpty()) typingDaily().apply {
+            val fromModel = trimmed.suggestions.count { it.toString() in modelOnly }
+            shown(model = fromModel, tables = trimmed.suggestions.size - fromModel)
+            if (lmWords.isNotEmpty()) lmActive(true)
+        }
+        ownWordOffer = own?.takeIf { trimmed.suggestions.any { s -> s.toString() == it.typed } }
+        ownWordShown = ownWordOffer
+        super.setSuggestions(trimmed.suggestions, trimmed.highlightedIndex)
+        hideAskStripActions(inputViewContainer)
+        topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(trimmed.suggestions.size, cursorAtStart))
+        syncTopBarVisibility()
+    }
+
+    /**
+     * Spec پ۱۳: the word meant when the other language's letters were on («sghl» → «سلام»), offered beside the typed
+     * word like a saved text: never written by Space, nothing learned. Only in ordinary text fields, not in private mode.
+     */
+    private fun wrongLanguageOffer(typed: CharSequence): List<MirzaSavedTexts.Offer> {
+        if (typed.length < MirzaWrongLanguage.MIN_LENGTH || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return emptyList()
+        val layout = currentAlphabetKeyboard?.keyboardId
+        if (layout != MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID && layout != MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID) return emptyList()
+        val word = MirzaWrongLanguage.offer(typed) ?: return emptyList()
+        // A word the person's dictionary or the Persian lists know (the real-word table too) is meant as typed.
+        if (suggest.isValidWord(typed) || MirzaTypoFix.fixer?.listed(typed.toString()) == true) return emptyList()
+        return listOf(MirzaSavedTexts.Offer(word, word, sensitive = false))
+    }
+
+    /** A7: the space-bar slide's cursor work; its deferred reads run once at the end ([reportOwnWords] and the offer). */
+    private val spaceSlide = MirzaSpaceSlideControl(
+        connection = { if (clipSearch?.isOpen == true) null else currentInputConnection },
+        selection = { mGlobalSelectionStartPositionDangerous to mGlobalCursorPositionDangerous },
+        catchUp = {
+            reportOwnWords(mGlobalSelectionStartPositionDangerous, mGlobalCursorPositionDangerous)
+            if (!ownWords.isEmpty) editConnection?.let { performRestartWordSuggestion(it) }
+        },
+        pressCancelled = { MirzaTouchBias.shared.pressUp() }, // A6 counts the space press as ended
+        stepStarts = { forgetUnreportedOwnEdits() }, // س۲: the slide's reports are moves, not late typing
+        multiLine = { (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 },
+    )
+
+    /** ن۲ (owner, 27 Nov): with the setting on, the space-bar slide switches the language; off, it is [spaceSlide]'s. */
+    private val spaceLanguageSlide = MirzaSpaceLanguageSlide(spaceSlide, { MirzaTouchBias.shared.pressUp() }) { next ->
+        // The languages that are on, in the language key's order; from a symbols page the letters last shown count.
+        val ids = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id.toString() }
+        val at = ids.indexOf(currentAlphabetKeyboard?.keyboardId?.toString())
+        if (at >= 0 && ids.size > 1) keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, ids[(at + (if (next) 1 else ids.size - 1)) % ids.size])
+    }
+
+    /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */
+    private fun reportOwnWords(newSelStart: Int, newSelEnd: Int) {
+        if (!ownWords.isEmpty) {
+            // After the keyboard's own edit at or past the verified text the text up to the cursor is enough (the usual
+            // typing); anything else reads the whole field.
+            val prefixEnough = ownWords.hasPending && newSelStart == newSelEnd && newSelEnd >= ownWords.verifiedLength
+            ownWords.onReport(if (prefixEnough) ownWordsTextBefore() else ownWordsText())
+            if (ownWords.isEmpty) ownWordOffer = null
+            if (ownWords.isEmpty) ownWordRefused("dropped at a report (prefix=$prefixEnough)")
+        } else {
+            ownWords.onReport(null)
+        }
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        // Before the engine restarts suggestions at the cursor (O-1): a field change the keyboard did not make drops
+        // the own-word records first, so no offer is made from a stale place.
+        // The digit run goes on only through the echo of the digit itself: one character on, nothing selected (D-4).
+        if (!ownEditSinceReport || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
+        if (!ownEditSinceReport) touchWordStart = false // A6: the app or a tap moved the cursor
+        ownEditSinceReport = false
+        // An open write of «مرتب کن» or a restore: the app's report may show it applied (final review).
+        if (pendingWrite != null) finishPendingWrite(force = false)
+        pendingDeleted = 0
+        pendingRegion = Int.MAX_VALUE
+        // A7 (review 1, finding 4): a space-bar slide's own cursor moves are read once, after its last place.
+        if (!spaceSlide.deferReads(newSelStart)) reportOwnWords(newSelStart, newSelEnd)
+        digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
+        voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
+        // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
+        lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
+        val atStart = newSelStart <= 0 && newSelEnd <= 0
+        // Owner, 24 Nov: with no suggestions the bar shows its buttons. Deleting everything left the last word's
+        // suggestions on the strip (emulator: «س سال سه» in an empty field).
+        if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
+        cursorAtStart = atStart
+        if (atStart) touchWordStart = true
+        pushTouchContext()
+        // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
+        if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
+            digitHandler.removeCallbacks(digitRefresh)
+            digitHandler.postDelayed(digitRefresh, DIGIT_REFRESH_MS)
+        }
+    }
+
+    // ---- Digits follow the field (spec پ۹, ع۱–ع۵) -------------------------------------------------------------------
+
+    /** Labels the Persian number row for the field and the text before the cursor (one read of the field). */
+    private fun refreshDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard? = if (isInAlphabetKeyboardMode) currentKeyboard else null) {
+        if (MirzaFieldDigits.rowKeys(keyboard).isEmpty()) return
+        val before = runCatching { currentInputConnection?.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull() ?: ""
+        labelDigitRow(keyboard, fieldDigits.wanted(before, keyboard))
+    }
+
+    private fun labelDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard?, shape: DigitShape?) {
+        // پ۱۷: code mode types Latin digits, whatever the field and the text before the cursor.
+        if (fieldDigits.label(keyboard, if (codeOn) DigitShape.LATIN else shape)) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
+    }
+
+    /** The paste target now: the field's digit shape at the cursor, none in a password field (ع۳, ع۵). */
+    private fun readPasteTarget(): DigitShape? {
+        val before = runCatching { currentInputConnection?.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull()
+        return fieldDigits.updatePasteTarget(before, currentAlphabetKeyboard)
+    }
+
+    /** The clip variants' digit hook (ع۳): the target is read when the page or the chip is shown. */
+    private val pasteDigits: (String, ClipKind) -> List<MirzaClipVariants.Variant> = { text, _ -> Digits.pasteChoices(text, fieldDigits.pasteTarget) }
+
+    /** The chip's first choice: the clip in the field's digit shape, when it differs (never for a password clip). */
+    private fun chipChoice(shown: MirzaClipChip.Shown, clipboard: MirzaClipboard): MirzaClipVariants.Variant? {
+        chipDigitShape = null
+        if (shown.masked) return null
+        val text = clipboard.chip.pasteText() ?: return null
+        val target = readPasteTarget() ?: return null
+        val choice = Digits.pasteChoices(text, target).firstOrNull() ?: return null
+        chipDigitShape = target
+        return choice
+    }
+
+    /** One coherent read of the selection and its range; null when nothing is selected or the app does not say. */
+    private fun selection(): SelectionSnapshot? {
+        val ic = editConnection ?: return null
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                ic.getSurroundingText(0, 0, 0)?.takeIf { it.offset >= 0 }?.let { st ->
+                    val a = st.selectionStart
+                    val b = st.selectionEnd
+                    if (a < 0 || b <= a || b > st.text.length) return@runCatching null
+                    return@runCatching SelectionSnapshot(st.text.subSequence(a, b).toString(), st.offset + a, st.offset + b)
+                }
+            }
+            val e = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+            val text = e.text ?: return@runCatching null
+            val a = e.selectionStart
+            val b = e.selectionEnd
+            if (e.startOffset < 0 || a < 0 || b <= a || b > text.length) return@runCatching null
+            SelectionSnapshot(text.subSequence(a, b).toString(), e.startOffset + a, e.startOffset + b)
+        }.getOrNull()
+    }
+
+    /** «بیشتر» opens: offer «عدد لاتین» or «عدد فارسی» when the selection has digits (ع۴; never in a password field). */
+    private fun offerDigitConversion() {
+        val snap = if (fieldDigits.field.allowsConversion) selection() else null
+        if (digitUndo != null && digitUndo?.first != snap) digitUndo = null
+        val target = snap?.let { Digits.toggleTarget(it.text) }
+        digitOffer = snap?.takeIf { target != null }
+        topBar?.setDigitAction(
+            when (target) {
+                DigitShape.LATIN -> tr("عدد لاتین", "Latin digits")
+                DigitShape.PERSIAN -> tr("عدد فارسی", "Persian digits")
+                null -> null
+            },
+        )
+    }
+
+    /**
+     * Converts the digits of the selection the row offered (ع۴): only when the field's selection is still exactly that
+     * text at that range (one read); else nothing changes. The converted text stays selected, so a second tap undoes it.
+     */
+    private fun convertSelectedDigits() {
+        val offered = digitOffer ?: return
+        digitOffer = null
+        if (!fieldDigits.field.allowsConversion) return
+        val ic = editConnection ?: return
+        val now = selection() ?: return
+        if (now != offered) return
+        // The second tap on the converted selection gives back exactly what was there (D-3: mixed shapes, marks).
+        val back = digitUndo?.takeIf { it.first == now }?.second
+        // The characters bordering the selection: a part of «1.2.3» is judged as the whole number (R8).
+        val before = runCatching { ic.getTextBeforeCursor(DIGIT_CONTEXT, 0) }.getOrNull() ?: ""
+        val after = runCatching { ic.getTextAfterCursor(DIGIT_CONTEXT, 0) }.getOrNull() ?: ""
+        val converted = back ?: Digits.toggleTarget(now.text)?.let { Digits.to(now.text, it, before, after) } ?: return
+        if (converted == now.text || converted.length != now.text.length) return
+        beforeKeyboardEdit(now.start..now.end) // the checked range (O-3)
+        abortCorrectionAndResetPredictionState(false)
+        val result = MirzaRangeEdit.replace(ic, now, converted, rangeReplace = android.os.Build.VERSION.SDK_INT >= 34, read = ::selection)
+        // The exact restore is armed only when the converted text is verified selected (R8).
+        digitUndo = if (result == MirzaRangeEdit.Result.WRITTEN_SELECTED && back == null) SelectionSnapshot(converted, now.start, now.end) to now.text else null
+    }
+
+    /** WorkManager switching its receiver in this app (the update download) is no add-on change: the keys stay (U1). */
+    override fun onCriticalPackageChanged(eventIntent: Intent) {
+        val changed = eventIntent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
+        if (MirzaOwnPackageChange.componentsOnly(eventIntent.action, eventIntent.data?.schemeSpecificPart, packageName, changed)) return
+        super.onCriticalPackageChanged(eventIntent)
+    }
+
+    override fun getSettingsInputMethodId(): String =
+        ComponentName(application, app.getmirza.qalam.FlowKeyboardService::class.java).flattenToShortString()
+
+    // ---- Mode switching & toolbar actions -------------------------------------------------------
+
+    private fun switchToKeys() {
+        // Nothing is written here. Records of offline voice text made since the last edit stay, also the word right
+        // before the cursor (A4: the last dictated word must be restorable); any other state ends as before.
+        if (offlineTidyFresh) { endTypedState(); ownWordOffer = null } else foreignInsert()
+        MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
+        modeController.showKeys()
+        syncModeVisibility()
+    }
+
+    private fun switchToVoice() {
+        // Close emoji / utility overlay if open before switching back to voice.
+        closePages()
+        handleCloseRequest()
+        // A word still being typed is finished first, as before a paste: dictated text is written with commitText,
+        // which would replace the unfinished word (V5 review 4, B).
+        abortCorrectionAndResetPredictionState(false)
+        editConnection?.finishComposingText()
+        beforeKeyboardEdit(null) // voice text goes in without the keys, anywhere the cursor goes
+
+        MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
+        voicePanel.closeTools()
+        modeController.showVoice()
+        syncModeVisibility()
+    }
+
+    private fun ensureVoiceView() {
+        val holder = voiceView as? FrameLayout ?: return
+        if (holder.childCount > 0) return
+        holder.addView(voicePanel.createView(), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // The window is already shown: ask for the insets again, or the panel's bottom padding misses the system bar.
+        ViewCompat.requestApplyInsets(holder)
+    }
+
+    private fun syncModeVisibility() {
+        if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
+        val isVoice = modeController.mode == KeyboardMode.VOICE && !voiceRewriteReview
+        voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
+        askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
+        syncTopBarVisibility()
+    }
+
+    private fun syncTopBarVisibility() {
+        val bar = topBar?.view ?: return
+        val candidateView = inputViewContainer?.candidateView
+        val stripVisible = candidateView == null || candidateView.visibility == View.VISIBLE
+        bar.visibility = if (stripVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun handleToolbarAction(action: ToolbarAction) {
+        when (action) {
+            ToolbarAction.EMOJI -> togglePage(ToolbarAction.EMOJI)
+            // Mirza's page, not the engine's dialog: that one showed nothing after a restart (owner, 25 Nov).
+            ToolbarAction.CLIPBOARD -> togglePage(ToolbarAction.CLIPBOARD)
+            ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
+            ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
+        }
+    }
+
+    /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
+    private fun closePages() {
+        discardRewrite()
+        clipSearch?.close()
+        emojiPanel?.hide()
+        clipPanel?.hide()
+        iranianPanel?.hide()
+        editPanel?.hide()
+        disarm() // پ۱۶: a page opened or the keyboard closed
+        shots?.closeCrop()
+        topBar?.setOpenPage(null)
+    }
+
+    /**
+     * The emoji and clipboard buttons open their page below the bar and close it on a second tap. The bar stays as it
+     * is, so the button that opened the page is where it was (owner, 26 Nov).
+     */
+    private fun togglePage(action: ToolbarAction) {
+        val container = askContainerView ?: return
+        val wasOpen = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
+        closePages()
+        if (wasOpen) return
+        // The page takes the keys' frame under the strip: the bar is above it.
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        if (action == ToolbarAction.EMOJI) {
+            emojiPanel?.show(height, container.bottomPadding)
+        } else {
+            readPasteTarget()
+            clipPanel?.show(height, container.bottomPadding)
+        }
+        val opened = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
+        topBar?.setOpenPage(if (opened) action else null)
+    }
+
+    /**
+     * The back key (owner, 26 Nov: "when we press back, the keyboard must close"). The engine's own popups close first.
+     * Otherwise the keyboard hides, also with a Mirza page or row open; those reset, so the next open shows the keys.
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            // With the keyboard dismissed the framework still sends BACK while a field is bound: the app must get it.
+            // Not super: the framework's default answer consumes BACK even then (checked with the test harness).
+            if (!isInputViewShown) return false
+            backPressHandled = true
+            if (handleCloseRequest()) return true
+            closeByBack()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** Back with no engine popup open: Mirza's pages and rows reset and the system is asked to hide the keyboard. */
+    private fun closeByBack() {
+        closePages()
+        topBar?.closeRows()
+        requestHideSelf(0)
+    }
+
+    /**
+     * The Back gesture (owner, 27 Nov: "also the side-swipe Back gesture must close the keyboard"). From Android 14 the
+     * engine takes the gesture with a callback on the keyboard's window, and Back then never comes as a key. That
+     * callback hid the window itself, past [onKeyDown]: no page was closed and the system was not asked. It now does
+     * what the Back key does.
+     */
+    override fun createDismissAnimationHelper(): com.anysoftkeyboard.ime.MainKeyboardBackAnimationHelper? =
+        com.anysoftkeyboard.ime.MainKeyboardBackAnimationHelper.create(
+            { window?.window },
+            { inputViewContainer },
+            { closeByBack() },
+            { areAnimationsEnabled() },
+        )
+
+    /**
+     * Android keeps both screen edges of every keyboard's window out of the Back gesture, so a swipe that starts on an
+     * edge key is typing (Gboard has the same). The voice screen has no key at the edge, and there the owner's
+     * side-swipe did nothing: while it is shown the edges are given back to the gesture. The system sets its rule
+     * again at every layout, so this is checked before each frame; it changes nothing while the keys are shown.
+     */
+    private fun freeVoiceEdgesForBack() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val decor = window?.window?.decorView ?: return
+        decor.viewTreeObserver.addOnPreDrawListener {
+            val voice = voiceView?.visibility == View.VISIBLE
+            if (voice && decor.systemGestureExclusionRects.isNotEmpty()) decor.systemGestureExclusionRects = emptyList()
+            true
+        }
+    }
+
+    /** The key-up of a back press handled above is consumed too: the system must not hide the keyboard a second time. */
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && backPressHandled) {
+            backPressHandled = false
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleOverflowAction(action: OverflowAction) {
+        when (action) {
+            OverflowAction.ONE_HANDED -> {
+                oneHandedState = (oneHandedState + 1) % 3
+                val code = when (oneHandedState) {
+                    1 -> KeyCodes.COMPACT_LAYOUT_TO_RIGHT
+                    2 -> KeyCodes.COMPACT_LAYOUT_TO_LEFT
+                    else -> KeyCodes.MERGE_LAYOUT
+                }
+                dispatchFunctionKey(code)
+            }
+            OverflowAction.UNDO -> dispatchFunctionKey(KeyCodes.UNDO)
+            OverflowAction.REDO -> dispatchFunctionKey(KeyCodes.REDO)
+            OverflowAction.INCOGNITO -> {
+                // The person's switch; a field that asks for private mode keeps it on whatever the switch says (X3).
+                setIncognito(!userPrivate, true)
+                topBar?.setIncognito(privateNow())
+            }
+            OverflowAction.TEXT_SELECT -> openEditPage()
+            OverflowAction.CODE_PAGE -> onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true)
+            OverflowAction.IRANIAN_TEXTS -> openIranianTexts(occasion = false)
+            OverflowAction.SETTINGS -> openMirzaSettings()
+            OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()
+        }
+    }
+
+    /** The «شعر و پیام» page below the bar, on today's occasion when the chip opened it. */
+    private fun openIranianTexts(occasion: Boolean) {
+        val container = askContainerView ?: return
+        closePages()
+        if (keepsNothing()) return
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        iranianPanel?.show(height, container.bottomPadding, occasion)
+        topBar?.setOpenPage(ToolbarAction.MORE)
+    }
+
+    /** A tap on a text: written at the cursor like an emoji, and the keys come back. Nothing is sent or kept. */
+    private fun writeIranianText(text: String) {
+        closePages()
+        if (keepsNothing()) return
+        val multiLine = (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+        onText(null, MirzaIranianTexts.toWrite(text, multiLine))
+    }
+
+    // ---- «میرزا» (AI) row: tidy the text with the dictation cleanup, and put it back -------------------------------
+
+    /** Android 14+ replaces a range in one call (InputConnection.replaceText). */
+    private val rangeReplaceAvailable: Boolean get() = android.os.Build.VERSION.SDK_INT >= 34
+
+    /** One read of the whole field and its selection, no length limit; null when the app does not say or gives a slice. */
+    private fun wholeField(): FieldSnapshot? = runCatching {
+        val e = editConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return@runCatching null
+        val text = e.text?.toString() ?: return@runCatching null
+        val a = minOf(e.selectionStart, e.selectionEnd)
+        val b = maxOf(e.selectionStart, e.selectionEnd)
+        if (e.startOffset != 0 || a < 0 || b > text.length) null else FieldSnapshot(text, a, b)
+    }.getOrNull()
+
+    /** What «مرتب کن» asked for: the whole field read at the request, and the range it tidies (the selection, else all). */
+    private class TidySource(val whole: String, val start: Int, val end: Int) {
+        val text: String get() = whole.substring(start, end)
+    }
+
+    /** The selected text, else the whole field, with its place (V2 review 1, finding 3); null when the app does not say. */
+    private fun tidySource(): TidySource? {
+        val f = wholeField() ?: return null
+        val selected = f.selStart < f.selEnd && f.text.substring(f.selStart, f.selEnd).isNotBlank()
+        return if (selected) TidySource(f.text, f.selStart, f.selEnd) else TidySource(f.text, 0, f.text.length)
+    }
+
+    /**
+     * «برگردان» (spec ص۴): the person's text goes back exactly in place of the tidy text, with any words already restored
+     * one by one (V2), only when the whole field is exactly as the keyboard left it (checked again in the write's
+     * batch, and the result read back). Any other text there, or private mode: nothing changes.
+     */
+    private fun restoreTidy(done: (MirzaRangeEdit.FieldResult) -> Unit) {
+        val no = MirzaRangeEdit.FieldResult.NOT_WRITTEN
+        val undo = tidyUndo ?: return done(no)
+        if (privateNow()) return done(no)
+        val field = undo.field ?: return done(no)
+        val after = undo.after ?: return done(no)
+        if (!undo.matches(wholeField()?.text ?: return done(no))) return done(no)
+        beforeKeyboardEdit(null)
+        abortCorrectionAndResetPredictionState(false)
+        writeInField(field, undo.start, undo.start + after.length, undo.before, done)
+    }
+
+    /** A write [MirzaRangeEdit.replaceInField] left open: judged at the app's next report or after [WRITE_WAIT_MS]. */
+    private class PendingWrite(
+        val field: String, val start: Int, val end: Int, val text: String, val session: Int,
+        val done: (MirzaRangeEdit.FieldResult) -> Unit,
+    ) {
+        lateinit var timeout: Runnable
+    }
+
+    private var pendingWrite: PendingWrite? = null
+
+    /**
+     * Writes [text] in place of [start]–[end] of the field that read [field], checked ([MirzaRangeEdit.replaceInField]),
+     * then calls [done] with the result. When the range replacement is not visible yet, the app's next selection report
+     * may only confirm it; the fallback write comes after [WRITE_WAIT_MS] at the earliest and only when the field still
+     * reads [field] (final review: an older Compose field applies the edit on a later frame; writing again at once could
+     * double the text).
+     */
+    private fun writeInField(field: String, start: Int, end: Int, text: String, done: (MirzaRangeEdit.FieldResult) -> Unit) {
+        val ic = editConnection ?: return done(MirzaRangeEdit.FieldResult.NOT_WRITTEN)
+        finishPendingWrite(force = true) // one open write at a time
+        val result = MirzaRangeEdit.replaceInField(ic, field, start, end, text, rangeReplaceAvailable, ::wholeField)
+        if (result != null) return done(result)
+        val pending = PendingWrite(field, start, end, text, editorSession, done)
+        pending.timeout = Runnable { if (pendingWrite === pending) finishPendingWrite(force = true) }
+        pendingWrite = pending
+        aiHandler.postDelayed(pending.timeout, WRITE_WAIT_MS)
+    }
+
+    /** The open write: confirmed when visible; with [force] (the wait is over) judged, with the checked fallback. */
+    private fun finishPendingWrite(force: Boolean) {
+        val p = pendingWrite ?: return
+        val ic = editConnection
+        val result = when {
+            // Another field, or private mode since: the person's text is not written again (V2 review 1, finding 6).
+            ic == null || p.session != editorSession || privateNow() -> MirzaRangeEdit.FieldResult.UNSURE
+            force -> MirzaRangeEdit.afterWait(ic, p.field, p.start, p.end, p.text, ::wholeField)
+            else -> MirzaRangeEdit.visible(p.field, p.start, p.end, p.text, ::wholeField) ?: return
+        }
+        pendingWrite = null
+        aiHandler.removeCallbacks(p.timeout)
+        p.done(result)
+    }
+
+    /**
+     * A write the app took but changed (V2 review 2 B: a WebView's no-break spaces, a single-line field's newlines, a
+     * length filter): when the text before and after the range is untouched, what stands between them is the tidy text
+     * as the app keeps it, and «برگردان» can put the person's text back in its place. Null: not sure.
+     */
+    private fun tidyAsWritten(source: TidySource, raw: String): MirzaTidyUndo? {
+        val now = wholeField()?.text ?: return null
+        val prefix = source.whole.substring(0, source.start)
+        val suffix = source.whole.substring(source.end)
+        if (now.length < prefix.length + suffix.length || !now.startsWith(prefix) || !now.endsWith(suffix)) return null
+        return MirzaTidyUndo(raw, now.substring(source.start, now.length - suffix.length), source.start, now)
+    }
+
+    /**
+     * After «مرتب کن» wrote the tidy text (V2): each changed word is recorded as an own word, so the cursor on it
+     * offers the person's word and one tap restores only that word. Checked against one read of the field just now.
+     */
+    private fun recordTidyWords(changes: List<MirzaOwnWords.Change>, undo: MirzaTidyUndo) {
+        if (changes.isEmpty() || privateNow()) return
+        ownWords.recordTidy(changes.map { it.copy(start = it.start + undo.start) }, inputSession)
+        ownWords.measured(ownWordsText()?.takeIf { undo.matches(it) })
+        if (ownWords.isEmpty) ownWordRefused("tidy records not kept")
+    }
+
+    /**
+     * Offline voice text the Persian rules changed was just written (A4): as after «مرتب کن», each changed word is
+     * recorded as an own word (the cursor on it offers the model's word; one tap restores only that word) and
+     * «برگردان» in the «میرزا» row puts the model's whole text back. Only when one read of the field shows the written
+     * text ending at the cursor; any doubt, private mode or a sensitive field ([keepsNothing]): no records, the text
+     * stays as written.
+     */
+    private fun recordOfflineTidy() {
+        // One privacy rule for every sink: private mode or a sensitive field keeps nothing of the dictated text.
+        if (keepsNothing()) { lastOfflineTidy = null; return }
+        val tidy = lastOfflineTidy?.takeIf { it.changes.isNotEmpty() } ?: return
+        val f = wholeField() ?: return
+        val start = f.selStart - tidy.text.length
+        if (f.selStart != f.selEnd || start < 0 || !f.text.regionMatches(start, tidy.text, 0, tidy.text.length)) return
+        val undo = MirzaTidyUndo(tidy.original, tidy.text, start, f.text)
+        tidyUndo = undo
+        recordTidyWords(tidy.changes, undo)
+        offlineTidyFresh = !ownWords.isEmpty
+        topBar?.setAiState("مرتب شد", true)
+    }
+
+    private fun handleAiAction(action: MirzaTopBar.AiAction) {
+        val bar = topBar ?: return
+        when (action) {
+            MirzaTopBar.AiAction.RESTORE -> {
+                if (privateNow()) tidyUndo = null
+                restoreTidy { result ->
+                    tidyUndo = null
+                    (topBar ?: bar).setAiState(
+                        when (result) {
+                            MirzaRangeEdit.FieldResult.VERIFIED -> "متن قبلی برگشت"
+                            MirzaRangeEdit.FieldResult.UNSURE -> WRITTEN_CHECK
+                            MirzaRangeEdit.FieldResult.NOT_WRITTEN -> "متن عوض شده؛ برگرداندن ممکن نیست"
+                        },
+                        false,
+                    )
+                }
+            }
+            MirzaTopBar.AiAction.OPEN -> {
+                // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن». Not over «برگردان» for
+                // offline voice text (A4): that needs no account.
+                if (tidyUndo == null && !serverAction.running && !privateNow() && !api.auth.isSignedIn) {
+                    serverAction.start(privateMode = false, signedIn = false, online = true)?.let(::showServerRow)
+                } else if (!serverAction.running && !serverAction.signInNeedsFreshSession()) {
+                    bar.setAiState(null, tidyUndo != null)
+                }
+            }
+            MirzaTopBar.AiAction.SIGN_IN -> {
+                Monitoring.event("keyboard_ai_sign_in")
+                // The server refused the saved session (401): drop it here, so the account page offers a real
+                // sign-in instead of showing the user as signed in. Only this keyboard's «ورود» does this.
+                if (serverAction.signInNeedsFreshSession()) api.auth.signOut()
+                openMirzaSettings() // Mirza's account page shows the sign-in when signed out
+            }
+            MirzaTopBar.AiAction.CANCEL -> serverActions.cancel()?.let {
+                discardRewrite()
+                reportAi(it.outcome, 0, 0)
+                showServerRow(it)
+            }
+            MirzaTopBar.AiAction.TIDY -> startAiEdit()
+            MirzaTopBar.AiAction.ACCEPT -> acceptRewrite(usePersian = false)
+            MirzaTopBar.AiAction.USE_PERSIAN -> acceptRewrite(usePersian = true)
+            MirzaTopBar.AiAction.REJECT, MirzaTopBar.AiAction.CLOSE -> discardRewrite()
+        }
+    }
+
+    /**
+     * Run the existing cleanup gate and timeout for every operation in the Mirza row. With [transcript] (a voice
+     * dictation for the English review): true when the review holds it; false when the review cannot show, and the
+     * caller writes the Persian as a normal dictation (V4 review 1: a dictation is never lost).
+     */
+    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null): Boolean {
+        val bar = topBar ?: return false
+        // K3: «مثل خودم» goes with the description of the person's tone in this app, or not at all.
+        val ownTone = if (style == MirzaRewrite.OWN) toneProfile() ?: return false else null
+        // The voice review's place is read first: nothing is started that could leave the transcript without a home.
+        val voiceSource = if (transcript == null) null else {
+            if (keepsNothing() || style == null || transcript.isBlank() || voiceTranscript != null) return false
+            wholeField()?.let { TidySource(it.text, it.selStart, it.selEnd) } ?: return false
+        }
+        val gate = serverAction.start(keepsNothing(), api.auth.isSignedIn, OfflineEngine.isOnline(this), editorSession) ?: return false
+        val id = serverAction.currentId
+        if (gate.outcome != ServerActionState.Outcome.RUNNING && transcript == null) {
+            reportAi(gate.outcome, 0, 0, style)
+            showServerRow(gate)
+            return false
+        }
+        val source = voiceSource ?: when {
+            style == null -> tidySource()
+            else -> wholeField()?.let { f ->
+                if (f.selStart == f.selEnd) TidySource(f.text, 0, f.text.length) else TidySource(f.text, f.selStart, f.selEnd)
+            }
+        }
+        if (source == null) {
+            serverAction.abandon(id)
+            bar.setAiState("این برنامه متنش را نمی‌دهد", tidyUndo != null)
+            return false
+        }
+        val text = transcript ?: source.text
+        if (text.isBlank()) {
+            serverAction.abandon(id)
+            bar.setAiState("اول چیزی بنویسید", tidyUndo != null)
+            return false
+        }
+        val session = editorSession
+        if (transcript != null) {
+            voiceTranscript = transcript
+            voiceRewriteReview = true
+            bar.openAi()
+            syncModeVisibility()
+        }
+        if (gate.outcome != ServerActionState.Outcome.RUNNING) {
+            // Signed out or offline: nothing is sent, and the review offers the Persian alone.
+            offerRewrite(style!!, source, session, transcript, null, emptyList(), gate)
+            return true
+        }
+        if (style == null) {
+            bar.setAiState(MirzaPrivacy.TIDY_RUNNING, false, gate.button)
+        } else {
+            rewriteRunning = true
+            bar.showRewriteRunning(tr("در حال بازنویسی با سرور…", "Rewriting with the server…"), gate.button)
+        }
+        val started = SystemClock.uptimeMillis()
+        // K3: a server from before «مثل خودم» answers 422 to it; trying again later would not help, so the row says so.
+        val notOnServer = java.util.concurrent.atomic.AtomicBoolean()
+        serverActions.launch(
+            id,
+            work = { register ->
+                val answer = try {
+                    api.cleanup(
+                        text, null,
+                        timeoutMs = ServerActionState.TIMEOUT_MS,
+                        onCall = { call -> register { call.cancel() } },
+                        style = style?.wire,
+                        toneProfile = ownTone,
+                    ).first
+                } catch (e: app.getmirza.qalam.ApiException) {
+                    if (style == MirzaRewrite.OWN && e.code == 422) notOnServer.set(true)
+                    throw e
+                }
+                answer to if (style?.wordRestore != false) MirzaTidyDiff.changes(text, answer) else emptyList()
+            },
+        ) { ended, answer ->
+            val refused = notOnServer.get() && ended.outcome == ServerActionState.Outcome.SERVER_ERROR
+            // An empty answer is a failure of the server, never text to offer: «بگذار» would erase the person's text.
+            val answer = answer?.takeIf { it.first.isNotBlank() }
+            val blank = answer == null && ended.outcome == ServerActionState.Outcome.SUCCESS
+            val row = when {
+                refused -> ended.copy(message = ServerActionState.NOT_ON_SERVER)
+                blank -> ServerActionState.emptyAnswer()
+                else -> ended
+            }
+            rewriteRunning = false
+            reportAi(row.outcome, text.length, SystemClock.uptimeMillis() - started, style)
+            if (style != null) {
+                offerRewrite(style, source, session, transcript, answer?.first, answer?.second.orEmpty(), row)
+            } else if (answer == null) {
+                showServerRow(row)
+            } else if (answer.first.trim() == text.trim()) {
+                topBar?.setAiState("متن مرتب بود", false)
+            } else if (!app.getmirza.qalam.KeptWords.enough(text, answer.first)) {
+                // The answer dropped much of the text (cut short, or a summary): shown beside the person's text, and
+                // written only if they choose it (owner, 27 Nov 2026: a long dictation was almost all lost).
+                offerRewrite(MirzaRewrite.TIDY, source, session, null, answer.first, answer.second, row.copy(message = SHORT_ANSWER))
+            } else {
+                writeAiEdit(source, text, answer.first, answer.second, "مرتب شد")
+            }
+        }
+        return true
+    }
+
+    private fun offerRewrite(
+        style: MirzaRewrite,
+        source: TidySource,
+        session: Int,
+        transcript: String?,
+        answer: String?,
+        changes: List<MirzaOwnWords.Change>,
+        row: ServerActionState.Row,
+    ) {
+        // A voice review that cannot show ends here, and [discardRewrite] writes its Persian as a normal dictation.
+        val bar = topBar ?: return discardRewrite()
+        val container = askContainerView ?: return discardRewrite()
+        if (keepsNothing() || !bar.isAiOpen) return discardRewrite()
+        if (session != editorSession || wholeField()?.text != source.whole) {
+            if (transcript != null) return discardRewrite()
+            return bar.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null)
+        }
+        if (answer == null && transcript == null) return showServerRow(row)
+        val proposal = MirzaRewrite.Proposal(style, source.whole, source.start, source.end, answer, changes, session, transcript)
+        rewriteProposal = proposal
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        rewritePanel?.show(proposal.style, proposal.text, proposal.original, height, container.bottomPadding)
+        bar.setAiState(row.message, tidyUndo != null, row.button)
+        bar.showProposal(hasRewrite = proposal.text != null, usePersian = transcript != null)
+    }
+
+    private fun acceptRewrite(usePersian: Boolean) {
+        val proposal = rewriteProposal ?: return
+        val answer = (if (usePersian) proposal.transcript else proposal.text) ?: return
+        // The person chose: from here the transcript is written by this choice, or below as a normal dictation.
+        val voice = voiceTranscript
+        voiceTranscript = null
+        discardRewrite()
+        if (keepsNothing() || !proposal.stillFits(wholeField()?.text, editorSession)) {
+            if (voice != null) return writeUnreviewed(voice)
+            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null) ?: Unit
+        }
+        val source = TidySource(proposal.whole, proposal.start, proposal.end)
+        // «برگردان» gives back what the field held in that place: for a dictation, the selection it replaced (often
+        // nothing), not the transcript (V4 review 1, finding 3). The transcript stays in Recent Dictations.
+        val restoreText = if (proposal.transcript != null) source.text else proposal.original
+        writeAiEdit(source, restoreText, answer, if (usePersian) emptyList() else proposal.changes, null, voice)
+    }
+
+    /**
+     * The rewrite in the row ends with nothing written: the request, the proposal and its page go. A voice review's
+     * Persian then goes into the field as a normal dictation (V4 review 1: the row closed, the field or the text
+     * changed, private mode, the view rebuilt; a dictation is never lost).
+     */
+    private fun discardRewrite() {
+        if (!rewriteRunning && rewriteProposal == null && !voiceRewriteReview) return
+        if (rewriteRunning) serverActions.cancel()
+        rewriteRunning = false
+        rewriteProposal = null
+        rewritePanel?.hide()
+        topBar?.setAiState(null, tidyUndo != null)
+        if (voiceRewriteReview) {
+            voiceRewriteReview = false
+            syncModeVisibility()
+        }
+        val unreviewed = voiceTranscript ?: return
+        voiceTranscript = null
+        writeUnreviewed(unreviewed)
+    }
+
+    /** The voice panel writes [persian] as a normal dictation, and both the panel and the row say so. */
+    private fun writeUnreviewed(persian: String) {
+        voicePanel.writeUnreviewed(persian)
+        topBar?.setAiState(VoicePanel.UNREVIEWED, tidyUndo != null)
+    }
+
+    private fun writeAiEdit(
+        source: TidySource,
+        original: String,
+        resultText: String,
+        changes: List<MirzaOwnWords.Change>,
+        success: String?,
+        /** A voice review's Persian: written as a normal dictation when [resultText] cannot be written. */
+        unreviewed: String? = null,
+    ) {
+        if (editConnection == null || wholeField()?.text != source.whole) {
+            if (unreviewed != null) return writeUnreviewed(unreviewed)
+            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", false) ?: Unit
+        }
+        beforeKeyboardEdit(null)
+        abortCorrectionAndResetPredictionState(false)
+        tidyUndo = null
+        val session = editorSession
+        writeInField(source.whole, source.start, source.end, resultText) { outcome ->
+            if (session != editorSession || keepsNothing()) return@writeInField
+            val bar = topBar
+            when (outcome) {
+                MirzaRangeEdit.FieldResult.NOT_WRITTEN ->
+                    if (unreviewed != null) writeUnreviewed(unreviewed) else bar?.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                MirzaRangeEdit.FieldResult.UNSURE -> {
+                    tidyUndo = tidyAsWritten(source, original)
+                    bar?.setAiState(if (tidyUndo != null) success else WRITTEN_CHECK, tidyUndo != null)
+                }
+                MirzaRangeEdit.FieldResult.VERIFIED -> {
+                    val written = source.whole.substring(0, source.start) + resultText + source.whole.substring(source.end)
+                    val undo = MirzaTidyUndo(original, resultText, source.start, written)
+                    tidyUndo = undo
+                    recordTidyWords(changes, undo)
+                    bar?.setAiState(success, true)
+                }
+            }
+        }
+    }
+
+    /** The field closed or changed, or the service ends: the running request ends and can no longer edit text. */
+    private fun endEditorSession() {
+        editorSession++
+        discardRewrite()
+        finishPendingWrite(force = true) // another field: reported unsure, nothing written
+        serverActions.cancel()?.let { reportAi(it.outcome, 0, 0) }
+    }
+
+    /** Private mode on, by the user or by the field (password, no-learning): a running request stops (spec ا۱). */
+    override fun setIncognito(enable: Boolean, byUser: Boolean) {
+        val was = privateNow()
+        super.setIncognito(enable, byUser)
+        if (byUser) userPrivate = enable
+        val on = privateNow()
+        if (on != was) {
+            privacyBoundary()
+            topBar?.setIranianTextsAvailable(!keepsNothing())
+            occasionBar.onPrivacyChanged(keepsNothing())
+            if (keepsNothing() && iranianPanel?.isShowing == true) closePages()
+            if (clipSearch?.isOpen == true) closePages()
+        }
+        if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
+        MirzaUpdates.keyboardPrivate = on
+        clip?.onPrivateMode(on)
+        shots?.onPrivateMode(on)
+        // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
+        if (on && (!ownWords.isEmpty || ownWordOffer != null)) {
+            clearOwnWords()
+            clearSuggestions()
+        }
+        // «برگردان» keeps the person's text in memory: private mode ends it and its button (V2 review 1, finding 6).
+        if (on && tidyUndo != null) {
+            tidyUndo = null
+            topBar?.setAiState(null, false)
+        }
+        topBar?.setRewritesOffered(!keepsNothing())
+        if (on && toneBuffer.isInitialized()) tone.clear() // K3: private mode keeps nothing of what was typed before it
+        if (on) discardRewrite()
+        if (on) serverActions.cancel(ServerActionState.Outcome.PRIVATE_MODE)?.let {
+            reportAi(it.outcome, 0, 0)
+            showServerRow(it)
+        }
+    }
+
+    /** The person's own «خصوصی» switch (the engine keeps the same value). */
+    private var userPrivate = false
+
+    /**
+     * Private mode as it applies now (spec ا۱; X3): the person's switch OR the field's requirement (a password, or
+     * IME_FLAG_NO_PERSONALIZED_LEARNING), decided by the engine's one rule, [effectiveIncognito]. Every place that
+     * keeps or sends something reads this: clipboard history and chip, restored words, word learning, usage events
+     * with a value from the text, «مرتب کن».
+     */
+    private fun privateNow(): Boolean = suggest.isIncognitoMode
+
+    /** The one way words leave the keyboard (spec ا۶): [WordReporter] decides; constant time on the typing path. */
+    private val words: WordReporter? get() = MirzaWordReports.reporter
+
+    private fun reportWord(kind: WordReporter.Kind, typed: String, suggested: String, chosen: String) {
+        // An IBAN field is TEXT for the digits (V5): the one sensitive rule decides here too.
+        if (privacyFence || keepsNothing()) return
+        words?.report(kind, typed, suggested, chosen, fieldDigits.field.kind, privateNow())
+    }
+
+    // ---- «لحن‌یاد» (K3, spec ص۹): counts of the person's own typing, per app, kept on the phone ----------------------
+
+    /** What the keys typed since the field opened; memory only, read into counts when the keyboard closes. */
+    private val toneBuffer = lazy(LazyThreadSafetyMode.NONE) { MirzaTone.Buffer() }
+    private val tone by toneBuffer
+
+    /** A test asks: has any key work been done for «لحن‌یاد» since the keyboard started? */
+    internal val toneBufferMade: Boolean get() = toneBuffer.isInitialized()
+
+    /**
+     * Typing is counted here: «لحن‌یاد» is on, this app's own switch is on, and this is an ordinary text field outside
+     * private mode. Every use of [tone] on a key stands behind it, so while it is false no key does any work for it.
+     */
+    private fun toneLearns(): Boolean =
+        MirzaToneStore.countsIn(fieldDigits.field.packageName) && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+
+    /** The typing of the field that closes becomes counts for its app; the text is dropped. Never on a key. */
+    private fun toneFlush() {
+        if (toneBuffer.isInitialized()) MirzaToneStore.learn(this, fieldDigits.field.packageName, tone.take())
+    }
+
+    /** The person's tone in this app for «مثل خودم»; null: off, not enough typing, private mode or a sensitive field. */
+    private fun toneProfile(): String? = if (keepsNothing()) null else MirzaToneStore.profile(fieldDigits.field.packageName)
+
+    // ---- One privacy decision for every sink (C2 review 1, findings 1, 2, 3, 7) -------------------------------------
+
+    /** Private mode, or a sensitive field ([FieldContext.sensitive]): nothing is learnt, kept or sent. */
+    private fun keepsNothing(): Boolean = privateNow() || fieldDigits.field.sensitive
+
+    /**
+     * Voice follows the keys (findings 1, 7): the same privacy decision for Recent Dictations and the voice timing, and
+     * the keys' clipboard is the only clipboard history (the voice panel's own writer stays off).
+     */
+    private fun hookVoicePrivacy() {
+        // Private mode and the sensitive-field rule reach voice through privateNow and sensitiveField (set in onCreate).
+        // Texts only: a kept screenshot's item has a name, not a text to paste (review TOPROW 1, F1).
+        voicePanel.keysClipboard = { clip?.store?.visible()?.filter { it.uri == null }?.map { it.text }.orEmpty() }
+    }
+
+    /**
+     * A sensitive field the engine would predict in (a text field named as a card, an IBAN or a code; an e-mail
+     * field): prediction and the engine's learning stay off for this input session (finding 2). Private mode is left
+     * to passwords and codes, so the paste chip still offers a copied number here (ع۳).
+     */
+    private fun stopLearningInSensitiveField() {
+        privacyFence = false
+        if (fieldDigits.field.sensitive && isPredictionOn()) abortCorrectionAndResetPredictionState(true)
+    }
+
+    /**
+     * True from a change of private mode until the next separator (finding 3): a word typed across the change has a
+     * private part, so it is neither learnt nor reported, and its correction cannot be reported on a restore.
+     */
+    private var privacyFence = false
+
+    /** Private mode changed while the field is open (finding 3). */
+    private fun privacyBoundary() {
+        // The word being typed ends here, as written: the text on screen does not change. The next-word context goes.
+        if (!currentComposedWord.isEmpty) abortCorrectionAndResetPredictionState(false) else suggest.resetNextWordSentence()
+        lastWord.clear()
+        clearOwnWords()
+        words?.notFromKeys()
+        privacyFence = true
+        privateInSession = true
+    }
+
+    /** Private mode was on at some time while this field has been open: part of its text was typed in private. */
+    private var privateInSession = false
+
+    /** The word being typed was taken up from the field by the cursor, not started from the keys. */
+    private var wordTakenUp = false
+
+    override fun canRestartWordSuggestion(): Boolean = super.canRestartWordSuggestion().also { if (it) wordTakenUp = true }
+
+    /**
+     * Asked by the engine before its own learning, and by [learn] (C2 review 2, finding 5): nothing in private mode or
+     * a sensitive field, nothing inside the fence, and no word the cursor took up again in a field where private mode
+     * was on at some time: such a word may have been typed in private. Constant time.
+     */
+    override fun mayLearnTypedWord(): Boolean = !codeOn && !privacyFence && !keepsNothing() && !(privateInSession && wordTakenUp) && !mixedKeptAsTyped
+
+    /**
+     * Constant time on the key path (finding 8): the composer's own emptiness, no copy of the word. The fence ends
+     * after its separator was handled ([onKey]), not before.
+     */
+    private fun wordStartsFromKeys(code: Int) {
+        if (!Character.isLetter(code) || !currentComposedWord.isEmpty) return
+        wordTakenUp = false
+        beforeWord.reset()
+        // F2: the read starts with the word, off the main thread; only where space may correct (never a password field).
+        if (super.isAutoCorrect()) startBeforeWordRead()
+        if (!privacyFence) words?.wordFromKeys()
+    }
+
+    private fun showServerRow(row: ServerActionState.Row) {
+        topBar?.setAiState(row.message, tidyUndo != null, row.button)
+    }
+
+    /** One usage event per outcome: counts and timings only, never the text. */
+    private fun reportAi(outcome: ServerActionState.Outcome, chars: Int, ms: Long, style: MirzaRewrite? = null) {
+        Monitoring.event("keyboard_ai", ServerActionState.eventProps(style?.wire ?: "tidy", outcome, chars, ms))
+    }
+
+    /** Writes a clipboard item into the field, as typed text: no styling, no word correction over it. */
+    private fun pasteClip(text: String) {
+        val ic = editConnection ?: return
+        foreignInsert()
+        abortCorrectionAndResetPredictionState(false)
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+    }
+
+    // ---- Edit page, code page and code mode (spec پ۱۵–پ۱۷, keyboard/CODE_AND_MATH.md) -------------------------------
+
+    /** The edit page below the bar, in the keys' frame. */
+    private fun openEditPage() {
+        val container = askContainerView ?: return
+        closePages()
+        val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
+        editPanel?.show(height, container.bottomPadding, fieldDigits.field.sensitive)
+    }
+
+    /**
+     * A button of the edit page. Copy, cut, paste and select all are the app's own menu actions; undo and redo are
+     * Ctrl+Z and Ctrl+Shift+Z key events, so an app that knows them undoes its own way; the cursor keys are key events.
+     */
+    private fun handleEditAction(action: EditAction) {
+        // A password or another sensitive field: nothing of it goes to the clipboard through the keyboard.
+        if (action in MirzaEditPanel.SENSITIVE_HIDDEN && fieldDigits.field.sensitive) return
+        val menu = when (action) {
+            EditAction.SELECT_ALL -> android.R.id.selectAll
+            EditAction.COPY -> android.R.id.copy
+            EditAction.CUT -> android.R.id.cut
+            EditAction.PASTE -> android.R.id.paste
+            else -> 0
+        }
+        when {
+            menu != 0 -> {
+                if (menu == android.R.id.cut || menu == android.R.id.paste) foreignInsert()
+                clearOwnWords()
+                lastWord.clear()
+                abortCorrectionAndResetPredictionState(false)
+                editConnection?.performContextMenuAction(menu)
+            }
+            action == EditAction.SELECT_WORD -> selectWordAtCursor()
+            // The same Ctrl (and Shift) a key of the code page sends: both bits, on the key down and the key up.
+            action == EditAction.UNDO || action == EditAction.REDO -> {
+                clearOwnWords() // undo and redo change text anywhere
+                lastWord.clear()
+                abortCorrectionAndResetPredictionState(false)
+                val ctrl = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_Z, if (action == EditAction.REDO) ctrl or SHIFT_META else ctrl)
+                syncTopBarVisibility()
+            }
+            else -> dispatchFunctionKey(
+                when (action) {
+                    EditAction.LEFT -> KeyCodes.ARROW_LEFT
+                    EditAction.RIGHT -> KeyCodes.ARROW_RIGHT
+                    EditAction.UP -> KeyCodes.ARROW_UP
+                    EditAction.DOWN -> KeyCodes.ARROW_DOWN
+                    EditAction.LINE_START -> KeyCodes.MOVE_HOME
+                    else -> KeyCodes.MOVE_END
+                },
+            )
+        }
+    }
+
+    /** Selects the word the cursor is in or beside; nothing when no letter is beside the cursor. */
+    private fun selectWordAtCursor() {
+        val ic = editConnection ?: return
+        abortCorrectionAndResetPredictionState(false)
+        val at = selectionNow() ?: return
+        val before = ic.getTextBeforeCursor(OWN_WORD_AROUND, 0) ?: return
+        val after = ic.getTextAfterCursor(OWN_WORD_AROUND, 0) ?: ""
+        var b = 0
+        while (b < before.length && MirzaOwnWords.isWordChar(before[before.length - 1 - b].code)) b++
+        var a = 0
+        while (a < after.length && MirzaOwnWords.isWordChar(after[a].code)) a++
+        if (a + b > 0) ic.setSelection(at.first - b, at.last + a)
+    }
+
+    /**
+     * A key while the code page's keys matter (called only for Mirza's own key codes, with Ctrl or Alt armed, or with
+     * the code-mode offer shown). True: the key is done.
+     */
+    private fun codeKey(primaryCode: Int): Boolean {
+        if (codeOffered && primaryCode > 0) { codeOffered = false; syncCodeRow() }
+        when (primaryCode) {
+            MirzaCodeKeys.CODE_PAGE -> {
+                keyboardSwitcher.mirzaShowCodePage(currentInputEditorInfo)
+                return true
+            }
+            MirzaCodeKeys.CTRL, MirzaCodeKeys.ALT -> {
+                modifiers.toggle(primaryCode)
+                showModifiers()
+                return true
+            }
+        }
+        if (!modifiers.armed) return false
+        val stroke = MirzaCodeKeys.stroke(primaryCode)
+        if (stroke == null) {
+            // A shift key, or the key to the letters, keeps Ctrl and Alt armed; a character no PC key types ends them.
+            if (primaryCode > 0) disarm()
+            return false
+        }
+        clearOwnWords()
+        lastWord.clear()
+        abortCorrectionAndResetPredictionState(false)
+        val shift = stroke.shift || (primaryCode > 0 && Character.isLetter(primaryCode) && mShiftKeyState.isActive)
+        sendDownUpKeyEvents(stroke.keyCode, modifiers.meta or if (shift) SHIFT_META else 0)
+        disarm()
+        return true
+    }
+
+    /**
+     * Ctrl and Alt show their state on the key: «[Ctrl]» while armed. On the code page the key back to the letters
+     * names them as the symbols pages do: «اب» for Persian, «ABC» for the others.
+     */
+    private fun showModifiers() {
+        var changed = false
+        for (key in currentKeyboard?.keys.orEmpty()) {
+            val label = when (key.primaryCode) {
+                MirzaCodeKeys.CTRL -> if (modifiers.ctrl) "[Ctrl]" else "Ctrl"
+                MirzaCodeKeys.ALT -> if (modifiers.alt) "[Alt]" else "Alt"
+                KeyCodes.KEYBOARD_MODE_CHANGE -> if (!codePageOpen) continue else if (currentLanguage == "fa") "اب" else "ABC"
+                else -> continue
+            }
+            if (key.label?.toString() != label) { key.label = label; changed = true }
+        }
+        if (changed) (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.invalidateAllKeys()
+    }
+
+    /**
+     * Ctrl and Alt stop waiting (spec پ۱۶, K1 review 1): they live on the code page and on the letters reached straight
+     * from it, where the top bar shows them. Every other page, another language, an opened page (emoji, clipboard,
+     * edit, voice), the closed keyboard and a new field clear them, so a shortcut is never sent by surprise.
+     */
+    private fun disarm() {
+        if (!modifiers.clear()) return
+        showModifiers()
+        syncCodeRow()
+    }
+
+    private val armedOnLetters: Boolean get() = modifiers.armed && !codePageOpen
+
+    /** A field opened: the person's choice for its app; a terminal app with no choice yet gets the offer. */
+    private fun startCodeMode() {
+        val field = fieldDigits.field
+        val choice = if (field.kind == FieldKind.PASSWORD) false else MirzaCodeModeStore.peek()?.choice(field.packageName)
+        codeChoice = choice == true
+        codeOffered = choice == null && MirzaCodeMode.isTerminal(field.packageName)
+        modifiers.clear()
+    }
+
+    private fun setCodePage(open: Boolean) {
+        if (codePageOpen == open) return
+        val was = codeOn
+        codePageOpen = open
+        codeModeChanged(was)
+        syncCodeRow()
+    }
+
+    /** The switch in the top bar (or the offer's close button): the choice is kept for this app. */
+    private fun chooseCodeMode(on: Boolean) {
+        val was = codeOn
+        codeChoice = on && fieldDigits.field.kind != FieldKind.PASSWORD
+        codeOffered = false
+        MirzaCodeModeStore.peek()?.set(fieldDigits.field.packageName, codeChoice)
+        codeModeChanged(was)
+        syncCodeRow()
+    }
+
+    private fun codeModeChanged(was: Boolean) {
+        if (codeOn == was) return
+        // The word being typed ends as written: nothing on screen changes.
+        if (codeOn) abortCorrectionAndResetPredictionState(false)
+        MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(fieldDigits.field.kind, isPredictionOn())
+        refreshDigitRow()
+        keepTopBarRoom()
+    }
+
+    /** The code-mode row shows on the code page (the person's switch) and as the offer in a terminal app. */
+    private fun syncCodeRow() {
+        val armed = armedOnLetters
+        if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt) else codeChip?.bind(codeChoice, offer = codeOffered && !codePageOpen)
+        topBar?.showCode(codePageOpen || codeOffered || armed, overSuggestions = armed)
+    }
+
+    /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */
+    override fun isPredictionOn(): Boolean = !codeOn && super.isPredictionOn()
+
+    override fun mirzaPlainSeparators(): Boolean = codeOn
+
+    override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen
+
+    private fun dispatchFunctionKey(code: Int) {
+        clearOwnWords() // undo and redo change text anywhere
+        super.onKey(code, null, 0, intArrayOf(code), true)
+        syncTopBarVisibility()
+    }
+
+    private fun openMirzaSettings() {
+        val intent = Intent(VoicePanel.ACTION_SETTINGS).apply {
+            setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)
+
+    private fun hideAskStripActions(container: KeyboardViewContainerView?) {
+        if (container == null) return
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (isAskStripAction(child)) {
+                child.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun isAskStripAction(view: View): Boolean =
+        view.getTag(AskR.id.keyboard_container_provider_tag_id) != null
+}
+
+private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
+/** How far back the digit shape looks for the last letter or number (ع۱). */
+private const val DIGIT_LOOK_BEHIND = 48
+/** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
+private const val DIGIT_REFRESH_MS = 120L
+
+
+/** Characters read on each side of a selection to judge its numbers whole (R8). */
+private const val DIGIT_CONTEXT = 24
+
+/** What the digit key's read stands for while a number is being typed (D-4): one digit before the cursor. */
+private const val DIGIT_BEFORE = "0"
+
+/** How long an app may take to show a range replacement before the checked fallback write (final review). */
+private const val WRITE_WAIT_MS = 500L
+
+/** A write the app took but changed, so the keyboard cannot tell exactly what is there now (V2 review 2 B). */
+private const val WRITTEN_CHECK = "متن نوشته شد؛ آن را نگاه کنید"
+/** Beside a «مرتب کن» answer that is offered, not written: it holds much less than the person's text. */
+private const val SHORT_ANSWER = "کوتاه‌تر از متن شما"
+
+/** The longest field the own-word check reads whole (R1); a longer one drops the records at its next report. */
+private const val OWN_WORDS_TEXT_LIMIT = 4_000
+
+/** Characters read on each side of the cursor to check a changed word (spec پ۴الف). */
+private const val OWN_WORD_AROUND = 64
+
+/** Keys that delete at the cursor: like letters, they drop only the changed words at or after it (spec پ۴الف). */
+private const val SHIFT_META = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+private val DELETE_KEYS = setOf(KeyCodes.DELETE, KeyCodes.DELETE_WORD, KeyCodes.FORWARD_DELETE)
+
+/** Keys that change no text: they keep the person's own words (spec پ۴الف). Every other function key drops them. */
+private val NON_EDITING_KEYS = setOf(
+    KeyCodes.SHIFT, KeyCodes.SHIFT_LOCK, KeyCodes.ALT, KeyCodes.CTRL, KeyCodes.CTRL_LOCK,
+    KeyCodes.MODE_SYMBOLS, KeyCodes.MODE_ALPHABET, KeyCodes.KEYBOARD_CYCLE, KeyCodes.KEYBOARD_REVERSE_CYCLE,
+    KeyCodes.KEYBOARD_MODE_CHANGE, KeyCodes.ARROW_LEFT, KeyCodes.ARROW_RIGHT, KeyCodes.ARROW_UP, KeyCodes.ARROW_DOWN,
+    KeyCodes.MOVE_HOME, KeyCodes.MOVE_END,
+)
+
+/** One small background thread for the frame timings. */
+private object MirzaSpeedThread {
+    val looper: android.os.Looper by lazy { android.os.HandlerThread("mirza-speed").apply { start() }.looper }
+}
+
+/**
+ * The app's connection, with each write noted first (review R3): what kind of change and how many characters. Every
+ * method that may change the field is covered, also the newer ones (text attributes, range replacement, handwriting);
+ * reads pass through untouched. Image insertion (commitContent) goes through the app's own connection, not this one.
+ */
+private class OwnEditConnection(
+    target: android.view.inputmethod.InputConnection,
+    private val note: (Kind, Int) -> Unit,
+) : android.view.inputmethod.InputConnectionWrapper(target, false) {
+    enum class Kind { INSERT, DELETE, SELECT, REGION, AT, ANYWHERE }
+
+    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean { note(Kind.INSERT, 0); return super.commitText(text, newCursorPosition) }
+    override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean { note(Kind.INSERT, 0); return super.commitText(text, newCursorPosition, textAttribute) }
+    override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean { note(Kind.INSERT, 0); return super.setComposingText(text, newCursorPosition) }
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean { note(Kind.INSERT, 0); return super.setComposingText(text, newCursorPosition, textAttribute) }
+    override fun setComposingRegion(start: Int, end: Int): Boolean { note(Kind.REGION, minOf(start, end)); return super.setComposingRegion(start, end) }
+    override fun setComposingRegion(start: Int, end: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean { note(Kind.REGION, minOf(start, end)); return super.setComposingRegion(start, end, textAttribute) }
+    override fun finishComposingText(): Boolean { note(Kind.SELECT, 0); return super.finishComposingText() }
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean { note(Kind.DELETE, beforeLength); return super.deleteSurroundingText(beforeLength, afterLength) }
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean { note(Kind.DELETE, beforeLength * 2); return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength) }
+    override fun sendKeyEvent(event: android.view.KeyEvent?): Boolean {
+        when (event?.keyCode) {
+            android.view.KeyEvent.KEYCODE_DEL -> if (event.action == android.view.KeyEvent.ACTION_DOWN) note(Kind.DELETE, 2) else note(Kind.SELECT, 0)
+            in NAVIGATION_KEYS -> note(Kind.SELECT, 0)
+            // Ctrl+V, Ctrl+X, Ctrl+Z: the app pastes, cuts or undoes anywhere.
+            else -> note(if (event?.isCtrlPressed == true) Kind.ANYWHERE else Kind.INSERT, 0)
+        }
+        return super.sendKeyEvent(event)
+    }
+    override fun commitCompletion(text: android.view.inputmethod.CompletionInfo?): Boolean { note(Kind.INSERT, 0); return super.commitCompletion(text) }
+    override fun commitCorrection(correctionInfo: android.view.inputmethod.CorrectionInfo?): Boolean { note(Kind.AT, correctionInfo?.offset ?: 0); return super.commitCorrection(correctionInfo) }
+    override fun setSelection(start: Int, end: Int): Boolean { note(Kind.SELECT, 0); return super.setSelection(start, end) }
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: android.view.inputmethod.TextAttribute?): Boolean { note(Kind.AT, minOf(start, end)); return super.replaceText(start, end, text, newCursorPosition, textAttribute) }
+    // The app decides what these do (paste, cut, undo, send): anything may change.
+    override fun performContextMenuAction(id: Int): Boolean {
+        note(if (id == android.R.id.copy || id == android.R.id.selectAll) Kind.SELECT else Kind.ANYWHERE, 0)
+        return super.performContextMenuAction(id)
+    }
+    override fun performEditorAction(editorAction: Int): Boolean { note(Kind.ANYWHERE, 0); return super.performEditorAction(editorAction) }
+    override fun performHandwritingGesture(gesture: android.view.inputmethod.HandwritingGesture, executor: java.util.concurrent.Executor?, consumer: java.util.function.IntConsumer?) { note(Kind.ANYWHERE, 0); super.performHandwritingGesture(gesture, executor, consumer) }
+    override fun commitContent(inputContentInfo: android.view.inputmethod.InputContentInfo, flags: Int, opts: android.os.Bundle?): Boolean { note(Kind.INSERT, 0); return super.commitContent(inputContentInfo, flags, opts) }
+
+    private companion object {
+        val NAVIGATION_KEYS = setOf(
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_MOVE_HOME, android.view.KeyEvent.KEYCODE_MOVE_END,
+            android.view.KeyEvent.KEYCODE_SHIFT_LEFT, android.view.KeyEvent.KEYCODE_CTRL_LEFT,
+        )
+    }
+}

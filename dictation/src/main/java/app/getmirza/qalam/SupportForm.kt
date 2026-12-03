@@ -22,6 +22,16 @@ import java.util.concurrent.ExecutorService
  */
 class SupportForm(private val activity: Activity, private val api: MirzaApi, private val io: ExecutorService) {
     private val main = Handler(Looper.getMainLooper())
+    private lateinit var messageField: EditText
+
+    /** Opened from a failure's «گزارش» (alpha62): its code goes first in the message; the person writes the rest. */
+    fun prefillCode(code: String) {
+        val safe = UserErrors.safeCode(code) // the intent's extra is not trusted as it is
+        val line = tr("کد خطا: $safe", "Error code: $safe")
+        if (!messageField.text.contains(line)) messageField.setText("$line\n")
+        messageField.setSelection(messageField.text.length)
+        messageField.requestFocus()
+    }
 
     val view: View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -40,6 +50,7 @@ class SupportForm(private val activity: Activity, private val api: MirzaApi, pri
             isSingleLine = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(120))
         }
+        messageField = message
         addView(message, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         addView(contact, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         lateinit var send: TextView

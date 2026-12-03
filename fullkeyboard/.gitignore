@@ -1,0 +1,6 @@
+build/
+.gradle/
+local.properties
+.kotlin/
+# The next-word language model and its golden answers are in git since 1.0.36 (MIRZA_FORK.md); only the old test-build folder stays out.
+mirza/src/lmtest/assets/nextword_lm*

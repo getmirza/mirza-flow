@@ -1,0 +1,583 @@
+package app.getmirza.keyboard.full
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import app.getmirza.dictation.R as DictR
+import app.getmirza.qalam.dp
+import app.getmirza.qalam.tr
+
+/**
+ * Mirza's clipboard page (spec ک۱, ک۲, ک۴, ک۵, ن۵): it sits in the keys' frame like the emoji page, so the keyboard keeps
+ * its height, and the tiles scroll. Owner, 27 Nov ("compare" with Samsung's page): one thin header (the keyboard icon
+ * back to the keys, «کلیپ‌بورد», search, delete all) and under it only tiles, three side by side on a phone
+ * ([columnsFor]), read from the right: pinned items first, then the rest newest first, the newest screenshot among
+ * them by its time; every tile one size (owner, 28 Nov). A tap on a tile pastes it; a text's other shapes (digits,
+ * a card number with or without spaces) are buttons on its tile. A screenshot: a tap sends it, its pencil crops it,
+ * its bookmark keeps it. A long press selects it: the header then pins or deletes the selected tiles, and one selected tile
+ * shows its other shapes (smart paste). The kind filter opens from the title. «پاک کردن همه» asks first; pinned stay.
+ */
+@SuppressLint("ViewConstructor")
+class MirzaClipboardPanel(
+    private val context: Context,
+    private val palette: TopBarPalette,
+    private val clipboard: MirzaClipboard,
+    private val onPaste: (String) -> Unit,
+    private val onKeys: () -> Unit,
+    /** Screenshots (spec ک۵, B4): the newest one, or the first-use access offer, as the first tile; null: none. */
+    private val shots: MirzaShots? = null,
+    private val onShot: (ShotAction, Shot?) -> Unit = { _, _ -> },
+    private val search: MirzaClipSearchBar? = null,
+) {
+    /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
+    var shownItems: List<ClipItem> = emptyList()
+        private set
+    private var filter: ClipKind? = null
+    private var filtersOpen = false
+    private var confirming = false
+    /** The selected tiles' ids; the page is in select mode while it is not empty. */
+    private val selected = LinkedHashSet<Long>()
+    /** The screenshot whose long-press choices («بریدن», «فرستادن») are in the header. */
+    private var shotMenu: Shot? = null
+    private val refresh: () -> Unit = {
+        if (isShowing) render() else search?.refreshItems()
+    }
+
+    private val header = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tag = "header"
+        setPadding(context.dp(4), 0, context.dp(4), 0)
+    }
+    /** Not there by default: the kind filters (from the title), or the other shapes of the one selected tile. */
+    private val extraRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(context.dp(8), 0, context.dp(8), 0)
+    }
+    private val extra = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tag = "extra"
+        visibility = View.GONE
+        addView(extraRow)
+    }
+    private val list = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(8))
+    }
+    private val scroll = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(list)
+    }
+    private val empty = TextView(context).apply {
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(palette.icon)
+        alpha = 0.7f
+        setPadding(context.dp(24), 0, context.dp(24), 0)
+        visibility = View.GONE
+    }
+
+    val view: LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        setBackgroundColor(palette.background)
+        isClickable = true // touches never fall through to the keys underneath
+        visibility = View.GONE
+    }
+
+    init {
+        view.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(HEADER_DP)))
+        view.addView(extra, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(36)))
+        view.addView(
+            FrameLayout(context).apply {
+                addView(scroll)
+                addView(empty, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+    }
+
+    val isShowing: Boolean get() = view.visibility == View.VISIBLE
+
+    fun show(height: Int, bottomInset: Int) {
+        view.layoutParams = view.layoutParams?.apply { this.height = height }
+        view.setPadding(0, 0, 0, bottomInset)
+        view.visibility = View.VISIBLE
+        filter = null
+        filtersOpen = false
+        confirming = false
+        selected.clear()
+        shotMenu = null
+        clipboard.store.addListener(refresh)
+        clipboard.onSystemClipChanged = refresh
+        shots?.onNewest = refresh
+        shots?.refresh()
+        render()
+        scroll.scrollTo(0, 0)
+        clipboard.report("open")
+    }
+
+    fun hide() {
+        view.visibility = View.GONE
+        detach()
+    }
+
+    /** The page is hidden or replaced (a rebuilt keyboard view): it stops listening to the shared store (C5). */
+    fun detach() {
+        clipboard.store.removeListener(refresh)
+        if (clipboard.onSystemClipChanged === refresh) clipboard.onSystemClipChanged = {}
+        if (shots?.onNewest === refresh) shots.onNewest = {}
+    }
+
+    private fun items(): List<ClipItem> {
+        val saved = clipboard.store.visible()
+        val current = clipboard.shownSystemClip()?.takeIf { c -> saved.none { it.text.trim() == c.text.trim() } }
+        // The system clip is on the page also before the history has it (history off, copied while the keyboard was
+        // not running); never a clip excluded for privacy ([MirzaClipboard.shownSystemClip]).
+        val head = current?.let { ClipItem(SYSTEM_ID, it.text, MirzaClipClassifier.classify(it.text.trim()), it.copiedAt, formatted = it.formatted) }
+        return listOfNotNull(head) + saved
+    }
+
+    private fun render() {
+        // Kept screenshots show only where screenshots may show (not in private mode or a password field).
+        val pictures = shots != null && !shots.isBlocked
+        val all = items().filter { it.uri == null || pictures }
+        if (filter != null && all.none { it.kind == filter }) filter = null
+        shownItems = MirzaClipHistory.pinnedFirst(MirzaClipHistory.filter(all, filter))
+        selected.retainAll(shownItems.map { it.id }.toSet())
+        // The screenshot tile, or the access offer at first use; nothing in private mode or a password field, and not
+        // among the items of one kind. A screenshot already kept (its bookmark) shows once, as the kept item.
+        val shotRow = (shots?.takeIf { filter == null }?.pageRow() ?: MirzaShots.PageRow.None).let { row ->
+            if (row is MirzaShots.PageRow.Newest && all.any { it.uri == row.shot.uri }) MirzaShots.PageRow.None else row
+        }
+        if ((shotRow as? MirzaShots.PageRow.Newest)?.shot != shotMenu) shotMenu = null
+        val shotTile = shots?.let { shots ->
+            MirzaShotCard.build(context, palette, shots, shotRow, onMenu = { confirming = false; selected.clear(); shotMenu = it; render() }) { action, shot ->
+                // «نه، ممنون»: remembered, and the page never asks again.
+                if (action == ShotAction.NOT_NOW) { MirzaImageAccess.setDeclined(context, true); render() }
+                // In select mode a tap selects; the screenshot is no history item, so it is not sent by mistake.
+                if (selected.isNotEmpty() && action != ShotAction.ALLOW && action != ShotAction.NOT_NOW) return@build
+                if (action == ShotAction.PIN && shot != null) return@build keepShot(shot)
+                onShot(action, shot)
+            }
+        }
+        renderHeader(all)
+        renderExtra(all)
+        list.removeAllViews()
+        val columns = columnsFor(context.resources.configuration.screenWidthDp)
+        // One grid of equal tiles (owner, 28 Nov): pinned first, then texts and the screenshot together, newest first.
+        val tiles = shownItems.map(::tile).toMutableList()
+        if (shotTile != null) {
+            val taken = (shotRow as? MirzaShots.PageRow.Newest)?.shot?.takenAt
+            val at = if (taken == null) 0 else shownItems.indexOfFirst { !it.pinned && it.copiedAt < taken }.let { if (it < 0) shownItems.size else it }
+            tiles.add(at, shotTile)
+        }
+        for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
+        empty.text = when {
+            all.isNotEmpty() -> ""
+            // A direct way on, not "in settings" (alpha62): a tap turns the history on here; never in private mode or a
+            // private field (review of alpha62).
+            !MirzaClipStore.isHistoryOn(context) && clipboard.isPrivateNow() -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
+            !MirzaClipStore.isHistoryOn(context) -> HISTORY_OFF_TAP
+            else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
+        }
+        val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow()
+        empty.isClickable = off
+        empty.setOnClickListener(if (off) View.OnClickListener {
+            MirzaClipStore.setHistoryOn(context, true)
+            app.getmirza.qalam.Monitoring.event("keyboard_clipboard_history_on_from_page")
+            render()
+        } else null)
+        empty.visibility = if (all.isEmpty() && shotTile == null) View.VISIBLE else View.GONE
+    }
+
+    /** The one thin row at the top: the page's buttons, or the choices of what is selected, or the delete-all question. */
+    private fun renderHeader(all: List<ClipItem>) {
+        header.removeAllViews()
+        val side = context.dp(40)
+        fun add(v: View, width: Int = side) = header.addView(v, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.MATCH_PARENT))
+        fun label(text: String, tag: String) = header.addView(
+            textButton(text, palette.icon, null).apply { this.tag = tag; textSize = 15f; gravity = Gravity.CENTER_VERTICAL or Gravity.START },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
+        )
+        val shot = shotMenu
+        val picked = shownItems.filter { it.id in selected }
+        when {
+            confirming -> {
+                label(tr("همه جز سنجاق‌شده‌ها پاک شود؟", "Delete all but pinned?"), "question")
+                add(textButton(tr("نه", "No"), palette.icon) { confirming = false; render() }, context.dp(52))
+                add(textButton(tr("پاک کن", "Delete"), palette.accent) {
+                    confirming = false
+                    clipboard.forgetSystemClip(clipboard.store.visible().filter { !it.pinned }.map { it.text })
+                    clipboard.store.deleteUnpinned()
+                    clipboard.report("clear")
+                    render()
+                }, context.dp(72))
+            }
+            shot != null -> {
+                add(button(DictR.drawable.sol_close, tr("بستن", "Close"), "menu-close") { shotMenu = null; render() })
+                label(tr("عکس صفحه", "Screenshot"), "title")
+                add(textButton(tr("بریدن", "Crop"), palette.accent) { shotMenu = null; render(); onShot(ShotAction.CROP, shot) }.apply { tag = "crop" }, LinearLayout.LayoutParams.WRAP_CONTENT)
+                add(textButton(tr("فرستادن", "Send"), palette.accent) { shotMenu = null; render(); onShot(ShotAction.SEND, shot) }.apply { tag = "send" }, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            picked.isNotEmpty() -> {
+                add(button(DictR.drawable.sol_close, tr("بستن انتخاب", "Close selection"), "select-close") { selected.clear(); render() })
+                label(tr(Digits.toPersian("${picked.size}") + " مورد", "${picked.size} selected"), "select-count")
+                val saved = picked.filter { it.id != SYSTEM_ID }
+                if (saved.isNotEmpty() || clipboard.canPinSystemClip()) {
+                    val unpin = picked.all { it.pinned }
+                    add(button(DictR.drawable.sol_mark, if (unpin) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin"), "select-pin") { pin(picked, !unpin) })
+                }
+                if (saved.isNotEmpty()) {
+                    add(button(DictR.drawable.sol_trash, tr("پاک کردن", "Delete"), "select-delete") {
+                        clipboard.forgetSystemClip(saved.map { it.text })
+                        saved.forEach { clipboard.store.delete(it.id) }
+                        clipboard.report("delete")
+                        selected.clear()
+                        render()
+                    })
+                }
+            }
+            else -> {
+                add(button(DictR.drawable.sol_keyboard, tr("صفحه‌کلید", "Keyboard"), "keys") { onKeys() })
+                header.addView(title(all), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+                // Spec ک۱: search when there is a text item to find (images are never searched).
+                if (search != null && all.any { it.uri == null && it.kind != ClipKind.IMAGE }) {
+                    add(button(DictR.drawable.sol_search, tr("جست‌وجو", "Search"), "search") {
+                        view.visibility = View.GONE
+                        search.open { MirzaClipHistory.pinnedFirst(items()) }
+                    })
+                }
+                if (all.any { !it.pinned && it.id != SYSTEM_ID }) {
+                    add(button(DictR.drawable.sol_trash, tr("پاک کردن همه", "Delete all"), "clear") { confirming = true; render() })
+                }
+            }
+        }
+    }
+
+    /** «کلیپ‌بورد», or the kind shown now. With two kinds or more on the page, a tap opens and closes the kind filters. */
+    private fun title(all: List<ClipItem>) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tag = "title"
+        setPadding(context.dp(4), 0, context.dp(4), 0)
+        val name = filter?.let { MirzaClipboard.nameOf(it) } ?: tr("کلیپ‌بورد", "Clipboard")
+        addView(TextView(context).apply { text = name; textSize = 15f; maxLines = 1; setTextColor(if (filter != null) palette.accent else palette.icon) })
+        if (MirzaClipHistory.kindsPresent(all).size < 2) return@apply
+        addView(
+            icon(if (filtersOpen) DictR.drawable.sol_chevron_up else DictR.drawable.sol_chevron_down, palette.icon, 16),
+            LinearLayout.LayoutParams(context.dp(16), context.dp(16)).apply { marginStart = context.dp(4) },
+        )
+        contentDescription = tr("صافی نوع‌ها، ", "Filter by kind, ") + (filter?.let { MirzaClipboard.nameOf(it) } ?: tr("همه", "All"))
+        isClickable = true
+        setOnClickListener { filtersOpen = !filtersOpen; render() }
+    }
+
+    private fun renderExtra(all: List<ClipItem>) {
+        extraRow.removeAllViews()
+        val one = selected.singleOrNull()?.let { id -> shownItems.firstOrNull { it.id == id } }
+        val kinds = MirzaClipHistory.kindsPresent(all)
+        when {
+            // A password field: the item pastes as it is, without other shapes (D-5).
+            one != null -> if (!clipboard.inPasswordField) for (v in MirzaClipVariants.of(one.text, one.kind, one.formatted)) extraRow.addView(
+                TextView(context).apply {
+                    text = v.label
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(palette.accent)
+                    setPadding(context.dp(10), 0, context.dp(10), 0)
+                    background = rounded(palette.border, filled = false)
+                    contentDescription = tr("چسباندن ", "Paste ") + v.label
+                    tag = "variant"
+                    setOnClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        selected.clear()
+                        render()
+                        paste(v.text, "variant")
+                    }
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(28)).apply { marginEnd = context.dp(6) },
+            )
+            selected.isEmpty() && filtersOpen && kinds.size >= 2 -> {
+                extraRow.addView(filterChip(tr("همه", "All"), null, filter == null) { filter = null; render() })
+                for (kind in kinds) extraRow.addView(filterChip(MirzaClipboard.nameOf(kind), kind, filter == kind) { filter = kind; render() })
+            }
+        }
+        extra.visibility = if (extraRow.childCount > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun filterChip(label: String, kind: ClipKind?, selected: Boolean, onClick: () -> Unit) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(context.dp(10), 0, context.dp(10), 0)
+        background = rounded(if (selected) palette.accent else palette.border, filled = selected)
+        isClickable = true
+        contentDescription = label
+        setOnClickListener { onClick() }
+        val color = if (selected) palette.background else palette.icon
+        if (kind != null) addView(icon(MirzaClipboard.iconFor(kind), color, 14), LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply { marginEnd = context.dp(4) })
+        addView(TextView(context).apply { text = label; textSize = 12f; setTextColor(color) })
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(28)).apply { marginEnd = context.dp(6) }
+    }
+
+    /** One line of the grid: its tiles from the right, all [TILE_DP] tall; a short last line keeps the tile width. */
+    private fun gridRow(tiles: List<View>, columns: Int) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        tag = "row"
+        for (i in 0 until columns) {
+            addView(tiles.getOrNull(i) ?: View(context), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (i > 0) marginStart = context.dp(6)
+            })
+        }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(TILE_DP)).apply {
+            bottomMargin = context.dp(6)
+        }
+    }
+
+    /** A screenshot in the history: its picture, with the pencil and the bookmark (pins it, or lets the pin go). */
+    private fun pictureTile(item: ClipItem, shots: MirzaShots): View {
+        val shot = Shot(item.id, item.uri.orEmpty(), item.copiedAt)
+        val picked = item.id in selected
+        return MirzaShotCard.picture(context, palette, shots, shot, pinned = item.pinned, onLong = { select(item, true) }) { action ->
+            when {
+                selected.isNotEmpty() -> select(item, !picked)
+                action == ShotAction.PIN && !item.pinned -> keepShot(shot)
+                action == ShotAction.PIN -> {
+                    clipboard.store.pin(item.id, false) // it stays, and expires like the others
+                    clipboard.report("unpin")
+                }
+                else -> onShot(action, shot)
+            }
+        }.apply {
+            tag = item.id
+            isSelected = picked
+            if (picked) (background as? GradientDrawable)?.setStroke(context.dp(2), palette.accent)
+        }
+    }
+
+    /** The bookmark of the newest screenshot: the page keeps it, pinned, among the pinned items. */
+    private fun keepShot(shot: Shot) {
+        // Refused (review TOPROW 1, F2): say why, and count no pin.
+        val refusal = when {
+            !MirzaClipStore.isHistoryOn(context) -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
+            !MirzaClipHistory.canPin(clipboard.store.visible()) -> tr("جای سنجاق تازه نیست؛ یکی را بردارید.", "No room for another pin; unpin one first.")
+            else -> null
+        }
+        if (refusal != null) return app.getmirza.qalam.Snack.show(context, refusal)
+        clipboard.store.addImage(shot.uri, tr("عکس صفحه", "Screenshot"), shot.takenAt)
+        clipboard.report("pin")
+    }
+
+    private fun tile(item: ClipItem): View {
+        if (item.uri != null && shots != null) return pictureTile(item, shots)
+        val picked = item.id in selected
+        // The other shapes of this text, on the tile itself (owner, 28 Nov): one tap, no selecting first. Not in a
+        // password field, where the item pastes as it is (D-5).
+        val shapes = if (clipboard.inPasswordField) emptyList() else MirzaClipVariants.of(item.text, item.kind, item.formatted).take(TILE_SHAPES)
+        val marked = item.pinned || item.kind != ClipKind.TEXT
+        val kindName = MirzaClipboard.nameOf(item.kind)
+        val tile = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            // A selected tile has a thick accent border; a pinned one a thin accent border (owner, 26 Nov).
+            background = GradientDrawable().apply {
+                cornerRadius = context.dp(12).toFloat()
+                setColor(palette.pill and 0x00FFFFFF or 0x55000000)
+                setStroke(context.dp(if (picked) 2 else 1), if (picked || item.pinned) palette.accent else palette.border)
+            }
+            setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
+            minimumHeight = context.dp(TILE_DP)
+            isClickable = true
+            isSelected = picked
+            tag = item.id
+            contentDescription = listOfNotNull(
+                (if (item.kind == ClipKind.TEXT) "" else "$kindName: ") + item.text.trim().take(120),
+                tr("سنجاق‌شده", "pinned").takeIf { item.pinned },
+                tr("انتخاب‌شده", "selected").takeIf { picked },
+            ).joinToString(tr("، ", ", "))
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (selected.isNotEmpty()) select(item, !picked) else paste(item.text, "page")
+            }
+            // Owner, 27 Nov (as Samsung's page): a long press selects the tile; pin and delete are then in the header.
+            setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                select(item, true)
+                true
+            }
+        }
+        // The screen reader's own way into select mode, without a long press.
+        if (!picked) ViewCompat.addAccessibilityAction(tile, tr("انتخاب", "Select")) { _, _ -> select(item, true); true }
+        tile.addView(
+            TextView(context).apply {
+                text = item.text
+                textSize = 14f
+                maxLines = when {
+                    shapes.isNotEmpty() -> MAX_LINES - 2
+                    marked -> MAX_LINES - 1
+                    else -> MAX_LINES
+                }
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(palette.icon)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        if (marked) {
+            // The last line of the tile: the kind's icon (not for plain text) and a small pin mark.
+            val marks = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            if (item.kind != ClipKind.TEXT) marks.addView(
+                icon(MirzaClipboard.iconFor(item.kind), palette.accent, 14).apply { contentDescription = kindName },
+                LinearLayout.LayoutParams(context.dp(14), context.dp(14)),
+            )
+            marks.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+            if (item.pinned) marks.addView(
+                icon(DictR.drawable.sol_mark, palette.accent, 14).apply { tag = "pin" },
+                LinearLayout.LayoutParams(context.dp(14), context.dp(14)),
+            )
+            tile.addView(marks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(18)))
+        }
+        if (shapes.isNotEmpty()) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            shapes.forEachIndexed { i, v ->
+                row.addView(
+                    TextView(context).apply {
+                        text = shapeLabel(v)
+                        textSize = 11f
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(palette.accent)
+                        background = rounded(palette.border, filled = false)
+                        contentDescription = tr("چسباندن ", "Paste ") + v.label
+                        tag = "shape"
+                        isClickable = true
+                        setOnClickListener {
+                            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (selected.isNotEmpty()) select(item, !picked) else paste(v.text, "variant")
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = context.dp(4) },
+                )
+            }
+            tile.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(26)).apply { topMargin = context.dp(4) })
+        }
+        return tile
+    }
+
+    /** A shape's name on a tile: its short name («۱۲۳», «123» for the digit shapes), or its own short name. */
+    private fun shapeLabel(v: MirzaClipVariants.Variant): String = v.short ?: v.label
+
+    private fun select(item: ClipItem, on: Boolean) {
+        confirming = false
+        shotMenu = null
+        if (on) selected += item.id else selected -= item.id
+        render()
+    }
+
+    /** Pins or unpins the selected tiles and leaves select mode. */
+    private fun pin(items: List<ClipItem>, on: Boolean) {
+        for (item in items) when {
+            item.pinned == on -> Unit
+            // The system clip is not in the history yet: keep it, pinned, if it may be kept (checked again there).
+            item.id == SYSTEM_ID -> clipboard.pinSystemClip()
+            else -> clipboard.store.pin(item.id, on)
+        }
+        clipboard.report(if (on) "pin" else "unpin")
+        selected.clear()
+        render()
+    }
+
+    private fun paste(text: String, source: String) {
+        onPaste(text)
+        clipboard.report("paste", source)
+    }
+
+    private fun textButton(label: String, color: Int, onClick: (() -> Unit)?) = TextView(context).apply {
+        text = label
+        textSize = 13f
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setTextColor(color)
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        if (onClick != null) {
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun button(res: Int, description: String, tag: String, onClick: () -> Unit) = icon(res, palette.icon, 20).apply {
+        scaleType = ImageView.ScaleType.CENTER
+        contentDescription = description
+        this.tag = tag
+        isClickable = true
+        setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onClick()
+        }
+    }
+
+    private fun icon(res: Int, tint: Int, sizeDp: Int) = ImageView(context).apply {
+        setImageResource(res)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        maxWidth = context.dp(sizeDp)
+        maxHeight = context.dp(sizeDp)
+        adjustViewBounds = true
+    }
+
+    private fun rounded(color: Int, filled: Boolean) = GradientDrawable().apply {
+        cornerRadius = context.dp(12).toFloat()
+        if (filled) setColor(color) else setStroke(context.dp(1), color)
+    }
+
+    companion object {
+        /** The empty page with the history off: what is off and the tap that turns it on (alpha62). */
+        val HISTORY_OFF_TAP: String get() = tr("سابقه‌ی کلیپ‌بورد خاموش است؛ برای روشن کردن بزنید.", "Clipboard history is off; tap to turn it on.")
+        /** The id of the system clip shown before the history has it. */
+        const val SYSTEM_ID = -1L
+
+        /** The header's height: one thin row. */
+        const val HEADER_DP = 40
+
+        /** A tile is at least this tall (five lines of text), so a short text and a picture make an even grid. */
+        const val TILE_DP = 116
+        const val MAX_LINES = 5
+
+        /** At most this many other shapes on a tile; all of them show above the tiles when it is selected. */
+        const val TILE_SHAPES = 2
+
+        /**
+         * Tiles side by side for a keyboard this wide: three on a phone held upright (owner, 27 Nov, as Samsung's
+         * page), two on a narrow one (under 340 dp), up to six on a wide screen.
+         */
+        fun columnsFor(widthDp: Int): Int = if (widthDp < 340) 2 else (widthDp / 130).coerceIn(3, 6)
+    }
+}

@@ -1,0 +1,404 @@
+package app.getmirza.keyboard.full
+
+import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.tr
+import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.keyboards.Keyboard
+import com.menny.android.anysoftkeyboard.AnyApplication
+import com.menny.android.anysoftkeyboard.R as AskR
+import com.anysoftkeyboard.rx.TestRxSchedulers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import android.app.Activity
+import java.io.File
+
+/**
+ * The owner's 26 Nov list on the real keyboard (keyboard/SPEC_TESTS.md, rows م۳, ظ۶, ع۱, ب۶):
+ * 2. the language key keeps its place on every alphabet layout; a long press on space switches language (setting, on by default);
+ * 3. every keyboard has the height of the Persian letters;
+ * 7. the number and phone pads have backspace at the top of the right-hand column and enter at the bottom.
+ * Driven through the real service on a fake field, the real view receives a touch, and the real settings page.
+ */
+@RunWith(AnySoftKeyboardRobolectricTestRunner::class)
+@Config(
+    sdk = [36],
+    application = MirzaBackspaceTest.TestApp::class,
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowTestWordList::class],
+)
+class MirzaKeyLayoutTest {
+    private val kb = KeyboardHarness()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    @Before
+    fun setUp() {
+        Keyboard.sMirzaNumberRowShown = true
+        MirzaSpaceLanguage.set(context, true)
+        kb.start()
+    }
+
+    @After
+    fun tearDown() {
+        kb.stop()
+        MirzaSpaceLanguage.set(context, true)
+        Keyboard.sMirzaNumberRowShown = true
+    }
+
+    private fun locale() = kb.service.keys().defaultDictionaryLocale.orEmpty()
+    private fun keys() = kb.service.keys().keys
+    private fun width() = kb.service.keys().minWidth.toDouble()
+
+    /** The language key's left edge and width as shares of the keyboard's width. */
+    private fun languageSpot(): Pair<Double, Double> {
+        val key = keys().first { it.primaryCode == KeyCodes.MODE_ALPHABET }
+        return key.x / width() to key.width / width()
+    }
+
+    // ---- The language key's place (owner, 26 Nov: "the position of the language-switch key changes") ----
+
+    @Test
+    fun `the language key has the same place and width on persian, english and arabic letters and on the symbols pages`() {
+        val spots = linkedMapOf<String, Pair<Double, Double>>()
+        spots["persian letters"] = languageSpot()
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        spots["english letters"] = languageSpot()
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
+        spots["arabic letters"] = languageSpot()
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("Persian again: ${locale()}", locale().startsWith("fa"))
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        spots["persian symbols"] = languageSpot()
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English from the Persian letters: ${locale()}", locale().startsWith("en"))
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        spots["english symbols"] = languageSpot()
+
+        val (left, width) = spots.values.first()
+        for ((name, spot) in spots) {
+            assertEquals("$name: left edge ${spot.first} against ${spots.keys.first()} $left", left, spot.first, 0.01)
+            assertEquals("$name: width ${spot.second} against $width", width, spot.second, 0.01)
+        }
+        // Persian letters: symbols at the left, the language key next to it (a 9 per cent key, less the gaps between keys).
+        assertTrue("the language key is the second key from the left: $left", left in 0.10..0.14)
+        assertTrue("the language key is about a tenth wide: $width", width in 0.07..0.10)
+    }
+
+    // ---- Space and the language (owner, 26 Nov: "like Samsung"; 27 Nov: "You did not build language switching with
+    // space correctly. Samsung's way: we hold the space bar and move left and right.") ----
+
+    private fun longPress(key: Keyboard.Key) {
+        kb.attachWindow()
+        val view = kb.service.inputView as View
+        val x = Keyboard.Key.getCenterX(key).toFloat()
+        val y = Keyboard.Key.getCenterY(key).toFloat()
+        val down = SystemClock.uptimeMillis()
+        view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1500))
+        TestRxSchedulers.foregroundAdvanceBy(1500)
+        view.dispatchTouchEvent(MotionEvent.obtain(down, down + 1500, MotionEvent.ACTION_UP, x, y, 0))
+        kb.idle()
+    }
+
+    private fun spaceKey() = keys().first { it.primaryCode == KeyCodes.SPACE }
+
+    /** [MirzaSpaceLanguageSlideTest] has the slide itself; here the default and the long press that no longer switches. */
+    @Test
+    fun `the space language setting is on by default and a long press on the space bar switches no language`() {
+        assertTrue("the setting is on by default", MirzaSpaceLanguage.isOn(context))
+        assertTrue("and read into memory", MirzaSpaceLanguage.on)
+        assertTrue("Persian first: ${locale()}", locale().startsWith("fa"))
+        longPress(spaceKey())
+        assertTrue("a long press on space keeps Persian: ${locale()}", locale().startsWith("fa"))
+        longPress(spaceKey())
+        assertTrue("again: ${locale()}", locale().startsWith("fa"))
+    }
+
+    @Test
+    fun `the space language setting is kept when turned off and a long press still switches nothing`() {
+        MirzaSpaceLanguage.set(context, false)
+        kb.settle()
+        assertTrue("off in memory", !MirzaSpaceLanguage.on)
+        assertTrue("the setting reads off after a restart", !MirzaSpaceLanguage.isOn(context))
+        MirzaSpaceLanguage.load(context)
+        assertTrue("and loads as off", !MirzaSpaceLanguage.on)
+        longPress(spaceKey())
+        assertTrue("no language change: ${locale()}", locale().startsWith("fa"))
+        MirzaSpaceLanguage.set(context, true)
+        assertTrue(MirzaSpaceLanguage.on)
+    }
+
+    @Test
+    fun `the space language setting is in the languages page of the settings`() {
+        val title = tr("عوض کردن زبان با فاصله", "Switch language with space")
+        val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[0].view!!
+        assertTrue("the languages page has «$title»", kb.views(page).any { (it as? TextView)?.text == title })
+    }
+
+    // ---- Height (owner, 26 Nov: "the height of the symbol keys changes in English") ----
+
+    @Test
+    fun `every keyboard has the height of the persian letters`() {
+        val reference = kb.service.keys().height
+        assertTrue("the Persian letters have a height", reference > 0)
+        val heights = linkedMapOf<String, Int>()
+        heights["persian letters"] = kb.service.keys().height
+        kb.press(KeyCodes.MODE_ALPHABET)
+        heights["english letters"] = kb.service.keys().height
+        kb.press(KeyCodes.MODE_ALPHABET)
+        heights["arabic letters"] = kb.service.keys().height
+        kb.press(KeyCodes.MODE_ALPHABET)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        heights["persian symbols"] = kb.service.keys().height
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        heights["english symbols"] = kb.service.keys().height
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+        heights["number pad"] = kb.service.keys().height
+        kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+        heights["phone pad"] = kb.service.keys().height
+        for ((name, height) in heights) assertEquals("$name: height $height against the Persian letters $reference", reference, height)
+    }
+
+    /** Every key of the keyboard now showing, not only the total: one height per keyboard, the Persian letters' height. */
+    private fun keyHeights(): Set<Int> = keys().map { it.height }.toSet()
+
+    @Test
+    fun `every key of every keyboard is as tall as the persian letter keys, at each keyboard height setting`() {
+        for (percent in MirzaKeyboardHeight.PERCENTS) {
+            AnyApplication.prefs(context).getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).set(percent)
+            kb.closeAndOpen()
+            val reference = keyHeights()
+            assertEquals("$percent%: the Persian letters have one key height", 1, reference.size)
+            kb.press(KeyCodes.MODE_ALPHABET)
+            assertEquals("$percent%: English letters", reference, keyHeights())
+            kb.press(KeyCodes.MODE_SYMBOLS)
+            assertEquals("$percent%: English symbols", reference, keyHeights())
+            kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+            kb.press(KeyCodes.MODE_ALPHABET)
+            kb.press(KeyCodes.MODE_ALPHABET)
+            assertTrue("back to Persian: ${locale()}", locale().startsWith("fa"))
+            kb.press(KeyCodes.MODE_SYMBOLS)
+            assertEquals("$percent%: Persian symbols", reference, keyHeights())
+            kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+            assertEquals("$percent%: number pad", reference, keyHeights())
+            kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+            assertEquals("$percent%: phone pad", reference, keyHeights())
+        }
+        AnyApplication.prefs(context).getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).set(100)
+    }
+
+    /**
+     * With the number row off the letters have four rows. The symbols pages keep their digit row (Samsung, owner 27 Nov:
+     * "in English and in Persian the symbols are the same in number"), so English and Persian symbols share one key height;
+     * the phone pad keeps the letters' key height.
+     */
+    @Test
+    fun `with the number row off english symbols match persian symbols and the phone pad keeps the letter key height`() {
+        MirzaNumberRow.set(context, false)
+        kb.closeAndOpen()
+        val reference = keyHeights()
+        assertEquals("the Persian letters have one key height", 1, reference.size)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persianSymbols = keyHeights()
+        assertEquals("the Persian symbols have one key height: $persianSymbols", 1, persianSymbols.size)
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        assertEquals("English letters", reference, keyHeights())
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("English symbols keep their digits", keys().any { it.primaryCode == '1'.code })
+        assertEquals("English symbols", persianSymbols, keyHeights())
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+        kb.settle()
+        assertTrue("the phone pad shows", keys().none { it.primaryCode == '('.code })
+        assertEquals("phone pad", reference, keyHeights())
+        MirzaNumberRow.set(context, true)
+    }
+
+    // ---- Symbols (owner, 27 Nov: "in English and in Persian the symbols are the same in number", Samsung) ----
+
+    /** Each row, top to bottom: its top and its key count. */
+    private fun rows(): List<Pair<Int, Int>> = keys().groupBy { it.y }.toSortedMap().map { (y, row) -> y to row.size }
+
+    private fun codes() = keys().map { it.primaryCode }.toSet()
+
+    @Test
+    fun `english symbols have the rows of the persian symbols on both pages`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persian1 = rows()
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        val persian2 = rows()
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("page 1: five rows like the Persian page", 5, rows().size)
+        assertEquals("page 1 rows (top, keys)", persian1, rows())
+        for (c in "1234567890+×÷=/_<>[]!@#\$%^&*()-'\":;,?") assertTrue("English page 1 has $c", c.code in codes())
+        assertFalse("English page 1 has no Persian digits", 0x6F1 in codes())
+        fun backLabel() = keys().first { it.primaryCode == KeyCodes.KEYBOARD_MODE_CHANGE }.label?.toString()
+        assertEquals("the key back to the letters says ABC, like Samsung", "ABC", backLabel())
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("page 2 rows (top, keys)", persian2, rows())
+        for (c in "`~\\|{}€£¥") assertTrue("English page 2 has $c", c.code in codes())
+        assertEquals("page 2: the key back to the letters says ABC", "ABC", backLabel())
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("the page key goes back to page 1, not to a third page", '$'.code in codes() && '1'.code in codes())
+        assertEquals("page 1 again (top, keys)", persian1, rows())
+    }
+
+    /** Owner, 27 Nov: "the half-space key has become very messy and ugly" (◂|▸ drawn from three fonts). */
+    @Test
+    fun `the half-space key shows one icon, not a text of three characters, on the letters and both symbols pages`() {
+        fun halfSpace() = keys().first { it.primaryCode == 0x200C }
+        assertTrue("Persian letters: ${locale()}", locale().startsWith("fa"))
+        for (page in listOf("letters", "symbols page 1", "symbols page 2")) {
+            val key = halfSpace()
+            assertTrue("$page: no text label, got '${key.label}'", key.label.isNullOrEmpty())
+            assertTrue("$page: an icon", key.icon != null)
+            kb.press(KeyCodes.MODE_SYMBOLS)
+        }
+    }
+
+    /** Owner, 27 Nov: "when you register it among the keyboards there must be just one", not one per language. */
+    @Test
+    fun `the phone lists one mirza keyboard, not one per language`() {
+        assertTrue(com.anysoftkeyboard.ime.AnySoftKeyboardKeyboardSwitchedListener.sMirzaOneSystemEntry)
+    }
+
+    /** Owner, 27 Nov (Samsung setup list still showed «انگلیسی»): the earlier per-language entries are cleared on start. */
+    @Test
+    fun `starting clears the per-language entries an earlier version added`() {
+        val cleared = mutableListOf<String>()
+        val real = MirzaOneSystemEntry.clear
+        MirzaOneSystemEntry.clear = { _, id -> cleared += id }
+        try {
+            MirzaOneSystemEntry.start(context)
+            assertEquals("the app start clears this keyboard's entries", listOf(MirzaOneSystemEntry.imeId(context)), cleared)
+            assertEquals("the declared keyboard id", "app.getmirza.keyboard/app.getmirza.qalam.FlowKeyboardService", cleared.single())
+            cleared.clear()
+            kb.stop()
+            kb.start()
+            assertEquals("the keyboard's own start clears them too", 1, cleared.size)
+        } finally {
+            MirzaOneSystemEntry.clear = real
+        }
+    }
+
+    @Test
+    fun `the heights stay equal with the number row off`() {
+        MirzaNumberRow.set(context, false)
+        kb.closeAndOpen()
+        val reference = kb.service.keys().height
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertEquals("English with the number row off", reference, kb.service.keys().height)
+        kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+        assertEquals("phone pad with the number row off", reference, kb.service.keys().height)
+        MirzaNumberRow.set(context, true)
+    }
+
+    // ---- Number and phone pads (owner, 26 Nov: "backspace must be at the very top") ----
+
+    private fun field(type: Int) = EditorInfo().apply {
+        packageName = "ir.bank.mobile"
+        inputType = type
+    }
+
+    /** The right-hand column, top to bottom, as the person sees it. */
+    private fun rightColumn(): List<Int> {
+        val right = keys().maxOf { it.x + it.width }
+        return keys().filter { it.x + it.width == right }.sortedBy { it.y }.map { it.primaryCode }
+    }
+
+    @Test
+    fun `the number and phone pads have backspace at the top right and enter at the bottom right`() {
+        for ((name, info) in listOf("number" to field(EditorInfo.TYPE_CLASS_NUMBER), "phone" to field(EditorInfo.TYPE_CLASS_PHONE))) {
+            kb.open(info)
+            kb.settle()
+            val column = rightColumn()
+            assertEquals("$name pad: right column ${column.map { it.toChar() }}", KeyCodes.DELETE, column.first())
+            assertEquals("$name pad: enter at the bottom right", KeyCodes.ENTER, column.last())
+            val codes = keys().map { it.primaryCode }.toSet()
+            for (digit in '0'..'9') assertTrue("$name pad has $digit", digit.code in codes)
+        }
+    }
+
+    /** Review (PR #75): a symbols page with the letters' row count has the letters' row positions, pixel for pixel. */
+    @Test
+    fun `the persian symbols have the same row positions as the persian letters`() {
+        fun rowTops() = keys().map { it.y }.distinct().sorted()
+        val letters = rowTops()
+        val lettersHeight = kb.service.keys().height
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
+        assertEquals("row positions of the Persian symbols", letters, rowTops())
+        assertEquals("height of the Persian symbols", lettersHeight, kb.service.keys().height)
+    }
+
+    /** Review (PR #75): the language key and a space long press on a symbols page go to the next language, not the same one. */
+    @Test
+    fun `the language key on a persian symbols page goes to the next language`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("from the symbols page the next language is English: ${locale()}", locale().startsWith("en"))
+    }
+
+    /** Owner, 27 Nov: the slide switches (MirzaSpaceLanguageSlideTest has the symbols page); the long press does not. */
+    @Test
+    fun `a long press on space on a persian symbols page switches no language`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("a Persian symbols page («؟»)", keys().any { it.primaryCode == '؟'.code })
+        longPress(spaceKey())
+        assertTrue("still the Persian symbols page: ${locale()}", keys().any { it.primaryCode == '؟'.code })
+    }
+
+    /** Review (PR #75): the comma stays reachable on the number pad, on the long press of the period. */
+    @Test
+    fun `the number pad keeps the comma on the long press of the period`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+        kb.settle()
+        val period = keys().first { it.primaryCode == '.'.code }
+        assertTrue("the period's long press offers a comma: ${period.popupCharacters}", period.popupCharacters?.contains(',') == true)
+    }
+
+    /** Review (PR #75): the e-mail row keeps the engine's shifted code of the @ key (comma when shifted). */
+    @Test
+    fun `the e-mail row keeps the shifted code of the at key`() {
+        val row = File("../ime/app/src/main/res/xml/ext_kbd_bottom_row_aosp.xml").readText()
+            .split("keyboard_mode_email").last().substringBefore("</Row>")
+        assertTrue("@ key with shifted code 44: $row", Regex("codes=\"64\"[^>]*ask:shiftedCodes=\"44\"").containsMatchIn(row))
+    }
+
+    @Test
+    fun `the number pad keeps the persian digits of a persian field`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+        kb.settle()
+        assertFalse("a number pad has no Persian letters", keys().any { it.primaryCode in 0x0600..0x06FF })
+        assertTrue("the digit keys type", keys().any { it.primaryCode == '1'.code })
+        kb.press('1'.code)
+        assertEquals("1", kb.field.value)
+    }
+}

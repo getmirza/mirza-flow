@@ -34,6 +34,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
+    /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
+    var englishToolExplained: Boolean
+        get() = prefs.getBoolean("english_tool_explained", false)
+        set(value) = prefs.edit().putBoolean("english_tool_explained", value).apply()
+
     /** The server ended the session (a refused renewal): the next screen explains it once, then clears this. */
     var sessionEndedNotice: Boolean
         get() = prefs.getBoolean("session_ended_notice", false)
@@ -128,6 +133,22 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putString("user_id", value).apply()
 
     /**
+     * The last subscription status read from the server, as «user id, newline, JSON», so the keyboard app's status
+     * card can show it at once while it reads it again (owner, 1 Dec: the card was empty while loading).
+     */
+    var subscriptionCache: String
+        get() = prefs.getString("subscription_cache", "").orEmpty()
+        set(value) = prefs.edit().putString("subscription_cache", value).apply()
+
+    /**
+     * The gift («gift») or a package («plan») ran out since it was last seen active; empty otherwise. The keyboard
+     * app's Settings shows a card about it until «اشتراک‌ها» is opened (owner, 1 Dec).
+     */
+    var subscriptionEnded: String
+        get() = prefs.getString("subscription_ended", "").orEmpty()
+        set(value) = prefs.edit().putString("subscription_ended", value).apply()
+
+    /**
      * The account whose library record and conversations are kept on this phone ([userId] at the time). Empty until the
      * first signed-in run after this was added; then it takes the signed-in account as it is.
      */
@@ -170,6 +191,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getInt(KEY_BUBBLE_Y, -1)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
 
+    /** The first-run funnel's steps and dead ends already sent ([FirstRun]), one per line; never any text. */
+    var firstRunSent: String
+        get() = prefs.getString("first_run_sent", "").orEmpty()
+        set(value) = prefs.edit().putString("first_run_sent", value).apply()
+
     /** When the app was first opened (ms); 0 until then. The start of "time to first dictation". */
     var firstOpenAtMs: Long
         get() = prefs.getLong("first_open_at_ms", 0L)
@@ -199,7 +225,7 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("first_dictation_counted", false)
         set(value) = prefs.edit().putBoolean("first_dictation_counted", value).apply()
 
-    /** The first run's bubble choice («دکمهٔ شناور»): kept until the run ends, so a rebuilt page still has it. */
+    /** The first run's bubble choice («دکمه‌ی شناور»): kept until the run ends, so a rebuilt page still has it. */
     var onboardingBubble: Boolean
         get() = prefs.getBoolean("onboarding_bubble", false)
         set(value) = prefs.edit().putBoolean("onboarding_bubble", value).apply()

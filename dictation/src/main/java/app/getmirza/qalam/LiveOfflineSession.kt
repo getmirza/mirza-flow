@@ -31,11 +31,13 @@ class LiveOfflineSession(
     /** Touched only on [worker]. */
     private var live: LiveStream? = null
     private var shown = ""
+    /** Each phrase has its own stream; every stream names the model it is bound to ([LiveStream.model]). */
+    private val seen = SessionModel()
 
     init {
         worker.execute {
             try {
-                live = decoder.openLive()
+                live = open()
                 if (!cancelled) listener.onOpen()
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)
@@ -92,6 +94,9 @@ class LiveOfflineSession(
     /** The last words are decoded after the user stops; on a slow phone that can take a moment. */
     override val finishGraceMs: Long get() = 20_000
     override val onDevice: Boolean get() = true
+    override val model: OfflineModelInfo? get() = seen.model
+
+    private fun open(): LiveStream = decoder.openLive().also { seen.saw(it.model) }
 
     /** Runs [block] on the worker unless the session is over; a model failure ends the dictation with an error. */
     private fun run(block: () -> Unit) {
@@ -123,6 +128,6 @@ class LiveOfflineSession(
         live = null
         shown = ""
         if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text ")) else listener.onMessage(ServerMessage.Partial(""))
-        if (!last && !cancelled) live = decoder.openLive()
+        if (!last && !cancelled) live = open()
     }
 }
