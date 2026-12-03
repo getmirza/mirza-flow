@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
 import app.getmirza.keyboard.GiftCard
+import app.getmirza.keyboard.StatusCard
+import app.getmirza.keyboard.StatusKind
 import app.getmirza.keyboard.KeyboardPlansCard
 import app.getmirza.keyboard.SubscriptionPlan
 import app.getmirza.keyboard.SubscriptionsActivity
@@ -125,113 +127,80 @@ class MirzaSubscriptionsPageTest {
         assertTrue(texts(c.view).contains("در حال گرفتن وضعیت…"))
     }
 
-    // ---- Settings (owner, 1 Dec): «اشتراک‌ها» is a row with the status; a card on top only when something needs doing ----
+    // ---- The main screen (owner, 3 Dec; replaces the 1 Dec row-caption rule): one status card, always shown ----
 
-    private fun settingsCard(io: Executor, captions: MutableList<String>, fetch: () -> DictationSubscription) =
-        GiftCard(activity, prefs, MirzaApi(prefs), io, onSignIn = {}, onStatus = { captions += it }, fetch = fetch)
+    private fun statusCard(io: Executor, onSignedOut: () -> Unit = {}, fetch: () -> DictationSubscription) =
+        StatusCard(activity, prefs, MirzaApi(prefs), io, onSignIn = {}, onSignedOut = onSignedOut, fetch = fetch)
 
-    @Test fun `on Settings the status is the row's caption and no card shows in the normal state`() {
-        val captions = ArrayList<String>()
+    @Test fun `the status card always shows - loading, then the gift with its bar, end date and «جزئیات»`() {
         val io = Held()
-        val c = settingsCard(io, captions) { gift(2700) }
+        val c = statusCard(io) { gift(2700) }
         c.refresh()
-        assertEquals("در حال گرفتن وضعیت…", captions.last())
-        assertEquals(View.GONE, c.view.visibility)
+        assertEquals(View.VISIBLE, c.view.visibility)
+        assertEquals(StatusKind.LOADING, c.face!!.kind)
+        assertTrue(texts(c.view).toString(), texts(c.view).contains("در حال گرفتن وضعیت…"))
         io.runAll()
-        assertEquals("هدیه‌ی ثبت‌نام: ۴۵ دقیقه مانده", captions.last())
-        assertEquals(View.GONE, c.view.visibility)
-        prefs.subscriptionCache = "" // never had one: no «ran out» card (that case is its own test)
-        settingsCard(Executor { it.run() }, captions) { none }.also { it.refresh(); assertEquals(View.GONE, it.view.visibility) }
-        assertEquals("اشتراک ندارید", captions.last())
-        // Hamidi, 2 Dec: «وضعیت گرفته نشد» stood alone with nothing to do. A failure now says how to try again, and the
-        // card shows its «دوباره».
-        val failed = settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }.also { it.refresh() }
-        assertEquals("وضعیت گرفته نشد؛ برای دوباره بزنید", captions.last())
-        assertTrue(failed.failed)
-        assertEquals(View.VISIBLE, failed.view.visibility)
+        assertEquals(View.VISIBLE, c.view.visibility)
+        val t = texts(c.view)
+        assertTrue(t.toString(), t.contains("هدیه‌ی ثبت‌نام"))
+        assertTrue(t.toString(), t.contains("۴۵ دقیقه مانده"))
+        assertTrue(t.toString(), t.any { it.startsWith("تا ") })
+        assertTrue(t.toString(), t.contains("جزئیات"))
+        assertTrue("a bar", all(c.view).any { it is android.widget.ProgressBar && !(it as android.widget.ProgressBar).isIndeterminate })
+    }
+
+    @Test fun `while read again the last known status shows, and a failed read keeps it with a note`() {
+        Held().let { io -> statusCard(io) { gift(2700) }.apply { refresh(); io.runAll() } }
+        val io = Held()
+        val c = statusCard(io) { throw IOException("offline") }
+        c.refresh()
+        assertTrue(texts(c.view).toString(), texts(c.view).contains("۴۵ دقیقه مانده"))
+        assertTrue(texts(c.view).toString(), texts(c.view).contains("در حال به‌روز کردن…"))
+        io.runAll()
+        assertTrue(texts(c.view).toString(), texts(c.view).contains("۴۵ دقیقه مانده"))
+        assertTrue(texts(c.view).toString(), texts(c.view).any { it.contains("گرفته نشد") })
+        prefs.subscriptionCache = ""
+        val failed = statusCard(Executor { it.run() }) { throw IOException("offline") }.also { it.refresh() }
+        assertEquals(StatusKind.FAILED, failed.face!!.kind)
         assertTrue(texts(failed.view).toString(), texts(failed.view).contains("دوباره"))
     }
 
-    // Review of alpha61, findings 2 and 5: a failed read with a known status says how to try again too, and a read in
-    // progress is no failure (a tap on the row then starts no second read).
-    @Test fun `a failed read with a known status shows the retry caption, and loading clears the failure`() {
-        val captions = ArrayList<String>()
-        Held().let { io -> settingsCard(io, captions) { gift(2700) }.apply { refresh(); io.runAll() } }
-        val c = settingsCard(Executor { it.run() }, captions) { throw IOException("offline") }
-        c.refresh()
-        assertEquals("وضعیت گرفته نشد؛ برای دوباره بزنید", captions.last())
-        assertTrue(c.failed)
-        val held = Held()
-        val again = settingsCard(held, captions) { gift(2700) }
-        prefs.subscriptionCache = ""
-        again.draw(null, read = false)
-        assertTrue(again.failed)
-        again.refresh()
-        assertFalse("loading is no failure", again.failed)
-    }
-
-    // Hamidi, 2 Dec (alpha53): his account had been merged into another on 30 Nov, so the sign-in server refused the
-    // saved session at the first open (signed_out, refresh_refused). Settings was already drawn signed in, and the
-    // status read failed with 401: «وضعیت گرفته نشد» under a signed-in avatar. Now the card notices the sign-out:
-    // it shows the sign-in, says the session ended, and tells the page to draw the account again.
+    // Hamidi, 2 Dec: the session ended while the status was read (his account was merged): the sign-in, not a dead status.
     @Test fun `a session that ends while the status is read shows the sign-in, not a dead status`() {
-        val captions = ArrayList<String>()
         var redrawn = 0
-        val c = GiftCard(activity, prefs, MirzaApi(prefs), Executor { it.run() }, onSignIn = {}, onStatus = { captions += it },
-            onSignedOut = { redrawn++ }, fetch = {
-                MirzaApi(prefs).auth.signOut()
-                prefs.sessionEndedNotice = true
-                throw app.getmirza.qalam.ApiException(401, "Your session has expired")
-            })
+        val c = statusCard(Executor { it.run() }, onSignedOut = { redrawn++ }) {
+            MirzaApi(prefs).auth.signOut()
+            prefs.sessionEndedNotice = true
+            throw app.getmirza.qalam.ApiException(401, "Your session has expired")
+        }
         c.refresh()
         assertEquals(1, redrawn)
-        assertEquals("نشست شما تمام شد؛ دوباره وارد شوید", captions.last())
-        assertEquals(View.VISIBLE, c.view.visibility)
+        assertEquals(StatusKind.SESSION_ENDED, c.face!!.kind)
         assertTrue(texts(c.view).toString(), texts(c.view).contains("ورود"))
         assertFalse(texts(c.view).toString(), texts(c.view).any { it.contains("وضعیت گرفته نشد") })
+        prefs.sessionEndedNotice = false
     }
 
-    @Test fun `on Settings a low gift shows the orange card`() {
-        val captions = ArrayList<String>()
-        val c = settingsCard(Executor { it.run() }, captions) { gift(480) }
-        c.refresh()
-        assertEquals(View.VISIBLE, c.view.visibility)
-        assertTrue(texts(c.view).contains("هدیه رو به تمام شدن است"))
-        assertEquals("هدیه‌ی ثبت‌نام: ۸ دقیقه مانده", captions.last())
-    }
-
-    @Test fun `on Settings offline on with time left shows the card with the way back online`() {
-        prefs.useOfflineModel = true
-        val c = settingsCard(Executor { it.run() }, ArrayList()) { gift(2700) }
-        c.refresh()
-        assertEquals(View.VISIBLE, c.view.visibility)
-        tap(c.view, "برگشت به آنلاین")
-        assertFalse(prefs.useOfflineModel)
-        assertEquals("the card goes once nothing needs doing", View.GONE, c.view.visibility)
-    }
-
-    @Test fun `on Settings a gift that ran out shows the card until the subscriptions page is opened`() {
-        settingsCard(Executor { it.run() }, ArrayList()) { gift(600 + 2000) }.refresh()
-        val c = settingsCard(Executor { it.run() }, ArrayList()) { none }
-        c.refresh()
-        assertEquals(View.VISIBLE, c.view.visibility)
-        val t = texts(c.view)
-        assertTrue(t.toString(), t.contains("هدیه تمام شد"))
-        assertTrue(t.toString(), t.contains("دیدن اشتراک‌ها"))
-        prefs.subscriptionEnded = "" // what «اشتراک‌ها» does when it opens
-        c.refresh()
-        assertEquals(View.GONE, c.view.visibility)
-    }
-
-    // Hamidi, 2 Dec: signed out, the next step is the sign-in, so the card with its button shows on Settings too.
-    @Test fun `signed out, the row invites to sign in and the card offers it`() {
+    @Test fun `a low gift warns and offers «تمدید», an ended gift offers «خرید», signed out offers «ورود»`() {
+        val low = statusCard(Executor { it.run() }) { gift(480) }.also { it.refresh() }
+        assertEquals(StatusKind.LOW, low.face!!.kind)
+        assertTrue(texts(low.view).toString(), texts(low.view).contains("تمدید"))
+        statusCard(Executor { it.run() }) { gift(600 + 2000) }.refresh()
+        val ended = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
+        assertEquals(StatusKind.ENDED, ended.face!!.kind)
+        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("هدیه تمام شد"))
+        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("خرید"))
         prefs.accessToken = ""
-        val captions = ArrayList<String>()
-        val c = settingsCard(Executor { it.run() }, captions) { none }
-        c.refresh()
-        assertEquals(View.VISIBLE, c.view.visibility)
-        assertTrue(texts(c.view).contains("ورود و گرفتن هدیه"))
-        assertEquals("با ورود، یک هفته دیکته‌ی رایگان", captions.last())
+        val out = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
+        assertEquals(View.VISIBLE, out.view.visibility)
+        assertEquals(StatusKind.SIGNED_OUT, out.face!!.kind)
+        assertTrue(texts(out.view).toString(), texts(out.view).contains("ورود"))
+    }
+
+    @Test fun `the whole card is one button with a screen-reader name`() {
+        val c = statusCard(Executor { it.run() }) { gift(2700) }.also { it.refresh() }
+        assertTrue(c.view.isClickable)
+        assertTrue(c.view.contentDescription.toString(), c.view.contentDescription.toString().contains("۴۵ دقیقه مانده"))
     }
 
     @Test fun `on the page the status reads «الان», the name and what is left`() {

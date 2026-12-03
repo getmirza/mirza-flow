@@ -134,9 +134,16 @@ class KeyboardActivity : android.app.Activity() {
         // Order of the page: the update (when there is one), what is still off, try it, recent writing.
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
+        // Owner, 3 Dec: the subscription card at the top of the main screen, under the update card when there is one.
+        val status = StatusCard(this, prefs, api, io, onSignIn = { openSettings() }).also { statusCard = it }
+        val top = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(updateCard.view)
+            addView(status.view)
+        }
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = updateCard.view, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
+        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -149,7 +156,11 @@ class KeyboardActivity : android.app.Activity() {
     /** The full keyboard (it adds settings pages): its home is the settings page. */
     private val settingsHome get() = app.getmirza.qalam.KeyboardSettingsExtras.sections != null
 
+    /** The subscription card on the home page (the voice keyboard app; the full keyboard's home is Settings). */
+    private var statusCard: StatusCard? = null
+
     private fun refresh() {
+        statusCard?.refresh()
         keyboardPage?.refresh()
         recent?.refresh()
     }

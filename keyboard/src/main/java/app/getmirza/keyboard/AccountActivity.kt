@@ -56,8 +56,11 @@ class AccountActivity : android.app.Activity() {
     private val photo by lazy { ProfilePhotoRow(this, api, io) }
     private lateinit var offline: OfflineCard
     private lateinit var subscription: SubscriptionCard
-    /** The full keyboard's settings (owner, 1 Dec): the gift card on top, buying on its own page. */
-    private lateinit var gift: GiftCard
+    /** The subscription card at the top of the main screen (owner, 3 Dec), and the same card on the account page. */
+    private lateinit var status: StatusCard
+    private lateinit var accountStatus: StatusCard
+    /** The status the account page last showed, for its minutes. */
+    private var accountSub: app.getmirza.qalam.DictationSubscription? = null
     private val accountCard by lazy { card { addView(account) } }
     /** A short card on top from the full keyboard (the words question after a few days, flow screen 11). */
     private val topCards by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
@@ -83,8 +86,9 @@ class AccountActivity : android.app.Activity() {
         offline = OfflineCard(this, prefs, compact = true)
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
-        gift = GiftCard(this, prefs, api, io, onSignIn = { showSignIn() }, onStatus = { giftCaption = it; refreshCaptions() },
-            onSignedOut = { drawAccount() })
+        status = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() })
+        accountStatus = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() },
+            onStatus = { accountSub = it; drawMinutes() })
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         supportForm = SupportForm(this, api, io)
         val support = card {
@@ -96,19 +100,19 @@ class AccountActivity : android.app.Activity() {
         val extras = KeyboardSettingsExtras.sections?.invoke(this)
         // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
         // Samsung's and SwiftKey's). The voice keyboard keeps everything on one page.
-        // «اشتراک‌ها» first, with the status as its caption (owner, 1 Dec): the card on top only when something needs doing.
-        // A status that could not be read: the row tries again instead of opening a page (Hamidi, 2 Dec).
-        val subscriptions = SettingsSection(tr("اشتراک‌ها", "Subscriptions"), "", null, liveCaption = { giftCaption }) {
-            if (gift.failed) gift.refresh() else startActivity(Intent(this, SubscriptionsActivity::class.java))
-        }
-        // The keyboard's own rows first, the main path; «اشتراک‌ها» after them (Hamidi, 2 Dec: a status row first, with
-        // nothing to do, broke the path).
+        // Owner, 3 Dec (replaces the 1 Dec «اشتراک‌ها» row with the status as its caption): the subscription card is on
+        // top of the page; the list is in short headed groups, every row with an icon and a one-line caption.
         val sections = extras?.let {
-            it + subscriptions + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، ظاهر، پردازش", "Bubble, text cleanup, look, processing"), settings.view) +
-                SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null) {
-                    startActivity(Intent(this, WritingsActivity::class.java))
-                } +
-                SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا", "Message the Mirza team"), support).also { supportSection = it }
+            it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation"), settings.view,
+                icon = Icon.MIC, group = SettingsSection.Group.DICTATION) +
+                SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null,
+                    open = { startActivity(Intent(this, WritingsActivity::class.java)) }, icon = Icon.AUDIO_FILE, group = SettingsSection.Group.DICTATION) +
+                SettingsSection(tr("حساب میرزا", "Mirza account"), tr("نام، روش ورود، دقیقه‌ها و خروج", "Name, sign-in, minutes and sign-out"), null,
+                    open = { openAccount() }, icon = Icon.USER, group = SettingsSection.Group.ACCOUNT) +
+                SettingsSection(tr("اشتراک‌ها", "Subscriptions"), tr("خرید و تمدید دیکته‌ی آنلاین", "Buy or renew online dictation"), null,
+                    open = { startActivity(Intent(this, SubscriptionsActivity::class.java)) }, icon = Icon.CREDIT, group = SettingsSection.Group.ACCOUNT) +
+                SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا و فرستادن گزارش", "Message the Mirza team, send a report"), support,
+                    icon = Icon.CHAT, group = SettingsSection.Group.HELP).also { supportSection = it }
         }
         mainPage = scrollPage {
             // The keyboard apps (owner, 1 Dec): the account icon where «بستن» was; Back closes Settings.
@@ -124,13 +128,18 @@ class AccountActivity : android.app.Activity() {
                 // The full keyboard (owner, 1 Dec): a card on top only when something needs doing, then the list,
                 // «اشتراک‌ها» first; the account is behind the icon at the top; no purchase button on this page.
                 addView(topCards)
-                addView(gift.view)
-                addView(card(padV = 4) {
-                    sections.forEachIndexed { i, section ->
-                        if (i > 0) addView(rowDivider(this@AccountActivity))
-                        addView(sectionRow(section))
-                    }
-                })
+                addView(status.view)
+                for (group in SettingsSection.Group.entries) {
+                    val rows = sections.filter { it.group == group }
+                    if (rows.isEmpty()) continue
+                    addView(groupHeading(group.title()))
+                    addView(card(padV = 4) {
+                        rows.forEachIndexed { i, section ->
+                            if (i > 0) addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { marginStart = dp(52) })
+                            addView(sectionRow(section))
+                        }
+                    })
+                }
             }
             addView(privacyButton())
             val ownCheck = KeyboardUpdates.manualCheck?.let { c -> { done: () -> Unit -> c(this@AccountActivity, done) } }
@@ -193,9 +202,6 @@ class AccountActivity : android.app.Activity() {
         mainPage.post { (mainPage as? android.widget.ScrollView)?.smoothScrollTo(0, accountCard.top) }
     }
 
-    /** The «اشتراک‌ها» row's caption, from [gift]. */
-    private var giftCaption = ""
-
     /** The account icon at the top of the keyboard apps' Settings, drawn again with the account. */
     private val accountSlot by lazy { FrameLayout(this) }
 
@@ -242,23 +248,50 @@ class AccountActivity : android.app.Activity() {
     /** Each settings page's caption on the list, read again when the list shows (a page can change what it names). */
     private val sectionCaptions = mutableListOf<Pair<SettingsSection, android.widget.TextView>>()
 
-    private fun refreshCaptions() = sectionCaptions.forEach { (section, view) -> view.text = section.caption }
+    private fun refreshCaptions() = sectionCaptions.forEach { (section, view) ->
+        view.text = section.caption
+        (view.parent?.parent as? View)?.contentDescription = section.title + "، " + section.caption
+    }
 
-    /** A row of the first settings page: the page's name, what is on it, and an arrow. */
+    /** A short heading over a group of rows (owner, 3 Dec: «کیبرد»، «دیکته»، «حساب و اشتراک»…). */
+    private fun groupHeading(title: String) = text(title, MirzaTokens.Type.label, MirzaTokens.textSecondary).apply {
+        setPadding(dp(8), dp(8), dp(8), dp(6))
+        isFocusable = false
+        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+    }
+
+    /**
+     * A row of the first settings page: an icon in a soft square, the page's name and one line of what it does, and an
+     * arrow. 56 dp high; the screen reader reads the name and the line as one.
+     */
     private fun sectionRow(section: SettingsSection) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(MirzaTokens.Size.LIST_ROW)
         isClickable = true
+        isFocusable = true
         background = pressable(this@AccountActivity)
         setOnClickListener { section.open?.invoke() ?: openSection(section) }
+        val tile = FrameLayout(this@AccountActivity).apply {
+            background = app.getmirza.qalam.UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.primary, MirzaTokens.SOFT_BG), dp(10))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            section.icon?.let { addView(IconView(this@AccountActivity, it, MirzaTokens.Accent.primary).apply { isClickable = false }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)) }
+        }
+        addView(tile, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(16) })
+        val caption = text(section.caption, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }.also { sectionCaptions += section to it }
         addView(LinearLayout(this@AccountActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(8))
-            addView(text(section.title, MirzaTokens.Type.body1))
-            addView(text(section.caption, MirzaTokens.Type.caption, MirzaTokens.textSecondary).also { sectionCaptions += section to it })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(text(section.title, MirzaTokens.Type.subtitle2))
+            addView(caption)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)))
+        addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(18), dp(18)))
+        contentDescription = section.title + "، " + section.caption
+        tag = section
     }
 
     /** Opens one settings page in place of the list; Back returns to the list. */
@@ -312,19 +345,111 @@ class AccountActivity : android.app.Activity() {
             account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             photo.refresh()
             account.addView(photo.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            drawAccountDetails()
             account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
                 Monitoring.event("sign_out")
                 drawAccount()
-                // The gift card showed this account's time left (review, 1 Dec, finding 7).
-                if (KeyboardSettingsExtras.sections != null) gift.refresh() else subscription.refresh()
+                // The status card showed this account's time left (review, 1 Dec, finding 7).
+                if (KeyboardSettingsExtras.sections != null) status.refresh() else subscription.refresh()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکته‌ی بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             // Kept while the page is only drawn again, so a phone number typed here stays.
-            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); gift.refresh() }).also { signInPanel = it }
+            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); status.refresh() }).also { signInPanel = it }
             account.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
+    }
+
+    /** The minutes of this period on the account page, drawn again with each status ([accountStatus]). */
+    private val minutesBox by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+
+    /**
+     * Owner, 3 Dec: under the name and photo, the account page shows the status card, the minutes of this period, how
+     * the person signed in, the offline models on this phone with their sizes, and the ways to subscriptions and
+     * support. Only what the app already has: a plan's size and use, a purchase history and «today» are not sent by the
+     * server (SPEC_TESTS: the list of what would need server work).
+     */
+    private fun drawAccountDetails() {
+        if (KeyboardSettingsExtras.sections != null) {
+            (accountStatus.view.parent as? ViewGroup)?.removeView(accountStatus.view)
+            account.addView(accountStatus.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
+            accountStatus.view.elevation = 0f
+            accountStatus.view.background = app.getmirza.qalam.UiStyle.rect(MirzaTokens.neutral, dp(MirzaTokens.Radius.CARD))
+            accountStatus.refresh()
+        }
+        (minutesBox.parent as? ViewGroup)?.removeView(minutesBox)
+        account.addView(minutesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        if (KeyboardSettingsExtras.sections == null) { accountSub = StatusStore.read(prefs); drawMinutes() }
+        signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
+        val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
+        account.addView(infoRow(Icon.DOWNLOAD, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
+            if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString("، ") { "${it.label()} (${mb(it.downloadBytes)})" }))
+        account.addView(rowDivider(this), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        account.addView(linkRow(Icon.CREDIT, tr("اشتراک‌ها", "Subscriptions")) { startActivity(Intent(this, SubscriptionsActivity::class.java)) })
+        account.addView(linkRow(Icon.CHAT, tr("پشتیبانی", "Support")) {
+            closeSection()
+            supportSection?.let { openSection(it) } ?: mainPage.post { (mainPage as? android.widget.ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+        })
+    }
+
+    /** «۴۵ دقیقه مانده»، and for the gift also what was used of its hour (a plan's use is not sent). */
+    private fun drawMinutes() {
+        minutesBox.removeAllViews()
+        val sub = accountSub ?: return
+        val (used, left) = StatusCardModel.minutes(sub)
+        minutesBox.addView(infoRow(Icon.WAVE, tr("دقیقه‌های مانده‌ی این دوره", "Minutes left this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(left))))
+        used?.let { minutesBox.addView(infoRow(Icon.CHECK, tr("دقیقه‌های مصرف‌شده‌ی این دوره", "Minutes used this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(it)))) }
+    }
+
+    /** How the person signed in, masked: the phone number or the e-mail in the sign-in token; null when it has none. */
+    private fun signInMethod(): Triple<Icon, String, String>? {
+        val token = prefs.accessToken.ifEmpty { return null }
+        val json = app.getmirza.qalam.jwtPayload(token) ?: return null
+        json.optString("phone_number").takeIf { it.isNotBlank() }?.let {
+            return Triple(Icon.PHONE, tr("ورود با شماره‌ی موبایل", "Signed in with a phone number"), ltr(StatusCardModel.maskPhone(it)))
+        }
+        json.optString("email").takeIf { it.isNotBlank() }?.let {
+            return Triple(Icon.MAIL, tr("ورود با ایمیل", "Signed in with e-mail"), ltr(StatusCardModel.maskEmail(it)))
+        }
+        return null
+    }
+
+    /** A number or address kept left to right inside a Persian line (Unicode isolate), so its digits stay in order. */
+    private fun ltr(value: String) = "\u2066$value\u2069"
+
+    private fun mb(bytes: Long) = app.getmirza.qalam.Dates.persianDigits(tr("${(bytes + 500_000) / 1_000_000} مگابایت", "${(bytes + 500_000) / 1_000_000} MB"))
+
+    /** One fact on the account page: an icon, what it is, and its value under it. Read as one by the screen reader. */
+    private fun infoRow(icon: Icon, label: String, value: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(MirzaTokens.Size.LIST_ROW)
+        isFocusable = true
+        contentDescription = "$label: $value"
+        addView(IconView(this@AccountActivity, icon, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
+        addView(LinearLayout(this@AccountActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(text(label, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            // A phone number or e-mail is left to right; it still starts at the line's start, under its label.
+            addView(text(value, MirzaTokens.Type.body2).apply { textDirection = View.TEXT_DIRECTION_LOCALE; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+
+    /** A way out of the account page: icon, name, arrow; 48 dp and more. */
+    private fun linkRow(icon: Icon, label: String, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(48)
+        isClickable = true
+        isFocusable = true
+        background = pressable(this@AccountActivity)
+        contentDescription = label
+        setOnClickListener { onClick() }
+        addView(IconView(this@AccountActivity, icon, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
+        addView(text(label, MirzaTokens.Type.subtitle2).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(18), dp(18)))
     }
 
     override fun onResume() {
@@ -332,7 +457,7 @@ class AccountActivity : android.app.Activity() {
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
         if (KeyboardSettingsExtras.sections != null) {
-            gift.refresh()
+            status.refresh()
             topCards.removeAllViews()
             KeyboardSettingsExtras.topCard?.invoke(this) { topCards.removeAllViews() }?.let { topCards.addView(it) }
         } else subscription.refresh()

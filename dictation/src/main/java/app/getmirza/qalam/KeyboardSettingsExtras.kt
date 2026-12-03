@@ -14,8 +14,23 @@ class SettingsSection(
     val view: View?,
     private val liveCaption: (() -> String)? = null,
     val open: (() -> Unit)? = null,
+    /** The row's icon on the settings list (owner, 3 Dec: every row has one). */
+    val icon: Icon? = null,
+    /** Which headed group of the settings list the row is in ([Group]). */
+    val group: Group = Group.KEYBOARD,
 ) {
     val caption: String get() = liveCaption?.invoke() ?: fixedCaption
+
+    /**
+     * The settings list's headed groups, in the order shown (owner, 3 Dec: short headed sections, the most used first).
+     */
+    enum class Group(val title: () -> String) {
+        KEYBOARD({ tr("کیبرد", "Keyboard") }),
+        DICTATION({ tr("دیکته", "Dictation") }),
+        ACCOUNT({ tr("حساب و اشتراک", "Account and plan") }),
+        PRIVACY({ tr("حریم خصوصی", "Privacy") }),
+        HELP({ tr("راهنما و پشتیبانی", "Help and support") }),
+    }
 }
 
 /**

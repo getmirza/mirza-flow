@@ -10,7 +10,9 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.AccountActivity
 import app.getmirza.qalam.KeyboardSettingsExtras
+import app.getmirza.qalam.DictationSubscription
 import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.VoicePanel as app_VoicePanel
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
@@ -137,23 +139,46 @@ class MirzaSettingsReviewTest {
         assertTrue(t.toString(), t.any { it.startsWith("برای تبدیل صدا به متن وارد شوید") })
     }
 
+    // Owner, 3 Dec (replaces the 1 Dec «اشتراک‌ها» row after the keyboard rows, with the status as its caption): one
+    // subscription card at the top of the main screen, then short headed groups.
     @Test
-    fun `«اشتراک‌ها» comes after the keyboard rows, with the status under it, and signed out the page offers the sign-in`() {
+    fun `the status card is on top, before the headed groups, and signed out it offers the sign-in`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
-        val row = t.indexOf("اشتراک‌ها")
-        assertTrue(t.toString(), row >= 0)
-        assertEquals("signed out", "با ورود، یک هفته دیکته‌ی رایگان", t[row + 1])
-        // Hamidi, 2 Dec: the status row first, with nothing to do, broke the path. The keyboard rows come first now.
-        assertTrue("after the keyboard rows", row > t.indexOf("زبان‌ها"))
-        assertEquals("one «اشتراک‌ها» row", 1, t.count { it == "اشتراک‌ها" })
-        assertTrue("signed out: one clear sign-in", t.contains("ورود و گرفتن هدیه"))
+        val card = t.indexOf("یک هفته دیکته‌ی آنلاین رایگان")
+        assertTrue(t.toString(), card >= 0)
+        assertTrue("the card before the groups", card < t.indexOf("کیبرد") && t.indexOf("کیبرد") < t.indexOf("زبان‌ها"))
+        assertTrue("signed out: one clear sign-in", t.contains("ورود"))
+        for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی", "راهنما و پشتیبانی")) {
+            assertTrue("heading $heading: $t", t.contains(heading))
+        }
     }
 
     @Test
-    fun `signing out draws the status again, signed out`() {
+    fun `every settings row has an icon, a one-line caption, a 48 dp target and a screen-reader name`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().visible().get()
+        idle()
+        val rows = views(activity.window.decorView).filter { it.tag is SettingsSection }
+        assertTrue("the rows: ${rows.size}", rows.size >= 10)
+        val d = context.resources.displayMetrics.density
+        for (row in rows) {
+            val section = row.tag as SettingsSection
+            assertTrue("${section.title} has an icon", section.icon != null)
+            assertTrue("${section.title} has a caption", section.caption.isNotBlank())
+            assertTrue("${section.title} is ${row.height} px high", row.height >= 48 * d)
+            assertTrue("${section.title} is named for the screen reader", row.contentDescription.toString().contains(section.title))
+            val caption = views(row).filterIsInstance<TextView>().first { it.text.toString() == section.caption }
+            assertEquals("${section.title}: the caption is one line", 1, caption.maxLines)
+        }
+        val titles = rows.map { (it.tag as SettingsSection).title }
+        assertTrue("the keyboard's rows first: $titles", titles.indexOf("زبان‌ها") < titles.indexOf("دیکته"))
+    }
+
+    @Test
+    fun `signing out draws the status card again, signed out`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         signIn()
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
@@ -164,8 +189,36 @@ class MirzaSettingsReviewTest {
         idle()
         @Suppress("DEPRECATION") activity.onBackPressed()
         idle()
+        assertTrue(texts(activity.window.decorView).contains("یک هفته دیکته‌ی آنلاین رایگان"))
+    }
+
+    // Owner, 3 Dec: the account page showed only a name and a photo. Under them now: the status, the minutes of this
+    // period, how the person signed in (masked), the offline models on the phone, and the ways on.
+    @Test
+    fun `the account page shows the status, the minutes, the masked sign-in and the ways on`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+        Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","phone_number":"09121234567","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
+        Prefs(context).userDisplayName = "مهدی"
+        Prefs(context).userId = "u"
+        val gift = DictationSubscription(true, 2700, java.time.OffsetDateTime.now().plusDays(6).toString(), 0, 2, trial = true)
+        Prefs(context).subscriptionCache = "u\n" + gift.toJson()
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        idle()
+        accountButton(activity).performClick()
+        idle()
         val t = texts(activity.window.decorView)
-        assertEquals("با ورود، یک هفته دیکته‌ی رایگان", t[t.indexOf("اشتراک‌ها") + 1])
+        assertTrue(t.toString(), t.contains("هدیه‌ی ثبت‌نام"))
+        assertTrue(t.toString(), t.contains("دقیقه‌های مانده‌ی این دوره"))
+        assertTrue(t.toString(), t.contains("دقیقه‌های مصرف‌شده‌ی این دوره"))
+        assertTrue(t.toString(), t.contains("۱۵ دقیقه"))
+        assertTrue(t.toString(), t.any { it.contains("۰۹۱۲×××۴۵۶۷") })
+        assertTrue(t.toString(), t.contains("مدل‌های آفلاین روی این گوشی"))
+        assertTrue(t.toString(), t.contains("اشتراک‌ها"))
+        assertTrue(t.toString(), t.contains("پشتیبانی"))
+        assertTrue(t.toString(), t.contains("خروج"))
+        Prefs(context).subscriptionCache = ""
+        Prefs(context).userId = ""
     }
 
     // Review of alpha62, finding 2, and alpha63, finding 2: one tap on the keyboard's «اجازه» always visibly does

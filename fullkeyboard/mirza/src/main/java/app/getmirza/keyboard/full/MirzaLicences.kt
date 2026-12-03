@@ -130,8 +130,10 @@ object MirzaLicences {
 
     fun section(activity: Activity) = app.getmirza.qalam.SettingsSection(
         tr("درباره‌ی کیبرد و مجوزها", "About and licences"),
-        tr("واژه‌نامه، مدل پیشنهاد واژه، موتور کیبرد، قلم", "Dictionary, word model, keyboard engine, font"),
+        tr("نسخه و مجوز واژه‌نامه، مدل‌ها و قلم", "Licences of the dictionary, models and font"),
         view(activity),
+        icon = app.getmirza.qalam.Icon.INFO,
+        group = app.getmirza.qalam.SettingsSection.Group.HELP,
     )
 
     private fun view(activity: Activity): View = activity.card {

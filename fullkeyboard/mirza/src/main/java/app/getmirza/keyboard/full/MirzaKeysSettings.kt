@@ -168,10 +168,10 @@ object MirzaKeysSettings {
     fun sections(activity: Activity): List<SettingsSection> = listOf(
         SettingsSection(tr("زبان‌ها", "Languages"), "", languages(activity), liveCaption = {
             MirzaLanguages.summary(AnyApplication.getKeyboardFactory(activity).enabledIds)
-        }),
-        SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد، اصلاح خودکار، تایپ کشیدنی، فرهنگ واژه", "Suggestions, auto-correct, swipe, dictionary"), typing(activity)),
-        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، ارتفاع، اندازه‌ی حروف، کنتراست", "Number row, height, letter size, contrast"), keys(activity)),
-        SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity)),
+        }, icon = Icon.GLOBE),
+        SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد واژه، اصلاح خودکار و تایپ کشیدنی", "Word suggestions, auto-correct and swipe typing"), typing(activity), icon = Icon.TEXT),
+        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، بلندی کیبرد و اندازه‌ی حروف", "Number row, keyboard height and letter size"), keys(activity), icon = Icon.KEYBOARD),
+        SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity), icon = Icon.WAVE),
         MirzaPrivacyPage.section(activity),
         MirzaLicences.section(activity),
     )
