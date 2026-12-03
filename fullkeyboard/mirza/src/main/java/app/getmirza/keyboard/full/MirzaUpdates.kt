@@ -127,7 +127,10 @@ class MirzaUpdater(
         }
 
     /** A version was on offer and its build was refused (its check failed); the phase then says FAILED. */
-    val refusedOffer: Boolean get() = prefs.getInt(O_CODE, 0) > 0 && offer == null
+    val refusedOffer: Boolean get() {
+        val code = prefs.getInt(O_CODE, 0).takeIf { it > 0 } ?: return false
+        return "$code:${prefs.getString(O_SHA, "").orEmpty()}" in refused()
+    }
 
     val phase: Phase get() = runCatching { Phase.valueOf(prefs.getString(K_PHASE, Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
     val percent: Int? get() = if (prefs.contains(K_PERCENT)) prefs.getInt(K_PERCENT, 0) else null
