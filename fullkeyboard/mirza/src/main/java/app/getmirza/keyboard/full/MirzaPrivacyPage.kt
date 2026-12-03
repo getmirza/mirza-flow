@@ -13,6 +13,7 @@ import app.getmirza.qalam.cardParams
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pressable
 import app.getmirza.qalam.text
+import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
 
 /**
@@ -25,6 +26,7 @@ object MirzaPrivacyPage {
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبرد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
+    val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
 
     /** The page, and under it «لحن‌یاد» (K3, spec ص۹): what the keyboard learns of the person's tone is a trust setting. */
     fun section(activity: Activity) = SettingsSection(
@@ -79,6 +81,11 @@ object MirzaPrivacyPage {
                 addView(activity.text(tr("واژه‌هایی که از این گوشی رفته پاک می‌شود", "Words sent from this phone are deleted"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             })
         }
+        // The policy's full text (the stores ask for it to be easy to reach); Settings' footer no longer repeats
+        // «حریم خصوصی» under this row (owner, 3 Dec).
+        addView(activity.textButton(POLICY) {
+            runCatching { activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.getmirza.keyboard.AccountActivity.PRIVACY_URL))) }
+        }.apply { setTextColor(MirzaTokens.Accent.primary); gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
     }
 
     private fun line(activity: Activity, line: MirzaPrivacy.Line) = LinearLayout(activity).apply {

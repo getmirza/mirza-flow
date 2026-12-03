@@ -799,6 +799,22 @@ object MirzaUpdates {
     /** «بررسی به‌روزرسانی» in the settings page uses this app's own lists, not the voice keyboard's [app.getmirza.qalam.AppUpdater]. */
     fun installSettingsHook() {
         KeyboardUpdates.manualCheck = { activity, done -> manualCheck(activity, done) }
+        // Settings shows the found version's download under its version line (owner, 3 Dec).
+        KeyboardUpdates.progress = { instance?.let(::progressOf) ?: KeyboardUpdates.Progress(KeyboardUpdates.Phase.NONE) }
+        KeyboardUpdates.watch = { l -> val u = instance; u?.addListener(l); { u?.removeListener(l) } }
+        KeyboardUpdates.install = { activity -> activity.startActivity(MirzaUpdateActivity.intent(activity, MirzaUpdateActivity.MODE_INSTALL)) }
+        KeyboardUpdates.retry = { _ -> instance?.startDownload(userAsked = true, replace = true) }
+    }
+
+    /** The updater's state as Settings' footer reads it: nothing while no version is on offer. */
+    fun progressOf(u: MirzaUpdater): KeyboardUpdates.Progress {
+        if (u.offer == null) return KeyboardUpdates.Progress(KeyboardUpdates.Phase.NONE)
+        return when (u.phase) {
+            Phase.DOWNLOADING -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.DOWNLOADING, u.percent)
+            Phase.READY -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.READY)
+            Phase.FAILED -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.FAILED)
+            Phase.IDLE -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.NONE)
+        }
     }
 
     fun device(context: Context): MirzaUpdatePolicy.Device {

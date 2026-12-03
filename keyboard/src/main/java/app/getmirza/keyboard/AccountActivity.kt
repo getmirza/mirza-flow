@@ -141,9 +141,12 @@ class AccountActivity : android.app.Activity() {
                     })
                 }
             }
-            addView(privacyButton())
+            // The full keyboard has «حریم خصوصی» in its list, and the policy text is linked from that page (owner, 3 Dec:
+            // a second «حریم خصوصی» here was a duplicate). The voice keyboard has no such row: the link stays here.
+            if (sections == null) addView(privacyButton())
             val ownCheck = KeyboardUpdates.manualCheck?.let { c -> { done: () -> Unit -> c(this@AccountActivity, done) } }
             addView(versionBlock(BuildConfig.VERSION_NAME, ownCheck ?: updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
+            if (KeyboardUpdates.progress != null) addView(updateFooter, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         val page = mainPage
         root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
@@ -499,6 +502,48 @@ class AccountActivity : android.app.Activity() {
         if (!photo.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
+    /** Under the version line: the found version's download, then «نصب», or the failure with «دوباره» (owner, 3 Dec). */
+    private val updateFooter by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL } }
+    private var stopWatching: (() -> Unit)? = null
+
+    private fun drawUpdateFooter() {
+        updateFooter.removeAllViews()
+        val look = KeyboardUpdates.progress?.invoke()?.let(UpdateFooter::look)
+        updateFooter.visibility = if (look == null) View.GONE else View.VISIBLE
+        look ?: return
+        updateFooter.setPadding(0, 0, 0, dp(16))
+        updateFooter.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            look.ring?.let { r ->
+                addView(app.getmirza.qalam.ProgressRing(this@AccountActivity).apply { percent = r.takeIf { it != UpdateFooter.TURNING } },
+                    LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+            }
+            look.percent?.let { addView(text(it, MirzaTokens.Type.subtitle2), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
+            addView(text(look.line, MirzaTokens.Type.caption, if (look.failed) MirzaTokens.Accent.error else MirzaTokens.textSecondary).apply {
+                gravity = Gravity.CENTER
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }, LinearLayout.LayoutParams(WRAP, WRAP))
+        })
+        look.button?.let { label ->
+            updateFooter.addView(textButton(label) {
+                if (look.failed) KeyboardUpdates.retry?.invoke(this) else KeyboardUpdates.install?.invoke(this)
+            }.apply { setTextColor(MirzaTokens.Accent.primary) }, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        stopWatching = KeyboardUpdates.watch?.invoke { if (!isFinishing) drawUpdateFooter() }
+        drawUpdateFooter()
+    }
+
+    override fun onStop() {
+        stopWatching?.invoke()
+        stopWatching = null
+        super.onStop()
+    }
+
     override fun onDestroy() {
         offline.destroy()
         signInPanel?.destroy()
@@ -507,7 +552,8 @@ class AccountActivity : android.app.Activity() {
     }
 
     companion object {
-        private const val PRIVACY_URL = "https://getmirza.ir/privacy"
+        /** The privacy policy's text on the site; the stores ask for it to be easy to reach in the app. */
+        const val PRIVACY_URL = "https://getmirza.ir/privacy"
         /** Android's microphone question asked from the setup line. */
         const val REQ_MIC = 41
         /** Opened to sign in (from «اشتراک‌ها»): the account card is scrolled into view. */
