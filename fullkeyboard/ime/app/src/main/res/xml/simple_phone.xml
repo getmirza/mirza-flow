@@ -23,7 +23,8 @@
         <Key android:codes="55" android:keyLabel="7" android:keyEdgeFlags="left"/>
         <Key android:codes="56" android:keyLabel="8"/>
         <Key android:codes="57" android:keyLabel="9"/>
-        <Key android:codes="@integer/key_code_space" android:keyEdgeFlags="right"/>
+        <!-- The space bar's own icon is a blank bar, so the cell looked empty (owner, 3 Dec): it says what it is. -->
+        <Key android:codes="@integer/key_code_space" android:keyLabel="فاصله" android:keyEdgeFlags="right"/>
     </Row>
 
     <Row android:rowEdgeFlags="bottom">

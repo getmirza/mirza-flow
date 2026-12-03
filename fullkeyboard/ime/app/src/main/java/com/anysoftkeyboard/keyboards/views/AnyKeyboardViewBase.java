@@ -213,6 +213,16 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     }
   }
 
+  /**
+   * Where a pad key's hint («+» on «0») is drawn, as a box of [textWidth] x [textHeight] inside a [keyWidth] x [keyHeight]
+   * key (key coordinates): the top right corner, a tenth of the key in from both edges. The pad's keys touch, so the
+   * usual corner spot sat on the line between «*» and «0» (owner, 3 Dec).
+   */
+  public static android.graphics.RectF mirzaPadHintBox(int keyWidth, int keyHeight, float textWidth, float textHeight) {
+    final float inset = 0.1f * Math.min(keyWidth, keyHeight);
+    return new android.graphics.RectF(keyWidth - inset - textWidth, inset, keyWidth - inset, inset + textHeight);
+  }
+
   /** The «فا | EN» line under the language key's globe (owner, 29 Nov, spec ن۲۰); null keeps the plain globe. */
   @Nullable
   private CharSequence mirzaLangCaption(Keyboard.Key key, int textColor) {
@@ -1437,6 +1447,18 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
         final float hintX;
         final float hintY;
+        if (mirzaPad) {
+          // Owner, 3 Dec: the «+» of «0» was small and on the border. On a pad it is sized by the key (a third of its height) and inside it.
+          paint.setTextSize(Math.max(mHintTextSize * mHintTextSizeMultiplier, key.height * 0.3f));
+          final FontMetrics fm = paint.getFontMetrics();
+          final android.graphics.RectF box =
+              mirzaPadHintBox(key.width, key.height, paint.measureText(hintText), fm.descent - fm.ascent);
+          paint.setTextAlign(Align.LEFT);
+          canvas.drawText(hintText, box.left, box.top - fm.ascent, paint);
+          paint.setTextAlign(oldAlign);
+          canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
+          continue;
+        }
 
         // the (float) 0.5 value is added or subtracted to just give
         // a little more room
