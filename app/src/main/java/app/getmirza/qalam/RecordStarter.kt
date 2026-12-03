@@ -65,48 +65,26 @@ class RecordStarter(private val activity: Activity) {
     fun start(kind: RecordKind, from: String) {
         if (Recorder.isActive) return openRecordingPage(start = false)
         if (!supported) {
-            MirzaDialog.show(activity, tr("ضبط در این گوشی", "Recording on this phone"), tr("ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد. دیکته با حباب و کیبرد در این گوشی کار می‌کند.", "Recording meetings needs Android 10 or later. Dictation with the bubble and keyboard works on this phone."), listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
+            MirzaDialog.show(activity, tr("ضبط در این گوشی", "Recording on this phone"), tr("ضبط جلسه به اندروید ۱۰ یا بالاتر نیاز دارد.", "Recording meetings needs Android 10 or later."), listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
             return
         }
         this.from = from
-        withNotifications(kind) { startKind(kind) }
-    }
-
-    private fun startKind(kind: RecordKind) {
-        if (kind != RecordKind.IN_PERSON && !FlowAccessibilityService.isEnabled(activity)) return explainAccessibility(kind)
-        startChecked(kind)
-    }
-
-    /**
-     * Android gives the microphone to the meeting or call app and silence to everyone else, except apps whose
-     * accessibility service is on ([CallState]). Without it, a meeting recording would be an empty file, so this is
-     * said before every such recording until it is on; the user may still go on without it.
-     */
-    private fun explainAccessibility(kind: RecordKind) {
-        Monitoring.event("accessibility_needed", mapOf("kind" to kind.event, "call" to CallState.active(activity)))
-        MirzaDialog.show(
-            activity, tr("یک کار برای ضبط کنار جلسه", "One step to record next to a meeting"),
-            tr("وقتی جلسهٔ آنلاین یا تماس در جریان است، اندروید میکروفون را فقط به برنامهٔ جلسه می‌دهد و ضبط بقیهٔ برنامه‌ها بی‌صدا می‌شود؛ مگر برنامه‌ای که «دسترس‌پذیری» آن روشن باشد.\n\n", "While an online meeting or a call is on, Android gives the microphone only to the meeting app and other apps record silence, unless their “Accessibility” is turned on.\n\n") +
-                tr("در صفحهٔ بعد «میرزا قلم» را روشن کنید و برگردید. همین دسترسی حباب دیکته را هم کار می‌اندازد. محتوای صفحه با آن ذخیره یا فرستاده نمی‌شود.", "On the next page, turn on “Mirza Qalam” and come back. The same access also makes the dictation bubble work. Nothing on the screen is saved or sent with it."),
-            listOf(
-                DialogButton(tr("بدون آن ضبط کن", "Record without it")) { startChecked(kind) },
-                DialogButton(tr("روشن کردن", "Turn on"), DialogButton.Style.PRIMARY) { CallState.openAccessibilitySettings(activity) },
-            ),
-        )
+        withNotifications(kind) { startChecked(kind) }
     }
 
     private fun startChecked(kind: RecordKind) {
         when (kind) {
             RecordKind.IN_PERSON -> withMicrophone(kind)
-            RecordKind.CALL -> explainOnce(
-                shown = prefs.callExplained, markShown = { prefs.callExplained = true },
-                title = tr("ضبط تماس یا جلسهٔ آنلاین", "Recording a call or online meeting"),
-                // The owner dropped recording the other side (5 Nov): Android never gives it to an app, and the call app wipes
-                // the loudspeaker out of the microphone. Said plainly, so nobody expects it.
-                message = tr("فقط صدای خود شما ضبط می‌شود.\n\n", "Only your own voice is recorded.\n\n") +
-                    tr("اندروید صدای طرف مقابل را در تماس تلفنی و تماس‌های اینترنتی (میت، بله، واتس‌اپ) به هیچ برنامه‌ای نمی‌دهد؛ ", "Android doesn't give the other side's voice in phone calls or internet calls (Meet, Bale, WhatsApp) to any app; ") +
-                    tr("حتی با بلندگوی روشن هم معمولاً به میرزا نمی‌رسد.", "even with the speaker on, it usually doesn't reach Mirza."),
-            ) { withMicrophone(kind) }
+            // Without an accessibility service (owner, 26 Nov) Android gives a recorder only silence while a call or a
+            // meeting app holds the microphone, so a recording here would be an empty file. Said instead of recording.
+            RecordKind.CALL -> {
+                Monitoring.event("record_blocked_call", mapOf("from" to from, "call" to CallState.kind(activity).name.lowercase()))
+                MirzaDialog.show(
+                    activity, tr("ضبط کنار تماس ممکن نیست", "Can't record next to a call"),
+                    tr("وقتی تماس یا جلسهٔ آنلاین در جریان است، اندروید میکروفون را فقط به برنامهٔ تماس می‌دهد و ضبط میرزا قلم خالی می‌ماند. بعد از تماس ضبط کنید.", "While a call or online meeting is on, Android gives the microphone only to the call app and Mirza Qalam's recording stays empty. Record after the call."),
+                    listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)),
+                )
+            }
             RecordKind.ONLINE -> explainOnce(
                 shown = prefs.onlineMeetingExplained, markShown = { prefs.onlineMeetingExplained = true },
                 title = tr("ضبط صدای ویدیو", "Recording video audio"),
@@ -167,7 +145,7 @@ class RecordStarter(private val activity: Activity) {
     }
 
     private fun open(kind: RecordKind) {
-        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from, "notifications" to notificationsOn(), "call" to CallState.kind(activity).name.lowercase(), "accessibility" to FlowAccessibilityService.isEnabled(activity)))
+        Monitoring.event("record_start", mapOf("kind" to kind.event, "from" to from, "notifications" to notificationsOn(), "call" to CallState.kind(activity).name.lowercase()))
         openRecordingPage(start = true, online = kind == RecordKind.ONLINE, kind = kind)
     }
 
@@ -238,7 +216,7 @@ class RecordStarter(private val activity: Activity) {
             pendingNotify = null
             val on = notificationsOn()
             Monitoring.event(if (on) "permission_granted" else "permission_denied", mapOf("which" to "notifications"))
-            if (on) startKind(kind) else explainNotifications { startKind(kind) }
+            if (on) startChecked(kind) else explainNotifications { startChecked(kind) }
             return
         }
         if (requestCode != REQ_MIC) return

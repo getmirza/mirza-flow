@@ -54,6 +54,8 @@ class OnboardingScreen(
     private val keyboardApp: Boolean = false,
     /** The keyboard app's own icon on its welcome screen (owner, 1 Dec); 0 keeps Mirza's mark. */
     private val welcomeIcon: Int = 0,
+    /** False: no keyboard step; the run ends after sign-in or the download (Qalam, owner 24 Nov: the keyboard left it). */
+    private val keyboardStep: Boolean = true,
 ) {
     private var step = OnboardingStep.WELCOME
     /** The language and quality chooser of the offline step, while it shows. */
@@ -115,7 +117,7 @@ class OnboardingScreen(
     private fun show(requested: OnboardingStep) {
         // The keyboard step passes on by itself when all three are already done (after a restore, or the last one just turned on).
         val next = if (requested == OnboardingStep.KEYBOARD) {
-            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp)
+            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep)
         } else requested
         // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
         val pad = activity.dp(24)
@@ -152,7 +154,7 @@ class OnboardingScreen(
 
     private fun renderDots() {
         dots.removeAllViews()
-        OnboardingFlow.shown(keyboardApp).forEach { s ->
+        OnboardingFlow.shown(keyboardApp, keyboardStep).forEach { s ->
             val on = s.ordinal <= step.ordinal
             dots.addView(View(activity).apply {
                 background = UiStyle.rect(if (on) MirzaTokens.Accent.primary else MirzaTokens.divider, activity.dp(3))

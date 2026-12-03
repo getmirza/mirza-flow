@@ -21,6 +21,14 @@ class OnboardingFlowTest {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
     }
 
+    @Test fun `qalam without the keyboard shows welcome and download only`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD), OnboardingFlow.shown(tryScreen = false, keyboardStep = false))
+    }
+
+    @Test fun `without the keyboard step the run ends where the keyboard would come`() {
+        assertEquals(READY, OnboardingFlow.afterKeyboard(on = false, inUse = false, mic = false, tryScreen = false, keyboardStep = false))
+    }
+
     // Owner, 3 Dec (replaces 1 Dec «no page after the try»): the run ends with a closing screen after the try.
     @Test fun `the keyboard app ends with the try screen and then the closing screen`() {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true))

@@ -88,6 +88,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
 
     private lateinit var titleView: TextView
     private lateinit var metaView: TextView
+    private lateinit var originalRow: TextView
     private lateinit var suggestion: LinearLayout
     private lateinit var suggestionText: TextView
     /** The summary saved in the text file (Markdown), or null. */
@@ -375,7 +376,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setOnClickListener { askRename() }
         }
         metaView = label("", MirzaTokens.Type.caption, MUTED).apply { maxLines = 1 }
-        column.addView(titleView); column.addView(metaView)
+        originalRow = OriginalFile.row(this)
+        column.addView(titleView); column.addView(metaView); column.addView(originalRow)
         bar.addView(column, LinearLayout.LayoutParams(0, WRAP, 1f))
         bar.addView(iconButton(Icon.SHARE, 44, description = tr("اشتراک", "Share")) { share() })
         bar.addView(iconButton(Icon.MORE, 44, description = tr("گزینه‌های بیشتر", "More options")) { showMenu() })
@@ -575,6 +577,9 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         metaView.text = isolateDigits(
             listOf(FileMeta.whenLabel(FileMeta.madeSec(it.name, it.createdSec), jalali), Dates.duration(durationMs)).filter { s -> s.isNotEmpty() }.joinToString(Dates.SEPARATOR),
         )
+        OriginalFile.bind(originalRow, OriginalFile.recordingLabel(it)) {
+            MirzaSheet.show(this, tr("فایل اصلی", "Original file"), OriginalFile.recordingItems(this, it) { actions.shareAudio(it) })
+        }
         timeline.setDuration(durationMs)
         timeline.peaks = peaks
         overview.peaks = peaks
@@ -986,6 +991,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         if (has || it == null || editing) return
         val busy = texts.isRunning(it)
         val percent = texts.uploadPercent(it)
+        val phase = job?.let { j -> FileStates.textPhase(j, texts.isWorking(it), percent) } ?: TextPhase.NONE
         // Signed out: the button signs in; the text then comes by itself.
         if (!busy && (job?.done != true || textLost) && !api.auth.isSignedIn) {
             transcriptEmptyText.text = LibraryTranscriber.SIGN_IN_ERROR
@@ -993,10 +999,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             transcriptAction.text = tr("ورود", "Sign in")
             return
         }
+        val writing = tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
         transcriptEmptyText.text = when {
-            percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
-            busy && texts.isWorking(it) -> tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
-            busy -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
+            phase == TextPhase.UPLOADING && percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
+            phase == TextPhase.WRITING -> writing
+            phase == TextPhase.WAITING -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
+            // The text was just made and is still being loaded (its title and summary are being fetched): a busy job
+            // never shows an error or an empty text, like the hidden button says.
+            busy -> writing
             job?.error != null -> job.error
             textLost -> tr("متن این ضبط روی این گوشی پیدا نشد. از حساب شما برش می‌گردانیم.", "This recording's text wasn't found on this phone. We can bring it back from your account.")
             job?.done == true -> tr("متن این ضبط خالی است.", "This recording's text is empty.")

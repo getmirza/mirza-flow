@@ -148,6 +148,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("subscription_ended", "").orEmpty()
         set(value) = prefs.edit().putString("subscription_ended", value).apply()
 
+    /**
+     * The account whose library record and conversations are kept on this phone ([userId] at the time). Empty until the
+     * first signed-in run after this was added; then it takes the signed-in account as it is.
+     */
+    var dataOwner: String
+        get() = prefs.getString("data_owner", "").orEmpty()
+        set(value) = prefs.edit().putString("data_owner", value).commit().let { }
+
     /** Draft of the words on the recording page while recording; the audio goes to the Mirza server for it. */
     var liveTextWhileRecording: Boolean
         get() = prefs.getBoolean(KEY_LIVE_TEXT, true)
@@ -160,11 +168,6 @@ class Prefs(private val context: Context) {
     var onlineMeetingExplained: Boolean
         get() = prefs.getBoolean("online_meeting_explained_v2", false)
         set(value) = prefs.edit().putBoolean("online_meeting_explained_v2", value).apply()
-
-    /** The first time, a call recording says only the user's own voice is recorded (new key 0.15.1: new text). */
-    var callExplained: Boolean
-        get() = prefs.getBoolean("call_explained_v2", false)
-        set(value) = prefs.edit().putBoolean("call_explained_v2", value).apply()
 
     /** When «اعلان ضبط خاموش است» was last shown (ms); it shows at most once a day. */
     var notificationsExplainedAt: Long

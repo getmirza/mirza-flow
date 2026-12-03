@@ -45,13 +45,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         val job = texts.job(item)
         val read = if (job.done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
         val markdown = (read as? RecordingTexts.Result.Found)?.markdown
-        val status = when {
-            markdown != null -> FileStatus.READY
-            read == RecordingTexts.Result.Lost -> FileStatus.FAILED
-            texts.isRunning(item) -> FileStatus.WORKING
-            job.error != null -> FileStatus.FAILED
-            else -> FileStatus.NONE
-        }
+        val status = FileStates.recording(read, texts.isRunning(item), job.error)
         val row = db.syncRowByKey(key)
         val duration = library.durationMs(item)
         val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
@@ -70,6 +64,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             localText = body.takeIf { it.isNotBlank() }?.let { estimated(it, duration) },
             editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
+            original = OriginalFile.recordingLabel(item),
         )
     }
 
@@ -78,11 +73,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         val item = Sources.get(app).get(id) ?: return null
         val row = db.syncRowByKey(key)
         val markdown = item.mdUri?.let { TextFiles.read(app, Uri.parse(it)) }
-        val status = when {
-            item.done -> FileStatus.READY
-            item.error != null -> FileStatus.FAILED
-            else -> FileStatus.WORKING
-        }
+        val status = FileStates.source(item)
         val body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
         return FileInfo(
             key = key,
@@ -97,6 +88,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             localText = body.takeIf { it.isNotBlank() }?.let { SourceText(TextState.READY, null, TextLogic.fromPlain(it)) },
             editLabel = tr("پردازش و خروجی‌ها", "Processing and outputs"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
+            original = OriginalFile.sourceLabel(item),
         )
     }
 
@@ -158,6 +150,38 @@ class AppLibraryHost(context: Context) : LibraryHost {
         if (!key.startsWith("remote:")) return
         db.tombstoneRow(key.removePrefix("remote:"))
         LibrarySyncing.kick(app)
+    }
+
+    /** The original file's open and share rows (blocking: it reads the file's record). */
+    private fun originalItems(activity: Activity, key: String): List<SheetItem> {
+        val id = localId(key) ?: return emptyList()
+        return when {
+            key.startsWith("media:") -> RecordingLibrary(app).get(id)?.let { item ->
+                OriginalFile.recordingItems(activity, item) { OriginalFile.share(activity, listOf(item.uri), item.mime, item.name) }
+            }
+            key.startsWith("source:") -> Sources.get(app).get(id)?.let { OriginalFile.sourceItems(activity, it) }
+            else -> null
+        }.orEmpty()
+    }
+
+    override fun showOriginal(activity: Activity, key: String) {
+        Thread {
+            val items = originalItems(activity, key)
+            activity.runOnUiThread { if (!activity.isDestroyed && items.isNotEmpty()) MirzaSheet.show(activity, tr("فایل اصلی", "Original file"), items) }
+        }.start()
+    }
+
+    /** «خروجی»: PDF, picture, audio, a text file, then the original file ([TextExport]). */
+    override fun export(activity: Activity, key: String, title: String, text: String) {
+        Thread {
+            val original = originalItems(activity, key)
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                val textFile = SheetItem(Icon.NOTE, tr("فایل متنی", "Text file"), tr("در پوشهٔ Documents هم ذخیره می‌شود", "Also saved in the Documents folder")) { exportText(activity, title, text) }
+                // A recording is its own audio: no read-aloud there.
+                TextExport(activity).sheet(title, text, listOf(textFile) + original, withAudio = !key.startsWith("media:"))
+            }
+        }.start()
     }
 
     override fun exportText(activity: Activity, title: String, text: String) {

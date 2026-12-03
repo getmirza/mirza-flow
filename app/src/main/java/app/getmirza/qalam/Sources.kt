@@ -213,7 +213,7 @@ class Sources private constructor(context: Context) {
     /** After sign-in or a restart: sources that waited for an account, or were queued, continue. */
     fun resumeUnfinished() {
         val signedIn = MirzaApi(Prefs(app)).auth.isSignedIn
-        store.all().filter { !it.done && (it.queued || (signedIn && it.error == LibraryTranscriber.SIGN_IN_ERROR)) }.forEach { start(it.id) }
+        store.all().filter { !it.done && (it.queued || (signedIn && FileStates.isSignInError(it.error))) }.forEach { start(it.id) }
     }
 
     fun rename(id: Long, title: String) {

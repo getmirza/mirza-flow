@@ -332,6 +332,20 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Blocking. Reads [text] aloud with Mirza's speech service and returns the MP3 bytes (`POST /openai/v1/audio/speech`;
+     * the server picks the voice and charges the user's credit). Keep [text] short (a few paragraphs): a long one is
+     * read in parts by the caller.
+     */
+    fun speech(text: String): ByteArray {
+        val body = JSONObject().put("input", text).put("response_format", "mp3").put("language", "fa")
+        val req = request("/openai/v1/audio/speech").post(body.toString().toRequestBody(json)).build()
+        slowHttp.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, res.body?.string().orEmpty()))
+            return res.body?.bytes()?.takeIf { it.isNotEmpty() } ?: throw ApiException(502, "empty audio")
+        }
+    }
+
     /** Blocking. The bytes of a photo at [url] (the profile photo), or null. */
     fun fetchImage(url: String): ByteArray? = runCatching {
         http.newCall(Request.Builder().url(url).get().build()).execute().use { if (it.isSuccessful) it.body?.bytes() else null }

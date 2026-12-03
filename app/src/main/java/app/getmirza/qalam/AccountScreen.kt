@@ -18,7 +18,8 @@ import java.util.concurrent.Executors
  * The account page (last in the menu, named like the Mirza panel):
  * the profile and credit (or signing in), the everyday choices (look, calendar, live text),
  * and under tr("پیشرفته", "Advanced"): the offline engine, reporting a problem, and the version.
- * Keyboard and bubble settings are not here: they are on the keyboard page.
+ * The keyboard and the bubble are not in Qalam any more (owner, 24 Nov); the cleanup of dictated text, which the
+ * editor's microphone uses, is among the everyday choices.
  */
 class AccountScreen(
     private val activity: Activity,
@@ -34,8 +35,6 @@ class AccountScreen(
         fun redraw()
         /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none; [done] when the answer came. */
         fun checkUpdate(done: () -> Unit)
-        /** «کیبرد و حباب»: the keyboard page, which is no longer in the menu. */
-        fun openKeyboard()
         /** The newer-version card's buttons, the same as on the library page's card. */
         fun update()
         fun installUpdate()
@@ -69,7 +68,6 @@ class AccountScreen(
         addView(context.pageHeader(tr("تنظیمات", "Settings")))
         addView(updateCard.view, context.cardParams())
         addView(context.card { addView(profile) })
-        addView(keyboardCard())
         addView(choicesCard())
         addView(advancedToggle())
         addView(advanced)
@@ -173,27 +171,6 @@ class AccountScreen(
 
     // ---- Everyday choices ----------------------------------------------------------------------------
 
-    /** «کیبرد و حباب»: one row that opens the keyboard page (try it, the bubble, the keyboard, cleanup). */
-    private fun keyboardCard() = context.card(padV = 4) {
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
-            isClickable = true
-            background = pressable(context)
-            contentDescription = tr("کیبرد و حباب", "Keyboard & bubble")
-            setOnClickListener { actions.openKeyboard() }
-            addView(IconView(context, Icon.KEYBOARD, MirzaTokens.Accent.primary).apply { isClickable = false },
-                LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(context.text(tr("کیبرد و حباب", "Keyboard & bubble"), MirzaTokens.Type.body1))
-                addView(context.text(tr("دیکته در هر برنامه، حباب شناور، مرتب‌سازی متن", "Dictation in any app, floating bubble, text cleanup"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
-        })
-    }
-
     private fun choicesCard() = context.card(padV = 4) {
         // «زبان برنامه» (plan step 10ب): the names of the two languages are always written in their own language.
         val languages = listOf(LanguageMode.SYSTEM, LanguageMode.FA, LanguageMode.EN)
@@ -209,6 +186,14 @@ class AccountScreen(
         val calendars = listOf(CalendarMode.AUTO, CalendarMode.JALALI, CalendarMode.GREGORIAN)
         addView(choiceRow(tr("تقویم", "Calendar"), listOf(tr("خودکار", "Auto"), tr("شمسی", "Solar Hijri"), tr("میلادی", "Gregorian")), calendars.indexOf(prefs.calendar)) { i ->
             if (calendars[i] != prefs.calendar) { prefs.calendar = calendars[i]; actions.redraw() }
+        })
+        addView(rowDivider(context))
+        // Was on the keyboard page; the editor's microphone uses it (owner, 24 Nov: the keyboard page left Qalam).
+        val cleanup = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
+        addView(choiceRow(tr("مرتب‌سازی متن دیکته", "Dictation cleanup"), listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), cleanup) { i ->
+            prefs.cleanupEnabled = i != 0
+            if (i == 1) prefs.cleanupMode = "speed"
+            if (i == 2) prefs.cleanupMode = "accuracy"
         })
         addView(rowDivider(context))
         addView(ToggleRow(context, tr("متن زنده حین ضبط", "Live text while recording"), tr("صدای ضبط هم‌زمان به سرور میرزا می‌رود؛ خود ضبط همیشه روی گوشی می‌ماند", "The recording's audio goes to Mirza's server as you record; the recording itself always stays on the phone")).apply {

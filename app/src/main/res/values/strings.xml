@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">میرزا قلم</string>
+    <!-- Qalam has no bubble since 24 Nov (owner): its accessibility service only lets a recording run next to a meeting. -->
+    <!-- Qalam's own: the keyboard left it (owner, 24 Nov), so it no longer says "in any app". -->
+    <string name="onboarding_welcome_detail">جلسه‌ها را ضبط کنید یا فایل صوتی بیاورید؛ متن و خلاصه خودشان می‌آیند.\nبا میکروفون، در یادداشت‌هایتان هم بنویسید.</string>
 </resources>

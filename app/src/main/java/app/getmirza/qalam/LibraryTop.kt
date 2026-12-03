@@ -12,7 +12,7 @@ import android.widget.TextView
  * 1. a short bar for the recording in progress (back to it, or end it);
  * 2. the update: offer, a progress bar while it downloads, «نصب» when it is ready, «دوباره» when it failed;
  * 3. one line about the library and the account (what is only on the phone, what is waiting);
- * 4. one setup row for the bubble and the keyboard, until done or closed (also in «تنظیمات»).
+ * 4. for who had Qalam's keyboard or bubble: one row saying they moved to the keyboard app, until closed ([KeyboardMove]).
  * The credit chip (or «ورود») is the page header's end; [creditHost] is handed to the header.
  *
  * It only draws. The Activity hands it the state with the show… functions and decides what a tap does.
@@ -27,8 +27,9 @@ class LibraryTop(
         fun signIn()
         /** The credit chip: the billing page (owner, 18 Nov). */
         fun openBilling()
-        fun openKeyboardPage()
-        fun closeSetupCard()
+        /** The moved notice: the keyboard app, or its download. */
+        fun openKeyboardApp()
+        fun closeMovedNotice()
         fun update()
         /** «نصب» once the download is ready. */
         fun installUpdate()
@@ -46,8 +47,7 @@ class LibraryTop(
     private val updateCard = UpdateCard(context, update = { actions.update() }, install = { actions.installUpdate() }, cancel = { actions.cancelUpdate() }, kept = Triple("فایل‌هایتان", "your files", "are"))
 
     private val summaryLine: TextView
-    private val setupBar: LinearLayout
-    private val setupText: TextView
+    private val movedBar: LinearLayout
 
     /** The stack of bars; the library page puts it under its title. */
     val view: LinearLayout
@@ -79,18 +79,18 @@ class LibraryTop(
         // 3. One line about the library and the account.
         summaryLine = context.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary).singleLine().apply { visibility = View.GONE }
 
-        // 4. Setup: one row.
-        setupText = context.text("", MirzaTokens.Type.body2).singleLine()
-        setupBar = context.card(padV = 4) {
+        // 4. The keyboard and the bubble moved to the keyboard app: one row. Two lines, so the tap's meaning is not cut.
+        val movedText = context.text(tr("کیبرد و حباب دیکته به برنامهٔ «کیبرد صوتی فارسی میرزا» رفتند. برای گرفتن آن اینجا بزنید.", "The keyboard and the dictation bubble moved to the “Mirza Persian Voice Keyboard” app. Tap here to get it."), MirzaTokens.Type.body2).apply { maxLines = 2 }
+        movedBar = context.card(padV = 4) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = context.dp(48)
             isClickable = true
             background = DashedCard(context)
             elevation = 0f
-            setOnClickListener { actions.openKeyboardPage() }
-            addView(setupText, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(context.iconButton(Icon.CLOSE, tr("بستن", "Close"), MirzaTokens.textSecondary) { actions.closeSetupCard() })
+            setOnClickListener { actions.openKeyboardApp() }
+            addView(movedText, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(context.iconButton(Icon.CLOSE, tr("بستن", "Close"), MirzaTokens.textSecondary) { actions.closeMovedNotice() })
             visibility = View.GONE
         }
 
@@ -99,7 +99,7 @@ class LibraryTop(
             addView(recordingBar)
             addView(updateCard.view)
             addView(summaryLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(8) })
-            addView(setupBar)
+            addView(movedBar)
         }
     }
 
@@ -144,17 +144,13 @@ class LibraryTop(
     /** The background download's state: a bar and «لغو» while it runs, «نصب» when it is ready, «دوباره» when it failed. */
     fun showUpdateProgress(state: UpdateDownloads.State) = updateCard.showProgress(state)
 
-    /** The setup row: hidden once closed or once both are on; it names what is still off. */
-    fun showSetup(closed: Boolean, bubbleOn: Boolean, keyboardOn: Boolean) {
-        setupBar.visibility = if (closed || (bubbleOn && keyboardOn)) View.GONE else View.VISIBLE
-        setupText.text = when {
-            !bubbleOn -> tr("حباب دیکته را روشن کنید؛ روی هر برنامه حرف بزنید", "Turn on the dictation bubble; speak over any app")
-            else -> tr("کیبرد میرزا را روشن کنید (اختیاری)", "Turn on the Mirza keyboard (optional)")
-        }
+    /** The moved notice, while [KeyboardMove] says so. */
+    fun showMovedNotice(show: Boolean) {
+        movedBar.visibility = if (show) View.VISIBLE else View.GONE
     }
 }
 
-/** The setup row's dashed outline (it is a suggestion, not content). */
+/** The notice row's dashed outline (it is a suggestion, not content). */
 private class DashedCard(private val context: Context) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE

@@ -324,7 +324,7 @@ class FilesScreen(
     }
 
     private fun searchBox() = EditText(context).apply {
-        hint = tr("جستجو در عنوان و متن فایل‌ها", "Search titles and text")
+        hint = tr("جست‌وجو: هر کلمه، ماه، سال یا «پارسال»", "Search: any word, a month or a year")
         styleOutlined()
         isSingleLine = true
         startIcon(Icon.SEARCH, MirzaTokens.textSecondary)

@@ -57,6 +57,9 @@ if [ "${1:-}" = "--notes-only" ]; then
   cp "$DEST/latest.json" "$DEST/latest.json.bak"
   jq --arg log "$notes" '.changelog = $log' "$DEST/latest.json" > "$DEST/.latest.json.tmp"
   mv "$DEST/.latest.json.tmp" "$DEST/latest.json" && chmod 644 "$DEST/latest.json"
+  git -C "$repo" show "$ref:$notes_file" > "$DEST/.notes.md.tmp"
+  mv "$DEST/.notes.md.tmp" "$DEST/notes.md"
+  chmod 644 "$DEST/notes.md"
   echo "notes for $live updated:"; jq -r .changelog "$DEST/latest.json"
   exit 0
 fi
@@ -97,6 +100,16 @@ jq -n --arg v "$version" --argjson c "$code" --arg min "$min" --arg url "$BASE_U
   '{latest_version:$v, version_code:$c, min_version:$min, update_url:$url, stable_url:$stable,
     changelog:$log, sha256:$sha, size_bytes:$size, commit:$commit}' > "$DEST/.latest.json.tmp"
 mv "$DEST/.latest.json.tmp" "$DEST/latest.json"
-chmod 644 "$DEST"/*.apk "$DEST/latest.json"
+# The whole changelog, for the site's release notes page (getmirza.ir/blog/releases reads $DEST/notes.md).
+cp "$notes_file" "$DEST/.notes.md.tmp"
+mv "$DEST/.notes.md.tmp" "$DEST/notes.md"
+chmod 644 "$DEST"/*.apk "$DEST/latest.json" "$DEST/notes.md"
 echo "published $version ($code) -> $BASE_URL/$name (stable: $BASE_URL/$prefix.apk)"
 cat "$DEST/latest.json"
+
+# A public Qalam release also gets its page on the site (owner, 27 Nov). A failure here does not undo the release:
+# it is reported, and `scripts/site-release-post.py CHANGELOG.md` can be run again.
+if [ "$channel" = stable ] && [ "$module" = app ]; then
+  post=scripts/site-release-post.py; [ -f "$post" ] || post="$repo/scripts/site-release-post.py"
+  python3 -I "$post" "$notes_file" || echo "WARNING: the site page was not published; run scripts/site-release-post.py $notes_file" >&2
+fi

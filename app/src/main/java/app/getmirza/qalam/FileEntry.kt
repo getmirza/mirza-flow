@@ -1,6 +1,8 @@
 package app.getmirza.qalam
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** What a row in the file lists is. A link and a document (or picture, or text) are sources the user added. */
 enum class FileKind(private val fa: String, private val en: String, val icon: Icon) {
@@ -59,14 +61,23 @@ object FileEntries {
     fun newestFirst(entries: List<FileEntry>) = entries.sortedByDescending { it.whenSec }
 
     /**
-     * Keeps the entries of [kind] (all kinds when null) whose title or text contains [query].
-     * An empty query keeps everything.
+     * Keeps the entries of [kind] (all kinds when null) that have every word of [query] in their title, text or date:
+     * the words in any order, and a date by its month, year, «امسال», «پارسال», «امروز» or «دیروز» (owner, 9 Azar
+     * 1405: "find what came of that test I did last year"). An empty query keeps everything.
      */
-    fun filter(entries: List<FileEntry>, kind: FileKind?, query: String): List<FileEntry> {
-        val wanted = normalize(query)
+    fun filter(
+        entries: List<FileEntry>,
+        kind: FileKind?,
+        query: String,
+        today: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<FileEntry> {
+        val words = normalize(query).split(' ').filter { it.isNotEmpty() }
         return entries.filter { entry ->
-            (kind == null || entry.kind == kind) &&
-                (wanted.isEmpty() || normalize(entry.title).contains(wanted) || normalize(entry.text).contains(wanted))
+            (kind == null || entry.kind == kind) && (words.isEmpty() || run {
+                val all = normalize(entry.title) + " " + normalize(entry.text) + " " + normalize(Dates.searchWords(entry.whenSec, today, zone))
+                words.all { all.contains(it) }
+            })
         }
     }
 
