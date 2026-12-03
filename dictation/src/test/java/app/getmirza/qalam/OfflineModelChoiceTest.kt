@@ -7,21 +7,33 @@ import org.junit.Test
 
 class OfflineModelChoiceTest {
     // Owner, 16 Nov: Persian and English, three models each to download, one in use per language.
-    @Test fun `Persian and English offer three models each, light to accurate`() {
+    // Owner, 3 Dec: Shenava Rizeh v1.5 replaces the three Persian models (more accurate than all of them, and small).
+    @Test fun `Persian offers Rizeh v1_5 alone, English three models light to accurate`() {
         assertEquals(listOf("fa", "en"), OfflineModels.languages)
-        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa").map { it.id })
+        assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa").map { it.id })
         assertEquals(listOf("en-conformer-small", "en-conformer-medium", "en-fastconformer-large"), OfflineModels.forLanguage("en").map { it.id })
-        OfflineModels.languages.forEach { lang ->
-            val models = OfflineModels.forLanguage(lang)
-            assertEquals(listOf("سبک", "متعادل", "دقیق"), models.map { it.label() })
-            assertEquals(models.map { it.downloadBytes }.sorted(), models.map { it.downloadBytes })
-            assertEquals(models.map { it.peakRamMb }.sorted(), models.map { it.peakRamMb })
-        }
+        val english = OfflineModels.forLanguage("en")
+        assertEquals(listOf("سبک", "متعادل", "دقیق"), english.map { it.label() })
+        assertEquals(english.map { it.downloadBytes }.sorted(), english.map { it.downloadBytes })
+        assertEquals(english.map { it.peakRamMb }.sorted(), english.map { it.peakRamMb })
+    }
+
+    @Test fun `the earlier Persian models stay for the people who have them but are not offered`() {
+        listOf("shenava-stream-32m", "koochik", "koochik-plus").forEach { assertFalse(it, OfflineModels.byId(it)!!.offered) }
+        assertTrue(OfflineModels.byId("rizeh-v15")!!.offered)
+    }
+
+    @Test fun `Rizeh runs in the app itself - no engine pack, live text`() {
+        val rizeh = OfflineModels.byId("rizeh-v15")!!
+        assertEquals(ModelRuntime.TINYASR, rizeh.runtime)
+        assertFalse(rizeh.runtime.needsPack)
+        assertTrue(rizeh.runtime.isLive)
+        assertEquals(37, OfflineModels.downloadMb(rizeh, packInstalled = false))
     }
 
     @Test fun `a model too heavy for the phone's memory is not offered on it`() {
         val heavy = OfflineModels.byId("koochik-plus")!!
-        val light = OfflineModels.byId("shenava-stream-32m")!!
+        val light = OfflineModels.byId("rizeh-v15")!!
         assertTrue(OfflineModels.fits(heavy, totalRamMb = 3_700)) // a 4 GB phone takes every model
         assertTrue(OfflineModels.all.all { OfflineModels.fits(it, 3_700) })
         assertFalse(OfflineModels.fits(heavy, totalRamMb = 2_800)) // 3 GB
@@ -43,7 +55,7 @@ class OfflineModelChoiceTest {
                 assertEquals(m.id, 64, f.sha256.length)
                 assertTrue(m.id, f.urls.first().startsWith(EnginePack.BASE_URL))
             }
-            assertTrue(m.id, m.files.any { it.name == OfflineModel.TOKENS_TXT })
+            if (m.runtime != ModelRuntime.TINYASR) assertTrue(m.id, m.files.any { it.name == OfflineModel.TOKENS_TXT })
             assertTrue(m.id, m.files.map { it.name }.containsAll(m.runtime.requiredFiles))
         }
         assertEquals(OfflineModels.all.size, OfflineModels.all.map { it.dir }.toSet().size)
@@ -55,7 +67,7 @@ class OfflineModelChoiceTest {
     }
 
     @Test fun `a new user gets each language's default`() {
-        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false).id)
+        assertEquals("rizeh-v15", OfflineModels.resolve("fa", saved = null, legacyReady = false).id)
         assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = null, legacyReady = false).id)
     }
 

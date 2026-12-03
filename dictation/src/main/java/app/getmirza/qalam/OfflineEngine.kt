@@ -37,14 +37,14 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         release()
         fun path(name: String) = File(dir, name).absolutePath
         val started = System.currentTimeMillis()
-        AppLog.d("engine", "loading offline engine ${EnginePack.VERSION} and model ${spec.id} (${spec.language}, ${spec.runtime})")
+        AppLog.d("engine", "loading offline engine (${spec.runtime}) and model ${spec.id} (${spec.language}, ${spec.runtime})")
         try {
-            val loader = EnginePack.classLoader(context)
             bridge = when (spec.runtime) {
-                ModelRuntime.NEMO_CTC -> SherpaBridge(loader, path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
+                ModelRuntime.NEMO_CTC -> SherpaBridge(EnginePack.classLoader(context), path(OfflineModel.MODEL_ONNX), path(OfflineModel.TOKENS_TXT))
                 ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
-                    loader, path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
+                    EnginePack.classLoader(context), path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
                 )
+                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX))
             }
             loadedPath = dir.absolutePath
         } catch (e: Throwable) {
@@ -67,8 +67,8 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         return text
     }
 
-    /** True when the chosen model decodes live ([ModelRuntime.STREAMING_TRANSDUCER]); then [openLive] works. */
-    override fun isLive(): Boolean = OfflineModels.current(context).runtime == ModelRuntime.STREAMING_TRANSDUCER
+    /** True when the chosen model decodes live ([ModelRuntime.isLive]); then [openLive] works. */
+    override fun isLive(): Boolean = OfflineModels.current(context).runtime.isLive
 
     /**
      * A live stream on the loaded model. Every call on it holds this engine's lock and fails cleanly when the model
@@ -77,7 +77,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     @Synchronized
     override fun openLive(): LiveStream {
         prepare()
-        val owner = bridge as? SherpaStreamingBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
+        val owner = bridge as? LiveBridge ?: throw IllegalStateException("the chosen model is not a streaming model")
         val live = owner.openStream()
         val engine = this
         return object : LiveStream {

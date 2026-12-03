@@ -10,7 +10,7 @@ import okhttp3.Request
  * How a model is run by the engine pack. Every kind here is in sherpa-onnx 2.0.1 (checked with `javap`), so a new
  * model of a known kind needs no new engine, only a catalog entry.
  */
-enum class ModelRuntime(val requiredFiles: List<String>) {
+enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean = true, val isLive: Boolean = false) {
     /** NeMo CTC, whole utterance (Shenava, Parakeet CTC). */
     NEMO_CTC(listOf(OfflineModel.MODEL_ONNX, OfflineModel.TOKENS_TXT)),
 
@@ -18,7 +18,13 @@ enum class ModelRuntime(val requiredFiles: List<String>) {
      * Cache-aware streaming transducer (Nemotron 3.5 and its per-language fine-tunes). Takes a language prompt.
      * Today the utterance is fed after release, like CTC; live text while speaking is a later step.
      */
-    STREAMING_TRANSDUCER(listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", OfflineModel.TOKENS_TXT)),
+    STREAMING_TRANSDUCER(listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", OfflineModel.TOKENS_TXT), isLive = true),
+
+    /**
+     * tinyasr (GPL-3.0-or-later): Shenava Rizeh v1.5 and models of its family. The engine is inside the app
+     * (libqalam_tinyasr.so), so it needs no engine pack; it decodes live.
+     */
+    TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true),
 }
 
 /** One file of a model: the app refuses it unless its SHA-256 matches. Our own address comes first in [urls]. */
@@ -59,6 +65,8 @@ object OfflineModels {
     private const val PACK_BYTES = 9_000_000L
     private const val OURS = "${EnginePack.BASE_URL}/models"
     private const val HF = "https://huggingface.co/Reza2kn"
+    /** Peak memory of Rizeh v1.5; set from the run on uln (see the catalog entry). */
+    private const val RIZEH_PEAK_MB = 150
     private const val TOKENS_FA_SHA = "8e192963f6e666dfa5721e5cbd4710bc1ef592460a45f08cefc94b2db16a6954"
 
     /** A NeMo CTC model hosted at `<OURS>/<id>/`, with optional mirrors of the same bytes. */
@@ -80,6 +88,21 @@ object OfflineModels {
      */
     val all: List<OfflineModelSpec> = listOf(
         OfflineModelSpec(
+            id = "rizeh-v15", language = "fa", runtime = ModelRuntime.TINYASR,
+            label = { tr("پیشنهادی", "Recommended") },
+            // شنوا ریزه ۱٫۵ (Shenava Rizeh v1.5): ۳۷ مگابایت. از هر ۱۰۰ واژه حدود ۲۵ تا اشتباه (کوچیک: ۲۸، بدون مدل زبانی)، متن زنده هم دارد.
+            note = { tr("دقیق‌ترین و کم‌حجم؛ متن را همان لحظه نشان می‌دهد", "Most accurate and small; shows the text as you speak") },
+            dir = "models/shenava-rizeh-v15",
+            // Reza2kn/Shenava-Rizeh-v1.5 at a pinned revision, GPL-3.0-or-later (tinyasr engine); our own copy first.
+            files = listOf(
+                ModelFile(OfflineModel.MODEL_TZF, 34_619_127L, "e04254685527e8d8a708d0cfd2e0dc18d1a589a002e9beb898057c6904dfd78a",
+                    listOf("$OURS/rizeh-v15/${OfflineModel.MODEL_TZF}", "$HF/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/shenava-rizeh-v1.5.tzf")),
+                ModelFile(OfflineModel.VAD_ONNX, 2_204_103L, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+                    listOf("$OURS/rizeh-v15/${OfflineModel.VAD_ONNX}", "$HF/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/silero_vad.onnx")),
+            ),
+            peakRamMb = RIZEH_PEAK_MB, license = "GPL-3.0-or-later",
+        ),
+        OfflineModelSpec(
             id = "shenava-stream-32m", language = "fa", runtime = ModelRuntime.STREAMING_TRANSDUCER,
             label = { tr("سبک", "Light") },
             // شنوا زنده (Shenava Streaming): شنوا زنده، ۴۳ مگابایت. سریع و کم‌مصرف؛ از هر ۱۰۰ واژه حدود ۳۳ تا اشتباه.
@@ -93,7 +116,7 @@ object OfflineModels {
                 Triple("decoder.onnx", 3_955_864L, "d2f780c0653d79db1e4d1289244db439f5f09cd8a7f3afc956ee6234abaeb890"),
                 Triple("encoder.onnx", 38_057_685L, "6ee1adc6df4c8eb47cba5d767e1867516f34bb7565fc11c62e0bccbf26ca9687"),
             ),
-            peakRamMb = 154, license = "Apache-2.0",
+            peakRamMb = 154, license = "Apache-2.0", offered = false,
         ),
         OfflineModelSpec(
             id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
@@ -103,7 +126,7 @@ object OfflineModels {
             dir = "models/shenava-koochik-int8",
             // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
             files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 460, license = "Apache-2.0",
+            peakRamMb = 460, license = "Apache-2.0", offered = false,
         ),
         OfflineModelSpec(
             id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
@@ -113,7 +136,7 @@ object OfflineModels {
             dir = "models/shenava-koochik-plus-int8",
             // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
             files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 601, license = "Apache-2.0",
+            peakRamMb = 601, license = "Apache-2.0", offered = false,
         ),
         OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
@@ -182,7 +205,7 @@ object OfflineModels {
     fun byId(id: String?): OfflineModelSpec? = all.firstOrNull { it.id == id }
 
     /** Each language's default for a new user: the light one (small download, runs on every phone). */
-    private val DEFAULTS = mapOf("fa" to "shenava-stream-32m", "en" to "en-conformer-small")
+    private val DEFAULTS = mapOf("fa" to "rizeh-v15", "en" to "en-conformer-small")
 
     /**
      * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
@@ -208,7 +231,7 @@ object OfflineModels {
 
     /** Megabytes still to download to get [model] working (decimal MB, rounded): only what is not on the phone. */
     fun downloadMb(model: OfflineModelSpec, packInstalled: Boolean, modelReady: Boolean = false): Int =
-        (((if (modelReady) 0L else model.downloadBytes) + (if (packInstalled) 0L else PACK_BYTES) + 500_000) / 1_000_000).toInt()
+        (((if (modelReady) 0L else model.downloadBytes) + (if (packInstalled || !model.runtime.needsPack) 0L else PACK_BYTES) + 500_000) / 1_000_000).toInt()
 
     fun downloadMb(context: Context, model: OfflineModelSpec): Int =
         downloadMb(model, EnginePack.isInstalled(context), OfflineModel.isReady(context, model))
@@ -245,6 +268,8 @@ class ModelDownloadException(message: String) : java.io.IOException(message)
 /** Model files on the phone: lookup, streamed download, delete. */
 object OfflineModel {
     const val MODEL_ONNX = "model.onnx"
+    const val MODEL_TZF = "model.tzf"
+    const val VAD_ONNX = "silero_vad.onnx"
     const val TOKENS_TXT = "tokens.txt"
 
     private fun dirs(context: Context, model: OfflineModelSpec) =

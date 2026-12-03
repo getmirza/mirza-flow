@@ -95,7 +95,7 @@ class SherpaStreamingBridge(
     joiner: String,
     tokens: String,
     private val languagePrompt: String?,
-) : SpeechBridge {
+) : SpeechBridge, LiveBridge {
     private fun type(name: String): Class<*> = Class.forName("com.k2fsa.sherpa.onnx.$name", true, loader)
     private fun make(name: String): Any = type(name).getDeclaredConstructor().newInstance()
     private fun Any.set(setter: String, argType: Class<*>, value: Any?) {
@@ -134,7 +134,7 @@ class SherpaStreamingBridge(
     }
 
     /** A new live stream on this model. Close it when done. */
-    fun openStream(): LiveStream = Live()
+    override fun openStream(): LiveStream = Live()
 
     override fun decode(samples: FloatArray): String = Live().use { live ->
         val step = MicRecorder.SAMPLE_RATE / 10
