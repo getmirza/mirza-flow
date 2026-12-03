@@ -18,9 +18,17 @@ class OfflineModelChoiceTest {
         assertEquals(english.map { it.peakRamMb }.sorted(), english.map { it.peakRamMb })
     }
 
-    @Test fun `the earlier Persian models stay for the people who have them but are not offered`() {
-        listOf("shenava-stream-32m", "koochik", "koochik-plus").forEach { assertFalse(it, OfflineModels.byId(it)!!.offered) }
-        assertTrue(OfflineModels.byId("rizeh-v15")!!.offered)
+    @Test fun `a 32-bit phone cannot run Rizeh and gets the three earlier Persian models`() {
+        val arm32 = listOf("armeabi-v7a")
+        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa", arm32).map { it.id })
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = arm32).id)
+        // A saved Rizeh (a restore onto another phone) falls back instead of failing to load.
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "rizeh-v15", legacyReady = false, abis = arm32).id)
+        assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa", listOf("x86_64", "arm64-v8a")).map { it.id })
+    }
+
+    @Test fun `a 64-bit phone that kept an earlier model keeps using it`() {
+        assertEquals("koochik", OfflineModels.resolve("fa", saved = "koochik", legacyReady = false, abis = listOf("arm64-v8a")).id)
     }
 
     @Test fun `Rizeh runs in the app itself - no engine pack, live text`() {

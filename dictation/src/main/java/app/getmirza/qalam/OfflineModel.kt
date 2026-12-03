@@ -10,7 +10,7 @@ import okhttp3.Request
  * How a model is run by the engine pack. Every kind here is in sherpa-onnx 2.0.1 (checked with `javap`), so a new
  * model of a known kind needs no new engine, only a catalog entry.
  */
-enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean = true, val isLive: Boolean = false) {
+enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean = true, val isLive: Boolean = false, val abis: Set<String>? = null) {
     /** NeMo CTC, whole utterance (Shenava, Parakeet CTC). */
     NEMO_CTC(listOf(OfflineModel.MODEL_ONNX, OfflineModel.TOKENS_TXT)),
 
@@ -24,7 +24,7 @@ enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean 
      * tinyasr (GPL-3.0-or-later): Shenava Rizeh v1.5 and models of its family. The engine is inside the app
      * (libqalam_tinyasr.so), so it needs no engine pack; it decodes live.
      */
-    TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true),
+    TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true, abis = setOf("arm64-v8a", "x86_64")),
 }
 
 /** One file of a model: the app refuses it unless its SHA-256 matches. Our own address comes first in [urls]. */
@@ -56,7 +56,12 @@ data class OfflineModelSpec(
     val license: String,
     /** False for a model kept only for the people who already have it. */
     val offered: Boolean = true,
+    /** Listed only on a phone where no other model of its language runs (the 32-bit phones, see [ModelRuntime.abis]). */
+    val fallbackOnly: Boolean = false,
 ) {
+    /** Whether this model's engine has code for one of the phone's processor types [abis]. */
+    fun runsOn(abis: List<String>): Boolean = runtime.abis?.let { allowed -> abis.any { it in allowed } } ?: true
+
     val downloadBytes: Long get() = files.sumOf { it.bytes }
 }
 
@@ -116,7 +121,7 @@ object OfflineModels {
                 Triple("decoder.onnx", 3_955_864L, "d2f780c0653d79db1e4d1289244db439f5f09cd8a7f3afc956ee6234abaeb890"),
                 Triple("encoder.onnx", 38_057_685L, "6ee1adc6df4c8eb47cba5d767e1867516f34bb7565fc11c62e0bccbf26ca9687"),
             ),
-            peakRamMb = 154, license = "Apache-2.0", offered = false,
+            peakRamMb = 154, license = "Apache-2.0", fallbackOnly = true,
         ),
         OfflineModelSpec(
             id = "koochik", language = "fa", runtime = ModelRuntime.NEMO_CTC,
@@ -126,7 +131,7 @@ object OfflineModels {
             dir = "models/shenava-koochik-int8",
             // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
             files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 460, license = "Apache-2.0", offered = false,
+            peakRamMb = 460, license = "Apache-2.0", fallbackOnly = true,
         ),
         OfflineModelSpec(
             id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
@@ -136,7 +141,7 @@ object OfflineModels {
             dir = "models/shenava-koochik-plus-int8",
             // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
             files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 601, license = "Apache-2.0", offered = false,
+            peakRamMb = 601, license = "Apache-2.0", fallbackOnly = true,
         ),
         OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
@@ -192,7 +197,13 @@ object OfflineModels {
     val languages: List<String> get() = all.filter { it.offered }.map { it.language }.distinct()
 
     /** The models offered for [language], light to accurate (the old model is not offered). */
-    fun forLanguage(language: String): List<OfflineModelSpec> = all.filter { it.language == language && it.offered }
+    fun forLanguage(language: String, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
+        val here = all.filter { it.language == language && it.offered && it.runsOn(abis) }
+        return here.filterNot { it.fallbackOnly }.ifEmpty { here }
+    }
+
+    /** The processor types of this phone; unknown (a JVM test) counts as a 64-bit ARM phone. */
+    fun deviceAbis(): List<String> = android.os.Build.SUPPORTED_ABIS?.toList() ?: listOf("arm64-v8a")
 
     /**
      * Whether [model] can run on a phone with [totalRamMb] of memory. The keyboard decodes inside other apps, so the
@@ -211,10 +222,10 @@ object OfflineModels {
      * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
      * model when it is already on the phone (users from before the choice keep it, no new download), else the default.
      */
-    fun resolve(language: String, saved: String?, legacyReady: Boolean): OfflineModelSpec {
-        byId(saved)?.takeIf { it.language == language }?.let { return it }
+    fun resolve(language: String, saved: String?, legacyReady: Boolean, abis: List<String> = deviceAbis()): OfflineModelSpec {
+        byId(saved)?.takeIf { it.language == language && it.runsOn(abis) }?.let { return it }
         if (language == "fa" && legacyReady) return byId(LEGACY_ID)!!
-        return byId(DEFAULTS[language]) ?: forLanguage(language).first()
+        return byId(DEFAULTS[language])?.takeIf { it.runsOn(abis) } ?: forLanguage(language, abis).first()
     }
 
     /**
