@@ -26,6 +26,7 @@ import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.secondaryButton
 import app.getmirza.qalam.styleMirza
 import app.getmirza.qalam.text
+import app.getmirza.qalam.tr
 import java.util.concurrent.Executor
 
 /**
@@ -145,7 +146,7 @@ class StatusCard(
         body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
 
         // One name for the screen reader: what the card says and what a tap does.
-        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until, f.note, label).joinToString("، ")
+        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until, f.note, label).joinToString(tr("، ", ", "))
     }
 
     private fun act(action: StatusAction?, wholeCard: Boolean) {

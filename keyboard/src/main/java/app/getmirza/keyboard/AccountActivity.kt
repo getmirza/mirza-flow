@@ -255,7 +255,7 @@ class AccountActivity : android.app.Activity() {
 
     private fun refreshCaptions() = sectionCaptions.forEach { (section, view) ->
         view.text = section.caption
-        (view.parent?.parent as? View)?.contentDescription = section.title + "، " + section.caption
+        (view.parent?.parent as? View)?.contentDescription = section.title + tr("، ", ", ") + section.caption
     }
 
     /** A short heading over a group of rows (owner, 3 Dec: «کیبرد»، «دیکته»، «حساب و اشتراک»…). */
@@ -295,7 +295,7 @@ class AccountActivity : android.app.Activity() {
             addView(caption)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(IconView(this@AccountActivity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(dp(18), dp(18)))
-        contentDescription = section.title + "، " + section.caption
+        contentDescription = section.title + tr("، ", ", ") + section.caption
         tag = section
     }
 
@@ -393,7 +393,7 @@ class AccountActivity : android.app.Activity() {
         signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
         val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
         account.addView(infoRow(Icon.DOWNLOAD, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
-            if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString("، ") { "${it.label()} (${mb(it.downloadBytes)})" }))
+            if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString(tr("، ", ", ")) { "${it.label()} (${mb(it.downloadBytes)})" }))
         account.addView(rowDivider(this), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
         account.addView(linkRow(Icon.CREDIT, tr("اشتراک‌ها", "Subscriptions")) { startActivity(Intent(this, SubscriptionsActivity::class.java)) })
         account.addView(linkRow(Icon.CHAT, tr("پشتیبانی", "Support")) {
