@@ -74,13 +74,15 @@ class MirzaPadLookTest {
                     !android.graphics.RectF.intersects(ta, tb))
             }
             val rows = keys.groupBy { it.y }.toSortedMap().values.map { r -> r.sortedBy { it.x }.map { tiles.getValue(it) } }
+            // Margins as seen on the screen: the view's own padding counts (review, 3 Dec).
+            val v = view()
             for (row in rows) {
-                assertEquals("type $type: left margin", gap, row.first().left, 1f)
-                assertEquals("type $type: right margin", gap, kb.service.keys().minWidth - row.last().right, 1f)
+                assertEquals("type $type: left margin", gap, v.paddingLeft + row.first().left, 1f)
+                assertEquals("type $type: right margin", gap, v.paddingRight + kb.service.keys().minWidth - row.last().right, 1f)
                 for ((l, r) in row.zipWithNext()) assertEquals("type $type: gap between keys", gap, r.left - l.right, 1f)
             }
-            assertEquals("type $type: top margin", gap, rows.first().first().top, 1f)
-            assertEquals("type $type: bottom margin", gap, kb.service.keys().height - rows.last().first().bottom, 1f)
+            assertEquals("type $type: top margin", gap, v.paddingTop + rows.first().first().top, 1f)
+            assertEquals("type \$type: bottom margin, above the system bar's room", gap, v.mirzaPadPaddingBottom() + kb.service.keys().height - rows.last().first().bottom, 1f)
             for ((upper, lower) in rows.zipWithNext()) {
                 assertEquals("type $type: gap between rows", gap, lower.first().top - upper.first().bottom, 1f)
             }
@@ -146,4 +148,24 @@ class MirzaPadLookTest {
     }
 
     private fun luminance(c: Int) = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
+
+    /** Review, 3 Dec: a tile the colour of the keyboard (white on the white high-contrast theme) gets an edge. */
+    @Test
+    fun `a tile as light or dark as the keyboard behind it gets an edge`() {
+        assertTrue(AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()))
+        assertTrue("high contrast dark", AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFF232528.toInt(), 0xFF000000.toInt()))
+        assertTrue("unknown background: no edge", !AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), null))
+        assertTrue("the usual light keyboard", !AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), 0xFFE8EAED.toInt()))
+    }
+
+    /** Review, 3 Dec: «WXYZ» on a narrow tile is made smaller, never wider than its room right of the digit. */
+    @Test
+    fun `the letters shrink to fit right of the digit`() {
+        for (tile in listOf(80f, 120f, 250f)) {
+            val size = AnyKeyboardViewBase.mirzaPadSideTextSize(20f, 70f, tile)
+            assertTrue("tile $tile: ${70f * size / 20f} fits", 70f * size / 20f <= 0.36f * tile + 0.01f)
+            assertTrue("never larger", size <= 20f)
+        }
+        assertEquals("room enough: unchanged", 20f, AnyKeyboardViewBase.mirzaPadSideTextSize(20f, 30f, 250f), 0.001f)
+    }
 }

@@ -205,19 +205,51 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   }
 
   /**
-   * The tile of a key at [x],[y] of [w] x [h] on a pad of [width] x [height]: the pad's edges map onto a frame [gap]
-   * in from them, and each tile ends [gap] before the next one starts, so all gaps and margins are equal and each tile
-   * stays inside its key.
+   * The tile of a key at [x],[y] of [w] x [h] on a pad of [width] x [height]: the pad maps onto a frame [left], [top],
+   * [right] and [bottom] in from its edges, and each tile ends [gap] before the next one starts, so the gaps are equal and
+   * each tile stays inside its key (when no margin is larger than [gap]).
    */
-  public static android.graphics.RectF mirzaPadTile(int x, int y, int w, int h, int width, int height, float gap) {
-    final float sx = (width - gap) / width;
-    final float sy = (height - gap) / height;
-    return new android.graphics.RectF(gap + x * sx, gap + y * sy, (x + w) * sx, (y + h) * sy);
+  public static android.graphics.RectF mirzaPadTile(
+      int x, int y, int w, int h, int width, int height, float gap, float left, float top, float right, float bottom) {
+    final float sx = (width - left - right + gap) / width;
+    final float sy = (height - top - bottom + gap) / height;
+    return new android.graphics.RectF(left + x * sx, top + y * sy, left + (x + w) * sx - gap, top + (y + h) * sy - gap);
   }
 
-  /** [key]'s tile in keyboard coordinates. */
+  /**
+   * [key]'s tile in keyboard coordinates. The view's own padding already lies between the pad and the screen's edges,
+   * so the outer margins are what it lacks of one gap (review, 3 Dec): on the screen every margin is one gap.
+   */
   public android.graphics.RectF mirzaPadTileOf(Keyboard.Key key) {
-    return mirzaPadTile(key.x, key.y, key.width, key.height, mKeyboard.getMinWidth(), mKeyboard.getHeight(), mirzaPadGap());
+    final float gap = mirzaPadGap();
+    return mirzaPadTile(key.x, key.y, key.width, key.height, mKeyboard.getMinWidth(), mKeyboard.getHeight(), gap,
+        Math.max(0f, gap - getPaddingLeft()), Math.max(0f, gap - getPaddingTop()),
+        Math.max(0f, gap - getPaddingRight()), Math.max(0f, gap - mirzaPadPaddingBottom()));
+  }
+
+  /**
+   * The theme's own bottom padding: the extra room the view may add below it is the system bar's (gesture handle), not
+   * part of the pad, so the bottom margin is counted above it.
+   */
+  public int mirzaPadPaddingBottom() {
+    return Math.min(getPaddingBottom(), (int) getThemedKeyboardDimens().getPaddingBottom());
+  }
+
+  /**
+   * True when a [tile] would not stand out from the keyboard [background] behind it (the white tile on the white
+   * high-contrast theme, the near-black ones on black): it is then drawn with an edge. Null background: unknown, none.
+   */
+  public static boolean mirzaPadNeedsEdge(int tile, @Nullable Integer background) {
+    if (background == null) return false;
+    final double bg = 0.299 * Color.red(background) + 0.587 * Color.green(background) + 0.114 * Color.blue(background);
+    final double t = 0.299 * Color.red(tile) + 0.587 * Color.green(tile) + 0.114 * Color.blue(tile);
+    return bg <= 5 || bg >= 250 || Math.abs(bg - t) < 12;
+  }
+
+  /** The side text's size, made smaller so [measured] (at [size]) fits in the room right of the digit. */
+  public static float mirzaPadSideTextSize(float size, float measured, float tileWidth) {
+    final float room = 0.36f * tileWidth;
+    return measured > room ? size * room / measured : size;
   }
 
   /** {digit, other keys, accent} tile and text colours, as on Samsung, for a light or a dark theme. */
@@ -288,8 +320,21 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       if (s == android.R.attr.state_pressed) colour = mirzaBlend(colour, textColor, 0.18f);
     }
     mMirzaPadPaint.setColor(colour);
+    mMirzaPadPaint.setStyle(Paint.Style.FILL);
     final float radius = PAD_RADIUS_DP * density;
     canvas.drawRoundRect(tile, radius, radius, mMirzaPadPaint);
+    final Drawable behind = getBackground();
+    if (mirzaPadNeedsEdge(colour, behind instanceof android.graphics.drawable.ColorDrawable
+        ? ((android.graphics.drawable.ColorDrawable) behind).getColor() : null)) {
+      final float edge = Math.max(1f, density);
+      mMirzaPadPaint.setStyle(Paint.Style.STROKE);
+      mMirzaPadPaint.setStrokeWidth(edge);
+      mMirzaPadPaint.setColor(textColor);
+      final android.graphics.RectF inner = new android.graphics.RectF(tile);
+      inner.inset(edge / 2, edge / 2);
+      canvas.drawRoundRect(inner, radius, radius, mMirzaPadPaint);
+      mMirzaPadPaint.setStyle(Paint.Style.FILL);
+    }
 
     final String word = key.getPrimaryCode() == KeyCodes.ENTER ? mirzaPadEnterWord() : null;
     final CharSequence label = word != null ? word : key.label;
@@ -323,6 +368,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     canvas.drawText(main, x, tile.centerY() - (fm.ascent + fm.descent) / 2, text);
     if (side == null) return;
     text.setTextSize(size * 0.5f);
+    text.setTextSize(mirzaPadSideTextSize(size * 0.5f, text.measureText(side), tile.width()));
     text.setColor((textColor & 0x00FFFFFF) | 0x99000000);
     final FontMetrics sfm = text.getFontMetrics();
     final android.graphics.RectF box =
