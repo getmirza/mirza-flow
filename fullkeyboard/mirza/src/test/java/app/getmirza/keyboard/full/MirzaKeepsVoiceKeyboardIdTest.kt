@@ -43,13 +43,14 @@ class MirzaKeepsVoiceKeyboardIdTest {
         assertTrue("built only into the voice app", File("../../keyboard/build.gradle.kts").readText().contains("src/voiceOnly/java"))
     }
 
+    // Owner, 24 Nov (merged from main, 3 Dec): Qalam has no keyboard any more; its manifest declares no input method,
+    // so only the keyboard apps own a keyboard id.
     @Test
-    fun `qalam's keyboard keeps its id`() {
+    fun `qalam declares no keyboard`() {
         val qalam = File("../../app/src/main/AndroidManifest.xml").readText()
-        assertTrue(Regex("""<service\s+android:name="\.FlowKeyboardService"""").containsMatchIn(qalam))
+        assertTrue("Qalam declares no input method", !qalam.contains("android.view.InputMethod"))
+        assertTrue(!Regex("""<service\s+android:name="\.FlowKeyboardService"""").containsMatchIn(qalam))
         assertTrue(File("../../app/build.gradle.kts").readText().contains("applicationId = \"app.getmirza.qalam\""))
-        val stub = File("../../app/src/main/java/app/getmirza/qalam/FlowKeyboardService.kt")
-        assertTrue("Qalam's FlowKeyboardService is the voice keyboard", stub.readText().contains(": VoiceKeyboardService()"))
     }
 }
 
