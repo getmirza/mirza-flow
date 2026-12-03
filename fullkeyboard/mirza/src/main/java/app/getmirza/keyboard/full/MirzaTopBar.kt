@@ -255,6 +255,7 @@ class MirzaTopBar(
             onOverflowAction(OverflowAction.CONVERT_DIGITS)
         }.apply {
             setTextColor(palette.accent)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.accent)
             visibility = View.GONE
         }
         overflowContent.addView(digitView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f))
@@ -778,6 +779,15 @@ class MirzaTopBar(
             setCompoundDrawablesRelative(null, icon, null, null)
             compoundDrawablePadding = context.dp(1)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.icon)
+            ellipsize = android.text.TextUtils.TruncateAt.END // the last resort on a narrow phone
+            // A top icon is drawn at the top padding; this padding puts icon and label in the middle together (review).
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
+                val group = size + compoundDrawablePadding + lineHeight
+                val pad = maxOf(0, (bottom - top - group) / 2)
+                if (v.paddingTop != pad) v.post { v.setPadding(v.paddingLeft, pad, v.paddingRight, 0) }
+            }
         }
 
     private fun makeOverflowChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {

@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import app.getmirza.qalam.tr
 import org.robolectric.annotation.Config
 
 /**
@@ -37,8 +38,24 @@ class MirzaOverflowIconsTest {
                 }
             }
             val labels = chips.map { it.text.toString() }
+            val expected = mapOf(
+                OverflowAction.ONE_HANDED to tr("یک‌دستی", "1-hand"), OverflowAction.UNDO to tr("برگرد", "Undo"),
+                OverflowAction.REDO to tr("دوباره", "Redo"), OverflowAction.INCOGNITO to tr("خصوصی", "Private"),
+                OverflowAction.TEXT_SELECT to tr("انتخاب", "Select"), OverflowAction.CODE_PAGE to tr("کد", "Code"),
+                OverflowAction.IRANIAN_TEXTS to tr("شعر و پیام", "Verses"), OverflowAction.SETTINGS to tr("تنظیمات", "Settings"),
+            )
             for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
-                assertTrue("$action is in the row: $labels", labels.any { it.isNotEmpty() })
+                assertTrue("$action is in the row with its label: $labels", expected.getValue(action) in labels)
+            }
+            // The icons differ (undo and redo share one, drawn mirrored): no entry is a copy of another's look.
+            val undo = chips.first { it.text.toString() == expected.getValue(OverflowAction.UNDO) }.compoundDrawablesRelative[1]!!
+            val redo = chips.first { it.text.toString() == expected.getValue(OverflowAction.REDO) }.compoundDrawablesRelative[1]!!
+            assertTrue("redo is the undo icon drawn mirrored", redo is android.graphics.drawable.DrawableWrapper && undo !is android.graphics.drawable.DrawableWrapper)
+            // Each icon is tinted with the bar's icon colour, the digit entry with the accent.
+            for (chip in chips) {
+                val tint = chip.compoundDrawableTintList?.defaultColor
+                val want = if (chip.text.isEmpty()) palette.accent else palette.icon
+                assertEquals("«${chip.text}» icon colour", want, tint)
             }
         }
     }
