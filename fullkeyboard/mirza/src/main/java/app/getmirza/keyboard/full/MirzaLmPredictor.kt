@@ -47,7 +47,10 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
     /** The model's words after [context] that start with the letters [prefix] (no half-space in it), best first, at most [max]. */
     override fun predict(context: List<String>, prefix: String): List<String> = predict(context, prefix, 3)
 
-    fun predict(context: List<String>, prefix: String, max: Int = 3): List<String> {
+    fun predict(context: List<String>, prefix: String, max: Int = 3): List<String> = search(context, prefix).take(max).map { it.first }
+
+    /** Starts a question after [context]: what was read of the same words before is kept. */
+    private fun use(context: List<String>) {
         val ids = intArrayOf(MirzaLmPieces.START) + (if (context.isEmpty()) IntArray(0) else pieces.encode(context.joinToString(" ")))
         val now = ids.copyOfRange(maxOf(0, ids.size - CONTEXT), ids.size)
         if (!now.contentEquals(base) || baseK == null) {
@@ -59,7 +62,11 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
             if (root != null) rows[emptyList()] = root
         }
         if (masks.size > KEPT_MASKS) masks.clear()
+    }
 
+    /** The search's words after [context] that start with [prefix], with their log-probability as whole words, best first. */
+    fun search(context: List<String>, prefix: String): List<Pair<String, Double>> {
+        use(context)
         var beams = listOf(Beam(0.0, emptyList(), ""))
         val done = LinkedHashMap<String, Pair<Double, String>>()
         for (depth in 0..DEPTH) {
@@ -79,7 +86,32 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
             beams = next.sortedByDescending { it.logp }.take(BEAM)
             if (beams.isEmpty()) break
         }
-        return done.values.sortedByDescending { it.first }.take(max).map { it.second }
+        return done.values.sortedByDescending { it.first }.map { it.second to it.first }
+    }
+
+    /**
+     * Each of [words] as the next whole word after [context]: its log-probability (its pieces in turn, then a word
+     * end), from one model run per piece depth for all the words together. NaN: a word the pieces cannot write (a
+     * Latin word, an unknown letter). Null: [deadline] ([System.nanoTime]) passed before the answer; the caller keeps
+     * its own order.
+     */
+    override fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? {
+        use(context)
+        val ids = words.map { w -> pieces.encode(w).takeIf { it.isNotEmpty() && MirzaLmPieces.UNKNOWN !in it && start[it[0]] }?.toList() }
+        val longest = ids.maxOfOrNull { it?.size ?: 0 } ?: 0
+        if (System.nanoTime() > deadline) return null
+        read(listOf(emptyList()))
+        for (d in 1..longest) {
+            if (System.nanoTime() > deadline) return null
+            read(ids.mapNotNull { it?.takeIf { p -> p.size >= d }?.subList(0, d) }.distinct())
+        }
+        if (System.nanoTime() > deadline) return null
+        return DoubleArray(words.size) { i ->
+            val p = ids[i] ?: return@DoubleArray Double.NaN
+            var sum = 0.0
+            for (j in p.indices) sum += rows.getValue(p.subList(0, j))[p[j]]
+            sum + logSumExp(rows.getValue(p), ends)
+        }
     }
 
     /** The pieces a beam may take next: [rest] are the typed letters it has not covered yet; [first]: the word's first piece. */

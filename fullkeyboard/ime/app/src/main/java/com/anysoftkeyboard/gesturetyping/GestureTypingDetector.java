@@ -613,6 +613,14 @@ public class GestureTypingDetector {
     return mCandidates;
   }
 
+  /**
+   * Mirza (swipe and the next-word model): the weights of the last {@link #getCandidates()}, in the same order (lower is
+   * better). A copy.
+   */
+  public ArrayList<Double> getCandidateWeights() {
+    return new ArrayList<>(mCandidateWeights);
+  }
+
   /** Mirza (A7): adds [factor] x the letter coverage distance to each candidate's weight and sorts again (stable). */
   private void rankByCoverage(double factor) {
     final int n = mCandidates.size();

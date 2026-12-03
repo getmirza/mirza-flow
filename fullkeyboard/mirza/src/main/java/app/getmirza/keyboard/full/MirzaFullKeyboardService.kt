@@ -1556,7 +1556,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val (gen, lm) = MirzaNextWordLm.ready() ?: return
         val typed = currentComposedWord.typedWord.toString()
         if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
-        if (!MirzaTypoFix.persianActive || !isPredictionOn() || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return
+        if (!lmAllowedHere()) return
         if (ownWordRestarting != null || currentComposedWord.cursorPosition() != typed.length) return
         val prefix = MirzaNextWordLm.prefix(typed) ?: return
         val ic = currentInputConnection ?: return
@@ -1575,6 +1575,41 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             mainHandler.post {
                 if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && MirzaNextWordLm.isCurrent(gen)) showSuggestions(suggestions, highlighted, words)
             }
+        }
+    }
+
+    /**
+     * Where the next-word model may read the words before the cursor: Persian keys, an ordinary text field (not a
+     * password, code, card, e-mail…) with suggestions on, and not private mode (by the person or by the field).
+     */
+    private fun lmAllowedHere(): Boolean =
+        MirzaTypoFix.persianActive && isPredictionOn() && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+
+    /**
+     * The swipe's candidates ranked again with the next-word model and the words before the cursor ([MirzaSwipeLm]).
+     * The model runs on its worker; the swipe waits at most [MirzaSwipeLm.BUDGET_MS] for it, else keeps the decoder's order.
+     */
+    override fun rankGestureCandidates(candidates: MutableList<String>, weights: List<Double>) {
+        if (candidates.size < 2 || weights.size < candidates.size || !lmAllowedHere()) return
+        val (gen, lm) = MirzaNextWordLm.ready() ?: return
+        val ic = currentInputConnection ?: return
+        val words = candidates.take(MirzaSwipeLm.TOP).map { MirzaNextWordLm.clean(it) }
+        val deadline = System.nanoTime() + MirzaSwipeLm.BUDGET_MS * 1_000_000L
+        val task = java.util.concurrent.FutureTask<DoubleArray?> {
+            if (System.nanoTime() > deadline || !MirzaNextWordLm.isCurrent(gen)) return@FutureTask null
+            val before = ic.getTextBeforeCursor(MirzaNextWordLm.LOOK_BEHIND, 0) ?: return@FutureTask null
+            // A word glued to the cursor gets a space before the swiped word: it is a word before.
+            val glued = before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\u200c' } == true
+            val context = MirzaNextWordLm.context(if (glued) "$before " else before, "", cut = before.length >= MirzaNextWordLm.LOOK_BEHIND)
+                ?: return@FutureTask null
+            lm.score(context, words, deadline)
+        }
+        MirzaNextWordLm.worker.execute(task)
+        val scores = runCatching { task.get(maxOf(0L, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS) }.getOrNull()
+        val ranked = MirzaSwipeLm.rerank(candidates, weights, scores)
+        if (ranked !== candidates) {
+            candidates.clear()
+            candidates.addAll(ranked)
         }
     }
 

@@ -66,4 +66,26 @@ class MirzaLmPredictorTest {
         assertEquals(100, times.size)
         println("next-word LM speed on this machine: ${MirzaNextWordLm.speed(times)}")
     }
+    @Test
+    fun wholeWordScoresPreferTheWordThatFitsTheWordsBefore() {
+        val lm = predictor()
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
+        // «خیلی ممنون» is common; «خیلی ممنوع» is not: the same letters but the last, as a swipe confuses them.
+        val scores = lm!!.score(listOf("سلام", "خیلی"), listOf("ممنوع", "ممنون"), Long.MAX_VALUE)!!
+        assertTrue("ممنون after «سلام خیلی»: ${scores.toList()}", scores[1] > scores[0])
+        // A score is a log-probability: below 0; a word the pieces cannot write (a Latin word) has none.
+        assertTrue(scores.all { it < 0 })
+        assertTrue(lm.score(listOf("سلام"), listOf("hello"), Long.MAX_VALUE)!![0].isNaN())
+        // The same question gives the same numbers from a fresh search (the kept reads change nothing).
+        val again = predictor()!!.score(listOf("سلام", "خیلی"), listOf("ممنوع", "ممنون"), Long.MAX_VALUE)!!
+        assertEquals(scores[0], again[0], 1e-3)
+        assertEquals(scores[1], again[1], 1e-3)
+    }
+
+    @Test
+    fun aScoreThatPassesItsDeadlineGivesNothing() {
+        val lm = predictor()
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
+        assertEquals(null, lm!!.score(listOf("سلام"), listOf("خوبی", "خوبم"), System.nanoTime() - 1))
+    }
 }

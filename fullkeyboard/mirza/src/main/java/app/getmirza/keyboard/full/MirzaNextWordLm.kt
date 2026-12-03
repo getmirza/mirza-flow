@@ -54,6 +54,9 @@ object MirzaNextWordLm {
     fun interface Words {
         /** The model's words after [context] that start with the letters [prefix], best first. Runs on [worker]. */
         fun words(context: List<String>, prefix: String): List<String>
+
+        /** [Engine.score]: log-probabilities of [words] as the next word after [context]; null: none (past [deadline]). Runs on [worker]. */
+        fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
     }
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
@@ -61,6 +64,9 @@ object MirzaNextWordLm {
         /** The run times (nanoseconds) of the speed gate, after a warm-up. */
         fun benchmark(): LongArray
         fun predict(context: List<String>, prefix: String): List<String>
+
+        /** Log-probabilities of [words] as the next whole word after [context] (NaN: not scored); null: past [deadline] (nanoTime). */
+        fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
     }
 
     /**
@@ -291,18 +297,22 @@ object MirzaNextWordLm {
     private fun timed(lm: Engine): Words {
         val times = LongArray(SPEED_RUNS)
         var n = 0
-        return Words { context, prefix ->
-            val t0 = System.nanoTime()
-            val out = lm.predict(context, prefix)
-            if (n < SPEED_RUNS) {
-                times[n++] = System.nanoTime() - t0
-                if (n == SPEED_RUNS) {
-                    val s = speed(times)
-                    report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
-                        "max_ms" to round2(s.maxMs), "abi" to abi()))
+        return object : Words {
+            override fun words(context: List<String>, prefix: String): List<String> {
+                val t0 = System.nanoTime()
+                val out = lm.predict(context, prefix)
+                if (n < SPEED_RUNS) {
+                    times[n++] = System.nanoTime() - t0
+                    if (n == SPEED_RUNS) {
+                        val s = speed(times)
+                        report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
+                            "max_ms" to round2(s.maxMs), "abi" to abi()))
+                    }
                 }
+                return out
             }
-            out
+
+            override fun score(context: List<String>, words: List<String>, deadline: Long) = lm.score(context, words, deadline)
         }
     }
 
@@ -327,7 +337,8 @@ object MirzaNextWordLm {
     /** Arabic-block punctuation and digits: a "word" with one of them ends the run. */
     private fun notWord(c: Char) = c in '\u0600'..'\u061f' || c in '\u0660'..'\u0669' || c in '\u06f0'..'\u06f9' || c == '\u06d4'
 
-    private fun clean(text: CharSequence): String {
+    /** [text] with the letter forms the model was trained on (Persian yeh and kaf, no vowel marks). */
+    fun clean(text: CharSequence): String {
         val out = StringBuilder(text.length)
         for (c in text) {
             when (c) {

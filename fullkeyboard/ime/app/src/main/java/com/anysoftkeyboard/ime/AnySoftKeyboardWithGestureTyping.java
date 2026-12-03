@@ -471,6 +471,7 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     final GestureTypingDetector currentGestureDetector = mCurrentGestureDetector;
     if (ic != null && currentGestureDetector != null) {
       ArrayList<String> gestureTypingPossibilities = currentGestureDetector.getCandidates();
+      rankGestureCandidates(gestureTypingPossibilities, currentGestureDetector.getCandidateWeights());
       filterGestureCandidates(gestureTypingPossibilities);
 
       if (!gestureTypingPossibilities.isEmpty()) {
@@ -598,6 +599,12 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
    * the first one is composed.
    */
   protected void filterGestureCandidates(List<String> candidates) {}
+
+  /**
+   * Mirza hook: may reorder the swipe's candidates (never add one) before they are filtered and the first is written.
+   * {@code weights} are the decoder's, in the candidates' order (lower is better).
+   */
+  protected void rankGestureCandidates(List<String> candidates, List<Double> weights) {}
 
   /**
    * Mirza hook: true when a swiped word is written right after this character with no space between them (an
