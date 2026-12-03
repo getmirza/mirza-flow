@@ -1567,10 +1567,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
             val context = MirzaNextWordLm.context(before, typed, cut = before.length >= asked) ?: return@execute
             val fixer = MirzaTypoFix.fixer
-            val words = runCatching { lm.words(context, prefix) }
+            val started = System.nanoTime()
+            // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
+            fun offered(word: String) = word != typed && ('\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true
+            val own = runCatching { lm.words(context, prefix) }
                 .onFailure { android.util.Log.w("MirzaNextWordLm", "no answer: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
-                // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
-                .filter { it != typed && ('\u200c' !in typed || it.startsWith(typed)) && fixer?.isOffensive(it) != true }
+                .filter(::offered)
+            // The tables' completions of the word ranked with the model's own words; past the key's time limit
+            // (MAX_P95_MS from the start of this answer) the model's own words alone, as before.
+            val toRank = MirzaNextWordLm.toRank(suggestions, highlighted, typed, own)
+            val scores = if (toRank.size == own.size) null else runCatching {
+                lm.score(context, toRank.map { MirzaNextWordLm.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
+            }.getOrNull()
+            val words = MirzaNextWordLm.ranked(toRank, scores, own.size).filter(::offered)
             if (words.isEmpty()) return@execute
             mainHandler.post {
                 if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && MirzaNextWordLm.isCurrent(gen)) showSuggestions(suggestions, highlighted, words)

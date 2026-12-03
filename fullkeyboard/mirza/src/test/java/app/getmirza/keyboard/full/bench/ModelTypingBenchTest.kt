@@ -68,10 +68,89 @@ class ModelTypingBenchTest {
         val text = javaClass.classLoader!!.getResourceAsStream("typing_bench/testset.tsv")!!.readBytes()
         val sentences = PersianTypingBench.testSet(String(text, Charsets.UTF_8))
         val report = StringBuilder("Next-word model bench (owner, 3 Dec 2026). Settings chosen on the even sentences, numbers on the odd ones.\n")
-        swipe(engine, lm!!, sentences, report)
+        suggestions(engine, lm!!, sentences, report)
+        swipe(engine, lm, sentences, report)
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()
         File(moduleDir, "build/typing-bench/model-report.txt").writeText(report.toString())
+    }
+
+    // ---------------------------------------------------------------- suggestions
+
+    /**
+     * The strip after each letter of every test word, with the model as the app used it before (its own words after
+     * the typed word and the word space writes: [MirzaNextWordLm.merge]) and with the tables' completions ranked by the
+     * model ([MirzaNextWordLm.toRank], [MirzaNextWordLm.ranked]). The user picks the word once it is among the 3 shown.
+     * The model's time per key is the whole answer (its own words, then the ranking), with no time limit here.
+     */
+    private fun suggestions(engine: PersianTypingBench.Engine, lm: MirzaLmPredictor, sentences: List<PersianTypingBench.Sentence>, out: StringBuilder) {
+        val k = PersianTypingBench.MAX_PREFIX
+        class Score { val shown = IntArray(k + 1); val hit = IntArray(k + 1); var byHand = 0; var withKeyboard = 0 }
+        val before = Score()
+        val after = Score()
+        val timeBefore = ArrayList<Long>()
+        val timeAfter = ArrayList<Long>()
+        val zw = PersianTypingBench.ZWNJ.toString()
+        for (s in sentences) for (run in s.words) {
+            engine.suggest.resetNextWordSentence()
+            var previous: String? = null
+            for ((index, target) in run.withIndex()) {
+                val context = run.subList(0, index).map { MirzaNextWordLm.clean(it) }
+                val typed = target.replace(zw, "")
+                val byHand = target.sumOf { engine.taps(it) } + 1
+                var tapsBefore = byHand
+                var tapsAfter = byHand
+                fun record(score: Score, at: Int, hit: Boolean) { if (at <= k) { score.shown[at]++; if (hit) score.hit[at]++ } }
+                if (previous != null) {
+                    val list: List<CharSequence> = ArrayList(engine.suggest.getNextSuggestions(previous, false))
+                    val own = lm.predict(context, "")
+                    val strip = MirzaSuggestionsPolicy.trim(MirzaNextWordLm.merge(list, -1, "", own), -1).suggestions.map { it.toString() }
+                    record(before, 0, target in strip); record(after, 0, target in strip)
+                    if (target in strip) { tapsBefore = 1; tapsAfter = 1 }
+                }
+                val word = com.anysoftkeyboard.dictionaries.WordComposer()
+                var taps = 0
+                for ((i, ch) in typed.withIndex()) {
+                    engine.tap(word, ch)
+                    taps += engine.taps(ch)
+                    if (i + 1 == typed.length) break
+                    val list: MutableList<CharSequence> = ArrayList(engine.suggest.getSuggestions(word))
+                    val highlighted = engine.rewriter.rewrite(word.typedWord, list, engine.suggest.lastValidSuggestionIndex, true)
+                    val typedNow = word.typedWord.toString()
+                    val prefix = MirzaNextWordLm.prefix(typedNow)
+                    fun shown(words: List<String>) =
+                        MirzaSuggestionsPolicy.trim(MirzaNextWordLm.merge(list, highlighted, typedNow, words), highlighted).suggestions.map { it.toString() }
+                    var t0 = System.nanoTime()
+                    val own = if (prefix == null) emptyList() else lm.predict(context, prefix).filter { it != typedNow }
+                    val ownTime = System.nanoTime() - t0
+                    timeBefore += ownTime
+                    val stripBefore = shown(own)
+                    // The ranked answer is the same search, then the ranking: its time is both.
+                    t0 = System.nanoTime()
+                    val toRank = MirzaNextWordLm.toRank(list, highlighted, typedNow, own)
+                    val scores = if (toRank.size == own.size) null else lm.score(context, toRank.map { MirzaNextWordLm.clean(it) }, Long.MAX_VALUE)
+                    val ranked = MirzaNextWordLm.ranked(toRank, scores, own.size)
+                    timeAfter += ownTime + System.nanoTime() - t0
+                    val stripAfter = shown(ranked)
+                    record(before, i + 1, target in stripBefore)
+                    record(after, i + 1, target in stripAfter)
+                    if (target in stripBefore) tapsBefore = minOf(tapsBefore, taps + 1)
+                    if (target in stripAfter) tapsAfter = minOf(tapsAfter, taps + 1)
+                }
+                for ((score, t) in listOf(before to tapsBefore, after to tapsAfter)) { score.byHand += byHand; score.withKeyboard += t }
+                previous = target
+            }
+        }
+        out.appendLine()
+        out.appendLine("Suggestions with the model, all ${sentences.size} sentences (correct word among the 3 shown)   app before   ranked completions")
+        for (at in 0..k) {
+            val label = if (at == 0) "  before typing (word after a word)" else "  after $at letter" + if (at > 1) "s" else ""
+            out.appendLine(label.padEnd(70) + pct(before.hit[at], before.shown[at]).padStart(10) + pct(after.hit[at], after.shown[at]).padStart(12))
+        }
+        out.appendLine("  keystrokes saved".padEnd(70) + pct(before.byHand - before.withKeyboard, before.byHand).padStart(10) +
+            pct(after.byHand - after.withKeyboard, after.byHand).padStart(12))
+        out.appendLine("  model time per key, before: ${ms(timeBefore)}")
+        out.appendLine("  model time per key, ranked: ${ms(timeAfter)}")
     }
 
     // ---------------------------------------------------------------- swipe

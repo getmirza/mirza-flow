@@ -388,6 +388,32 @@ object MirzaNextWordLm {
         return run
     }
 
+    /** The tables' completions of the word being typed that the model ranks, at most this many (MirzaCompletion, owner 3 Dec 2026). */
+    const val COMPLETIONS = 6
+
+    /**
+     * The words the model ranks for the strip: its own [own] words, then the tables' completions of [typed] in [list]
+     * (at most [COMPLETIONS]; not the typed word, not the word space writes at [highlighted], only words that start
+     * with the letters typed). After a finished word ([typed] empty): the model's own words only.
+     */
+    fun toRank(list: List<CharSequence>, highlighted: Int, typed: CharSequence, own: List<String>): List<String> {
+        val letters = prefix(typed)
+        if (typed.isEmpty() || letters == null) return own
+        val tables = list.asSequence().withIndex()
+            .filter { (i, w) -> i != highlighted && w.toString() != typed.toString() && prefix(w)?.let { it.length > letters.length && it.startsWith(letters) } == true }
+            .map { it.value.toString() }.filter { it !in own }.distinct().take(COMPLETIONS).toList()
+        return own + tables
+    }
+
+    /**
+     * [words] best first by the model's [scores] (log-probabilities; NaN: not scored, after the scored ones; ties keep
+     * their order). Without scores (no answer in time) the model's own first [own] words only, as before the ranking.
+     */
+    fun ranked(words: List<String>, scores: DoubleArray?, own: Int = words.size): List<String> {
+        if (scores == null || scores.size != words.size) return words.take(own)
+        return words.indices.sortedByDescending { i -> scores[i].takeIf { !it.isNaN() } ?: Double.NEGATIVE_INFINITY }.map { words[it] }
+    }
+
     /**
      * The strip with the model's [words]: after a finished word ([typed] empty) they take the first places; while a
      * word is typed they come after the typed word and the word space writes ([highlighted]), which keep their
