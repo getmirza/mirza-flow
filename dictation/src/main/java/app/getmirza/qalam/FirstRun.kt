@@ -20,6 +20,8 @@ class FirstRun(
 
     enum class Step(val wire: String) {
         ENABLE_KEYBOARD("enable_keyboard"), PICK_KEYBOARD("pick_keyboard"), SIGN_IN("sign_in"), TRY_IT("try_it"),
+        /** The closing screen's «شروع کنید» (owner, 3 Dec): the first run is over. */
+        CLOSING("closing"),
         FIRST_DICTATION_TEXT("first_dictation_text"), FIRST_TYPED_WORD("first_typed_word"),
     }
 

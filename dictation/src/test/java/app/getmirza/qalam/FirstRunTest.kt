@@ -38,7 +38,7 @@ class FirstRunTest {
 
     @Test
     fun `every step and result has its wire name`() {
-        assertEquals(listOf("enable_keyboard", "pick_keyboard", "sign_in", "try_it", "first_dictation_text", "first_typed_word"),
+        assertEquals(listOf("enable_keyboard", "pick_keyboard", "sign_in", "try_it", "closing", "first_dictation_text", "first_typed_word"),
             FirstRun.Step.entries.map { it.wire })
         assertEquals(listOf("done", "skipped", "failed", "abandoned"), FirstRun.Result.entries.map { it.wire })
     }

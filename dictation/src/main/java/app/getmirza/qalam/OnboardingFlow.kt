@@ -1,7 +1,7 @@
 package app.getmirza.qalam
 
 /** The first-run steps, in the order the user meets them. Saved by name in prefs (see [OnboardingFlow.restore]). */
-enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, DONE, READY }
+enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, BUBBLE, TRY, DONE, READY, CLOSING }
 
 /** How dictation is processed, chosen once in the first run. [OFFLINE] is `Prefs.useOfflineModel = true`. */
 enum class ProcessingMode { OFFLINE, ONLINE }
@@ -44,7 +44,7 @@ object OnboardingFlow {
      */
     fun shown(tryScreen: Boolean): List<OnboardingStep> =
         listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD, OnboardingStep.KEYBOARD) +
-            if (tryScreen) listOf(OnboardingStep.TRY) else emptyList()
+            if (tryScreen) listOf(OnboardingStep.TRY, OnboardingStep.CLOSING) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
     fun afterMode(mode: ProcessingMode, signedIn: Boolean, offlineReady: Boolean): OnboardingStep = when (mode) {
@@ -100,9 +100,36 @@ object OnboardingFlow {
     fun tried(text: String): Boolean = text.isNotBlank()
 
     /**
-     * Leaving the try screen ends the first run, with text or skipped. The «عالی شد!» page after it was dropped (owner,
-     * 1 Dec, phone test: it added nothing); the try screen itself says it worked.
+     * Leaving the try screen, with text or skipped, goes to the closing screen (owner, 3 Dec: the run needs a good
+     * ending; replaces 1 Dec, when the try ended the run). Its one button ends the run ([afterClosing]).
      */
     @Suppress("UNUSED_PARAMETER")
-    fun afterTry(text: String): OnboardingStep = OnboardingStep.READY
+    fun afterTry(text: String): OnboardingStep = OnboardingStep.CLOSING
+
+    fun afterClosing(): OnboardingStep = OnboardingStep.READY
+
+    /** The try screen's one button (owner, 3 Dec): «رد شدن» until dictated text came, then «ادامه» in the main style. */
+    data class TryButton(val label: String, val primary: Boolean)
+
+    fun tryButton(text: String): TryButton =
+        if (tried(text)) TryButton(tr("ادامه", "Continue"), primary = true) else TryButton(tr("رد شدن", "Skip"), primary = false)
+
+    /** The funnel step for leaving the try screen: done with text, skipped without. */
+    fun leaveTry(run: FirstRun, text: String) =
+        run.step(FirstRun.Step.TRY_IT, if (tried(text)) FirstRun.Result.DONE else FirstRun.Result.SKIPPED)
+
+    /** The funnel step for the closing screen's «شروع کنید». */
+    fun leaveClosing(run: FirstRun) = run.step(FirstRun.Step.CLOSING, FirstRun.Result.DONE)
+
+    /**
+     * The closing screen's line about time: the gift or plan and what is left, when the last status is known; signed
+     * out, that offline dictation needs no account; else nothing.
+     */
+    fun statusLine(sub: DictationSubscription?, signedIn: Boolean, nowMs: Long): String? {
+        if (!signedIn) return tr("دیکته‌ی آفلاین بدون ورود هم کار می‌کند.", "Offline dictation works without signing in.")
+        sub ?: return null
+        if (GiftStatus.level(sub, nowMs) == GiftLevel.NONE) return tr("اشتراک ندارید؛ دیکته‌ی آفلاین رایگان است.", "No plan; offline dictation is free.")
+        val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("دیکته‌ی آنلاین", "Online dictation")
+        return Dates.persianDigits(tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left"))
+    }
 }

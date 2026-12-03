@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import app.getmirza.qalam.OnboardingStep.BUBBLE
+import app.getmirza.qalam.OnboardingStep.CLOSING
 import app.getmirza.qalam.OnboardingStep.DOWNLOAD
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
@@ -10,6 +11,7 @@ import app.getmirza.qalam.OnboardingStep.TRY
 import app.getmirza.qalam.OnboardingStep.WELCOME
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingFlowTest {
@@ -19,8 +21,9 @@ class OnboardingFlowTest {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false))
     }
 
-    @Test fun `the keyboard app ends with the try screen, with no success page after it`() {
-        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY), OnboardingFlow.shown(tryScreen = true))
+    // Owner, 3 Dec (replaces 1 Dec «no page after the try»): the run ends with a closing screen after the try.
+    @Test fun `the keyboard app ends with the try screen and then the closing screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true))
     }
 
     @Test fun `offline without the engine goes to the download`() {
@@ -73,11 +76,49 @@ class OnboardingFlowTest {
         assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = false))
     }
 
-    // Owner, 1 Dec (phone test of alpha52): the «عالی شد!» page added nothing. The try screen says it worked, and
-    // «تمام» there ends the run.
-    @Test fun `a try ends the run, with text or skipped`() {
-        assertEquals(READY, OnboardingFlow.afterTry("سلام، فردا جلسه داریم."))
-        assertEquals(READY, OnboardingFlow.afterTry("  "))
+    // Owner, 3 Dec: the try (with text or skipped) leads to the closing screen; its one button ends the run. Before
+    // (1 Dec) the try ended the run, with no page after it.
+    @Test fun `a try leads to the closing screen, with text or skipped, and the closing screen ends the run`() {
+        assertEquals(CLOSING, OnboardingFlow.afterTry("سلام، فردا جلسه داریم."))
+        assertEquals(CLOSING, OnboardingFlow.afterTry("  "))
+        assertEquals(READY, OnboardingFlow.afterClosing())
+    }
+
+    @Test fun `the closing screen shows once - a turn of the phone keeps it, and once done the run stays done`() {
+        assertEquals(CLOSING, OnboardingFlow.restore("CLOSING", signedIn = false, offlineReady = false))
+        assertEquals(READY, OnboardingFlow.restore(OnboardingFlow.afterClosing().name, signedIn = true, offlineReady = true))
+    }
+
+    // Owner, 3 Dec: one full-width button at the bottom of the try screen: «رد شدن» before text came, «ادامه» (main
+    // style) after.
+    @Test fun `the try screen's button reads «رد شدن» before a try and «ادامه» after it`() {
+        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton(""))
+        assertEquals(OnboardingFlow.TryButton("رد شدن", primary = false), OnboardingFlow.tryButton("  \n"))
+        assertEquals(OnboardingFlow.TryButton("ادامه", primary = true), OnboardingFlow.tryButton("سلام"))
+    }
+
+    // The funnel keeps its order: the try's step, then the closing step.
+    @Test fun `leaving the try and then the closing screen sends their steps in that order`() {
+        val sent = ArrayList<String>()
+        val run = FirstRun(object : FirstRun.Store {
+            override val installId = "i"
+            override val installedAtMs = 0L
+            private val keys = HashSet<String>()
+            override fun sent(key: String) = key in keys
+            override fun markSent(key: String) { keys += key }
+        }, now = { 1L }, send = { _, props -> sent += "${props["step"]}:${props["result"]}" })
+        OnboardingFlow.leaveTry(run, "سلام")
+        OnboardingFlow.leaveClosing(run)
+        assertEquals(listOf("try_it:done", "closing:done"), sent)
+        assertTrue("the closing step comes after the try in the funnel",
+            FirstRun.Step.CLOSING.ordinal == FirstRun.Step.TRY_IT.ordinal + 1)
+    }
+
+    @Test fun `the closing screen's status line says the gift or plan when it is known`() {
+        val gift = DictationSubscription(true, 2700, "2099-01-01T00:00:00", 0, 2, trial = true)
+        assertEquals("هدیه‌ی ثبت‌نام: ۴۵ دقیقه مانده", OnboardingFlow.statusLine(gift, signedIn = true, nowMs = 0L))
+        assertEquals(null, OnboardingFlow.statusLine(null, signedIn = true, nowMs = 0L))
+        assertTrue(OnboardingFlow.statusLine(null, signedIn = false, nowMs = 0L)!!.contains("آفلاین"))
     }
 
     @Test fun `a saved success page from an older version ends the run`() {
