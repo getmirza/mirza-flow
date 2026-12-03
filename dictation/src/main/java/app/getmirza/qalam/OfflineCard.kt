@@ -123,7 +123,11 @@ class OfflineCard(
             if (offline && !ready && !chooserOnly) offlineActions.addView(notice(tr("برای این زبان هنوز چیزی دانلود نشده. یکی از سطح‌های زیر را دانلود کنید؛ تا آن موقع دیکته با اینترنت انجام می‌شود.", "Nothing is downloaded for this language yet. Download one of the levels below; until then dictation uses the internet.")))
             offlineActions.addView(label(tr("کیفیت", "Quality")))
             // Light to accurate; the old model is listed only while it is the one on.
-            val models = OfflineModels.forLanguage(model.language) + listOfNotNull(model.takeUnless { it.offered })
+            val models = OfflineModels.listed(model.language, model)
+            // An earlier model is in use and the recommended one is not here yet: say so once (owner, 3 Dec).
+            models.firstOrNull { it.recommended }?.takeIf { !model.recommended && !OfflineModel.isReady(context, it) }?.let { rec ->
+                offlineActions.addView(notice(Dates.persianDigits(tr("مدل «${rec.label()}» تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود ${OfflineModels.downloadMb(rec, true)} مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.", "The «${rec.label()}» model is new: more accurate and smaller, with live text. One download of about ${OfflineModels.downloadMb(rec, true)} MB, and it takes the current one's place."))))
+            }
             val ram = totalRamMb()
             preselected = if (chooserOnly && !ready && busy == null) models.firstOrNull { it.offered && OfflineModels.fits(it, ram) } else null
             offlineActions.addView(LinearLayout(activity).apply {
