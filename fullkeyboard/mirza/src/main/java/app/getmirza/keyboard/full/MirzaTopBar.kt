@@ -762,8 +762,9 @@ class MirzaTopBar(
         makeOverflowChip(label, onClick).apply {
             tag = OVERFLOW_TAG
             contentDescription = label
-            textSize = 10f
-            val size = context.dp(20)
+            // A long label («شعر و پیام») gets smaller rather than cut; the icon leaves room above and below.
+            setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            val size = context.dp(18)
             val base = context.getDrawable(iconRes)!!.mutate()
             val icon = if (!mirrored) base else object : android.graphics.drawable.DrawableWrapper(base) {
                 override fun draw(canvas: android.graphics.Canvas) {
