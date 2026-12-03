@@ -238,7 +238,7 @@ class MirzaTopBar(
             LinearLayout.LayoutParams(micSlotWidthPx, LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
-            val btn = makeOverflowChip(labelFor(action)) {
+            val btn = makeMoreEntry(labelFor(action), overflowIcon(action), action == OverflowAction.REDO) {
                 closeOverflow()
                 onOverflowAction(action)
             }
@@ -250,7 +250,7 @@ class MirzaTopBar(
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
             )
         }
-        digitView = makeOverflowChip("") {
+        digitView = makeMoreEntry("", DictR.drawable.sol_translate) {
             closeOverflow()
             onOverflowAction(OverflowAction.CONVERT_DIGITS)
         }.apply {
@@ -639,6 +639,7 @@ class MirzaTopBar(
     fun setIncognito(active: Boolean) {
         incognitoActive = active
         incognitoView?.setTextColor(if (active) palette.accent else palette.icon)
+        incognitoView?.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(if (active) palette.accent else palette.icon)
     }
 
     private fun toggleOverflow() {
@@ -753,6 +754,31 @@ class MirzaTopBar(
         }
     }
 
+    /**
+     * An entry of the «…» row (owner, 3 Dec: icons, not text only): the top bar's own icon above a small label, both in
+     * the icon colour; the label is the screen reader's name too. [mirrored]: the icon drawn left to right reversed.
+     */
+    private fun makeMoreEntry(label: String, iconRes: Int, mirrored: Boolean = false, onClick: () -> Unit): TextView =
+        makeOverflowChip(label, onClick).apply {
+            tag = OVERFLOW_TAG
+            contentDescription = label
+            textSize = 10f
+            val size = context.dp(20)
+            val base = context.getDrawable(iconRes)!!.mutate()
+            val icon = if (!mirrored) base else object : android.graphics.drawable.DrawableWrapper(base) {
+                override fun draw(canvas: android.graphics.Canvas) {
+                    canvas.save()
+                    canvas.scale(-1f, 1f, bounds.exactCenterX(), bounds.exactCenterY())
+                    super.draw(canvas)
+                    canvas.restore()
+                }
+            }
+            icon.setBounds(0, 0, size, size)
+            setCompoundDrawablesRelative(null, icon, null, null)
+            compoundDrawablePadding = context.dp(1)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.icon)
+        }
+
     private fun makeOverflowChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
         textSize = 11f
@@ -785,6 +811,18 @@ class MirzaTopBar(
         ToolbarAction.MIC -> tr("حالت صوتی", "Voice mode")
     }
 
+    /** The top bar's icon set (Solar) for each entry of the «…» row. */
+    private fun overflowIcon(action: OverflowAction): Int = when (action) {
+        OverflowAction.ONE_HANDED -> DictR.drawable.sol_device
+        OverflowAction.UNDO, OverflowAction.REDO -> DictR.drawable.sol_undo
+        OverflowAction.INCOGNITO -> DictR.drawable.sol_shield
+        OverflowAction.TEXT_SELECT -> DictR.drawable.sol_text
+        OverflowAction.CODE_PAGE -> DictR.drawable.sol_keyboard
+        OverflowAction.IRANIAN_TEXTS -> DictR.drawable.sol_bubble
+        OverflowAction.SETTINGS -> DictR.drawable.sol_settings
+        OverflowAction.CONVERT_DIGITS -> DictR.drawable.sol_translate
+    }
+
     private fun labelFor(action: OverflowAction): String = when (action) {
         OverflowAction.ONE_HANDED -> tr("یک‌دستی", "1-hand")
         OverflowAction.UNDO -> tr("برگرد", "Undo")
@@ -799,6 +837,8 @@ class MirzaTopBar(
 
     companion object {
         const val NOTICE_TAG = "notice"
+        /** The tag of each entry of the «…» row (tests find them by it). */
+        const val OVERFLOW_TAG = "overflow-entry"
         const val MIC_WIDTH_DP = 52
         /** The start-edge toggle (owner, 26 Nov). 40 dp: a small target that leaves room for three suggestions at 360 dp. */
         const val TOGGLE_WIDTH_DP = 40
