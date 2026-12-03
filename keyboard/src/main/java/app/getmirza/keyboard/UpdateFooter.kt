@@ -22,7 +22,10 @@ object UpdateFooter {
         }
         KeyboardUpdates.Phase.READY -> Look(null, null, tr("نسخه‌ی تازه دریافت شد.", "The new version is downloaded."), tr("نصب", "Install"))
         KeyboardUpdates.Phase.FAILED -> Look(null, null,
-            tr("دریافت نسخه‌ی تازه کامل نشد. اینترنت را ببینید و دوباره امتحان کنید.", "The new version didn't finish downloading. Check the internet and try again."),
+            tr("دریافت نسخه‌ی تازه کامل نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.", "The new version didn't finish downloading. Check your internet connection and try again."),
             tr("دوباره", "Try again"), failed = true)
+        KeyboardUpdates.Phase.REFUSED -> Look(null, null,
+            tr("فایل نسخه‌ی تازه سالم نبود و نصب نمی‌شود. نسخه‌ی بعدی خودش می‌آید.", "The new version's file was not sound and won't be installed. The next version will come by itself."),
+            null, failed = true)
     }
 }

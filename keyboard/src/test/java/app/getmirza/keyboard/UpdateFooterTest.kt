@@ -40,8 +40,15 @@ class UpdateFooterTest {
     @Test fun `failed - a clear line and «دوباره»`() {
         val l = look(KeyboardUpdates.Phase.FAILED)!!
         assertNull(l.ring)
-        assertEquals("دریافت نسخه‌ی تازه کامل نشد. اینترنت را ببینید و دوباره امتحان کنید.", l.line)
+        assertEquals("دریافت نسخه‌ی تازه کامل نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.", l.line)
         assertEquals("دوباره", l.button)
+        assertEquals(true, l.failed)
+    }
+
+    @Test fun `a file that failed its check - said plainly, and no «دوباره» (it would fetch the same bad file)`() {
+        val l = look(KeyboardUpdates.Phase.REFUSED)!!
+        assertEquals("فایل نسخه‌ی تازه سالم نبود و نصب نمی‌شود. نسخه‌ی بعدی خودش می‌آید.", l.line)
+        assertNull(l.button)
         assertEquals(true, l.failed)
     }
 

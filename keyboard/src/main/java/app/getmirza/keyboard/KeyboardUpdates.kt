@@ -11,7 +11,8 @@ object KeyboardUpdates {
     /** «بررسی به‌روزرسانی»: looks, answers on [Activity], then calls its second argument. */
     @Volatile var manualCheck: ((Activity, () -> Unit) -> Unit)? = null
 
-    enum class Phase { NONE, DOWNLOADING, READY, FAILED }
+    /** REFUSED: the downloaded file failed its check and this version will not install; the next one will come. */
+    enum class Phase { NONE, DOWNLOADING, READY, FAILED, REFUSED }
     data class Progress(val phase: Phase, val percent: Int? = null)
 
     /** The found version's download, for Settings' footer ([UpdateFooter]); null when the app has no own updater. */

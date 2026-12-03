@@ -66,6 +66,20 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
 
     /** The search's words after [context] that start with [prefix], with their log-probability as whole words, best first. */
     override fun search(context: List<String>, prefix: String): List<Pair<String, Double>> {
+        // The touch areas and the strip ask the same question after each letter (review of alpha72): once is enough.
+        val ask = context to prefix
+        if (ask == lastAsk) return lastAnswer
+        val answer = searchNow(context, prefix)
+        lastAsk = ask
+        lastAnswer = answer
+        return answer
+    }
+
+    /** The last question and its answer; the worker is the only caller, so no lock. */
+    private var lastAsk: Pair<List<String>, String>? = null
+    private var lastAnswer: List<Pair<String, Double>> = emptyList()
+
+    private fun searchNow(context: List<String>, prefix: String): List<Pair<String, Double>> {
         use(context)
         var beams = listOf(Beam(0.0, emptyList(), ""))
         val done = LinkedHashMap<String, Pair<Double, String>>()

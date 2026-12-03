@@ -522,7 +522,8 @@ class AccountActivity : android.app.Activity() {
             look.percent?.let { addView(text(it, MirzaTokens.Type.subtitle2), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
             addView(text(look.line, MirzaTokens.Type.caption, if (look.failed) MirzaTokens.Accent.error else MirzaTokens.textSecondary).apply {
                 gravity = Gravity.CENTER
-                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                // Said once when it changes to done or failed, not at every percent (review of alpha72).
+                accessibilityLiveRegion = if (look.ring == null) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
             }, LinearLayout.LayoutParams(WRAP, WRAP))
         }, LinearLayout.LayoutParams(WRAP, WRAP))
         look.button?.let { label ->

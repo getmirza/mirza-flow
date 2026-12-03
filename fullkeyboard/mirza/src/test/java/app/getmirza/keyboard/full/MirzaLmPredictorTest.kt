@@ -43,6 +43,23 @@ class MirzaLmPredictorTest {
     }
 
     @Test
+    fun theSameQuestionTwiceIsAnsweredOnce() {
+        // Review of alpha72: after each letter the touch areas and the strip ask the same question on the one worker;
+        // the second ask must cost nothing, so the strip and the swipe do not wait behind a repeated search.
+        val lm = predictor()
+        assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
+        val context = listOf("من", "امروز", "به")
+        val first = lm!!.search(context, "م")
+        val runs = lm.passes
+        val again = lm.search(context, "م")
+        assertEquals(first, again)
+        assertEquals("a repeated question runs the model again", runs, lm.passes)
+        val t0 = System.nanoTime()
+        lm.search(context, "م")
+        assertTrue("a repeated question takes under 1 ms", System.nanoTime() - t0 < 1_000_000)
+    }
+
+    @Test
     fun theLettersOfOneWordShareTheReadOfTheWordsBefore() {
         val lm = predictor()
         assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)

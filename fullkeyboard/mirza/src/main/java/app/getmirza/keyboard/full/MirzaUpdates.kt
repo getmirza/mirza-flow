@@ -126,6 +126,9 @@ class MirzaUpdater(
             return feed.takeIf { MirzaUpdatePolicy.usable(it, running, sdk, config.debugOrigin) && key(it) !in refused() }
         }
 
+    /** A version was on offer and its build was refused (its check failed); the phase then says FAILED. */
+    val refusedOffer: Boolean get() = prefs.getInt(O_CODE, 0) > 0 && offer == null
+
     val phase: Phase get() = runCatching { Phase.valueOf(prefs.getString(K_PHASE, Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
     val percent: Int? get() = if (prefs.contains(K_PERCENT)) prefs.getInt(K_PERCENT, 0) else null
     /** The notes of the version installed silently, for «تازه‌ها». */
@@ -808,7 +811,8 @@ object MirzaUpdates {
 
     /** The updater's state as Settings' footer reads it: nothing while no version is on offer. */
     fun progressOf(u: MirzaUpdater): KeyboardUpdates.Progress {
-        if (u.offer == null) return KeyboardUpdates.Progress(KeyboardUpdates.Phase.NONE)
+        // A refused build is no offer any more, but its failure is still said (review of alpha72).
+        if (u.offer == null) return KeyboardUpdates.Progress(if (u.phase == Phase.FAILED && u.refusedOffer) KeyboardUpdates.Phase.REFUSED else KeyboardUpdates.Phase.NONE)
         return when (u.phase) {
             Phase.DOWNLOADING -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.DOWNLOADING, u.percent)
             Phase.READY -> KeyboardUpdates.Progress(KeyboardUpdates.Phase.READY)

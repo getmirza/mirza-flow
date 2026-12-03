@@ -98,7 +98,7 @@ class MirzaSettingsFooterTest {
         val a = page()
         change(KeyboardUpdates.Progress(KeyboardUpdates.Phase.FAILED))
         val t = texts(a.window.decorView)
-        assertTrue(t.toString(), t.contains("دریافت نسخه‌ی تازه کامل نشد. اینترنت را ببینید و دوباره امتحان کنید."))
+        assertTrue(t.toString(), t.contains("دریافت نسخه‌ی تازه کامل نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید."))
         shown(a.window.decorView).first { it is TextView && it.text.toString() == "دوباره" }.performClick()
         assertEquals(1, retries)
     }
