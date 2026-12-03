@@ -16,9 +16,11 @@ import org.robolectric.annotation.Config
 
 /**
  * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. In a
- * Persian text field on the Persian keys a bracket comes out in the shape the key shows (the other character is stored,
- * because Persian text draws it mirrored); on the English keys, on the code page and on the phone pad the key writes
- * what it shows. The walk covers the letters and every symbols page of both languages (each key's character, its
+ * Persian text field on the Persian keys either bracket opens or closes by the text before it: after «سل » it opens
+ * and after «(سل» it closes, whatever shape the key shows (rule changed by the owner, 3 Dec: he presses the key that
+ * shows «(» first, as in English; before, the key's shape decided. An owner-driven change of the rule, not a
+ * weakening: each road is now checked in both places). On the English keys, on the code page and on the phone pad the
+ * key writes what it shows. The walk covers the letters and every symbols page of both languages (each key's character, its
  * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
  * popup that types a bracket by another road fails here. Emoji, kaomoji and saved texts are typed as written on purpose
  * (they are text, not keys) and are not walked.
@@ -55,11 +57,10 @@ class MirzaParenthesesPathsTest {
 
     private fun language() = kb.service.keys().defaultDictionaryLocale.orEmpty().take(2)
     private fun brackets(s: CharSequence?): String = s?.toString().orEmpty().filter { it == '(' || it == ')' }
-    private fun mirror(c: Char) = if (c == '(') ')' else '('
     private fun isBracket(code: Int) = code == '('.code || code == ')'.code
 
     /** Where a road starts: the field, the letters, and how to reach its page from them. */
-    private data class Page(val name: String, val field: EditorInfo, val lang: String, val open: () -> Unit, val mirrors: Boolean)
+    private data class Page(val name: String, val field: EditorInfo, val lang: String, val open: () -> Unit, val byContext: Boolean)
 
     /** One road that types a bracket: what it shows and how it types. */
     private data class Road(val name: String, val shown: Char, val type: () -> Unit)
@@ -92,17 +93,23 @@ class MirzaParenthesesPathsTest {
         return out
     }
 
-    private fun run(page: Page, road: Road): String? {
+    /** [closes]: the line before the road holds an open bracket, «(سل»; otherwise it is «سل ». */
+    private fun run(page: Page, road: Road, closes: Boolean): String? {
         kb.open(page.field)
-        kb.field.appReplace("", 0)
+        kb.field.appReplace(if (closes) "(" else "")
         kb.idle()
         letters(page.lang)
-        if (page.field === message) { kb.type(if (page.lang == "fa") "سل" else "ab"); kb.space() }
+        if (page.field === message) { kb.type(if (page.lang == "fa") "سل" else "ab"); if (!closes) kb.space() }
         page.open()
         road.type()
-        val written = brackets(kb.field.value).firstOrNull() ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        val expected = if (page.mirrors) mirror(road.shown) else road.shown
-        return if (written == expected) null else "${road.name}: shows «${road.shown}», wrote «$written» (expected «$expected»)"
+        val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
+            ?: return "${road.name}: nothing written («${kb.field.value}»)"
+        val expected = when {
+            page.byContext -> if (closes) ')' else '('
+            else -> road.shown
+        }
+        val place = if (closes) "after «(سل»" else "after «سل »"
+        return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }
 
     @Test
@@ -128,7 +135,7 @@ class MirzaParenthesesPathsTest {
             page.open()
             val list = roads(page.name)
             perPage[page.name] = list.size
-            for (road in list) run(page, road)?.let { wrong += it }
+            for (road in list) for (closes in listOf(false, true)) run(page, road, closes)?.let { wrong += it }
         }
         for (lang in listOf("fa", "en")) {
             val keys = perPage.getValue("$lang symbols 1")

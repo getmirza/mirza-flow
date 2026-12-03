@@ -5,7 +5,8 @@ keyboards. Put tests, build the good output, and deliver it."). Code: `MirzaPare
 `MirzaFullKeyboardService.kt` (`handleSeparator`, `markOpenedLine`, `deleteMarkedParenthesis`, `parenOpenedReport`,
 `filterGestureCandidates`). Tests:
 `ParenthesesTest` (the rules and the reading table), `MirzaParenthesesTest` (the same cases typed through the real
-keyboard), helper `BidiReading`.
+keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a bracket follows rule 1), helper
+`BidiReading`. Rule 1 was changed by the owner on 3 Dec 2026 (see the rule and case 12).
 
 ## Why parentheses go wrong
 
@@ -25,7 +26,7 @@ When the layout is right, that equals the sentence as it was meant.
 
 | # | Case | Field | Expected by a Persian reader | Before | After |
 |---|---|---|---|---|---|
-| 1 | Key shapes on the Persian symbols page | text | the key that shows «(» puts the shape «(» into Persian text | right (the engine already writes the other character on right-to-left letters) | right, now guarded by a test |
+| 1 | Key shapes on the Persian symbols page | text | the key that shows «(» puts the shape «(» into Persian text | right (the engine already writes the other character on right-to-left letters) | right, now guarded by a test; **replaced 3 Dec** by case 12: the key no longer decides by its shape |
 | 2 | Same keys in a password, address or e-mail field on Persian letters | password, URL, e-mail | the key writes what it shows | **wrong**: «(hello)» was written as «)hello(», so a password with a parenthesis got the other character | right |
 | 3 | «سلام (hello) خوبی» | first letter decides / right to left | as written | right | right |
 | 4 | «سال (۲۰۰ من)», «سلام (خوبی)», a line that ends with «)» | all three kinds | as written | right | right |
@@ -36,6 +37,7 @@ When the layout is right, that equals the sentence as it was meant.
 | 9 | «سلام (Google) خوبی» | fixed left to right | as written | wrong: read from the right it is «خوبی (Google) سلام» | **not mended** (see limits) |
 | 10 | «الف)» | fixed left to right | «)» after the word | wrong: «)» lands at the far right | **not mended** (see limits) |
 
+| 12 | «سلام » + the key that shows «(» + «خوب» + the key that shows «)», the English habit (owner, reported three times, last 3 Dec) | text, address bar after a Persian word | «سلام (خوب)» | **wrong** by the old rule 1: «سلام) خوب(» | right (3 Dec): either key opens or closes by the text before it; the keys the other way round give the same |
 | 11 | «سلام (خوبی)» typed by the key shapes in an address bar that is a search box (Chrome's, owner 2 Dec) | address (URI) | as written | **wrong** (alpha53, emulator): rule 2 kept the address keys plain, so the line read «سلام) خوبی(» | right: after a Persian word the keys write the shape they show there too; an address (no Persian letter before the cursor on its line) stays plain; no mark is written there |
 
 Emulator check, 2 Dec (keys picked by shape on the Persian symbols page): a Chrome page text box, a right-to-left
@@ -58,9 +60,25 @@ cases 9–10 (the app's field, every keyboard).
 
 ## The rule
 
-1. **The shape on the key is the shape in the text.** On Persian (and Arabic) letters and their symbols pages, in an
-   ordinary text field, a parenthesis key writes the other parenthesis character. The writer picks by the eye: in
-   Persian the opening parenthesis is the one drawn «)», at the right.
+1. **Either key opens or closes by the text before it** (owner, 3 Dec 2026; this replaces "the shape on the key is the
+   shape in the text"). On Persian (and Arabic) letters and their symbols pages, in an ordinary text field (and in an
+   address bar after a Persian word, case 11), both parenthesis keys write the same thing, chosen from the line before
+   the cursor (`MirzaParentheses.byContext`):
+
+   | Before the cursor, in its line | Written | Example |
+   |---|---|---|
+   | nothing (start of the field or of a line) | opening | «(خوب» |
+   | an opening bracket or quote | opening (nesting) | «((» |
+   | a space, and a parenthesis still open on the line | closing; the engine puts it against the word | «(خوب )» → «(خوب) » |
+   | a space, nothing open | opening | «سلام (» |
+   | anything else: a word, a digit, a closing bracket | closing | «سلام (خوب)», «من)», list markers «الف)» «۱)» |
+
+   The character stored is the logical one (U+0028 opens, U+0029 closes), so a right-to-left line draws each in the
+   right shape. Every road goes through this one place (`handleSeparator`): a tap, the «۱۲۳» slide, a long press, a
+   swipe beside the bracket, the letters and symbols pages; `MirzaParenthesesPathsTest` checks each road where it
+   must open and where it must close. When the app gives no text before the cursor the key writes the shape it
+   shows, as before. The English keys, the code page and the phone pad are not touched: they write what they show.
+   Why: the owner presses the key that shows «(» first, as in English, and the shape rule gave «سلام) خوب(» (case 12).
 2. **Outside ordinary text the key writes what it shows.** Password, address, e-mail, phone, number, card and
    one-time-code fields hold no Persian sentence; nothing is swapped and no mark is ever written there.
 3. **One mark, in one place.** When an opening parenthesis from the Persian keys is the first thing with a direction
@@ -130,6 +148,11 @@ backspace reads it), and once per backspace only while the field holds a mark th
   until the next Persian letter is typed. It heals by itself.
 - **A mark that stops being needed** (the Latin word is deleted and a Persian one typed in its place) stays; the line
   is right to left either way.
+- **Rule 1 by the text before the cursor** (3 Dec) cannot type two things on the Persian keys: an empty pair «()»
+  (a bracket right after an opening one opens: nesting), and a nested bracket after a space inside an open one
+  («(الف (ب))»: it closes, because a picked word leaves a space and the close is far more common). A bracket right
+  after a word with nothing open closes («سلام(» gives «سلام)»). Only the parenthesis looks back 64 characters for
+  the start of its line; an older open one beyond that is not seen.
 - **Brackets «[ ] { } < >» and «« »»** are not part of this change. The engine does not mirror them on the Persian keys.
   So a Persian writer who picks the square bracket by its drawn shape stores the closing character first, and a
   word swiped after it gets its space (rule 7 goes by the character, not the shape).
@@ -152,5 +175,5 @@ backspace reads it), and once per backspace only while the field holds a mark th
   Telegram's country search field and a Google Messages draft, dark and light, «سلام (خوب)» picked by shape (tap,
   «۱۲۳» slide, swipe beside the bracket) held U+0028 after «سلام » and U+0029 after «خوب», no mark, and read right;
   Telegram removed or moved nothing. Pressing the key that shows «(» first gave «سلام) خوب(» (U+0029 is a closing mark,
-  so the engine also puts it before the space). That order is rule 1, held by `MirzaParenthesesPathsTest`; making it
-  work too is the owner's decision. Telegram's chat field was not reached (it needs a sign-in).
+  so the engine also puts it before the space). That order was the old rule 1; the owner decided the same day to change
+  it (rule 1 now; case 12). The new rule is checked in unit tests only, not yet on the emulator. Telegram's chat field was not reached (it needs a sign-in).

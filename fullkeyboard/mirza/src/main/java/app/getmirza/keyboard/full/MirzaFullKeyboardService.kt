@@ -1444,9 +1444,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // پ۱۷: code is left to right; in code mode every key writes what it shows.
         // An address bar (a search box): a parenthesis after a Persian word is Persian text (owner, 2 Dec). Read only
         // for a parenthesis key on the Persian keys in such a field.
-        val persianBefore = rtl && fieldDigits.field.kind == FieldKind.URL && (primaryCode == '('.code || primaryCode == ')'.code) &&
-            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)?.let(MirzaParentheses::persianBefore) == true
-        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind, persianBefore)
+        // Owner, 3 Dec: on the Persian keys either parenthesis key opens or closes by the text before the cursor.
+        val kind = fieldDigits.field.kind
+        val before = if (rtl && !codeOn && (primaryCode == '('.code || primaryCode == ')'.code) && (kind == FieldKind.TEXT || kind == FieldKind.URL)) {
+            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)
+        } else null
+        val persianBefore = kind == FieldKind.URL && before?.let(MirzaParentheses::persianBefore) == true
+        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, kind, persianBefore, before)
         inSeparator = true
         try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
         parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
