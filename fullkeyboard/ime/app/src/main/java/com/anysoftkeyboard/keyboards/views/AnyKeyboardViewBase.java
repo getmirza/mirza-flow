@@ -190,37 +190,153 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   // Main keyboard
   private AnyKeyboard mKeyboard;
 
-  /** Mirza number pads (owner, 29 Nov): square keys and a hairline between them, one whole keypad. */
-  private final Paint mMirzaPadLine = new Paint();
+  // Mirza number pads (owner, 3 Dec, his Samsung picture; replaces the 29 Nov hairline grid): each key is its own
+  // rounded tile, PAD_GAP_DP apart and from the edges; digits one colour, the other keys a darker one; enter says what
+  // the field does; a phone field shows the letters beside each digit. The keys themselves still touch, so every point
+  // of the pad is a tap on the nearest key.
+  private static final float PAD_GAP_DP = 6f;
+  private static final float PAD_RADIUS_DP = 8f;
+  private final Paint mMirzaPadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mMirzaPadText = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-  private void mirzaDrawPadKey(Canvas canvas, Drawable background, Keyboard.Key key) {
-    final float density = getResources().getDisplayMetrics().density;
-    // The rounded corners fall outside the key and are clipped away: the keys meet square.
-    final int bleed = Math.round(16 * density);
-    canvas.save();
-    canvas.clipRect(0, 0, key.width, key.height);
-    background.setBounds(-bleed, -bleed, key.width + bleed, key.height + bleed);
-    background.draw(canvas);
-    canvas.restore();
-    background.setBounds(0, 0, key.width, key.height);
-    mMirzaPadLine.setColor(0x26000000);
-    final float line = Math.max(1f, density);
-    if (Keyboard.Key.getEndX(key) < mKeyboard.getMinWidth()) {
-      canvas.drawRect(key.width - line, 0, key.width, key.height, mMirzaPadLine);
-    }
-    if (Keyboard.Key.getEndY(key) < mKeyboard.getHeight()) {
-      canvas.drawRect(0, key.height - line, key.width, key.height, mMirzaPadLine);
-    }
+  /** The gap between two tiles, and between a tile and the pad's edge, in pixels. */
+  public float mirzaPadGap() {
+    return PAD_GAP_DP * getResources().getDisplayMetrics().density;
   }
 
   /**
-   * Where a pad key's hint («+» on «0») is drawn, as a box of [textWidth] x [textHeight] inside a [keyWidth] x [keyHeight]
-   * key (key coordinates): the top right corner, a tenth of the key in from both edges. The pad's keys touch, so the
-   * usual corner spot sat on the line between «*» and «0» (owner, 3 Dec).
+   * The tile of a key at [x],[y] of [w] x [h] on a pad of [width] x [height]: the pad's edges map onto a frame [gap]
+   * in from them, and each tile ends [gap] before the next one starts, so all gaps and margins are equal and each tile
+   * stays inside its key.
+   */
+  public static android.graphics.RectF mirzaPadTile(int x, int y, int w, int h, int width, int height, float gap) {
+    final float sx = (width - gap) / width;
+    final float sy = (height - gap) / height;
+    return new android.graphics.RectF(gap + x * sx, gap + y * sy, (x + w) * sx, (y + h) * sy);
+  }
+
+  /** [key]'s tile in keyboard coordinates. */
+  public android.graphics.RectF mirzaPadTileOf(Keyboard.Key key) {
+    return mirzaPadTile(key.x, key.y, key.width, key.height, mKeyboard.getMinWidth(), mKeyboard.getHeight(), mirzaPadGap());
+  }
+
+  /** {digit, other keys, accent} tile and text colours, as on Samsung, for a light or a dark theme. */
+  public static int[] mirzaPadColors(boolean dark) {
+    return dark
+        ? new int[] {0xFF3B3E43, 0xFF232528, 0xFF8AB4F8}
+        : new int[] {0xFFFFFFFF, 0xFFCDD1D8, 0xFF1A73E8};
+  }
+
+  private boolean mirzaPadDark() {
+    final int text = mThemeOverlayCombiner.getThemeResources().getKeyTextColor().getDefaultColor();
+    return (0.299 * Color.red(text) + 0.587 * Color.green(text) + 0.114 * Color.blue(text)) > 128;
+  }
+
+  /** The colour of [key]'s tile: digits one colour, every other key (backspace, enter, signs, space) a darker one. */
+  public int mirzaPadTileColor(Keyboard.Key key) {
+    final int code = key.getPrimaryCode();
+    return mirzaPadColors(mirzaPadDark())[code > 0 && Character.isDigit(code) ? 0 : 1];
+  }
+
+  /** What enter says on a pad when the field gives an action; null keeps the arrow. */
+  @Nullable
+  public String mirzaPadEnterWord() {
+    switch (mKeyboardActionType) {
+      case EditorInfo.IME_ACTION_DONE:
+        return "تمام";
+      case EditorInfo.IME_ACTION_NEXT:
+        return "بعدی";
+      case EditorInfo.IME_ACTION_GO:
+        return "برو";
+      case EditorInfo.IME_ACTION_SEARCH:
+        return "جستجو";
+      case EditorInfo.IME_ACTION_SEND:
+        return "بفرست";
+      case EditorInfo.IME_ACTION_PREVIOUS:
+        return "قبلی";
+      default:
+        return null;
+    }
+  }
+
+  /** The letters a phone pad shows beside a digit (2 ABC … 9 WXYZ); null on the other pads and keys. */
+  @Nullable
+  public static String mirzaPadLetters(@Nullable String keyboardId, int code) {
+    if (!"phone_symbols_keyboard".equals(keyboardId) || code < '2' || code > '9') return null;
+    return new String[] {"ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"}[code - '2'];
+  }
+
+  /**
+   * Where a pad key's side text (its letters, or the «+» of «0») is drawn, as a box of [textWidth] x [textHeight]
+   * inside a [keyWidth] x [keyHeight] tile: right of the digit, centred on 0.68 of the width, in the middle of the
+   * height (owner, 3 Dec: as Samsung shows «0 +»).
    */
   public static android.graphics.RectF mirzaPadHintBox(int keyWidth, int keyHeight, float textWidth, float textHeight) {
-    final float inset = 0.1f * Math.min(keyWidth, keyHeight);
-    return new android.graphics.RectF(keyWidth - inset - textWidth, inset, keyWidth - inset, inset + textHeight);
+    final float cx = 0.68f * keyWidth;
+    final float cy = keyHeight / 2f;
+    return new android.graphics.RectF(cx - textWidth / 2, cy - textHeight / 2, cx + textWidth / 2, cy + textHeight / 2);
+  }
+
+  /** Draws a pad key whole (tile, then its digit, word, sign or icon); the canvas is at the key's corner. */
+  private void mirzaDrawPadKey(Canvas canvas, AnyKey key, Paint paint, int[] state, int textColor) {
+    final float density = getResources().getDisplayMetrics().density;
+    final android.graphics.RectF tile = mirzaPadTileOf(key);
+    tile.offset(-key.x, -key.y);
+    final boolean dark = mirzaPadDark();
+    int colour = mirzaPadTileColor(key);
+    for (int s : state) {
+      if (s == android.R.attr.state_pressed) colour = mirzaBlend(colour, textColor, 0.18f);
+    }
+    mMirzaPadPaint.setColor(colour);
+    final float radius = PAD_RADIUS_DP * density;
+    canvas.drawRoundRect(tile, radius, radius, mMirzaPadPaint);
+
+    final String word = key.getPrimaryCode() == KeyCodes.ENTER ? mirzaPadEnterWord() : null;
+    final CharSequence label = word != null ? word : key.label;
+    if (TextUtils.isEmpty(label)) {
+      final Drawable icon = getIconToDrawForKey(key, false);
+      if (icon == null) return;
+      final int w = icon.getIntrinsicWidth();
+      final int h = icon.getIntrinsicHeight();
+      final int left = Math.round(tile.centerX() - w / 2f);
+      final int top = Math.round(tile.centerY() - h / 2f);
+      icon.setBounds(left, top, left + w, top + h);
+      com.anysoftkeyboard.mirza.MirzaKeyIcon.tint(key, icon, textColor);
+      icon.draw(canvas);
+      return;
+    }
+    String side = mirzaPadLetters(mKeyboard.getKeyboardId(), key.getPrimaryCode());
+    if (side == null && key.hintLabel != null && key.hintLabel.length() > 0) side = key.hintLabel.toString();
+    final Paint text = mMirzaPadText;
+    text.setTypeface(mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT);
+    text.setTextAlign(Align.CENTER);
+    text.setColor(word != null ? mirzaPadColors(dark)[2] : textColor);
+    final String main = label.toString();
+    float size = Math.min(mKeyTextSize, tile.height() * 0.45f);
+    if (main.length() > 1) size *= 0.75f;
+    text.setTextSize(size);
+    final float room = (side != null ? 0.5f : 0.85f) * tile.width();
+    final float measured = text.measureText(main);
+    if (measured > room) text.setTextSize(size * room / measured);
+    final float x = tile.left + (side != null ? 0.3f : 0.5f) * tile.width();
+    final FontMetrics fm = text.getFontMetrics();
+    canvas.drawText(main, x, tile.centerY() - (fm.ascent + fm.descent) / 2, text);
+    if (side == null) return;
+    text.setTextSize(size * 0.5f);
+    text.setColor((textColor & 0x00FFFFFF) | 0x99000000);
+    final FontMetrics sfm = text.getFontMetrics();
+    final android.graphics.RectF box =
+        mirzaPadHintBox((int) tile.width(), (int) tile.height(), text.measureText(side), sfm.descent - sfm.ascent);
+    box.offset(tile.left, tile.top);
+    canvas.drawText(side, box.centerX(), box.centerY() - (sfm.ascent + sfm.descent) / 2, text);
+  }
+
+  private static int mirzaBlend(int from, int to, float amount) {
+    final float keep = 1f - amount;
+    return 0xFF000000
+        | (Math.round(Color.red(from) * keep + Color.red(to) * amount) << 16)
+        | (Math.round(Color.green(from) * keep + Color.green(to) * amount) << 8)
+        | Math.round(Color.blue(from) * keep + Color.blue(to) * amount);
   }
 
   /** The «فا | EN» line under the language key's globe (owner, 29 Nov, spec ن۲۰); null keeps the plain globe. */
@@ -1266,10 +1382,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       }
       canvas.translate(key.x + kbdPaddingLeft, key.y + kbdPaddingTop);
       if (mirzaPad) {
-        mirzaDrawPadKey(canvas, keyBackground, key);
-      } else {
-        keyBackground.draw(canvas);
+        mirzaDrawPadKey(canvas, key, paint, drawableState, paint.getColor());
+        canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
+        continue;
       }
+      keyBackground.draw(canvas);
 
       if (TextUtils.isEmpty(label)) {
         Drawable iconToDraw = getIconToDrawForKey(key, false);
@@ -1447,18 +1564,6 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
         final float hintX;
         final float hintY;
-        if (mirzaPad) {
-          // Owner, 3 Dec: the «+» of «0» was small and on the border. On a pad it is sized by the key (a third of its height) and inside it.
-          paint.setTextSize(Math.max(mHintTextSize * mHintTextSizeMultiplier, key.height * 0.3f));
-          final FontMetrics fm = paint.getFontMetrics();
-          final android.graphics.RectF box =
-              mirzaPadHintBox(key.width, key.height, paint.measureText(hintText), fm.descent - fm.ascent);
-          paint.setTextAlign(Align.LEFT);
-          canvas.drawText(hintText, box.left, box.top - fm.ascent, paint);
-          paint.setTextAlign(oldAlign);
-          canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
-          continue;
-        }
 
         // the (float) 0.5 value is added or subtracted to just give
         // a little more room
