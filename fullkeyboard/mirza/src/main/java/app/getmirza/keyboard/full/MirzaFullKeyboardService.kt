@@ -643,8 +643,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
+        // Android makes the input view again here (no handled config changes in mirza_full_method.xml) and starts it
+        // on the field when it is shown. A second view made after that has no keys: the empty panel after night mode
+        // was switched (emulator, 3 Dec; MirzaNightModeKeysTest).
         super.onConfigurationChanged(newConfig)
-        setInputView(onCreateInputView())
     }
 
     /** Keep the keys clean: show only the incognito watermark when private mode is active. */
