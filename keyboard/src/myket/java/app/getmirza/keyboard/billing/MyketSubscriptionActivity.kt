@@ -77,7 +77,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
             addView(card {
                 addView(cardTitle(tr("بسته‌های دیکته", "Dictation packs")))
                 addView(text(
-                    tr("پرداخت با مایکت است. پس از تأیید خرید، ساعت‌ها به حساب میرزا اضافه می‌شود. کیبرد آفلاین همیشه رایگان است.", "Payment is through Myket. After the purchase is confirmed, its hours are added to your Mirza account. Offline dictation is always free."),
+                    tr("پرداخت با مایکت است. پس از تأیید خرید، اشتراک به حساب میرزا اضافه می‌شود. کیبرد آفلاین همیشه رایگان است.", "Payment is through Myket. After the purchase is confirmed, the plan is added to your Mirza account. Offline dictation is always free."),
                     MirzaTokens.Type.body2, MirzaTokens.textSecondary,
                 ))
                 addView(plans)

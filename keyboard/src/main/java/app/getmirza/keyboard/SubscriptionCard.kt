@@ -79,7 +79,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
             if (BuildConfig.STORE.isEmpty()) {
                 body.addView(
                     activity.text(
-                        if (sub.active) tr("خرید ساعت بیشتر:", "Buy more hours:") else tr("خرید اشتراک:", "Buy a subscription:"),
+                        tr("خرید اشتراک:", "Buy a subscription:"),
                         MirzaTokens.Type.body2, MirzaTokens.textPrimary,
                     ),
                     LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
@@ -166,6 +166,8 @@ fun nowLine(sub: DictationSubscription): String {
 fun leftLine(sub: DictationSubscription): String? {
     if (!sub.active) return null
     val until = sub.expiresAt?.let(::endDate)?.let { tr("، تا $it", ", until $it") }.orEmpty()
+    // A plan shows no amount (owner, 3 Dec); the gift keeps its minutes.
+    if (!sub.trial) return tr("فعال$until.", "Active$until.")
     return tr("${hoursLeftText(sub.secondsLeft)} باقی مانده$until.", "${hoursLeftText(sub.secondsLeft)} left$until.")
 }
 

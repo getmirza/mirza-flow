@@ -2,6 +2,7 @@ package app.getmirza.keyboard
 
 import app.getmirza.qalam.ApiException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -37,5 +38,14 @@ class SubscriptionPlansTest {
         val later = SubscriptionPlans.siteBuyError(ApiException(503, ""))
         assertEquals(later, SubscriptionPlans.siteBuyError(IOException("timeout")))
         assertNotEquals(signIn, later)
+    }
+
+    // Owner, 3 Dec: "we moved away from time-limited packs"; like ChatGPT, no exact amounts. A name, a benefit, a price.
+    @Test fun `each plan reads as a name, a one-line benefit and a price - no hours`() {
+        assertEquals(listOf("پایه", "استاندارد", "حرفه‌ای"), SubscriptionPlans.all.map { it.name() })
+        assertEquals(listOf("برای پیام‌های کوتاه هر روز", "برای کسی که هر روز زیاد می‌نویسد", "برای کار و نوشتن طولانی"), SubscriptionPlans.all.map { it.benefit() })
+        assertEquals("استاندارد، ۱۹۹ هزار تومان در ماه", SubscriptionPlans.all[1].label())
+        SubscriptionPlans.all.forEach { assertFalse(it.label(), it.label().contains("ساعت")) }
+        assertEquals("استفاده‌ی منصفانه", SubscriptionPlans.FAIR_USE)
     }
 }

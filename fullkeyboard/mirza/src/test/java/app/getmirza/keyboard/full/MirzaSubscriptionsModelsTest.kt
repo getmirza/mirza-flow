@@ -126,7 +126,9 @@ class MirzaSubscriptionsModelsTest {
         val page = open()
         val t = texts(page.window.decorView)
         assertTrue(t.toString(), t.contains("اشتراک دیکته‌ی آنلاین"))
-        assertTrue(t.toString(), t.any { it.startsWith("۵ ساعت مانده") })
+        // Owner, 3 Dec: a plan shows no amount, only that it is on and until when.
+        assertTrue(t.toString(), t.any { it.startsWith("فعال، تا ") })
+        assertFalse(t.toString(), t.any { it.contains("ساعت مانده") })
         assertTrue("status card hugs", emptyBelow(cardOf(page, "اشتراک دیکته‌ی آنلاین")) <= 16)
         assertSections(page)
     }

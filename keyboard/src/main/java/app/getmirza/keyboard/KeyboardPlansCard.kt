@@ -38,6 +38,8 @@ class KeyboardPlansCard(
     val view = activity.card {
         addView(activity.cardTitle(tr("دیکته‌ی آنلاین، ماهانه", "Online dictation, monthly")))
         rows.values.forEach { addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) }) }
+        addView(activity.text(SubscriptionPlans.FAIR_USE, MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         addView(activity.text(storeLine(store), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         addView(activity.primaryButton(tr("خرید", "Buy")) { if (gate.pass()) buy(chosen) },
@@ -53,14 +55,18 @@ class KeyboardPlansCard(
         setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12))
         val pick = { chosen = plan; paint() }
         setOnClickListener { pick() }
-        val hours = activity.text(Dates.persianDigits(tr("${plan.hours} ساعت در ماه", "${plan.hours} h a month")), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary)
-        val price = activity.text(Dates.persianDigits(tr("${plan.priceToman / 1000} هزار تومان", "${plan.priceToman / 1000}k toman")), MirzaTokens.Type.body2, MirzaTokens.textSecondary)
-        hours.setOnClickListener { pick() }
+        // Owner, 3 Dec: a name, a one-line benefit and a price; no hours.
+        val words = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(activity.text(plan.name(), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary).apply { setOnClickListener { pick() } })
+            addView(activity.text(plan.benefit(), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { setOnClickListener { pick() } })
+        }
+        val price = activity.text(plan.price(), MirzaTokens.Type.body2, MirzaTokens.textSecondary)
         price.setOnClickListener { pick() }
-        addView(hours, LinearLayout.LayoutParams(0, WRAP, 1f))
-        addView(price, LinearLayout.LayoutParams(WRAP, WRAP))
+        addView(words, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(price, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = activity.dp(8) })
         isSelected = false
-        contentDescription = Dates.persianDigits(plan.label())
+        contentDescription = "${plan.label()}. ${plan.benefit()}"
     }
 
     /** The chosen row has the main colour's border; the others a quiet one. */

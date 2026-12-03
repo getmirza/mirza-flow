@@ -31,11 +31,13 @@ class StatusCardModelTest {
         ended: String = "",
     ) = StatusCardModel.face(signedIn, sessionEnded, sub, read, refreshing, ended, now)
 
-    @Test fun `active plan shows the plan, the time left, the end date and «جزئیات»`() {
+    // Owner, 3 Dec (replaces the hours shown for a plan): like ChatGPT, a plan shows no amount — it is on, until a date.
+    @Test fun `active plan shows the plan, that it is on, the end date and «جزئیات» - no amount`() {
         val f = face(sub(5 * 3600))
         assertEquals(StatusKind.ACTIVE, f.kind)
         assertTrue(f.title, f.title.contains("دیکته‌ی آنلاین"))
-        assertTrue(f.amount!!, f.amount!!.contains("مانده"))
+        assertEquals("فعال", f.amount)
+        assertFalse(f.amount!!, f.amount!!.contains("ساعت") || f.amount!!.contains("دقیقه"))
         assertNotNull("the end date", f.until)
         assertEquals(StatusAction.DETAILS, f.action)
         assertEquals("جزئیات", StatusCardModel.label(f.action))
@@ -86,7 +88,8 @@ class StatusCardModelTest {
         assertTrue(f.title, f.title.contains("هدیه"))
         assertEquals(0.75f, f.progress!!, 0.001f)
         val plan = face(sub(5 * 3600))
-        assertNull("a plan's size is not sent: no bar", plan.progress)
+        assertNull("a plan has no bar (owner, 3 Dec)", plan.progress)
+        assertTrue("the gift still says its minutes", f.amount!!.contains("دقیقه مانده"))
     }
 
     @Test fun `signed out the card invites to sign in`() {
