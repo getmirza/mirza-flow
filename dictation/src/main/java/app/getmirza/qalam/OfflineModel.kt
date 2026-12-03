@@ -59,6 +59,9 @@ data class OfflineModelSpec(
     /** Listed only on a phone where no other model of its language runs (the 32-bit phones, see [ModelRuntime.abis]). */
     val fallbackOnly: Boolean = false,
 ) {
+    /** The model to choose when one can (owner, 3 Dec: the new one must be clearly the recommended one). */
+    val recommended: Boolean get() = runtime == ModelRuntime.TINYASR
+
     /** Whether this model's engine has code for one of the phone's processor types [abis]. */
     fun runsOn(abis: List<String>): Boolean = runtime.abis?.let { allowed -> abis.any { it in allowed } } ?: true
 
@@ -200,6 +203,12 @@ object OfflineModels {
     fun forLanguage(language: String, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
         val here = all.filter { it.language == language && it.offered && it.runsOn(abis) }
         return here.filterNot { it.fallbackOnly }.ifEmpty { here }
+    }
+
+    /** The models the settings list: the offered ones, and the one in use when it is not among them (to see or delete it). */
+    fun listed(language: String, current: OfflineModelSpec, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
+        val offered = forLanguage(language, abis)
+        return offered + listOfNotNull(current.takeIf { it.language == language && it !in offered })
     }
 
     /** The processor types of this phone; unknown (a JVM test) counts as a 64-bit ARM phone. */

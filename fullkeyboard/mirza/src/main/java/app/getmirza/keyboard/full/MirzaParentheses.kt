@@ -14,18 +14,40 @@ object MirzaParentheses {
     fun mirror(code: Int): Int = when (code) { '('.code -> ')'.code; ')'.code -> '('.code; else -> code }
 
     /**
-     * The character a key that shows [code] writes. On right-to-left letters and their symbols pages a parenthesis key
-     * writes the other parenthesis, because Persian text draws it mirrored: the shape on the key is the shape in the
-     * text. A password, an address, an e-mail, a number or a code is not Persian text: there the key writes what it shows.
+     * The character a parenthesis key that shows [code] writes. On right-to-left letters and their symbols pages, in
+     * Persian text, either key opens or closes by [before], the text before the cursor ([byContext]; owner, 3 Dec: he
+     * presses the key that shows «(» first, as in English, and the shape rule gave «سلام) خوب(»). Without [before] (the
+     * app does not give it) the key writes the shape it shows, as before. A password, an address, an e-mail, a number
+     * or a code is not Persian text: there the key writes what it shows.
      */
-    fun written(code: Int, rtlKeys: Boolean, kind: FieldKind, persianBefore: Boolean = false): Int = when {
-        !rtlKeys -> code
-        kind == FieldKind.TEXT -> mirror(code)
-        // An address bar is mostly a search box (owner, 2 Dec: Chrome's address bar showed «سلام (خوبی)» reversed).
-        // After a Persian word it holds Persian text, so the key writes the shape it shows there too; at the start
-        // of the line or after a Latin word it is an address, and the key writes what it shows.
-        kind == FieldKind.URL && persianBefore -> mirror(code)
-        else -> code
+    fun written(code: Int, rtlKeys: Boolean, kind: FieldKind, persianBefore: Boolean = false, before: CharSequence? = null): Int {
+        val persianText = rtlKeys && (kind == FieldKind.TEXT ||
+            // An address bar is mostly a search box (owner, 2 Dec: Chrome's address bar showed «سلام (خوبی)» reversed).
+            // After a Persian word it holds Persian text; at the start of the line or after a Latin word it is an
+            // address, and the key writes what it shows.
+            kind == FieldKind.URL && persianBefore)
+        return when {
+            !persianText || (code != '('.code && code != ')'.code) -> code
+            before == null -> mirror(code)
+            else -> byContext(before)
+        }
+    }
+
+    /**
+     * Open or close, from [before] (the text before the cursor; its line is used). Owner, 3 Dec. Opens at the start of
+     * the line and after an opening bracket (nesting). Closes while a parenthesis is still open on the line, also after
+     * a space (a picked word leaves one; the engine then puts the bracket against the word). Otherwise opens after a
+     * space and closes after anything else: a word («من)»), a list marker («الف)», «۱)»), a closing bracket.
+     * The stored character is the logical one, so a right-to-left line draws it in the right shape.
+     */
+    fun byContext(before: CharSequence): Int {
+        var start = before.length
+        while (start > 0 && Character.getDirectionality(before[start - 1]) != Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) start--
+        val line = before.subSequence(start, before.length)
+        val last = line.lastOrNull { it != RLM } ?: return '('.code
+        if (opens(last.code)) return '('.code
+        if (line.count { it == '(' } > line.count { it == ')' }) return ')'.code
+        return if (Character.isWhitespace(last) || Character.isSpaceChar(last)) '('.code else ')'.code
     }
 
     /**

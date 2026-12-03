@@ -31,6 +31,26 @@ class OfflineModelChoiceTest {
         assertEquals("koochik", OfflineModels.resolve("fa", saved = "koochik", legacyReady = false, abis = listOf("arm64-v8a")).id)
     }
 
+    // The Rizeh engine is built for arm64 only: an x86_64 device (the emulator, a Chromebook) keeps the earlier models.
+    @Test fun `an x86_64 device cannot run Rizeh and gets the three earlier Persian models`() {
+        val x86 = listOf("x86_64")
+        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa", x86).map { it.id })
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = x86).id)
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "rizeh-v15", legacyReady = false, abis = x86).id)
+    }
+
+    // Owner, 3 Dec («which of سبک/متعادل/دقیق is the new one?»): the new model is clearly the recommended one, and a
+    // phone that kept an earlier model still sees it (to delete it) beside «پیشنهادی».
+    @Test fun `the list shows «پیشنهادی» first and the earlier model in use beside it`() {
+        val arm64 = listOf("arm64-v8a")
+        val kept = OfflineModels.byId("shenava-stream-32m")!!
+        assertEquals(listOf("rizeh-v15", "shenava-stream-32m"), OfflineModels.listed("fa", kept, arm64).map { it.id })
+        assertEquals(listOf("rizeh-v15"), OfflineModels.listed("fa", OfflineModels.byId("rizeh-v15")!!, arm64).map { it.id })
+        assertEquals("پیشنهادی", OfflineModels.byId("rizeh-v15")!!.label())
+        assertTrue(OfflineModels.byId("rizeh-v15")!!.recommended)
+        assertFalse(kept.recommended)
+    }
+
     @Test fun `Rizeh runs in the app itself - no engine pack, live text`() {
         val rizeh = OfflineModels.byId("rizeh-v15")!!
         assertEquals(ModelRuntime.TINYASR, rizeh.runtime)
@@ -110,5 +130,11 @@ class OfflineModelChoiceTest {
         val light = OfflineModels.byId("rizeh-pizeh")!!
         assertEquals(9, OfflineModels.downloadMb(light, packInstalled = false, modelReady = true))
         assertEquals(0, OfflineModels.downloadMb(light, packInstalled = true, modelReady = true))
+    }
+
+    // Review of alpha73: the note names the new model, not only «پیشنهادی».
+    @Test fun `the switch note names the recommended model`() {
+        assertEquals("مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود ۳۷ مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.",
+            OfflineCard.recommendedNotice(37))
     }
 }

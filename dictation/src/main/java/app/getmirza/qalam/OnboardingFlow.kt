@@ -136,6 +136,38 @@ object OnboardingFlow {
         sub ?: return null
         if (GiftStatus.level(sub, nowMs) == GiftLevel.NONE) return tr("اشتراک ندارید؛ دیکته‌ی آفلاین رایگان است.", "No plan; offline dictation is free.")
         val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("دیکته‌ی آنلاین", "Online dictation")
+        // A plan shows no amount (owner, 3 Dec); the gift keeps its minutes.
+        if (!sub.trial) return tr("$name: فعال", "$name: active")
         return Dates.persianDigits(tr("$name: ${hoursLeftText(sub.secondsLeft)} مانده", "$name: ${hoursLeftText(sub.secondsLeft)} left"))
     }
+
+    /** The keyboard app's welcome: the two ways to dictate, said plainly (owner, 3 Dec). */
+    data class WelcomeChoices(val onlineTitle: String, val onlineLine: String, val offlineTitle: String, val offlineLine: String, val offlineAction: String)
+
+    /** [offlineMb]: what the offline choice downloads once (model and engine), or null when not known. */
+    fun welcomeChoices(offlineMb: Int?): WelcomeChoices = WelcomeChoices(
+        onlineTitle = tr("آنلاین", "Online"),
+        onlineLine = tr("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", "Best quality and tidy text. Sign in for a free week."),
+        offlineTitle = tr("آفلاین", "Offline"),
+        offlineLine = offlineMb?.takeIf { it > 0 }?.let {
+            Dates.persianDigits(tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار حدود $it مگابایت دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download of about $it MB."))
+        } ?: tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download."),
+        offlineAction = tr("ادامه‌ی آفلاین", "Continue offline"),
+    )
+
+    enum class Tip { DICTATION, REWRITE, SWIPE }
+    data class ClosingTip(val kind: Tip, val title: String, val line: String)
+
+    /**
+     * The closing screen's features (owner, 3 Dec): the three that bring the most, as benefits. The rewrite is named
+     * as its button is in the keyboard's bar («هوش مصنوعی میرزا», the stars). The voice keyboard has dictation only.
+     */
+    fun closingTips(fullKeyboard: Boolean): List<ClosingTip> = listOfNotNull(
+        ClosingTip(Tip.DICTATION, tr("حرف بزنید، می‌نویسد", "Speak, it writes"),
+            tr("در هر برنامه، میکروفون آبی را بزنید. آنلاین، با نقطه‌گذاری و متن مرتب.", "In any app, tap the blue microphone. Online, with punctuation and tidy text.")),
+        if (fullKeyboard) ClosingTip(Tip.REWRITE, tr("بازنویسی با یک لمس", "Rewrite with one tap"),
+            tr("ستاره‌ها (هوش مصنوعی میرزا) را در نوار بالای کیبرد بزنید؛ متن مرتب می‌شود یا لحنش عوض می‌شود.", "Tap the stars (Mirza AI) in the keyboard's top bar; the text is tidied or its tone changed.")) else null,
+        if (fullKeyboard) ClosingTip(Tip.SWIPE, tr("تایپ با کشیدن انگشت", "Type by sliding your finger"),
+            tr("انگشت را روی حرف‌های واژه بکشید و بردارید؛ واژه نوشته می‌شود.", "Slide your finger over the word's letters and lift it; the word is written.")) else null,
+    )
 }

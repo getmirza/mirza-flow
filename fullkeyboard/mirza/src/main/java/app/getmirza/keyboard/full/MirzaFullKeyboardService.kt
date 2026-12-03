@@ -333,8 +333,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
     private var builtLook: String? = null
+    /** Tests: the look the view on the screen was made with. */
+    @androidx.annotation.VisibleForTesting internal val shownLook: String? get() = builtLook
 
     override fun onCreateInputView(): View {
+        // The keys' theme follows this service's own configuration when the view is made (review of alpha73: after a
+        // night-mode change the application's look could still be the old one, and a light phone got dark keys).
+        MirzaLook.apply(this)
         builtLook = MirzaLook.key(this)
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
@@ -643,8 +648,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
+        // Android makes the input view again here (no handled config changes in mirza_full_method.xml) and starts it
+        // on the field when it is shown. A second view made after that has no keys: the empty panel after night mode
+        // was switched (emulator, 3 Dec; MirzaNightModeKeysTest).
         super.onConfigurationChanged(newConfig)
-        setInputView(onCreateInputView())
     }
 
     /** Keep the keys clean: show only the incognito watermark when private mode is active. */
@@ -1444,9 +1451,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // پ۱۷: code is left to right; in code mode every key writes what it shows.
         // An address bar (a search box): a parenthesis after a Persian word is Persian text (owner, 2 Dec). Read only
         // for a parenthesis key on the Persian keys in such a field.
-        val persianBefore = rtl && fieldDigits.field.kind == FieldKind.URL && (primaryCode == '('.code || primaryCode == ')'.code) &&
-            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)?.let(MirzaParentheses::persianBefore) == true
-        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, fieldDigits.field.kind, persianBefore)
+        // Owner, 3 Dec: on the Persian keys either parenthesis key opens or closes by the text before the cursor.
+        val kind = fieldDigits.field.kind
+        val before = if (rtl && !codeOn && (primaryCode == '('.code || primaryCode == ')'.code) && (kind == FieldKind.TEXT || kind == FieldKind.URL)) {
+            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)
+        } else null
+        val persianBefore = kind == FieldKind.URL && before?.let(MirzaParentheses::persianBefore) == true
+        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, kind, persianBefore, before)
         inSeparator = true
         try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
         parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()

@@ -126,6 +126,9 @@ class OnboardingFlowTest {
     @Test fun `the closing screen's status line says the gift or plan when it is known`() {
         val gift = DictationSubscription(true, 2700, "2099-01-01T00:00:00", 0, 2, trial = true)
         assertEquals("هدیه‌ی ثبت‌نام: ۴۵ دقیقه مانده", OnboardingFlow.statusLine(gift, signedIn = true, nowMs = 0L))
+        // A plan shows no amount (owner, 3 Dec).
+        val plan = DictationSubscription(true, 5 * 3600, "2099-01-01T00:00:00", 0, 2, trial = false)
+        assertEquals("دیکته‌ی آنلاین: فعال", OnboardingFlow.statusLine(plan, signedIn = true, nowMs = 0L))
         assertEquals(null, OnboardingFlow.statusLine(null, signedIn = true, nowMs = 0L))
         assertTrue(OnboardingFlow.statusLine(null, signedIn = false, nowMs = 0L)!!.contains("آفلاین"))
     }
@@ -238,5 +241,30 @@ class OnboardingFlowTest {
         TryMark.reset()
         assertEquals(false, TryMark.dictated) // a later visit starts again, typed text does not count
         } finally { TryMark.onWritten = null; TryMark.listening = true; TryMark.reset() }
+    }
+
+    // Owner, 3 Dec (alpha72 phone): the welcome did not say offline is free and also turns speech into text, and had
+    // no clear main action. Two choices, said plainly, with the real download size.
+    @Test fun `the welcome offers two choices - online with the free week, offline free for ever with its real size`() {
+        val c = OnboardingFlow.welcomeChoices(offlineMb = 37)
+        assertEquals("آنلاین", c.onlineTitle)
+        assertEquals("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", c.onlineLine)
+        assertEquals("آفلاین", c.offlineTitle)
+        assertEquals("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار حدود ۳۷ مگابایت دانلود.", c.offlineLine)
+        assertEquals("ادامه‌ی آفلاین", c.offlineAction)
+        // Without a known size no number is made up.
+        assertEquals("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار دانلود.", OnboardingFlow.welcomeChoices(offlineMb = null).offlineLine)
+    }
+
+    // Owner, 3 Dec: "the descriptions are useless to the user; if we introduce 3 features, think about which". The
+    // three that bring the most, as benefits; the rewrite named as it is in the bar.
+    @Test fun `the closing screen names three features as benefits - dictation, one-tap rewrite, swipe typing`() {
+        val full = OnboardingFlow.closingTips(fullKeyboard = true)
+        assertEquals(listOf(OnboardingFlow.Tip.DICTATION, OnboardingFlow.Tip.REWRITE, OnboardingFlow.Tip.SWIPE), full.map { it.kind })
+        assertEquals(listOf("حرف بزنید، می‌نویسد", "بازنویسی با یک لمس", "تایپ با کشیدن انگشت"), full.map { it.title })
+        assertTrue(full[1].line, full[1].line.contains("هوش مصنوعی میرزا"))
+        assertTrue(full.none { it.line.contains("فاصله") || it.line.contains("«…»") })
+        // The voice keyboard has no rewrite bar and no swipe: only dictation.
+        assertEquals(listOf(OnboardingFlow.Tip.DICTATION), OnboardingFlow.closingTips(fullKeyboard = false).map { it.kind })
     }
 }

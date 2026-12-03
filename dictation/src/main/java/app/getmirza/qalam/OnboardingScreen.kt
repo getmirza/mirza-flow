@@ -199,7 +199,12 @@ class OnboardingScreen(
      * signs in, the ways in (Google on its own row, Telegram and the phone side by side), and offline last.
      */
     private fun keyboardWelcome() {
-        body.addView(LinearLayout(activity).apply {
+        // Owner, 3 Dec (alpha72 phone): say the two choices plainly — online, best quality, a free week after signing
+        // in (its ways in grouped under it, the first one the main button); offline, free for ever, no account, the
+        // speech written on the phone, one download of its real size.
+        val choices = OnboardingFlow.welcomeChoices(runCatching { OfflineModels.downloadMb(activity, OfflineModels.current(activity)) }.getOrNull())
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             addView(ImageView(activity).apply {
@@ -211,29 +216,40 @@ class OnboardingScreen(
                         outline.setRoundRect(0, 0, view.width, view.height, activity.dp(MirzaTokens.Radius.CARD).toFloat())
                     }
                 }
-            }, LinearLayout.LayoutParams(activity.dp(80), activity.dp(80)))
-            addView(activity.text(tr("به‌جای تایپ، فارسی حرف بزنید؛\nمیرزا می‌نویسد", "Speak instead of typing;\nMirza writes"), MirzaTokens.Type.h5).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(20) })
+            }, LinearLayout.LayoutParams(activity.dp(64), activity.dp(64)))
+            addView(activity.text(tr("به‌جای تایپ، فارسی حرف بزنید؛\nمیرزا می‌نویسد", "Speak instead of typing;\nMirza writes"), MirzaTokens.Type.h5).apply {
+                gravity = Gravity.CENTER
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) // API 28 call on 26+ (review of alpha73)
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
             addView(activity.text(tr("در تلگرام، واتس‌اپ و هر برنامه‌ی دیگری", "In Telegram, WhatsApp and any other app"), MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = activity.dp(16) })
+        // Online: the recommended way, with the ways in under it.
+        column.addView(activity.card(padV = 16) {
+            addView(choiceHead(choices.onlineTitle, tr("بهترین کیفیت", "Best quality")))
+            addView(activity.text(choices.onlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true, leadPrimary = true)
+            signInPanel = panel
+            addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        })
+        // Offline: free for ever; a quiet button, not a hidden link.
+        if (OfflineSetup.isSupported()) column.addView(activity.card(padV = 16) {
+            addView(choiceHead(choices.offlineTitle, tr("رایگان", "Free")))
+            addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            addView(activity.secondaryButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+        })
+        body.addView(android.widget.ScrollView(activity).apply {
+            isFillViewport = true
+            addView(column)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(chip(tr("هدیه‌ی ثبت‌نام", "Sign-up gift")), LinearLayout.LayoutParams(WRAP, WRAP))
-            addView(activity.text(tr("یک هفته دیکته‌ی رایگان", "A free week of dictation"), MirzaTokens.Type.subtitle1).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
-            addView(activity.text(Dates.persianDigits(tr("بعد از آن، اشتراک ماهانه از ۹۹ هزار تومان", "After that, monthly plans from 99,000 toman")), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(MATCH, WRAP))
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(12) })
-        val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true)
-        signInPanel = panel
-        body.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP))
-        if (OfflineSetup.isSupported()) {
-            body.addView(activity.textButton(tr("ادامه بدون حساب (آفلاین)", "Continue without an account (offline)")) { choose(ProcessingMode.OFFLINE) }.apply {
-                setTextColor(MirzaTokens.Accent.primary)
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-        }
+    }
+
+    /** A choice's name with a small soft tag beside it. */
+    private fun choiceHead(title: String, tag: String) = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(activity.text(title, MirzaTokens.Type.h6).apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
+        addView(chip(tag), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = activity.dp(8) })
     }
 
     /** A small rounded label in the soft blue: «هدیه‌ی ثبت‌نام». */
@@ -484,12 +500,8 @@ class OnboardingScreen(
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         val tips = activity.card {
-            addView(tip(Icon.MIC, tr("میکروفون آبی را بزنید و حرف بزنید؛ متن نوشته می‌شود.", "Tap the blue microphone and speak; the text is written.")))
-            // The space bar and «…» are the full keyboard's; the voice keyboard has neither.
-            if (KeyboardSettingsExtras.sections != null) {
-                addView(tip(Icon.KEYBOARD, tr("کلید فاصله را نگه دارید و بکشید تا مکان‌نما جابه‌جا شود.", "Hold the space bar and slide to move the cursor.")))
-                addView(tip(Icon.MORE, tr("با «…» ابزارهای بیشتر را باز کنید: یک‌دستی، برگرد، صفحه‌ی کد و تنظیمات.", "Open more tools with «…»: one-hand, undo, code page and settings.")))
-            }
+            // Owner, 3 Dec: the three features that bring the most, as benefits (OnboardingFlow.closingTips).
+            OnboardingFlow.closingTips(fullKeyboard = KeyboardSettingsExtras.sections != null).forEach { addView(tip(it)) }
         }
         column.addView(tips, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
         val raw = prefs.subscriptionCache
@@ -507,17 +519,45 @@ class OnboardingScreen(
     }
 
     /** One tip of the closing screen: an icon and one short line; read as the line alone. */
-    private fun tip(icon: Icon, label: String) = LinearLayout(activity).apply {
+    private fun tip(t: OnboardingFlow.ClosingTip) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = activity.dp(56)
+        minimumHeight = activity.dp(64)
+        setPadding(0, activity.dp(6), 0, activity.dp(6))
         addView(android.widget.FrameLayout(activity).apply {
             background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.primary, MirzaTokens.SOFT_BG), activity.dp(10))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            addView(IconView(activity, icon, MirzaTokens.Accent.primary).apply { isClickable = false },
-                android.widget.FrameLayout.LayoutParams(activity.dp(20), activity.dp(20), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply { marginEnd = activity.dp(12) })
-        addView(activity.text(label, MirzaTokens.Type.body2), LinearLayout.LayoutParams(0, WRAP, 1f))
+            val glyph: View = when (t.kind) {
+                OnboardingFlow.Tip.DICTATION -> IconView(activity, Icon.MIC, MirzaTokens.Accent.primary)
+                OnboardingFlow.Tip.REWRITE -> IconView(activity, Icon.SPARKLES, MirzaTokens.Accent.primary)
+                OnboardingFlow.Tip.SWIPE -> SwipeGlyph(activity)
+            }.apply { isClickable = false }
+            addView(glyph, android.widget.FrameLayout.LayoutParams(activity.dp(22), activity.dp(22), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)).apply { marginEnd = activity.dp(12) })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(activity.text(t.title, MirzaTokens.Type.subtitle2))
+            addView(activity.text(t.line, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(2) })
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+
+    /** A finger's path over three keys, ending in a dot: swipe typing at a glance. */
+    private class SwipeGlyph(context: android.content.Context) : View(context) {
+        private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = MirzaTokens.Accent.primary; style = android.graphics.Paint.Style.STROKE
+            strokeWidth = context.dp(2).toFloat(); strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = MirzaTokens.Accent.primary }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val path = android.graphics.Path().apply {
+                moveTo(w * 0.1f, h * 0.75f)
+                quadTo(w * 0.35f, h * 0.05f, w * 0.55f, h * 0.55f)
+                quadTo(w * 0.7f, h * 0.9f, w * 0.85f, h * 0.25f)
+            }
+            canvas.drawPath(path, ink)
+            canvas.drawCircle(w * 0.85f, h * 0.25f, w * 0.1f, dot)
+        }
     }
 
     private fun stepBadge(label: String) = activity.text(label, MirzaTokens.Type.label, MirzaTokens.Accent.primary).apply {

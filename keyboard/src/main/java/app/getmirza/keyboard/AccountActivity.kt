@@ -409,6 +409,8 @@ class AccountActivity : android.app.Activity() {
     private fun drawMinutes() {
         minutesBox.removeAllViews()
         val sub = accountSub ?: return
+        // A plan shows no amounts (owner, 3 Dec, like ChatGPT); the gift keeps its minutes.
+        if (!sub.trial) return
         val (used, left) = StatusCardModel.minutes(sub)
         minutesBox.addView(infoRow(Icon.WAVE, tr("دقیقه‌های مانده‌ی این دوره", "Minutes left this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(left))))
         used?.let { minutesBox.addView(infoRow(Icon.MIC, tr("دقیقه‌های مصرف‌شده‌ی این دوره", "Minutes used this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(it)))) }

@@ -9,11 +9,29 @@ import app.getmirza.qalam.tr
  * panels and in the shop's catalog; a store SKU cannot change after release, so these never change either.
  */
 data class SubscriptionPlan(val sku: String, val hours: Int, val priceToman: Int) {
-    /** «۵ ساعت در ماه، ۱۹۹ هزار تومان». [storePrice] is Bazaar's own price text when it could be read. */
-    fun label(storePrice: String? = null): String {
-        val price = storePrice ?: tr("${priceToman / 1000} هزار تومان", "${priceToman / 1000}k toman")
-        return Dates.persianDigits(tr("$hours ساعت در ماه، $price", "$hours h a month, $price"))
+    /**
+     * The plan's name (owner, 3 Dec: "we moved away from time-limited packs"; like ChatGPT no exact amount is shown,
+     * [hours] stays only for the shop and the stores).
+     */
+    fun name(): String = when (hours) {
+        1 -> tr("پایه", "Basic")
+        5 -> tr("استاندارد", "Standard")
+        else -> tr("حرفه‌ای", "Pro")
     }
+
+    /** What the plan is for, in one line. */
+    fun benefit(): String = when (hours) {
+        1 -> tr("برای پیام‌های کوتاه هر روز", "For short messages every day")
+        5 -> tr("برای کسی که هر روز زیاد می‌نویسد", "For writing a lot every day")
+        else -> tr("برای کار و نوشتن طولانی", "For work and long writing")
+    }
+
+    /** The price a month: «۱۹۹ هزار تومان در ماه». [storePrice] is the store's own price text when it could be read. */
+    fun price(storePrice: String? = null): String =
+        Dates.persianDigits(storePrice?.let { tr("$it در ماه", "$it a month") } ?: tr("${priceToman / 1000} هزار تومان در ماه", "${priceToman / 1000}k toman a month"))
+
+    /** «استاندارد، ۱۹۹ هزار تومان در ماه». */
+    fun label(storePrice: String? = null): String = tr("${name()}، ${price(storePrice)}", "${name()}, ${price(storePrice)}")
 }
 
 /**
@@ -45,6 +63,9 @@ object CoinPacks {
 object SubscriptionPlans {
     /** The plan chosen on «اشتراک‌ها»; the Bazaar and Myket screens start its purchase once they are connected. */
     const val EXTRA_SKU = "app.getmirza.keyboard.extra.PLAN_SKU"
+
+    /** Under the plans (owner, 3 Dec): no amounts, use is fair. The server's limits wait for the owner's decision. */
+    val FAIR_USE get() = tr("استفاده‌ی منصفانه", "Fair use")
 
     val all = listOf(
         SubscriptionPlan("dictation_1h_monthly", hours = 1, priceToman = 99_000),

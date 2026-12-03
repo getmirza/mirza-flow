@@ -88,7 +88,8 @@ object StatusCardModel {
         return StatusFace(
             kind = if (low) StatusKind.LOW else StatusKind.ACTIVE,
             title = name,
-            amount = Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")),
+            // A plan shows no amount, only that it is on (owner, 3 Dec, like ChatGPT); the gift keeps its minutes.
+            amount = if (sub.trial) Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")) else tr("فعال", "Active"),
             progress = if (sub.trial) (sub.secondsLeft.coerceIn(0, GIFT_SECONDS).toFloat() / GIFT_SECONDS) else null,
             until = sub.expiresAt?.let(::endDate)?.let { Dates.persianDigits(tr("تا $it", "until $it")) },
             note = note,

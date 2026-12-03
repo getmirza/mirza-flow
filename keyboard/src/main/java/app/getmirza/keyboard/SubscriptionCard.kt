@@ -79,7 +79,7 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
             if (BuildConfig.STORE.isEmpty()) {
                 body.addView(
                     activity.text(
-                        if (sub.active) tr("خرید ساعت بیشتر:", "Buy more hours:") else tr("خرید اشتراک:", "Buy a subscription:"),
+                        tr("خرید اشتراک:", "Buy a subscription:"),
                         MirzaTokens.Type.body2, MirzaTokens.textPrimary,
                     ),
                     LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
@@ -166,6 +166,8 @@ fun nowLine(sub: DictationSubscription): String {
 fun leftLine(sub: DictationSubscription): String? {
     if (!sub.active) return null
     val until = sub.expiresAt?.let(::endDate)?.let { tr("، تا $it", ", until $it") }.orEmpty()
+    // A plan shows no amount (owner, 3 Dec); the gift keeps its minutes.
+    if (!sub.trial) return tr("فعال$until.", "Active$until.")
     return tr("${hoursLeftText(sub.secondsLeft)} باقی مانده$until.", "${hoursLeftText(sub.secondsLeft)} left$until.")
 }
 
@@ -173,7 +175,8 @@ fun leftLine(sub: DictationSubscription): String? {
 fun describe(sub: DictationSubscription): String = listOfNotNull(nowLine(sub), leftLine(sub)).joinToString("\n")
 
 /** How the time is counted, the same for everyone. */
-fun rules(): String = tr("• فقط مدت ضبطِ دیکته‌ی آنلاین کم می‌شود.\n• دیکته‌ی آفلاین (بدون اینترنت) رایگان است.\n• وقتی ساعت‌ها یا مهلت تمام شود، دیکته‌ی آنلاین با سکه حساب می‌شود.", "• Only the recording time of online dictation is counted.\n• Offline dictation (no internet) is free.\n• When the hours or the period run out, online dictation is paid with coins.")
+// Owner, 3 Dec: no amounts for plans; use is fair (review of alpha73: the hours were still named here).
+fun rules(): String = tr("• استفاده‌ی منصفانه.\n• دیکته‌ی آفلاین (بدون اینترنت) رایگان است.\n• وقتی مهلت اشتراک تمام شود، دیکته‌ی آنلاین با سکه حساب می‌شود.", "• Fair use.\n• Offline dictation (no internet) is free.\n• When the plan's period ends, online dictation is paid with coins.")
 
 internal fun endDate(iso: String): String? = runCatching {
     val date = runCatching { OffsetDateTime.parse(iso).toLocalDate() }.getOrElse { LocalDateTime.parse(iso).toLocalDate() }

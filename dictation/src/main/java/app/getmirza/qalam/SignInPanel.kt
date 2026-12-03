@@ -43,6 +43,8 @@ class SignInPanel(
     private val onLeave: () -> Unit = {},
     /** The keyboard app's first screen (owner, 1 Dec): Google on its own row, Telegram and the phone side by side. */
     private val compact: Boolean = false,
+    /** The first way in is the screen's main button, filled (owner, 3 Dec: three outlined buttons were no call to action). */
+    private val leadPrimary: Boolean = false,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-sign-in") }
@@ -100,15 +102,18 @@ class SignInPanel(
         inCodeStep = false
         picture = null
         body.removeAllViews()
-        if (GoogleSignIn.available(activity)) {
-            body.addView(method(tr("ورود با گوگل", "Sign in with Google"), logo(R.drawable.ic_google)) { google() }, stacked())
+        val withGoogle = GoogleSignIn.available(activity)
+        if (withGoogle) {
+            body.addView(method(tr("ورود با گوگل", "Sign in with Google"), logo(R.drawable.ic_google), lead = leadPrimary) { google() }, stacked())
         }
-        val byTelegram = method(if (compact) tr("تلگرام", "Telegram") else tr("ورود با تلگرام", "Sign in with Telegram"), logo(R.drawable.ic_telegram)) { telegram() }
+        // Without Google on the phone Telegram leads, side by side becomes a column so the lead stands alone.
+        val telegramLeads = leadPrimary && !withGoogle
+        val byTelegram = method(if (compact && !telegramLeads) tr("تلگرام", "Telegram") else tr("ورود با تلگرام", "Sign in with Telegram"), logo(R.drawable.ic_telegram), lead = telegramLeads) { telegram() }
         val byPhone = method(if (compact) tr("موبایل", "Mobile") else tr("ورود با شماره موبایل", "Sign in with a mobile number"), IconView(activity, Icon.PHONE, MirzaTokens.textPrimary)) {
             Monitoring.event("sign_in_start", mapOf("provider" to "phone"))
             phoneStep()
         }
-        if (compact) {
+        if (compact && !telegramLeads) {
             body.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(byTelegram, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -121,18 +126,23 @@ class SignInPanel(
         setStatus(null)
     }
 
-    private fun method(label: String, logo: View, onClick: () -> Unit) = LinearLayout(activity).apply {
+    private fun method(label: String, logo: View, lead: Boolean = false, onClick: () -> Unit) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         minimumHeight = activity.dp(MirzaTokens.Size.BUTTON_LARGE)
-        background = UiStyle.outlinedBg(activity)
+        background = if (lead) UiStyle.filledBg(activity) else UiStyle.outlinedBg(activity)
+        // The brand mark keeps its own colours on a small white disc on the filled button.
+        if (lead) logo.apply {
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) }
+            setPadding(activity.dp(3), activity.dp(3), activity.dp(3), activity.dp(3))
+        }
         isClickable = true
         isFocusable = true
         contentDescription = label
         setPadding(activity.dp(16), 0, activity.dp(16), 0)
         setOnClickListener { if (!busy) onClick() }
         addView(logo, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply { marginEnd = activity.dp(10) })
-        addView(activity.text(label, MirzaTokens.Type.button))
+        addView(activity.text(label, MirzaTokens.Type.button).apply { if (lead) setTextColor(UiStyle.onFilled()) })
     }
 
     private fun logo(res: Int) = ImageView(activity).apply { setImageResource(res) }

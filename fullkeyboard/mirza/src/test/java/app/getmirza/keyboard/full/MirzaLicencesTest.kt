@@ -6,6 +6,7 @@ import android.widget.TextView
 import app.getmirza.keyboard.full.bench.TypingQualityBenchTest
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,9 @@ class MirzaLicencesTest {
             "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND",
         )
         for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
+        // Shenava Rizeh v1.5 and tinyasr (GPL-3.0-or-later, owner accepted 3 Dec): both named, with where their source is.
+        for (r in listOf("Shenava Rizeh v1.5", "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5", "tinyasr", "https://github.com/dkaraush/tinyasr",
+            "GPL-3.0-or-later", "https://www.gnu.org/licenses/gpl-3.0.html", "Silero VAD")) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()
         for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
     }
@@ -78,5 +82,32 @@ class MirzaLicencesTest {
             assertTrue("$name checksum differs from nextword_lm.sha256", sums[name] == sha)
             assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/main/assets/$name"))
         }
+    }
+
+    // Owner, 3 Dec (alpha72 phone): "at least its LTR must be right". Each English notice is laid out left to right and
+    // left-aligned, under a short Persian heading and line that say what it covers, closed until tapped.
+    @Test
+    fun eachNoticeIsAClosedSectionWithAPersianHeadingAndItsEnglishTextLeftToRight() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val view = MirzaLicences.section(activity).view!!
+        val notices = MirzaLicences.notices
+        assertTrue(notices.size >= 10)
+        val all = generateSequence(listOf(view)) { level -> level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null } }.flatten().toList()
+        for (n in notices) {
+            val body = all.filterIsInstance<TextView>().single { it.text.toString() == n.text }
+            assertEquals("${n.title}: closed at first", View.GONE, body.visibility)
+            assertEquals(View.LAYOUT_DIRECTION_LTR, body.layoutDirection)
+            assertEquals(View.TEXT_DIRECTION_LTR, body.textDirection)
+            assertEquals(android.view.Gravity.LEFT, body.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+            val head = all.filterIsInstance<TextView>().single { it.text.toString() == n.title }
+            assertTrue(n.title, n.title.any { it in '\u0600'..'\u06FF' })
+            assertTrue(n.line, all.filterIsInstance<TextView>().any { it.text.toString() == n.line } && n.line.any { it in '\u0600'..'\u06FF' })
+            val row = generateSequence(head as View) { it.parent as? View }.first { it.isClickable }
+            assertEquals("${n.title}: the screen reader hears it is closed", "بسته", androidx.core.view.ViewCompat.getStateDescription(row).toString())
+            row.performClick()
+            assertEquals("${n.title}: opens on a tap", View.VISIBLE, body.visibility)
+            assertEquals("${n.title}: the screen reader hears it is open", "باز", androidx.core.view.ViewCompat.getStateDescription(row).toString())
+        }
+        assertTrue(notices.first().title, notices.first().line.contains("CC BY 4.0"))
     }
 }

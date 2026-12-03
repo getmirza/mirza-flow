@@ -123,7 +123,11 @@ class OfflineCard(
             if (offline && !ready && !chooserOnly) offlineActions.addView(notice(tr("برای این زبان هنوز چیزی دانلود نشده. یکی از سطح‌های زیر را دانلود کنید؛ تا آن موقع دیکته با اینترنت انجام می‌شود.", "Nothing is downloaded for this language yet. Download one of the levels below; until then dictation uses the internet.")))
             offlineActions.addView(label(tr("کیفیت", "Quality")))
             // Light to accurate; the old model is listed only while it is the one on.
-            val models = OfflineModels.forLanguage(model.language) + listOfNotNull(model.takeUnless { it.offered })
+            val models = OfflineModels.listed(model.language, model)
+            // An earlier model is in use and the recommended one is not here yet: say so once (owner, 3 Dec).
+            models.firstOrNull { it.recommended }?.takeIf { !model.recommended && !OfflineModel.isReady(context, it) }?.let { rec ->
+                offlineActions.addView(notice(OfflineCard.recommendedNotice(OfflineModels.downloadMb(rec, true))))
+            }
             val ram = totalRamMb()
             preselected = if (chooserOnly && !ready && busy == null) models.firstOrNull { it.offered && OfflineModels.fits(it, ram) } else null
             offlineActions.addView(LinearLayout(activity).apply {
@@ -342,5 +346,9 @@ class OfflineCard(
     companion object {
         /** The card's name; the floating button's message points here. */
         val TITLE = { tr("حالت دیکته", "Dictation mode") }
+
+        /** An earlier model is in use and the recommended one is not on the phone yet (owner, 3 Dec: name it). */
+        fun recommendedNotice(mb: Int): String = Dates.persianDigits(tr(
+            "مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود $mb مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.", "The recommended model (Shenava Rizeh 1.5) is new: more accurate and smaller, with live text. One download of about $mb MB, and it takes the current one's place."))
     }
 }

@@ -224,10 +224,12 @@ class MirzaSubscriptionsPageTest {
         val t = texts(plans.view)
         assertTrue(t.toString(), t.contains("دیکته‌ی آنلاین، ماهانه"))
         assertTrue(t.toString(), t.contains("پرداخت با کافه‌بازار. دیکته‌ی آفلاین و تایپ همیشه رایگان است."))
-        tap(plans.view, "۵ ساعت در ماه")
+        assertTrue(t.toString(), t.contains("استفاده‌ی منصفانه"))
+        assertFalse(t.toString(), t.any { it.contains("ساعت") })
+        tap(plans.view, "استاندارد")
         tap(plans.view, "خرید")
         assertEquals(listOf("dictation_5h_monthly"), bought.map { it.sku })
-        tap(plans.view, "۱۰ ساعت در ماه")
+        tap(plans.view, "حرفه‌ای")
         tap(plans.view, "خرید")
         assertEquals("dictation_10h_monthly", bought.last().sku)
     }
@@ -247,5 +249,16 @@ class MirzaSubscriptionsPageTest {
         assertFalse(t.toString(), t.any { it.contains("اشتراک فعالی ندارید") })
         assertFalse(t.toString(), t.any { it.startsWith("•") })
         assertEquals(t.toString(), 1, t.count { it == "دیکته‌ی آنلاین، ماهانه" })
+    }
+
+    // Merge review, 3 Dec: «the gift ran out» belongs to the account it happened to, like the last known status.
+    @Test fun `an ended gift is said only to the account it ended for`() {
+        prefs.userId = "user-1"
+        prefs.subscriptionEnded = "gift"
+        assertEquals("gift", prefs.subscriptionEnded)
+        prefs.userId = "user-2"
+        assertEquals("", prefs.subscriptionEnded)
+        prefs.userId = "user-1"
+        assertEquals("gift", prefs.subscriptionEnded)
     }
 }

@@ -5,7 +5,9 @@ import android.text.method.LinkMovementMethod
 import android.text.util.Linkify
 import android.view.View
 import app.getmirza.qalam.MirzaTokens
+import android.widget.LinearLayout
 import app.getmirza.qalam.card
+import app.getmirza.qalam.dp
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
 
@@ -89,6 +91,14 @@ object MirzaLicences {
 
     val FONT = "Arabic keys: Noto Sans Arabic by the Noto Project, SIL Open Font License 1.1, https://openfontlicense.org"
 
+    /** Offline speech to text (alpha73): the model is downloaded, the engine is built into the app (owner accepted the GPL, 3 Dec). */
+    val RIZEH_ASR = "Offline speech to text: the Shenava Rizeh v1.5 model (Reza2kn/Shenava-Rizeh-v1.5, " +
+        "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5), GPL-3.0-or-later, downloaded on request; Mirza serves an unchanged copy. " +
+        "It runs on tinyasr (https://github.com/dkaraush/tinyasr, commit 5144cc9d), GPL-3.0-or-later, built into the app as " +
+        "libqalam_tinyasr.so; the source of both is at the addresses above, and Mirza's build script and bridge are in its " +
+        "repository (native/tinyasr). Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
+        "Speech detection: Silero VAD (https://github.com/snakers4/silero-vad), MIT License."
+
     private const val IRANIAN_TEXTS = "Iranian texts (iranian_texts.tsv): original Mirza messages and courtesy phrases, " +
         "published calendar dates, and public-domain classical verses transcribed from Ganjoor (https://ganjoor.net). " +
         "The source is shown beside each verse."
@@ -136,17 +146,66 @@ object MirzaLicences {
         group = app.getmirza.qalam.SettingsSection.Group.HELP,
     )
 
-    private fun view(activity: Activity): View = activity.card {
-        for (notice in listOf(LEIPZIG, NEXTWORD_LM, ONNX_RUNTIME, ENGLISH, ARABIC, UNICODE, IRANIAN_TEXTS, ENGINE, FONT)) {
-            addView(activity.text(notice, MirzaTokens.Type.body2).apply {
+    /** One notice: a short Persian heading and line saying what it covers, and its legal text as is (English). */
+    data class Notice(val title: String, val line: String, val text: String)
+
+    /** Every notice, in the page's order (owner, 3 Dec: scannable, each with a Persian heading). */
+    val notices: List<Notice> get() = listOf(
+        Notice(tr("فهرست واژه‌های فارسی", "Persian word lists"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), LEIPZIG),
+        Notice(tr("مدل پیشنهاد واژه‌ی بعدی", "Next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM),
+        Notice(tr("اجراکننده‌ی مدل", "Model runtime"), tr("ONNX Runtime از مایکروسافت، مجوز MIT", "ONNX Runtime by Microsoft, MIT"), ONNX_RUNTIME),
+        Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵ و موتور tinyasr، مجوز GPL-3.0؛ با نشانی کد منبع", "Shenava Rizeh 1.5 and tinyasr, GPL-3.0; with where the source is"), RIZEH_ASR),
+        Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),
+        Notice(tr("فهرست واژه‌های عربی", "Arabic word list"), tr("lulua، OpenSubtitles و تنزیل", "lulua, OpenSubtitles and Tanzil"), ARABIC),
+        Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
+        Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
+        Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),
+        Notice(tr("قلم عربی کلیدها", "Arabic key font"), tr("Noto Sans Arabic، مجوز SIL OFL 1.1", "Noto Sans Arabic, SIL OFL 1.1"), FONT),
+    )
+
+    private fun view(activity: Activity): View = activity.card(padV = 4) {
+        notices.forEachIndexed { i, n ->
+            if (i > 0) addView(app.getmirza.qalam.rowDivider(activity))
+            // The legal text as is, left to right and left-aligned (owner, 3 Dec: right-aligned English broke its lines).
+            val body = activity.text(n.text, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 textDirection = View.TEXT_DIRECTION_LTR
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+                gravity = android.view.Gravity.LEFT
                 autoLinkMask = Linkify.WEB_URLS
-                text = notice
+                text = n.text
                 movementMethod = LinkMovementMethod.getInstance()
                 setTextIsSelectable(true)
-                setPadding(0, 0, 0, activity.resources.displayMetrics.density.times(12).toInt())
+                visibility = View.GONE
+                setPadding(0, 0, 0, activity.dp(12))
+            }
+            val chevron = app.getmirza.qalam.IconView(activity, app.getmirza.qalam.Icon.CHEVRON_DOWN, MirzaTokens.textSecondary).apply { isClickable = false }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = activity.dp(56)
+                setPadding(0, activity.dp(8), 0, activity.dp(8))
+                isClickable = true
+                isFocusable = true
+                background = app.getmirza.qalam.pressable(activity)
+                contentDescription = "${n.title}. ${n.line}"
+                addView(LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    addView(activity.text(n.title, MirzaTokens.Type.subtitle2))
+                    addView(activity.text(n.line, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(chevron, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
+                // The screen reader says whether the notice is open (review of alpha73).
+                androidx.core.view.ViewCompat.setStateDescription(this, tr("بسته", "Closed"))
+                setOnClickListener {
+                    val open = body.visibility != View.VISIBLE
+                    body.visibility = if (open) View.VISIBLE else View.GONE
+                    chevron.rotation = if (open) 180f else 0f
+                    androidx.core.view.ViewCompat.setStateDescription(this, if (open) tr("باز", "Open") else tr("بسته", "Closed"))
+                }
             })
+            addView(body)
         }
     }
 }
