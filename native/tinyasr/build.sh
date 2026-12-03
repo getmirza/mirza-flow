@@ -12,8 +12,8 @@ work=$(mktemp -d /tmp/qalam-tinyasr.XXXXXX); trap 'rm -rf "$work"' EXIT
 curl -fsSL "https://github.com/dkaraush/tinyasr/archive/$TINYASR_COMMIT.tar.gz" | tar xz -C "$work"
 src=$work/tinyasr-$TINYASR_COMMIT
 # rust target : android abi : clang triple. No armeabi-v7a: tinyasr has no 32-bit ARM code (384 compile errors, 3 Dec),
-# so 32-bit phones keep the sherpa-onnx models (ModelRuntime.TINYASR.abis).
-for t in "aarch64-linux-android arm64-v8a aarch64-linux-android26" "x86_64-linux-android x86_64 x86_64-linux-android26"; do
+# and the app ships only arm64 libraries, so 32-bit phones keep the sherpa-onnx models (ModelRuntime.TINYASR.abis).
+for t in "aarch64-linux-android arm64-v8a aarch64-linux-android26"; do
   set -- $t
   rustup target add "$1" >/dev/null
   linker=$tc/$3-clang

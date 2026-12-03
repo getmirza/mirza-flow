@@ -24,7 +24,7 @@ enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean 
      * tinyasr (GPL-3.0-or-later): Shenava Rizeh v1.5 and models of its family. The engine is inside the app
      * (libqalam_tinyasr.so), so it needs no engine pack; it decodes live.
      */
-    TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true, abis = setOf("arm64-v8a", "x86_64")),
+    TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true, abis = setOf("arm64-v8a")),
 }
 
 /** One file of a model: the app refuses it unless its SHA-256 matches. Our own address comes first in [urls]. */

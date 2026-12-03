@@ -24,7 +24,7 @@ class OfflineModelChoiceTest {
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = arm32).id)
         // A saved Rizeh (a restore onto another phone) falls back instead of failing to load.
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "rizeh-v15", legacyReady = false, abis = arm32).id)
-        assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa", listOf("x86_64", "arm64-v8a")).map { it.id })
+        assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa", listOf("arm64-v8a")).map { it.id })
     }
 
     @Test fun `a 64-bit phone that kept an earlier model keeps using it`() {
