@@ -147,11 +147,11 @@ class MirzaSettingsReviewTest {
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
-        val card = t.indexOf("یک هفته دیکته‌ی آنلاین رایگان")
+        val card = t.indexOf("یک ساعت دیکته‌ی آنلاین رایگان")
         assertTrue(t.toString(), card >= 0)
         assertTrue("the card before the groups", card < t.indexOf("کیبرد") && t.indexOf("کیبرد") < t.indexOf("زبان‌ها"))
         assertTrue("signed out: one clear sign-in", t.contains("ورود"))
-        for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی", "راهنما و پشتیبانی")) {
+        for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")) {
             assertTrue("heading $heading: $t", t.contains(heading))
         }
     }
@@ -174,7 +174,10 @@ class MirzaSettingsReviewTest {
             assertEquals("${section.title}: the caption is one line", 1, caption.maxLines)
         }
         val titles = rows.map { (it.tag as SettingsSection).title }
-        assertTrue("the keyboard's rows first: $titles", titles.indexOf("زبان‌ها") < titles.indexOf("دیکته"))
+        assertTrue("the keyboard's rows first: $titles", titles.indexOf("زبان‌ها") < titles.indexOf("تنظیمات دیکته"))
+        // Review, 3 Dec: no heading over a single row of the same name.
+        val headings = listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")
+        assertTrue("a row named like its heading: $titles", titles.none { it in headings })
     }
 
     @Test
@@ -189,7 +192,7 @@ class MirzaSettingsReviewTest {
         idle()
         @Suppress("DEPRECATION") activity.onBackPressed()
         idle()
-        assertTrue(texts(activity.window.decorView).contains("یک هفته دیکته‌ی آنلاین رایگان"))
+        assertTrue(texts(activity.window.decorView).contains("یک ساعت دیکته‌ی آنلاین رایگان"))
     }
 
     // Owner, 3 Dec: the account page showed only a name and a photo. Under them now: the status, the minutes of this

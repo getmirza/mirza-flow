@@ -28,14 +28,14 @@ object MirzaPrivacyPage {
 
     /** The page, and under it «لحن‌یاد» (K3, spec ص۹): what the keyboard learns of the person's tone is a trust setting. */
     fun section(activity: Activity) = SettingsSection(
-        TITLE, tr("حالت خصوصی، آنچه از گوشی بیرون می‌رود و لحن‌یاد", "Private mode, what leaves the phone, tone learner"),
+        TITLE, tr("حالت خصوصی، آنچه از گوشی بیرون می‌رود و یادگیری لحن شما", "Private mode, what leaves the phone, learning your tone"),
         LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(page(activity), activity.cardParams())
             addView(MirzaTonePage.card(activity))
         },
         icon = app.getmirza.qalam.Icon.SHIELD,
-        group = SettingsSection.Group.PRIVACY,
+        group = SettingsSection.Group.HELP,
     )
 
     private fun page(activity: Activity): View = activity.card {

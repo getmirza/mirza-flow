@@ -25,6 +25,8 @@ object GiftStatus {
     fun level(sub: DictationSubscription?, nowMs: Long): GiftLevel {
         if (sub == null || !sub.active || sub.secondsLeft <= 0) return GiftLevel.NONE
         val end = sub.expiresAt?.let(::endMs)
+        // An end date already passed: nothing is left, whatever the last known seconds say (review, 3 Dec).
+        if (end != null && end <= nowMs) return GiftLevel.NONE
         val soon = end != null && end - nowMs <= LOW_MS_BEFORE_END
         return if (sub.secondsLeft <= LOW_SECONDS || soon) GiftLevel.LOW else GiftLevel.OK
     }

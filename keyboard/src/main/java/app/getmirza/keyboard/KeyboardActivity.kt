@@ -135,7 +135,8 @@ class KeyboardActivity : android.app.Activity() {
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
         // Owner, 3 Dec: the subscription card at the top of the main screen, under the update card when there is one.
-        val status = StatusCard(this, prefs, api, io, onSignIn = { openSettings() }).also { statusCard = it }
+        // A session that ends while the status is read: the page (and its account badge) is drawn again, signed out.
+        val status = StatusCard(this, prefs, api, io, onSignIn = { openSettings() }, onSignedOut = { showHome() }).also { statusCard = it }
         val top = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             addView(updateCard.view)

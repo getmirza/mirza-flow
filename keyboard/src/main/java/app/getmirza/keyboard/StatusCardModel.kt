@@ -52,30 +52,39 @@ object StatusCardModel {
     ): StatusFace {
         if (!signedIn) {
             return if (sessionEnded) {
-                StatusFace(StatusKind.SESSION_ENDED, tr("نشست شما تمام شد", "Your session ended"), null, null, null,
+                StatusFace(StatusKind.SESSION_ENDED, tr("از حساب بیرون آمده‌اید", "You were signed out"), null, null, null,
                     tr("دوباره وارد شوید تا دیکته‌ی آنلاین ادامه پیدا کند.", "Sign in again to go on with online dictation."), StatusAction.SIGN_IN, false)
             } else {
-                StatusFace(StatusKind.SIGNED_OUT, tr("یک هفته دیکته‌ی آنلاین رایگان", "A free week of online dictation"), null, null, null,
+                StatusFace(StatusKind.SIGNED_OUT, tr("یک ساعت دیکته‌ی آنلاین رایگان", "An hour of free online dictation"), null, null, null,
                     tr("با ورود، هدیه‌ی ثبت‌نام را بگیرید. دیکته‌ی آفلاین بدون ورود هم کار می‌کند.", "Sign in to get the sign-up gift. Offline dictation works without signing in."),
                     StatusAction.SIGN_IN, false)
             }
         }
         val note = when {
             refreshing && sub != null -> tr("در حال به‌روز کردن…", "Updating…")
-            !read && sub != null -> tr("وضعیت تازه گرفته نشد؛ این آخرین وضعیت دیده‌شده است", "Couldn't update; this is the last known status")
+            !read && sub != null -> tr("به‌روز نشد؛ آخرین وضعیت را می‌بینید", "Couldn't update; this is the last known status")
             else -> null
         }
         if (sub == null) {
             if (!read) return StatusFace(StatusKind.FAILED, tr("وضعیت گرفته نشد", "Couldn't get your status"), null, null, null,
-                tr("اینترنت را ببینید و دوباره بزنید.", "Check the connection and try again."), StatusAction.RETRY, false)
+                tr("اینترنت را بررسی کنید و دوباره امتحان کنید.", "Check the connection and try again."), StatusAction.RETRY, false)
             if (ended.isNotEmpty()) return endedFace(ended)
             if (refreshing) return StatusFace(StatusKind.LOADING, tr("در حال گرفتن وضعیت…", "Getting your status…"), null, null, null, null, StatusAction.DETAILS, false)
             return noneFace(null)
         }
         val level = GiftStatus.level(sub, nowMs)
-        if (level == GiftLevel.NONE) return if (ended.isNotEmpty()) endedFace(ended) else noneFace(note)
-        val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("اشتراک دیکته‌ی آنلاین", "Online dictation subscription")
+        if (level == GiftLevel.NONE) {
+            val gone = ended.ifEmpty { if (sub.secondsLeft > 0) (if (sub.trial) "gift" else "plan") else "" }
+            return if (gone.isNotEmpty()) endedFace(gone) else noneFace(note)
+        }
         val low = level == GiftLevel.LOW
+        // Low says so in words, not colour alone (review, 3 Dec).
+        val name = when {
+            low && sub.trial -> tr("هدیه رو به تمام شدن است", "Your gift is running out")
+            low -> tr("اشتراک رو به تمام شدن است", "Your plan is running out")
+            sub.trial -> tr("هدیه‌ی ثبت‌نام", "Sign-up gift")
+            else -> tr("دیکته‌ی آنلاین", "Online dictation")
+        }
         return StatusFace(
             kind = if (low) StatusKind.LOW else StatusKind.ACTIVE,
             title = name,
@@ -83,7 +92,8 @@ object StatusCardModel {
             progress = if (sub.trial) (sub.secondsLeft.coerceIn(0, GIFT_SECONDS).toFloat() / GIFT_SECONDS) else null,
             until = sub.expiresAt?.let(::endDate)?.let { Dates.persianDigits(tr("تا $it", "until $it")) },
             note = note,
-            action = if (low) StatusAction.RENEW else StatusAction.DETAILS,
+            // A gift cannot be renewed: buying is the way on; a plan is renewed (review, 3 Dec).
+            action = if (!low) StatusAction.DETAILS else if (sub.trial) StatusAction.BUY else StatusAction.RENEW,
             warn = low,
         )
     }
@@ -93,7 +103,7 @@ object StatusCardModel {
         if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("اشتراک تمام شد", "Your subscription is used up"),
         null, 0f, null,
         tr("اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Subscribe, or go on with free offline dictation."),
-        StatusAction.BUY, true,
+        if (ended == "gift") StatusAction.BUY else StatusAction.RENEW, true,
     )
 
     private fun noneFace(note: String?) = StatusFace(
@@ -108,7 +118,7 @@ object StatusCardModel {
         StatusAction.BUY -> tr("خرید", "Buy")
         StatusAction.RENEW -> tr("تمدید", "Renew")
         StatusAction.DETAILS -> tr("جزئیات", "Details")
-        StatusAction.RETRY -> tr("دوباره", "Try again")
+        StatusAction.RETRY -> tr("تلاش دوباره", "Try again")
     }
 
     /**

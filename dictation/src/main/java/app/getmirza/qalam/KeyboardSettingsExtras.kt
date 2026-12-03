@@ -28,8 +28,8 @@ class SettingsSection(
         KEYBOARD({ tr("کیبرد", "Keyboard") }),
         DICTATION({ tr("دیکته", "Dictation") }),
         ACCOUNT({ tr("حساب و اشتراک", "Account and plan") }),
-        PRIVACY({ tr("حریم خصوصی", "Privacy") }),
-        HELP({ tr("راهنما و پشتیبانی", "Help and support") }),
+        // Privacy has one row of its own name: it shares a heading with help (review, 3 Dec).
+        HELP({ tr("حریم خصوصی و راهنما", "Privacy and help") }),
     }
 }
 

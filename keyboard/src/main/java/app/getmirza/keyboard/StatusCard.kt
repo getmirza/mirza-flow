@@ -62,9 +62,10 @@ class StatusCard(
         if (!api.auth.isSignedIn) return show(null, read = true, refreshing = false)
         val cached = StatusStore.read(prefs)
         show(cached, read = true, refreshing = true)
+        val user = prefs.userId // a read that lands after an account switch is not saved under the new account
         io.execute {
             val result = runCatching { fetch() }
-            result.getOrNull()?.let { StatusStore.noteEnded(prefs, cached, it); StatusStore.write(prefs, it) }
+            result.getOrNull()?.takeIf { prefs.userId == user }?.let { StatusStore.noteEnded(prefs, cached, it); StatusStore.write(prefs, it) }
             activity.runOnUiThread {
                 if (activity.isFinishing) return@runOnUiThread
                 if (result.isFailure && !api.auth.isSignedIn) {
@@ -120,26 +121,31 @@ class StatusCard(
         f.until?.let {
             body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
         }
+        // Loading: a moving line under the heading, no second sentence (review, 3 Dec).
+        if (f.kind == StatusKind.LOADING) body.addView(ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+        }, LinearLayout.LayoutParams(MATCH, activity.dp(8)).apply { topMargin = activity.dp(12) })
         f.note?.let {
-            body.addView(noteRow(it, loading = f.kind == StatusKind.LOADING || it == app.getmirza.qalam.tr("در حال به‌روز کردن…", "Updating…")),
+            body.addView(noteRow(it, loading = it == app.getmirza.qalam.tr("در حال به‌روز کردن…", "Updating…")),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(if (f.amount == null) 4 else 8) })
         }
-        if (f.kind == StatusKind.LOADING) body.addView(noteRow(app.getmirza.qalam.tr("یک لحظه…", "One moment…"), loading = true),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-        // Offline chosen when the time ran out stays on after a purchase; say so, with the way back (review, 1 Dec).
+        // Offline chosen when the time ran out stays on after a purchase; say so (the way back is on «جزئیات»).
         if (prefs.useOfflineModel && (f.kind == StatusKind.ACTIVE || f.kind == StatusKind.LOW)) {
-            body.addView(activity.text(app.getmirza.qalam.tr("دیکته‌ی آفلاین روشن است؛ برای برگشت به آنلاین، «جزئیات» را بزنید.", "Offline dictation is on; open «Details» to go back online."),
-                MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
+            body.addView(activity.text(app.getmirza.qalam.tr("دیکته‌ی آفلاین روشن است", "Offline dictation is on"),
+                MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         }
 
         val label = StatusCardModel.label(f.action)
         val strong = f.action == StatusAction.BUY || f.action == StatusAction.RENEW || f.action == StatusAction.SIGN_IN || f.action == StatusAction.RETRY
         val button: TextView = if (strong) activity.primaryButton(label) { act(f.action, wholeCard = false) }
         else activity.secondaryButton(label) { act(f.action, wholeCard = false) }
+        // The card itself is the one button for the screen reader; its inner button would be a second stop to the same place.
+        button.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
 
         // One name for the screen reader: what the card says and what a tap does.
-        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until, f.note).joinToString("، ")
+        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until, f.note, label).joinToString("، ")
     }
 
     private fun act(action: StatusAction?, wholeCard: Boolean) {
@@ -156,14 +162,15 @@ class StatusCard(
         gravity = Gravity.CENTER_VERTICAL
         if (loading) addView(ProgressBar(activity).apply { isIndeterminate = true; styleMirza() },
             LinearLayout.LayoutParams(activity.dp(14), activity.dp(14)).apply { marginEnd = activity.dp(8) })
-        addView(activity.text(label, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(activity.text(label, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
     private fun bar(left: Float, color: Int) = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1000
         progress = (left.coerceIn(0f, 1f) * 1000).toInt()
         progressTintList = android.content.res.ColorStateList.valueOf(color)
-        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.neutral)
+        // A track that shows on the card in light and dark (review, 3 Dec: the neutral grey vanished on paper).
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.alpha(MirzaTokens.textSecondary, 0.3f))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         // Round ends, like the card's other shapes.
         outlineProvider = object : android.view.ViewOutlineProvider() {

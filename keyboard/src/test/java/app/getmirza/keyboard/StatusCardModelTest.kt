@@ -34,7 +34,7 @@ class StatusCardModelTest {
     @Test fun `active plan shows the plan, the time left, the end date and «جزئیات»`() {
         val f = face(sub(5 * 3600))
         assertEquals(StatusKind.ACTIVE, f.kind)
-        assertTrue(f.title, f.title.contains("اشتراک"))
+        assertTrue(f.title, f.title.contains("دیکته‌ی آنلاین"))
         assertTrue(f.amount!!, f.amount!!.contains("مانده"))
         assertNotNull("the end date", f.until)
         assertEquals(StatusAction.DETAILS, f.action)
@@ -42,24 +42,36 @@ class StatusCardModelTest {
         assertFalse(f.warn)
     }
 
-    @Test fun `little time left warns and offers «تمدید»`() {
+    @Test fun `little time left warns in words and offers «تمدید» for a plan, «خرید» for the gift`() {
         val f = face(sub(5 * 60))
         assertEquals(StatusKind.LOW, f.kind)
         assertTrue(f.warn)
+        assertTrue("the warning is in words, not colour alone: ${f.title}", f.title.contains("تمام"))
         assertEquals(StatusAction.RENEW, f.action)
         assertEquals("تمدید", StatusCardModel.label(f.action))
+        val gift = face(sub(5 * 60, trial = true))
+        assertTrue(gift.title, gift.title.contains("هدیه") && gift.title.contains("تمام"))
+        assertEquals("a gift cannot be renewed", StatusAction.BUY, gift.action)
         val ending = face(sub(5 * 3600, until = soon))
         assertEquals("ends within a day: low too", StatusKind.LOW, ending.kind)
     }
 
-    @Test fun `an ended plan or gift says so and offers «خرید»`() {
+    // Review, 3 Dec: a plan whose end date has passed is not live, whatever the last known seconds say.
+    @Test fun `a plan whose end date has passed is not shown as live`() {
+        val past = face(sub(5 * 3600, until = "2027-01-10T10:00:00"), read = false)
+        assertTrue("not active: ${past.kind}", past.kind != StatusKind.ACTIVE && past.kind != StatusKind.LOW)
+    }
+
+    @Test fun `an ended plan offers «تمدید», an ended gift «خرید»`() {
         val f = face(null, ended = "plan")
         assertEquals(StatusKind.ENDED, f.kind)
         assertTrue(f.title, f.title.contains("تمام"))
-        assertEquals(StatusAction.BUY, f.action)
-        assertEquals("خرید", StatusCardModel.label(f.action))
+        assertEquals(StatusAction.RENEW, f.action)
         assertTrue(f.warn)
-        assertEquals(StatusKind.ENDED, face(sub(0, active = false), ended = "gift").kind)
+        val gift = face(sub(0, active = false), ended = "gift")
+        assertEquals(StatusKind.ENDED, gift.kind)
+        assertEquals(StatusAction.BUY, gift.action)
+        assertEquals("خرید", StatusCardModel.label(gift.action))
     }
 
     @Test fun `no subscription at all offers «خرید» and says what is free`() {
@@ -99,11 +111,11 @@ class StatusCardModelTest {
     @Test fun `a failed read keeps the last known status with a note, or says so with «دوباره»`() {
         val kept = face(sub(5 * 3600), read = false)
         assertEquals(StatusKind.ACTIVE, kept.kind)
-        assertTrue(kept.note!!, kept.note!!.contains("گرفته نشد"))
+        assertTrue(kept.note!!, kept.note!!.contains("به‌روز نشد"))
         val failed = face(null, read = false)
         assertEquals(StatusKind.FAILED, failed.kind)
         assertEquals(StatusAction.RETRY, failed.action)
-        assertEquals("دوباره", StatusCardModel.label(failed.action))
+        assertEquals("تلاش دوباره", StatusCardModel.label(failed.action))
     }
 
     @Test fun `minutes used and left - the gift knows both, a plan only what is left`() {

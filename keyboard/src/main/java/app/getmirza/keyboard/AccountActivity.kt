@@ -103,10 +103,10 @@ class AccountActivity : android.app.Activity() {
         // Owner, 3 Dec (replaces the 1 Dec «اشتراک‌ها» row with the status as its caption): the subscription card is on
         // top of the page; the list is in short headed groups, every row with an icon and a one-line caption.
         val sections = extras?.let {
-            it + SettingsSection(tr("دیکته", "Dictation"), tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation"), settings.view,
+            it + SettingsSection(tr("تنظیمات دیکته", "Dictation settings"), tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation"), settings.view,
                 icon = Icon.MIC, group = SettingsSection.Group.DICTATION) +
-                SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("نوشته‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null,
-                    open = { startActivity(Intent(this, WritingsActivity::class.java)) }, icon = Icon.AUDIO_FILE, group = SettingsSection.Group.DICTATION) +
+                SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("متن‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null,
+                    open = { startActivity(Intent(this, WritingsActivity::class.java)) }, icon = Icon.NOTE, group = SettingsSection.Group.DICTATION) +
                 SettingsSection(tr("حساب میرزا", "Mirza account"), tr("نام، روش ورود، دقیقه‌ها و خروج", "Name, sign-in, minutes and sign-out"), null,
                     open = { openAccount() }, icon = Icon.USER, group = SettingsSection.Group.ACCOUNT) +
                 SettingsSection(tr("اشتراک‌ها", "Subscriptions"), tr("خرید و تمدید دیکته‌ی آنلاین", "Buy or renew online dictation"), null,
@@ -226,7 +226,12 @@ class AccountActivity : android.app.Activity() {
     private fun openAccount() {
         if (openSection != null) closeSection()
         openSection(SettingsSection(tr("حساب میرزا", "Mirza account"), "", accountCard))
+        accountOpen = true
+        if (api.auth.isSignedIn && KeyboardSettingsExtras.sections != null) accountStatus.refresh()
     }
+
+    /** The account page is open (its status card reads only then). */
+    private var accountOpen = false
 
     /** «کیبرد میرزا روشن نیست»: one line, a tap fixes it; hidden once the keyboard is on and chosen. */
     private val setupText by lazy { text("", MirzaTokens.Type.body2).apply { maxLines = 3 } }
@@ -318,6 +323,7 @@ class AccountActivity : android.app.Activity() {
         root.removeAllViews()
         root.addView(mainPage, FrameLayout.LayoutParams(MATCH, MATCH))
         openSection = null
+        accountOpen = false
         refreshCaptions()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToList)
     }
@@ -371,16 +377,19 @@ class AccountActivity : android.app.Activity() {
      * server (SPEC_TESTS: the list of what would need server work).
      */
     private fun drawAccountDetails() {
-        if (KeyboardSettingsExtras.sections != null) {
-            (accountStatus.view.parent as? ViewGroup)?.removeView(accountStatus.view)
-            account.addView(accountStatus.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
-            accountStatus.view.elevation = 0f
-            accountStatus.view.background = app.getmirza.qalam.UiStyle.rect(MirzaTokens.neutral, dp(MirzaTokens.Radius.CARD))
-            accountStatus.refresh()
+        // The voice keyboard shows its live subscription card right under the account on the same page: no second
+        // status, no minutes from an older read, no links to cards already there (review, 3 Dec).
+        if (KeyboardSettingsExtras.sections == null) {
+            signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
+            return
         }
+        (accountStatus.view.parent as? ViewGroup)?.removeView(accountStatus.view)
+        account.addView(accountStatus.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
+        accountStatus.view.elevation = 0f
+        // Read only while the account page is open (one read per resume for the main card is enough).
+        if (accountOpen) accountStatus.refresh()
         (minutesBox.parent as? ViewGroup)?.removeView(minutesBox)
         account.addView(minutesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        if (KeyboardSettingsExtras.sections == null) { accountSub = StatusStore.read(prefs); drawMinutes() }
         signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
         val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
         account.addView(infoRow(Icon.DOWNLOAD, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
@@ -399,7 +408,7 @@ class AccountActivity : android.app.Activity() {
         val sub = accountSub ?: return
         val (used, left) = StatusCardModel.minutes(sub)
         minutesBox.addView(infoRow(Icon.WAVE, tr("دقیقه‌های مانده‌ی این دوره", "Minutes left this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(left))))
-        used?.let { minutesBox.addView(infoRow(Icon.CHECK, tr("دقیقه‌های مصرف‌شده‌ی این دوره", "Minutes used this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(it)))) }
+        used?.let { minutesBox.addView(infoRow(Icon.MIC, tr("دقیقه‌های مصرف‌شده‌ی این دوره", "Minutes used this period"), app.getmirza.qalam.Dates.persianDigits(app.getmirza.qalam.hoursLeftText(it)))) }
     }
 
     /** How the person signed in, masked: the phone number or the e-mail in the sign-in token; null when it has none. */

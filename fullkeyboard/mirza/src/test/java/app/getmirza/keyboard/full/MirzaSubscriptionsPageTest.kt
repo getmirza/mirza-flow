@@ -158,11 +158,11 @@ class MirzaSubscriptionsPageTest {
         assertTrue(texts(c.view).toString(), texts(c.view).contains("در حال به‌روز کردن…"))
         io.runAll()
         assertTrue(texts(c.view).toString(), texts(c.view).contains("۴۵ دقیقه مانده"))
-        assertTrue(texts(c.view).toString(), texts(c.view).any { it.contains("گرفته نشد") })
+        assertTrue(texts(c.view).toString(), texts(c.view).any { it.contains("به‌روز نشد") })
         prefs.subscriptionCache = ""
         val failed = statusCard(Executor { it.run() }) { throw IOException("offline") }.also { it.refresh() }
         assertEquals(StatusKind.FAILED, failed.face!!.kind)
-        assertTrue(texts(failed.view).toString(), texts(failed.view).contains("دوباره"))
+        assertTrue(texts(failed.view).toString(), texts(failed.view).contains("تلاش دوباره"))
     }
 
     // Hamidi, 2 Dec: the session ended while the status was read (his account was merged): the sign-in, not a dead status.
@@ -181,10 +181,11 @@ class MirzaSubscriptionsPageTest {
         prefs.sessionEndedNotice = false
     }
 
-    @Test fun `a low gift warns and offers «تمدید», an ended gift offers «خرید», signed out offers «ورود»`() {
+    @Test fun `a low gift warns and offers «خرید», an ended gift offers «خرید», signed out offers «ورود»`() {
         val low = statusCard(Executor { it.run() }) { gift(480) }.also { it.refresh() }
         assertEquals(StatusKind.LOW, low.face!!.kind)
-        assertTrue(texts(low.view).toString(), texts(low.view).contains("تمدید"))
+        assertTrue(texts(low.view).toString(), texts(low.view).contains("هدیه رو به تمام شدن است"))
+        assertTrue(texts(low.view).toString(), texts(low.view).contains("خرید"))
         statusCard(Executor { it.run() }) { gift(600 + 2000) }.refresh()
         val ended = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
         assertEquals(StatusKind.ENDED, ended.face!!.kind)
