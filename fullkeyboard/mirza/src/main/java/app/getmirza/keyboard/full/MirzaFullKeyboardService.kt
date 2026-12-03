@@ -766,8 +766,41 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var touchWordStart = false
 
     /** The letters before the cursor in the composed word, for the next touch (never read on the touch path). */
-    private fun pushTouchContext() =
+    private fun pushTouchContext() {
         MirzaTouchBias.shared.setContext(currentComposedWord.typedWord, currentComposedWord.cursorPosition(), touchWordStart)
+        askTouchLm()
+    }
+
+    /** Counts the touch contexts pushed: the model's next letters are kept only for the last one. */
+    @Volatile private var touchAsk = 0
+
+    /**
+     * The next-word model's next letters for the touch areas ([MirzaTouchBias.setModelRow]): asked on its worker after
+     * the context is pushed; until the answer comes (and where the model may not read the text: [lmAllowedHere]) the
+     * touch areas use the letter table alone.
+     */
+    private fun askTouchLm() {
+        val ask = ++touchAsk
+        val bias = MirzaTouchBias.shared
+        val ready = MirzaNextWordLm.ready()
+        val word = currentComposedWord.typedWord.let { it.subSequence(0, currentComposedWord.cursorPosition().coerceIn(0, it.length)).toString() }
+        val language = bias.table?.language(bias.language)
+        if (ready == null || language == null || bias.language != "fa" || !lmAllowedHere() || (word.isEmpty() && !touchWordStart) || ownWordRestarting != null) {
+            bias.setModelRow(null, null)
+            return
+        }
+        val (gen, lm) = ready
+        val prefix = MirzaNextWordLm.prefix(word) ?: return bias.setModelRow(null, null)
+        val ic = currentInputConnection ?: return
+        val asked = MirzaNextWordLm.LOOK_BEHIND + word.length
+        MirzaNextWordLm.worker.execute {
+            if (ask != touchAsk || !MirzaNextWordLm.isCurrent(gen)) return@execute
+            val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull() ?: return@execute
+            val context = MirzaNextWordLm.context(before, word, cut = before.length >= asked) ?: return@execute
+            val row = runCatching { MirzaTouchBias.nextLetters(language, prefix, lm.completions(context, prefix)) }.getOrNull() ?: return@execute
+            mainHandler.post { if (ask == touchAsk && MirzaNextWordLm.isCurrent(gen)) bias.setModelRow(word, row) }
+        }
+    }
 
     override fun onPress(primaryCode: Int) {
         if (primaryCode == KeyCodes.DELETE) heldDelete.press(SystemClock.uptimeMillis())

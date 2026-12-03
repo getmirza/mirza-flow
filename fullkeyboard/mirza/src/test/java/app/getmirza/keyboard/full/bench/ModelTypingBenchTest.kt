@@ -70,6 +70,7 @@ class ModelTypingBenchTest {
         val report = StringBuilder("Next-word model bench (owner, 3 Dec 2026). Settings chosen on the even sentences, numbers on the odd ones.\n")
         suggestions(engine, lm!!, sentences, report)
         swipe(engine, lm, sentences, report)
+        touch(lm, sentences, report)
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()
         File(moduleDir, "build/typing-bench/model-report.txt").writeText(report.toString())
@@ -152,6 +153,57 @@ class ModelTypingBenchTest {
         out.appendLine("  model time per key, before: ${ms(timeBefore)}")
         out.appendLine("  model time per key, ranked: ${ms(timeAfter)}")
     }
+
+    // ---------------------------------------------------------------- touch areas
+
+    /**
+     * The touch replay (A6, [TouchReplay]) of the test words with the words before them: the letter table alone
+     * against the table blended with the model's next letters ([MirzaTouchBias.nextLetters]), the model's answer
+     * taken as known before each tap. The weight is chosen on the even sentences at noise 0.20; reported on the odd.
+     */
+    private fun touch(lm: MirzaLmPredictor, sentences: List<PersianTypingBench.Sentence>, out: StringBuilder) {
+        val context = ApplicationProvider.getApplicationContext<AnyApplication>()
+        val layout = TouchReplay.layout(context, app.getmirza.keyboard.full.MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "fa")
+        val table = TouchReplay.table(moduleDir)
+        val language = table.language("fa")!!
+        val times = ArrayList<Long>()
+        val rows = HashMap<Pair<List<String>, String>, FloatArray?>()
+        fun bias(weight: Float) = app.getmirza.keyboard.full.MirzaTouchBias().also { it.table = table; it.modelWeight = weight }
+        fun run(words: List<InContext>, sigma: Double, weight: Float?): TouchReplay.Score {
+            val total = TouchReplay.Score()
+            val model: ((Int, String) -> FloatArray?)? = if (weight == null) null else { i, typed ->
+                val prefix = MirzaNextWordLm.prefix(typed)
+                if (prefix == null) null else rows.getOrPut(words[i].context to prefix) {
+                    val t0 = System.nanoTime()
+                    nextLetters(language, prefix, lm.search(words[i].context, prefix)).also { times += System.nanoTime() - t0 }
+                }
+            }
+            for (seed in listOf(1L, 2L, 3L)) total += TouchReplay.replay(layout, words.map { it.word }, sigma, seed, bias(weight ?: 0f), model)
+            return total
+        }
+        val all = words(sentences)
+        val even = all.filter { it.sentence % 2 == 0 }
+        val odd = all.filter { it.sentence % 2 == 1 }
+        out.appendLine()
+        out.appendLine("Touch areas with the model's next letters (A6 replay, Persian, 3 seeds): wrong letters / stolen / stolen inside the drawn key")
+        out.appendLine("  even, noise 0.20: table alone ${run(even, 0.2, null).let { "${it.areasWrong}/${it.stolen}/${it.stolenInside}" }}; " +
+            listOf(0.25f, 0.5f, 0.75f, 1.0f).joinToString("  ") { w -> run(even, 0.2, w).let { "w$w ${it.areasWrong}/${it.stolen}/${it.stolenInside}" } })
+        val centre = TouchReplay.replay(layout, odd.map { it.word }, 0.0, 0, bias(app.getmirza.keyboard.full.MirzaTouchBias.DEFAULT_MODEL_WEIGHT)) { i, typed ->
+            MirzaNextWordLm.prefix(typed)?.let { p -> rows.getOrPut(odd[i].context to p) { nextLetters(language, p, lm.search(odd[i].context, p)) } }
+        }
+        assertTrue("centre taps with the model: ${centre.areasWrong} wrong", centre.areasWrong == 0)
+        for (sigma in listOf(0.15, 0.20, 0.25)) {
+            val table0 = run(odd, sigma, null)
+            val withModel = run(odd, sigma, app.getmirza.keyboard.full.MirzaTouchBias.DEFAULT_MODEL_WEIGHT)
+            out.appendLine(String.format(Locale.ROOT, "  odd, noise %.2f (%d letters): drawn keys %d, table %d (stolen %d, inside %d), table+model %d (stolen %d, inside %d)",
+                sigma, table0.letters, table0.drawnWrong, table0.areasWrong, table0.stolen, table0.stolenInside, withModel.areasWrong, withModel.stolen, withModel.stolenInside))
+        }
+        out.appendLine("  shipped weight ${app.getmirza.keyboard.full.MirzaTouchBias.DEFAULT_MODEL_WEIGHT}; centre taps with the model: ${centre.areasWrong} wrong; " +
+            "model next letters per key (search, uncached): ${ms(times)}")
+    }
+
+    private fun nextLetters(language: app.getmirza.keyboard.full.MirzaTouchTable.Language, prefix: String, words: List<Pair<String, Double>>) =
+        app.getmirza.keyboard.full.MirzaTouchBias.nextLetters(language, prefix, words)
 
     // ---------------------------------------------------------------- swipe
 

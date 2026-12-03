@@ -39,6 +39,15 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
     /** ln(p / uniform) that gives the full grow (or shrink): a letter this many times likelier than average gets it. */
     var strength: Float = DEFAULT_STRENGTH
 
+    /** The share of the next-word model's next-letter odds in a blended row (the table has the rest). */
+    var modelWeight: Float = DEFAULT_MODEL_WEIGHT
+
+    // Main thread only. The word before the cursor the context is for (null: not known); the model's row for [modelWord].
+    private var contextWord: String? = ""
+    private var modelWord: String? = null
+    private var modelRow: FloatArray? = null
+    private var blended: ByteArray? = null
+
     // Main thread only. The context pushed last (null: not known), and the row resolved for it.
     private var context: String? = ""
     @Volatile private var version = 0
@@ -65,6 +74,28 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
             context = ctx
             version++
         }
+        val full = when {
+            at > 0 -> word.subSequence(0, at).toString()
+            word.isNotEmpty() || wordStart -> ""
+            else -> null
+        }
+        if (full != contextWord) {
+            contextWord = full
+            version++
+        }
+    }
+
+    /**
+     * The next-word model's next letters after [word] (the letters before the cursor in the word being composed), as
+     * ln(p / uniform) in the alphabet's order ([nextLetters]); used only while the context is that word, blended with
+     * the table by [modelWeight]. Null: none (the table alone). Set on the main thread when the model's answer comes;
+     * until then, and for any other word, the table alone.
+     */
+    fun setModelRow(word: String?, row: FloatArray?) {
+        modelWord = word
+        modelRow = row
+        if (row != null && blended?.size != row.size) blended = ByteArray(row.size)
+        version++
     }
 
     /** A key went down (the engine's onPress): until it is written, other touches use the drawn keys. */
@@ -91,7 +122,16 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
             resolved = version
             val l = table?.language(language)
             lang = l
-            row = context?.let { l?.row(it) }
+            val tableRow = context?.let { l?.row(it) }
+            val lm = modelRow
+            val out = blended
+            row = if (tableRow != null && lm != null && out != null && modelWord == contextWord && lm.size == tableRow.size) {
+                for (i in tableRow.indices) {
+                    val ln = (1 - modelWeight) * tableRow[i] / MirzaTouchTable.UNIT + modelWeight * lm[i]
+                    out[i] = (ln * MirzaTouchTable.UNIT).toInt().coerceIn(-127, 127).toByte()
+                }
+                out
+            } else tableRow
         }
         return if (row != null) MirzaTouchAreas.ON else MirzaTouchAreas.OFF
     }
@@ -112,6 +152,36 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
 
         /** Chosen on the touch-replay bench (keyboard/TYPING_BENCH.md, A6). */
         const val DEFAULT_STRENGTH = 4.0f
+
+        /** The model's share in a blended row; chosen on the even sentences of the model bench (bench/ModelTypingBenchTest). */
+        const val DEFAULT_MODEL_WEIGHT = 0.75f
+
+        /** The share of an even spread mixed into the model's odds: its words are a few, the other letters still happen. */
+        private const val SPREAD = 0.2
+
+        /**
+         * The next letter's odds from the model's [words] after the letters [typed] (each with its log-probability,
+         * [MirzaLmPredictor.search]), as ln(p / uniform) per letter of [language]'s alphabet: a word's mass goes to its
+         * letter after [typed] (half-spaces skipped); words that end at [typed] give none. Null: no word gives a letter.
+         */
+        fun nextLetters(language: MirzaTouchTable.Language, typed: String, words: List<Pair<String, Double>>): FloatArray? {
+            val n = language.letters.length
+            if (n == 0) return null
+            val mass = DoubleArray(n)
+            val top = words.maxOfOrNull { it.second } ?: return null
+            var total = 0.0
+            for ((word, logp) in words) {
+                val letters = word.replace("\u200c", "")
+                if (letters.length <= typed.length || !letters.startsWith(typed)) continue
+                val i = language.indexOf(letters[typed.length].code)
+                if (i < 0) continue
+                val p = Math.exp(logp - top)
+                mass[i] += p
+                total += p
+            }
+            if (total <= 0) return null
+            return FloatArray(n) { i -> Math.log(((1 - SPREAD) * mass[i] / total + SPREAD / n) * n).toFloat() }
+        }
 
         /** The one instance the keyboard service feeds and the engine asks. */
         val shared = MirzaTouchBias()

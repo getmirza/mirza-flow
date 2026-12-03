@@ -57,6 +57,9 @@ object MirzaNextWordLm {
 
         /** [Engine.score]: log-probabilities of [words] as the next word after [context]; null: none (past [deadline]). Runs on [worker]. */
         fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
+
+        /** [Engine.search]: the model's words after [context] starting with [prefix], with their log-probabilities. Runs on [worker]. */
+        fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
     }
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
@@ -67,6 +70,9 @@ object MirzaNextWordLm {
 
         /** Log-probabilities of [words] as the next whole word after [context] (NaN: not scored); null: past [deadline] (nanoTime). */
         fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? = null
+
+        /** The search's words after [context] starting with [prefix], with their whole-word log-probabilities, best first. */
+        fun search(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
     }
 
     /**
@@ -313,6 +319,8 @@ object MirzaNextWordLm {
             }
 
             override fun score(context: List<String>, words: List<String>, deadline: Long) = lm.score(context, words, deadline)
+
+            override fun completions(context: List<String>, prefix: String) = lm.search(context, prefix)
         }
     }
 

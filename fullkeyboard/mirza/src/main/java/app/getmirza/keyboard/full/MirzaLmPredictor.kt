@@ -65,7 +65,7 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
     }
 
     /** The search's words after [context] that start with [prefix], with their log-probability as whole words, best first. */
-    fun search(context: List<String>, prefix: String): List<Pair<String, Double>> {
+    override fun search(context: List<String>, prefix: String): List<Pair<String, Double>> {
         use(context)
         var beams = listOf(Beam(0.0, emptyList(), ""))
         val done = LinkedHashMap<String, Pair<Double, String>>()

@@ -86,7 +86,7 @@ object TouchReplay {
      * hook for the run and removed after). The context is the letters the touch-area run produced, pushed after each
      * letter as the keyboard service does; an empty word is the start of a word.
      */
-    fun replay(layout: Layout, words: List<String>, sigma: Double, seed: Long, bias: MirzaTouchBias): Score {
+    fun replay(layout: Layout, words: List<String>, sigma: Double, seed: Long, bias: MirzaTouchBias, model: ((word: Int, typed: String) -> FloatArray?)? = null): Score {
         val random = Random(seed)
         val score = Score()
         val typed = StringBuilder()
@@ -94,9 +94,12 @@ object TouchReplay {
         bias.fieldAllows = true
         val before = MirzaTouchAreas.sBias
         try {
-            for (word in words) {
+            // The next-word model's row for the letters typed so far, as if its answer came before the next tap.
+            fun push(word: Int) = model?.let { bias.setModelRow(typed.toString(), it(word, typed.toString())) }
+            for ((index, word) in words.withIndex()) {
                 typed.setLength(0)
                 bias.setContext(typed, 0, wordStart = true)
+                push(index)
                 for (ch in word) {
                     val found = layout.keyFor(ch)
                     val dx = random.nextGaussian()
@@ -104,6 +107,7 @@ object TouchReplay {
                     if (found == null) {
                         typed.append(ch)
                         bias.setContext(typed, typed.length, wordStart = true)
+                        push(index)
                         continue
                     }
                     val (key, shifted) = found
@@ -125,6 +129,7 @@ object TouchReplay {
                     if (!drawnRight && areasRight) score.fixed++
                     if (areas != null && areas > 0) typed.appendCodePoint(areas)
                     bias.setContext(typed, typed.length, wordStart = true)
+                    push(index)
                 }
             }
         } finally {
