@@ -106,6 +106,7 @@ class OnboardingScreen(
     fun destroy() {
         hideKeyboard()
         MicRequest.onTry = null
+        TryMark.onWritten = null // the mark itself stays: a turn of the phone builds the try screen again
         chooser?.destroy()
         signInPanel?.destroy()
         signInPanel = null
@@ -116,7 +117,7 @@ class OnboardingScreen(
         val next = if (requested == OnboardingStep.KEYBOARD) {
             OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp)
         } else requested
-        if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null }
+        if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
         val changed = next != step || body.childCount == 0
@@ -355,13 +356,12 @@ class OnboardingScreen(
         lateinit var action: TextView
         fun leave() {
             val text = tryField?.text?.toString().orEmpty()
-            Monitoring.event(if (OnboardingFlow.tried(text, prefs.firstDictationCounted)) "onboarding_try_done" else "onboarding_try_skipped")
-            OnboardingFlow.leaveTry(FirstRun.of(prefs), text, prefs.firstDictationCounted)
-            keptTryText = ""
+            Monitoring.event(if (OnboardingFlow.tried(text, TryMark.dictated)) "onboarding_try_done" else "onboarding_try_skipped")
+            OnboardingFlow.leaveTry(FirstRun.of(prefs), text, TryMark.dictated)
             show(OnboardingFlow.afterTry(text))
         }
         fun styleAction(text: String) {
-            val b = OnboardingFlow.tryButton(text, prefs.firstDictationCounted)
+            val b = OnboardingFlow.tryButton(text, TryMark.dictated)
             action.text = b.label
             if (b.primary) {
                 action.setTextColor(UiStyle.onFilled())
@@ -416,17 +416,17 @@ class OnboardingScreen(
                 override fun afterTextChanged(s: Editable?) {
                     keptTryText = s?.toString().orEmpty()
                     update()
-                    // The first dictation's mark is set just after its text lands in the field: look again shortly.
-                    postDelayed({ if (tryField === this@apply) update() }, 500)
                 }
             })
         }
         tryField = field
         update = {
             val text = field.text?.toString().orEmpty()
-            done.visibility = if (OnboardingFlow.tried(text, prefs.firstDictationCounted)) View.VISIBLE else View.GONE
+            done.visibility = if (OnboardingFlow.tried(text, TryMark.dictated)) View.VISIBLE else View.GONE
             styleAction(text)
         }
+        // The keyboard writes the text first and then sets the try's mark: it tells this screen when it does.
+        TryMark.onWritten = { field.post { if (tryField === field) update() } }
         // A turn of the phone builds the screen again: the dictated text comes back with it (review, 3 Dec).
         if (keptTryText.isNotEmpty()) field.setText(keptTryText)
         update()
@@ -573,8 +573,9 @@ class OnboardingScreen(
     private fun line(text: String) = activity.text(text, MirzaTokens.Type.body1, MirzaTokens.textSecondary)
 }
 
-/** One step of the keyboard setup: its small label, title, explanation, and the picture of what the user will see. */
 /** The try field's text, kept while the process lives so a turn of the phone brings it back. */
 private var keptTryText = ""
+
+/** One step of the keyboard setup: its small label, title, explanation, and the picture of what the user will see. */
 
 private class KeyboardStepCard(val badge: String, val label: String, val help: String, val picture: View)

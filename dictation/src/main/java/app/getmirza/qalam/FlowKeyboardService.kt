@@ -461,6 +461,7 @@ class VoicePanel(
             ic?.commitText(text, 1) == true
         }
         if (written && !keepsNothing() && !attemptProtected()) dictationWritten(text)
+        TryMark.written(written && text.isNotBlank())
         FirstDictation.count(prefs, "keyboard")
     }
 

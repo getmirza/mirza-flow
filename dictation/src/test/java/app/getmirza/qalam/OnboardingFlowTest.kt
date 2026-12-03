@@ -209,4 +209,20 @@ class OnboardingFlowTest {
         assertEquals(OnboardingStep.DOWNLOAD, OnboardingFlow.onReturn(OnboardingStep.DOWNLOAD, offlineReady = false))
         assertEquals(OnboardingStep.TRY, OnboardingFlow.onReturn(OnboardingStep.TRY, offlineReady = true))
     }
+
+    @Test fun `the try's mark is set only by dictated text written into a field, and leaving the try clears it`() {
+        TryMark.reset()
+        var told = 0
+        TryMark.onWritten = { told++ }
+        assertEquals(false, TryMark.dictated)
+        TryMark.written(false) // the dictation found no place in the field
+        assertEquals(false, TryMark.dictated)
+        assertEquals(0, told)
+        TryMark.written(true)
+        assertEquals(true, TryMark.dictated)
+        assertEquals(1, told) // the try screen is told at once, no guessing at a delay
+        TryMark.reset()
+        assertEquals(false, TryMark.dictated) // a later visit starts again, typed text does not count
+        TryMark.onWritten = null
+    }
 }
