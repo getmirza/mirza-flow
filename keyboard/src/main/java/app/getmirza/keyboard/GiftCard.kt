@@ -219,7 +219,9 @@ class GiftCard(
         layoutParams = LinearLayout.LayoutParams(WRAP, WRAP)
     }
 
-    private fun subscriptionsLink(): android.view.View = if (onSubscriptionsPage) android.view.View(activity) else activity.textButton(tr("دیدن اشتراک‌ها", "See subscriptions")) { openSubscriptions() }.apply {
+    // On the page itself there is no link: an empty plain view took all the card's room (owner's phone, 3 Dec: one huge
+    // empty card and nothing else in view), so it is never shown.
+    private fun subscriptionsLink(): android.view.View = if (onSubscriptionsPage) android.view.View(activity).apply { visibility = android.view.View.GONE } else activity.textButton(tr("دیدن اشتراک‌ها", "See subscriptions")) { openSubscriptions() }.apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setPadding(0, 0, 0, 0)
         layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4) }

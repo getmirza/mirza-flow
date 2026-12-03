@@ -55,15 +55,16 @@ class SubscriptionsActivity : android.app.Activity() {
         val buyPlan = KeyboardPlansCard.defaultBuy(this, api, io)
         // Signed out, «خرید» goes to the sign-in first: the hours are added to an account.
         val plans = KeyboardPlansCard(this) { plan -> if (api.auth.isSignedIn) buyPlan(plan) else signIn() }
-        offline = OfflineCard(this, prefs, compact = true)
+        offline = OfflineCard(this, prefs, compact = true, modelsAlways = true)
         val page = scrollPage {
             addView(pageHeader(tr("اشتراک‌ها", "Subscriptions"), textButton(tr("بستن", "Close")) { finish() }))
             addView(status.view)
             addView(plans.view)
             addView(card {
                 offlineCard = this
-                addView(cardTitle(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")))
-                addView(text(tr("بدون اینترنت و بدون اشتراک، روی خود گوشی. کیفیتش از دیکته‌ی آنلاین پایین‌تر است.", "No internet and no subscription, on the phone itself. Its quality is lower than online dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+                // Owner, 3 Dec: the offline models and the online/offline choice, here too.
+                addView(cardTitle(tr("مدل‌های آفلاین", "Offline models")))
+                addView(text(tr("دیکته‌ی رایگان، بدون اینترنت و روی خود گوشی. کیفیتش از دیکته‌ی آنلاین پایین‌تر است.", "Free dictation, without internet, on the phone itself. Its quality is lower than online dictation."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
                 addView(offline.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             })
         }
@@ -91,6 +92,13 @@ class SubscriptionsActivity : android.app.Activity() {
         super.onResume()
         status.refresh()
         offline.refresh()
+    }
+
+    @Deprecated("Android's share sheet answers here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        // «ارسال به گوشی دیگر»: the shared file is removed once the share sheet returns.
+        app.getmirza.qalam.OfflinePackSharing.onShareReturned(this, requestCode)
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {
