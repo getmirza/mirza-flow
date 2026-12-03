@@ -139,13 +139,14 @@ class MirzaClipStore(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HISTORY_ON, true)
 
         /**
-         * Turning it off clears the history (spec ک۸): the file is deleted first, then the setting is written (C4); the
-         * store also deletes the file at start while the setting is off.
+         * Turning it off clears the history (spec ک۸). The setting is written at once, so a copy made right after the
+         * switch is not kept (flaky unit tests, 3 Dec: it was written later on the store's worker); then the file is
+         * deleted on the worker. A change still queued there sees «off» and writes nothing, and the store deletes the
+         * file at start while the setting is off, so a process that ends in between leaves nothing (C4).
          */
         fun setHistoryOn(context: Context, on: Boolean) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (on) prefs.edit().putBoolean(HISTORY_ON, true).commit()
-            else get(context).clearAll { prefs.edit().putBoolean(HISTORY_ON, false).commit() }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HISTORY_ON, on).commit()
+            if (!on) get(context).clearAll()
         }
 
         /**
