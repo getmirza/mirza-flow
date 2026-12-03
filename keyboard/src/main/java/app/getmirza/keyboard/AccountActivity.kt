@@ -514,7 +514,7 @@ class AccountActivity : android.app.Activity() {
         updateFooter.setPadding(0, 0, 0, dp(16))
         updateFooter.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
             look.ring?.let { r ->
                 addView(app.getmirza.qalam.ProgressRing(this@AccountActivity).apply { percent = r.takeIf { it != UpdateFooter.TURNING } },
                     LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
@@ -524,7 +524,7 @@ class AccountActivity : android.app.Activity() {
                 gravity = Gravity.CENTER
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }, LinearLayout.LayoutParams(WRAP, WRAP))
-        })
+        }, LinearLayout.LayoutParams(WRAP, WRAP))
         look.button?.let { label ->
             updateFooter.addView(textButton(label) {
                 if (look.failed) KeyboardUpdates.retry?.invoke(this) else KeyboardUpdates.install?.invoke(this)
