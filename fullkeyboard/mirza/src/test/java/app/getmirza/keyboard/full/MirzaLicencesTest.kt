@@ -102,8 +102,11 @@ class MirzaLicencesTest {
             val head = all.filterIsInstance<TextView>().single { it.text.toString() == n.title }
             assertTrue(n.title, n.title.any { it in '\u0600'..'\u06FF' })
             assertTrue(n.line, all.filterIsInstance<TextView>().any { it.text.toString() == n.line } && n.line.any { it in '\u0600'..'\u06FF' })
-            generateSequence(head as View) { it.parent as? View }.first { it.isClickable }.performClick()
+            val row = generateSequence(head as View) { it.parent as? View }.first { it.isClickable }
+            assertEquals("${n.title}: the screen reader hears it is closed", "بسته", androidx.core.view.ViewCompat.getStateDescription(row).toString())
+            row.performClick()
             assertEquals("${n.title}: opens on a tap", View.VISIBLE, body.visibility)
+            assertEquals("${n.title}: the screen reader hears it is open", "باز", androidx.core.view.ViewCompat.getStateDescription(row).toString())
         }
         assertTrue(notices.first().title, notices.first().line.contains("CC BY 4.0"))
     }

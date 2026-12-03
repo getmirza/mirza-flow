@@ -5,6 +5,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -65,6 +66,29 @@ class MirzaNightModeKeysTest {
         assertKeysShown("night no")
         phoneLook("+night")
         assertKeysShown("night yes again")
+    }
+
+    // Review of alpha73: a light phone with dark keys was seen once after a night-mode change. Android makes the view
+    // again on that change and starts it; the view and the keys' theme must then both be for the look of now.
+    private fun remadeByAndroid() {
+        kb.service.setInputView(kb.service.onCreateInputView())
+        kb.service.onStartInputView(kb.textField(), true)
+        kb.settle()
+    }
+
+    private fun themeNow() = com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardThemeFactory(kb.service).getEnabledAddOn().id
+
+    @Test
+    fun `after a night-mode change the view and the keys' theme are for the look of now`() {
+        phoneLook("+night")
+        remadeByAndroid()
+        assertEquals(MirzaLook.key(kb.service), kb.service.shownLook)
+        assertEquals("dark keys on a dark phone", MirzaFullKeyboardApp.THEME_MIRZA_DARK, themeNow())
+        phoneLook("+notnight")
+        remadeByAndroid()
+        assertEquals(MirzaLook.key(kb.service), kb.service.shownLook)
+        assertEquals("light keys on a light phone", MirzaFullKeyboardApp.THEME_MIRZA_LIGHT, themeNow())
+        assertKeysShown("light again")
     }
 
     @Test

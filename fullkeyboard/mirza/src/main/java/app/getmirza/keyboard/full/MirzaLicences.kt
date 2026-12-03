@@ -196,10 +196,13 @@ object MirzaLicences {
                     addView(activity.text(n.line, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(chevron, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
+                // The screen reader says whether the notice is open (review of alpha73).
+                androidx.core.view.ViewCompat.setStateDescription(this, tr("بسته", "Closed"))
                 setOnClickListener {
                     val open = body.visibility != View.VISIBLE
                     body.visibility = if (open) View.VISIBLE else View.GONE
                     chevron.rotation = if (open) 180f else 0f
+                    androidx.core.view.ViewCompat.setStateDescription(this, if (open) tr("باز", "Open") else tr("بسته", "Closed"))
                 }
             })
             addView(body)

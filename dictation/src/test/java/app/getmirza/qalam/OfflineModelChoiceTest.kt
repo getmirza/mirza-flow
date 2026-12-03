@@ -131,4 +131,10 @@ class OfflineModelChoiceTest {
         assertEquals(9, OfflineModels.downloadMb(light, packInstalled = false, modelReady = true))
         assertEquals(0, OfflineModels.downloadMb(light, packInstalled = true, modelReady = true))
     }
+
+    // Review of alpha73: the note names the new model, not only «پیشنهادی».
+    @Test fun `the switch note names the recommended model`() {
+        assertEquals("مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود ۳۷ مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.",
+            OfflineCard.recommendedNotice(37))
+    }
 }

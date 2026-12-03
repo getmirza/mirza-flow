@@ -219,7 +219,7 @@ class OnboardingScreen(
             }, LinearLayout.LayoutParams(activity.dp(64), activity.dp(64)))
             addView(activity.text(tr("به‌جای تایپ، فارسی حرف بزنید؛\nمیرزا می‌نویسد", "Speak instead of typing;\nMirza writes"), MirzaTokens.Type.h5).apply {
                 gravity = Gravity.CENTER
-                isAccessibilityHeading = true
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) // API 28 call on 26+ (review of alpha73)
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
             addView(activity.text(tr("در تلگرام، واتس‌اپ و هر برنامه‌ی دیگری", "In Telegram, WhatsApp and any other app"), MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
@@ -248,7 +248,7 @@ class OnboardingScreen(
     private fun choiceHead(title: String, tag: String) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(activity.text(title, MirzaTokens.Type.h6).apply { isAccessibilityHeading = true })
+        addView(activity.text(title, MirzaTokens.Type.h6).apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
         addView(chip(tag), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = activity.dp(8) })
     }
 

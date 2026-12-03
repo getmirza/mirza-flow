@@ -333,8 +333,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The look the input view was made with ([MirzaLook.key]); a change in settings makes the view again at the next open. */
     private var builtLook: String? = null
+    /** Tests: the look the view on the screen was made with. */
+    @androidx.annotation.VisibleForTesting internal val shownLook: String? get() = builtLook
 
     override fun onCreateInputView(): View {
+        // The keys' theme follows this service's own configuration when the view is made (review of alpha73: after a
+        // night-mode change the application's look could still be the old one, and a light phone got dark keys).
+        MirzaLook.apply(this)
         builtLook = MirzaLook.key(this)
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView

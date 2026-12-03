@@ -126,7 +126,7 @@ class OfflineCard(
             val models = OfflineModels.listed(model.language, model)
             // An earlier model is in use and the recommended one is not here yet: say so once (owner, 3 Dec).
             models.firstOrNull { it.recommended }?.takeIf { !model.recommended && !OfflineModel.isReady(context, it) }?.let { rec ->
-                offlineActions.addView(notice(Dates.persianDigits(tr("مدل «${rec.label()}» تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود ${OfflineModels.downloadMb(rec, true)} مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.", "The «${rec.label()}» model is new: more accurate and smaller, with live text. One download of about ${OfflineModels.downloadMb(rec, true)} MB, and it takes the current one's place."))))
+                offlineActions.addView(notice(OfflineCard.recommendedNotice(OfflineModels.downloadMb(rec, true))))
             }
             val ram = totalRamMb()
             preselected = if (chooserOnly && !ready && busy == null) models.firstOrNull { it.offered && OfflineModels.fits(it, ram) } else null
@@ -346,5 +346,9 @@ class OfflineCard(
     companion object {
         /** The card's name; the floating button's message points here. */
         val TITLE = { tr("حالت دیکته", "Dictation mode") }
+
+        /** An earlier model is in use and the recommended one is not on the phone yet (owner, 3 Dec: name it). */
+        fun recommendedNotice(mb: Int): String = Dates.persianDigits(tr(
+            "مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود $mb مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.", "The recommended model (Shenava Rizeh 1.5) is new: more accurate and smaller, with live text. One download of about $mb MB, and it takes the current one's place."))
     }
 }
