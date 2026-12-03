@@ -117,6 +117,10 @@ class OnboardingScreen(
         val next = if (requested == OnboardingStep.KEYBOARD) {
             OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp)
         } else requested
+        // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
+        val pad = activity.dp(24)
+        val edge = if (next == OnboardingStep.TRY) activity.dp(8) else pad
+        view.setPadding(pad, edge, pad, edge)
         if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
@@ -380,24 +384,14 @@ class OnboardingScreen(
             front
         }
         body.addView(title(tr("حالا امتحان کنید", "Now try it")), LinearLayout.LayoutParams(MATCH, WRAP))
-        // What to say stays in view, under the title, even with the keyboard open on a small phone (review, 3 Dec: it
-        // scrolled away and left only «رد شدن» to see).
-        body.addView(line(tr("میکروفون آبی را بزنید و بگویید:", "Tap the blue microphone and say:")),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-        body.addView(activity.text(tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-        // Below them: the field, in a column that scrolls when there is little room.
-        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = android.widget.ScrollView(activity).apply {
-            addView(column)
-            // With the keyboard open on a small phone the sentence scrolls under the title: it fades out, not cut.
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(activity.dp(24))
-        }
-        body.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        // What to say stays in view with the keyboard open on a small phone (review, 3 Dec: at 360x640 it scrolled
+        // away and the field had no room): one line under the title, and the sentence is the field's own hint, right
+        // where the text will be written.
+        val say = line(tr("میکروفون آبی را بزنید و این جمله را بگویید:", "Tap the blue microphone and say this sentence:"))
+        body.addView(say, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
 
-        // Shown as soon as dictated text reaches the field, even a first word while the person still speaks: it says
-        // what happened (the voice was written), not that the sentence is done (owner, 3 Dec: shown after «سلام»).
+        // Shown once the keyboard wrote dictated text into the field (typed text does not count): it says what
+        // happened (the voice was written), not that the sentence is done (owner, 3 Dec: shown after «سلام»).
         val done = activity.text(tr("نوشته شد! در هر برنامه‌ای همین‌طور می‌نویسد.", "Written! It writes like this in every app."), MirzaTokens.Type.body2).apply {
             setTextColor(MirzaTokens.Accent.success)
             visibility = View.GONE
@@ -406,7 +400,7 @@ class OnboardingScreen(
         lateinit var update: () -> Unit
         val field = EditText(activity).apply {
             styleOutlined()
-            hint = tr("متن اینجا نوشته می‌شود…", "The text is written here…")
+            hint = tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”")
             gravity = Gravity.TOP or Gravity.START
             minLines = 2
             textDirection = View.TEXT_DIRECTION_ANY_RTL
@@ -422,7 +416,10 @@ class OnboardingScreen(
         tryField = field
         update = {
             val text = field.text?.toString().orEmpty()
-            done.visibility = if (OnboardingFlow.tried(text, TryMark.dictated)) View.VISIBLE else View.GONE
+            // Once the voice was written the success line takes the place of what to do: no extra height on a small phone.
+            val ok = OnboardingFlow.tried(text, TryMark.dictated)
+            done.visibility = if (ok) View.VISIBLE else View.GONE
+            say.visibility = if (ok) View.GONE else View.VISIBLE
             styleAction(text)
         }
         // The keyboard writes the text first and then sets the try's mark: it tells this screen when it does.
@@ -430,9 +427,10 @@ class OnboardingScreen(
         // A turn of the phone builds the screen again: the dictated text comes back with it (review, 3 Dec).
         if (keptTryText.isNotEmpty()) field.setText(keptTryText)
         update()
-        column.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        // The success line sits just above the button, outside the scroll: seen even with the keyboard open.
-        body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        body.addView(done, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // The free room goes under the field, so the button stays at the bottom, in thumb reach, above the keyboard.
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
         body.addView(action, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         // Android shows a keyboard only to a focused window; right after the microphone question it may not have it yet.
         field.requestFocus()
