@@ -10,7 +10,8 @@ object OfflineSetup {
     /** The pack is the smaller part of the download; the model gets the rest of the progress bar. */
     private const val PACK_SHARE = 0.2f
 
-    fun isReady(context: Context): Boolean = OfflineModel.isReady(context) && EnginePack.isInstalled(context)
+    fun isReady(context: Context): Boolean =
+        OfflineModel.isReady(context) && (EnginePack.isInstalled(context) || !OfflineModels.current(context).runtime.needsPack)
 
     /** False on a phone whose processor type has no engine pack. */
     fun isSupported(): Boolean = EnginePack.abi() != null
@@ -26,9 +27,10 @@ object OfflineSetup {
         andUse: Boolean = true,
         onProgress: (Float) -> Unit,
     ) {
-        val abi = EnginePack.abi() ?: throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
+        val abi = EnginePack.abi()
+        if (abi == null && model.runtime.needsPack) throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
         AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, model=${model.id}, modelReady=${OfflineModel.isReady(context, model)}")
-        if (!EnginePack.isInstalled(context)) {
+        if (model.runtime.needsPack && abi != null && !EnginePack.isInstalled(context)) {
             val zip = File(context.cacheDir, "engine-pack.zip")
             try {
                 OfflineModel.downloadVerified(listOf(EnginePack.url(abi)), zip, EnginePack.expectedSha256(abi), isCancelled = isCancelled) { p ->
