@@ -148,3 +148,9 @@ backspace reads it), and once per backspace only while the field holds a mark th
   own edits (`MirzaOrder: late own report`); "hello" stayed underlined as the word being composed and the strip
   showed «hello, Jello, yellow». Five backspaces left the mark and «(»; one more emptied the field. The whole line
   «(hello) سلام» showed the Latin word at the right, as a Persian reader expects.
+- Emulator (3 Dec 2026, owner's alpha72 report "reversed again", Telegram suspected; debug build of e8aee9f1): in
+  Telegram's country search field and a Google Messages draft, dark and light, «سلام (خوب)» picked by shape (tap,
+  «۱۲۳» slide, swipe beside the bracket) held U+0028 after «سلام » and U+0029 after «خوب», no mark, and read right;
+  Telegram removed or moved nothing. Pressing the key that shows «(» first gave «سلام) خوب(» (U+0029 is a closing mark,
+  so the engine also puts it before the space). That order is rule 1, held by `MirzaParenthesesPathsTest`; making it
+  work too is the owner's decision. Telegram's chat field was not reached (it needs a sign-in).
