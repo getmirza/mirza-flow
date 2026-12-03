@@ -8,6 +8,7 @@ import app.getmirza.keyboard.SubscriptionsActivity
 import app.getmirza.qalam.DictationSubscription
 import app.getmirza.qalam.OfflineModels
 import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.scrollPage
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import java.io.File
 import java.time.OffsetDateTime
@@ -82,7 +83,8 @@ class MirzaSubscriptionsModelsTest {
 
     /** Empty room at the card's bottom: between its last visible word or button and its edge (padding aside). */
     private fun emptyBelow(card: View): Int {
-        val leaves = views(card).filter { it.visibility == View.VISIBLE && it !is ViewGroup && it.height > 0 }
+        // Words, buttons and bars; a bare spacer view is room, not content.
+        val leaves = views(card).filter { it.visibility == View.VISIBLE && it !is ViewGroup && it.height > 0 && it.javaClass != View::class.java }
         val bottom = leaves.maxOf { IntArray(2).also { a -> it.getLocationInWindow(a) }[1] + it.height }
         return topOnScreen(card) + card.height - card.paddingBottom - bottom
     }
@@ -148,5 +150,21 @@ class MirzaSubscriptionsModelsTest {
         val downloads = views(page.window.decorView).count { it.contentDescription?.toString() == "دانلود" }
         assertTrue("download buttons: $downloads", downloads == all.size - 1)
         assertFalse(t.toString(), t.contains("این گوشی دیکته‌ی بدون اینترنت را پشتیبانی نمی‌کند؛ دیکته با اینترنت انجام می‌شود."))
+    }
+
+    @Test fun `no plan, read just now - the status card on the page has no empty room (the owner's phone, 3 Dec)`() {
+        signIn(null)
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val card = app.getmirza.keyboard.GiftCard(activity, prefs, app.getmirza.qalam.MirzaApi(prefs), java.util.concurrent.Executor { it.run() },
+            onSignIn = {}, onSubscriptionsPage = true, fetch = { none })
+        val page = activity.scrollPage { addView(card.view) }
+        activity.setContentView(page)
+        card.refresh()
+        idle()
+        page.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(891, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 411, 891)
+        assertTrue(texts(card.view).toString(), texts(card.view).contains("اشتراک ندارید"))
+        val tree = views(card.view).joinToString { "${it.javaClass.simpleName}:${(it as? TextView)?.text ?: ""}:${it.height}:${it.visibility}:${it.layoutParams?.height}" }
+        assertTrue("empty room at the bottom of the status card: ${emptyBelow(card.view)}px of ${card.view.height}; $tree", emptyBelow(card.view) <= 16)
     }
 }
