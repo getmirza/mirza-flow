@@ -214,7 +214,13 @@ class OnboardingFlowTest {
         TryMark.reset()
         var told = 0
         TryMark.onWritten = { told++ }
+        try {
         assertEquals(false, TryMark.dictated)
+        TryMark.listening = false // the try screen is behind another app: a dictation there is not the try
+        TryMark.written(true)
+        assertEquals(false, TryMark.dictated)
+        assertEquals(0, told)
+        TryMark.listening = true
         TryMark.written(false) // the dictation found no place in the field
         assertEquals(false, TryMark.dictated)
         assertEquals(0, told)
@@ -223,6 +229,6 @@ class OnboardingFlowTest {
         assertEquals(1, told) // the try screen is told at once, no guessing at a delay
         TryMark.reset()
         assertEquals(false, TryMark.dictated) // a later visit starts again, typed text does not count
-        TryMark.onWritten = null
+        } finally { TryMark.onWritten = null; TryMark.listening = true; TryMark.reset() }
     }
 }

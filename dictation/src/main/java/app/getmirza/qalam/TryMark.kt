@@ -10,9 +10,11 @@ object TryMark {
     @Volatile var dictated = false
         private set
     var onWritten: (() -> Unit)? = null
+    /** False while the try screen is not in front: a dictation in another app is not the try (review, 3 Dec). */
+    @Volatile var listening = true
 
     fun written(intoField: Boolean) {
-        if (!intoField) return
+        if (!intoField || !listening) return
         dictated = true
         onWritten?.invoke()
     }

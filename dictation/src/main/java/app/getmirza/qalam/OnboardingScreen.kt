@@ -121,7 +121,7 @@ class OnboardingScreen(
         val pad = activity.dp(24)
         val edge = if (next == OnboardingStep.TRY) activity.dp(8) else pad
         view.setPadding(pad, edge, pad, edge)
-        if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); keptTryText = "" }
+        if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); TryMark.listening = true; keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
         val changed = next != step || body.childCount == 0
@@ -403,6 +403,7 @@ class OnboardingScreen(
             hint = tr("«سلام، فردا ساعت ده جلسه داریم. لطفاً گزارش را بیاورید.»", "“Hi, we have a meeting at ten tomorrow. Please bring the report.”")
             gravity = Gravity.TOP or Gravity.START
             minLines = 2
+            maxLines = 4 // a long dictation scrolls inside the field: «ادامه» stays above the keyboard (review, 3 Dec)
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -423,6 +424,7 @@ class OnboardingScreen(
             styleAction(text)
         }
         // The keyboard writes the text first and then sets the try's mark: it tells this screen when it does.
+        TryMark.listening = true
         TryMark.onWritten = { field.post { if (tryField === field) update() } }
         // A turn of the phone builds the screen again: the dictated text comes back with it (review, 3 Dec).
         if (keptTryText.isNotEmpty()) field.setText(keptTryText)
@@ -442,6 +444,7 @@ class OnboardingScreen(
         // Each time the window gets the focus back (the app reopened, the microphone question closed) the keyboard is
         // asked for again: Android shows one only to a focused window (seen on the emulator, 1 Dec: it stayed closed).
         field.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            if (tryField === field) TryMark.listening = focused
             if (focused && tryField === field) {
                 field.requestFocus()
                 field.post { WindowCompat.getInsetsController(activity.window, field).show(WindowInsetsCompat.Type.ime()) }
