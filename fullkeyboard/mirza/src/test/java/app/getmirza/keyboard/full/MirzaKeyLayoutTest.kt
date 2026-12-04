@@ -376,6 +376,43 @@ class MirzaKeyLayoutTest {
         MirzaNumberRow.set(context, true)
     }
 
+    // ---- Long-press popups of the diacritics (owner's look feedback, 4 Dec: bare marks cannot be told apart) ----
+
+    private object PopupDimens : com.anysoftkeyboard.keyboards.KeyboardDimens {
+        override fun getKeyboardMaxWidth() = 1080
+        override fun getKeyHorizontalGap() = 0f
+        override fun getRowVerticalGap() = 0f
+        override fun getNormalKeyHeight() = 100
+        override fun getSmallKeyHeight() = 80
+        override fun getLargeKeyHeight() = 120
+        override fun getPaddingBottom() = 0f
+    }
+
+    @Test
+    fun `the long-press popups of period, kaf and gaf show each diacritic on a dotted circle and type the mark alone`() {
+        val addOn = AnyApplication.getKeyboardFactory(context).enabledAddOn
+        for (code in listOf('.'.code, 'ک'.code, 'گ'.code)) {
+            val characters = keys().first { it.primaryCode == code }.popupCharacters.toString()
+            val marks = characters.filter { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
+            assertTrue("${code.toChar()} offers diacritics: $characters", marks.length >= 5)
+            val popup = com.anysoftkeyboard.keyboards.AnyPopupKeyboard(addOn, context, characters, PopupDimens, "popup")
+            assertEquals("${code.toChar()}: one popup key per character", characters.length, popup.keys.size)
+            for (key in popup.keys) {
+                val typed = key.primaryCode.toChar()
+                val label = key.label.toString()
+                assertEquals("the key of $label types one character", 1, key.codesCount)
+                if (typed in marks) {
+                    assertEquals("the mark U+%04X is shown on a dotted circle".format(typed.code), "\u25CC$typed", label)
+                    assertTrue("drawn as one character, at the key text size", com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
+                } else {
+                    assertEquals("any other character is shown as itself", typed.toString(), label)
+                    assertFalse(com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
+                }
+            }
+            assertEquals("every mark of ${code.toChar()} has its key", marks.toSet(), popup.keys.map { it.primaryCode.toChar() }.filter { it in marks }.toSet())
+        }
+    }
+
     // ---- Number and phone pads (owner, 26 Nov: "backspace must be at the very top") ----
 
     private fun field(type: Int) = EditorInfo().apply {

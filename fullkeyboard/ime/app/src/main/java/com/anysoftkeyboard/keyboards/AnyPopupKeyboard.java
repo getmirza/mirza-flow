@@ -132,6 +132,24 @@ public class AnyPopupKeyboard extends AnyKeyboard {
     return null;
   }
 
+  /** The dotted circle a combining mark is shown on. */
+  private static final char MIRZA_MARK_BASE = '\u25CC';
+
+  /**
+   * Mirza (owner's look feedback, 4 Dec): a combining mark (fatha, shadda, ...) alone is a speck nobody can tell from the
+   * next one, so its popup key shows it on a dotted circle. Only the label: the key still types the mark itself.
+   */
+  public static String mirzaPopupLabel(int codePoint) {
+    final String character = new String(new int[] {codePoint}, 0, 1);
+    return Character.getType(codePoint) == Character.NON_SPACING_MARK ? MIRZA_MARK_BASE + character : character;
+  }
+
+  /** True for a label made by {@link #mirzaPopupLabel} for a mark: drawn as one character, at the key text size. */
+  public static boolean mirzaIsMarkLabel(@Nullable CharSequence label) {
+    return label != null && label.length() > 1 && label.charAt(0) == MIRZA_MARK_BASE
+        && Character.codePointCount(label, 0, label.length()) == 2;
+  }
+
   private void addPopupKeysToList(
       KeyboardDimens keyboardDimens,
       List<Key> keys,
@@ -150,7 +168,7 @@ public class AnyPopupKeyboard extends AnyKeyboard {
         Character.codePointAt(
             popupCharacters, Character.offsetByCodePoints(popupCharacters, 0, characterOffset));
     baseKey.mCodes = new int[] {popupCharacter};
-    baseKey.label = new String(new int[] {popupCharacter}, 0, 1);
+    baseKey.label = mirzaPopupLabel(popupCharacter);
     int upperCasePopupCharacter = Character.toUpperCase(popupCharacter);
     baseKey.mShiftedCodes = new int[] {upperCasePopupCharacter};
     // Start positioning additional keys after the baseKey
@@ -168,7 +186,7 @@ public class AnyPopupKeyboard extends AnyKeyboard {
           Character.codePointAt(
               popupCharacters, Character.offsetByCodePoints(popupCharacters, 0, popupCharIndex));
       aKey.mCodes = new int[] {popupCharacter};
-      aKey.label = new String(new int[] {popupCharacter}, 0, 1);
+      aKey.label = mirzaPopupLabel(popupCharacter);
       upperCasePopupCharacter = Character.toUpperCase(popupCharacter);
       aKey.mShiftedCodes = new int[] {upperCasePopupCharacter};
       aKey.width = (int) (aKey.width - keyHorizontalGap); // the gap is on both sides
