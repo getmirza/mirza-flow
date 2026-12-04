@@ -53,8 +53,9 @@ class MirzaSignInTermsTest {
     private fun assertCaption(root: View, opened: () -> Intent?) {
         val line = caption(root)
         assertEquals("با ورود، شرایط استفاده و حریم خصوصی را می‌پذیرید.", line.text.toString())
+        // Owner, 4 Dec (after alpha75): the sentence about the voice going to the server is gone.
         val all = texts(root).joinToString(" ")
-        assertTrue(all, all.contains("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود."))
+        assertTrue(all, !all.contains("صدا برای نوشتن به سرور"))
         assertTrue("a tall tap area", line.minHeight >= (48 * context.resources.displayMetrics.density).toInt())
         val spans = (line.text as android.text.Spanned).let { t -> t.getSpans(0, t.length, android.text.style.ClickableSpan::class.java).sortedBy { t.getSpanStart(it) } }
         val expected = listOf("شرایط استفاده" to "https://getmirza.ir/terms", "حریم خصوصی" to "https://getmirza.ir/privacy/keyboard")
@@ -97,6 +98,34 @@ class MirzaSignInTermsTest {
         val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
         idle()
         assertCaption(activity.window.decorView) { shadowOf(activity).nextStartedActivity }
+        // Owner, 4 Dec (after alpha75): the line is at the very bottom of the screen, under the offline card, not in
+        // the online card.
+        val root = activity.window.decorView
+        val line = caption(root)
+        val offline = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
+        fun top(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[1]
+        assertTrue("under the offline link", top(line) > top(offline))
+        val google = views(root).first { it.contentDescription?.toString()?.contains("تلگرام") == true } // a way in of the online card
+        assertTrue("not in the online card", generateSequence(line.parent) { it.parent }.none { p -> p is ViewGroup && views(p).contains(google) && views(p).contains(offline).not() })
+    }
+
+    // Owner, 4 Dec (after alpha75): «ادامه‌ی آفلاین» is a plain link, not a button, and the offline line is one line.
+    @Test fun `the welcome step's offline way is a plain link with a one-line description`() {
+        Prefs(context).onboardingCompleted = false
+        Prefs(context).onboardingStep = "WELCOME"
+        val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
+        idle()
+        val root = activity.window.decorView
+        val link = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
+        // A link: the accent colour (an outlined button writes in the text colour).
+        assertEquals(app.getmirza.qalam.MirzaTokens.Accent.primary, link.currentTextColor)
+        assertTrue("tall enough to tap", link.minHeight >= (40 * context.resources.displayMetrics.density).toInt())
+        val line = views(root).filterIsInstance<TextView>().single { it.text.toString().startsWith("رایگان برای همیشه") }
+        assertEquals("رایگان برای همیشه، بدون حساب، روی خود گوشی.", line.text.toString())
+        assertEquals("one line", 1, line.lineCount)
+        link.performClick()
+        idle()
+        assertTrue(Prefs(context).onboardingStep, Prefs(context).onboardingStep != "WELCOME")
     }
 
     // Review of alpha75: the phone-number and code steps redraw the panel; the line stays.

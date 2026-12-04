@@ -149,9 +149,8 @@ object OnboardingFlow {
         onlineTitle = tr("آنلاین", "Online"),
         onlineLine = tr("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", "Best quality and tidy text. Sign in for a free week."),
         offlineTitle = tr("آفلاین", "Offline"),
-        offlineLine = offlineMb?.takeIf { it > 0 }?.let {
-            Dates.persianDigits(tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار حدود $it مگابایت دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download of about $it MB."))
-        } ?: tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download."),
+        // Owner, 4 Dec (after alpha75): one line; the download size is said on the download step.
+        offlineLine = tr("رایگان برای همیشه، بدون حساب، روی خود گوشی.", "Free for ever, no account, on the phone itself."),
         offlineAction = tr("ادامه‌ی آفلاین", "Continue offline"),
     )
 

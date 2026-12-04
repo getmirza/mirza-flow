@@ -250,10 +250,10 @@ class OnboardingFlowTest {
         assertEquals("آنلاین", c.onlineTitle)
         assertEquals("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", c.onlineLine)
         assertEquals("آفلاین", c.offlineTitle)
-        assertEquals("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار حدود ۳۷ مگابایت دانلود.", c.offlineLine)
+        // Owner, 4 Dec (after alpha75): one short line, with or without a known size.
+        assertEquals("رایگان برای همیشه، بدون حساب، روی خود گوشی.", c.offlineLine)
         assertEquals("ادامه‌ی آفلاین", c.offlineAction)
-        // Without a known size no number is made up.
-        assertEquals("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار دانلود.", OnboardingFlow.welcomeChoices(offlineMb = null).offlineLine)
+        assertEquals(c.offlineLine, OnboardingFlow.welcomeChoices(offlineMb = null).offlineLine)
     }
 
     // Owner, 3 Dec: "the descriptions are useless to the user; if we introduce 3 features, think about which". The

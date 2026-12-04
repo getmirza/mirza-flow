@@ -228,16 +228,20 @@ class OnboardingScreen(
         column.addView(activity.card(padV = 16) {
             addView(choiceHead(choices.onlineTitle, tr("بهترین کیفیت", "Best quality")))
             addView(activity.text(choices.onlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-            val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true, leadPrimary = true)
+            val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true, leadPrimary = true, showTerms = false)
             signInPanel = panel
             addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         })
-        // Offline: free for ever; a quiet button, not a hidden link.
+        // Offline: free for ever. Owner, 4 Dec (after alpha75): one line, and a plain link, not a second button.
         if (OfflineSetup.isSupported()) column.addView(activity.card(padV = 16) {
             addView(choiceHead(choices.offlineTitle, tr("رایگان", "Free")))
-            addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-            addView(activity.secondaryButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            addView(activity.textButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }.apply { minHeight = activity.dp(48) },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.START })
         })
+        // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
+        column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
             addView(column)
