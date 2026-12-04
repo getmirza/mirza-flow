@@ -135,30 +135,34 @@ class SignInPanel(
     private fun terms() = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        fun plain(t: String) = activity.text(t, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER_VERTICAL }
-        fun link(label: String, url: String) = activity.text(label, MirzaTokens.Type.caption, MirzaTokens.Accent.primary).apply {
-            paint.isUnderlineText = true
-            gravity = Gravity.CENTER
-            minimumHeight = activity.dp(48)
-            minHeight = activity.dp(48)
-            setPadding(activity.dp(4), 0, activity.dp(4), 0)
-            isClickable = true
-            isFocusable = true
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            contentDescription = label
-            background = pressable(activity)
-            setOnClickListener { runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+        val links = listOf(tr("شرایط استفاده", "Terms") to Legal.TERMS_URL, tr("حریم خصوصی", "Privacy policy") to Legal.privacyUrl(activity))
+        val open = { url: String -> runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Unit }
+        // One wrapping line, read as one sentence (review of alpha75: five fixed pieces overflowed at 360 dp with large
+        // text and were read as fragments); its two links are spans, and an action each for the screen reader.
+        val sentence = tr("با ورود، %1\$s و %2\$s را می‌پذیرید.", "By signing in you accept the %1\$s and %2\$s.")
+        val text = android.text.SpannableStringBuilder()
+        var rest = sentence
+        for ((k, link) in links.withIndex()) {
+            val marker = "%${k + 1}\$s"
+            text.append(rest.substringBefore(marker))
+            val start = text.length
+            text.append(link.first)
+            text.setSpan(object : android.text.style.ClickableSpan() {
+                override fun onClick(widget: View) = open(link.second)
+                override fun updateDrawState(ds: android.text.TextPaint) { ds.color = MirzaTokens.Accent.primary; ds.isUnderlineText = true }
+            }, start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            rest = rest.substringAfter(marker)
         }
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
+        text.append(rest)
+        addView(activity.text(text, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
-            addView(plain(tr("با ورود،", "By signing in you accept the")))
-            addView(link(tr("شرایط استفاده", "Terms"), Legal.TERMS_URL))
-            addView(plain(tr("و", "and")))
-            addView(link(tr("حریم خصوصی", "Privacy policy"), Legal.privacyUrl(activity)))
-            addView(plain(tr("را می‌پذیرید.", ".")))
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            // A tall line: a tap on a link a little above or below it still reaches it (48 dp).
+            minHeight = activity.dp(48)
+            setPadding(0, activity.dp(10), 0, activity.dp(10))
+            for ((label, url) in links) androidx.core.view.ViewCompat.addAccessibilityAction(this, tr("باز کردن $label", "Open $label")) { _, _ -> open(url); true }
         }, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(plain(tr("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود.", "In online dictation, the voice goes to Mirza's server to be written.")).apply {
+        addView(activity.text(tr("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود.", "In online dictation, the voice is sent to Mirza's server to be turned into text."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
@@ -204,6 +208,7 @@ class SignInPanel(
         }
         body.addView(primary(tr("ارسال کد", "Send code")) { askCode() }, stacked())
         body.addView(textButton(tr("برگشت", "Back")) { showChoices() }, stacked())
+        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
     }
 
     private fun askCode() {
@@ -266,6 +271,7 @@ class SignInPanel(
         resend = textButton("") { requestCode(pictureAnswer) }
         body.addView(resend, stacked())
         body.addView(textButton(tr("تغییر شماره", "Change number")) { stopWatch(); phoneStep() }, stacked())
+        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
         seconds = RESEND_SECONDS
         renderResend()
         main.removeCallbacks(ticker)

@@ -46,18 +46,33 @@ class MirzaSignInTermsTest {
     private fun texts(v: View) = views(v).mapNotNull { (it as? TextView)?.text?.toString() }
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
+    /** The one caption line (review of alpha75: one wrapping text, read as a sentence, its links as spans). */
+    private fun caption(root: View): TextView =
+        views(root).filterIsInstance<TextView>().single { it.text.toString().startsWith("با ورود،") }
+
     private fun assertCaption(root: View, opened: () -> Intent?) {
+        val line = caption(root)
+        assertEquals("با ورود، شرایط استفاده و حریم خصوصی را می‌پذیرید.", line.text.toString())
         val all = texts(root).joinToString(" ")
-        assertTrue(all, all.contains("با ورود،") && all.contains("را می‌پذیرید."))
         assertTrue(all, all.contains("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود."))
-        for ((label, url) in listOf("شرایط استفاده" to "https://getmirza.ir/terms", "حریم خصوصی" to "https://getmirza.ir/privacy/keyboard")) {
-            val link = views(root).single { it is TextView && it.text.toString() == label && it.isClickable }
-            assertTrue("$label: 48 dp tap target", link.minimumHeight >= (48 * context.resources.displayMetrics.density).toInt())
-            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, link.importantForAccessibility)
-            link.performClick()
+        assertTrue("a tall tap area", line.minHeight >= (48 * context.resources.displayMetrics.density).toInt())
+        val spans = (line.text as android.text.Spanned).let { t -> t.getSpans(0, t.length, android.text.style.ClickableSpan::class.java).sortedBy { t.getSpanStart(it) } }
+        val expected = listOf("شرایط استفاده" to "https://getmirza.ir/terms", "حریم خصوصی" to "https://getmirza.ir/privacy/keyboard")
+        assertEquals(2, spans.size)
+        val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        line.onInitializeAccessibilityNodeInfo(info)
+        for ((k, pair) in expected.withIndex()) {
+            val (label, url) = pair
+            val t = line.text as android.text.Spanned
+            assertEquals(label, t.subSequence(t.getSpanStart(spans[k]), t.getSpanEnd(spans[k])).toString())
+            spans[k].onClick(line)
             val intent = opened()
             assertEquals(Intent.ACTION_VIEW, intent?.action)
             assertEquals(url, intent?.data.toString())
+            // The screen reader reaches each link as an action of its own.
+            val action = info.actionList.single { it.label?.toString()?.contains(label) == true }
+            line.performAccessibilityAction(action.id, null)
+            assertEquals(url, opened()?.data.toString())
         }
     }
 
@@ -82,5 +97,34 @@ class MirzaSignInTermsTest {
         val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
         idle()
         assertCaption(activity.window.decorView) { shadowOf(activity).nextStartedActivity }
+    }
+
+    // Review of alpha75: the phone-number and code steps redraw the panel; the line stays.
+    @Test fun `the line stays on the phone-number and the code steps`() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val panel = SignInPanel(activity, Prefs(activity), MirzaApi(Prefs(activity)), onSignedIn = {})
+        activity.setContentView(panel.view)
+        views(panel.view).first { it.contentDescription?.toString() == "ورود با شماره موبایل" }.performClick()
+        assertTrue(texts(panel.view).toString(), texts(panel.view).any { it.contains("شماره موبایل خود را بنویسید") })
+        caption(panel.view)
+        SignInPanel::class.java.getDeclaredMethod("codeStep").apply { isAccessible = true }.invoke(panel)
+        assertTrue(texts(panel.view).toString(), texts(panel.view).any { it.contains("کد ورود را که پیامک شد") })
+        caption(panel.view)
+    }
+
+    // Review of alpha75: at 360 dp with large text the line wraps; nothing is cut.
+    @Test @Config(qualifiers = "w360dp-h640dp-mdpi") fun `the line wraps on a small phone with large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val panel = SignInPanel(activity, Prefs(activity), MirzaApi(Prefs(activity)), onSignedIn = {})
+        val root = android.widget.FrameLayout(activity).apply { addView(panel.view) }
+        val w = (360 * context.resources.displayMetrics.density).toInt()
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        root.layout(0, 0, w, root.measuredHeight)
+        val line = caption(panel.view)
+        assertTrue("within the screen: ${line.width} of $w", line.width <= w)
+        assertTrue("wrapped, nothing cut: ${line.layout.lineCount} lines", line.height >= line.layout.height)
+        assertEquals(line.text.length, line.layout.getLineEnd(line.layout.lineCount - 1))
+        org.robolectric.RuntimeEnvironment.setFontScale(1.0f)
     }
 }
