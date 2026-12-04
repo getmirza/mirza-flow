@@ -44,12 +44,14 @@ class FirstRun(
         }
         val since = store.installedAtMs.takeIf { it > 0 }?.let { (now() - it).coerceAtLeast(0) } ?: -1L
         // The install's id is already every event's anonymous id (AppStart): not sent again (review of alpha61).
-        send(event, mapOf("ms_since_install" to since) + extra) { ok ->
+        val done = { ok: Boolean ->
             synchronized(inFlight) {
                 inFlight -= key
                 if (ok && !store.sent(key)) store.markSent(key)
             }
         }
+        // A send that throws before it answers frees the step for the next try (review of alpha74).
+        try { send(event, mapOf("ms_since_install" to since) + extra, done) } catch (e: Exception) { done(false) }
     }
 
     companion object {

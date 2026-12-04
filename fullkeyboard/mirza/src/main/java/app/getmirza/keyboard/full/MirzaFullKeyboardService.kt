@@ -191,6 +191,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onCreate() {
         // Owner, 27 Nov: the phone lists one Mirza keyboard, not one per language (set before the engine reports them).
         MirzaOneSystemEntry.start(this)
+        // A keyboard started after the phone's look changed takes the theme of now before its first view (review of alpha74).
+        MirzaLook.apply(this)
         super.onCreate()
         MirzaPacks.installTables()
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
@@ -203,7 +205,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
-            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
+            // The voice panel's colours are old (the look changed): a new view, given the keys the engine already chose,
+            // so it never stands empty (review of alpha74: this ran after the keys were set, the empty panel after a
+            // night switch). The keys' theme is set where the look changes (onConfigurationChanged, onCreate), not here.
+            rebuild = {
+                setInputView(onCreateInputView())
+                currentKeyboard?.let { setKeyboardForView(it) }
+            },
         )
         hookVoicePrivacy()
         voicePanel.onCreate()

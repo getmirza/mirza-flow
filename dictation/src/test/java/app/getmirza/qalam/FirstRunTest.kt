@@ -82,4 +82,16 @@ class FirstRunTest {
         waiting.single()(true)
         assertTrue(store.sent.contains("step:sign_in:skipped"))
     }
+
+    // Review of alpha74, finding 3: a send that throws leaves the step free to be sent again.
+    @Test
+    fun `a step whose send throws is sent again next time`() {
+        var calls = 0
+        val shaky = FirstRun(store, now = { 61_000L }, send = { _, _, done -> calls++; if (calls == 1) throw IllegalStateException("no sender") else done(true) })
+        runCatching { shaky.step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.SKIPPED) }
+        assertTrue(store.sent.isEmpty())
+        shaky.step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.SKIPPED)
+        assertEquals(2, calls)
+        assertTrue(store.sent.contains("step:enable_keyboard:skipped"))
+    }
 }

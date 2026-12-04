@@ -131,4 +131,17 @@ class MirzaTypingDailyTest {
         d.typedLetter(); d.closeDayIfDue(now = 12 * day)
         assertTrue(d.outbox.size <= 7)
     }
+
+    // Review of alpha74, finding 3: a send that throws before it answers must not leave the day stuck for good.
+    @Test
+    fun `a send that throws leaves the day waiting, and the next close sends it`() {
+        val d = MirzaTypingDaily.Counter()
+        d.typedLetter(); d.closeDayIfDue(now = 1); d.closeDayIfDue(now = day + 1)
+        d.drain { _, _ -> throw IllegalStateException("no sender") }
+        assertEquals(1, d.outbox.size)
+        var sent = 0
+        d.drain { _, done -> sent++; done(true) }
+        assertEquals(1, sent)
+        assertEquals(0, d.outbox.size)
+    }
 }

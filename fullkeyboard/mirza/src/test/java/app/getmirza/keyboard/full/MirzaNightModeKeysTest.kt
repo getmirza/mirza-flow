@@ -118,4 +118,28 @@ class MirzaNightModeKeysTest {
         kb.settle()
         assertEquals("the change of look switched it", MirzaFullKeyboardApp.THEME_MIRZA_DARK, themeNow())
     }
+
+    // Review of alpha74, finding 1: at the next start after a night switch the voice panel sees its colours are old and
+    // calls its rebuild, after the engine gave the view its keys; the rebuilt view must still have them.
+    @Test
+    fun `the voice panel's rebuild after a night switch keeps the keys`() {
+        phoneLook("+night")
+        val panel = MirzaFullKeyboardService::class.java.getDeclaredField("voicePanel").apply { isAccessible = true }.get(kb.service)
+        val rebuild = panel.javaClass.getDeclaredField("rebuild").apply { isAccessible = true }.get(panel) as () -> Unit
+        rebuild()
+        kb.settle()
+        assertKeysShown("after the voice panel's rebuild")
+    }
+
+    // Review of alpha74, finding 2: a keyboard started after the phone's look changed (its process was stopped) takes the
+    // theme of the look of now, before its first view.
+    @Test
+    fun `a keyboard started after a night switch has the keys' theme of now`() {
+        kb.stop()
+        com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardThemeFactory(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+            .setAddOnEnabled(MirzaFullKeyboardApp.THEME_MIRZA_LIGHT, true)
+        RuntimeEnvironment.setQualifiers("+night")
+        kb.start()
+        assertEquals(MirzaFullKeyboardApp.THEME_MIRZA_DARK, themeNow())
+    }
 }

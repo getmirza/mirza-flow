@@ -77,8 +77,10 @@ object MirzaTypingDaily {
             if (empty) { dayStart = -1; return }
             if (dayStart < 0) dayStart = today
             if (today <= dayStart) return
-            outbox += props()
-            while (outbox.size > OUTBOX_MAX) outbox.removeAt(0)
+            synchronized(this) {
+                outbox += props()
+                while (outbox.size > OUTBOX_MAX) outbox.removeAt(0)
+            }
             n.fill(0)
             lm = false
             watch = 0
@@ -94,12 +96,14 @@ object MirzaTypingDaily {
                 if (sending != null) return
                 outbox.firstOrNull()?.also { sending = it } ?: return
             }
-            send(next) { ok ->
+            val done = { ok: Boolean ->
                 synchronized(this) {
                     sending = null
                     if (ok) outbox.remove(next)
                 }
             }
+            // A send that throws before it answers leaves the day waiting, not stuck (review of alpha74).
+            try { send(next, done) } catch (e: Exception) { done(false) }
         }
 
         /** The old single step, for a sender that always succeeds (tests). */
