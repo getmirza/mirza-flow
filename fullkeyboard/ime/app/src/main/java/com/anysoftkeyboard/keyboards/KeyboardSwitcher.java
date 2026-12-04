@@ -456,11 +456,7 @@ public class KeyboardSwitcher {
     if (mLastSelectedKeyboardIndex < mAlphabetKeyboards.length) {
       final AnyKeyboard letters = mAlphabetKeyboards[mLastSelectedKeyboardIndex];
       if (letters != null && letters.getHeight() > 0) {
-        // A pad grows its keys to fill the height (owner, 3 Dec): keeping the letters' key height left bands between its
-        // four rows when the letters have five.
-        final int letterKeyHeight =
-            letters.getKeys().isEmpty() || isMirzaPad(keyboard) ? 0 : letters.getKeys().get(0).height;
-        keyboard.mirzaStretchToHeight(letters.getHeight(), letterKeyHeight);
+        keyboard.mirzaStretchToHeight(letters.getHeight());
       }
     }
     return keyboard;

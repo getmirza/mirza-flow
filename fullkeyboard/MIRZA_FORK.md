@@ -88,4 +88,4 @@ Build (on uln, never on the workstation; the app module is `:mirza`, `:ime:app` 
 → `mirza/build/outputs/apk/debug/mirza-debug.apk`. Emulator steps: `keyboard/EMULATOR_TESTING.md`.
 
 Arabic keys use Noto Sans Arabic (Medium, Bold) by the Noto Project, SIL Open Font License 1.1
-(`mirza/licenses/NotoSansArabic-OFL.txt`); Persian and English use Mirza's Estedad.
+(`mirza/licenses/NotoSansArabic-OFL.txt`); Persian and English keys use Vazirmatn v33.003 (Regular, Bold; `mirza/src/main/res/font/vazirmatn_*.ttf`), SIL Open Font License 1.1 (`mirza/licenses/Vazirmatn-OFL.txt`, Copyright 2015 The Vazirmatn Project Authors).

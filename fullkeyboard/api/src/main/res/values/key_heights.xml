@@ -4,4 +4,10 @@
     <integer name="key_normal_height">-1</integer>
     <integer name="key_short_height">-2</integer>
     <integer name="key_tall_height">-3</integer>
+
+    <!-- Mirza (owner, 4 Dec 2026): the number row and the space row are shorter than the letter rows (48dp), close to
+         Samsung's proportions. Every letters layout and every symbols page uses these two heights for its first and last
+         row, so the keyboard has one height in every language and on every page. -->
+    <dimen name="mirza_number_row_height">38dp</dimen>
+    <dimen name="mirza_bottom_row_height">44dp</dimen>
 </resources>

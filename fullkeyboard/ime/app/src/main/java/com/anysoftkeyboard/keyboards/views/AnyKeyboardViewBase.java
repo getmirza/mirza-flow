@@ -675,6 +675,36 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return mKeyboardName == null ? "" : mKeyboardName;
   }
 
+  /**
+   * Owner, 4 Dec 2026 (Samsung's space bar): two small arrows on either side of the language name, so the person sees
+   * that a swipe on the space bar changes the language. Drawn in the key's own coordinates, after its label.
+   */
+  private void mirzaDrawLanguageArrows(
+      Canvas canvas, AnyKey key, float labelWidth, float centerY, Paint paint) {
+    final float density = getResources().getDisplayMetrics().density;
+    final float size = 4f * density;
+    final float gap = 6f * density;
+    final float centerX = key.width / 2f;
+    final float left = centerX - labelWidth / 2f - gap;
+    final float right = centerX + labelWidth / 2f + gap;
+    final int color = paint.getColor();
+    final Paint.Style style = paint.getStyle();
+    final float strokeWidth = paint.getStrokeWidth();
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(1.5f * density);
+    canvas.drawLines(
+        new float[] {
+          left + size, centerY - size, left, centerY,
+          left, centerY, left + size, centerY + size,
+          right - size, centerY - size, right, centerY,
+          right, centerY, right - size, centerY + size,
+        },
+        paint);
+    paint.setStyle(style);
+    paint.setStrokeWidth(strokeWidth);
+    paint.setColor(color);
+  }
+
   protected static boolean isSpaceKey(final AnyKey key) {
     return key.getPrimaryCode() == KeyCodes.SPACE;
   }
@@ -1559,6 +1589,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         }
         canvas.translate(-textX, -textY);
         // (-)
+        if (keyIsSpace) mirzaDrawLanguageArrows(canvas, key, textWidth, centerY, paint);
 
         // Turn off drop shadow
         paint.setShadowLayer(0, 0, 0, 0);

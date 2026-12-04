@@ -7,7 +7,9 @@
           xmlns:ask="http://schemas.android.com/apk/res-auto"
           android:keyWidth="10%p"
           android:keyHeight="@integer/key_normal_height">
-    <Row>
+    <!-- First and last row: the heights of the letters' number row and space row (owner, 4 Dec), so the rows of this
+         page are where the rows of the letters are. -->
+    <Row android:keyHeight="@dimen/mirza_number_row_height">
         <Key android:codes="123" android:keyLabel="{"/>
         <Key android:codes="125" android:keyLabel="}"/>
         <Key android:codes="91" android:keyLabel="["/>
@@ -55,11 +57,11 @@
         <Key android:codes="@integer/key_code_arrow_right" android:keyLabel="→" android:isRepeatable="true"/>
         <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
-    <Row android:rowEdgeFlags="bottom">
+    <Row android:rowEdgeFlags="bottom" android:keyHeight="@dimen/mirza_bottom_row_height">
         <!-- The language key keeps its place and width on every page (owner, 26 Nov); the space bar is wider here. -->
         <Key ask:isFunctional="true" android:codes="@integer/key_code_keyboard_mode_change" android:keyLabel="ABC" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="44" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="46%p"/>
         <Key ask:isFunctional="true" android:codes="46" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_enter" android:keyWidth="15%p" android:keyEdgeFlags="right"/>

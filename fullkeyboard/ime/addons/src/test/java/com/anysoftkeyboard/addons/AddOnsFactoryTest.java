@@ -32,10 +32,36 @@ public class AddOnsFactoryTest {
     org.mockito.Mockito.when(faAgain.getId()).thenReturn("fa");
     org.mockito.Mockito.when(en.getId()).thenReturn("en");
     org.mockito.Mockito.when(enAgain.getId()).thenReturn("en");
-    List<AddOn> one = AddOnsFactory.oneOfEach(java.util.Arrays.asList(fa, en, enAgain, faAgain));
+    List<AddOn> one = AddOnsFactory.oneOfEach(java.util.Arrays.asList(fa, en, enAgain, faAgain), "app");
     Assert.assertEquals(2, one.size());
     Assert.assertSame("the first id keeps its place, the later copy wins", faAgain, one.get(0));
     Assert.assertSame(enAgain, one.get(1));
+  }
+
+  /**
+   * Mirza (4 Dec): a second installed build of the app (another package) has packs with the same ids. Its copy must not
+   * replace this app's own pack, wherever it comes in the list; it showed an old Persian layout on the emulator.
+   */
+  @Test
+  public void testMirzaOwnPackWinsOverAnotherPackage() {
+    AddOn own = org.mockito.Mockito.mock(AddOn.class);
+    AddOn ownAgain = org.mockito.Mockito.mock(AddOn.class);
+    AddOn other = org.mockito.Mockito.mock(AddOn.class);
+    AddOn otherOnly = org.mockito.Mockito.mock(AddOn.class);
+    for (AddOn addOn : new AddOn[] {own, ownAgain, other}) org.mockito.Mockito.when(addOn.getId()).thenReturn("fa");
+    org.mockito.Mockito.when(otherOnly.getId()).thenReturn("xx");
+    org.mockito.Mockito.when(own.getPackageName()).thenReturn("app");
+    org.mockito.Mockito.when(ownAgain.getPackageName()).thenReturn("app");
+    org.mockito.Mockito.when(other.getPackageName()).thenReturn("app.other");
+    org.mockito.Mockito.when(otherOnly.getPackageName()).thenReturn("app.other");
+    List<AddOn> afterOwn = AddOnsFactory.oneOfEach(java.util.Arrays.asList(own, other, otherOnly), "app");
+    Assert.assertEquals(2, afterOwn.size());
+    Assert.assertSame(own, afterOwn.get(0));
+    Assert.assertSame("a pack only the other package has still loads", otherOnly, afterOwn.get(1));
+    List<AddOn> beforeOwn = AddOnsFactory.oneOfEach(java.util.Arrays.asList(other, own), "app");
+    Assert.assertSame(own, beforeOwn.get(0));
+    List<AddOn> between = AddOnsFactory.oneOfEach(java.util.Arrays.asList(own, other, ownAgain), "app");
+    Assert.assertSame("this app's later copy still wins over its earlier one", ownAgain, between.get(0));
   }
 
 

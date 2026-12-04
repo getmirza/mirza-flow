@@ -31,6 +31,8 @@ class MirzaLicencesTest {
             "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",
             "https://creativecommons.org/licenses/by/4.0/", "https://wortschatz.uni-leipzig.de", "word frequencies",
             "AnySoftKeyboard", "Apache License 2.0", "Unicode License v3", "Unicode, Inc.", "MASC", "Attribution 3.0", "Tanzil Project", "OpenSubtitles", "Noto Sans Arabic", "Open Font License",
+            // The Persian and English keys' font (owner, 4 Dec): Vazirmatn, SIL OFL 1.1, with its copyright line.
+            "Vazirmatn", "The Vazirmatn Project Authors", "https://github.com/rastikerdar/vazirmatn",
             // The next-word model (owner, 1 Dec 2026: shipped in every build) names every text it learned from.
             "Reza2kn/persian-asr-text-2.69M-deduped", "Maral/conversational-persian-subtitles", "Kamtera/Persian-conversational-dataset",
             "aictsharif/persian-sentiment-comments", "yeganehmohammadi98/persian-multi-source-corpus", "mohammadkrb/fineweb2-HQ-persian",
@@ -47,7 +49,7 @@ class MirzaLicencesTest {
             // The complete source of libqalam_tinyasr.so is public on our site (GPL, 4 Dec): the repository is private.
             "https://getmirza.ir/app/engine/source/qalam-tinyasr-source-5144cc9d.tar.gz")) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()
-        for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
+        for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt", "Vazirmatn", "Vazirmatn-OFL.txt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
     }
 
     @Test

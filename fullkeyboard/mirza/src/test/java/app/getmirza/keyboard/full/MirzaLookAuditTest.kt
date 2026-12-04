@@ -124,9 +124,10 @@ class MirzaLookAuditTest {
         val strings = File("../addons/languages/arabic/pack/src/main/res/values/arabic_pack_strings_dont_translate.xml").readText()
         assertTrue(strings.contains("<string name=\"arabic_keyboard\">العربية</string>"))
         val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
-        assertTrue(service.contains("if (arabic) R.font.noto_sans_arabic_medium else DictR.font.estedad_medium"))
+        assertTrue(service.contains("if (arabic) R.font.noto_sans_arabic_medium else R.font.vazirmatn_regular"))
+        assertTrue(File("src/main/res/font/vazirmatn_regular.ttf").isFile)
+        assertTrue(File("licenses/Vazirmatn-OFL.txt").isFile)
         assertTrue(File("src/main/res/font/noto_sans_arabic_medium.ttf").isFile)
-        assertFalse(service.contains("vazir", ignoreCase = true))
     }
 
     /**

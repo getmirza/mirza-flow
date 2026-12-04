@@ -91,6 +91,10 @@ object MirzaLicences {
 
     val FONT = "Arabic keys: Noto Sans Arabic by the Noto Project, SIL Open Font License 1.1, https://openfontlicense.org"
 
+    /** The Persian and English keys' typeface (owner, 4 Dec 2026): Vazirmatn v33.003, Regular and Bold. */
+    val VAZIRMATN = "Persian and English keys: Vazirmatn v33.003 (https://github.com/rastikerdar/vazirmatn), " +
+        "Copyright 2015 The Vazirmatn Project Authors, SIL Open Font License 1.1, https://openfontlicense.org"
+
     /** Offline speech to text (alpha73): the model is downloaded, the engine is built into the app (owner accepted the GPL, 3 Dec). */
     val RIZEH_ASR = "Offline speech to text: the Shenava Rizeh v1.5 model (Reza2kn/Shenava-Rizeh-v1.5, " +
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5), GPL-3.0-or-later, downloaded on request; Mirza serves an unchanged copy. " +
@@ -161,6 +165,7 @@ object MirzaLicences {
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
         Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),
         Notice(tr("قلم عربی کلیدها", "Arabic key font"), tr("Noto Sans Arabic، مجوز SIL OFL 1.1", "Noto Sans Arabic, SIL OFL 1.1"), FONT),
+        Notice(tr("قلم فارسی کلیدها", "Persian key font"), tr("Vazirmatn، مجوز SIL OFL 1.1", "Vazirmatn, SIL OFL 1.1"), VAZIRMATN),
     )
 
     private fun view(activity: Activity): View = activity.card(padV = 4) {
