@@ -328,7 +328,7 @@ class VoicePanel(
                         return
                     }
                     insertDictation(written)
-                    if (origin.onDevice) offlineWritten()
+                    if (origin.onDevice && !liveDropped) offlineWritten() // kept only ([dropLive]): nothing was written
                 }
 
                 override fun post(block: () -> Unit) {
@@ -407,6 +407,7 @@ class VoicePanel(
         heardRaw = null
         notWritten = null
         liveDropped = false
+        recordCount++
         recordSession = editorSession
         englishRecordSession = editorSession.takeIf { englishActive() }
     }
@@ -493,12 +494,20 @@ class VoicePanel(
      * dictation runs: the words shown are the app's now, and the dictation's result goes to Recent Dictations only
      * (owner rule, 4 Dec).
      */
+    private fun listening() = controller.state.let { it == DictationState.Connecting || it is DictationState.Recording || it is DictationState.AsyncRecording }
+
     private fun dropForNewInput() {
         val state = controller.state
         if (state is DictationState.Idle || state is DictationState.Failed) return
         dropLive()
-        if (state is DictationState.Finishing || state == DictationState.Cleaning) controller.leaveField() else controller.acceptNow(write = false)
+        val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
+        if (waiting) controller.leaveField()
+        // The dictation goes on and its text will be kept only: the panel says so once it is over, never silent.
+        if (waiting || !controller.acceptNow(write = false)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
     }
+
+    /** Counts the recordings: work put off for one dictation never acts on the next ([showLiveInField]). */
+    private var recordCount = 0
 
     /**
      * The English review of [text] could not show, or ended without the person's choice written (V4 review 1): the
@@ -506,7 +515,7 @@ class VoicePanel(
      */
     fun writeUnreviewed(text: String) {
         insertDictation(text, recent = false)
-        if (reviewOnDevice) offlineWritten()
+        if (reviewOnDevice && !liveDropped) offlineWritten()
         reviewOnDevice = false
         statusView?.showTail(UNREVIEWED, STATUS_LINES)
     }
@@ -758,6 +767,9 @@ class VoicePanel(
         // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
         // dictation goes on. The words there are no longer composing text for sure ([liveSettled]); review of 4 Dec.
         if (ready && restarting && liveInField && fieldHoldsLive()) { liveSettled = true; liveSeen = false }
+        // The same field restarted with nothing of the dictation in it yet (no words, or words shown in the panel only),
+        // and the person still speaks: nothing of theirs was taken, so the dictation goes on (review 2 of 4 Dec).
+        else if (ready && restarting && !liveInField && !liveDropped && listening()) Unit
         else if (ready) dropForNewInput()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
@@ -1919,7 +1931,12 @@ class VoicePanel(
                 // A failure keeps the words already shown ([keepLive]); a cancel takes them out (the controller hands
                 // them to Recent Dictations).
                 if (state is DictationState.Failed && !controller.cancelPending) keepLive(ic)
-                else if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
+                else if (liveInField) {
+                    // Settled words are no composing text any more: they are taken out by reading the field.
+                    if (liveSettled) composeOverLive(ic, "") else ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    liveInField = false
+                }
                 return
             }
             else -> return
@@ -1932,7 +1949,12 @@ class VoicePanel(
         if (liveInField && liveSettled) {
             if (live == liveText) return
             // Not there any more: the app took the words. This drawing is the controller's own call, so its end waits a turn.
-            if (!composeOverLive(ic, live)) { dropLive(); main.post { liveTaken() }; return }
+            if (!composeOverLive(ic, live)) {
+                dropLive()
+                val record = recordCount
+                main.post { if (record == recordCount) liveTaken() }
+                return
+            }
         } else {
             ic.setComposingText(live, 1)
         }

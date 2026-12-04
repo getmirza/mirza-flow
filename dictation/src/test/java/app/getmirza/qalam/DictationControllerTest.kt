@@ -121,6 +121,21 @@ class DictationControllerTest {
         assertEquals(640, ports.asyncAudio!!.size)
     }
 
+    // Review 2 of 4 Dec: a link that opened once may have been heard by the server; a later link of the same recording
+    // that does not open is retried with the server, and the phone never writes the same audio too.
+    @Test
+    fun `the link opened once, dropped, and the next one never opens - the phone is not used`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.listener!!.onFailure(RuntimeException("net"))
+        assertEquals("a second server link", 2, ports.openCount)
+        ports.listener!!.onFailure(RuntimeException("no route to host"))
+
+        assertEquals("the phone is not used once a server session opened", 0, ports.phoneOpened)
+        assertEquals("the server is tried again", 3, ports.openCount)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()

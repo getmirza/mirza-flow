@@ -907,6 +907,109 @@ class MirzaLostDictationTest {
         assertTrue("the words are in recent dictations: $recent", "سلام خوبی" in recent)
     }
 
+    // ---- Review 2 of 4 Dec: an input restart with nothing of the dictation in the field is not the person moving on ----
+
+    @Test
+    fun `the same field restarts its input before the first words - the dictation goes on and is written`() {
+        answer = "سلام، خوبی؟"
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        settle()
+        kb.im.restartInput(field, kb.textField())
+        settle()
+        assertTrue("still listening: $buttons", stopName in buttons)
+        link!!.onMessage(ServerMessage.Final("سلام خوبی"))
+        settle()
+        assertEquals("the words show in the field", "سلام خوبی", field.value)
+        stop()
+        untilDone()
+        assertEquals("سلام، خوبی؟", field.value)
+    }
+
+    /** The words are shown in the panel only (the voice keyboard's way): a restart of the same field takes nothing of theirs. */
+    @Test
+    fun `the same field restarts its input while the words are in the panel only - the dictation goes on and is written`() {
+        AppIdentity.liveTextInField = false
+        answer = "سلام، خوبی؟"
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        link!!.onMessage(ServerMessage.Final("سلام خوبی"))
+        settle()
+        assertEquals("nothing in the field yet", "", field.value)
+        kb.im.restartInput(field, kb.textField())
+        settle()
+        assertTrue("still listening: $buttons", stopName in buttons)
+        stop()
+        untilDone()
+        assertEquals("سلام، خوبی؟", field.value)
+    }
+
+    /** The words were settled by an input restart; a cancel still takes them out, and taking it back writes them once. */
+    @Test
+    fun `the same field restarts its input, then a cancel is taken back - the words are in the field once`() {
+        app.getmirza.qalam.Prefs(context).cleanupEnabled = false
+        try {
+            speak("سلام خوبی")
+            kb.tap(kb.voiceView, stopName)
+            appRestartsInput()
+            val button = kb.buttons(kb.voiceView).first { kb.name(it) == cancelName }
+            button.performClick()
+            link!!.onMessage(ServerMessage.Finished("tr1"))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("cancelled: the words are taken out", "", field.value)
+            button.performClick() // taken back
+            settle()
+            assertEquals("سلام خوبی", field.value)
+        } finally {
+            app.getmirza.qalam.Prefs(context).cleanupEnabled = true
+        }
+    }
+
+    /**
+     * The person cancelled the wait, the input restarted with the words gone from the field, and the cancel was taken
+     * back: the text is kept only. The panel says so, and nothing is noted as written offline.
+     */
+    @Test
+    fun `a text kept back after an input restart - the panel says it was not written, and no offline note is made`() {
+        var offlineNotes = 0
+        val before = panel.offlineWritten
+        panel.offlineWritten = { offlineNotes++ }
+        panel.openLink = { listener, _, _, _ ->
+            link = listener
+            object : RealtimeSession() { // the phone's own engine
+                override val onDevice: Boolean get() = true
+                override val model get() = app.getmirza.qalam.OfflineModelInfo("test-fa", "fa")
+                override fun sendAudio(buffer: ByteArray, length: Int) = Unit
+                override fun queuedBytes(): Long = 0
+                override fun end() = Unit
+                override fun cancel() = Unit
+            }
+        }
+        val prefs = app.getmirza.qalam.Prefs(context)
+        prefs.cleanupEnabled = false
+        try {
+            speak("سلام خوبی")
+            kb.tap(kb.voiceView, stopName) // Finishing: the engine's end has not come yet
+            val button = kb.buttons(kb.voiceView).first { kb.name(it) == cancelName }
+            button.performClick() // cancelled; it can be taken back for a second
+            field.holdReports = true
+            field.appReplace("") // the app cleared its text box, and the keyboard hears only of the restart
+            field.dropHeldReports()
+            kb.im.restartInput(field, kb.textField())
+            link!!.onMessage(ServerMessage.Finished(null))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            button.performClick() // the cancel is taken back: the text heard would be written now
+            settle()
+            assertEquals("nothing is written into the restarted field", "", field.value)
+            assertTrue("the words are in recent dictations: $recent", recent.any { "سلام خوبی" in it })
+            assertEquals("never silent", notWritten, status)
+            assertEquals("nothing was written, so nothing is noted as written offline", 0, offlineNotes)
+        } finally {
+            prefs.cleanupEnabled = true
+            panel.offlineWritten = before
+        }
+    }
+
     // ---- Owner, 4 Dec: cleanup always runs in the fast mode; a stored «دقیق» choice is ignored --------------------------
 
     @Test

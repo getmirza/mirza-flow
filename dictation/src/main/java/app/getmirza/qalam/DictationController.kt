@@ -295,6 +295,8 @@ class DictationController(
     private val transcript = TranscriptAccumulator()
     @Volatile private var session: RealtimeSession? = null
     private var hasOpenedSession = false
+    /** A link of this recording opened at some time; unlike [hasOpenedSession], a new link does not clear it. */
+    private var everOpened = false
     private var releasedWhileConnecting = false
 
     /** Connection-retry bookkeeping. */
@@ -341,6 +343,7 @@ class DictationController(
         operationId = Report.newOperationId()
         releasedWhileConnecting = false
         hasOpenedSession = false
+        everOpened = false
         retryCount = 0
         hintsRetried = false
         stoppedByPerson = false
@@ -624,11 +627,12 @@ class DictationController(
      * The link never opened for this recording: the phone's own engine takes the recording over, with the audio said so
      * far replayed into it (owner, 4 Dec: no internet, the offline model is on the phone). False when the phone has none.
      * Also after the person let go while the link was still awaited: the recording is whole, and the phone's engine is
-     * told so (review of 4 Dec). Never once a server session opened or the audio went as one file.
+     * told so (review of 4 Dec). Never once a link of this recording opened ([everOpened]: the server may have heard it,
+     * also when a later link does not open) or the audio went as one file.
      */
     private fun fallBackToPhone(): Boolean {
         val released = state is DictationState.Finishing && releasedWhileConnecting && !finishedViaAsync && !inAsyncMode
-        if ((state !is DictationState.Recording && !released) || hasOpenedSession || onPhoneAttempt) return false
+        if ((state !is DictationState.Recording && !released) || everOpened || onPhoneAttempt) return false
         val mine = ++generation
         val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
         report("dictation_phone_fallback", "link did not open; the phone's engine takes this recording")
@@ -742,6 +746,7 @@ class DictationController(
 
     private fun handleOpen() {
         hasOpenedSession = true
+        everOpened = true
         if (releasedWhileConnecting) finish()
     }
 
