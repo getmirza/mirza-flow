@@ -70,67 +70,20 @@ class ParenthesesTest {
 
     // ---- the rules ----
 
-    // Owner, 2 Dec (emulator, Chrome's address bar): «سلام (خوبی)» came out reversed. An address bar is mostly a
-    // search box; after a Persian word the key writes the shape it shows, as in a text field.
-    @Test
-    fun `پ۱۴ in an address bar a parenthesis after a persian word writes the shape it shows, an address stays plain`() {
-        assertEquals(')'.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.URL, persianBefore = true))
-        assertEquals('('.code, MirzaParentheses.written(')'.code, rtlKeys = true, FieldKind.URL, persianBefore = true))
-        assertEquals('('.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.URL, persianBefore = false))
-        assertEquals('('.code, MirzaParentheses.written('('.code, rtlKeys = false, FieldKind.URL, persianBefore = true))
-        for (kind in listOf(FieldKind.PASSWORD, FieldKind.EMAIL, FieldKind.PHONE, FieldKind.NUMBER, FieldKind.CARD, FieldKind.ONE_TIME_CODE)) {
-            assertEquals("$kind", '('.code, MirzaParentheses.written('('.code, rtlKeys = true, kind, persianBefore = true))
-        }
-        assertTrue(MirzaParentheses.persianBefore("سلام "))
-        assertTrue(MirzaParentheses.persianBefore("hello سلام ۱۲ "))
-        assertFalse(MirzaParentheses.persianBefore("example.com/"))
-        assertFalse(MirzaParentheses.persianBefore("سلام\nhello "))
-        assertFalse(MirzaParentheses.persianBefore("سلام\n"))
-        assertFalse(MirzaParentheses.persianBefore(""))
-    }
-
     /**
-     * Rule 1 changed by the owner, 3 Dec (not a weakening): on the Persian keys in Persian text either key opens or
-     * closes by the text before the cursor; the shape on the key decides only when the app gives no text.
+     * Rule 1, changed by the owner on 4 Dec 2026 (not a weakening; it replaces the shape rule and the 3 Dec context
+     * rule): the key labelled «(» always stores U+0028 and the key labelled «)» always U+0029. So «سلام (خوبی)» is
+     * stored in the order a writer presses the keys, and a right-to-left line draws the opening one as «)» at the
+     * right of the enclosed word: the Persian shape.
      */
     @Test
-    fun `پ۱۴ on the persian keys either parenthesis key opens or closes by the text before it`() {
-        for (key in listOf('('.code, ')'.code)) {
-            fun w(before: String, kind: FieldKind = FieldKind.TEXT, persianBefore: Boolean = false) =
-                MirzaParentheses.written(key, rtlKeys = true, kind, persianBefore, before).toChar()
-            assertEquals("start of the field", '(', w(""))
-            assertEquals("after a space", '(', w("سلام "))
-            assertEquals("start of a line", '(', w("سلام\n"))
-            assertEquals("after an opening bracket", '(', w("سلام ("))
-            assertEquals("after a word, one open", ')', w("سلام (خوب"))
-            assertEquals("nested", ')', w("سلام ((خوب)"))
-            assertEquals("after a space while one is open", ')', w("سلام (خوب "))
-            assertEquals("all closed, after a space", '(', w("سلام (خوب) "))
-            assertEquals("a list marker", ')', w("الف"))
-            assertEquals("a list marker on a new line", ')', w("سلام\n۱"))
-            assertEquals("a lone closing one after a word", ')', w("من"))
-            assertEquals("a bracket open on an earlier line does not count", '(', w("(سلام\n"))
-            assertEquals("after the keyboard's mark and its bracket", ')', w("${MirzaParentheses.RLM}(hello"))
-            assertEquals("address bar after a persian word", '(', w("سلام ", FieldKind.URL, persianBefore = true))
-            assertEquals("address bar, an address", key.toChar(), w("example.com/", FieldKind.URL))
-            assertEquals("english keys", key.toChar(), MirzaParentheses.written(key, rtlKeys = false, FieldKind.TEXT, before = "سلام ").toChar())
-            assertEquals("password", key.toChar(), MirzaParentheses.written(key, rtlKeys = true, FieldKind.PASSWORD, before = "سلام ").toChar())
-        }
-        for (other in "[]<>{}«»") assertEquals(other.code, MirzaParentheses.written(other.code, rtlKeys = true, FieldKind.TEXT, before = "سلام "))
-    }
-
-    /** Without the text before the cursor (the app gives none) the shape on the key still decides. */
-    @Test
-    fun `پ۱۴ on the persian keys a parenthesis key writes the other character, in a text field only`() {
-        assertEquals(')'.code, MirzaParentheses.written('('.code, rtlKeys = true, FieldKind.TEXT))
-        assertEquals('('.code, MirzaParentheses.written(')'.code, rtlKeys = true, FieldKind.TEXT))
-        assertEquals('('.code, MirzaParentheses.written('('.code, rtlKeys = false, FieldKind.TEXT))
-        assertEquals(')'.code, MirzaParentheses.written(')'.code, rtlKeys = false, FieldKind.TEXT))
-        for (kind in FieldKind.values().filter { it != FieldKind.TEXT }) {
-            assertEquals("$kind", '('.code, MirzaParentheses.written('('.code, rtlKeys = true, kind))
-            assertEquals("$kind", ')'.code, MirzaParentheses.written(')'.code, rtlKeys = true, kind))
-        }
-        for (other in "[]<>{}«»ا a1۱") assertEquals(other.code, MirzaParentheses.written(other.code, rtlKeys = true, FieldKind.TEXT))
+    fun `پ۱۴ the stored opening and closing parentheses read right and are drawn in the persian shape`() {
+        val text = "سلام (خوبی)"
+        assertEquals('('.code, text.codePointAt(5))
+        assertEquals(')'.code, text.codePointAt(10))
+        for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT, LEFT_TO_RIGHT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
+        assertEquals("U+0028 is drawn «)» at the right of the word", ')', BidiReading.shape(text, 5, FIRST_LETTER))
+        assertEquals("U+0029 is drawn «(» at its left", '(', BidiReading.shape(text, 10, FIRST_LETTER))
     }
 
     @Test

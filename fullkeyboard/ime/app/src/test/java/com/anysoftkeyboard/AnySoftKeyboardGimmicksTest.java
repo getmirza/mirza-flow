@@ -785,8 +785,10 @@ public class AnySoftKeyboardGimmicksTest extends AnySoftKeyboardBaseTest {
     Assert.assertEquals("()", inputConnection.getCurrentTextInInputConnection());
   }
 
+  // Mirza (owner, 4 Dec 2026, spec پ۱۴): each key writes what its label means on a right-to-left keyboard too; the
+  // engine no longer reverses the parenthesis (an owner-driven change of the rule).
   @Test
-  public void testPrintsParenthesisReversedWithRTLKeyboard() {
+  public void testPrintsParenthesisAsIsWithRTLKeyboard() {
     TestInputConnection inputConnection = getCurrentTestInputConnection();
 
     AnyKeyboard fakeRtlKeyboard =
@@ -795,9 +797,9 @@ public class AnySoftKeyboardGimmicksTest extends AnySoftKeyboardBaseTest {
     mAnySoftKeyboardUnderTest.onAlphabetKeyboardSet(fakeRtlKeyboard);
 
     mAnySoftKeyboardUnderTest.simulateKeyPress('(');
-    Assert.assertEquals(")", inputConnection.getCurrentTextInInputConnection());
+    Assert.assertEquals("(", inputConnection.getCurrentTextInInputConnection());
     mAnySoftKeyboardUnderTest.simulateKeyPress(')');
-    Assert.assertEquals(")(", inputConnection.getCurrentTextInInputConnection());
+    Assert.assertEquals("()", inputConnection.getCurrentTextInInputConnection());
   }
 
   @Test
