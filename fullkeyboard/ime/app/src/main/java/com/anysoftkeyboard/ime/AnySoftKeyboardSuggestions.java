@@ -835,14 +835,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   protected void handleSeparator(int primaryCode) {
     performUpdateSuggestions();
-    // Issue 146: Right to left languages require reversed parenthesis
-    if (!getCurrentAlphabetKeyboard().isLeftToRightLanguage()) {
-      if (primaryCode == (int) ')') {
-        primaryCode = (int) '(';
-      } else if (primaryCode == (int) '(') {
-        primaryCode = (int) ')';
-      }
-    }
+    // Mirza (owner, 4 Dec 2026, spec پ۱۴): no reversed parenthesis on right-to-left keyboards. The key labelled «(»
+    // writes U+0028 and the key labelled «)» writes U+0029; the text layout draws them mirrored in a right-to-left line.
     // will not show next-word suggestion in case of a new line or if the separator is a
     // sentence separator.
     final boolean wasPredicting = isCurrentlyPredicting();
