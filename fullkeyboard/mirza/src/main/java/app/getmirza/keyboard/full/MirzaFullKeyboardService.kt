@@ -337,9 +337,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     @androidx.annotation.VisibleForTesting internal val shownLook: String? get() = builtLook
 
     override fun onCreateInputView(): View {
-        // The keys' theme follows this service's own configuration when the view is made (review of alpha73: after a
-        // night-mode change the application's look could still be the old one, and a light phone got dark keys).
-        MirzaLook.apply(this)
+        // The theme is not switched here (alpha74: switching it while the view was being made left the new view without
+        // keys, an empty panel under the top bar); onConfigurationChanged sets it for the new look first.
         builtLook = MirzaLook.key(this)
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
@@ -647,7 +646,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
+        // The keys' theme for the new look, from this service's own configuration (the application's can still be the
+        // old one: a light phone got dark keys, review of alpha73), before Android makes the view again.
+        MirzaLook.apply(this)
         // Android makes the input view again here (no handled config changes in mirza_full_method.xml) and starts it
         // on the field when it is shown. A second view made after that has no keys: the empty panel after night mode
         // was switched (emulator, 3 Dec; MirzaNightModeKeysTest).

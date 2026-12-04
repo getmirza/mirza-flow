@@ -101,4 +101,21 @@ class MirzaNightModeKeysTest {
         kb.closeAndOpen()
         assertKeysShown("opened again")
     }
+
+    // alpha74 (emulator, 4 Dec): after night mode was switched, only the top bar showed over an empty full screen. The
+    // keys' theme was switched while the input view was being made (alpha73 review fix), and the new view stood without
+    // keys; without that switch the keys showed both ways. Making the view must not switch the theme; the theme follows
+    // the phone's look when the configuration changes, before Android makes the view again.
+    @Test
+    fun `making the view does not switch the keys' theme, the configuration change does`() {
+        phoneLook("+notnight")
+        val factory = com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardThemeFactory(kb.service)
+        factory.setAddOnEnabled(MirzaFullKeyboardApp.THEME_MIRZA_LIGHT, true)
+        RuntimeEnvironment.setQualifiers("+night")
+        kb.service.onCreateInputView()
+        assertEquals("making the view left the theme alone", MirzaFullKeyboardApp.THEME_MIRZA_LIGHT, themeNow())
+        kb.service.onConfigurationChanged(kb.service.resources.configuration)
+        kb.settle()
+        assertEquals("the change of look switched it", MirzaFullKeyboardApp.THEME_MIRZA_DARK, themeNow())
+    }
 }
