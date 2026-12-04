@@ -26,8 +26,9 @@ import org.robolectric.annotation.Config
 
 /**
  * Owner, 4 Dec (alpha75): the sign-in had no link to the terms. Under the ways in, one small line: by signing in you
- * accept the terms and the privacy policy (each a link of its own, 48 dp tall, read by the screen reader), and that
- * online dictation sends the voice to Mirza's server. The keyboard apps link their own privacy page.
+ * accept the terms and the privacy policy (each a link of its own, 48 dp tall, read by the screen reader). The keyboard
+ * apps link their own privacy page. Owner, 4 Dec (after alpha75): no sentence about the server; on the welcome step the
+ * line is at the bottom of the screen.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class, qualifiers = "w411dp-h891dp-mdpi")
@@ -53,8 +54,9 @@ class MirzaSignInTermsTest {
     private fun assertCaption(root: View, opened: () -> Intent?) {
         val line = caption(root)
         assertEquals("با ورود، شرایط استفاده و حریم خصوصی را می‌پذیرید.", line.text.toString())
+        // Owner, 4 Dec (after alpha75): the sentence about the voice going to the server is gone.
         val all = texts(root).joinToString(" ")
-        assertTrue(all, all.contains("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود."))
+        assertTrue(all, !all.contains("صدا برای نوشتن به سرور"))
         assertTrue("a tall tap area", line.minHeight >= (48 * context.resources.displayMetrics.density).toInt())
         val spans = (line.text as android.text.Spanned).let { t -> t.getSpans(0, t.length, android.text.style.ClickableSpan::class.java).sortedBy { t.getSpanStart(it) } }
         val expected = listOf("شرایط استفاده" to "https://getmirza.ir/terms", "حریم خصوصی" to "https://getmirza.ir/privacy/keyboard")
@@ -91,12 +93,56 @@ class MirzaSignInTermsTest {
         assertCaption(activity.window.decorView) { shadowOf(activity).nextStartedActivity }
     }
 
-    @Test fun `the welcome step has the same line under the ways in`() {
+    @Test fun `the welcome step has the same line, at the bottom of the screen`() {
         Prefs(context).onboardingCompleted = false
         Prefs(context).onboardingStep = "WELCOME"
         val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
         idle()
         assertCaption(activity.window.decorView) { shadowOf(activity).nextStartedActivity }
+        // Owner, 4 Dec (after alpha75): the line is at the very bottom of the screen, under the offline card, not in
+        // the online card.
+        val root = activity.window.decorView
+        val line = caption(root)
+        val offline = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
+        fun top(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[1]
+        assertTrue("under the offline link", top(line) > top(offline))
+        val google = views(root).first { it.contentDescription?.toString()?.contains("تلگرام") == true } // a way in of the online card
+        assertTrue("not in the online card", generateSequence(line.parent) { it.parent }.none { p -> p is ViewGroup && views(p).contains(google) && views(p).contains(offline).not() })
+    }
+
+    // Owner, 4 Dec (after alpha75): «ادامه‌ی آفلاین» is a plain link, not a button, and the offline line is one line.
+    @Test fun `the welcome step's offline way is a plain link with a one-line description`() {
+        Prefs(context).onboardingCompleted = false
+        Prefs(context).onboardingStep = "WELCOME"
+        val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
+        idle()
+        val root = activity.window.decorView
+        val link = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
+        // Centred in its card (owner, 4 Dec).
+        val card = link.parent as View
+        assertEquals("centred", (card.width - link.width) / 2.0, link.left.toDouble(), 2.0)
+        // A link: the accent colour (an outlined button writes in the text colour).
+        assertEquals(app.getmirza.qalam.MirzaTokens.Accent.primary, link.currentTextColor)
+        assertTrue("tall enough to tap", link.minHeight >= (48 * context.resources.displayMetrics.density).toInt())
+        val line = views(root).filterIsInstance<TextView>().single { it.text.toString().startsWith("رایگان برای همیشه") }
+        assertEquals("رایگان برای همیشه، بدون حساب، روی خود گوشی.", line.text.toString())
+        assertEquals("one line, nothing cut", 1, line.lineCount)
+        assertEquals("nothing cut", 0, line.layout.getEllipsisCount(0))
+        // Not clicked here: the offline way starts the real model download (OnboardingFlowTest covers where it goes);
+        // on CI that download held the suite until its time ran out.
+        assertTrue("the link answers a tap", link.isClickable && link.hasOnClickListeners())
+    }
+
+    // Review: on a small phone with larger text the offline line wraps; it is never cut.
+    @Test @Config(qualifiers = "w360dp-h640dp-mdpi") fun `the offline line is never cut on a small phone with large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        Prefs(context).onboardingCompleted = false
+        Prefs(context).onboardingStep = "WELCOME"
+        val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
+        idle()
+        val line = views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString().startsWith("رایگان برای همیشه") }
+        assertTrue((0 until line.lineCount).all { line.layout.getEllipsisCount(it) == 0 })
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     // Review of alpha75: the phone-number and code steps redraw the panel; the line stays.

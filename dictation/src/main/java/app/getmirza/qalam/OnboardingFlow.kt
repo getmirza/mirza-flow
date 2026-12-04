@@ -144,14 +144,13 @@ object OnboardingFlow {
     /** The keyboard app's welcome: the two ways to dictate, said plainly (owner, 3 Dec). */
     data class WelcomeChoices(val onlineTitle: String, val onlineLine: String, val offlineTitle: String, val offlineLine: String, val offlineAction: String)
 
-    /** [offlineMb]: what the offline choice downloads once (model and engine), or null when not known. */
-    fun welcomeChoices(offlineMb: Int?): WelcomeChoices = WelcomeChoices(
+    /** The welcome's two choices; the offline download's size is said on the download step (owner, 4 Dec). */
+    fun welcomeChoices(): WelcomeChoices = WelcomeChoices(
         onlineTitle = tr("آنلاین", "Online"),
         onlineLine = tr("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", "Best quality and tidy text. Sign in for a free week."),
         offlineTitle = tr("آفلاین", "Offline"),
-        offlineLine = offlineMb?.takeIf { it > 0 }?.let {
-            Dates.persianDigits(tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار حدود $it مگابایت دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download of about $it MB."))
-        } ?: tr("رایگان برای همیشه و بدون حساب. حرف شما روی خود گوشی نوشته می‌شود؛ یک بار دانلود.", "Free for ever, no account. Your speech is written on the phone itself; one download."),
+        // Owner, 4 Dec (after alpha75): one line; the download size is said on the download step.
+        offlineLine = tr("رایگان برای همیشه، بدون حساب، روی خود گوشی.", "Free for ever, no account, on the phone itself."),
         offlineAction = tr("ادامه‌ی آفلاین", "Continue offline"),
     )
 

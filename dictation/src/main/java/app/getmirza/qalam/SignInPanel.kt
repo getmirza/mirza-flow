@@ -45,6 +45,8 @@ class SignInPanel(
     private val compact: Boolean = false,
     /** The first way in is the screen's main button, filled (owner, 3 Dec: three outlined buttons were no call to action). */
     private val leadPrimary: Boolean = false,
+    /** The terms line under the ways in; the welcome step puts it at the bottom of the screen instead (owner, 4 Dec). */
+    private val showTerms: Boolean = true,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-sign-in") }
@@ -123,49 +125,17 @@ class SignInPanel(
             body.addView(byTelegram, stacked())
             body.addView(byPhone, stacked())
         }
-        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        if (showTerms) body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         setStatus(null)
     }
 
     /**
      * Under the ways in (owner, 4 Dec): what signing in accepts, with the terms and the privacy policy each a link of its
-     * own (48 dp tall, read by the screen reader), and that online dictation sends the voice to Mirza's server. Small and
-     * quiet: it does not compete with the main button.
+     * own (48 dp tall, read by the screen reader). Small and quiet: it does not compete with the main button. Owner,
+     * 4 Dec (after alpha75): no sentence about the voice and the server here.
      */
-    private fun terms() = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        val links = listOf(tr("شرایط استفاده", "Terms") to Legal.TERMS_URL, tr("حریم خصوصی", "Privacy policy") to Legal.privacyUrl(activity))
-        val open = { url: String -> runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Unit }
-        // One wrapping line, read as one sentence (review of alpha75: five fixed pieces overflowed at 360 dp with large
-        // text and were read as fragments); its two links are spans, and an action each for the screen reader.
-        val sentence = tr("با ورود، %1\$s و %2\$s را می‌پذیرید.", "By signing in you accept the %1\$s and %2\$s.")
-        val text = android.text.SpannableStringBuilder()
-        var rest = sentence
-        for ((k, link) in links.withIndex()) {
-            val marker = "%${k + 1}\$s"
-            text.append(rest.substringBefore(marker))
-            val start = text.length
-            text.append(link.first)
-            text.setSpan(object : android.text.style.ClickableSpan() {
-                override fun onClick(widget: View) = open(link.second)
-                override fun updateDrawState(ds: android.text.TextPaint) { ds.color = MirzaTokens.Accent.primary; ds.isUnderlineText = true }
-            }, start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            rest = rest.substringAfter(marker)
-        }
-        text.append(rest)
-        addView(activity.text(text, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
-            gravity = Gravity.CENTER
-            movementMethod = android.text.method.LinkMovementMethod.getInstance()
-            // A tall line: a tap on a link a little above or below it still reaches it (48 dp).
-            minHeight = activity.dp(48)
-            setPadding(0, activity.dp(10), 0, activity.dp(10))
-            for ((label, url) in links) androidx.core.view.ViewCompat.addAccessibilityAction(this, tr("باز کردن $label", "Open $label")) { _, _ -> open(url); true }
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(activity.text(tr("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود.", "In online dictation, the voice is sent to Mirza's server to be turned into text."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
-    }
+    private fun terms(): View = signInTermsLine(activity)
+
 
     private fun method(label: String, logo: View, lead: Boolean = false, onClick: () -> Unit) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -208,7 +178,7 @@ class SignInPanel(
         }
         body.addView(primary(tr("ارسال کد", "Send code")) { askCode() }, stacked())
         body.addView(textButton(tr("برگشت", "Back")) { showChoices() }, stacked())
-        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
+        if (showTerms) body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
     }
 
     private fun askCode() {
@@ -271,7 +241,7 @@ class SignInPanel(
         resend = textButton("") { requestCode(pictureAnswer) }
         body.addView(resend, stacked())
         body.addView(textButton(tr("تغییر شماره", "Change number")) { stopWatch(); phoneStep() }, stacked())
-        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
+        if (showTerms) body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) // review of alpha75
         seconds = RESEND_SECONDS
         renderResend()
         main.removeCallbacks(ticker)
@@ -470,3 +440,39 @@ class SignInPanel(
         const val MAX_CODE_LENGTH = 8
     }
 }
+
+/**
+ * The sign-in terms line on its own: by signing in you accept the terms and the privacy policy, each a link (48 dp tall,
+ * read by the screen reader). The welcome step shows it at the bottom of the screen (owner, 4 Dec, after alpha75).
+ */
+fun signInTermsLine(activity: Activity): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        val links = listOf(tr("شرایط استفاده", "Terms") to Legal.TERMS_URL, tr("حریم خصوصی", "Privacy policy") to Legal.privacyUrl(activity))
+        val open = { url: String -> runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Unit }
+        // One wrapping line, read as one sentence (review of alpha75: five fixed pieces overflowed at 360 dp with large
+        // text and were read as fragments); its two links are spans, and an action each for the screen reader.
+        val sentence = tr("با ورود، %1\$s و %2\$s را می‌پذیرید.", "By signing in you accept the %1\$s and %2\$s.")
+        val text = android.text.SpannableStringBuilder()
+        var rest = sentence
+        for ((k, link) in links.withIndex()) {
+            val marker = "%${k + 1}\$s"
+            text.append(rest.substringBefore(marker))
+            val start = text.length
+            text.append(link.first)
+            text.setSpan(object : android.text.style.ClickableSpan() {
+                override fun onClick(widget: View) = open(link.second)
+                override fun updateDrawState(ds: android.text.TextPaint) { ds.color = MirzaTokens.Accent.primary; ds.isUnderlineText = true }
+            }, start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            rest = rest.substringAfter(marker)
+        }
+        text.append(rest)
+        addView(activity.text(text, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+            gravity = Gravity.CENTER
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            // A tall line: a tap on a link a little above or below it still reaches it (48 dp).
+            minHeight = activity.dp(48)
+            setPadding(0, activity.dp(10), 0, activity.dp(10))
+            for ((label, url) in links) androidx.core.view.ViewCompat.addAccessibilityAction(this, tr("باز کردن $label", "Open $label")) { _, _ -> open(url); true }
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
