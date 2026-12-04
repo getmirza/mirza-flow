@@ -363,7 +363,7 @@ class MirzaClipboardTilesTest {
     fun `ن۵ a pinned long number with two buttons keeps the tile size`() {
         MirzaClipVariants.digitHook = { text, _ -> Digits.pasteChoices(text, DigitShape.LATIN) }
         try {
-            val clipboard = clipboard("سلام", "شمارهٔ من ۰۹۱۲۳۴۵۶۷۸۹ است و ".repeat(10))
+            val clipboard = clipboard("سلام", "۰۹۱۲۳۴۵۶۷۸۹ - ".repeat(30))
             clipboard.store.pin(clipboard.store.items.first { it.text != "سلام" }.id, true)
             val page = page(clipboard)
             val tiles = tilesInReadingOrder(page).flatten()
