@@ -1,5 +1,7 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.keyboard.writingRow
+
 import android.content.Context
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
@@ -87,5 +89,17 @@ class MirzaOfflineHistoryTest {
         kb.idle()
         deliver("عادی", fa)
         assertEquals(listOf("عادی"), listed().map { it.text })
+    }
+
+    // Coordinator, 4 Dec: the «آفلاین» tag is shown on an item made on the phone, and not on one from the server.
+    @Test
+    fun `a dictation made on the phone shows «آفلاین» in the history, one from the server does not`() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        fun texts(v: android.view.View): List<String> = (if (v is android.widget.TextView) listOf(v.text.toString()) else emptyList()) +
+            if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        val local = OfflineDictations.asHistory(OfflineDictations.Item("سلام", null, System.currentTimeMillis()))
+        val server = app.getmirza.qalam.DictationItem("u1", "از سرور", "از سرور", "2026-12-04T02:00:00Z")
+        assertTrue(texts(activity.writingRow(local, 3)).contains("آفلاین"))
+        assertTrue(!texts(activity.writingRow(server, 3)).contains("آفلاین"))
     }
 }
