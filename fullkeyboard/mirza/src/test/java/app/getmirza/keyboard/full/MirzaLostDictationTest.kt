@@ -6,6 +6,7 @@ import app.getmirza.qalam.ApiException
 import app.getmirza.qalam.AppIdentity
 import app.getmirza.qalam.DictationEngines
 import app.getmirza.qalam.MicRecorder
+import app.getmirza.qalam.NoInternet
 import app.getmirza.qalam.RealtimeListener
 import app.getmirza.qalam.RealtimeSession
 import app.getmirza.qalam.RecentDictations
@@ -99,6 +100,7 @@ class MirzaLostDictationTest {
         MicRecorder.testInput = audio
         // An earlier test of this run may have left the on-phone engine as the last one: cleanup is skipped after it.
         DictationEngines::class.java.getDeclaredField("lastWasOffline").apply { isAccessible = true }.setBoolean(null, false)
+        DictationEngines::class.java.getDeclaredField("lastNoInternet").apply { isAccessible = true }.setBoolean(null, false)
         liveBefore = AppIdentity.liveTextInField
         AppIdentity.liveTextInField = true // as in the keyboard app (KeyboardApp)
         context.getSharedPreferences("mirza_recent_dictations", Context.MODE_PRIVATE).edit().clear().commit()
@@ -107,6 +109,12 @@ class MirzaLostDictationTest {
     @After
     fun tearDown() {
         hold?.countDown()
+        // A dictation a test left running ends here: its microphone thread must not live into the next test.
+        kb.service.onFinishInputView(true)
+        kb.waitFor("the microphone stopped") { Thread.getAllStackTraces().keys.none { it.name == "mirza-mic-test" && it.isAlive } }
+        // The engine's flags are one per process: a test that sets them leaves them as they were.
+        DictationEngines::class.java.getDeclaredField("lastNoInternet").apply { isAccessible = true }.setBoolean(null, false)
+        DictationEngines::class.java.getDeclaredField("lastWasOffline").apply { isAccessible = true }.setBoolean(null, false)
         AppIdentity.liveTextInField = liveBefore
         MicRecorder.testInput = null
         audio.delete()
@@ -720,7 +728,7 @@ class MirzaLostDictationTest {
         settle()
         field.appReplace("")
         settle()
-        link!!.onMessage(ServerMessage.Final(raw))
+        link!!.onMessage(ServerMessage.Final("")) // the server's next word-free update: the screen is drawn again
         settle()
         assertEquals("nothing typed back into the emptied field", "", field.value)
         link!!.onMessage(ServerMessage.Finished("tr1"))
@@ -786,7 +794,7 @@ class MirzaLostDictationTest {
         untilDone()
         assertEquals("the new field gets nothing", "", other.value)
         assertEquals("the old field keeps the words as said", raw, field.value)
-        assertTrue(cleaned in recent)
+        assertTrue("the cleaned text is in recent dictations", cleaned in recent)
     }
 
     /** The person moved to another field while the words are still being said: the words stay in recent dictations only. */
@@ -817,5 +825,28 @@ class MirzaLostDictationTest {
         assertEquals("speed", prefs.cleanupMode)
         dictate(cleaned)
         assertEquals(listOf("speed"), cleanupModes.toList())
+    }
+
+    // ---- Owner, 4 Dec: no internet at the start: one short line in the panel --------------------------------------------
+
+    private fun setEngineFlag(name: String, on: Boolean) =
+        DictationEngines::class.java.getDeclaredField(name).apply { isAccessible = true }.setBoolean(null, on)
+
+    @Test
+    fun `no internet with the offline model on the phone - the panel says it is written offline`() {
+        setEngineFlag("lastNoInternet", true)
+        setEngineFlag("lastWasOffline", true)
+        kb.tap(kb.voiceView, startName)
+        settle()
+        assertEquals(NoInternet.offlineWritten(), status)
+    }
+
+    @Test
+    fun `no internet and no offline model - the panel says what to do`() {
+        setEngineFlag("lastNoInternet", true)
+        setEngineFlag("lastWasOffline", false)
+        kb.tap(kb.voiceView, startName)
+        settle()
+        assertEquals(NoInternet.needsModel(), status)
     }
 }

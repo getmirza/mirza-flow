@@ -101,6 +101,15 @@ interface DictationPorts {
     /** Sends no hints for the rest of this dictation: the server refused the session, maybe for them. */
     fun dropHints() {}
 
+    /**
+     * The link did not open for this recording (no internet, a dead link): the phone's own engine takes the same
+     * recording, its audio replayed (owner, 4 Dec). Null when no model is on the phone; the usual retries apply then.
+     */
+    fun openOnPhone(listener: RealtimeListener): RealtimeSession? = null
+
+    /** False when the phone has no working network now; decided when a link fails, so the person hears why. */
+    fun online(): Boolean = true
+
     /** Marshal to the UI thread. */
     fun post(block: () -> Unit)
     fun postDelayed(delayMs: Long, block: () -> Unit)
@@ -589,23 +598,48 @@ class DictationController(
 
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
-        return ports.openSession(attemptId = operationId, listener = object : RealtimeListener {
-            override fun onOpen() {
-                ports.post { if (mine == generation) handleOpen() }
-            }
+        return ports.openSession(attemptId = operationId, listener = listenerFor(mine)).also { liveSessions += it }
+    }
 
-            override fun onMessage(message: ServerMessage) {
-                ports.post { if (mine == generation) handleMessage(message) }
-            }
+    /** The events of one link; only the link of the current [generation] is heard. */
+    private fun listenerFor(mine: Int): RealtimeListener = object : RealtimeListener {
+        override fun onOpen() {
+            ports.post { if (mine == generation) handleOpen() }
+        }
 
-            override fun onFailure(error: Throwable) {
-                ports.post { if (mine == generation) handleConnectionFailure(error) }
-            }
+        override fun onMessage(message: ServerMessage) {
+            ports.post { if (mine == generation) handleMessage(message) }
+        }
 
-            override fun onClosed() {
-                ports.post { if (mine == generation) handleClosed() }
-            }
-        }).also { liveSessions += it }
+        override fun onFailure(error: Throwable) {
+            ports.post { if (mine == generation) handleConnectionFailure(error) }
+        }
+
+        override fun onClosed() {
+            ports.post { if (mine == generation) handleClosed() }
+        }
+    }
+
+    /**
+     * The link never opened for this recording: the phone's own engine takes the recording over, with the audio said so
+     * far replayed into it (owner, 4 Dec: no internet, the offline model is on the phone). False when the phone has none.
+     */
+    private fun fallBackToPhone(): Boolean {
+        if (state !is DictationState.Recording || hasOpenedSession || onPhoneAttempt) return false
+        val mine = ++generation
+        val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
+        report("dictation_phone_fallback", "link did not open; the phone's engine takes this recording")
+        session?.cancel()
+        transcript.reset()
+        liveSessions.clear()
+        liveSessions += phone
+        onPhoneAttempt = true
+        onPhoneChosen = false
+        synchronized(audioLock) {
+            session = phone
+            asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
+        }
+        return true
     }
 
     private fun handleConnectionFailure(error: Throwable) {
@@ -624,6 +658,12 @@ class DictationController(
         if (state !is DictationState.Recording) {
             fail(errorText(error), code = UserErrors.code(error))
             return
+        }
+
+        // The link never opened: the phone's engine takes this recording; with no internet and no model, say so now.
+        if (!hasOpenedSession && !onPhoneAttempt) {
+            if (fallBackToPhone()) return
+            if (!ports.online()) return fail(NoInternet.needsModel(), code = "no_internet")
         }
 
         retryCount++

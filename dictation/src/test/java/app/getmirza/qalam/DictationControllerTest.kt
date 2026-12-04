@@ -37,6 +37,50 @@ class DictationControllerTest {
         assertEquals(listOf("سلام دنیا."), ports.committed)
     }
 
+    // Owner, 4 Dec: no internet (the link never opens) and the offline model is on the phone: the same recording goes on
+    // the phone's engine, with the audio said so far replayed into it. Nothing shows as failed.
+
+    @Test
+    fun `the link never opens and the phone has its model - the same recording goes on the phone with the audio said so far`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        ports.listener!!.onFailure(RuntimeException("no route to host"))
+
+        assertEquals("one phone session", 1, ports.phoneOpened)
+        assertEquals("the audio said so far is replayed", 640, ports.phoneSession.audio.size())
+        assertEquals(DictationState.Recording(""), controller.state)
+        assertEquals("no second server link", 1, ports.openCount)
+
+        ports.phoneListener!!.onOpen()
+        ports.frameSink!!(ByteArray(640) { 2 }, 640)
+        assertEquals("later audio goes to the phone's engine too", 1280, ports.phoneSession.audio.size())
+        ports.phoneListener!!.onMessage(ServerMessage.Final("سلام"))
+        assertEquals(DictationState.Recording("سلام"), controller.state)
+    }
+
+    @Test
+    fun `the link never opens with no internet and no model on the phone - one clear line at once, no retries`() {
+        ports.internet = false
+        controller.press()
+        ports.listener!!.onFailure(RuntimeException("no route to host"))
+
+        val failed = controller.state as DictationState.Failed
+        assertEquals(NoInternet.needsModel(), failed.message)
+        assertEquals("no second server link", 1, ports.openCount)
+    }
+
+    @Test
+    fun `a link that dropped after it opened is retried with the server, not moved to the phone`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.listener!!.onFailure(RuntimeException("net"))
+
+        assertEquals("the phone is not used for a dropped link", 0, ports.phoneOpened)
+        assertEquals("the server is tried again", 2, ports.openCount)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()
@@ -1253,6 +1297,28 @@ internal class FakePorts : DictationPorts {
 
     override fun timing(data: Map<String, Any?>) { timings.add(data) }
     override fun nowMs(): Long = clockMs
+
+    /** Owner, 4 Dec: the phone has its offline model (the fallback), and the phone has internet now. */
+    var phoneAvailable = false
+    var internet = true
+    var phoneOpened = 0
+    var phoneListener: RealtimeListener? = null
+    var phoneSession = FakeSession()
+    override fun online(): Boolean = internet
+    override fun openOnPhone(listener: RealtimeListener): RealtimeSession? {
+        if (!phoneAvailable) return null
+        phoneOpened++
+        phoneListener = listener
+        val s = FakeSession()
+        phoneSession = s
+        return object : RealtimeSession() {
+            override val onDevice: Boolean get() = true
+            override fun sendAudio(buffer: ByteArray, length: Int) { s.frames++; s.audio.write(buffer, 0, length) }
+            override fun end() { s.ended = true }
+            override fun cancel() { s.cancelled = true }
+            override fun queuedBytes(): Long = s.unsent
+        }
+    }
 
     override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
         openCount++
