@@ -144,8 +144,8 @@ object OnboardingFlow {
     /** The keyboard app's welcome: the two ways to dictate, said plainly (owner, 3 Dec). */
     data class WelcomeChoices(val onlineTitle: String, val onlineLine: String, val offlineTitle: String, val offlineLine: String, val offlineAction: String)
 
-    /** [offlineMb]: what the offline choice downloads once (model and engine), or null when not known. */
-    fun welcomeChoices(offlineMb: Int?): WelcomeChoices = WelcomeChoices(
+    /** The welcome's two choices; the offline download's size is said on the download step (owner, 4 Dec). */
+    fun welcomeChoices(): WelcomeChoices = WelcomeChoices(
         onlineTitle = tr("آنلاین", "Online"),
         onlineLine = tr("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", "Best quality and tidy text. Sign in for a free week."),
         offlineTitle = tr("آفلاین", "Offline"),

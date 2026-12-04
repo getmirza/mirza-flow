@@ -244,16 +244,14 @@ class OnboardingFlowTest {
     }
 
     // Owner, 3 Dec (alpha72 phone): the welcome did not say offline is free and also turns speech into text, and had
-    // no clear main action. Two choices, said plainly, with the real download size.
-    @Test fun `the welcome offers two choices - online with the free week, offline free for ever with its real size`() {
-        val c = OnboardingFlow.welcomeChoices(offlineMb = 37)
+    // no clear main action. Two choices, said plainly; owner, 4 Dec: the offline one in one line.
+    @Test fun `the welcome offers two choices - online with the free week, offline free for ever in one line`() {
+        val c = OnboardingFlow.welcomeChoices()
         assertEquals("آنلاین", c.onlineTitle)
         assertEquals("بهترین کیفیت و متن مرتب. با ورود، یک هفته رایگان.", c.onlineLine)
         assertEquals("آفلاین", c.offlineTitle)
-        // Owner, 4 Dec (after alpha75): one short line, with or without a known size.
         assertEquals("رایگان برای همیشه، بدون حساب، روی خود گوشی.", c.offlineLine)
         assertEquals("ادامه‌ی آفلاین", c.offlineAction)
-        assertEquals(c.offlineLine, OnboardingFlow.welcomeChoices(offlineMb = null).offlineLine)
     }
 
     // Owner, 3 Dec: "the descriptions are useless to the user; if we introduce 3 features, think about which". The

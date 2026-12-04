@@ -200,9 +200,9 @@ class OnboardingScreen(
      */
     private fun keyboardWelcome() {
         // Owner, 3 Dec (alpha72 phone): say the two choices plainly — online, best quality, a free week after signing
-        // in (its ways in grouped under it, the first one the main button); offline, free for ever, no account, the
-        // speech written on the phone, one download of its real size.
-        val choices = OnboardingFlow.welcomeChoices(runCatching { OfflineModels.downloadMb(activity, OfflineModels.current(activity)) }.getOrNull())
+        // in (its ways in grouped under it, the first one the main button); offline, free for ever, no account, on the
+        // phone (one line, owner 4 Dec; its size is on the download step).
+        val choices = OnboardingFlow.welcomeChoices()
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         column.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -235,7 +235,7 @@ class OnboardingScreen(
         // Offline: free for ever. Owner, 4 Dec (after alpha75): one line, and a plain link, not a second button.
         if (OfflineSetup.isSupported()) column.addView(activity.card(padV = 16) {
             addView(choiceHead(choices.offlineTitle, tr("رایگان", "Free")))
-            addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
             addView(activity.textButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }.apply { minHeight = activity.dp(48) },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.START })

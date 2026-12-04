@@ -26,8 +26,9 @@ import org.robolectric.annotation.Config
 
 /**
  * Owner, 4 Dec (alpha75): the sign-in had no link to the terms. Under the ways in, one small line: by signing in you
- * accept the terms and the privacy policy (each a link of its own, 48 dp tall, read by the screen reader), and that
- * online dictation sends the voice to Mirza's server. The keyboard apps link their own privacy page.
+ * accept the terms and the privacy policy (each a link of its own, 48 dp tall, read by the screen reader). The keyboard
+ * apps link their own privacy page. Owner, 4 Dec (after alpha75): no sentence about the server; on the welcome step the
+ * line is at the bottom of the screen.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class, qualifiers = "w411dp-h891dp-mdpi")
@@ -92,7 +93,7 @@ class MirzaSignInTermsTest {
         assertCaption(activity.window.decorView) { shadowOf(activity).nextStartedActivity }
     }
 
-    @Test fun `the welcome step has the same line under the ways in`() {
+    @Test fun `the welcome step has the same line, at the bottom of the screen`() {
         Prefs(context).onboardingCompleted = false
         Prefs(context).onboardingStep = "WELCOME"
         val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
@@ -119,13 +120,26 @@ class MirzaSignInTermsTest {
         val link = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
         // A link: the accent colour (an outlined button writes in the text colour).
         assertEquals(app.getmirza.qalam.MirzaTokens.Accent.primary, link.currentTextColor)
-        assertTrue("tall enough to tap", link.minHeight >= (40 * context.resources.displayMetrics.density).toInt())
+        assertTrue("tall enough to tap", link.minHeight >= (48 * context.resources.displayMetrics.density).toInt())
         val line = views(root).filterIsInstance<TextView>().single { it.text.toString().startsWith("رایگان برای همیشه") }
         assertEquals("رایگان برای همیشه، بدون حساب، روی خود گوشی.", line.text.toString())
-        assertEquals("one line", 1, line.lineCount)
+        assertEquals("one line, nothing cut", 1, line.lineCount)
+        assertEquals("nothing cut", 0, line.layout.getEllipsisCount(0))
         link.performClick()
         idle()
         assertTrue(Prefs(context).onboardingStep, Prefs(context).onboardingStep != "WELCOME")
+    }
+
+    // Review: on a small phone with larger text the offline line wraps; it is never cut.
+    @Test @Config(qualifiers = "w360dp-h640dp-mdpi") fun `the offline line is never cut on a small phone with large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        Prefs(context).onboardingCompleted = false
+        Prefs(context).onboardingStep = "WELCOME"
+        val activity = Robolectric.buildActivity(KeyboardActivity::class.java).setup().get()
+        idle()
+        val line = views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString().startsWith("رایگان برای همیشه") }
+        assertTrue((0 until line.lineCount).all { line.layout.getEllipsisCount(it) == 0 })
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     // Review of alpha75: the phone-number and code steps redraw the panel; the line stays.
