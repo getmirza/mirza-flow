@@ -156,14 +156,24 @@ object Digits {
 
     /**
      * Paste choices for [text] in a field that wants [target] (spec ع۳, ع۵): the field's shape first, then the text as
-     * copied, each labelled with its own digits. Empty when nothing needs converting or the field wants no shape.
+     * copied, each labelled with its own digits. Empty when nothing needs converting, the field wants no shape, or
+     * [text] has words in it ([isNumberOnly]).
      */
     fun pasteChoices(text: String, target: DigitShape?): List<MirzaClipVariants.Variant> {
-        if (target == null || !needsConversion(text, target)) return emptyList()
+        if (target == null || !isNumberOnly(text) || !needsConversion(text, target)) return emptyList()
         val converted = to(text, target)
         if (converted == text) return emptyList()
         return listOf(MirzaClipVariants.Variant(preview(converted), converted, digitsName(converted)), MirzaClipVariants.Variant(preview(text), text, digitsName(text)))
     }
+
+    /** Marks a copied number may carry: spaces, signs, separators, a phone's «+» and brackets, a date's «/» and «:». */
+    private const val NUMBER_MARKS = " \t\n+-–−()./,:#*%٪$PERSIAN_DECIMAL$PERSIAN_THOUSANDS\u200c\u200e\u200f"
+
+    /**
+     * True when [text] is a number and nothing else: digits with only [NUMBER_MARKS] between them. Owner, 4 Dec: a
+     * copied text with words in it is pasted as it is; the digit choice is only for a copied number.
+     */
+    fun isNumberOnly(text: CharSequence): Boolean = hasDigits(text) && text.all { isDigit(it) || it in NUMBER_MARKS }
 
     /** A short name for the digits [text] is written in, for a small button: «123», «١٢٣» (Arabic) or «۱۲۳». */
     private fun digitsName(text: String): String = when {

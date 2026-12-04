@@ -73,8 +73,14 @@ class MirzaDigitsTest {
         assertEquals(listOf("۶۰۳۷۹۹۱۱۲۳۴۵۶۷۸۶", "6037991123456786"), reverse.map { it.text })
         // ع۵: Arabic-Indic into Persian text: Persian first, the original kept.
         assertEquals(listOf("۴۵۶", "٤٥٦"), Digits.pasteChoices("٤٥٦", DigitShape.PERSIAN).map { it.text })
-        // A short text is shown whole.
-        assertEquals(listOf("ساعت 5", "ساعت ۵"), Digits.pasteChoices("ساعت ۵", DigitShape.LATIN).map { it.label })
+        // A number with its marks is offered too (owner, 4 Dec: digits, spaces, «+» and signs only).
+        assertEquals(listOf("+98 912 345 6789", "+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹"), Digits.pasteChoices("+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹", DigitShape.LATIN).map { it.text })
+        assertEquals(listOf("12,500.75", "۱۲٬۵۰۰٫۷۵"), Digits.pasteChoices("۱۲٬۵۰۰٫۷۵", DigitShape.LATIN).map { it.text })
+        assertEquals(listOf("۱۴۰۵/۰۹/۱۳ - ۲۱:۳۰", "1405/09/13 - 21:30"), Digits.pasteChoices("1405/09/13 - 21:30", DigitShape.PERSIAN).map { it.text })
+        // Owner, 4 Dec: a copied text with words in it is pasted as it is; no digit choice.
+        assertTrue(Digits.pasteChoices("ساعت ۵", DigitShape.LATIN).isEmpty())
+        assertTrue(Digits.pasteChoices("کد تأیید شما ۱۲۳۴۵ است", DigitShape.LATIN).isEmpty())
+        assertTrue(Digits.pasteChoices("Order 12345", DigitShape.PERSIAN).isEmpty())
         // Nothing to offer: already in the field's shape, no digits, or the field wants no shape (a password field).
         assertTrue(Digits.pasteChoices("09123456789", DigitShape.LATIN).isEmpty())
         assertTrue(Digits.pasteChoices("سلام", DigitShape.LATIN).isEmpty())
