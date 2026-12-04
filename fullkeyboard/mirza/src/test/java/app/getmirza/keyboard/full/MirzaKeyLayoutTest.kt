@@ -199,6 +199,32 @@ class MirzaKeyLayoutTest {
         assertEquals("$name: the three letter rows have one height: $heights", 1, letters.toSet().size)
         assertTrue("$name: the space row is shorter than the letter rows: $heights", heights.last() < letters[0])
         if (numberRow) assertTrue("$name: the number row is shorter than the space row: $heights", heights.first() < heights.last())
+        // Shares of the letter key, whatever its height here (38/48 and 44/48, a pixel of rounding).
+        assertEquals("$name: space row share $heights", letters[0] * 44.0 / 48, heights.last().toDouble(), 1.0)
+        if (numberRow) assertEquals("$name: number row share $heights", letters[0] * 38.0 / 48, heights.first().toDouble(), 1.0)
+    }
+
+    /**
+     * Review, 4 Dec: in landscape a letter key is 35dp, not 48dp. With fixed 38dp and 44dp the number row and the space
+     * row were taller than the letters there; as shares of the letter key they stay shorter, in every language.
+     */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-mdpi")
+    fun `in landscape the number row and the space row stay shorter than the letter rows in every language`() {
+        assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, context.resources.configuration.orientation)
+        val reference = rowHeights()
+        assertLetterRows("landscape: Persian letters", reference, numberRow = true)
+        val portraitLetterKey = 48 // default_key_height at this density; values-land has 35
+        assertTrue("landscape letter keys are shorter than in portrait: $reference", reference[1].second < portraitLetterKey)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("landscape: Persian symbols", reference, rowHeights())
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        assertEquals("landscape: English letters", reference, rowHeights())
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
+        assertEquals("landscape: Arabic letters", reference, rowHeights())
     }
 
     /** A pad really shows; its four rows share the height [total] equally (a pixel of rounding) and end at the bottom. */

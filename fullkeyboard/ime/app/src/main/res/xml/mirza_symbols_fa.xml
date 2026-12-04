@@ -8,7 +8,7 @@
           android:keyHeight="@integer/key_normal_height">
     <!-- First and last row: the heights of the letters' number row and space row (owner, 4 Dec), so the rows of this
          page are where the rows of the letters are. -->
-    <Row android:keyHeight="@dimen/mirza_number_row_height">
+    <Row android:keyHeight="@integer/mirza_number_row_height">
         <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1"/>
         <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2²"/>
         <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3³"/>
@@ -55,7 +55,7 @@
         <Key android:codes="1567" android:keyLabel="؟"/>
         <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
-    <Row android:rowEdgeFlags="bottom" android:keyHeight="@dimen/mirza_bottom_row_height">
+    <Row android:rowEdgeFlags="bottom" android:keyHeight="@integer/mirza_bottom_row_height">
         <Key ask:isFunctional="true" android:codes="@integer/key_code_keyboard_mode_change" android:keyLabel="اب" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
         <!-- The language key sits where it sits on the letters (owner, 26 Nov): same place and width on every page. -->
         <Key ask:isFunctional="true" android:codes="1548" android:keyLabel="،" android:keyWidth="9%p"/>

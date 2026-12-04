@@ -66,6 +66,17 @@ public class KeyboardSupport {
     }
   }
 
+  /**
+   * Mirza (owner, 4 Dec 2026): the number row and the space row are shorter than the letter rows. Their heights are
+   * shares of the normal key height (38dp and 44dp where a letter key is 48dp), not fixed sizes, so they stay shorter in
+   * landscape and on tablets, where the normal key height is another. The codes are @integer/mirza_number_row_height and
+   * @integer/mirza_bottom_row_height (api, key_heights.xml).
+   */
+  public static final int MIRZA_NUMBER_ROW_HEIGHT_CODE = -4;
+  public static final int MIRZA_BOTTOM_ROW_HEIGHT_CODE = -5;
+  public static final float MIRZA_NUMBER_ROW_SHARE = 38f / 48f;
+  public static final float MIRZA_BOTTOM_ROW_SHARE = 44f / 48f;
+
   public static int getKeyHeightFromHeightCode(
       KeyboardDimens keyboardDimens, int heightCode, float heightFactor) {
     int height;
@@ -78,6 +89,12 @@ public class KeyboardSupport {
         break;
       case -3:
         height = keyboardDimens.getLargeKeyHeight();
+        break;
+      case MIRZA_NUMBER_ROW_HEIGHT_CODE:
+        height = Math.round(keyboardDimens.getNormalKeyHeight() * MIRZA_NUMBER_ROW_SHARE);
+        break;
+      case MIRZA_BOTTOM_ROW_HEIGHT_CODE:
+        height = Math.round(keyboardDimens.getNormalKeyHeight() * MIRZA_BOTTOM_ROW_SHARE);
         break;
       default:
         height = heightCode >= 0 ? heightCode : keyboardDimens.getNormalKeyHeight();

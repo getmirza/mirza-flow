@@ -673,7 +673,7 @@ public abstract class Keyboard {
     } else if (value.type >= TypedValue.TYPE_FIRST_INT
         && value.type <= TypedValue.TYPE_LAST_INT
         && value.data <= 0
-        && value.data >= -3) {
+        && value.data >= KeyboardSupport.MIRZA_BOTTOM_ROW_HEIGHT_CODE) {
       return value.data;
     } else {
       Logger.w(TAG, "Key height attribute is incorrectly set! Defaulting to regular height.");

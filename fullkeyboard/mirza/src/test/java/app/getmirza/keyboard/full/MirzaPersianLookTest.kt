@@ -11,24 +11,26 @@ import org.junit.Test
  */
 class MirzaPersianLookTest {
     private val layout = File("../addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml").readText()
-    private val dimens = File("../api/src/main/res/values/key_heights.xml").readText()
+    private val heights = File("../api/src/main/res/values/key_heights.xml").readText()
+    private val support = File("../ime/app/src/main/java/com/anysoftkeyboard/keyboards/KeyboardSupport.java").readText()
 
     /** The keys of one row, as their attribute text, in order. */
     private fun rows(): List<String> = Regex("<Row[^>]*>([\\s\\S]*?)</Row>").findAll(layout).map { it.value }.toList()
 
-    private fun dimenDp(name: String): Double =
-        Regex("<dimen name=\"$name\">([0-9.]+)dp</dimen>").find(dimens)!!.groupValues[1].toDouble()
-
     @Test
-    fun theNumberRowAndTheBottomRowAreShorterThanTheLetters() {
+    fun theNumberRowAndTheBottomRowAreSharesOfTheLetterHeight() {
         val number = rows().first()
         val bottom = rows().last()
-        assertTrue(number.contains("android:keyHeight=\"@dimen/mirza_number_row_height\""))
-        assertTrue(bottom.contains("android:keyHeight=\"@dimen/mirza_bottom_row_height\""))
-        // Samsung (the owner's photo): number row clearly shorter than the letters (about 0.8), space row about the letters' height or a bit less.
-        val letters = 48.0 // the theme's normal key height (default_key_height)
-        assertTrue(dimenDp("mirza_number_row_height") in 34.0..40.0)
-        assertTrue(dimenDp("mirza_bottom_row_height") in 40.0..letters)
+        assertTrue(number.contains("android:keyHeight=\"@integer/mirza_number_row_height\""))
+        assertTrue(bottom.contains("android:keyHeight=\"@integer/mirza_bottom_row_height\""))
+        // Height codes, not sizes in dp: a fixed size made these rows taller than the letters in landscape, where a letter
+        // key is 35dp (review, 4 Dec). MirzaKeyLayoutTest measures the rows in portrait and in landscape.
+        assertTrue(heights.contains("<integer name=\"mirza_number_row_height\">-4</integer>"))
+        assertTrue(heights.contains("<integer name=\"mirza_bottom_row_height\">-5</integer>"))
+        assertTrue("no fixed row height in dp", !Regex("<dimen name=\"mirza_[a-z_]*row_height\"").containsMatchIn(heights))
+        // Samsung (the owner's photo): number row about 0.8 of a letter key, space row a bit under a letter key.
+        assertTrue(support.contains("MIRZA_NUMBER_ROW_SHARE = 38f / 48f"))
+        assertTrue(support.contains("MIRZA_BOTTOM_ROW_SHARE = 44f / 48f"))
     }
 
     @Test
