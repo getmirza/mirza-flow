@@ -56,6 +56,8 @@ class MirzaLostDictationTest {
     /** While set, the stand-in server holds its answer until the test opens it (the person acts meanwhile). */
     @Volatile private var hold: java.util.concurrent.CountDownLatch? = null
     private val cleanups = java.util.concurrent.atomic.AtomicInteger()
+    /** The mode each cleanup call asked for (owner, 4 Dec: always "speed"). */
+    private val cleanupModes = java.util.concurrent.CopyOnWriteArrayList<String>()
     private var link: RealtimeListener? = null
     private lateinit var audio: java.io.File
     private var liveBefore = false
@@ -69,7 +71,7 @@ class MirzaLostDictationTest {
     fun setUp() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/dictation/cleanup") { ex ->
-            ex.requestBody.readBytes()
+            cleanupModes += JSONObject(String(ex.requestBody.readBytes())).optString("mode")
             cleanups.incrementAndGet()
             hold?.await(20, java.util.concurrent.TimeUnit.SECONDS)
             val text = answer
@@ -689,5 +691,124 @@ class MirzaLostDictationTest {
             assertEquals("after the error", "سلام ", field.value)
             assertFalse("«$note» is not kept as a dictation", recent.any { note in it })
         }
+    }
+
+    // ---- Owner, 4 Dec: the app took the live text (sent) or the input changed: the result is not typed again ----------
+
+    /** The keyboard hears the send while the cleanup is awaited: the cleaned text goes to Recent Dictations only. */
+    @Test
+    fun `sent while the cleanup is awaited - the cleaned text is not typed again, and recent dictations has it`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.appReplace("") // Telegram: Send clears the field
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("nothing typed into the emptied field", "", field.value)
+        assertTrue("the cleaned text is in recent dictations", cleaned in recent)
+        assertTrue(raw in recent)
+    }
+
+    /** Owner's report: the server's partial text kept arriving while the end was awaited, and the field got it back. */
+    @Test
+    fun `sent while the end is awaited - a later server text does not put the live text back`() {
+        answer = cleaned
+        speak()
+        kb.tap(kb.voiceView, stopName) // Finishing: the recogniser's end has not come yet
+        settle()
+        field.appReplace("")
+        settle()
+        link!!.onMessage(ServerMessage.Final(raw))
+        settle()
+        assertEquals("nothing typed back into the emptied field", "", field.value)
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        untilDone()
+        assertEquals("still nothing typed", "", field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** The app does not share its text (no extracted text): it reports the composing text gone, so nothing is written. */
+    @Test
+    fun `sent without the app sharing its text - the cleaned text is not typed again`() {
+        field.nullSelection = true // the app's read of its text gives null
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.appReplace("")
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("", field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** The null branch of the final text's place: the app shares no text and the live text was not sent, so it is replaced. */
+    @Test
+    fun `no send, the app does not share its text - the cleaned text replaces the live text`() {
+        field.nullSelection = true
+        dictateWhile { }
+        assertEquals(cleaned, field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** The field was emptied, but the keyboard never heard of it: the final text finds nothing to replace. */
+    @Test
+    fun `field emptied without the keyboard hearing it - the cleaned text is not written`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.holdReports = true
+        field.appReplace("")
+        field.dropHeldReports()
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("", field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** The person moved to another field while the cleanup was awaited: the old field keeps what it has, the new one gets nothing. */
+    @Test
+    fun `another field while the cleanup is awaited - the cleaned text goes to recent dictations, not to the new field`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        val other = FakeField(kb.service)
+        kb.im.startInput(other, kb.textField())
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("the new field gets nothing", "", other.value)
+        assertEquals("the old field keeps the words as said", raw, field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** The person moved to another field while the words are still being said: the words stay in recent dictations only. */
+    @Test
+    fun `another field while the person speaks - the words go to recent dictations, not to the new field`() {
+        speak()
+        val other = FakeField(kb.service)
+        kb.im.startInput(other, kb.textField())
+        settle()
+        link!!.onMessage(ServerMessage.Final("جملهٔ آخر"))
+        settle()
+        assertEquals("the new field gets nothing", "", other.value)
+        assertTrue(raw in recent)
+    }
+
+    // ---- Owner, 4 Dec: cleanup always runs in the fast mode; a stored «دقیق» choice is ignored --------------------------
+
+    @Test
+    fun `cleanup always asks for the speed mode, also when the stored choice was accuracy`() {
+        val prefs = app.getmirza.qalam.Prefs(context)
+        prefs.cleanupMode = "accuracy"
+        assertEquals("speed", prefs.cleanupMode)
+        dictate(cleaned)
+        assertEquals(listOf("speed"), cleanupModes.toList())
     }
 }
