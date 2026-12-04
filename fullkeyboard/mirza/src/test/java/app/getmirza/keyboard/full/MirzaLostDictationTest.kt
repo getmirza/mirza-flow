@@ -781,6 +781,7 @@ class MirzaLostDictationTest {
         val other = FakeField(kb.service)
         kb.im.startInput(other, kb.textField())
         settle()
+        assertTrue("the keyboard now writes to the new field", kb.service.currentInputConnection === other)
         hold!!.countDown()
         untilDone()
         assertEquals("the new field gets nothing", "", other.value)
@@ -791,14 +792,20 @@ class MirzaLostDictationTest {
     /** The person moved to another field while the words are still being said: the words stay in recent dictations only. */
     @Test
     fun `another field while the person speaks - the words go to recent dictations, not to the new field`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
         speak()
         val other = FakeField(kb.service)
         kb.im.startInput(other, kb.textField())
         settle()
+        assertTrue("the keyboard now writes to the new field", kb.service.currentInputConnection === other)
         link!!.onMessage(ServerMessage.Final("جملهٔ آخر"))
+        link!!.onMessage(ServerMessage.Finished("tr1")) // the recogniser ends after the person moved on
         settle()
+        hold!!.countDown()
+        untilDone()
         assertEquals("the new field gets nothing", "", other.value)
-        assertTrue(raw in recent)
+        assertTrue("the words are in recent dictations", raw in recent)
     }
 
     // ---- Owner, 4 Dec: cleanup always runs in the fast mode; a stored «دقیق» choice is ignored --------------------------
