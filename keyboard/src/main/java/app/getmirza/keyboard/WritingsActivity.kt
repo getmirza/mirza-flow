@@ -19,6 +19,7 @@ import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.OfflineDictations
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.Report
 import app.getmirza.qalam.UiStyle.styleOutlined
@@ -41,7 +42,12 @@ class WritingsActivity : android.app.Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-keyboard-history") }
     private lateinit var api: MirzaApi
-    private val pager by lazy { WritingsPager({ query, limit -> api.fetchHistory(query.ifBlank { null }, scope = "dictation", limit = limit) }) }
+    private val pager by lazy {
+        WritingsPager(
+            { query, limit -> api.fetchHistory(query.ifBlank { null }, scope = "dictation", limit = limit) },
+            local = { query -> OfflineDictations.history(this, query) }, // the phone's own, never on the server (owner, 4 Dec)
+        )
+    }
     private val rows by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private val status by lazy { text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { setPadding(0, dp(12), 0, dp(12)) } }
     private val moreButton by lazy { secondaryButton(tr("نمایش بیشتر", "Show more")) { load(more = true) }.apply { visibility = View.GONE } }
@@ -110,17 +116,17 @@ class WritingsActivity : android.app.Activity() {
     }
 
     private fun load(more: Boolean) {
-        if (!api.auth.isSignedIn) return say(tr("بعد از ورود به حساب، متن‌هایی که با صدا نوشته‌اید اینجا می‌آید.", "After you sign in, what you wrote by voice shows here."))
+        val signedIn = api.auth.isSignedIn
         val mine = ++requestNo
         val asked = query
         moreButton.isEnabled = false
         if (!more) say(tr("در حال دریافت…", "Loading…")) else status.text = tr("در حال دریافت…", "Loading…")
         io.execute {
-            val result = runCatching { if (more) pager.more(asked) else pager.first(asked) }
+            val result = runCatching { if (more) pager.more(asked) else pager.first(asked, signedIn) }
             main.post {
                 if (isDestroyed || mine != requestNo) return@post
                 moreButton.isEnabled = true
-                result.onSuccess { show() }.onFailure {
+                result.onSuccess { show(signedIn) }.onFailure {
                     if (it !is java.io.IOException) Report.problem("keyboard_history_failed", it.message ?: it::class.java.simpleName, it)
                     say(tr("نوشته‌ها دریافت نشد. بعداً دوباره سر بزنید.", "Couldn't load your writing. Check again later."))
                 }
@@ -128,7 +134,7 @@ class WritingsActivity : android.app.Activity() {
         }
     }
 
-    private fun show() {
+    private fun show(signedIn: Boolean) {
         rows.removeAllViews()
         pager.items.forEachIndexed { i, item ->
             if (i > 0) rows.addView(rowDivider(this))
@@ -136,6 +142,8 @@ class WritingsActivity : android.app.Activity() {
         }
         val none = pager.items.isEmpty()
         status.text = when {
+            // Signed out: the phone's own dictations, then the line that says the rest comes after signing in.
+            !signedIn -> tr("بعد از ورود به حساب، متن‌هایی که با صدا نوشته‌اید اینجا می‌آید.", "After you sign in, what you wrote by voice shows here.")
             none && query.isNotEmpty() -> tr("چیزی پیدا نشد.", "Nothing found.")
             none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبرد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak.")
             !pager.hasMore -> tr("همه‌ی نوشته‌ها همین‌هاست (${pager.items.size}).", "That is all of it (${pager.items.size}).")

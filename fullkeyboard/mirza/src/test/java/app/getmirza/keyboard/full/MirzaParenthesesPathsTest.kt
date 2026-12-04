@@ -15,12 +15,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. In a
- * Persian text field on the Persian keys either bracket opens or closes by the text before it: after «سل » it opens
- * and after «(سل» it closes, whatever shape the key shows (rule changed by the owner, 3 Dec: he presses the key that
- * shows «(» first, as in English; before, the key's shape decided. An owner-driven change of the rule, not a
- * weakening: each road is now checked in both places). On the English keys, on the code page and on the phone pad the
- * key writes what it shows. The walk covers the letters and every symbols page of both languages (each key's character, its
+ * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. Rule
+ * changed by the owner on 4 Dec 2026 (an owner-driven change, not a weakening; it replaces the 3 Dec rule "either key
+ * opens or closes by the text before it", which the owner found unpredictable): every key writes the bracket it
+ * shows, on the Persian and the English keys, the code page and the phone pad. Each road is checked in two places,
+ * after «سل » and inside an open bracket after «(سل», so no road can guess from the text before it. The walk covers the letters and every symbols page of both languages (each key's character, its
  * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
  * popup that types a bracket by another road fails here. Emoji, kaomoji and saved texts are typed as written on purpose
  * (they are text, not keys) and are not walked.
@@ -60,7 +59,7 @@ class MirzaParenthesesPathsTest {
     private fun isBracket(code: Int) = code == '('.code || code == ')'.code
 
     /** Where a road starts: the field, the letters, and how to reach its page from them. */
-    private data class Page(val name: String, val field: EditorInfo, val lang: String, val open: () -> Unit, val byContext: Boolean)
+    private data class Page(val name: String, val field: EditorInfo, val lang: String, val open: () -> Unit)
 
     /** One road that types a bracket: what it shows and how it types. */
     private data class Road(val name: String, val shown: Char, val type: () -> Unit)
@@ -104,10 +103,7 @@ class MirzaParenthesesPathsTest {
         road.type()
         val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
             ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        val expected = when {
-            page.byContext -> if (closes) ')' else '('
-            else -> road.shown
-        }
+        val expected = road.shown
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }
@@ -116,16 +112,15 @@ class MirzaParenthesesPathsTest {
     fun `every key, page and popup that types a bracket follows the parentheses rule`() {
         val pages = ArrayList<Page>()
         for (lang in listOf("fa", "en")) {
-            val rtl = lang == "fa"
-            pages += Page("$lang letters", message, lang, {}, rtl)
-            for (n in 1..2) pages += Page("$lang symbols $n", message, lang, { repeat(n) { kb.press(KeyCodes.MODE_SYMBOLS) } }, rtl)
+            pages += Page("$lang letters", message, lang, {})
+            for (n in 1..2) pages += Page("$lang symbols $n", message, lang, { repeat(n) { kb.press(KeyCodes.MODE_SYMBOLS) } })
             // The code page writes code: left to right, every key as it shows.
             pages += Page("$lang code page", message, lang, {
                 kb.service.onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true); kb.idle()
-            }, false)
+            })
         }
         // A phone number is not Persian text: the pad writes what it shows.
-        pages += Page("phone pad", phone, "fa", {}, false)
+        pages += Page("phone pad", phone, "fa", {})
 
         val wrong = ArrayList<String>()
         val perPage = LinkedHashMap<String, Int>()

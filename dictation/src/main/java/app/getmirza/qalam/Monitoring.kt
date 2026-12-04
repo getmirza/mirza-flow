@@ -50,11 +50,17 @@ object Monitoring {
     }
 
     /** Something the user did. [props] are short values only: kinds, counts, seconds; never text. */
-    fun event(name: String, props: Map<String, Any?> = emptyMap()) {
+    /**
+     * [onDone] (alpha74), when given, learns whether the event reached the server: false when the usage gate stopped
+     * it, when this build sends no usage, or when the server could not be reached. An event sent once a day or once
+     * per install is counted as done only then.
+     */
+    fun event(name: String, props: Map<String, Any?> = emptyMap(), onDone: ((Boolean) -> Unit)? = null) {
         // The usage switch off: nothing of the event is kept, not even the error reports' breadcrumb (review of alpha61).
-        if (!usageAllowed()) return
+        if (!usageAllowed()) { onDone?.invoke(false); return }
         runCatching { errors?.breadcrumb("action", if (props.isEmpty()) name else "$name ${props.entries.joinToString(" ") { "${it.key}=${it.value}" }}") }
-        usage?.send(UsageEvent.custom(name, screen, props))
+        val sender = usage ?: run { onDone?.invoke(false); return }
+        sender.send(UsageEvent.custom(name, screen, props), onDone)
     }
 
     /** Online or offline, as a tag on error reports. */
@@ -104,9 +110,16 @@ class UsageSender(
     @Volatile var userId: String? = null
     private val queue = Executors.newSingleThreadExecutor { Thread(it, "mirza-usage").apply { isDaemon = true } }
 
-    fun send(event: UsageEvent) {
-        if (url.isBlank() || siteId.isBlank()) return
+    /** [onDone]: true once [post] returned (the server answered 2xx), false when it threw or the event was not sent. */
+    fun send(event: UsageEvent, onDone: ((Boolean) -> Unit)? = null) {
+        if (url.isBlank() || siteId.isBlank()) { onDone?.invoke(false); return }
         val body = event.body(siteId, userId, anonymousId, appVersion, language).toString()
-        runCatching { queue.execute { runCatching { post(url, body, userAgent) } } }
+        val queued = runCatching {
+            queue.execute {
+                val ok = runCatching { post(url, body, userAgent) }.isSuccess
+                runCatching { onDone?.invoke(ok) }
+            }
+        }
+        if (queued.isFailure) onDone?.invoke(false)
     }
 }

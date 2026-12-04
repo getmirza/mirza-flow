@@ -158,7 +158,10 @@ object AppStart {
             language = Locale.getDefault().toLanguageTag(),
             userAgent = "Mozilla/5.0 (Linux; Android ${android.os.Build.VERSION.RELEASE}; Mobile) ${config.userAgentName}/${config.versionName}",
         ) { url, body, userAgent ->
-            http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).post(body.toRequestBody(json)).build()).execute().close()
+            // A refused event is not a sent one (alpha74): the caller keeps a once-a-day or once-per-install event.
+            http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).post(body.toRequestBody(json)).build()).execute().use { res ->
+                if (!res.isSuccessful) throw java.io.IOException("usage http ${res.code}")
+            }
         }
     }
 

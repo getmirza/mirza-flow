@@ -562,4 +562,16 @@ class MirzaClipboardPrivacyTest {
         page.detach()
         assertEquals(before, clipboard.store.listenerCount)
     }
+
+    // alpha74 (owner, 4 Dec): a link with a scheme is not a secret by its look, unless its query carries a token, key,
+    // password, secret or code, or a part of its path is password-like (mixed case and digits; Rule A above stays).
+    @Test
+    fun `a link is a secret only by a token in its query or a password-like part`() {
+        for (t in listOf("![pasted-image.jpeg](t3-context://v1/image/3f2a9c1e-77b0-4d2e-9a51-0c6e8b2d4f10)",
+            "https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-1.0.36-alpha73.apk", "https://example.com/a?page=2&lang=fa"))
+            assertFalse(t, MirzaClipboard.looksSecret(t))
+        for (t in listOf("https://ab.cd/Xk7pQ2vL9", "https://api.example.com/v1?token=abc123", "https://x.io/cb?code=9f8e7d", "https://x.io/?api_key=zz",
+            "https://x.io/reset?password=hunter2", "https://x.io/s?secret=1"))
+            assertTrue(t, MirzaClipboard.looksSecret(t))
+    }
 }

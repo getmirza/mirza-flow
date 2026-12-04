@@ -59,6 +59,9 @@ class MirzaTypingDailyFieldTest {
             override fun setTag(key: String, value: String) {}
             override fun breadcrumb(category: String, message: String) { if (category == "action") events += message }
         }
+        // A server that takes every event (alpha74: a step counts as sent only once the server took it).
+        val usageBefore = app.getmirza.qalam.Monitoring.usage
+        app.getmirza.qalam.Monitoring.usage = app.getmirza.qalam.UsageSender("https://usage.example.test", "6", "a", "1", "fa", "test") { _, _, _ -> }
         try {
             kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD })
             kb.type("abc"); kb.space()
@@ -73,6 +76,7 @@ class MirzaTypingDailyFieldTest {
             assertTrue(events.filter { it.startsWith("first_run_step") }.none { "سلام" in it })
         } finally {
             app.getmirza.qalam.Monitoring.errors = null
+            app.getmirza.qalam.Monitoring.usage = usageBefore
         }
     }
 }

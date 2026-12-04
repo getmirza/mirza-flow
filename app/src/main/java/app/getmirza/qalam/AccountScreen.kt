@@ -146,9 +146,10 @@ class AccountScreen(
 
     private fun confirmSignOut() {
         MirzaDialog.show(
-            activity, tr("خروج از حساب", "Sign out"), tr("ضبط‌های روی گوشی می‌مانند. برای متن و دیکته دوباره وارد شوید.", "Recordings stay on the phone. Sign in again for text and dictation."),
+            activity, tr("خروج از حساب", "Sign out"), tr("ضبط‌های روی گوشی می‌مانند و دیکته‌های آفلاین این گوشی از سابقه پاک می‌شوند. برای متن و دیکته دوباره وارد شوید.", "Recordings stay on the phone; this phone's offline dictations leave the history. Sign in again for text and dictation."),
             listOf(DialogButton(tr("بمانم", "Stay")), DialogButton(tr("خروج", "Sign out"), DialogButton.Style.DANGER) {
                 api.auth.signOut()
+                OfflineDictations.clear(activity) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 Monitoring.event("sign_out")
                 credit = null
                 drawProfile()

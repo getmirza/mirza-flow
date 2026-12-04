@@ -191,6 +191,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onCreate() {
         // Owner, 27 Nov: the phone lists one Mirza keyboard, not one per language (set before the engine reports them).
         MirzaOneSystemEntry.start(this)
+        // A keyboard started after the phone's look changed takes the theme of now before its first view (review of alpha74).
+        MirzaLook.apply(this)
         super.onCreate()
         MirzaPacks.installTables()
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
@@ -203,7 +205,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel = VoicePanel(
             ims = this,
             onShowKeys = { switchToKeys() },
-            rebuild = { (application as? MirzaFullKeyboardApp)?.syncSystemTheme(); setInputView(onCreateInputView()) },
+            // The voice panel's colours are old (the look changed): a new view, given the keys the engine already chose,
+            // so it never stands empty (review of alpha74: this ran after the keys were set, the empty panel after a
+            // night switch). The keys' theme is set where the look changes (onConfigurationChanged, onCreate), not here.
+            rebuild = {
+                setInputView(onCreateInputView())
+                currentKeyboard?.let { setKeyboardForView(it) }
+            },
         )
         hookVoicePrivacy()
         voicePanel.onCreate()
@@ -337,9 +345,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     @androidx.annotation.VisibleForTesting internal val shownLook: String? get() = builtLook
 
     override fun onCreateInputView(): View {
-        // The keys' theme follows this service's own configuration when the view is made (review of alpha73: after a
-        // night-mode change the application's look could still be the old one, and a light phone got dark keys).
-        MirzaLook.apply(this)
+        // The theme is not switched here (alpha74: switching it while the view was being made left the new view without
+        // keys, an empty panel under the top bar); onConfigurationChanged sets it for the new look first.
         builtLook = MirzaLook.key(this)
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
@@ -647,7 +654,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        (application as? MirzaFullKeyboardApp)?.syncSystemTheme()
+        // The keys' theme for the new look, from this service's own configuration (the application's can still be the
+        // old one: a light phone got dark keys, review of alpha73), before Android makes the view again.
+        MirzaLook.apply(this)
         // Android makes the input view again here (no handled config changes in mirza_full_method.xml) and starts it
         // on the field when it is shown. A second view made after that has no keys: the empty panel after night mode
         // was switched (emulator, 3 Dec; MirzaNightModeKeysTest).
@@ -1445,22 +1454,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var inSeparator = false
 
     override fun handleSeparator(primaryCode: Int) {
-        // پ۱۴: the engine writes the other parenthesis on right-to-left letters, in every field. A password, an address,
-        // an e-mail or a code is not Persian text: there the key writes what it shows.
+        // پ۱۴ (owner, 4 Dec): each parenthesis key writes what its label means, everywhere: «(» the opening U+0028,
+        // «)» the closing U+0029. Nothing is mirrored here or in the engine; a right-to-left line draws U+0028 as «)»
+        // at the right of the words it encloses, which is the Persian shape.
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
-        // پ۱۷: code is left to right; in code mode every key writes what it shows.
-        // An address bar (a search box): a parenthesis after a Persian word is Persian text (owner, 2 Dec). Read only
-        // for a parenthesis key on the Persian keys in such a field.
-        // Owner, 3 Dec: on the Persian keys either parenthesis key opens or closes by the text before the cursor.
-        val kind = fieldDigits.field.kind
-        val before = if (rtl && !codeOn && (primaryCode == '('.code || primaryCode == ')'.code) && (kind == FieldKind.TEXT || kind == FieldKind.URL)) {
-            editConnection?.getTextBeforeCursor(MirzaParentheses.LOOK_BEHIND, 0)
-        } else null
-        val persianBefore = kind == FieldKind.URL && before?.let(MirzaParentheses::persianBefore) == true
-        val written = if (codeOn) primaryCode else MirzaParentheses.written(primaryCode, rtl, kind, persianBefore, before)
         inSeparator = true
-        try { super.handleSeparator(if (rtl) MirzaParentheses.mirror(written) else written) } finally { inSeparator = false }
-        parenOpened = rtl && written == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
+        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+        parenOpened = rtl && primaryCode == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
         parenOpenedAt = -1
     }
 

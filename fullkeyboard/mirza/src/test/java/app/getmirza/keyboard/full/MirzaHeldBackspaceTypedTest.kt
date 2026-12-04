@@ -78,10 +78,13 @@ class MirzaHeldBackspaceTypedTest {
         assertEquals(code, language())
     }
 
-    /** The opening parenthesis from the Persian symbols page (the key that shows «)» there), as MirzaParenthesesTest. */
+    /**
+     * The opening parenthesis from the Persian symbols page: the key labelled «(» (owner, 4 Dec: each key writes what
+     * its label means; before, the key that showed «)» opened). As MirzaParenthesesTest.
+     */
     private fun open() {
         kb.press(KeyCodes.MODE_SYMBOLS)
-        val key = kb.service.keys().keys.first { it.label?.toString() == ")" }
+        val key = kb.service.keys().keys.first { it.label?.toString() == "(" }
         kb.press(key.primaryCode)
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
     }

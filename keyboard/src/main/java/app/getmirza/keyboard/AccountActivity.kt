@@ -25,6 +25,7 @@ import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.OfflineDictations
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.ProfilePhotoRow
 import app.getmirza.qalam.SignInPanel
@@ -358,11 +359,16 @@ class AccountActivity : android.app.Activity() {
             drawAccountDetails()
             account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
+                OfflineDictations.clear(this) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 Monitoring.event("sign_out")
                 drawAccount()
                 // The status card showed this account's time left (review, 1 Dec, finding 7).
                 if (KeyboardSettingsExtras.sections != null) status.refresh() else subscription.refresh()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            // Said before the tap (coordinator, 4 Dec): signing out takes this phone's offline dictations out of the history.
+            account.addView(text(tr("با خروج، دیکته‌های آفلاین این گوشی از سابقه پاک می‌شوند.", "Signing out removes this phone's offline dictations from the history."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+                gravity = android.view.Gravity.CENTER
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکته‌ی بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             // Kept while the page is only drawn again, so a phone number typed here stays.
