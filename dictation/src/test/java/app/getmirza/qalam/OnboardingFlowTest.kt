@@ -115,7 +115,7 @@ class OnboardingFlowTest {
             private val keys = HashSet<String>()
             override fun sent(key: String) = key in keys
             override fun markSent(key: String) { keys += key }
-        }, now = { 1L }, send = { _, props -> sent += "${props["step"]}:${props["result"]}" })
+        }, now = { 1L }, send = { _, props, done -> sent += "${props["step"]}:${props["result"]}"; done(true) })
         OnboardingFlow.leaveTry(run, "سلام", dictated = true)
         OnboardingFlow.leaveClosing(run)
         assertEquals(listOf("try_it:done", "closing:done"), sent)

@@ -15,6 +15,10 @@ object MirzaTypingDaily {
     const val EVENT = "full_typing_daily"
     private const val PREFS = "mirza_typing_daily"
     private const val KEY = "counts"
+    /** Finished days not yet taken by the server (alpha74), as a JSON array of the events' properties. */
+    private const val OUTBOX = "outbox"
+    /** At most a week of finished days wait; older ones go. */
+    private const val OUTBOX_MAX = 7
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     class Counter {
@@ -62,18 +66,50 @@ object MirzaTypingDaily {
             return p
         }
 
-        /** Sends the day's counts once a day has passed since the first one, then starts again. */
-        fun sendIfDue(now: Long, send: (Map<String, Any?>) -> Unit) {
+        /** Finished days waiting to reach the server, oldest first (alpha74). */
+        val outbox = ArrayList<Map<String, Any?>>()
+        /** The day being sent now: not handed over a second time meanwhile. */
+        private var sending: Map<String, Any?>? = null
+
+        /** Once a day has passed since the first count, the day goes to the [outbox] and counting starts again. */
+        fun closeDayIfDue(now: Long) {
             val today = now / DAY_MS
             if (empty) { dayStart = -1; return }
             if (dayStart < 0) dayStart = today
             if (today <= dayStart) return
-            send(props())
+            outbox += props()
+            while (outbox.size > OUTBOX_MAX) outbox.removeAt(0)
             n.fill(0)
             lm = false
             watch = 0
             dayStart = today
         }
+
+        /**
+         * Hands the oldest waiting day to [send]; it leaves the [outbox] only when [send]'s second argument says the server
+         * took it (alpha74: a day handed over and dropped was lost for good). One at a time.
+         */
+        fun drain(send: (Map<String, Any?>, (Boolean) -> Unit) -> Unit) {
+            val next = synchronized(this) {
+                if (sending != null) return
+                outbox.firstOrNull()?.also { sending = it } ?: return
+            }
+            send(next) { ok ->
+                synchronized(this) {
+                    sending = null
+                    if (ok) outbox.remove(next)
+                }
+            }
+        }
+
+        /** The old single step, for a sender that always succeeds (tests). */
+        fun sendIfDue(now: Long, send: (Map<String, Any?>) -> Unit) {
+            closeDayIfDue(now)
+            while (outbox.isNotEmpty()) drain { props, done -> send(props); done(true) }
+        }
+
+        /** One day a line, «key=value» pairs joined by commas (counts and a flag only, never text). */
+        fun encodeOutbox(): String = synchronized(this) { outbox.joinToString("\n") { day -> day.entries.joinToString(",") { "${it.key}=${it.value}" } } }
 
         fun encode(): String = (n.toList() + (if (lm) 1L else 0L) + dayStart).joinToString(",")
 
@@ -84,7 +120,17 @@ object MirzaTypingDaily {
                 "pick_position_1", "pick_position_2", "pick_position_3",
             )
 
-            fun decode(s: String): Counter = Counter().apply {
+            fun decode(s: String, outbox: String? = null): Counter = decodeCounts(s).apply {
+                outbox?.split('\n')?.filter { it.isNotBlank() }?.forEach { line ->
+                    this.outbox += line.split(',').mapNotNull { pair ->
+                        val k = pair.substringBefore('=', "").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                        val v = pair.substringAfter('=')
+                        k to (when (v) { "true" -> true; "false" -> false; else -> v.toLongOrNull() ?: v } as Any?)
+                    }.toMap()
+                }
+            }
+
+            private fun decodeCounts(s: String): Counter = Counter().apply {
                 val parts = s.split(',').mapNotNull { it.toLongOrNull() }
                 if (parts.size != FIELDS.size + 2) return@apply
                 for (i in FIELDS.indices) n[i] = parts[i]
@@ -98,16 +144,30 @@ object MirzaTypingDaily {
 
     /** The counter for this process, read from the phone once. */
     @Synchronized fun get(context: Context): Counter = counter ?: run {
-        val saved = if (UserManagerCompat.isUserUnlocked(context)) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) else null
-        (saved?.let(Counter::decode) ?: Counter()).also { counter = it }
+        val prefs = if (UserManagerCompat.isUserUnlocked(context)) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) else null
+        val saved = prefs?.getString(KEY, null)
+        (saved?.let { Counter.decode(it, prefs.getString(OUTBOX, null)) } ?: Counter()).also { counter = it }
     }
 
     /** When the keyboard closes: saved, and the day's event sent if a day has passed. */
     @Synchronized fun flush(context: Context, now: Long = System.currentTimeMillis()) {
         val c = counter ?: return
         if (!UserManagerCompat.isUserUnlocked(context)) return
-        c.sendIfDue(now) { Monitoring.event(EVENT, it) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, c.encode()).apply()
+        c.closeDayIfDue(now)
+        // Written before sending, at once: the update may install as the keyboard closes (alpha74).
+        save(context, c, sync = true)
+        val app = context.applicationContext
+        c.drain { props, done ->
+            Monitoring.event(EVENT, props) { ok ->
+                done(ok)
+                if (ok) save(app, c, sync = false)
+            }
+        }
+    }
+
+    private fun save(context: Context, c: Counter, sync: Boolean) {
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, c.encode()).putString(OUTBOX, c.encodeOutbox())
+        if (sync) edit.commit() else edit.apply()
     }
 
     @Synchronized fun resetForTests() { counter = null }

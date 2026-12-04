@@ -87,4 +87,48 @@ class MirzaTypingDailyTest {
         val back = MirzaTypingDaily.Counter.decode(d.encode())
         assertEquals(d.props(), back.props())
     }
+
+    // alpha74 (owner: "these events must work"; no full_typing_daily ever reached analytics): the day's counts were
+    // reset when the event was handed over, even when it was dropped (usage gate, private field at close, no network,
+    // the update installing as the keyboard closed). A finished day now waits in the outbox until the server took it.
+    @Test
+    fun `a finished day that did not reach the server waits and is sent at the next close`() {
+        val d = MirzaTypingDaily.Counter()
+        repeat(7) { d.typedLetter() }
+        d.closeDayIfDue(now = 10 * day + 1)
+        d.closeDayIfDue(now = 11 * day + 1)
+        assertEquals(0L, d.props()["chars_typed"])
+        assertEquals(1, d.outbox.size)
+        val tries = ArrayList<Map<String, Any?>>()
+        d.drain { props, done -> tries += props; done(false) }
+        assertEquals("kept after a failed send", 1, d.outbox.size)
+        d.drain { props, done -> tries += props; done(true) }
+        assertEquals(0, d.outbox.size)
+        assertEquals(2, tries.size)
+        assertEquals(7L, tries.last()["chars_typed"])
+    }
+
+    @Test
+    fun `a day on its way is not sent twice, and the outbox survives a restart`() {
+        val d = MirzaTypingDaily.Counter()
+        d.typedLetter()
+        d.closeDayIfDue(now = 1)
+        d.closeDayIfDue(now = day + 1)
+        val back = MirzaTypingDaily.Counter.decode(d.encode(), d.encodeOutbox())
+        assertEquals(1, back.outbox.size)
+        val pending = ArrayList<(Boolean) -> Unit>()
+        back.drain { _, done -> pending += done }
+        back.drain { _, done -> pending += done }
+        assertEquals(1, pending.size)
+        pending.single()(true)
+        assertEquals(0, back.outbox.size)
+    }
+
+    @Test
+    fun `the outbox keeps at most a week of days`() {
+        val d = MirzaTypingDaily.Counter()
+        for (k in 0..10) { d.typedLetter(); d.closeDayIfDue(now = k * day + 1) }
+        d.typedLetter(); d.closeDayIfDue(now = 12 * day)
+        assertTrue(d.outbox.size <= 7)
+    }
 }

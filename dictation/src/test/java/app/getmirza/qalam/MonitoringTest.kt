@@ -48,4 +48,35 @@ class MonitoringTest {
         Thread.sleep(50)
         assertEquals(0, sent)
     }
+
+    // alpha74 (owner: "these events must work"): a caller learns whether the event reached the server, so a once-a-day
+    // or once-per-install event is not counted as done when it was dropped.
+    @Test
+    fun `a send says whether it reached the server`() {
+        val results = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        val ok = UsageSender("https://u.test", "6", "a", "1", "fa", "ua") { _, _, _ -> }
+        ok.send(UsageEvent.custom("x", "home", emptyMap())) { results.put(it) }
+        assertEquals(true, results.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        val down = UsageSender("https://u.test", "6", "a", "1", "fa", "ua") { _, _, _ -> throw java.io.IOException("no network") }
+        down.send(UsageEvent.custom("x", "home", emptyMap())) { results.put(it) }
+        assertEquals(false, results.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `an event the usage gate stops is reported as not sent`() {
+        val before = Monitoring.usageAllowed
+        val sentBefore = Monitoring.usage
+        try {
+            var posted = 0
+            Monitoring.usage = UsageSender("https://u.test", "6", "a", "1", "fa", "ua") { _, _, _ -> posted++ }
+            Monitoring.usageAllowed = { false }
+            var result: Boolean? = null
+            Monitoring.event("x", emptyMap()) { result = it }
+            assertEquals(false, result)
+            assertEquals(0, posted)
+        } finally {
+            Monitoring.usageAllowed = before
+            Monitoring.usage = sentBefore
+        }
+    }
 }

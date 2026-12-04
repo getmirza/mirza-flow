@@ -9,7 +9,8 @@ package app.getmirza.qalam
 class FirstRun(
     private val store: Store,
     private val now: () -> Long = System::currentTimeMillis,
-    private val send: (String, Map<String, Any?>) -> Unit = { name, props -> Monitoring.event(name, props) },
+    /** Sends one event; its last argument learns whether the server took it (alpha74). */
+    private val send: (String, Map<String, Any?>, (Boolean) -> Unit) -> Unit = { name, props, done -> Monitoring.event(name, props, done) },
 ) {
     interface Store {
         val installId: String
@@ -32,15 +33,29 @@ class FirstRun(
     /** A dead end shown to the person at [where]; sent once per place (key "dead_end_shown:"). */
     fun deadEnd(where: String) = once("dead_end_shown:$where", DEAD_END_EVENT, mapOf("where" to where))
 
+    /**
+     * Sent until the server took it (alpha74: it was marked sent first, so an event the usage gate or the network
+     * dropped was lost for good), then never again.
+     */
     private fun once(key: String, event: String, extra: Map<String, Any?>) {
-        if (store.sent(key)) return
-        store.markSent(key)
+        synchronized(inFlight) {
+            if (store.sent(key) || key in inFlight) return
+            inFlight += key
+        }
         val since = store.installedAtMs.takeIf { it > 0 }?.let { (now() - it).coerceAtLeast(0) } ?: -1L
         // The install's id is already every event's anonymous id (AppStart): not sent again (review of alpha61).
-        send(event, mapOf("ms_since_install" to since) + extra)
+        send(event, mapOf("ms_since_install" to since) + extra) { ok ->
+            synchronized(inFlight) {
+                inFlight -= key
+                if (ok && !store.sent(key)) store.markSent(key)
+            }
+        }
     }
 
     companion object {
+        /** Keys whose event is on its way, for every [FirstRun] of the process ([of] makes a new one each time). */
+        private val inFlight = HashSet<String>()
+
         const val STEP_EVENT = "first_run_step"
         const val DEAD_END_EVENT = "first_run_dead_end"
 

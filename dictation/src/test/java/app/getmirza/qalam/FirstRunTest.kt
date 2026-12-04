@@ -20,7 +20,9 @@ class FirstRunTest {
 
     private val events = ArrayList<Pair<String, Map<String, Any?>>>()
     private val store = Store()
-    private val run = FirstRun(store, now = { 61_000L }, send = { name, props -> events += name to props })
+    /** What the next send answers: true, it reached the server (alpha74: a step is marked sent only then). */
+    private var delivered = true
+    private val run = FirstRun(store, now = { 61_000L }, send = { name, props, done -> events += name to props; done(delivered) })
 
     @Test
     fun `a step is sent once, with the install id and the time since install`() {
@@ -53,5 +55,31 @@ class FirstRunTest {
         assertEquals(setOf("ms_since_install", "where"), events.first().second.keys)
         // The store's key says the dead end was shown (review of alpha61, finding 4).
         assertTrue(store.sent.toString(), store.sent.contains("dead_end_shown:keyboard_sign_in"))
+    }
+
+    // alpha74: first_run_step was marked sent before it was sent, so a step dropped by the usage gate (not read yet at
+    // start, or private mode) or by the network was lost for good. Marked only once the server took it.
+    @Test
+    fun `a step that did not reach the server is sent again next time`() {
+        delivered = false
+        run.step(FirstRun.Step.PICK_KEYBOARD, FirstRun.Result.DONE)
+        assertTrue(store.sent.isEmpty())
+        delivered = true
+        run.step(FirstRun.Step.PICK_KEYBOARD, FirstRun.Result.DONE)
+        assertEquals(2, events.size)
+        assertTrue(store.sent.contains("step:pick_keyboard:done"))
+        run.step(FirstRun.Step.PICK_KEYBOARD, FirstRun.Result.DONE)
+        assertEquals("once delivered, never again", 2, events.size)
+    }
+
+    @Test
+    fun `a step on its way is not sent twice`() {
+        val waiting = ArrayList<(Boolean) -> Unit>()
+        val slow = FirstRun(store, now = { 61_000L }, send = { name, props, done -> events += name to props; waiting += done })
+        slow.step(FirstRun.Step.SIGN_IN, FirstRun.Result.SKIPPED)
+        slow.step(FirstRun.Step.SIGN_IN, FirstRun.Result.SKIPPED)
+        assertEquals(1, events.size)
+        waiting.single()(true)
+        assertTrue(store.sent.contains("step:sign_in:skipped"))
     }
 }
