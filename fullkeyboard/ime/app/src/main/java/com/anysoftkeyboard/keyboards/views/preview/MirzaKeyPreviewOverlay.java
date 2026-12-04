@@ -135,7 +135,9 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
         p.icon.draw(canvas);
       } else if (p.label != null) {
         mPaint.setTextSize(
-            p.label.length() > 1 ? theme.getPreviewLabelTextSize() : theme.getPreviewKeyTextSize());
+            p.label.length() > 1 && !com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(p.label)
+                ? theme.getPreviewLabelTextSize()
+                : theme.getPreviewKeyTextSize());
         final float baseline =
             (p.bounds.top + p.textBottom) / 2f - (mPaint.descent() + mPaint.ascent()) / 2;
         canvas.drawText(p.label, 0, p.label.length(), p.bounds.centerX(), baseline, mPaint);

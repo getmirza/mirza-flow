@@ -274,13 +274,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var persianUseNoted = false
 
     /**
-     * Persian and English use Mirza's Estedad; Arabic uses Noto Sans Arabic, a typeface drawn for Arabic (SIL OFL 1.1,
-     * licenses/NotoSansArabic-OFL.txt), so Arabic letters are not shown in a Persian typeface (owner, 22 Nov).
+     * Persian and English use Vazirmatn (SIL OFL 1.1, licenses/Vazirmatn-OFL.txt); Arabic uses Noto Sans Arabic, a typeface
+     * drawn for Arabic (SIL OFL 1.1, licenses/NotoSansArabic-OFL.txt), so Arabic letters are not shown in a Persian typeface
+     * (owner, 22 Nov; Vazirmatn replaces Estedad on the keys, owner 4 Dec).
      */
     private fun applyFont(language: String) {
         val arabic = language == "ar"
-        val regular = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_medium else DictR.font.estedad_medium) }.getOrNull()
-        val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else DictR.font.estedad_bold) }.getOrNull()
+        val regular = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_medium else R.font.vazirmatn_regular) }.getOrNull()
+        val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else R.font.vazirmatn_bold) }.getOrNull()
         (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(regular, bold)
         askContainerView?.candidateView?.setCustomTypeface(regular, bold)
     }

@@ -76,17 +76,20 @@ class MirzaSymbolsAndSavedTextsTest {
     /** م۱: «﷼ ٪ ؛ ، ؟ « »» are keys of their own on the Persian symbols pages, not only long presses. */
     @Test
     fun `the persian symbols pages have rial, persian percent, semicolon, comma, question mark and both quotes as keys`() {
-        val height = keys().first { it.primaryCode == 'ص'.code }.height
+        // Owner, 4 Dec: the number row and the space row are shorter than the letter rows, on the letters and on the
+        // symbols pages alike, so a page is held to the letters row by row (the key heights of each row, top to bottom).
+        fun rowHeights() = keys().groupBy { it.y }.toSortedMap().values.map { row -> row.map { it.height }.toSet() }
+        val letters = rowHeights()
         kb.press(KeyCodes.MODE_SYMBOLS)
         val page1 = keys().map { it.primaryCode }.toSet()
-        val page1Heights = keys().map { it.height }.toSet()
+        val page1Heights = rowHeights()
         kb.press(KeyCodes.MODE_SYMBOLS)
         val page2 = keys().map { it.primaryCode }.toSet()
-        val page2Heights = keys().map { it.height }.toSet()
+        val page2Heights = rowHeights()
         for (c in "﷼٪؛،؟") assertTrue("page 1 has the key $c", c.code in page1)
         for (c in "«»") assertTrue("page 2 has the key $c", c.code in page2)
-        assertEquals("page 1 keys as tall as the letters", setOf(height), page1Heights)
-        assertEquals("page 2 keys as tall as the letters", setOf(height), page2Heights)
+        assertEquals("page 1: each row as tall as the same row of the letters", letters, page1Heights)
+        assertEquals("page 2: each row as tall as the same row of the letters", letters, page2Heights)
         kb.press(KeyCodes.MODE_SYMBOLS)
         kb.press('٪'.code)
         kb.press(KeyCodes.MODE_SYMBOLS)

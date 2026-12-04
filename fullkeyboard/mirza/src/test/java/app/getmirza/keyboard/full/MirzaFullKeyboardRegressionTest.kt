@@ -239,6 +239,9 @@ class MirzaFullKeyboardRegressionTest {
         assertTrue("«کتاب» must have high frequency (>180), got ${freqOf("کتاب")}", freqOf("کتاب") > 180)
         assertTrue("«می‌خواهم» must have high frequency (>180), got ${freqOf("می‌خواهم")}", freqOf("می‌خواهم") > 180)
         assertTrue("«سلام» must outrank obscure «سلخ»", freqOf("سلام") > freqOf("سلخ") + 100)
+        // Swipe «آذر» (ا-د-ر) found «اذر» (a misspelling, freq 33) and nothing for «آذر»: the misspelling is not a word.
+        assertEquals("misspelling «اذر» must not be in the word list", 0, freqOf("اذر"))
+        assertTrue("«آذر» must stay in the word list", freqOf("آذر") > 0)
     }
 
     @Test
@@ -279,7 +282,11 @@ class MirzaFullKeyboardRegressionTest {
         assertFalse("no fixed key height", Regex("keyHeight=\"[0-9]").containsMatchIn(xml))
     }
 
-    /** Owner, 22 Nov: "why are the key heights unequal again?" The number row added above Arabic and English is full height. */
+    /**
+     * Owner, 22 Nov: "why are the key heights unequal again?" The number row added above Arabic and English is not the
+     * engine's half-height row. Owner, 4 Dec: it has the Persian number row's height (mirza_number_row_height), shorter
+     * than the letters on purpose and the same in every language (MirzaKeyLayoutTest holds the rows equal across languages).
+     */
     @Test
     fun `number row added above arabic and english keys is full height`() {
         for (name in listOf("ext_kbd_top_row_numbers.xml", "ext_kbd_top_row_numbers_simple.xml", "ext_kbd_top_row_numbers_alt.xml")) {

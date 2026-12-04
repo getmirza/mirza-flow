@@ -675,6 +675,43 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return mKeyboardName == null ? "" : mKeyboardName;
   }
 
+  /**
+   * Owner, 4 Dec 2026 (Samsung's space bar): two small arrows on either side of the language name, so the person sees
+   * that a swipe on the space bar changes the language. Drawn in the key's own coordinates, after its label. Each arrow
+   * stands a clear gap away from the name and is lighter than it (thin line, half the name's opacity).
+   */
+  private void mirzaDrawLanguageArrows(
+      Canvas canvas, AnyKey key, float labelWidth, float centerY, Paint paint) {
+    final float density = getResources().getDisplayMetrics().density;
+    final float size = 4f * density;
+    final float gap = MIRZA_LANGUAGE_ARROW_GAP_DP * density;
+    final float centerX = key.width / 2f;
+    // The open side of each arrow faces the name; that side is [gap] away from it, the tip a further [size].
+    final float left = centerX - labelWidth / 2f - gap - size;
+    final float right = centerX + labelWidth / 2f + gap + size;
+    final int alpha = paint.getAlpha();
+    final Paint.Style style = paint.getStyle();
+    final float strokeWidth = paint.getStrokeWidth();
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(1.25f * density);
+    paint.setAlpha(Math.round(alpha * MIRZA_LANGUAGE_ARROW_OPACITY));
+    canvas.drawLines(
+        new float[] {
+          left + size, centerY - size, left, centerY,
+          left, centerY, left + size, centerY + size,
+          right - size, centerY - size, right, centerY,
+          right, centerY, right - size, centerY + size,
+        },
+        paint);
+    paint.setStyle(style);
+    paint.setStrokeWidth(strokeWidth);
+    paint.setAlpha(alpha);
+  }
+
+  /** The space between the language name and each arrow beside it, and the arrows' opacity against the name's. */
+  public static final float MIRZA_LANGUAGE_ARROW_GAP_DP = 8f;
+  public static final float MIRZA_LANGUAGE_ARROW_OPACITY = 0.5f;
+
   protected static boolean isSpaceKey(final AnyKey key) {
     return key.getPrimaryCode() == KeyCodes.SPACE;
   }
@@ -1492,7 +1529,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             mKeyboardNameFontMetrics = paint.getFontMetrics();
           }
           fm = mKeyboardNameFontMetrics;
-        } else if (label.length() > 1 && key.getCodesCount() < 2) {
+        } else if (label.length() > 1 && key.getCodesCount() < 2
+            && !com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label)) {
           setPaintForLabelText(paint);
           if (mLabelFontMetrics == null) mLabelFontMetrics = paint.getFontMetrics();
           fm = mLabelFontMetrics;
@@ -1531,7 +1569,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         // Of course, there is no issue with a single character :)
         // so, we'll use the RTL secured drawing (via StaticLayout) for
         // labels.
-        if (label.length() > 1 && !mAlwaysUseDrawText) {
+        if (label.length() > 1 && !mAlwaysUseDrawText
+            && !com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label)) {
           // calculate Y coordinate of top of text based on center
           // location
           textY = centerY - ((labelHeight - paint.descent()) / 2);
@@ -1559,6 +1598,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         }
         canvas.translate(-textX, -textY);
         // (-)
+        if (keyIsSpace) mirzaDrawLanguageArrows(canvas, key, textWidth, centerY, paint);
 
         // Turn off drop shadow
         paint.setShadowLayer(0, 0, 0, 0);

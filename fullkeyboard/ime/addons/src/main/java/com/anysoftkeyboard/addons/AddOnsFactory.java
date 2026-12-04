@@ -349,14 +349,13 @@ public abstract class AddOnsFactory<E extends AddOn> {
     for (E addon : external) {
       Logger.d(mTag, "External add-on %s loaded", addon.getId());
     }
-    // ensures there are no duplicates
+    // ensures there are no duplicates (oneOfEach below)
     // also, allow overriding internal packs with externals with the same ID
-    mAddOns.removeAll(external);
     mAddOns.addAll(external);
     // Mirza (owner, 28 Nov: "the language key needs a second tap"): a pack built into the app is also found as an
     // external add-on of the same package, with another API version, so removeAll above kept both and every language
     // was in the cycle twice. One entry per id; a later one (external) overrides, as removeAll intends.
-    final List<E> unique = oneOfEach(mAddOns);
+    final List<E> unique = oneOfEach(mAddOns, mContext.getPackageName());
     mAddOns.clear();
     mAddOns.addAll(unique);
     Logger.d(mTag, "Have %d add on for %s", mAddOns.size(), getClass().getName());
@@ -377,10 +376,22 @@ public abstract class AddOnsFactory<E extends AddOn> {
     Logger.d(mTag, "Have %d add on for %s (after sort)", mAddOns.size(), getClass().getName());
   }
 
-  /** One add-on per id, in the order of each id's first place, the last one of an id winning. */
-  static <A extends AddOn> List<A> oneOfEach(List<A> addOns) {
+  /**
+   * One add-on per id, in the order of each id's first place, the last one of an id winning. An add-on of this app
+   * ([ownPackage]) is never replaced by one of another package (4 Dec: a second installed build of Mirza carries packs
+   * with the same ids, and its older Persian layout and word list were shown instead of this app's own).
+   */
+  static <A extends AddOn> List<A> oneOfEach(List<A> addOns, String ownPackage) {
     final java.util.LinkedHashMap<String, A> byId = new java.util.LinkedHashMap<>();
-    for (A addOn : addOns) byId.put(addOn.getId(), addOn);
+    for (A addOn : addOns) {
+      final A kept = byId.get(addOn.getId());
+      if (kept != null
+          && ownPackage.equals(kept.getPackageName())
+          && !ownPackage.equals(addOn.getPackageName())) {
+        continue;
+      }
+      byId.put(addOn.getId(), addOn);
+    }
     return new ArrayList<>(byId.values());
   }
 

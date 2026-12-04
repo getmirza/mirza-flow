@@ -101,19 +101,20 @@ class MirzaFeatureGuardTest {
         assertEquals("صثقفعهخحجچ".map { it.code }, codes(rows[1]))
         assertEquals("شسیبلاتنمپ".map { it.code }, codes(rows[2]))
         assertEquals(listOf(KeyCodes.SHIFT) + "طزردوکگ".map { it.code } + KeyCodes.DELETE, codes(rows[3]))
-        // م۳: symbols, language, comma, space, half-space, period, enter.
-        assertEquals(listOf(KeyCodes.MODE_SYMBOLS, KeyCodes.MODE_ALPHABET, '،'.code, KeyCodes.SPACE, 0x200C, '.'.code, KeyCodes.ENTER), codes(rows[4]))
+        // م۳ (owner, 4 Dec: the comma and the language key swapped): symbols, comma, language, space, half-space, period, enter.
+        assertEquals(listOf(KeyCodes.MODE_SYMBOLS, '،'.code, KeyCodes.MODE_ALPHABET, KeyCodes.SPACE, 0x200C, '.'.code, KeyCodes.ENTER), codes(rows[4]))
         // Rarer letters on a long press, with the second letter shown on the key (م۴).
         for ((letter, rare) in listOf('ع' to 'غ', 'ص' to 'ض', 'ا' to 'آ', 'ی' to 'ئ', 'د' to 'ذ', 'ز' to 'ژ', 'ط' to 'ظ')) {
             assertTrue("$letter holds $rare", key(letter.code).popupCharacters?.toString().orEmpty().contains(rare))
             assertEquals("$letter shows $rare", rare.toString(), (key(letter.code) as com.anysoftkeyboard.keyboards.AnyKeyboard.AnyKey).hintLabel?.toString())
         }
-        // ظ۶: every key as tall as the others, and no two keys touch.
+        // ظ۶: the letter rows are as tall as each other, no two keys touch. Owner, 4 Dec: the number row and the space row
+        // are shorter than the letters (Samsung's proportions), so they are not held to the letters' height.
         val height = rows[1][0].height
-        for (row in rows) {
-            for (k in row) assertEquals("key ${k.primaryCode} height", height, k.height)
-            row.zipWithNext().forEach { (a, b) -> assertTrue("keys ${a.primaryCode} and ${b.primaryCode} touch", b.x > a.x + a.width) }
-        }
+        for (row in rows.subList(1, 4)) for (k in row) assertEquals("key ${k.primaryCode} height", height, k.height)
+        assertTrue("number row shorter than the letters", rows[0][0].height < height)
+        assertTrue("space row shorter than the letters", rows[4][0].height < height)
+        for (row in rows) row.zipWithNext().forEach { (a, b) -> assertTrue("keys ${a.primaryCode} and ${b.primaryCode} touch", b.x > a.x + a.width) }
         // Every letter key types its letter.
         for (row in rows.subList(1, 4)) for (k in row) if (k.primaryCode > 0) kb.press(k.primaryCode)
         assertEquals("صثقفعهخحجچشسیبلاتنمپطزردوکگ", kb.field.value)
@@ -535,23 +536,23 @@ class MirzaFeatureGuardTest {
         assertEquals(expected, shown)
     }
 
-    /** ظ۹ (owner, 22 Nov): the real Arabic keys are drawn in Noto Sans Arabic; Persian and English go back to Mirza's Estedad. */
+    /** ظ۹ (owner, 22 Nov): the real Arabic keys are drawn in Noto Sans Arabic; Persian and English use Vazirmatn (owner, 4 Dec). */
     @Test
     fun `the arabic keys are drawn in their own typeface and persian keys in mirza's`() {
         val view = kb.service.inputView as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
         fun typeface() = com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase::class.java
             .getDeclaredField("mCustomRegularTypeface").apply { isAccessible = true }.get(view)
-        val persian = androidx.core.content.res.ResourcesCompat.getFont(context, app.getmirza.dictation.R.font.estedad_medium)
+        val persian = androidx.core.content.res.ResourcesCompat.getFont(context, app.getmirza.keyboard.R.font.vazirmatn_regular)
         val arabic = androidx.core.content.res.ResourcesCompat.getFont(context, app.getmirza.keyboard.R.font.noto_sans_arabic_medium)
         assertTrue("two typefaces load", persian != null && arabic != null && persian !== arabic)
-        assertTrue("Persian keys: Estedad", typeface() === persian)
+        assertTrue("Persian keys: Vazirmatn", typeface() === persian)
         kb.press(KeyCodes.MODE_ALPHABET) // English
-        assertTrue("English keys: Estedad", typeface() === persian)
+        assertTrue("English keys: Vazirmatn", typeface() === persian)
         kb.press(KeyCodes.MODE_ALPHABET) // Arabic
         assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
         assertTrue("Arabic keys: Noto Sans Arabic", typeface() === arabic)
         kb.press(KeyCodes.MODE_ALPHABET)
-        assertTrue("Persian again: Estedad", typeface() === persian)
+        assertTrue("Persian again: Vazirmatn", typeface() === persian)
     }
 
     /**

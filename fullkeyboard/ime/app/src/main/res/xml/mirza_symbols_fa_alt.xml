@@ -6,7 +6,9 @@
           xmlns:ask="http://schemas.android.com/apk/res-auto"
           android:keyWidth="10%p"
           android:keyHeight="@integer/key_normal_height">
-    <Row>
+    <!-- First and last row: the heights of the letters' number row and space row (owner, 4 Dec), so the rows of this
+         page are where the rows of the letters are. -->
+    <Row android:keyHeight="@integer/mirza_number_row_height">
         <Key android:codes="49" android:keyLabel="1"/>
         <Key android:codes="50" android:keyLabel="2" android:popupCharacters="²"/>
         <Key android:codes="51" android:keyLabel="3" android:popupCharacters="³"/>
@@ -53,11 +55,11 @@
         <Key android:codes="191" android:keyLabel="¿"/>
         <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
-    <Row android:rowEdgeFlags="bottom">
+    <Row android:rowEdgeFlags="bottom" android:keyHeight="@integer/mirza_bottom_row_height">
         <Key ask:isFunctional="true" android:codes="@integer/key_code_keyboard_mode_change" android:keyLabel="اب" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
         <!-- The language key sits where it sits on the letters (owner, 26 Nov): same place and width on every page. -->
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="1548" android:keyLabel="،" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="37%p"/>
         <Key ask:isFunctional="true" android:codes="8204" android:keyIcon="@drawable/mirza_key_half_space" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="46" android:keyLabel="." android:keyWidth="9%p"/>

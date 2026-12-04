@@ -525,8 +525,15 @@ class MirzaAccessibilityTest {
         assertTrue(shrink.joinToString("\n"), shrink.isEmpty())
     }
 
-    /** Every key of the page now showing has one height. */
-    private fun keyHeights(): Set<Int> = keys().map { it.height }.toSet()
+    /**
+     * The key height of each row of the page now showing, top to bottom. Owner, 4 Dec: the number row and the space row
+     * are shorter than the letter rows (Samsung's proportions), so a page has one height per row, the same on every page.
+     */
+    private fun keyHeights(): List<Int> = keys().groupBy { it.y }.toSortedMap().values.map { row ->
+        val heights = row.map { it.height }.toSet()
+        assertEquals("one key height in a row: $heights", 1, heights.size)
+        heights.single()
+    }
 
     @Test
     fun `م۸ every key on every page has the same height at each height step, with the largest font and high contrast`() {
@@ -537,8 +544,8 @@ class MirzaAccessibilityTest {
             height().set(percent)
             kb.closeAndOpen()
             val reference = keyHeights()
-            assertEquals("$percent%: one key height", 1, reference.size)
-            byStep += reference.single()
+            assertEquals("$percent%: one key height in the letter rows: $reference", 1, reference.subList(1, reference.size - 1).toSet().size)
+            byStep += reference[1]
             kb.press(KeyCodes.MODE_ALPHABET)
             assertEquals("$percent%: english letters", reference, keyHeights())
             kb.press(KeyCodes.MODE_SYMBOLS)

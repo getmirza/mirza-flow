@@ -4,4 +4,12 @@
     <integer name="key_normal_height">-1</integer>
     <integer name="key_short_height">-2</integer>
     <integer name="key_tall_height">-3</integer>
+
+    <!-- Mirza (owner, 4 Dec 2026): the number row and the space row are shorter than the letter rows, close to Samsung's
+         proportions. These are height codes like the ones above: the engine takes them as a share of the normal key
+         height (KeyboardSupport: 38/48 and 44/48), so they follow it in landscape, on tablets and at every height
+         setting. Every letters layout and every symbols page uses them for its first and last row, so the keyboard has
+         one height in every language and on every page. -->
+    <integer name="mirza_number_row_height">-4</integer>
+    <integer name="mirza_bottom_row_height">-5</integer>
 </resources>

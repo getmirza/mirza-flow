@@ -10,7 +10,7 @@
           ask:autoCap="false">
 
     <!-- Top number row: ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰ -->
-    <Row android:rowEdgeFlags="top" android:keyWidth="10%p" android:keyHeight="@integer/key_normal_height" android:keyboardMode="@integer/mirza_row_mode_number_row">
+    <Row android:rowEdgeFlags="top" android:keyWidth="10%p" android:keyHeight="@integer/mirza_number_row_height" android:keyboardMode="@integer/mirza_row_mode_number_row">
         <Key android:codes="1777" android:keyLabel="۱" android:popupCharacters="1!" android:keyEdgeFlags="left"/>
         <Key android:codes="1778" android:keyLabel="۲" android:popupCharacters="2\@²"/>
         <Key android:codes="1779" android:keyLabel="۳" android:popupCharacters="3#³"/>
@@ -52,6 +52,9 @@
     </Row>
 
     <!-- Row 3 (right to left: پاک‌کن گ ک و د ر ز ط شیفت) -->
+    <!-- Widths stay 15 / 7 x 10 / 15 per cent. A narrower shift with wider letters (13 and 10.2857 per cent, owner's look
+         feedback of 4 Dec) was tried: the swipe bench's exact-path top 1 fell from 90.5 to 87.5 per cent, under its floor of
+         90 (TypingQualityBenchTest; other widths gave 84 to 88). It needs a decision on that floor first. -->
     <Row android:keyWidth="10%p">
         <Key android:codes="-1" android:keyWidth="15%p" android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
         <Key android:codes="1591" android:keyLabel="ط" android:popupCharacters="&#1592;" ask:hintLabel="ظ" ask:shiftedCodes="1592" ask:shiftedKeyLabel="ظ"/>
@@ -67,13 +70,13 @@
     <!-- Bottom row: symbols, language, comma, wide space with language name, half-space, period, enter. The half-space
          (ZWNJ) key sits right of the space bar with Samsung's mark (owner, 24 Nov, with Samsung's keyboard as the model;
          22 Nov the old «›‹» label read as a wrong key). A long press of the space bar also types it. -->
-    <Row android:rowEdgeFlags="bottom" android:keyWidth="10%p" android:keyHeight="@integer/key_normal_height">
+    <Row android:rowEdgeFlags="bottom" android:keyWidth="10%p" android:keyHeight="@integer/mirza_bottom_row_height">
         <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_symbols" ask:longPressCode="@integer/key_code_mode_alphabet_popup" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
-        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="1548" android:keyLabel="،" android:popupCharacters="&#1563;,;&#1567;!" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="@integer/key_code_mode_alphabet" ask:longPressCode="@integer/key_code_mode_alphabet_popup" ask:keyDynamicEmblem="icon" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_space" android:keyWidth="37%p" android:popupKeyboard="@xml/popup_qwerty_space"/>
         <Key ask:isFunctional="true" android:codes="8204" android:keyIcon="@drawable/mirza_key_half_space" android:keyWidth="9%p"/>
-        <Key ask:isFunctional="true" android:codes="46" android:keyLabel="." android:popupCharacters="&#1567;!:-&#8212;_&#183;&#8230;&#171;&#187;" android:keyWidth="9%p"/>
+        <Key ask:isFunctional="true" android:codes="46" android:keyLabel="." android:popupCharacters="&#1614;&#1615;&#1616;&#1617;&#1611;&#1612;&#1613;&#1618;&#1567;!:-&#8230;&#171;&#187;" android:keyWidth="9%p"/>
         <Key ask:isFunctional="true" android:codes="@integer/key_code_enter" android:keyWidth="15%p" android:keyEdgeFlags="right"/>
     </Row>
 

@@ -151,7 +151,10 @@ class MirzaCodeAndEditTest {
     @Test
     fun `پ۱۶ the code page opens from the symbols bar with every code key at the keyboard's height, and its keys write what they show`() {
         val height = keyboardHeight()
-        val keyHeight = keys().first { it.primaryCode == 'ص'.code }.height
+        // Owner, 4 Dec: the number row and the space row are shorter than the letter rows on every page, so the code page
+        // is held to the letters row by row (the key heights of each row, top to bottom).
+        fun rowHeights() = keys().groupBy { it.y }.toSortedMap().values.map { row -> row.map { it.height }.toSet() }
+        val letterRows = rowHeights()
         codePage()
         val codes = keys().map { it.primaryCode }.toSet()
         for (c in "{}[]<>|\\~^&*=_`#$%@'\":;/?!") assertTrue("the code page has the key $c", c.code in codes)
@@ -159,7 +162,7 @@ class MirzaCodeAndEditTest {
             assertTrue("the code page has the key $code", code in codes)
         assertEquals("same keyboard height as the letters (owner's rule)", height, keyboardHeight())
         assertEquals("the key back to the Persian letters is named as on the symbols pages", "اب", label(KeyCodes.KEYBOARD_MODE_CHANGE))
-        assertEquals("every key as tall as a letter key", setOf(keyHeight), keys().map { it.height }.toSet())
+        assertEquals("each row as tall as the same row of the letters", letterRows, rowHeights())
         // On the Persian letters' code page a bracket or parenthesis is not mirrored: code is left to right.
         kb.type("({[<>]})")
         assertEquals("({[<>]})", kb.field.value)

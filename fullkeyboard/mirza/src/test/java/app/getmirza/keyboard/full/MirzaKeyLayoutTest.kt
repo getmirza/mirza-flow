@@ -96,8 +96,9 @@ class MirzaKeyLayoutTest {
             assertEquals("$name: left edge ${spot.first} against ${spots.keys.first()} $left", left, spot.first, 0.01)
             assertEquals("$name: width ${spot.second} against $width", width, spot.second, 0.01)
         }
-        // Persian letters: symbols at the left, the language key next to it (a 9 per cent key, less the gaps between keys).
-        assertTrue("the language key is the second key from the left: $left", left in 0.10..0.14)
+        // Symbols at the left, then the comma, then the language key (owner, 4 Dec: the comma comes before the language
+        // key): 12 and 9 per cent to its left, and it is a 9 per cent key, less the gaps between keys.
+        assertTrue("the language key is the third key from the left: $left", left in 0.19..0.23)
         assertTrue("the language key is about a tenth wide: $width", width in 0.07..0.10)
     }
 
@@ -180,61 +181,143 @@ class MirzaKeyLayoutTest {
         for ((name, height) in heights) assertEquals("$name: height $height against the Persian letters $reference", reference, height)
     }
 
-    /** Every key of the keyboard now showing, not only the total: one height per keyboard, the Persian letters' height. */
-    private fun keyHeights(): Set<Int> = keys().map { it.height }.toSet()
+    /**
+     * The rows of the keyboard now showing, top to bottom: each row's top and its key height. Owner, 4 Dec: the number
+     * row and the space row are shorter than the letter rows, so a keyboard no longer has one key height; each row has.
+     */
+    private fun rowHeights(): List<Pair<Int, Int>> = keys().groupBy { it.y }.toSortedMap().map { (y, row) ->
+        val heights = row.map { it.height }.toSet()
+        assertEquals("the row at $y has one key height: $heights", 1, heights.size)
+        y to heights.single()
+    }
+
+    /** The letter rows have one height, the space row is shorter, and the number row (when shown) is the shortest. */
+    private fun assertLetterRows(name: String, rows: List<Pair<Int, Int>>, numberRow: Boolean) {
+        val heights = rows.map { it.second }
+        assertEquals("$name: rows $rows", if (numberRow) 5 else 4, heights.size)
+        val letters = heights.subList(if (numberRow) 1 else 0, heights.size - 1)
+        assertEquals("$name: the three letter rows have one height: $heights", 1, letters.toSet().size)
+        assertTrue("$name: the space row is shorter than the letter rows: $heights", heights.last() < letters[0])
+        if (numberRow) assertTrue("$name: the number row is shorter than the space row: $heights", heights.first() < heights.last())
+        // Shares of the letter key, whatever its height here (38/48 and 44/48, a pixel of rounding).
+        assertEquals("$name: space row share $heights", letters[0] * 44.0 / 48, heights.last().toDouble(), 1.0)
+        if (numberRow) assertEquals("$name: number row share $heights", letters[0] * 38.0 / 48, heights.first().toDouble(), 1.0)
+    }
+
+    /**
+     * Review, 4 Dec: in landscape a letter key is 35dp, not 48dp. With fixed 38dp and 44dp the number row and the space
+     * row were taller than the letters there; as shares of the letter key they stay shorter, in every language.
+     */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-mdpi")
+    fun `in landscape the number row and the space row stay shorter than the letter rows in every language`() {
+        assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, context.resources.configuration.orientation)
+        val reference = rowHeights()
+        assertLetterRows("landscape: Persian letters", reference, numberRow = true)
+        val portraitLetterKey = 48 // default_key_height at this density; values-land has 35
+        assertTrue("landscape letter keys are shorter than in portrait: $reference", reference[1].second < portraitLetterKey)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertEquals("landscape: Persian symbols", reference, rowHeights())
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("English: ${locale()}", locale().startsWith("en"))
+        assertEquals("landscape: English letters", reference, rowHeights())
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
+        assertEquals("landscape: Arabic letters", reference, rowHeights())
+    }
+
+    /** A pad really shows; its four rows share the height [total] equally (a pixel of rounding) and end at the bottom. */
+    private fun assertPadRows(name: String, id: String, total: Int) {
+        assertEquals("$name shows", id, kb.service.keys().keyboardId.toString())
+        val rows = rowHeights()
+        val heights = rows.map { it.second }
+        assertEquals("$name: four rows $rows", 4, rows.size)
+        assertTrue("$name: equal rows $heights", heights.max() - heights.min() <= 1)
+        assertEquals("$name: the last row ends at the bottom $rows", total, rows.last().first + rows.last().second)
+        assertEquals("$name: height", total, kb.service.keys().height)
+    }
 
     @Test
-    fun `every key of every keyboard is as tall as the persian letter keys, at each keyboard height setting`() {
+    fun `every letters layout and symbols page has the rows of the persian letters, at each keyboard height setting`() {
+        val zoom = AnyApplication.prefs(context).getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait)
         for (percent in MirzaKeyboardHeight.PERCENTS) {
-            AnyApplication.prefs(context).getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).set(percent)
-            kb.closeAndOpen()
-            val reference = keyHeights()
-            assertEquals("$percent%: the Persian letters have one key height", 1, reference.size)
-            kb.press(KeyCodes.MODE_ALPHABET)
-            assertEquals("$percent%: English letters", reference, keyHeights())
+            zoom.set(percent)
+            // A new keyboard service, as after the process starts: in a test a pad shows only before the first settings change.
+            kb.stop()
+            kb.start()
+            val reference = rowHeights()
+            val total = kb.service.keys().height
+            assertLetterRows("$percent%: Persian letters", reference, numberRow = true)
+            kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
+            kb.settle()
+            assertPadRows("$percent%: number pad", "numbers_symbols_keyboard", total)
+            kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
+            kb.settle()
+            assertPadRows("$percent%: phone pad", "phone_symbols_keyboard", total)
+            kb.open(kb.textField())
+            kb.settle()
+            assertEquals("$percent%: the Persian letters again", reference, rowHeights())
             kb.press(KeyCodes.MODE_SYMBOLS)
-            assertEquals("$percent%: English symbols", reference, keyHeights())
+            assertEquals("$percent%: Persian symbols", reference, rowHeights())
             kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
             kb.press(KeyCodes.MODE_ALPHABET)
+            assertTrue("English: ${locale()}", locale().startsWith("en"))
+            assertEquals("$percent%: English letters", reference, rowHeights())
+            kb.press(KeyCodes.MODE_SYMBOLS)
+            assertEquals("$percent%: English symbols", reference, rowHeights())
+            kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+            kb.press(KeyCodes.MODE_ALPHABET)
+            assertTrue("Arabic: ${locale()}", locale().startsWith("ar"))
+            assertEquals("$percent%: Arabic letters", reference, rowHeights())
             kb.press(KeyCodes.MODE_ALPHABET)
             assertTrue("back to Persian: ${locale()}", locale().startsWith("fa"))
-            kb.press(KeyCodes.MODE_SYMBOLS)
-            assertEquals("$percent%: Persian symbols", reference, keyHeights())
-            kb.open(field(EditorInfo.TYPE_CLASS_NUMBER))
-            assertEquals("$percent%: number pad", reference, keyHeights())
-            kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
-            assertEquals("$percent%: phone pad", reference, keyHeights())
         }
-        AnyApplication.prefs(context).getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).set(100)
+        zoom.set(100)
     }
 
     /**
      * With the number row off the letters have four rows. The symbols pages keep their digit row (Samsung, owner 27 Nov:
-     * "in English and in Persian the symbols are the same in number"), so English and Persian symbols share one key height;
-     * the phone pad keeps the letters' key height.
+     * "in English and in Persian the symbols are the same in number"): their five rows take the letters' height together,
+     * each row keeping its share (owner, 4 Dec), so English and Persian symbols have the same rows. A pad's four rows
+     * share the height equally.
      */
     @Test
-    fun `with the number row off english symbols match persian symbols and the phone pad keeps the letter key height`() {
+    fun `with the number row off the symbols pages keep their row shares and english symbols match persian symbols`() {
         MirzaNumberRow.set(context, false)
-        kb.closeAndOpen()
-        val reference = keyHeights()
-        assertEquals("the Persian letters have one key height", 1, reference.size)
+        kb.stop()
+        kb.start()
+        val reference = rowHeights()
+        val total = kb.service.keys().height
+        assertLetterRows("Persian letters", reference, numberRow = false)
+        assertPadRowsAfterLetters(total)
         kb.press(KeyCodes.MODE_SYMBOLS)
-        val persianSymbols = keyHeights()
-        assertEquals("the Persian symbols have one key height: $persianSymbols", 1, persianSymbols.size)
+        val persianSymbols = rowHeights()
+        val heights = persianSymbols.map { it.second }
+        assertEquals("the Persian symbols keep five rows: $persianSymbols", 5, heights.size)
+        assertEquals("the height of the letters", total, kb.service.keys().height)
+        assertEquals("the last row ends at the bottom: $persianSymbols", total, persianSymbols.last().first + heights.last())
+        assertTrue("the three middle rows are equal: $heights", heights.subList(1, 4).max() - heights.subList(1, 4).min() <= 1)
+        assertTrue("the digit row is the shortest, then the space row: $heights", heights[0] < heights[4] && heights[4] < heights[1])
+        assertTrue("every row is shorter than a letter row of the letters: $heights", heights.max() < reference[0].second)
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.press(KeyCodes.MODE_ALPHABET)
         assertTrue("English: ${locale()}", locale().startsWith("en"))
-        assertEquals("English letters", reference, keyHeights())
+        assertEquals("English letters", reference, rowHeights())
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertTrue("English symbols keep their digits", keys().any { it.primaryCode == '1'.code })
-        assertEquals("English symbols", persianSymbols, keyHeights())
-        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        assertEquals("English symbols", persianSymbols, rowHeights())
+        MirzaNumberRow.set(context, true)
+    }
+
+    /** The phone pad over four-row letters, then back to the letters. */
+    private fun assertPadRowsAfterLetters(total: Int) {
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
         kb.settle()
-        assertTrue("the phone pad shows", keys().none { it.primaryCode == '('.code })
-        assertEquals("phone pad", reference, keyHeights())
-        MirzaNumberRow.set(context, true)
+        assertPadRows("phone pad with the number row off", "phone_symbols_keyboard", total)
+        kb.open(kb.textField())
+        kb.settle()
+        assertTrue("the letters again: ${locale()}", keys().any { it.primaryCode == KeyCodes.SHIFT })
     }
 
     // ---- Symbols (owner, 27 Nov: "in English and in Persian the symbols are the same in number", Samsung) ----
@@ -317,6 +400,43 @@ class MirzaKeyLayoutTest {
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
         assertEquals("phone pad with the number row off", reference, kb.service.keys().height)
         MirzaNumberRow.set(context, true)
+    }
+
+    // ---- Long-press popups of the diacritics (owner's look feedback, 4 Dec: bare marks cannot be told apart) ----
+
+    private object PopupDimens : com.anysoftkeyboard.keyboards.KeyboardDimens {
+        override fun getKeyboardMaxWidth() = 1080
+        override fun getKeyHorizontalGap() = 0f
+        override fun getRowVerticalGap() = 0f
+        override fun getNormalKeyHeight() = 100
+        override fun getSmallKeyHeight() = 80
+        override fun getLargeKeyHeight() = 120
+        override fun getPaddingBottom() = 0f
+    }
+
+    @Test
+    fun `the long-press popups of period, kaf and gaf show each diacritic on a dotted circle and type the mark alone`() {
+        val addOn = AnyApplication.getKeyboardFactory(context).enabledAddOn
+        for (code in listOf('.'.code, 'ک'.code, 'گ'.code)) {
+            val characters = keys().first { it.primaryCode == code }.popupCharacters.toString()
+            val marks = characters.filter { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
+            assertTrue("${code.toChar()} offers diacritics: $characters", marks.length >= 5)
+            val popup = com.anysoftkeyboard.keyboards.AnyPopupKeyboard(addOn, context, characters, PopupDimens, "popup")
+            assertEquals("${code.toChar()}: one popup key per character", characters.length, popup.keys.size)
+            for (key in popup.keys) {
+                val typed = key.primaryCode.toChar()
+                val label = key.label.toString()
+                assertEquals("the key of $label types one character", 1, key.codesCount)
+                if (typed in marks) {
+                    assertEquals("the mark U+%04X is shown on a dotted circle".format(typed.code), "\u25CC$typed", label)
+                    assertTrue("drawn as one character, at the key text size", com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
+                } else {
+                    assertEquals("any other character is shown as itself", typed.toString(), label)
+                    assertFalse(com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
+                }
+            }
+            assertEquals("every mark of ${code.toChar()} has its key", marks.toSet(), popup.keys.map { it.primaryCode.toChar() }.filter { it in marks }.toSet())
+        }
     }
 
     // ---- Number and phone pads (owner, 26 Nov: "backspace must be at the very top") ----

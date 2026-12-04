@@ -673,7 +673,7 @@ public abstract class Keyboard {
     } else if (value.type >= TypedValue.TYPE_FIRST_INT
         && value.type <= TypedValue.TYPE_LAST_INT
         && value.data <= 0
-        && value.data >= -3) {
+        && value.data >= KeyboardSupport.MIRZA_BOTTOM_ROW_HEIGHT_CODE) {
       return value.data;
     } else {
       Logger.w(TAG, "Key height attribute is incorrectly set! Defaulting to regular height.");
@@ -783,12 +783,12 @@ public abstract class Keyboard {
   private int mMirzaLoadedTotalHeight;
 
   /**
-   * Mirza (owner, 26 Nov: the symbol keys must be as tall as the Persian letters' keys): the keyboard takes [targetHeight]
-   * and keys of [targetKeyHeight]. A keyboard with fewer rows than the letters (English symbols have four rows, the
-   * letters five with the number row) keeps the letters' key height and shares the spare height between its rows. A
-   * keyboard with more rows (Persian symbols with the number row off) is scaled down as before.
+   * Mirza: the keyboard takes [targetHeight], the height of the letters. Every row keeps its share of the height (owner,
+   * 4 Dec: the number row and the space row are shorter than the letter rows, so one key height is no longer forced on
+   * every row). The symbols pages have the letters' row heights, so with the number row on they are already at this
+   * height and nothing moves; with the number row off their five rows shrink together, and a pad's four rows grow together.
    */
-  public void mirzaStretchToHeight(int targetHeight, int targetKeyHeight) {
+  public void mirzaStretchToHeight(int targetHeight) {
     if (mMirzaLoadedY == null || mMirzaLoadedY.length != mKeys.size()) {
       mMirzaLoadedY = new int[mKeys.size()];
       mMirzaLoadedHeight = new int[mKeys.size()];
@@ -799,52 +799,7 @@ public abstract class Keyboard {
       mMirzaLoadedTotalHeight = getHeight(); // with the rows AnyKeyboard adds above and below
     }
     if (targetHeight <= 0 || mMirzaLoadedTotalHeight <= 0) return;
-    final java.util.TreeSet<Integer> rowsY = new java.util.TreeSet<>();
-    for (int i = 0; i < mKeys.size(); i++) rowsY.add(mMirzaLoadedY[i]);
-    final int rowCount = rowsY.size();
-    // Same height as the loaded keyboard (factor 1): nothing to spread, the rows stay where they were loaded.
-    if (targetKeyHeight > 0 && rowCount > 1 && targetHeight != mMirzaLoadedTotalHeight
-        && rowCount * targetKeyHeight <= targetHeight) {
-      // Same key height as the letters. The first row keeps the y it was loaded at (the row gap above it) and the last row
-      // ends at the bottom; the spare height is spread evenly between the rows in between.
-      final int first = rowsY.first();
-      final float step = (targetHeight - targetKeyHeight - first) / (float) (rowCount - 1);
-      final java.util.Map<Integer, Integer> rowIndex = new java.util.HashMap<>();
-      for (int y : rowsY) rowIndex.put(y, rowIndex.size());
-      for (int i = 0; i < mKeys.size(); i++) {
-        final Key key = mKeys.get(i);
-        key.y = first + Math.round(rowIndex.get(mMirzaLoadedY[i]) * step);
-        key.height = targetKeyHeight;
-      }
-      mTotalHeight += targetHeight - getHeight(); // getHeight() also counts the generic rows added above and below
-      mGridNeighbors = null;
-      return;
-    }
     final float factor = targetHeight / (float) mMirzaLoadedTotalHeight;
-    if (targetKeyHeight > 0 && rowCount > 1 && targetHeight != mMirzaLoadedTotalHeight
-        && rowCount * targetKeyHeight > targetHeight) {
-      // More rows than the letters (symbols with the number row off): every row gets one key height (owner, 26 Nov:
-      // "the height must be fixed everywhere"), the loaded gap between rows scaled down, the last row ending at the bottom.
-      final int loadedFirst = rowsY.first();
-      int loadedKeyHeight = 0;
-      for (int i = 0; i < mKeys.size(); i++) {
-        if (mMirzaLoadedY[i] == loadedFirst) loadedKeyHeight = Math.max(loadedKeyHeight, mMirzaLoadedHeight[i]);
-      }
-      final int gap = Math.max(0, Math.round((rowsY.higher(loadedFirst) - loadedFirst - loadedKeyHeight) * factor));
-      final int first = Math.round(loadedFirst * factor);
-      final float step = (targetHeight - first + gap) / (float) rowCount;
-      final int keyHeight = (int) (step - gap);
-      final java.util.Map<Integer, Integer> rowIndex = new java.util.HashMap<>();
-      for (int y : rowsY) rowIndex.put(y, rowIndex.size());
-      for (int i = 0; i < mKeys.size(); i++) {
-        final Key key = mKeys.get(i);
-        key.y = first + Math.round(rowIndex.get(mMirzaLoadedY[i]) * step);
-        key.height = keyHeight;
-      }
-      mTotalHeight += targetHeight - getHeight();
-      mGridNeighbors = null;
-      return;
-    }
     for (int i = 0; i < mKeys.size(); i++) {
       final Key key = mKeys.get(i);
       key.y = Math.round(mMirzaLoadedY[i] * factor);
