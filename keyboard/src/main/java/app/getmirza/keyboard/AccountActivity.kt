@@ -12,6 +12,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.getmirza.qalam.AppUpdater
 import app.getmirza.qalam.DiagnosticLogRows
+import app.getmirza.qalam.FloatingButton
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.Icon
 import app.getmirza.qalam.IconView
@@ -103,7 +104,7 @@ class AccountActivity : android.app.Activity() {
         // Owner, 3 Dec (replaces the 1 Dec «اشتراک‌ها» row with the status as its caption): the subscription card is on
         // top of the page; the list is in short headed groups, every row with an icon and a one-line caption.
         val sections = extras?.let {
-            it + SettingsSection(tr("تنظیمات دیکته", "Dictation settings"), tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation"), settings.view,
+            it + SettingsSection(tr("تنظیمات دیکته", "Dictation settings"), dictationSettingsCaption(FloatingButton.isAvailable(this)), settings.view,
                 icon = Icon.MIC, group = SettingsSection.Group.DICTATION) +
                 SettingsSection(tr("سابقه‌ی دیکته", "Dictation history"), tr("متن‌هایی که با صدا نوشته‌اید", "What you wrote by voice"), null,
                     open = { startActivity(Intent(this, WritingsActivity::class.java)) }, icon = Icon.NOTE, group = SettingsSection.Group.DICTATION) +
@@ -563,3 +564,8 @@ class AccountActivity : android.app.Activity() {
         const val EXTRA_SIGN_IN = "app.getmirza.keyboard.SIGN_IN"
     }
 }
+
+/** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
+internal fun dictationSettingsCaption(bubble: Boolean): String =
+    if (bubble) tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation")
+    else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبرد", "Text cleanup, offline dictation, keyboard look")
