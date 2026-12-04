@@ -563,7 +563,7 @@ class AccountActivity : android.app.Activity() {
 
     companion object {
         /** The privacy policy's text on the site; the stores ask for it to be easy to reach in the app. */
-        const val PRIVACY_URL = "https://getmirza.ir/privacy"
+        const val PRIVACY_URL = app.getmirza.qalam.Legal.KEYBOARD_PRIVACY_URL
         /** Android's microphone question asked from the setup line. */
         const val REQ_MIC = 41
         /** Opened to sign in (from «اشتراک‌ها»): the account card is scrolled into view. */

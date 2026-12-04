@@ -123,7 +123,44 @@ class SignInPanel(
             body.addView(byTelegram, stacked())
             body.addView(byPhone, stacked())
         }
+        body.addView(terms(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         setStatus(null)
+    }
+
+    /**
+     * Under the ways in (owner, 4 Dec): what signing in accepts, with the terms and the privacy policy each a link of its
+     * own (48 dp tall, read by the screen reader), and that online dictation sends the voice to Mirza's server. Small and
+     * quiet: it does not compete with the main button.
+     */
+    private fun terms() = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        fun plain(t: String) = activity.text(t, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun link(label: String, url: String) = activity.text(label, MirzaTokens.Type.caption, MirzaTokens.Accent.primary).apply {
+            paint.isUnderlineText = true
+            gravity = Gravity.CENTER
+            minimumHeight = activity.dp(48)
+            minHeight = activity.dp(48)
+            setPadding(activity.dp(4), 0, activity.dp(4), 0)
+            isClickable = true
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = label
+            background = pressable(activity)
+            setOnClickListener { runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+        }
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(plain(tr("با ورود،", "By signing in you accept the")))
+            addView(link(tr("شرایط استفاده", "Terms"), Legal.TERMS_URL))
+            addView(plain(tr("و", "and")))
+            addView(link(tr("حریم خصوصی", "Privacy policy"), Legal.privacyUrl(activity)))
+            addView(plain(tr("را می‌پذیرید.", ".")))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(plain(tr("در دیکته‌ی آنلاین، صدا برای نوشتن به سرور میرزا فرستاده می‌شود.", "In online dictation, the voice goes to Mirza's server to be written.")).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     private fun method(label: String, logo: View, lead: Boolean = false, onClick: () -> Unit) = LinearLayout(activity).apply {
