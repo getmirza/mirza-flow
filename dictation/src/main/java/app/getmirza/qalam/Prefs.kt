@@ -53,15 +53,18 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_CLEANUP, true)
         set(value) = prefs.edit().putBoolean(KEY_CLEANUP, value).apply()
 
-    /** Cleanup mode: "speed" (ultra-fast) or "accuracy" (grammatical refinement). */
     /** The keyboard's look (KeyboardLook); follows the phone by default. */
     var keyboardLook: KeyboardLook
         get() = KeyboardLook.entries.getOrElse(prefs.getInt("keyboard_look", 0)) { KeyboardLook.PHONE }
         set(value) = prefs.edit().putInt("keyboard_look", value.ordinal).apply()
 
+    /**
+     * Cleanup always runs in "speed" mode (owner, 4 Dec: the fast model only; the «دقیق» choice is gone). A value stored
+     * by an older build is ignored, so the stored key stays harmless.
+     */
     var cleanupMode: String
-        get() = prefs.getString(KEY_CLEANUP_MODE, "speed").orEmpty().ifEmpty { "speed" }
-        set(value) = prefs.edit().putString(KEY_CLEANUP_MODE, value).apply()
+        get() = "speed"
+        set(@Suppress("UNUSED_PARAMETER") value) = Unit
 
     var oauthState: String
         get() = prefs.getString(KEY_OAUTH_STATE, "").orEmpty()
@@ -258,7 +261,6 @@ class Prefs(private val context: Context) {
         private const val KEY_CLIENT_ID = "usso_client_id"
         private const val KEY_API_BASE = "api_base"
         private const val KEY_CLEANUP = "cleanup"
-        private const val KEY_CLEANUP_MODE = "cleanup_mode"
         private const val KEY_OAUTH_STATE = "oauth_state"
         private const val KEY_OAUTH_VERIFIER = "oauth_code_verifier"
         private const val KEY_USER_NAME = "user_name"

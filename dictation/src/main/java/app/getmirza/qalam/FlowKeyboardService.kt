@@ -327,8 +327,8 @@ class VoicePanel(
                         if (reviewEnglishTranscript?.invoke(written) != true) writeUnreviewed(written)
                         return
                     }
-                    insertDictation(written)
-                    if (origin.onDevice) offlineWritten()
+                    // Kept only ([dropLive]) or no place found for it: nothing was written, so nothing is noted.
+                    if (insertDictation(written) && origin.onDevice) offlineWritten()
                 }
 
                 override fun post(block: () -> Unit) {
@@ -340,6 +340,8 @@ class VoicePanel(
                 }
 
                 override fun onPhoneByChoice() = prefs.useOfflineModel
+                override fun openOnPhone(listener: RealtimeListener): RealtimeSession? = DictationEngines.openOnPhone(this@VoicePanel, listener)
+                override fun online() = OfflineEngine.isOnline(this@VoicePanel)
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
@@ -404,6 +406,8 @@ class VoicePanel(
     private fun markRecordStart() {
         heardRaw = null
         notWritten = null
+        liveDropped = false
+        recordCount++
         recordSession = editorSession
         englishRecordSession = editorSession.takeIf { englishActive() }
     }
@@ -427,36 +431,100 @@ class VoicePanel(
 
     /**
      * The editor reported its selection: a change the last command did not make ends its undo (review 3, finding 3).
-     * [composingStart] -1 after the field had shown the live text: the app took it (a chat app sent and cleared it) or
-     * settled it. The dictation then stops writing there: putting the live text back wrote it twice (owner, 28 Nov).
+     * [composingStart] -1 after the field had shown the live text: the app took it. While recording, the dictation ends
+     * there and writes nothing (owner, 28 Nov). While the wait or the tidy goes on, the live text still in the field is
+     * settled by the app and the final text takes its place; otherwise it was sent or cleared and the result goes to
+     * Recent Dictations only (owner, 4 Dec).
      */
     fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
         if (!liveInField || composingStart == -2) return
         if (composingStart >= 0) { liveSeen = true; return }
-        // Only while it records: during the wait and the tidy the final text finds its own place ([replaceLive]).
-        if (controller.state.let { it !is DictationState.Recording && it != DictationState.Connecting }) return
         if (!liveSeen) return
+        liveSeen = false
+        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
+        // During the wait and the tidy, a chat app that only settled the live text keeps it: the final text takes its
+        // place ([replaceLive], P0 review 1). Gone from the field, or not readable: the app sent it, so nothing goes in.
+        if (waiting && fieldHoldsLive()) { liveSettled = true; return }
+        liveTaken()
+    }
+
+    /** The field, as the app shares it, still has the live text in it. Not readable counts as gone. */
+    private fun fieldHoldsLive() = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()?.contains(liveText) == true
+
+    /**
+     * The live text in the field is no longer composing text, or may not be: the app settled it, or its input restarted
+     * (review of 4 Dec). The next words take its place by reading the field ([showLiveInField]); written as composing
+     * text again they would stand beside it, twice.
+     */
+    private var liveSettled = false
+
+    /**
+     * The app took the live text (sent, cleared, changed): timed as «taken_by_app». A recording ends here; a wait goes
+     * on, and its result goes to Recent Dictations only, which the panel says once the wait is over (P0 review 2:
+     * never silent).
+     */
+    private fun liveTaken() {
+        dropLive()
+        if (!ready) return
+        if (controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }) {
+            controller.leaveField()
+            notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
+        } else {
+            controller.acceptNow(write = false)
+        }
+    }
+
+    /**
+     * The live text is no longer this dictation's to write: the app took it (sent, cleared), the input session changed,
+     * or the field was emptied. Whatever the dictation still produces goes to Recent Dictations only ([insertDictation]),
+     * and nothing more is shown in the field ([showLiveInField]). Owner, 4 Dec: «I tapped send and the text was typed again».
+     */
+    private fun dropLive() {
         liveInField = false
         liveSeen = false
-        if (ready) controller.acceptNow(write = false) // timed as «taken_by_app»
+        liveDropped = true
     }
+
+    /** The dictation's result must not reach the field: set by [dropLive], cleared when the next dictation starts. */
+    private var liveDropped = false
+
+    /**
+     * The input session changed (another field, or the same field restarted without the live text in it) while a
+     * dictation runs: the words shown are the app's now, and the dictation's result goes to Recent Dictations only
+     * (owner rule, 4 Dec).
+     */
+    private fun listening() = controller.state.let { it == DictationState.Connecting || it is DictationState.Recording || it is DictationState.AsyncRecording }
+
+    private fun dropForNewInput() {
+        val state = controller.state
+        if (state is DictationState.Idle || state is DictationState.Failed) return
+        dropLive()
+        val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
+        if (waiting) controller.leaveField()
+        // The dictation goes on and its text will be kept only: the panel says so once it is over, never silent.
+        if (waiting || !controller.acceptNow(write = false)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
+    }
+
+    /** Counts the recordings: work put off for one dictation never acts on the next ([showLiveInField]). */
+    private var recordCount = 0
 
     /**
      * The English review of [text] could not show, or ended without the person's choice written (V4 review 1): the
      * Persian goes into the field as a normal dictation and the panel says so. It is already in Recent Dictations.
      */
     fun writeUnreviewed(text: String) {
-        insertDictation(text, recent = false)
-        if (reviewOnDevice) offlineWritten()
+        if (insertDictation(text, recent = false) && reviewOnDevice) offlineWritten()
         reviewOnDevice = false
         statusView?.showTail(UNREVIEWED, STATUS_LINES)
     }
 
-    /** Writes one dictation's text into the field: the dictation insert path. Never a command. */
-    fun insertDictation(text: String, recent: Boolean = true) {
+    /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
+    fun insertDictation(text: String, recent: Boolean = true): Boolean {
         if (voiceCommands) commands.textWritten()
         if (recent) keepInRecent(text)
+        // The app took the live text, or the input session changed: the result stays in Recent Dictations only ([dropLive]).
+        if (liveDropped) return false
         val ic = currentInputConnection
         val written = if (liveInField && ic != null) {
             liveInField = false
@@ -470,6 +538,7 @@ class VoicePanel(
         if (written && !keepsNothing() && !attemptProtected()) dictationWritten(text)
         TryMark.written(written && text.isNotBlank())
         FirstDictation.count(prefs, "keyboard")
+        return written
     }
 
     /**
@@ -486,12 +555,7 @@ class VoicePanel(
             return ic.setComposingText(text, 1).also { ic.finishComposingText() }
         }
         val length = liveText.length
-        val first = whole.indexOf(liveText)
-        val at = when {
-            read.selectionEnd >= length && whole.startsWith(liveText, read.selectionEnd - length) -> read.selectionEnd - length
-            first >= 0 && first == whole.lastIndexOf(liveText) -> first
-            else -> -1 // changed, cut off by the app's answer, or there twice: not a place to replace
-        }
+        val at = livePlace(whole, read.selectionEnd)
         if (at < 0 || text == liveText) {
             ic.finishComposingText()
             return at >= 0
@@ -500,6 +564,32 @@ class VoicePanel(
         ic.beginBatchEdit()
         val done = ic.setComposingRegion(start, start + length) && ic.setComposingText(text, 1)
         ic.finishComposingText()
+        ic.endBatchEdit()
+        return done
+    }
+
+    /** Where the live text is in [whole], the app's shared text with its cursor at [cursor]; -1 when it is not there once. */
+    private fun livePlace(whole: String, cursor: Int): Int {
+        val length = liveText.length
+        val first = whole.indexOf(liveText)
+        return when {
+            cursor >= length && whole.startsWith(liveText, cursor - length) -> cursor - length
+            first >= 0 && first == whole.lastIndexOf(liveText) -> first
+            else -> -1 // changed, cut off by the app's answer, or there twice: not a place to replace
+        }
+    }
+
+    /**
+     * Writes [live] as composing text in place of the live text the app settled ([liveSettled]). False when the field
+     * no longer has that text in one place, or the app refuses: nothing is written then.
+     */
+    private fun composeOverLive(ic: android.view.inputmethod.InputConnection, live: String): Boolean {
+        val read = ic.getExtractedText(ExtractedTextRequest(), 0)
+        val at = read?.text?.toString()?.let { livePlace(it, read.selectionEnd) } ?: -1
+        if (at < 0) return false
+        val start = read!!.startOffset + at
+        ic.beginBatchEdit()
+        val done = ic.setComposingRegion(start, start + liveText.length) && ic.setComposingText(live, 1)
         ic.endBatchEdit()
         return done
     }
@@ -674,6 +764,13 @@ class VoicePanel(
         if (!restarting) { liveInField = false; closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
+        // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
+        // dictation goes on. The words there are no longer composing text for sure ([liveSettled]); review of 4 Dec.
+        if (ready && restarting && liveInField && fieldHoldsLive()) { liveSettled = true; liveSeen = false }
+        // The same field restarted with nothing of the dictation in it yet (no words, or words shown in the panel only),
+        // and the person still speaks: nothing of theirs was taken, so the dictation goes on (review 2 of 4 Dec).
+        else if (ready && restarting && !liveInField && !liveDropped && listening()) Unit
+        else if (ready) dropForNewInput()
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
         syncEnter()
@@ -703,7 +800,12 @@ class VoicePanel(
         if (!controller.cancelPending) keepLive(ims.currentInputConnection)
         leaveField()
         showPanel(null)
-        controller.cancel()
+        // A field switch also closes the keyboard (Android ends the view first): a wait already under way goes on, and its
+        // result is kept in Recent Dictations only, never written into the next field (owner, 4 Dec).
+        // The words shown were settled above; words the recogniser still sends are not drawn into the field again
+        // ([dropLive]; review of 4 Dec: they stood there twice).
+        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
+        if (waiting && !controller.cancelPending) { dropLive(); controller.leaveField() } else controller.cancel()
     }
 
     /**
@@ -1794,6 +1896,8 @@ class VoicePanel(
         hintsDropped = false
         markRecordStart()
         controller.press()
+        // The engine is picked as the recording starts, after its first drawing: the no-internet line is due now.
+        if (DictationEngines.lastNoInternet) render(controller.state)
     }
 
     /** True while live text of the current dictation sits in the field as composing text. */
@@ -1815,6 +1919,8 @@ class VoicePanel(
     /** Live text in the field itself ([AppIdentity.liveTextInField]); taken out again only by the person's own cancel. */
     private fun showLiveInField(state: DictationState) {
         if (!AppIdentity.liveTextInField || englishRecordSession != null) return
+        // Taken by the app (sent): the words are not put back while the wait goes on (owner, 4 Dec).
+        if (liveDropped) return
         val ic = currentInputConnection ?: return
         val live = when (state) {
             is DictationState.Recording -> state.live
@@ -1825,7 +1931,12 @@ class VoicePanel(
                 // A failure keeps the words already shown ([keepLive]); a cancel takes them out (the controller hands
                 // them to Recent Dictations).
                 if (state is DictationState.Failed && !controller.cancelPending) keepLive(ic)
-                else if (liveInField) { ic.setComposingText("", 1); ic.finishComposingText(); liveInField = false }
+                else if (liveInField) {
+                    // Settled words are no composing text any more: they are taken out by reading the field.
+                    if (liveSettled) composeOverLive(ic, "") else ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    liveInField = false
+                }
                 return
             }
             else -> return
@@ -1835,17 +1946,45 @@ class VoicePanel(
         // put nothing in the field, so there is nothing of it to clear away there (review 3, finding 1). Once the words
         // can no longer be a command they go into the field as before, and the dictation is text ([commandFor]).
         if (voiceCommands && !liveInField && VoiceCommands.couldBe(live)) return
-        ic.setComposingText(live, 1)
+        if (liveInField && liveSettled) {
+            if (live == liveText) return
+            // Not there any more: the app took the words. This drawing is the controller's own call, so its end waits a turn.
+            if (!composeOverLive(ic, live)) {
+                dropLive()
+                val record = recordCount
+                main.post { if (record == recordCount) liveTaken() }
+                return
+            }
+        } else {
+            ic.setComposingText(live, 1)
+        }
+        liveSettled = false
         if (!liveInField) liveSeen = false
         liveInField = true
         liveText = live
+    }
+
+    /**
+     * The one short line when the dictation started with no internet (owner, 4 Dec): «آفلاین نوشته شد» when the phone's
+     * model writes it, else what to do. Null when there is internet or the line is not due now.
+     */
+    private fun noInternetLine(state: DictationState): String? {
+        if (!DictationEngines.lastNoInternet) return null
+        return when {
+            state == DictationState.Connecting || (state is DictationState.Recording && state.live.isEmpty()) ->
+                if (DictationEngines.lastWasOffline) NoInternet.offlineWritten() else NoInternet.needsModel()
+            state is DictationState.Failed && !state.signIn && !state.noCredit && state.action == DictationState.FailAction.NONE &&
+                !DictationEngines.lastWasOffline -> NoInternet.needsModel()
+            else -> null
+        }
     }
 
     private fun render(state: DictationState) {
         showLiveInField(state)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         // The English mode says it is on, so the person never gets English by surprise (V4).
-        val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null)
+        val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON
+            else noInternetLine(state) ?: statusText(state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         if (keysRow != null) blinkMic(recording)
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen

@@ -68,11 +68,9 @@ class KeyboardSettingsCard(
                 addView(context.text(tr("مرتب‌سازی متن", "Text cleanup"), MirzaTokens.Type.body1))
                 addView(context.text(tr("نگارش و جمله‌بندی پس از دیکته", "Spelling and sentences after dictation"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
-            val index = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
-            addView(segmented(context, listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), index) { i ->
-                prefs.cleanupEnabled = i != 0
-                if (i == 1) prefs.cleanupMode = "speed"
-                if (i == 2) prefs.cleanupMode = "accuracy"
+            // On or off only: cleanup always runs in the fast mode (owner, 4 Dec).
+            addView(segmented(context, listOf(tr("خاموش", "Off"), tr("روشن", "On")), if (prefs.cleanupEnabled) 1 else 0) { i ->
+                prefs.cleanupEnabled = i == 1
             })
         })
         addView(rowDivider(context))

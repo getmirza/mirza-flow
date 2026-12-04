@@ -126,11 +126,36 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     }
 }
 
+/** The panel's lines when there is no internet (owner, 4 Dec). */
+object NoInternet {
+    /** No internet and the offline model is on the phone: the dictation is written on the phone. */
+    fun offlineWritten(): String = tr("اینترنت نیست؛ آفلاین نوشته شد.", "No internet; written offline.")
+
+    /** No internet and no offline model: say what to do. */
+    fun needsModel(): String =
+        tr("اینترنت نیست. برای دیکته‌ی بدون اینترنت، مدل آفلاین را از تنظیمات بگیرید.", "No internet. For dictation without internet, get the offline model in Settings.")
+}
+
 /** Picks the engine for each dictation and opens its session; remembers what it picked for the text cleanup step. */
 object DictationEngines {
     /** Cleanup is a server call, so a dictation that ran offline skips it. */
     @Volatile var lastWasOffline = false
         private set
+
+    /** The last dictation started with no internet, as the phone reported it when the recording started (the panel says so). */
+    @Volatile var lastNoInternet = false
+        private set
+
+    /**
+     * The phone's own engine for a recording whose link did not open ([DictationPorts.openOnPhone]); null when no model is
+     * on the phone.
+     */
+    fun openOnPhone(context: Context, listener: RealtimeListener): RealtimeSession? {
+        if (!OfflineSetup.isReady(context)) return null
+        lastWasOffline = true
+        val offline = OfflineEngine.get(context)
+        return if (offline.isLive()) LiveOfflineSession(offline, listener) else OfflineSession(offline, listener)
+    }
 
     fun open(
         context: Context,
@@ -145,17 +170,19 @@ object DictationEngines {
         /** The person's cleanup is on for this dictation: the server cleans it (toolkit 0.1.184). */
         cleanup: Boolean = false,
     ): RealtimeSession {
+        val online = OfflineEngine.isOnline(context)
         val engine = chooseEngine(
             preferOffline = prefs.useOfflineModel,
             modelReady = prefs.isOfflineModelDownloaded(),
             signedIn = api.auth.isSignedIn,
-            online = OfflineEngine.isOnline(context),
+            online = online,
         )
         lastWasOffline = engine == Engine.OFFLINE
+        lastNoInternet = !online
         AppLog.d(
             "engine",
             "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +
-                "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=${OfflineEngine.isOnline(context)})",
+                "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=$online)",
         )
         val offline = OfflineEngine.get(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
