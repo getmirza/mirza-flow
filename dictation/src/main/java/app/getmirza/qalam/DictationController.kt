@@ -623,9 +623,12 @@ class DictationController(
     /**
      * The link never opened for this recording: the phone's own engine takes the recording over, with the audio said so
      * far replayed into it (owner, 4 Dec: no internet, the offline model is on the phone). False when the phone has none.
+     * Also after the person let go while the link was still awaited: the recording is whole, and the phone's engine is
+     * told so (review of 4 Dec). Never once a server session opened or the audio went as one file.
      */
     private fun fallBackToPhone(): Boolean {
-        if (state !is DictationState.Recording || hasOpenedSession || onPhoneAttempt) return false
+        val released = state is DictationState.Finishing && releasedWhileConnecting && !finishedViaAsync && !inAsyncMode
+        if ((state !is DictationState.Recording && !released) || hasOpenedSession || onPhoneAttempt) return false
         val mine = ++generation
         val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
         report("dictation_phone_fallback", "link did not open; the phone's engine takes this recording")
@@ -639,6 +642,10 @@ class DictationController(
             session = phone
             asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
         }
+        if (released) {
+            releasedWhileConnecting = false // as an attempt that began on the phone ([stopBeforeLink])
+            finish()
+        }
         return true
     }
 
@@ -651,6 +658,7 @@ class DictationController(
         }
         // Link lost after release: the audio is still buffered, so transcribe it in batch.
         if (state is DictationState.Finishing) {
+            if (fallBackToPhone()) return // let go before the link opened, and it never did
             if (!finishedViaAsync) sendWholeAudio("link lost after release")
             return
         }

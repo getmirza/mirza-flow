@@ -81,6 +81,46 @@ class DictationControllerTest {
         assertEquals("the server is tried again", 2, ports.openCount)
     }
 
+    // Review of 4 Dec, finding 4: the person let go before the link failed. The recording is whole and on the phone, so
+    // the phone's engine writes it; nothing goes to the server.
+    @Test
+    fun `let go before the link failed and the phone has its model - the kept audio is written on the phone, not sent`() {
+        ports.phoneAvailable = true
+        cleanupOn = false
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        controller.release()
+        assertEquals(DictationState.Finishing(DictationController.CONNECTING_AFTER_RELEASE), controller.state)
+        ports.listener!!.onFailure(RuntimeException("no route to host"))
+
+        assertEquals("one phone session", 1, ports.phoneOpened)
+        assertEquals("the whole recording is replayed", 640, ports.phoneSession.audio.size())
+        assertTrue("the phone's engine is told the audio is complete", ports.phoneSession.ended)
+        assertEquals("the note of the server link is gone", DictationState.Finishing(""), controller.state)
+
+        ports.phoneListener!!.onOpen()
+        ports.phoneListener!!.onMessage(ServerMessage.Final("سلام"))
+        ports.phoneListener!!.onMessage(ServerMessage.Finished(null))
+        ports.runDelayed() // the wait for the server link is over: it sends nothing now
+        assertEquals(listOf("سلام"), ports.committed)
+        assertEquals("nothing is sent to the server", null, ports.asyncAudio)
+        assertEquals("no second server link", 1, ports.openCount)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `let go after the link opened and it then failed - the audio goes to the server, never to the phone too`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        controller.release()
+        ports.listener!!.onFailure(RuntimeException("net"))
+
+        assertEquals("the phone is not used once a server session opened", 0, ports.phoneOpened)
+        assertEquals(640, ports.asyncAudio!!.size)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()

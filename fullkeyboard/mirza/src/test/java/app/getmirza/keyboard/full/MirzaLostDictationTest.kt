@@ -60,6 +60,8 @@ class MirzaLostDictationTest {
     /** The mode each cleanup call asked for (owner, 4 Dec: always "speed"). */
     private val cleanupModes = java.util.concurrent.CopyOnWriteArrayList<String>()
     private var link: RealtimeListener? = null
+    /** The panel's own way to open a link (the real engine choice), as it was before the stand-in took its place. */
+    private lateinit var realLink: (RealtimeListener, List<String>, String, () -> List<String>) -> RealtimeSession
     private lateinit var audio: java.io.File
     private var liveBefore = false
 
@@ -95,6 +97,7 @@ class MirzaLostDictationTest {
         shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
         shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         // The stand-ins: a link that says what the test says, and silence for a microphone.
+        realLink = panel.openLink
         panel.openLink = { listener, _, _, _ -> link = listener; Link() }
         audio = java.io.File.createTempFile("mic", ".pcm").apply { writeBytes(ByteArray(3_200)) }
         MicRecorder.testInput = audio
@@ -816,6 +819,94 @@ class MirzaLostDictationTest {
         assertTrue("the words are in recent dictations", raw in recent)
     }
 
+    // ---- Review of 4 Dec: the keyboard closed, the app settled the words, or the same field restarted its input ---------
+
+    /**
+     * Review, finding 1: the person let go and hid the keyboard before the recogniser's last words. The words shown stay
+     * in the field as they are; the later words and the failed cleanup write nothing more there.
+     */
+    @Test
+    fun `the keyboard closes while the end is awaited - later words and a cleanup error leave the words in the field once`() {
+        answer = null
+        speak("سلام خوبی")
+        kb.tap(kb.voiceView, stopName) // Finishing: the recogniser's end has not come yet
+        settle()
+        kb.service.onFinishInputView(true)
+        settle()
+        link!!.onMessage(ServerMessage.Final(" چطوری"))
+        settle()
+        assertEquals("the later words are not drawn into the field", "سلام خوبی", field.value)
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        untilDone()
+        assertEquals("one cleanup call", 1, cleanups.get())
+        assertEquals("the words are in the field once", "سلام خوبی", field.value)
+        assertTrue("the whole text is in recent dictations: $recent", "سلام خوبی چطوری" in recent)
+    }
+
+    /** The app settled the live text by itself while the end was awaited: the recogniser's later words take its place. */
+    @Test
+    fun `the app settles the words while the end is awaited - later words replace them, never beside them`() {
+        answer = null
+        speak("سلام خوبی")
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        field.finishComposingText() // the app ends the composing text; the words stay
+        settle()
+        link!!.onMessage(ServerMessage.Final(" چطوری"))
+        settle()
+        assertEquals("سلام خوبی چطوری", field.value)
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        untilDone()
+        assertEquals("سلام خوبی چطوری", field.value)
+    }
+
+    /** The app restarts its input as a chat app does on a text change: the words are settled, and the cursor report comes late. */
+    private fun appRestartsInput() {
+        field.holdReports = true
+        field.finishComposingText()
+        kb.im.restartInput(field, kb.textField())
+        field.releaseReports()
+        settle()
+    }
+
+    /** Review, finding 3: a chat app restarts its input on every text change; that is not the person moving on. */
+    @Test
+    fun `the same field restarts its input while the person speaks - the dictation goes on and the words are there once`() {
+        answer = "سلام، خوبی؟ چطوری؟"
+        speak("سلام خوبی")
+        appRestartsInput()
+        assertTrue("still listening: $buttons", stopName in buttons)
+        link!!.onMessage(ServerMessage.Final(" چطوری"))
+        settle()
+        assertEquals("the later words go on from the words in the field", "سلام خوبی چطوری", field.value)
+        appRestartsInput()
+        stop()
+        untilDone()
+        assertEquals("the cleaned text takes the place of the words", "سلام، خوبی؟ چطوری؟", field.value)
+    }
+
+    @Test
+    fun `the same field restarts its input while the cleanup is awaited - the cleaned text still takes the place of the words`() {
+        dictateWhile { appRestartsInput() }
+        assertEquals(cleaned, field.value)
+    }
+
+    /** A chat app that uses one text box for the next chat: the input restarts and the words are gone from the field. */
+    @Test
+    fun `the same field restarts its input without the words - the dictation ends and nothing more is written`() {
+        speak("سلام خوبی")
+        field.holdReports = true
+        field.appReplace("")
+        field.dropHeldReports()
+        kb.im.restartInput(field, kb.textField())
+        settle()
+        link!!.onMessage(ServerMessage.Final(" چطوری"))
+        settle()
+        assertEquals("nothing is written into the restarted field", "", field.value)
+        assertTrue("a new dictation is offered: $buttons", startName in buttons)
+        assertTrue("the words are in recent dictations: $recent", "سلام خوبی" in recent)
+    }
+
     // ---- Owner, 4 Dec: cleanup always runs in the fast mode; a stored «دقیق» choice is ignored --------------------------
 
     @Test
@@ -839,6 +930,45 @@ class MirzaLostDictationTest {
         kb.tap(kb.voiceView, startName)
         settle()
         assertEquals(NoInternet.offlineWritten(), status)
+    }
+
+    /**
+     * Review, finding 5: the real engine choice, with no flag set by hand. The phone reports no working internet and the
+     * offline model's files are on the phone: the phone's engine is picked and the panel says so. The engine itself is
+     * not run (a test has no model): its session is closed as soon as it is picked.
+     */
+    @Test
+    fun `no internet with the offline model on the phone - the real engine choice picks the phone and the panel says so`() {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) // joined, but nothing answers
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        val spec = app.getmirza.qalam.OfflineModels.current(context)
+        val made = mutableListOf(java.io.File(context.filesDir, spec.dir))
+        spec.runtime.requiredFiles.forEach { java.io.File(made[0], it).apply { parentFile?.mkdirs() }.writeText("x") }
+        if (spec.runtime.needsPack) {
+            val pack = app.getmirza.qalam.EnginePack.dir(context).also { made += it; it.mkdirs() }
+            listOf(app.getmirza.qalam.EnginePack.JAR, app.getmirza.qalam.EnginePack.LIB).forEach { java.io.File(pack, it).writeText("x") }
+        }
+        try {
+            val quiet = object : RealtimeListener {
+                override fun onOpen() = Unit
+                override fun onMessage(message: ServerMessage) = Unit
+                override fun onFailure(error: Throwable) = Unit
+                override fun onClosed() = Unit
+            }
+            var picked: RealtimeSession? = null
+            panel.openLink = { _, languages, attempt, terms ->
+                picked = realLink(quiet, languages, attempt, terms).also { it.cancel() }
+                Link()
+            }
+            kb.tap(kb.voiceView, startName)
+            settle()
+            assertTrue("the phone's engine is picked: $picked", picked?.onDevice == true)
+            assertEquals(NoInternet.offlineWritten(), status)
+        } finally {
+            made.forEach { it.deleteRecursively() }
+        }
     }
 
     @Test

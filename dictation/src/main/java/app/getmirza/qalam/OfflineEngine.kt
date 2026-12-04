@@ -132,10 +132,8 @@ object NoInternet {
     fun offlineWritten(): String = tr("اینترنت نیست؛ آفلاین نوشته شد.", "No internet; written offline.")
 
     /** No internet and no offline model: say what to do. */
-    fun needsModel(): String = tr(
-        "اینترنت نیست. برای دیکته‌ی بدون اینترنت، مدل آفلاین را از تنظیمات بگیرید.",
-        "No internet. For dictation without internet, get the offline model in Settings.",
-    )
+    fun needsModel(): String =
+        tr("اینترنت نیست. برای دیکته‌ی بدون اینترنت، مدل آفلاین را از تنظیمات بگیرید.", "No internet. For dictation without internet, get the offline model in Settings.")
 }
 
 /** Picks the engine for each dictation and opens its session; remembers what it picked for the text cleanup step. */

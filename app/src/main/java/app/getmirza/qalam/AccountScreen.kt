@@ -190,11 +190,9 @@ class AccountScreen(
         })
         addView(rowDivider(context))
         // Was on the keyboard page; the editor's microphone uses it (owner, 24 Nov: the keyboard page left Qalam).
-        val cleanup = when { !prefs.cleanupEnabled -> 0; prefs.cleanupMode == "speed" -> 1; else -> 2 }
-        addView(choiceRow(tr("مرتب‌سازی متن دیکته", "Dictation cleanup"), listOf(tr("خاموش", "Off"), tr("سریع", "Fast"), tr("دقیق", "Precise")), cleanup) { i ->
-            prefs.cleanupEnabled = i != 0
-            if (i == 1) prefs.cleanupMode = "speed"
-            if (i == 2) prefs.cleanupMode = "accuracy"
+        // On or off only, as on the keyboard's settings card: cleanup always runs in the fast mode (owner, 4 Dec).
+        addView(choiceRow(tr("مرتب‌سازی متن دیکته", "Dictation cleanup"), listOf(tr("خاموش", "Off"), tr("روشن", "On")), if (prefs.cleanupEnabled) 1 else 0) { i ->
+            prefs.cleanupEnabled = i == 1
         })
         addView(rowDivider(context))
         addView(ToggleRow(context, tr("متن زنده حین ضبط", "Live text while recording"), tr("صدای ضبط هم‌زمان به سرور میرزا می‌رود؛ خود ضبط همیشه روی گوشی می‌ماند", "The recording's audio goes to Mirza's server as you record; the recording itself always stays on the phone")).apply {
