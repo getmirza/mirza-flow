@@ -118,6 +118,9 @@ class MirzaSignInTermsTest {
         idle()
         val root = activity.window.decorView
         val link = views(root).filterIsInstance<TextView>().single { it.text.toString() == "ادامه‌ی آفلاین" }
+        // Centred in its card (owner, 4 Dec).
+        val card = link.parent as View
+        assertEquals("centred", (card.width - link.width) / 2.0, link.left.toDouble(), 2.0)
         // A link: the accent colour (an outlined button writes in the text colour).
         assertEquals(app.getmirza.qalam.MirzaTokens.Accent.primary, link.currentTextColor)
         assertTrue("tall enough to tap", link.minHeight >= (48 * context.resources.displayMetrics.density).toInt())

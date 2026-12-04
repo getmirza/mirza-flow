@@ -238,7 +238,7 @@ class OnboardingScreen(
             addView(activity.text(choices.offlineLine, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
             addView(activity.textButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }.apply { minHeight = activity.dp(48) },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.START })
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.CENTER_HORIZONTAL }) // centred (owner, 4 Dec)
         })
         // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
         column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
