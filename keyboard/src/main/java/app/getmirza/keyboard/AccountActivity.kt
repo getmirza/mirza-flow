@@ -24,6 +24,7 @@ import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.OfflineDictations
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.ProfilePhotoRow
 import app.getmirza.qalam.SignInPanel
@@ -357,6 +358,7 @@ class AccountActivity : android.app.Activity() {
             drawAccountDetails()
             account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
+                OfflineDictations.clear(this) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 Monitoring.event("sign_out")
                 drawAccount()
                 // The status card showed this account's time left (review, 1 Dec, finding 7).

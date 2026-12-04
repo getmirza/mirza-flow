@@ -318,6 +318,8 @@ class VoicePanel(
                     englishRecordSession = null
                     // Offline speech gets the offline Persian rules in English mode too (V4 review 1, finding 2).
                     val written = if (origin.onDevice) offlineText(text, origin.modelLanguage) else text
+                    // Never sent to the server, so «سابقه‌ی دیکته» finds it only here (owner, 4 Dec); before the review too.
+                    if (origin.onDevice) keepOffline(written, text)
                     if (english && englishActive() && !attemptProtected()) {
                         // Kept before the review: whatever happens to the review, the dictation is not lost (principle 3).
                         keepInRecent(written)
@@ -371,6 +373,11 @@ class VoicePanel(
     /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] now or when it was recorded. */
     fun keepInRecent(text: String) {
         if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text, heardRaw)
+    }
+
+    /** A dictation decoded on the phone is kept for the history ([OfflineDictations]), under the gate of [keepInRecent]. */
+    private fun keepOffline(text: String, raw: String) {
+        if (!keepsNothing() && !attemptProtected()) OfflineDictations.add(this, text, raw)
     }
 
     /** The raw words of the dictation of this recording ([DictationPorts.heard]): listed in one item with its written text. */
