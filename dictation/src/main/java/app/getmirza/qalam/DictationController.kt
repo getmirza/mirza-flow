@@ -672,8 +672,9 @@ class DictationController(
             return
         }
 
-        // The link never opened: the phone's engine takes this recording; with no internet and no model, say so now.
-        if (!hasOpenedSession && !onPhoneAttempt) {
+        // No link of this recording ever opened: the phone's engine takes it; with no internet and no model, say so now.
+        // A link that opened once and was lost keeps the usual retries: the speech goes on (review 3 of 4 Dec).
+        if (!everOpened && !onPhoneAttempt) {
             if (fallBackToPhone()) return
             if (!ports.online()) return fail(NoInternet.needsModel(), code = "no_internet")
         }

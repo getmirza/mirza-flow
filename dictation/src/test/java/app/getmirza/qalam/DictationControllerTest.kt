@@ -136,6 +136,23 @@ class DictationControllerTest {
         assertEquals("the server is tried again", 3, ports.openCount)
     }
 
+    // Review 3 of 4 Dec: the internet went away in the middle of the speech. The recording goes on with the usual
+    // retries; «get the offline model» is for a recording whose link never opened at all.
+    @Test
+    fun `the link opened once and the internet then went away - the recording goes on, it never fails mid-speech`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.listener!!.onOpen()
+        ports.internet = false
+        repeat(DictationController.MAX_RETRIES) {
+            ports.listener!!.onFailure(RuntimeException("no route to host"))
+            assertTrue("still recording: ${controller.state}", controller.state is DictationState.Recording || controller.state is DictationState.AsyncRecording)
+        }
+        assertTrue("the recording goes on without the link: ${controller.state}", controller.state is DictationState.AsyncRecording)
+        assertEquals("the phone is not used once a server session opened", 0, ports.phoneOpened)
+        assertTrue("the microphone is still on", ports.micOn)
+    }
+
     @Test
     fun `happy path commits cleaned text`() {
         controller.press()

@@ -327,8 +327,8 @@ class VoicePanel(
                         if (reviewEnglishTranscript?.invoke(written) != true) writeUnreviewed(written)
                         return
                     }
-                    insertDictation(written)
-                    if (origin.onDevice && !liveDropped) offlineWritten() // kept only ([dropLive]): nothing was written
+                    // Kept only ([dropLive]) or no place found for it: nothing was written, so nothing is noted.
+                    if (insertDictation(written) && origin.onDevice) offlineWritten()
                 }
 
                 override fun post(block: () -> Unit) {
@@ -514,18 +514,17 @@ class VoicePanel(
      * Persian goes into the field as a normal dictation and the panel says so. It is already in Recent Dictations.
      */
     fun writeUnreviewed(text: String) {
-        insertDictation(text, recent = false)
-        if (reviewOnDevice && !liveDropped) offlineWritten()
+        if (insertDictation(text, recent = false) && reviewOnDevice) offlineWritten()
         reviewOnDevice = false
         statusView?.showTail(UNREVIEWED, STATUS_LINES)
     }
 
-    /** Writes one dictation's text into the field: the dictation insert path. Never a command. */
-    fun insertDictation(text: String, recent: Boolean = true) {
+    /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
+    fun insertDictation(text: String, recent: Boolean = true): Boolean {
         if (voiceCommands) commands.textWritten()
         if (recent) keepInRecent(text)
         // The app took the live text, or the input session changed: the result stays in Recent Dictations only ([dropLive]).
-        if (liveDropped) return
+        if (liveDropped) return false
         val ic = currentInputConnection
         val written = if (liveInField && ic != null) {
             liveInField = false
@@ -539,6 +538,7 @@ class VoicePanel(
         if (written && !keepsNothing() && !attemptProtected()) dictationWritten(text)
         TryMark.written(written && text.isNotBlank())
         FirstDictation.count(prefs, "keyboard")
+        return written
     }
 
     /**

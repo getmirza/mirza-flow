@@ -1010,6 +1010,41 @@ class MirzaLostDictationTest {
         }
     }
 
+    /** The person changed the words before the phone's text came: it finds no place, so nothing is noted as written offline. */
+    @Test
+    fun `the final text of the phone's engine finds no place - no offline note is made`() {
+        var offlineNotes = 0
+        val before = panel.offlineWritten
+        panel.offlineWritten = { offlineNotes++ }
+        panel.openLink = { listener, _, _, _ ->
+            link = listener
+            object : RealtimeSession() { // the phone's own engine
+                override val onDevice: Boolean get() = true
+                override val model get() = app.getmirza.qalam.OfflineModelInfo("test-fa", "fa")
+                override fun sendAudio(buffer: ByteArray, length: Int) = Unit
+                override fun queuedBytes(): Long = 0
+                override fun end() = Unit
+                override fun cancel() = Unit
+            }
+        }
+        val prefs = app.getmirza.qalam.Prefs(context)
+        prefs.cleanupEnabled = false
+        try {
+            speak("سلام خوبی")
+            kb.tap(kb.voiceView, stopName)
+            field.holdReports = true
+            field.appReplace("سلام") // the person changed the words, and the keyboard has not heard of it
+            field.dropHeldReports()
+            link!!.onMessage(ServerMessage.Finished(null))
+            untilDone()
+            assertEquals("the field keeps what the person made of it", "سلام", field.value)
+            assertEquals("nothing was written, so nothing is noted as written offline", 0, offlineNotes)
+        } finally {
+            prefs.cleanupEnabled = true
+            panel.offlineWritten = before
+        }
+    }
+
     // ---- Owner, 4 Dec: cleanup always runs in the fast mode; a stored «دقیق» choice is ignored --------------------------
 
     @Test
