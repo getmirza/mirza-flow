@@ -77,6 +77,9 @@ class MirzaDigitsTest {
         assertEquals(listOf("+98 912 345 6789", "+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹"), Digits.pasteChoices("+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹", DigitShape.LATIN).map { it.text })
         assertEquals(listOf("12,500.75", "۱۲٬۵۰۰٫۷۵"), Digits.pasteChoices("۱۲٬۵۰۰٫۷۵", DigitShape.LATIN).map { it.text })
         assertEquals(listOf("۱۴۰۵/۰۹/۱۳ - ۲۱:۳۰", "1405/09/13 - 21:30"), Digits.pasteChoices("1405/09/13 - 21:30", DigitShape.PERSIAN).map { it.text })
+        // A number wrapped in invisible direction marks or with no-break spaces (contacts, messengers) is still a number.
+        assertEquals("\u202a+98 912 345 6789\u202c", Digits.pasteChoices("\u202a+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹\u202c", DigitShape.LATIN).first().text)
+        assertEquals("12\u00a0500", Digits.pasteChoices("۱۲\u00a0۵۰۰", DigitShape.LATIN).first().text)
         // Owner, 4 Dec: a copied text with words in it is pasted as it is; no digit choice.
         assertTrue(Digits.pasteChoices("ساعت ۵", DigitShape.LATIN).isEmpty())
         assertTrue(Digits.pasteChoices("کد تأیید شما ۱۲۳۴۵ است", DigitShape.LATIN).isEmpty())
