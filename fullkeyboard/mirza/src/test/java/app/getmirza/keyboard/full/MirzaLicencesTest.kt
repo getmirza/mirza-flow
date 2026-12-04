@@ -43,7 +43,9 @@ class MirzaLicencesTest {
         for (r in required) assertTrue("settings lack «$r»", shown.contains(r))
         // Shenava Rizeh v1.5 and tinyasr (GPL-3.0-or-later, owner accepted 3 Dec): both named, with where their source is.
         for (r in listOf("Shenava Rizeh v1.5", "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5", "tinyasr", "https://github.com/dkaraush/tinyasr",
-            "GPL-3.0-or-later", "https://www.gnu.org/licenses/gpl-3.0.html", "Silero VAD")) assertTrue("settings lack «$r»", shown.contains(r))
+            "GPL-3.0-or-later", "https://www.gnu.org/licenses/gpl-3.0.html", "Silero VAD",
+            // The complete source of libqalam_tinyasr.so is public on our site (GPL, 4 Dec): the repository is private.
+            "https://getmirza.ir/app/engine/source/qalam-tinyasr-source-5144cc9d.tar.gz")) assertTrue("settings lack «$r»", shown.contains(r))
         val fork = File("../MIRZA_FORK.md").readText()
         for (r in MirzaLicences.LEIPZIG_CORPORA + listOf("CC BY 4.0", "Goldhahn", "MirzaLicences.kt")) assertTrue("MIRZA_FORK.md lacks «$r»", fork.contains(r))
     }

@@ -95,8 +95,8 @@ object MirzaLicences {
     val RIZEH_ASR = "Offline speech to text: the Shenava Rizeh v1.5 model (Reza2kn/Shenava-Rizeh-v1.5, " +
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5), GPL-3.0-or-later, downloaded on request; Mirza serves an unchanged copy. " +
         "It runs on tinyasr (https://github.com/dkaraush/tinyasr, commit 5144cc9d), GPL-3.0-or-later, built into the app as " +
-        "libqalam_tinyasr.so; the source of both is at the addresses above, and Mirza's build script and bridge are in its " +
-        "repository (native/tinyasr). Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
+        "libqalam_tinyasr.so. Its complete source (tinyasr and Mirza's bridge and build script): " +
+        "https://getmirza.ir/app/engine/source/qalam-tinyasr-source-5144cc9d.tar.gz. Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
         "Speech detection: Silero VAD (https://github.com/snakers4/silero-vad), MIT License."
 
     private const val IRANIAN_TEXTS = "Iranian texts (iranian_texts.tsv): original Mirza messages and courtesy phrases, " +
