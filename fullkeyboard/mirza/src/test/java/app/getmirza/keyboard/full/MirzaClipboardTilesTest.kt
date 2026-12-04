@@ -530,4 +530,69 @@ class MirzaClipboardTilesTest {
         assertTrue(v.performAccessibilityAction(action.id, null))
         shadowOf(Looper.getMainLooper()).idle()
     }
+
+    // ---- alpha74, owner 4 Dec: «چرا نمی‌توانم درست یک مورد را سنجاق کنم یا بردارم؟» ----
+
+    private val secretLike = "Xk7pQ2vL9!"
+
+    @Test
+    fun `a pin that is refused says why`() {
+        val clipboard = clipboard("a1")
+        // The owner's case: the current system clip, not in the history (copied while the keyboard was closed), selected alone.
+        clipboard.stop()
+        system.setPrimaryClip(ClipData.newPlainText("", secretLike))
+        val page = page(clipboard)
+        val sys = visible(page).first { v -> v.tag is Long && views(v).any { it is TextView && it.text.toString() == secretLike } }
+        sys.performLongClick()
+        val pin = tagged(page, "select-pin").single()
+        pin.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the system clip is the one selected", listOf(MirzaClipboardPanel.SYSTEM_ID), page.shownItems.filter { it.text == secretLike }.map { it.id })
+        assertEquals("این متن شبیه رمز است؛ نگه داشته نمی‌شود.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertTrue(clipboard.store.items.none { it.text == secretLike })
+    }
+
+    @Test
+    fun `a copied markdown image link from another app can be pinned`() {
+        val link = "![pasted-image.jpeg](t3-context://v1/image/3f2a9c1e-77b0-4d2e-9a51-0c6e8b2d4f10)"
+        val clipboard = clipboard("a1")
+        system.setPrimaryClip(ClipData.newPlainText("", link))
+        clipboard.onStartInput(textField)
+        assertTrue(clipboard.canPinSystemClip())
+        assertTrue(clipboard.pinSystemClip())
+        assertTrue(clipboard.store.items.any { it.text == link && it.pinned })
+    }
+
+    @Test
+    fun `in select mode a screenshot shows no buttons that only select`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        clipboard.store.addShot(shot.uri, "عکس صفحه", shot.takenAt)
+        val page = page(clipboard, shots())
+        assertTrue("the buttons show outside select mode", tagged(page, "mark").isNotEmpty())
+        tile(page, "a1").performLongClick()
+        assertTrue("no bookmark in select mode", tagged(page, "mark").isEmpty())
+        assertTrue("no pencil in select mode", tagged(page, "edit").isEmpty())
+    }
+
+    @Test
+    fun `the header says unpin in words, not with the pin icon`() {
+        val clipboard = clipboard("a1", "b2")
+        val page = page(clipboard)
+        tile(page, "a1").performLongClick()
+        assertTrue("pin is the icon", tagged(page, "select-pin").single() is ImageView)
+        tagged(page, "select-pin").single().performClick()
+        tile(page, "a1").performLongClick()
+        val unpin = tagged(page, "select-pin").single()
+        assertTrue("unpin is a word", unpin is TextView && unpin.text.toString() == "برداشتن سنجاق")
+    }
+
+    @Test
+    fun `a tile's Latin text reads left to right, Persian right to left`() {
+        val link = "![pasted-image.jpeg](t3-context://v1/image/3f2a9c1e)"
+        val page = page(clipboard("سلام دوست من", link))
+        fun textOf(t: String) = views(tile(page, t)).filterIsInstance<TextView>().first { it.text.toString() == t }
+        assertEquals(View.TEXT_DIRECTION_LTR, textOf(link).textDirection)
+        assertEquals(View.TEXT_DIRECTION_RTL, textOf("سلام دوست من").textDirection)
+    }
 }

@@ -232,6 +232,15 @@ class MirzaClipboard(
     fun canPinSystemClip(): Boolean = MirzaClipStore.isHistoryOn(context) &&
         shownSystemClip()?.let { !it.sensitive && !looksSecret(it.text) } == true
 
+    /** Why the current system clip cannot be pinned, in words for the person; null when it can (alpha74). */
+    fun systemPinRefusal(): String? {
+        if (isPrivate()) return tr("در حالت خصوصی چیزی نگه داشته نمی‌شود.", "Nothing is kept in private mode.")
+        if (!MirzaClipStore.isHistoryOn(context)) return tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
+        val clip = shownSystemClip() ?: return tr("این متن دیگر در کلیپ‌بورد نیست.", "This text is no longer on the clipboard.")
+        if (clip.sensitive || looksSecret(clip.text)) return tr("این متن شبیه رمز است؛ نگه داشته نمی‌شود.", "This looks like a password; it is not kept.")
+        return null
+    }
+
     /** Pins the current system clip (a tap on its pin): checked again here, so an excluded clip is never kept (C1). */
     fun pinSystemClip(): Boolean {
         if (isPrivate() || !MirzaClipStore.isHistoryOn(context)) return false
@@ -362,11 +371,24 @@ class MirzaClipboard(
          */
         fun looksSecret(text: String): Boolean {
             val t = text.trim()
+            // A link with a scheme (alpha74, owner 4 Dec: a pasted image link could not be pinned): a secret only by a
+            // token in its query, or by a password-like part of its path (mixed case and digits).
+            if ("://" in t) return linkLooksSecret(t)
             if (t.length in 4..8 && t.all { it.isDigit() }) return true
             if (t.length !in 6..128 || t.any { it.isWhitespace() }) return false
             val classes = listOf(t.any { it.isLowerCase() }, t.any { it.isUpperCase() }, t.any { it.isDigit() },
                 t.any { !it.isLetterOrDigit() }).count { it }
             return classes >= 3
+        }
+
+        private val SECRET_PARAMS = Regex("""(?i)[?&#][^=&#\s]*(token|key|password|passwd|pwd|secret|code|auth|session|sig)[^=&#\s]*=""")
+
+        private fun linkLooksSecret(t: String): Boolean {
+            if (SECRET_PARAMS.containsMatchIn(t)) return true
+            val path = t.substringAfter("://").substringBefore('?').substringBefore('#').substringBefore(')')
+            return path.split('/', '.', '-', '_', '(', ')', '[', ']', '!').any { part ->
+                part.length in 6..128 && part.any { it.isLowerCase() } && part.any { it.isUpperCase() } && part.any { it.isDigit() }
+            }
         }
 
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy, also before 13. */

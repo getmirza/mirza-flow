@@ -190,6 +190,8 @@ object MirzaShotCard {
         shots: MirzaShots,
         shot: Shot,
         pinned: Boolean,
+        /** False in select mode: a tap there only selects, so the tile shows no buttons (alpha74). */
+        buttons: Boolean = true,
         onLong: () -> Unit,
         onAction: (ShotAction) -> Unit,
     ): View = android.widget.FrameLayout(context).apply {
@@ -232,7 +234,7 @@ object MirzaShotCard {
             disc(DictR.drawable.sol_mark, if (pinned) palette.accent else Color.WHITE, if (pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin"), "mark", ShotAction.PIN),
             LinearLayout.LayoutParams(context.dp(DISC_DP), context.dp(DISC_DP)).apply { marginStart = context.dp(6) },
         )
-        addView(corner, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+        if (buttons) addView(corner, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
     }
 
     /** The tile's two buttons: small, but a finger's room apart. */

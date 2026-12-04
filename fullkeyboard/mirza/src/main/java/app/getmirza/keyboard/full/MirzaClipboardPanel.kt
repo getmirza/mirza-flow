@@ -239,10 +239,14 @@ class MirzaClipboardPanel(
                 add(button(DictR.drawable.sol_close, tr("بستن انتخاب", "Close selection"), "select-close") { selected.clear(); render() })
                 label(tr(Digits.toPersian("${picked.size}") + " مورد", "${picked.size} selected"), "select-count")
                 val saved = picked.filter { it.id != SYSTEM_ID }
-                if (saved.isNotEmpty() || clipboard.canPinSystemClip()) {
-                    val unpin = picked.all { it.pinned }
-                    add(button(DictR.drawable.sol_mark, if (unpin) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin"), "select-pin") { pin(picked, !unpin) })
-                }
+                // Always offered: a refused pin says why (alpha74, owner 4 Dec: nothing happened and nothing was said).
+                val unpin = picked.all { it.pinned }
+                // Unpin is a word, pin the icon: the two are told apart at a glance (alpha74).
+                if (unpin) add(textButton(tr("برداشتن سنجاق", "Unpin"), palette.accent) { pin(picked, false) }.apply {
+                    tag = "select-pin"
+                    contentDescription = tr("برداشتن سنجاق", "Unpin")
+                }, LinearLayout.LayoutParams.WRAP_CONTENT)
+                else add(button(DictR.drawable.sol_mark, tr("سنجاق", "Pin"), "select-pin") { pin(picked, true) })
                 if (saved.isNotEmpty()) {
                     add(button(DictR.drawable.sol_trash, tr("پاک کردن", "Delete"), "select-delete") {
                         clipboard.forgetSystemClip(saved.map { it.text })
@@ -356,7 +360,8 @@ class MirzaClipboardPanel(
     private fun pictureTile(item: ClipItem, shots: MirzaShots): View {
         val shot = Shot(item.id, item.uri.orEmpty(), item.copiedAt)
         val picked = item.id in selected
-        return MirzaShotCard.picture(context, palette, shots, shot, pinned = item.pinned, onLong = { select(item, true) }) { action ->
+        // In select mode a tap only selects: the tile's own buttons are not shown (alpha74, owner 4 Dec).
+        return MirzaShotCard.picture(context, palette, shots, shot, pinned = item.pinned, buttons = selected.isEmpty(), onLong = { select(item, true) }) { action ->
             when {
                 selected.isNotEmpty() -> select(item, !picked)
                 action == ShotAction.PIN && !item.pinned -> keepShot(shot)
@@ -437,7 +442,9 @@ class MirzaClipboardPanel(
                 }
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(palette.icon)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR // digits only (a phone, a card) stay in order
+                // Decided here from the text itself (alpha74: a pasted Latin link was drawn right to left), digits only
+                // (a phone, a card) included: left to right unless its first strong letter is right to left.
+                textDirection = if (android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(item.text, 0, item.text.length)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
             },
@@ -504,12 +511,15 @@ class MirzaClipboardPanel(
 
     /** Pins or unpins the selected tiles and leaves select mode. */
     private fun pin(items: List<ClipItem>, on: Boolean) {
+        var refusal: String? = null
         for (item in items) when {
             item.pinned == on -> Unit
             // The system clip is not in the history yet: keep it, pinned, if it may be kept (checked again there).
-            item.id == SYSTEM_ID -> clipboard.pinSystemClip()
+            item.id == SYSTEM_ID -> if (!clipboard.pinSystemClip()) refusal = clipboard.systemPinRefusal() ?: tr("این مورد نگه داشته نمی‌شود.", "This item is not kept.")
+            on && !MirzaClipHistory.canPin(clipboard.store.visible()) -> refusal = tr("جای سنجاق تازه نیست؛ یکی را بردارید.", "No room for another pin; unpin one first.")
             else -> clipboard.store.pin(item.id, on)
         }
+        refusal?.let { app.getmirza.qalam.Snack.show(context, it) }
         clipboard.report(if (on) "pin" else "unpin")
         selected.clear()
         render()
