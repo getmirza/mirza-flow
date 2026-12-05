@@ -135,11 +135,19 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             val app = activity.applicationContext
             Thread({
                 val all = ShortArray(speech.sumOf { it.size }).also { out -> var at = 0; speech.forEach { it.copyInto(out, at); at += it.size } }
-                val print = runCatching { embedder?.let { OwnVoice.enroll(it, all) }?.also { OwnVoiceStore.save(app, it) } }.getOrNull()
-                Monitoring.event("own_voice_enrolled", mapOf("ok" to (print != null)))
+                val result = OwnVoice.enrollAndSave(embedder, all) { OwnVoiceStore.save(app, it) }
+                // A model that does not work here is dropped, so the row asks for its download again instead of
+                // for one more recording that cannot succeed (re-review, 5 Dec).
+                if (result == OwnVoice.Enrolled.MODEL_FAILED) OwnVoiceStore.deleteModel(app)
+                Monitoring.event("own_voice_enrolled", mapOf("ok" to (result == OwnVoice.Enrolled.OK), "result" to result.name.lowercase()))
                 main.post {
                     if (activity.isDestroyed) return@post
-                    Snack.show(activity, if (print != null) tr("صدای شما ثبت شد.", "Your voice is recorded.") else tr("صدا ثبت نشد. در جای آرام، بدون صدای تلویزیون یا آدم‌های دیگر، دوباره ضبط کنید.", "The voice wasn't recorded. Record again somewhere quiet, with no TV or other people."), long = true)
+                    Snack.show(activity, when (result) {
+                        OwnVoice.Enrolled.OK -> tr("صدای شما ثبت شد.", "Your voice is recorded.")
+                        OwnVoice.Enrolled.NOT_ONE_VOICE -> tr("صدا ثبت نشد. در جای آرام، بدون صدای تلویزیون یا آدم‌های دیگر، دوباره ضبط کنید.", "The voice wasn't recorded. Record again somewhere quiet, with no TV or other people.")
+                        OwnVoice.Enrolled.MODEL_FAILED -> tr("فایل تشخیص صدا روی این گوشی کار نکرد؛ دوباره دانلود کنید.", "The voice file didn't work on this phone; download it again.")
+                        OwnVoice.Enrolled.NOT_SAVED -> tr("صدا ذخیره نشد. فضای خالی گوشی را بررسی کنید و دوباره امتحان کنید.", "The voice wasn't saved. Check the phone's free space and try again.")
+                    }, long = true)
                     redraw()
                 }
             }, "mirza-own-voice-enroll").start()

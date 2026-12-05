@@ -124,7 +124,7 @@ class OwnVoiceTest {
         val model = VoiceModel(dir, spec) { FakeEmbedder() }
         assertFalse(model.isReady())
         model.file.writeText("hello")
-        assertFalse("size alone is not enough", model.isReady())
+        assertFalse("size alone is not enough", VoiceModel(dir, spec) { FakeEmbedder() }.isReady())
         assertTrue(model.accept())
         assertTrue(model.isReady())
         assertTrue("and stays ready for the next start", VoiceModel(dir, spec) { FakeEmbedder() }.isReady())
@@ -138,22 +138,69 @@ class OwnVoiceTest {
         assertFalse(model.isReady())
     }
 
-    @Test fun `a load the process died in turns the gate off and drops the model, once`() {
-        val dir = tempDir()
-        val problems = mutableListOf<String>()
-        var nextStartReady: Boolean? = null
-        val model = VoiceModel(dir, spec) {
-            // The process dies here, inside the engine; what the next start finds is what a second copy sees now.
-            val next = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }
-            nextStartReady = next.isReady()
-            throw IllegalStateException("died")
-        }
-        model.file.writeText("hello")
-        model.accept()
+    /** A model on the phone, downloaded and checked. */
+    private fun readyDir() = tempDir().also { dir -> VoiceModel(dir, spec) { FakeEmbedder() }.apply { file.writeText("hello"); accept() } }
+
+    /** The process "dies" inside the engine's load: [nextStart] runs at that moment, as the next start of the app would. */
+    private fun dieInLoad(dir: java.io.File, nextStart: () -> Unit) {
+        val model = VoiceModel(dir, spec) { nextStart(); throw IllegalStateException("died") }
+        model.isReady()
         runCatching { model.embed(FloatArray(16)) }
-        assertEquals(false, nextStartReady)
+    }
+
+    // Re-review, 5 Dec: Android also kills a keyboard for its own reasons, so one mark left over is not yet a crash.
+    // (What a "next start" saw is noted and checked afterwards: a failed check inside the load would be swallowed.)
+    @Test fun `one start that finds a load unfinished keeps the model, the second in a row drops it`() {
+        val dir = readyDir()
+        val problems = mutableListOf<String>()
+        val seen = mutableListOf<String>()
+        dieInLoad(dir) {
+            val second = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }
+            seen += "second start: ready=${second.isReady()}, problems=${problems.size}"
+            // The second start loads it again and dies again; the third start finds that.
+            dieInLoad(dir) {
+                val third = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }
+                seen += "third start: ready=${third.isReady()}, file=${third.file.exists()}"
+            }
+        }
+        assertEquals(listOf("second start: ready=true, problems=0", "third start: ready=false, file=false"), seen)
         assertEquals(listOf("own_voice_load_crashed"), problems)
-        assertFalse("the model is gone, to be downloaded again", model.file.exists())
+    }
+
+    @Test fun `a load that worked in between forgives the unfinished one`() {
+        val dir = readyDir()
+        val problems = mutableListOf<String>()
+        var ready: Boolean? = null
+        dieInLoad(dir) { VoiceModel(dir, spec) { FakeEmbedder() }.apply { isReady() }.embed(FloatArray(16)) }
+        dieInLoad(dir) { ready = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }.isReady() }
+        assertEquals(true, ready)
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    @Test fun `the mark is looked for once per process, so a load in progress is never taken for a crash`() {
+        val dir = readyDir()
+        lateinit var model: VoiceModel
+        var readyDuringLoad: Boolean? = null
+        // The settings page asks while the worker is inside the load.
+        model = VoiceModel(dir, spec) { readyDuringLoad = model.isReady(); FakeEmbedder() }
+        assertTrue(model.isReady())
+        model.embed(FloatArray(16))
+        assertEquals(true, readyDuringLoad)
+        assertTrue(model.file.exists())
+    }
+
+    @Test fun `the process dying in the first use of the model counts like dying in its load`() {
+        val dir = readyDir()
+        val problems = mutableListOf<String>()
+        var ready: Boolean? = null
+        // First strike: the load came back, the first embed did not.
+        val first = VoiceModel(dir, spec) { VoiceEmbedder { VoiceModel(dir, spec) { FakeEmbedder() }.isReady(); throw IllegalStateException("died") } }
+        first.isReady()
+        runCatching { first.embed(FloatArray(16)) }
+        // Second strike, in the load.
+        dieInLoad(dir) { ready = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }.isReady() }
+        assertEquals(false, ready)
+        assertEquals(listOf("own_voice_load_crashed"), problems)
     }
 
     @Test fun `a load that worked leaves nothing behind, and loads once`() {
@@ -200,6 +247,19 @@ class OwnVoiceTest {
         print.forget()
         assertNull(print.get())
         assertFalse(file.exists())
+    }
+
+    // Re-review, 5 Dec: every failure said "record somewhere quiet", so a model that cannot load was re-recorded forever.
+    @Test fun `an enrollment says what went wrong`() {
+        var saved: FloatArray? = null
+        assertEquals(OwnVoice.Enrolled.OK, OwnVoice.enrollAndSave(FakeEmbedder(), tone(OWNER, 12_000)) { saved = it })
+        assertArrayEquals(OWNER_PRINT, saved, 0.001f)
+        saved = null
+        assertEquals(OwnVoice.Enrolled.NOT_ONE_VOICE, OwnVoice.enrollAndSave(FakeEmbedder(), tone(OWNER, 9_000) + tone(OTHER, 3_000)) { saved = it })
+        assertEquals(OwnVoice.Enrolled.MODEL_FAILED, OwnVoice.enrollAndSave(FakeEmbedder().apply { fail = true }, tone(OWNER, 12_000)) { saved = it })
+        assertEquals(OwnVoice.Enrolled.MODEL_FAILED, OwnVoice.enrollAndSave(null, tone(OWNER, 12_000)) { saved = it })
+        assertNull(saved)
+        assertEquals(OwnVoice.Enrolled.NOT_SAVED, OwnVoice.enrollAndSave(FakeEmbedder(), tone(OWNER, 12_000)) { throw java.io.IOException("disk full") })
     }
 
     // The sessions.

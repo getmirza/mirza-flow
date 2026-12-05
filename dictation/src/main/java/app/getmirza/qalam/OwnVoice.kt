@@ -97,6 +97,19 @@ object OwnVoice {
         return mean.takeIf { prints.all { print -> print.indices.sumOf { (print[it] * mean[it]).toDouble() } >= ENROLL_AGREE } }
     }
 
+    /** How an enrollment ended; each has its own words for the user. */
+    enum class Enrolled { OK, NOT_ONE_VOICE, MODEL_FAILED, NOT_SAVED }
+
+    /** [enroll], then [save]. A model that is missing or fails is told apart from a recording that is not good enough. */
+    fun enrollAndSave(embedder: VoiceEmbedder?, speech: ShortArray, save: (FloatArray) -> Unit): Enrolled {
+        val print = try {
+            enroll(embedder ?: return Enrolled.MODEL_FAILED, speech) ?: return Enrolled.NOT_ONE_VOICE
+        } catch (e: Throwable) {
+            return Enrolled.MODEL_FAILED
+        }
+        return if (runCatching { save(print) }.isSuccess) Enrolled.OK else Enrolled.NOT_SAVED
+    }
+
     /**
      * The gate of a dictation, or null (nothing is gated) without an enrollment or without the model. [onScore] hears
      * every answer (the score, the phrase's length in ms, dropped or not) for the log.
@@ -130,9 +143,11 @@ object OwnVoice {
  *
  * The model is native code's input inside the keyboard's process, so two things guard the keyboard:
  * - the file counts only after its size and pinned SHA-256 were checked once, after the download ([accept]);
- * - a mark is written before the engine loads it and removed when the load comes back. A mark still there at the next
- *   start means the process died inside the engine: the model is dropped (the gate is off until it is downloaded
- *   again) instead of taking the keyboard down at every dictation.
+ * - a mark is written before the engine loads the model and removed after the model's first answer. A mark still
+ *   there at the next start means the process ended meanwhile. Android also ends a keyboard for its own reasons, so
+ *   once is only noted; twice in a row, with no good load between, is taken for a crash inside the engine, and the
+ *   model is dropped (the gate is off until it is downloaded again) instead of taking the keyboard down at every
+ *   dictation.
  *
  * [onProblem] hears `own_voice_load_crashed` and `own_voice_load_failed`.
  */
@@ -145,26 +160,49 @@ class VoiceModel(
     val file: File get() = File(dir, spec.name)
     private val checked get() = File(dir, "checked")
     private val mark get() = File(dir, "loading")
+    private val strike get() = File(dir, "strike")
 
-    @Volatile private var loading = false
+    /** Known after the first [isReady] of the process; later calls read no file. */
+    @Volatile private var ready: Boolean? = null
+    private val startLock = Any()
     private var loaded: VoiceEmbedder? = null
+    /** The model gave its first answer in this process: the mark is gone. */
+    private var proven = false
     /** The model did not load: say so once and do not load it again for every phrase, until its file is new ([accept]). */
     private var broken = false
 
-    fun isReady(): Boolean {
-        if (!loading && mark.exists()) {
-            onProblem("own_voice_load_crashed", null)
-            delete()
-            return false
+    /**
+     * Whether the model can be used. The first call of the process looks at the files, and for a mark the last
+     * process left; this process's own mark comes only after it, so a load in progress is never taken for a crash.
+     */
+    fun isReady(): Boolean = ready ?: synchronized(startLock) {
+        ready ?: run {
+            if (mark.exists()) {
+                if (strike.exists()) {
+                    onProblem("own_voice_load_crashed", null)
+                    dir.deleteRecursively()
+                } else {
+                    strike.writeText("")
+                    mark.delete()
+                }
+            }
+            (checked.isFile && file.length() == spec.bytes).also { ready = it }
         }
-        return checked.isFile && file.length() == spec.bytes
     }
 
     /** After a download: checks the file's size and hash, once. True: it is ready. False: it was removed. */
     fun accept(): Boolean {
         release()
         val good = file.length() == spec.bytes && EnginePackFiles.sha256(file).equals(spec.sha256, ignoreCase = true)
-        if (good) checked.writeText(spec.sha256) else delete()
+        if (good) {
+            // A new file starts with a clean record.
+            mark.delete()
+            strike.delete()
+            checked.writeText(spec.sha256)
+            ready = true
+        } else {
+            delete()
+        }
         return good
     }
 
@@ -172,10 +210,14 @@ class VoiceModel(
     @Synchronized
     fun embed(samples: FloatArray): FloatArray {
         check(!broken) { "the voice model did not load" }
-        val model = loaded ?: try {
-            loading = true
+        if (proven) return loaded!!.embed(samples)
+        try {
             mark.writeText("")
-            load(file).also { loaded = it }
+            val model = loaded ?: load(file).also { loaded = it }
+            return model.embed(samples).also {
+                proven = true
+                strike.delete()
+            }
         } catch (e: Throwable) {
             broken = true
             // Reflection wraps the real cause; the report should show it.
@@ -183,22 +225,23 @@ class VoiceModel(
             onProblem("own_voice_load_failed", real)
             throw real
         } finally {
+            // Reached only when the engine came back, with an answer or an error: not a crash.
             mark.delete()
-            loading = false
         }
-        return model.embed(samples)
     }
 
     @Synchronized
     fun release() {
         runCatching { (loaded as? AutoCloseable)?.close() }
         loaded = null
+        proven = false
         broken = false
     }
 
     fun delete() {
         release()
         dir.deleteRecursively()
+        ready = false
     }
 }
 
