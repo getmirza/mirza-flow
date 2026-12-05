@@ -428,7 +428,7 @@ class MirzaKeyLayoutTest {
                 val label = key.label.toString()
                 assertEquals("the key of $label types one character", 1, key.codesCount)
                 if (typed in marks) {
-                    assertEquals("the mark U+%04X is shown on a kashida (tatweel) line".format(typed.code), "\u0640$typed\u0640", label)
+                    assertEquals("the mark U+%04X is shown on a kashida (tatweel) line".format(typed.code), if (typed == '\u0650' || typed == '\u064D') "\u0640$typed" else "\u0640$typed\u0640", label)
                     assertTrue("drawn as one character, at the key text size", com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
                 } else {
                     assertEquals("any other character is shown as itself", typed.toString(), label)

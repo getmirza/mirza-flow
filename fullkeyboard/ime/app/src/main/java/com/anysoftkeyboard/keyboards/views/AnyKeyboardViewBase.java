@@ -1542,14 +1542,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           fm = mLabelFontMetrics;
         } else {
           setPaintToKeyText(paint);
-          if (com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label)) {
-            // a vowel mark on its kashida: larger, so the mark is clear (owner, 5 Dec)
-            paint.setTextSize(paint.getTextSize() * 2.2f);
-            fm = paint.getFontMetrics();
-          } else {
-            if (mTextFontMetrics == null) mTextFontMetrics = paint.getFontMetrics();
-            fm = mTextFontMetrics;
-          }
+          if (mTextFontMetrics == null) mTextFontMetrics = paint.getFontMetrics();
+          fm = mTextFontMetrics;
         }
 
         if (EmojiUtils.isLabelOfEmoji(label)) {
@@ -1560,7 +1554,22 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         // Draw a drop shadow for the text
         paint.setShadowLayer(mShadowRadius, mShadowOffsetX, mShadowOffsetY, mShadowColor);
 
-        final float textWidth = adjustTextSizeForLabel(paint, label, key.width);
+        final boolean markLabel = com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label);
+        final float markBaseline;
+        final float textWidth;
+        if (markLabel) {
+          // a vowel mark on its kashida line: sized and centred by its drawn bounds (owner, 5 Dec)
+          markBaseline =
+              mirzaFitMarkLabel(
+                  paint,
+                  label,
+                  key.width - mKeyBackgroundPadding.left - mKeyBackgroundPadding.right,
+                  key.height - mKeyBackgroundPadding.top - mKeyBackgroundPadding.bottom);
+          textWidth = paint.measureText(label, 0, label.length());
+        } else {
+          markBaseline = 0;
+          textWidth = adjustTextSizeForLabel(paint, label, key.width);
+        }
 
         // the center of the drawable space, which is value used
         // previously for vertically
@@ -1604,7 +1613,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           // first add half the height (to get to
           // bottom of text), then subtract the part below the
           // baseline. Note that fm.top is negative.
-          textY = centerY + ((labelHeight - paint.descent()) / 2);
+          textY = markLabel ? centerY + markBaseline : centerY + ((labelHeight - paint.descent()) / 2);
           canvas.translate(textX, textY);
           canvas.drawText(label, 0, label.length(), 0, 0, paint);
         }
@@ -1758,6 +1767,30 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   protected void setPaintForLabelText(Paint paint) {
     paint.setTextSize(mLabelTextSize);
     paint.setTypeface(mCustomBoldTypeface != null ? mCustomBoldTypeface : Typeface.DEFAULT_BOLD);
+  }
+
+  /** How much of the key's height a vowel mark on its kashida line takes. */
+  public static final float MIRZA_MARK_HEIGHT_SHARE = 0.65f;
+
+  /**
+   * Sets [paint]'s size so the drawn bounds of [label] (the kashida and its mark) are about 65 % of [keyHeight] and
+   * inside [keyWidth], and returns the baseline's distance below the key's centre that puts those bounds in the
+   * centre (owner, 5 Dec). The paint keeps its typeface.
+   */
+  public static float mirzaFitMarkLabel(Paint paint, CharSequence label, float keyWidth, float keyHeight) {
+    final Rect bounds = new Rect();
+    final String text = label.toString();
+    paint.setTextSize(100f);
+    paint.getTextBounds(text, 0, text.length(), bounds);
+    float size = 100f * MIRZA_MARK_HEIGHT_SHARE * keyHeight / Math.max(1, bounds.height());
+    paint.setTextSize(size);
+    paint.getTextBounds(text, 0, text.length(), bounds);
+    if (bounds.width() > 0.85f * keyWidth) {
+      size *= 0.85f * keyWidth / bounds.width();
+      paint.setTextSize(size);
+      paint.getTextBounds(text, 0, text.length(), bounds);
+    }
+    return -(bounds.top + bounds.bottom) / 2f;
   }
 
   public void setPaintToKeyText(final Paint paint) {

@@ -141,18 +141,21 @@ public class AnyPopupKeyboard extends AnyKeyboard {
    */
   public static String mirzaPopupLabel(int codePoint) {
     final String character = new String(new int[] {codePoint}, 0, 1);
-    return Character.getType(codePoint) == Character.NON_SPACING_MARK
-        ? MIRZA_MARK_BASE + character + MIRZA_MARK_BASE
-        : character;
+    if (Character.getType(codePoint) != Character.NON_SPACING_MARK) return character;
+    // A mark below the line (kasra, kasratan) is short, so its line is one kashida: it can then be drawn larger.
+    final boolean below = codePoint == 0x0650 || codePoint == 0x064D;
+    return below
+        ? MIRZA_MARK_BASE + character
+        : MIRZA_MARK_BASE + character + MIRZA_MARK_BASE;
   }
 
-  /** True for a label made by {@link #mirzaPopupLabel} for a mark: drawn as one character, at the key text size. */
+  /** True for a label made by {@link #mirzaPopupLabel} for a mark: drawn as one unit, at the key text size. */
   public static boolean mirzaIsMarkLabel(@Nullable CharSequence label) {
     return label != null
-        && label.length() == 3
+        && (label.length() == 2 || label.length() == 3)
         && label.charAt(0) == MIRZA_MARK_BASE
-        && label.charAt(2) == MIRZA_MARK_BASE
-        && Character.getType(label.charAt(1)) == Character.NON_SPACING_MARK;
+        && Character.getType(label.charAt(1)) == Character.NON_SPACING_MARK
+        && (label.length() == 2 || label.charAt(2) == MIRZA_MARK_BASE);
   }
 
   private void addPopupKeysToList(
