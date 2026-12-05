@@ -522,21 +522,28 @@ class MirzaKeyLayoutTest {
         assertEquals("1", kb.field.value)
     }
 
-    // ---- The Persian shift (owner, 5 Dec: «عرضش را فقط یکم کم کن») ----
+    // ---- The Persian shift (owner, 5 Dec: «عرضش را فقط یکم کم کن», then «شیفت باید به سمت چپ کیبرد بچسبه و کلا فاصله
+    // خالی بین دکمه ی شیفت و حرف سمت راستی‌ش یکم بیشتر شه») ----
 
     @Test
-    fun `the persian shift is a little narrower than backspace and the letters beside it do not move`() {
+    fun `the persian shift is narrower, sits at the left edge, and a wider gap before ط still belongs to shift`() {
         assertTrue("starts on Persian letters: ${locale()}", locale().startsWith("fa"))
         val shift = keys().first { it.primaryCode == KeyCodes.SHIFT }
         val delete = keys().first { it.primaryCode == KeyCodes.DELETE }
         val taa = keys().first { it.primaryCode == 'ط'.code }
+        val zaa = keys().first { it.primaryCode == 'ز'.code }
         val w = width()
+        val mid = shift.y + shift.height / 2
         assertTrue("shift ${shift.width / w} is narrower than backspace ${delete.width / w}", shift.width < delete.width)
         assertTrue("shift ${shift.width / w} is still wider than a letter ${taa.width / w}", shift.width > taa.width)
+        assertEquals("shift starts at the left edge, like ص and ش above it", keys().first { it.primaryCode == 'ش'.code }.x.toDouble(), shift.x.toDouble(), 1.0)
         assertEquals("ط starts where it did with the old 15 per cent shift", 0.15, taa.x / w, 0.01)
-        assertEquals("the freed 2 per cent is an indent at the screen edge", 0.02, shift.x / w, 0.005)
-        assertTrue("a tap in that indent still reaches shift", shift.isInside((0.01 * w).toInt(), shift.y + shift.height / 2))
-        val zaa = keys().first { it.primaryCode == 'ز'.code }
-        assertEquals("shift sits as close to ط as ط sits to ز", (zaa.x - (taa.x + taa.width)).toDouble(), (taa.x - (shift.x + shift.width)).toDouble(), 1.0)
+        val gap = taa.x - (shift.x + shift.width)
+        val letterGap = zaa.x - (taa.x + taa.width)
+        assertTrue("the gap before ط ($gap) is wider than between two letters ($letterGap)", gap >= letterGap + 0.015 * w)
+        assertTrue("a tap in the middle of that gap reaches shift", shift.isInside(shift.x + shift.width + gap / 2, mid))
+        assertTrue("a tap just before ط reaches shift", shift.isInside(taa.x - 1, mid))
+        assertFalse("a tap on ط is not shift", shift.isInside(taa.x + 1, mid))
+        assertTrue("a tap on ط is ط", taa.isInside(taa.x + 1, mid))
     }
 }
