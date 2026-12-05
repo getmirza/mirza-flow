@@ -534,6 +534,9 @@ class MirzaKeyLayoutTest {
         assertTrue("shift ${shift.width / w} is narrower than backspace ${delete.width / w}", shift.width < delete.width)
         assertTrue("shift ${shift.width / w} is still wider than a letter ${taa.width / w}", shift.width > taa.width)
         assertEquals("ط starts where it did with the old 15 per cent shift", 0.15, taa.x / w, 0.01)
-        assertTrue("an empty gap separates shift from ط", shift.x + shift.width < taa.x)
+        assertEquals("the freed 2 per cent is an indent at the screen edge", 0.02, shift.x / w, 0.005)
+        assertTrue("a tap in that indent still reaches shift", shift.isInside((0.01 * w).toInt(), shift.y + shift.height / 2))
+        val zaa = keys().first { it.primaryCode == 'ز'.code }
+        assertEquals("shift sits as close to ط as ط sits to ز", (zaa.x - (taa.x + taa.width)).toDouble(), (taa.x - (shift.x + shift.width)).toDouble(), 1.0)
     }
 }
