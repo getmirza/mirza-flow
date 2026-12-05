@@ -1237,6 +1237,10 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       // Re-evaluate auto-capitalization if Shift was held as a momentary modifier (e.g.,
       // Shift+Delete, Shift+Enter)
       final boolean isMomentary = mShiftKeyState.isMomentary();
+      // Mirza (owner, 5 Dec): Persian has no capitals, so its shift never locks; it serves one letter.
+      final AnyKeyboard alphabet = getCurrentAlphabetKeyboard();
+      final String locale = alphabet == null ? null : alphabet.getDefaultDictionaryLocale();
+      mShiftKeyState.setMirzaLockAllowed(locale == null || !locale.startsWith("fa"));
       mShiftKeyState.onRelease(mMultiTapTimeout, mLongPressTimeout);
       if (isMomentary) {
         updateShiftStateNow();
