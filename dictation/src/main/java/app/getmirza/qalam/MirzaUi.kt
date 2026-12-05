@@ -115,6 +115,8 @@ object MirzaSheet {
                 text = item.title
                 applyType(if (item.hint == null) MirzaTokens.Type.body1 else MirzaTokens.Type.subtitle2)
                 setTextColor(color)
+                // A Latin title («English») lines up with the others at the row's start, not at the far side (5 Dec).
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             })
             if (item.hint != null) addView(TextView(context).apply {
                 text = item.hint

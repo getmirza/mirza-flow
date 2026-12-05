@@ -376,6 +376,20 @@ class MirzaCodeAndEditTest {
         assertEquals("an ordinary text field still holds the word (the control of this test)", "سلم", kb.field.composingText)
     }
 
+    @Test
+    fun `in a terminal a space and a period stay where they were typed`() {
+        // Review, 5 Dec: the space-period swap and two spaces to a period ran in Termux too («git add .» -> «git add. »).
+        kb.open(EditorInfo().apply { packageName = "com.termux"; inputType = EditorInfo.TYPE_NULL })
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertEquals("en", kb.service.keys().defaultDictionaryLocale.orEmpty().take(2))
+        kb.type("git add")
+        kb.space()
+        kb.press('.'.code)
+        kb.space()
+        kb.space()
+        assertEquals("git add .  ", kb.field.value)
+    }
+
     // ---- پ۱۸: math on long presses ----
 
     @Test

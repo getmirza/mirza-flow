@@ -349,6 +349,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The theme is not switched here (alpha74: switching it while the view was being made left the new view without
         // keys, an empty panel under the top bar); onConfigurationChanged sets it for the new look first.
         builtLook = MirzaLook.key(this)
+        closeLanguageSheet() // a new view (a rotation): the list belonged to the old one, as the engine's dialogs do
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
         keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
@@ -2857,7 +2858,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */
     override fun isPredictionOn(): Boolean = !codeOn && super.isPredictionOn()
 
-    override fun mirzaPlainSeparators(): Boolean = codeOn
+    /**
+     * Code mode, and a field that asks for raw keys (TYPE_NULL: a terminal such as Termux): a space and a period stay
+     * where they were typed (review, 5 Dec: «git add .» came out as «git add. »).
+     */
+    override fun mirzaPlainSeparators(): Boolean =
+        codeOn || currentInputEditorInfo?.let { it.inputType and EditorInfo.TYPE_MASK_CLASS == EditorInfo.TYPE_NULL } == true
 
     override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen
 
@@ -2886,6 +2892,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun showLanguageSelectionDialog() {
         closeLanguageSheet()
         val token = (inputView as? View)?.windowToken ?: return
+        // The sheet takes its colours from MirzaTokens while it is built; an app screen open in this process keeps its own.
+        val appDark = app.getmirza.qalam.MirzaTokens.dark
         app.getmirza.qalam.MirzaTokens.dark = MirzaFullKeyboardApp.isDarkLook(this)
         val current = currentAlphabetKeyboard?.keyboardId
         val languages = keyboardSwitcher.enabledKeyboardsBuilders.map { builder ->
@@ -2895,19 +2903,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
         }
         val settings = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.SETTINGS, tr("تنظیم زبان‌ها", "Language settings")) { openMirzaSettings() }
-        languageSheet = app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
-            // On the keyboard's window, and never taking the focus from the app (as the engine's dialogs: Chrome
-            // would close the keyboard, and the list with it).
-            dialog.window?.let { window ->
-                val lp = window.attributes
-                lp.token = token
-                lp.type = android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
-                lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-                window.attributes = lp
+        languageSheet = try {
+            app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
+                // On the keyboard's window, and never taking the focus from the app (as the engine's dialogs: Chrome
+                // would close the keyboard, and the list with it).
+                dialog.window?.let { window ->
+                    val lp = window.attributes
+                    lp.token = token
+                    lp.type = android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+                    lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                    window.attributes = lp
+                }
+                dialog.setCanceledOnTouchOutside(true)
+                dialog.setOnDismissListener { if (languageSheet === it) languageSheet = null }
             }
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.setOnDismissListener { if (languageSheet === it) languageSheet = null }
+        } finally {
+            app.getmirza.qalam.MirzaTokens.dark = appDark
         }
     }
 

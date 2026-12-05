@@ -66,7 +66,10 @@ class MirzaLanguagesOffTest {
         assertTrue("the menu is open", sheet?.isShowing == true)
         assertFalse("not Android's list", sheet is androidx.appcompat.app.AlertDialog || sheet is android.app.AlertDialog)
         val rows = kb.views(sheet!!.window!!.decorView).filter { it.isClickable && it.contentDescription != null }
-        assertEquals(listOf("فارسی", "English", "تنظیم زبان‌ها"), rows.map { it.contentDescription.toString() })
+        val names = rows.map { it.contentDescription.toString() }
+        assertEquals("one row per language that is on, then settings: $names", AnyApplication.getKeyboardFactory(context).enabledIds.size + 1, names.size)
+        assertTrue(names.toString(), names.containsAll(listOf("فارسی", "English")))
+        assertEquals("تنظیم زبان‌ها", names.last())
         rows.first { it.contentDescription == "English" }.performClick()
         kb.settle()
         assertEquals("en", locale().take(2))
@@ -75,7 +78,7 @@ class MirzaLanguagesOffTest {
         kb.press(KeyCodes.MODE_ALPHABET_POPUP)
         val again = kb.service.languageSheet!!
         kb.views(again.window!!.decorView).first { it.contentDescription == "تنظیم زبان‌ها" }.performClick()
-        val opened = shadowOf(kb.service).nextStartedService ?: shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        val opened = shadowOf(kb.service).nextStartedActivity ?: shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
         assertEquals("Mirza's settings, not the engine's", app.getmirza.qalam.VoicePanel.ACTION_SETTINGS, opened?.action)
 
         kb.press(KeyCodes.MODE_ALPHABET_POPUP)
