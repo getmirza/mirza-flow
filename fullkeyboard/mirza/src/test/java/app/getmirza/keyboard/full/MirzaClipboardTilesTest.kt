@@ -150,7 +150,10 @@ class MirzaClipboardTilesTest {
         val lines = tilesInReadingOrder(page)
         assertEquals("unpinned on two lines (3, 1), then pinned on its own separate line (1)", listOf(3, 1, 1), lines.map { it.size })
         assertEquals("the reading order is the page's order", page.shownItems.map { it.id as Any }, lines.flatten().map { it.tag })
-        assertEquals("pinned section label is shown between recent and pinned rows", 1, tagged(page, MirzaClipboardPanel.PINNED_SECTION_TAG).size)
+        val pinnedHeader = tagged(page, MirzaClipboardPanel.PINNED_SECTION_TAG).single()
+        assertEquals("pinned section label uses RTL", View.LAYOUT_DIRECTION_RTL, pinnedHeader.layoutDirection)
+        assertTrue("pinned section label sits below the last unpinned row", at(pinnedHeader)[1] >= at(lines[1][0])[1] + lines[1][0].height)
+        assertTrue("pinned section label sits above the pinned row", at(lines[2][0])[1] >= at(pinnedHeader)[1] + pinnedHeader.height)
         val width = page.view.width
         for (t in lines.flatten()) {
             assertTrue("a tile is about a third of the page: ${t.width} of $width", t.width in (width * 3 / 10)..(width / 3))
@@ -237,6 +240,7 @@ class MirzaClipboardTilesTest {
         visible(page).filterIsInstance<TextView>().first { it.text == "پاک کن" }.performClick()
         assertEquals(listOf("a1"), page.shownItems.map { it.text })
         assertTrue("only pinned left: no trash", tagged(page, "clear").isEmpty())
+        assertTrue("only pinned left: no pinned section divider", tagged(page, MirzaClipboardPanel.PINNED_SECTION_TAG).isEmpty())
     }
 
     /**

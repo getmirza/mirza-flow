@@ -23,8 +23,8 @@ import app.getmirza.qalam.tr
  * its height, and the tiles scroll. Owner, 27 Nov ("compare" with Samsung's page): one thin header (the keyboard icon
  * back to the keys, «کلیپ‌بورد», search, delete all) and under it only tiles, three side by side on a phone
  * ([columnsFor]), read from the right: recent unpinned items first (newest first, the newest screenshot among
- * them by time), then pinned items in their own separate row(s) at the end of the list (owner, 5 Dec).
- * them by its time; every tile one size (owner, 28 Nov). A tap on a tile pastes it; a text's other shapes (digits,
+ * them by time), then pinned items in their own separate row(s) at the end of the list (owner, 5 Dec);
+ * every tile one size (owner, 28 Nov). A tap on a tile pastes it; a text's other shapes (digits,
  * a card number with or without spaces) are buttons on its tile. A screenshot: a tap sends it, its pencil crops it,
  * its bookmark keeps it. A long press selects it: the header then pins or deletes the selected tiles, and one selected tile
  * shows its other shapes (smart paste). The kind filter opens from the title. «پاک کردن همه» asks first; pinned stay.
@@ -540,6 +540,8 @@ class MirzaClipboardPanel(
     /** Subtle label separating the pinned row(s) at the end of the list from the recent copies above. */
     private fun pinnedSectionHeader(): View = TextView(context).apply {
         tag = PINNED_SECTION_TAG
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         text = tr("سنجاق‌شده‌ها", "Pinned")
         textSize = 12f
         setTextColor(palette.icon)
