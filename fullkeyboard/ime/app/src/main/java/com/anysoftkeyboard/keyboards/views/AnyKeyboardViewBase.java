@@ -1770,7 +1770,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   private static final RectF MIRZA_MARK_LINE = new RectF();
 
   /**
-   * Lays out a vowel mark of a popup in a [w] x [h] key (owner, 5 Dec): a short line, about half the key's width, and
+   * Lays out a vowel mark of a popup in a [w] x [h] key (owner, 5 Dec): a short line, about 40 % of the key's width, and
    * the bare mark just on it (just under it for kasra and kasratan), the mark's ink centred on the key and about 40 %
    * of its height. Sets [paint]'s size and writes {glyphX, glyphBaseline, lineTop, lineThickness} to the scratch array.
    */
@@ -1779,7 +1779,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     paint.setTextAlign(Paint.Align.LEFT);
     paint.setTextSize(100f);
     paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
-    float size = 100f * 0.4f * h / Math.max(1, MIRZA_MARK_INK.height());
+    float size = 100f * 0.235f * h / Math.max(1, MIRZA_MARK_INK.height());
     paint.setTextSize(size);
     paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
     if (MIRZA_MARK_INK.width() > 0.66f * w) {
@@ -1802,7 +1802,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** The line of a vowel-mark label, in the key's own coordinates (public for the tests). */
   public static void mirzaDrawMarkLine(Canvas canvas, Paint paint, char mark, float w, float h) {
     mirzaMarkGeometry(paint, mark, w, h);
-    final float length = 0.55f * w;
+    final float length = 0.4f * w;
     MIRZA_MARK_LINE.set(
         (w - length) / 2f,
         MIRZA_MARK_GEOMETRY[2],

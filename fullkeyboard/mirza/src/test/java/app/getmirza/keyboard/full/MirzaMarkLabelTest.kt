@@ -67,9 +67,9 @@ class MirzaMarkLabelTest {
                 assertTrue("$name: inside the key", glyph.left >= 0 && glyph.right <= w && glyph.top >= 0 && glyph.bottom <= h)
                 assertEquals("$name: mark centred", w / 2f, (glyph.left + glyph.right) / 2f, w * 0.05f)
                 assertEquals("$name: line centred", w / 2f, (line.left + line.right) / 2f, w * 0.05f)
-                assertTrue("$name: line is about half the width (55%)", line.width() in (0.45f * w).toInt()..(0.58f * w).toInt())
+                assertTrue("$name: line is about 40% of the width", line.width() in (0.35f * w).toInt()..(0.45f * w).toInt())
                 assertTrue("$name: no dotted circle (mark narrower than 70% of the key)", glyph.width() <= 0.7f * w)
-                assertTrue("$name: mark is big: ${glyph.height()}", glyph.height() >= 0.3f * h)
+                assertTrue("$name: mark height ${glyph.height()} is 18 to 30% of the key", glyph.height() in (0.18f * h).toInt()..(0.30f * h).toInt())
                 val gap = if (mark == '\u0650' || mark == '\u064D') glyph.top - line.bottom else line.top - glyph.bottom
                 assertTrue("$name: mark on the correct side, gap $gap under 10% of the height", gap >= 0 && gap <= 0.1f * h)
             }
