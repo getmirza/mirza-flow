@@ -570,6 +570,39 @@ class MirzaKeyLayoutTest {
     }
 
     @Test
+    fun `in persian a long press on shift does not lock it`() {
+        assertTrue(locale().startsWith("fa"))
+        kb.service.onPress(KeyCodes.SHIFT)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2))
+        kb.service.onKey(KeyCodes.SHIFT, kb.service.keys().keys.first { it.primaryCode == KeyCodes.SHIFT }, 0, intArrayOf(KeyCodes.SHIFT), true)
+        kb.service.onRelease(KeyCodes.SHIFT)
+        kb.idle()
+        assertFalse("no lock after a long press in Persian", kb.service.keys().isShiftLocked)
+    }
+
+    @Test
+    fun `in arabic a double tap on shift does not lock it, and english does not open in caps lock after`() {
+        repeat(4) { if (!locale().startsWith("ar")) kb.press(KeyCodes.MODE_ALPHABET) }
+        assertTrue("on Arabic letters: ${locale()}", locale().startsWith("ar"))
+        doubleTapShift()
+        assertFalse("no lock in Arabic", kb.service.keys().isShiftLocked)
+        repeat(4) { if (!locale().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
+        assertFalse("English is not in caps lock", kb.service.keys().isShiftLocked)
+    }
+
+    @Test
+    fun `in english a long press on shift still locks it`() {
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue(locale().startsWith("en"))
+        kb.service.onPress(KeyCodes.SHIFT)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2))
+        kb.service.onKey(KeyCodes.SHIFT, kb.service.keys().keys.first { it.primaryCode == KeyCodes.SHIFT }, 0, intArrayOf(KeyCodes.SHIFT), true)
+        kb.service.onRelease(KeyCodes.SHIFT)
+        kb.idle()
+        assertTrue("caps lock after a long press in English", kb.service.keys().isShiftLocked)
+    }
+
+    @Test
     fun `in english a double tap on shift still locks it`() {
         kb.press(KeyCodes.MODE_ALPHABET)
         assertTrue("on English letters: ${locale()}", locale().startsWith("en"))
