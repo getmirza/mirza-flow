@@ -141,20 +141,32 @@ public class AnyPopupKeyboard extends AnyKeyboard {
    */
   public static String mirzaPopupLabel(int codePoint) {
     final String character = new String(new int[] {codePoint}, 0, 1);
-    if (Character.getType(codePoint) != Character.NON_SPACING_MARK) return character;
-    // A mark below the line (kasra, kasratan) is short, so its line is one kashida: it can then be drawn larger.
-    final boolean below = codePoint == 0x0650 || codePoint == 0x064D;
-    return below
+    if (!mirzaIsArabicMark(codePoint)) return character;
+    // The key draws its own line and mark; the label keeps the kashida form for accessibility and tests.
+    return mirzaMarkIsBelow(codePoint)
         ? MIRZA_MARK_BASE + character
         : MIRZA_MARK_BASE + character + MIRZA_MARK_BASE;
   }
 
-  /** True for a label made by {@link #mirzaPopupLabel} for a mark: drawn as one unit, at the key text size. */
+  /** The Arabic combining marks: U+0610-061A, U+064B-065F, U+0670, U+06D6-06ED. */
+  public static boolean mirzaIsArabicMark(int codePoint) {
+    return (codePoint >= 0x0610 && codePoint <= 0x061A)
+        || (codePoint >= 0x064B && codePoint <= 0x065F)
+        || codePoint == 0x0670
+        || (codePoint >= 0x06D6 && codePoint <= 0x06ED);
+  }
+
+  /** Marks drawn under their line: kasra and kasratan (and the other below-marks). */
+  public static boolean mirzaMarkIsBelow(int codePoint) {
+    return codePoint == 0x0650 || codePoint == 0x064D;
+  }
+
+  /** True for a label made by {@link #mirzaPopupLabel} for a mark: the key draws its line and mark itself. */
   public static boolean mirzaIsMarkLabel(@Nullable CharSequence label) {
     return label != null
         && (label.length() == 2 || label.length() == 3)
         && label.charAt(0) == MIRZA_MARK_BASE
-        && Character.getType(label.charAt(1)) == Character.NON_SPACING_MARK
+        && mirzaIsArabicMark(label.charAt(1))
         && (label.length() == 2 || label.charAt(2) == MIRZA_MARK_BASE);
   }
 

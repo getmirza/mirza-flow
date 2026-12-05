@@ -28,6 +28,7 @@ import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.Paint.FontMetrics;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.NinePatchDrawable;
@@ -1524,7 +1525,17 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         }
       }
 
-      if (label != null) {
+      if (label != null && com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label)) {
+        // a vowel mark of a popup: a short line and the mark just on it, both centred (owner, 5 Dec)
+        mirzaDrawMarkLabel(
+            canvas,
+            paint,
+            label.charAt(1),
+            mKeyBackgroundPadding.left,
+            mKeyBackgroundPadding.top,
+            key.width - mKeyBackgroundPadding.left - mKeyBackgroundPadding.right,
+            key.height - mKeyBackgroundPadding.top - mKeyBackgroundPadding.bottom);
+      } else if (label != null) {
         // For characters, use large font. For labels like "Done", use
         // small font.
         final FontMetrics fm;
@@ -1554,22 +1565,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         // Draw a drop shadow for the text
         paint.setShadowLayer(mShadowRadius, mShadowOffsetX, mShadowOffsetY, mShadowColor);
 
-        final boolean markLabel = com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label);
-        final float markBaseline;
-        final float textWidth;
-        if (markLabel) {
-          // a vowel mark on its kashida line: sized and centred by its drawn bounds (owner, 5 Dec)
-          markBaseline =
-              mirzaFitMarkLabel(
-                  paint,
-                  label,
-                  key.width - mKeyBackgroundPadding.left - mKeyBackgroundPadding.right,
-                  key.height - mKeyBackgroundPadding.top - mKeyBackgroundPadding.bottom);
-          textWidth = paint.measureText(label, 0, label.length());
-        } else {
-          markBaseline = 0;
-          textWidth = adjustTextSizeForLabel(paint, label, key.width);
-        }
+        final float textWidth = adjustTextSizeForLabel(paint, label, key.width);
 
         // the center of the drawable space, which is value used
         // previously for vertically
@@ -1613,7 +1609,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           // first add half the height (to get to
           // bottom of text), then subtract the part below the
           // baseline. Note that fm.top is negative.
-          textY = markLabel ? centerY + markBaseline : centerY + ((labelHeight - paint.descent()) / 2);
+          textY = centerY + ((labelHeight - paint.descent()) / 2);
           canvas.translate(textX, textY);
           canvas.drawText(label, 0, label.length(), 0, 0, paint);
         }
@@ -1769,28 +1765,68 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     paint.setTypeface(mCustomBoldTypeface != null ? mCustomBoldTypeface : Typeface.DEFAULT_BOLD);
   }
 
-  /** How much of the key's height a vowel mark on its kashida line takes. */
-  public static final float MIRZA_MARK_HEIGHT_SHARE = 0.65f;
+  private static final Rect MIRZA_MARK_INK = new Rect();
+  private static final float[] MIRZA_MARK_GEOMETRY = new float[5];
+  private static final RectF MIRZA_MARK_LINE = new RectF();
 
   /**
-   * Sets [paint]'s size so the drawn bounds of [label] (the kashida and its mark) are about 65 % of [keyHeight] and
-   * inside [keyWidth], and returns the baseline's distance below the key's centre that puts those bounds in the
-   * centre (owner, 5 Dec). The paint keeps its typeface.
+   * Lays out a vowel mark of a popup in a [w] x [h] key (owner, 5 Dec): a short line, about half the key's width, and
+   * the bare mark just on it (just under it for kasra and kasratan), the mark's ink centred on the key and about 40 %
+   * of its height. Sets [paint]'s size and writes {glyphX, glyphBaseline, lineTop, lineThickness} to the scratch array.
    */
-  public static float mirzaFitMarkLabel(Paint paint, CharSequence label, float keyWidth, float keyHeight) {
-    final Rect bounds = new Rect();
-    final String text = label.toString();
+  private static void mirzaMarkGeometry(Paint paint, char mark, float w, float h) {
+    final String text = "\u00A0" + mark;
+    paint.setTextAlign(Paint.Align.LEFT);
     paint.setTextSize(100f);
-    paint.getTextBounds(text, 0, text.length(), bounds);
-    float size = 100f * MIRZA_MARK_HEIGHT_SHARE * keyHeight / Math.max(1, bounds.height());
+    paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
+    float size = 100f * 0.4f * h / Math.max(1, MIRZA_MARK_INK.height());
     paint.setTextSize(size);
-    paint.getTextBounds(text, 0, text.length(), bounds);
-    if (bounds.width() > 0.85f * keyWidth) {
-      size *= 0.85f * keyWidth / bounds.width();
+    paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
+    if (MIRZA_MARK_INK.width() > 0.66f * w) {
+      size *= 0.66f * w / MIRZA_MARK_INK.width();
       paint.setTextSize(size);
-      paint.getTextBounds(text, 0, text.length(), bounds);
+      paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
     }
-    return -(bounds.top + bounds.bottom) / 2f;
+    final float thickness = Math.max(2f, 0.045f * h);
+    final float gap = 0.03f * h;
+    final float markHeight = MIRZA_MARK_INK.height();
+    final float top = (h - (markHeight + gap + thickness)) / 2f;
+    final boolean below = com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaMarkIsBelow(mark);
+    final float inkTop = below ? top + thickness + gap : top;
+    MIRZA_MARK_GEOMETRY[0] = w / 2f - (MIRZA_MARK_INK.left + MIRZA_MARK_INK.right) / 2f;
+    MIRZA_MARK_GEOMETRY[1] = inkTop - MIRZA_MARK_INK.top;
+    MIRZA_MARK_GEOMETRY[2] = below ? top : top + markHeight + gap;
+    MIRZA_MARK_GEOMETRY[3] = thickness;
+  }
+
+  /** The line of a vowel-mark label, in the key's own coordinates (public for the tests). */
+  public static void mirzaDrawMarkLine(Canvas canvas, Paint paint, char mark, float w, float h) {
+    mirzaMarkGeometry(paint, mark, w, h);
+    final float length = 0.55f * w;
+    MIRZA_MARK_LINE.set(
+        (w - length) / 2f,
+        MIRZA_MARK_GEOMETRY[2],
+        (w + length) / 2f,
+        MIRZA_MARK_GEOMETRY[2] + MIRZA_MARK_GEOMETRY[3]);
+    canvas.drawRoundRect(MIRZA_MARK_LINE, MIRZA_MARK_GEOMETRY[3] / 2f, MIRZA_MARK_GEOMETRY[3] / 2f, paint);
+  }
+
+  /** The bare mark of a vowel-mark label, in the key's own coordinates (public for the tests). */
+  public static void mirzaDrawMarkGlyph(Canvas canvas, Paint paint, char mark, float w, float h) {
+    mirzaMarkGeometry(paint, mark, w, h);
+    canvas.drawText("\u00A0" + mark, MIRZA_MARK_GEOMETRY[0], MIRZA_MARK_GEOMETRY[1], paint);
+  }
+
+  private void mirzaDrawMarkLabel(Canvas canvas, Paint paint, char mark, float left, float top, float w, float h) {
+    setPaintToKeyText(paint);
+    final Paint.Align align = paint.getTextAlign();
+    paint.setShadowLayer(0, 0, 0, 0);
+    canvas.save();
+    canvas.translate(left, top);
+    mirzaDrawMarkLine(canvas, paint, mark, w, h);
+    mirzaDrawMarkGlyph(canvas, paint, mark, w, h);
+    canvas.restore();
+    paint.setTextAlign(align);
   }
 
   public void setPaintToKeyText(final Paint paint) {
