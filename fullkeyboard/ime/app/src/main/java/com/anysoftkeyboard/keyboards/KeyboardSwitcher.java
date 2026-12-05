@@ -87,7 +87,9 @@ public class KeyboardSwitcher {
   private static final int SYMBOLS_KEYBOARD_NUMBERS_INDEX = 3;
   private static final int SYMBOLS_KEYBOARD_PHONE_INDEX = 4;
   private static final int SYMBOLS_KEYBOARD_DATETIME_INDEX = 5;
-  private static final int SYMBOLS_KEYBOARDS_COUNT = 6;
+  /** Mirza (owner, 5 Dec): the phone pad's second page, the signs of a phone number. */
+  private static final int SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX = 6;
+  private static final int SYMBOLS_KEYBOARDS_COUNT = 7;
   private static final String TAG = "ASKKbdSwitcher";
   @NonNull private final KeyboardSwitchedListener mKeyboardSwitchedListener;
   @NonNull private final Context mContext;
@@ -416,6 +418,17 @@ public class KeyboardSwitcher {
                   "phone_symbols_keyboard",
                   mKeyboardRowMode);
           break;
+        case SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX:
+          keyboard =
+              createGenericKeyboard(
+                  mDefaultAddOn,
+                  mContext,
+                  R.xml.simple_phone_symbols,
+                  R.xml.simple_phone_symbols,
+                  mContext.getString(R.string.symbols_phone_keyboard),
+                  MIRZA_PHONE_SYMBOLS_ID,
+                  mKeyboardRowMode);
+          break;
         case SYMBOLS_KEYBOARD_NUMBERS_INDEX:
           keyboard =
               createGenericKeyboard(
@@ -473,6 +486,9 @@ public class KeyboardSwitcher {
   /** The language the language key goes to next, for its «فا | EN» line (owner, 29 Nov, spec ن۲۰). */
   @Nullable public static volatile String sMirzaNextLettersLocale;
 
+  /** The language of the letters now shown, or the letters a symbols page came from (owner, 5 Dec: the key's line on every page). */
+  @Nullable public static volatile String sMirzaCurrentLettersLocale;
+
   /** The languages that are on, in order (same use). */
   @Nullable public static volatile String[] sMirzaLettersLocales;
 
@@ -482,7 +498,32 @@ public class KeyboardSwitcher {
     final String id = keyboard.getKeyboardId();
     return "phone_symbols_keyboard".equals(id)
         || "numbers_symbols_keyboard".equals(id)
-        || "datetime_symbols_keyboard".equals(id);
+        || "datetime_symbols_keyboard".equals(id)
+        || MIRZA_PHONE_SYMBOLS_ID.equals(id);
+  }
+
+  /** The phone pad's second page (owner, 5 Dec). */
+  public static final String MIRZA_PHONE_SYMBOLS_ID = "phone_more_symbols_keyboard";
+
+  /**
+   * Mirza (owner, 5 Dec): on a phone field's pad, the side key and «123» flip between the digits and the signs page.
+   * The pad is locked to the field, so the flip is its own step. False when the current keyboard is not that pad.
+   */
+  private boolean mirzaFlipPhonePage(EditorInfo currentEditorInfo) {
+    if (!mKeyboardLocked || isAlphabetMode()) return false;
+    final int next;
+    if (mLastSelectedSymbolsKeyboard == SYMBOLS_KEYBOARD_PHONE_INDEX) {
+      next = SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX;
+    } else if (mLastSelectedSymbolsKeyboard == SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX) {
+      next = SYMBOLS_KEYBOARD_PHONE_INDEX;
+    } else {
+      return false;
+    }
+    mLastSelectedSymbolsKeyboard = next;
+    final AnyKeyboard current = getSymbolsKeyboard(next);
+    current.setImeOptions(mContext.getResources(), currentEditorInfo);
+    mKeyboardSwitchedListener.onSymbolsKeyboardSet(current);
+    return true;
   }
 
   /** The last key of each row reaches the right edge (the percentages leave a pixel or two of rounding). */
@@ -665,6 +706,8 @@ public class KeyboardSwitcher {
         mAlphabetMode = false;
         mKeyboardLocked = true;
         keyboard = getSymbolsKeyboard(SYMBOLS_KEYBOARD_PHONE_INDEX);
+        // a cached pad does not set it, and the page flip reads it (owner, 5 Dec)
+        mLastSelectedSymbolsKeyboard = SYMBOLS_KEYBOARD_PHONE_INDEX;
         break;
       case INPUT_MODE_EMAIL:
       case INPUT_MODE_IM:
@@ -827,7 +870,10 @@ public class KeyboardSwitcher {
         selectedKeyboard = 0;
       }
 
-      sMirzaNextLettersLocale = mAlphabetKeyboardsCreators[selectedKeyboard].getKeyboardLocale();
+      // The language key steps on from the letters in use, also from a symbols page (see Language in nextKeyboard).
+      final int current = Math.min(mLastSelectedKeyboardIndex, keyboardsCount - 1);
+      sMirzaCurrentLettersLocale = mAlphabetKeyboardsCreators[current].getKeyboardLocale();
+      sMirzaNextLettersLocale = mAlphabetKeyboardsCreators[(current + 1) % keyboardsCount].getKeyboardLocale();
       final String[] locales = new String[keyboardsCount];
       for (int i = 0; i < keyboardsCount; i++) locales[i] = mAlphabetKeyboardsCreators[i].getKeyboardLocale();
       sMirzaLettersLocales = locales;
@@ -990,6 +1036,9 @@ public class KeyboardSwitcher {
 
   @NonNull
   public AnyKeyboard nextKeyboard(EditorInfo currentEditorInfo, NextKeyboardType type) {
+    if (type == NextKeyboardType.AnyInsideMode && mirzaFlipPhonePage(currentEditorInfo)) {
+      return getCurrentKeyboard();
+    }
     AnyKeyboard locked = getLockedKeyboard(currentEditorInfo);
     if (locked != null) return locked;
 

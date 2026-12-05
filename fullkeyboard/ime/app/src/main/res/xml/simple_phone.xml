@@ -16,7 +16,8 @@
         <Key android:codes="52" android:keyLabel="4" android:keyEdgeFlags="left"/>
         <Key android:codes="53" android:keyLabel="5"/>
         <Key android:codes="54" android:keyLabel="6"/>
-        <Key android:codes="45" android:keyLabel="- . () ,;" android:popupCharacters="()./,;" android:keyEdgeFlags="right"/>
+        <!-- The side key opens the second page, the signs of a phone number (owner, 5 Dec, as Samsung's). -->
+        <Key android:codes="@integer/key_code_keyboard_cycle_inside_mode" android:keyLabel="- . () ,;" android:keyEdgeFlags="right"/>
     </Row>
 
     <Row>

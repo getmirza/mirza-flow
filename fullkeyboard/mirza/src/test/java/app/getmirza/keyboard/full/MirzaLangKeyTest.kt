@@ -134,6 +134,33 @@ class MirzaLangKeyTest {
         assertEquals("فا|[EN]", langKeyText())
     }
 
+    /**
+     * Owner, 5 Dec («علامت تغییر زبان تو حالت علائمی هم ایکنش تغییر می‌کنه»): the symbols pages write the same line under
+     * the globe as the letters they came from: both languages, the one being typed bold.
+     */
+    @Test
+    fun `the symbols pages write the same line as the letters, the language they came from bold`() {
+        for ((language, line) in listOf("fa" to "[فا]|EN", "en" to "فا|[EN]")) {
+            letters(language)
+            assertEquals(line, langKeyText())
+            kb.press(KeyCodes.MODE_SYMBOLS)
+            assertTrue("on a symbols page", kb.service.keys() is com.anysoftkeyboard.keyboards.GenericKeyboard)
+            assertEquals("$language, symbols page 1", line, langKeyText())
+            kb.press(KeyCodes.MODE_SYMBOLS)
+            assertEquals("$language, symbols page 2", line, langKeyText())
+            kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+            kb.idle()
+        }
+    }
+
+    @Test
+    fun `the number pads have no language key`() {
+        for (type in listOf(android.text.InputType.TYPE_CLASS_PHONE, android.text.InputType.TYPE_CLASS_NUMBER, android.text.InputType.TYPE_CLASS_DATETIME)) {
+            kb.open(android.view.inputmethod.EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = type })
+            assertTrue("type $type", kb.service.keys().keys.none { it.primaryCode == KeyCodes.MODE_ALPHABET })
+        }
+    }
+
     /** The first build drew «فا | EN» from the key's left edge, its pieces run into each other (29 Nov). */
     @Test
     fun `the line under the globe sits in the middle of the key`() {

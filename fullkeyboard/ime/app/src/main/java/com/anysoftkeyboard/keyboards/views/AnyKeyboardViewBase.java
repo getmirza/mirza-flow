@@ -392,12 +392,13 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** The «فا | EN» line under the language key's globe (owner, 29 Nov, spec ن۲۰); null keeps the plain globe. */
   @Nullable
   private CharSequence mirzaLangCaption(Keyboard.Key key, int textColor) {
-    if (key.getPrimaryCode() != KeyCodes.MODE_ALPHABET || mKeyboard == null || mKeyboard instanceof GenericKeyboard) {
-      return null;
-    }
+    if (key.getPrimaryCode() != KeyCodes.MODE_ALPHABET || mKeyboard == null) return null;
+    // A symbols page names the letters it came from; the number pads have no language key (owner, 5 Dec).
+    final boolean symbols = mKeyboard instanceof GenericKeyboard;
+    if (symbols && KeyboardSwitcher.isMirzaPad(mKeyboard)) return null;
     final int faded = (textColor & 0x00FFFFFF) | (((textColor >>> 24) * 140 / 255) << 24);
     return com.anysoftkeyboard.mirza.MirzaLangKey.caption(
-        mKeyboard.getDefaultDictionaryLocale(),
+        symbols ? KeyboardSwitcher.sMirzaCurrentLettersLocale : mKeyboard.getDefaultDictionaryLocale(),
         KeyboardSwitcher.sMirzaLettersLocales,
         KeyboardSwitcher.sMirzaNextLettersLocale,
         faded);
@@ -667,6 +668,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       case "phone_symbols_keyboard":
       case "numbers_symbols_keyboard":
       case "datetime_symbols_keyboard":
+      case KeyboardSwitcher.MIRZA_PHONE_SYMBOLS_ID:
         return "";
       default:
         return keyboard.getKeyboardName();

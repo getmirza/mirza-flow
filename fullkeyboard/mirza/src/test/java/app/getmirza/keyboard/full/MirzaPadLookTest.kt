@@ -47,7 +47,7 @@ class MirzaPadLookTest {
     private fun view() = kb.service.inputView as AnyKeyboardViewBase
 
     private fun pad(type: Int, action: Int = EditorInfo.IME_ACTION_UNSPECIFIED) =
-        kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = type; imeOptions = action })
+        kb.openPad(type, action)
             .let { kb.service.keys().also { assertTrue("a pad: ${it.keyboardId}", KeyboardSwitcher.isMirzaPad(it)) } }
 
     private val types = listOf(
@@ -57,9 +57,11 @@ class MirzaPadLookTest {
         EditorInfo.TYPE_CLASS_DATETIME,
     )
 
+    private val tileTypes = types + PHONE_SYMBOLS_PAGE
+
     @Test
     fun `each key is its own tile, inside its key, none overlapping, with equal small gaps and margins`() {
-        for (type in types) {
+        for (type in tileTypes) {
             val keys = pad(type).keys
             val tiles = keys.associateWith { view().mirzaPadTileOf(it) }
             val gap = view().mirzaPadGap()
@@ -86,6 +88,17 @@ class MirzaPadLookTest {
             for ((upper, lower) in rows.zipWithNext()) {
                 assertEquals("type $type: gap between rows", gap, lower.first().top - upper.first().bottom, 1f)
             }
+        }
+    }
+
+    @Test
+    fun `the symbols page tiles take the pad colours, so none needs an edge on the usual themes`() {
+        val keys = pad(PHONE_SYMBOLS_PAGE).keys
+        val usual = listOf(false to 0xFFE8EAED.toInt(), true to 0xFF1A1C1E.toInt())
+        for (key in keys) {
+            val colour = view().mirzaPadTileColor(key)
+            val (dark, background) = usual.first { (dark, _) -> colour in AnyKeyboardViewBase.mirzaPadColors(dark).take(2) }
+            assertTrue("key ${key.primaryCode} (dark=$dark)", !AnyKeyboardViewBase.mirzaPadNeedsEdge(colour, background))
         }
     }
 

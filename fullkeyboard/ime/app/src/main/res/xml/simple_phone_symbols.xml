@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:ask="http://schemas.android.com/apk/res-auto"
+    android:keyHeight="@integer/key_normal_height"
+    android:keyWidth="25%p"
+    ask:showPreview="false">
+    <!-- The phone pad's second page (owner, 5 Dec, Samsung's): 4 rows of 4, left to right on the screen. -->
+    <Row android:rowEdgeFlags="top">
+        <Key android:codes="40" android:keyLabel="(" android:keyEdgeFlags="left"/>
+        <Key android:codes="47" android:keyLabel="/"/>
+        <Key android:codes="41" android:keyLabel=")"/>
+        <Key android:codes="@integer/key_code_delete" android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+    <Row>
+        <Key android:codes="78" android:keyLabel="N" android:keyEdgeFlags="left"/>
+        <!-- «مکث» (pause) types a comma, «انتظار» (wait) a semicolon: the dialler's own signs. -->
+        <Key android:codes="44" android:keyLabel="مکث(,)"/>
+        <Key android:codes="46" android:keyLabel="."/>
+        <Key android:codes="@integer/key_code_enter" android:keyEdgeFlags="right" ask:longPressCode="@integer/key_code_settings"/>
+    </Row>
+    <Row>
+        <Key android:codes="42" android:keyLabel="*" android:keyEdgeFlags="left"/>
+        <Key android:codes="59" android:keyLabel="انتظار(;)"/>
+        <Key android:codes="35" android:keyLabel="#"/>
+        <Key android:codes="@integer/key_code_keyboard_cycle_inside_mode" android:keyLabel="123" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="45" android:keyLabel="-" android:keyEdgeFlags="left"/>
+        <Key android:codes="43" android:keyLabel="+"/>
+        <Key android:codes="@integer/key_code_space" android:keyLabel="فاصله"/>
+        <Key android:codes="44" android:keyLabel="," android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

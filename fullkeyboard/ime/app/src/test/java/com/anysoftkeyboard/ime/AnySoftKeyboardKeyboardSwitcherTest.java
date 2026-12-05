@@ -61,7 +61,7 @@ public class AnySoftKeyboardKeyboardSwitcherTest extends AnySoftKeyboardBaseTest
     }
 
     Assert.assertEquals(
-        6,
+        7,
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().size());
     Assert.assertNotNull(
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().get(0));
@@ -102,7 +102,7 @@ public class AnySoftKeyboardKeyboardSwitcherTest extends AnySoftKeyboardBaseTest
             .get(2));
 
     Assert.assertEquals(
-        6,
+        7,
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().size());
     Assert.assertNull(
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().get(0));
@@ -151,7 +151,7 @@ public class AnySoftKeyboardKeyboardSwitcherTest extends AnySoftKeyboardBaseTest
     }
 
     Assert.assertEquals(
-        6,
+        7,
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().size());
     Assert.assertNotNull(
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().get(0));
@@ -192,7 +192,7 @@ public class AnySoftKeyboardKeyboardSwitcherTest extends AnySoftKeyboardBaseTest
             .get(2));
 
     Assert.assertEquals(
-        6,
+        7,
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().size());
     Assert.assertNull(
         mAnySoftKeyboardUnderTest.getKeyboardSwitcherForTests().getCachedSymbolsKeyboards().get(0));

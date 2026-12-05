@@ -37,9 +37,8 @@ class MirzaPadFillTest {
 
     @Test
     fun `the phone, number and date pads are one keypad - keys touch and fill the width`() {
-        for (type in listOf(EditorInfo.TYPE_CLASS_PHONE, EditorInfo.TYPE_CLASS_NUMBER, EditorInfo.TYPE_CLASS_DATETIME)) {
-            kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = type })
-            val pad = kb.service.keys()
+        for (type in listOf(EditorInfo.TYPE_CLASS_PHONE, EditorInfo.TYPE_CLASS_NUMBER, EditorInfo.TYPE_CLASS_DATETIME, PHONE_SYMBOLS_PAGE)) {
+            val pad = kb.openPad(type)
             assertTrue("type $type is drawn as one keypad: ${pad.keyboardId}", com.anysoftkeyboard.keyboards.KeyboardSwitcher.isMirzaPad(pad))
             // The width the keyboard view gives its keys (inside its padding).
             val width = (kb.service.inputView as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase).themedKeyboardDimens.keyboardMaxWidth
@@ -64,9 +63,8 @@ class MirzaPadFillTest {
         kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = EditorInfo.TYPE_CLASS_TEXT })
         val lettersHeight = kb.service.keys().height
         val password = EditorInfo.TYPE_CLASS_NUMBER or EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
-        for (type in listOf(password, EditorInfo.TYPE_CLASS_PHONE, EditorInfo.TYPE_CLASS_NUMBER, EditorInfo.TYPE_CLASS_DATETIME)) {
-            kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = type })
-            val pad = kb.service.keys()
+        for (type in listOf(password, EditorInfo.TYPE_CLASS_PHONE, EditorInfo.TYPE_CLASS_NUMBER, EditorInfo.TYPE_CLASS_DATETIME, PHONE_SYMBOLS_PAGE)) {
+            val pad = kb.openPad(type)
             assertTrue("type $type is a pad: ${pad.keyboardId}", com.anysoftkeyboard.keyboards.KeyboardSwitcher.isMirzaPad(pad))
             assertEquals("type $type keeps the letters' height", lettersHeight, pad.height)
             val rows = pad.keys.groupBy { it.y }.toSortedMap()
