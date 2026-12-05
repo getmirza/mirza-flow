@@ -20,6 +20,7 @@ import app.getmirza.qalam.KeyboardSettingsCard
 import app.getmirza.qalam.KeyboardSettingsExtras
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.pressable
+import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.OfflineCard
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
@@ -116,10 +117,16 @@ class AccountActivity : android.app.Activity() {
                 SettingsSection(tr("پشتیبانی", "Support"), tr("پیام به تیم میرزا و فرستادن گزارش", "Message the Mirza team, send a report"), support,
                     icon = Icon.CHAT, group = SettingsSection.Group.HELP).also { supportSection = it }
         }
+        hasHero = sections != null
         mainPage = scrollPage {
-            // The keyboard apps (owner, 1 Dec): the account icon where «بستن» was; Back closes Settings.
-            addView(pageHeader(tr("تنظیمات", "Settings"), if (sections != null) accountSlot else textButton(tr("بستن", "Close")) { finish() }))
-            // The full keyboard's app opens here: while the keyboard is not on or not chosen, say so first.
+            // The keyboard apps (owner, 1 Dec; hero + Settings split: owner + Hamidi, 5 Dec): full keyboard opens on its
+            // own home (hero status card, subscription, then «تنظیمات»); account icon sits at the top.
+            addView(pageHeader(
+                if (sections != null) tr("کیبرد صوتی میرزا", "کیبرد صوتی میرزا") else tr("تنظیمات", "Settings"),
+                if (sections != null) accountSlot else textButton(tr("بستن", "Close")) { finish() },
+            ))
+            // The full keyboard's app opens here: one clear primary hero card on top (setup CTA when anything is off,
+            // ready message when everything is set).
             if (sections != null) addView(setupRow)
             if (sections == null) {
                 addView(accountCard)
@@ -127,10 +134,15 @@ class AccountActivity : android.app.Activity() {
                 addView(settings.view)
                 addView(support)
             } else {
-                // The full keyboard (owner, 1 Dec): a card on top only when something needs doing, then the list,
-                // «اشتراک‌ها» first; the account is behind the icon at the top; no purchase button on this page.
+                // The full keyboard: hero card, any contextual top card, subscription card (compact when setup needs
+                // action so there is only one primary CTA), then «تنظیمات» above the headed settings groups.
                 addView(topCards)
                 addView(status.view)
+                addView(text(tr("تنظیمات", "Settings"), MirzaTokens.Type.subtitle1).apply {
+                    setPadding(dp(8), dp(14), dp(8), dp(2))
+                    isFocusable = false
+                    androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+                })
                 for (group in SettingsSection.Group.entries) {
                     val rows = sections.filter { it.group == group }
                     if (rows.isEmpty()) continue
@@ -238,21 +250,112 @@ class AccountActivity : android.app.Activity() {
     /** The account page is open (its status card reads only then). */
     private var accountOpen = false
 
-    /** «کیبرد میرزا روشن نیست»: one line, a tap fixes it; hidden once the keyboard is on and chosen. */
-    private val setupText by lazy { text("", MirzaTokens.Type.body2).apply { maxLines = 3 } }
-    private val setupRow by lazy {
-        card(padV = 12) {
-            isClickable = true
-            foreground = pressable(this@AccountActivity)
-            setOnClickListener { settings.fixMissing { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC) } }
-            addView(setupText)
-        }
+    /**
+     * Primary hero card at the top of the full keyboard's home (owner + Hamidi, 5 Dec 2026):
+     * - When setup is incomplete: prominent warning card with one clear primary CTA button, and [status] shrinks to
+     *   a compact row so there are no competing CTAs.
+     * - When everything is ready: calm confirmation card telling the user Mirza is ready in every app.
+     */
+    /** True on the full keyboard's home (where the hero card is mounted); false on the voice-only settings page. */
+    private var hasHero = false
+    private val setupText by lazy { text("", MirzaTokens.Type.body2).apply { maxLines = 4 } }
+    private val heroBody by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+    private val setupRow by lazy { card { addView(heroBody) } }
+
+    private fun fixSetup() = settings.fixMissing {
+        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
     }
 
     private fun refreshSetup() {
+        if (!hasHero) return
         val missing = settings.missing()
-        setupRow.visibility = if (missing == null) View.GONE else View.VISIBLE
-        setupText.text = missing.orEmpty()
+        status.compact = missing != null
+        heroBody.removeAllViews()
+        (setupText.parent as? ViewGroup)?.removeView(setupText)
+        setupRow.visibility = View.VISIBLE
+
+        if (missing != null) {
+            val keyboardOn = app.getmirza.qalam.MirzaKeyboard.isOn(this)
+            val keyboardSelected = app.getmirza.qalam.MirzaKeyboard.isInUse(this)
+            val (title, cta) = when {
+                !keyboardSelected && keyboardOn -> tr("کیبرد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبرد میرزا", "Select Mirza keyboard")
+                !keyboardSelected -> tr("کیبرد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبرد میرزا", "Turn on Mirza keyboard")
+                settings.micMissing() -> tr("اجازه‌ی میکروفون داده نشده", "Microphone permission needed") to tr("دادن اجازه‌ی میکروفون", "Allow microphone")
+                else -> tr("تنظیمات حباب کامل نیست", "Bubble setup incomplete") to tr("تنظیم حباب", "Set up bubble")
+            }
+            val accent = MirzaTokens.Accent.warning
+            setupRow.background = app.getmirza.qalam.UiStyle.rect(
+                MirzaTokens.paper,
+                dp(MirzaTokens.Radius.CARD),
+                MirzaTokens.warning.main,
+                dp(2),
+            )
+            setupRow.setOnClickListener { fixSetup() }
+            setupRow.isClickable = true
+            setupRow.isFocusable = true
+            setupRow.foreground = pressable(this)
+
+            heroBody.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(FrameLayout(this@AccountActivity).apply {
+                    background = app.getmirza.qalam.UiStyle.rect(MirzaTokens.alpha(accent, MirzaTokens.SOFT_BG), dp(20))
+                    addView(
+                        IconView(this@AccountActivity, Icon.WARNING, accent).apply { isClickable = false },
+                        FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER),
+                    )
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                addView(
+                    text(title, MirzaTokens.Type.subtitle1, accent),
+                    LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
+                )
+            })
+            setupText.text = missing
+            setupText.setTextColor(MirzaTokens.textPrimary)
+            heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            val button = primaryButton(cta) { fixSetup() }.apply {
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            heroBody.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
+            setupRow.contentDescription = listOf(title, missing, cta).joinToString(tr("، ", ", "))
+        } else {
+            val accent = MirzaTokens.Accent.primary
+            setupRow.background = app.getmirza.qalam.UiStyle.rect(
+                MirzaTokens.paper,
+                dp(MirzaTokens.Radius.CARD),
+                MirzaTokens.alpha(accent, 0.25f),
+                dp(1),
+            )
+            // Clear listener BEFORE disabling clickability: View.setOnClickListener(null) sets isClickable = true.
+            setupRow.setOnClickListener(null)
+            setupRow.isClickable = false
+            setupRow.isFocusable = false
+            setupRow.foreground = null
+            setupRow.contentDescription = null
+
+            heroBody.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(FrameLayout(this@AccountActivity).apply {
+                    background = app.getmirza.qalam.UiStyle.rect(MirzaTokens.alpha(accent, MirzaTokens.SOFT_BG), dp(20))
+                    addView(
+                        IconView(this@AccountActivity, Icon.CHECK, accent).apply { isClickable = false },
+                        FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER),
+                    )
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                addView(
+                    text(tr("همه‌چیز آماده است", "Everything is ready"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
+                    LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
+                )
+            })
+            setupText.text = tr(
+                "می‌توانید از کیبرد صوتی میرزا در همه‌ی برنامه‌ها استفاده کنید. حرف بزنید تا تایپ شود.",
+                "You can use Mirza Voice Keyboard in all apps. Just speak to type.",
+            )
+            setupText.setTextColor(MirzaTokens.textSecondary)
+            heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
     }
 
     /** Each settings page's caption on the list, read again when the list shows (a page can change what it names). */

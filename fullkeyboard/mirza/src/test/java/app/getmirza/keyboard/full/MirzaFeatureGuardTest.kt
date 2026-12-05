@@ -570,7 +570,7 @@ class MirzaFeatureGuardTest {
         val launcher = context.packageManager.getActivityInfo(android.content.ComponentName(context, app.getmirza.keyboard.KeyboardActivity::class.java), 0)
         for ((language, name, short) in listOf(
             Triple("fa", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
-            Triple("en", "Mirza Persian Voice Keyboard", "Mirza Voice Keyboard"),
+            Triple("en", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
         )) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources

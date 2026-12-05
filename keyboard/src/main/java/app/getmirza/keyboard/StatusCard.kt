@@ -51,6 +51,17 @@ class StatusCard(
     var face: StatusFace? = null
         private set
 
+    /**
+     * Compact one-row mode when another primary CTA (keyboard setup) owns the screen's attention
+     * (owner + Hamidi, 5 Dec 2026): no big title or button competing with the setup card.
+     */
+    var compact: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            face?.let { draw(it) }
+        }
+
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val view: LinearLayout = activity.card { addView(body) }.apply {
         isClickable = true
@@ -90,6 +101,39 @@ class StatusCard(
     private fun draw(f: StatusFace) {
         body.removeAllViews()
         val accent = if (f.warn) MirzaTokens.Accent.warning else MirzaTokens.Accent.primary
+        val icon = when (f.kind) {
+            StatusKind.SIGNED_OUT, StatusKind.SESSION_ENDED -> Icon.USER
+            StatusKind.FAILED -> Icon.REFRESH
+            StatusKind.LOW, StatusKind.ENDED -> Icon.WARNING
+            else -> Icon.CREDIT
+        }
+        if (compact) {
+            view.background = UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD))
+            body.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(android.widget.FrameLayout(activity).apply {
+                    background = UiStyle.rect(MirzaTokens.alpha(accent, MirzaTokens.SOFT_BG), activity.dp(16))
+                    addView(IconView(activity, icon, accent).apply { isClickable = false },
+                        android.widget.FrameLayout.LayoutParams(activity.dp(18), activity.dp(18), Gravity.CENTER))
+                }, LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)))
+                val summary = listOfNotNull(f.title, f.amount, f.until).filter { it.isNotBlank() }.joinToString(" · ")
+                addView(LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(activity.text(tr("اشتراک دیکته", "Dictation plan"), MirzaTokens.Type.label, MirzaTokens.textSecondary))
+                    addView(activity.text(summary, MirzaTokens.Type.caption, MirzaTokens.textPrimary).apply {
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(12); marginEnd = activity.dp(8) })
+                addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false },
+                    LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)))
+            })
+            view.contentDescription = listOfNotNull(tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until)
+                .filter { it.isNotBlank() }
+                .joinToString(tr("، ", ", "))
+            return
+        }
         view.background = if (f.warn) UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD), MirzaTokens.warning.main, activity.dp(1))
         else UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD))
 
@@ -97,12 +141,6 @@ class StatusCard(
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val icon = when (f.kind) {
-                StatusKind.SIGNED_OUT, StatusKind.SESSION_ENDED -> Icon.USER
-                StatusKind.FAILED -> Icon.REFRESH
-                StatusKind.LOW, StatusKind.ENDED -> Icon.WARNING
-                else -> Icon.CREDIT
-            }
             addView(android.widget.FrameLayout(activity).apply {
                 background = UiStyle.rect(MirzaTokens.alpha(accent, MirzaTokens.SOFT_BG), activity.dp(20))
                 addView(IconView(activity, icon, accent).apply { isClickable = false },

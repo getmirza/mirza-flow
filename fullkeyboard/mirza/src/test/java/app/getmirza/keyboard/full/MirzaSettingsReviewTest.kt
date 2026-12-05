@@ -147,13 +147,30 @@ class MirzaSettingsReviewTest {
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
+        assertTrue("ready hero card shown when all setup is complete: $t", t.contains("همه‌چیز آماده است"))
+        assertTrue("ready body copy shown: $t", t.any { it.contains("حرف بزنید تا تایپ شود") })
+        val readyLabel = views(activity.window.decorView).first { it is TextView && it.text.toString() == "همه‌چیز آماده است" }
+        assertTrue("ready hero card is not clickable", generateSequence(readyLabel) { it.parent as? View }.none { it.isClickable })
         val card = t.indexOf("یک ساعت دیکته‌ی آنلاین رایگان")
         assertTrue(t.toString(), card >= 0)
+        val settingsTitle = t.indexOf("تنظیمات")
+        assertTrue("«تنظیمات» heading sits between status card and groups: $t", settingsTitle > card && settingsTitle < t.indexOf("کیبرد"))
         assertTrue("the card before the groups", card < t.indexOf("کیبرد") && t.indexOf("کیبرد") < t.indexOf("زبان‌ها"))
         assertTrue("signed out: one clear sign-in", t.contains("ورود"))
         for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")) {
             assertTrue("heading $heading: $t", t.contains(heading))
         }
+    }
+
+    @Test
+    fun `when setup is incomplete, hero card owns the primary CTA and status card becomes compact`() {
+        app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        idle()
+        val t = texts(activity.window.decorView)
+        assertTrue("hero CTA button shown: $t", t.contains("دادن اجازه‌ی میکروفون"))
+        assertFalse("ready state not shown while setup is incomplete: $t", t.contains("همه‌چیز آماده است"))
+        assertFalse("status card hides competing sign-in button while compact: $t", t.contains("ورود"))
     }
 
     @Test

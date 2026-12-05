@@ -49,7 +49,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         }
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
-            AppIdentity.displayName = AppName("کیبرد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
+            AppIdentity.displayName = AppName("کیبرد صوتی فارسی میرزا", "کیبرد صوتی فارسی میرزا")
             MirzaUpdates.start(this)
             MirzaPacks.start(this)
         }
