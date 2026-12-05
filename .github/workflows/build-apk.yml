@@ -39,8 +39,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Which apps this push changed (owner, 15 Nov: a keyboard change came as «میرزا قلم»). The shared module
-      # (dictation/) and the build files count for both; a manual run builds both.
+      # Whether this push changed Qalam (owner, 15 Nov: a keyboard change came as «میرزا قلم»). The shared module
+      # (dictation/) and the build files count; a manual run always sends it.
       - name: Which apps changed
         id: changed
         env:
@@ -58,7 +58,7 @@ jobs:
       - name: Test, lint, build
         run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest
 
-      - name: Name the APKs
+      - name: Name the APK
         id: apk
         run: |
           qv=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
@@ -73,7 +73,7 @@ jobs:
             ${{ steps.apk.outputs.qalam }}
           retention-days: 14
 
-      - name: Send each changed app's APK via Mirza bot
+      - name: Send Qalam's APK via Mirza bot
         env:
           RELEASE_NOTIFY_API_KEY: ${{ secrets.RELEASE_NOTIFY_API_KEY }}
           BOT_URL: ${{ vars.MIRZA_BOT_URL || 'https://getmirza.ir/api/bot/v1' }}
