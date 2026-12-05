@@ -790,7 +790,8 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     super.setKeyboardForView(currentKeyboard);
   }
 
-  private void showLanguageSelectionDialog() {
+  // Mirza: protected, the full keyboard shows the app's own menu instead (owner, 5 Dec).
+  protected void showLanguageSelectionDialog() {
     List<KeyboardAddOnAndBuilder> builders = getKeyboardSwitcher().getEnabledKeyboardsBuilders();
     ArrayList<CharSequence> keyboardsIds = new ArrayList<>();
     ArrayList<CharSequence> keyboards = new ArrayList<>();

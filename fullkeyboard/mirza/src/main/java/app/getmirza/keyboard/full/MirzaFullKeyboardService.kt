@@ -601,6 +601,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun isEngineClipboardHistoryAllowed(): Boolean = false
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        closeLanguageSheet()
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
         swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
@@ -2873,6 +2874,51 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         runCatching { startActivity(intent) }
     }
+
+    /** The language list on a held language key; null when closed. */
+    @androidx.annotation.VisibleForTesting
+    internal var languageSheet: android.app.Dialog? = null
+
+    /**
+     * A held language key (owner's screenshot, 5 Dec: Android's grey list did not look like the app): the app's own
+     * bottom menu, the language now in use ticked, and its last row opens Mirza's settings, not the engine's old ones.
+     */
+    override fun showLanguageSelectionDialog() {
+        closeLanguageSheet()
+        val token = (inputView as? View)?.windowToken ?: return
+        app.getmirza.qalam.MirzaTokens.dark = MirzaFullKeyboardApp.isDarkLook(this)
+        val current = currentAlphabetKeyboard?.keyboardId
+        val languages = keyboardSwitcher.enabledKeyboardsBuilders.map { builder ->
+            val id = builder.id
+            app.getmirza.qalam.SheetItem(if (id == current) app.getmirza.qalam.Icon.CHECK else app.getmirza.qalam.Icon.KEYBOARD, builder.name.toString()) {
+                keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, id)
+            }
+        }
+        val settings = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.SETTINGS, tr("تنظیم زبان‌ها", "Language settings")) { openMirzaSettings() }
+        languageSheet = app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
+            // On the keyboard's window, and never taking the focus from the app (as the engine's dialogs: Chrome
+            // would close the keyboard, and the list with it).
+            dialog.window?.let { window ->
+                val lp = window.attributes
+                lp.token = token
+                lp.type = android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+                lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                window.attributes = lp
+            }
+            dialog.setCanceledOnTouchOutside(true)
+            dialog.setOnDismissListener { if (languageSheet === it) languageSheet = null }
+        }
+    }
+
+    private fun closeLanguageSheet(): Boolean {
+        val sheet = languageSheet ?: return false
+        languageSheet = null
+        sheet.dismiss()
+        return true
+    }
+
+    override fun handleCloseRequest(): Boolean = closeLanguageSheet() || super.handleCloseRequest()
 
     private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)
 

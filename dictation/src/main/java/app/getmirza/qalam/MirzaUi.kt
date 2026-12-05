@@ -42,7 +42,8 @@ class SheetItem(
 
 /** The menu that slides up from the bottom: a handle, an optional title, then one row per item. */
 object MirzaSheet {
-    fun show(context: Context, title: String?, items: List<SheetItem>, subtitle: String? = null): Dialog {
+    /** [prepare] runs on the window just before it shows (the keyboard ties it to its own window there). */
+    fun show(context: Context, title: String?, items: List<SheetItem>, subtitle: String? = null, prepare: (Dialog) -> Unit = {}): Dialog {
         val dialog = Dialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val sheet = LinearLayout(context).apply {
@@ -82,6 +83,7 @@ object MirzaSheet {
             setGravity(Gravity.BOTTOM)
             setDimAmount(0.5f)
         }
+        prepare(dialog)
         dialog.show()
         return dialog
     }
