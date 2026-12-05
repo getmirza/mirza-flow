@@ -101,6 +101,12 @@ class SubscriptionsActivity : android.app.Activity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    /** «صدای من» on the offline card asks for the microphone. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        app.getmirza.qalam.OwnVoiceRow.onMicAnswer(this, requestCode)
+    }
+
     override fun onDestroy() {
         offline.destroy()
         io.shutdownNow()

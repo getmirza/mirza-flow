@@ -40,6 +40,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
     /** The page is closing; a download in progress goes on. */
     fun detach() {
         if (onDownload === follow) onDownload = null
+        afterAllow = null
     }
 
     private fun tap() {
@@ -95,9 +96,15 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
     /** Listens until [OwnVoice.ENROLL_SAMPLES] of speech (pauses are not counted) is heard, then keeps its voice print only. */
     private fun record() {
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            // The pages that carry this card do not wait for this answer; the user taps the row again after allowing.
-            if (MicPermission.straightToSettings(MicPermission.refusedBefore(activity), activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))) MicPermission.openAppSettings(activity)
-            else activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            // As everywhere else in the app: refused before and Android will not ask again, so its settings page opens;
+            // otherwise Android asks, and the page that carries the card passes the answer to [onMicAnswer].
+            val rationale = activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+            if (MicPermission.straightToSettings(MicPermission.refusedBefore(activity), rationale)) MicPermission.openAppSettings(activity)
+            else {
+                rationaleBefore = rationale
+                afterAllow = { record() }
+                activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            }
             return
         }
         val ring = ProgressRing(activity).apply { percent = 0 }
@@ -132,7 +139,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
                 Monitoring.event("own_voice_enrolled", mapOf("ok" to (print != null)))
                 main.post {
                     if (activity.isDestroyed) return@post
-                    Snack.show(activity, if (print != null) tr("صدای شما ثبت شد.", "Your voice is recorded.") else tr("صدا ثبت نشد؛ دوباره امتحان کنید.", "The voice wasn't recorded; try again."), long = true)
+                    Snack.show(activity, if (print != null) tr("صدای شما ثبت شد.", "Your voice is recorded.") else tr("صدا ثبت نشد. در جای آرام، بدون صدای تلویزیون یا آدم‌های دیگر، دوباره ضبط کنید.", "The voice wasn't recorded. Record again somewhere quiet, with no TV or other people."), long = true)
                     redraw()
                 }
             }, "mirza-own-voice-enroll").start()
@@ -171,8 +178,25 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         val TITLE = { tr("صدای من", "My voice") }
         private val MIC_BUSY = { tr("میکروفون در دسترس نیست؛ دوباره امتحان کنید.", "The microphone isn't available; try again.") }
 
-        /** No page of the app waits for this code; it only has to differ from theirs. */
-        private const val REQ_MIC = 4712
+        /** The row's own microphone question; it differs from every page's own codes. */
+        const val REQ_MIC = 4712
+        private var rationaleBefore = false
+        /** The recording that waits for Android's answer; main thread only. */
+        private var afterAllow: (() -> Unit)? = null
+
+        /**
+         * Every page that carries the offline card calls this from `onRequestPermissionsResult` (review, 5 Dec: the
+         * answer went nowhere). A refusal is recorded and a blocked question opens the app's page in Android's
+         * settings ([MicPermission.afterResult]); once allowed, the recording starts.
+         */
+        fun onMicAnswer(activity: Activity, requestCode: Int) {
+            if (requestCode != REQ_MIC) return
+            val record = afterAllow
+            afterAllow = null
+            MicPermission.afterResult(activity, rationaleBefore)
+            rationaleBefore = false
+            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record?.invoke()
+        }
         private const val GIVE_UP_MS = 45_000L
 
         /** The voice model's download, for the whole app as [ModelDownloads] is: percent, -1 while unknown, null when none runs. */

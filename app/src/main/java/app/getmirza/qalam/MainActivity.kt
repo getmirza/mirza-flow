@@ -629,6 +629,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         starter.onPermissionResult(requestCode, permissions, grantResults)
+        OwnVoiceRow.onMicAnswer(this, requestCode)
         if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
         if (requestCode == REQ_DICTATION_MIC) MicPermission.afterResult(this)
         if (requestCode == REQ_OLDER_RECORDINGS) {

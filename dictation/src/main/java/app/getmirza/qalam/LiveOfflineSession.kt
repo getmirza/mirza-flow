@@ -51,6 +51,9 @@ class LiveOfflineSession(
         if (cancelled || ended) return
         // The cutter only tells where the pauses are; the audio itself goes to the model as it comes. What the cutter
         // closed is the phrase's speech, which the voice gate is asked about.
+        // Known limit (review, 5 Dec): sound too quiet for the cutter (a TV low in the next room, under its energy
+        // floor) is never a phrase of its own, so it is never asked about. The speech model still hears it, and what it
+        // makes of it is written with the phrase it falls into.
         val phrase = cutter.feed(buffer, length).reduceOrNull { a, b -> a + b }
         val samples = FloatArray(length / 2) { i ->
             ((buffer[2 * i].toInt() and 0xFF) or (buffer[2 * i + 1].toInt() shl 8)).toShort() / 32768f

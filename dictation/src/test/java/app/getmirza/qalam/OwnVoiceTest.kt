@@ -71,6 +71,28 @@ class OwnVoiceTest {
         assertNull("too little speech is no enrollment", OwnVoice.enroll(model, tone(OWNER, 11_000)))
     }
 
+    // Review, 5 Dec: a 60 s phrase of a TV ran 39 model calls in a row and held the live text back.
+    @Test fun `a long phrase asks the model at most eight times, from its start to its end`() {
+        val model = FakeEmbedder()
+        assertEquals(0f, OwnVoice.score(model, OWNER_PRINT, tone(OTHER, 60_000))!!, 0.01f)
+        assertEquals(8, model.calls)
+        assertEquals("the last piece ends with the phrase", 1f, OwnVoice.score(model, OWNER_PRINT, tone(OTHER, 57_000) + tone(OWNER, 3_000))!!, 0.01f)
+        model.calls = 0
+        assertEquals("the first piece that is enough ends the asking", 1f, OwnVoice.score(model, OWNER_PRINT, tone(OWNER, 60_000))!!, 0.01f)
+        assertEquals(1, model.calls)
+    }
+
+    // Review, 5 Dec: an enrollment with a TV on was saved as the owner, and then the owner's own phrases vanished.
+    @Test fun `an enrollment whose pieces are not one voice is refused`() {
+        assertNull(OwnVoice.enroll(FakeEmbedder(), tone(OWNER, 9_000) + tone(OTHER, 3_000)))
+        assertNull(OwnVoice.enroll(FakeEmbedder(), tone(OTHER, 3_000) + tone(OWNER, 9_000)))
+    }
+
+    @Test fun `an enrollment of one voice that varies a little is accepted`() {
+        val print = OwnVoice.enroll(FakeEmbedder(), tone(OWNER, 9_000) + tone(UNSURE, 3_000))!!
+        assertTrue(print[0] > 0.9f)
+    }
+
     @Test fun `the gate drops only a clearly different voice`() {
         val gate = OwnVoice.gate(OWNER_PRINT, FakeEmbedder())!!
         assertFalse(gate.isSomeoneElse(tone(OWNER, 3_000)))
@@ -89,6 +111,95 @@ class OwnVoiceTest {
         assertArrayEquals(print, OwnVoice.fromBytes(OwnVoice.toBytes(print)), 0f)
         assertNull(OwnVoice.fromBytes(ByteArray(0)))
         assertNull(OwnVoice.fromBytes(ByteArray(7)))
+    }
+
+    // The files on the phone (review, 5 Dec).
+
+    private fun tempDir() = java.nio.file.Files.createTempDirectory("own-voice").toFile()
+    private fun sha256(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    private val spec = ModelFile("model.onnx", 5, sha256("hello"), emptyList())
+
+    @Test fun `a model file of the right size is ready only after its hash was checked`() {
+        val dir = tempDir()
+        val model = VoiceModel(dir, spec) { FakeEmbedder() }
+        assertFalse(model.isReady())
+        model.file.writeText("hello")
+        assertFalse("size alone is not enough", model.isReady())
+        assertTrue(model.accept())
+        assertTrue(model.isReady())
+        assertTrue("and stays ready for the next start", VoiceModel(dir, spec) { FakeEmbedder() }.isReady())
+    }
+
+    @Test fun `a downloaded file with other content is removed`() {
+        val model = VoiceModel(tempDir(), spec) { FakeEmbedder() }
+        model.file.writeText("jello")
+        assertFalse(model.accept())
+        assertFalse(model.file.exists())
+        assertFalse(model.isReady())
+    }
+
+    @Test fun `a load the process died in turns the gate off and drops the model, once`() {
+        val dir = tempDir()
+        val problems = mutableListOf<String>()
+        var nextStartReady: Boolean? = null
+        val model = VoiceModel(dir, spec) {
+            // The process dies here, inside the engine; what the next start finds is what a second copy sees now.
+            val next = VoiceModel(dir, spec, { kind, _ -> problems += kind }) { FakeEmbedder() }
+            nextStartReady = next.isReady()
+            throw IllegalStateException("died")
+        }
+        model.file.writeText("hello")
+        model.accept()
+        runCatching { model.embed(FloatArray(16)) }
+        assertEquals(false, nextStartReady)
+        assertEquals(listOf("own_voice_load_crashed"), problems)
+        assertFalse("the model is gone, to be downloaded again", model.file.exists())
+    }
+
+    @Test fun `a load that worked leaves nothing behind, and loads once`() {
+        val dir = tempDir()
+        var loads = 0
+        val model = VoiceModel(dir, spec) { loads++; FakeEmbedder() }
+        model.file.writeText("hello")
+        model.accept()
+        model.embed(FloatArray(16)); model.embed(FloatArray(16))
+        assertEquals(1, loads)
+        assertTrue(VoiceModel(dir, spec) { FakeEmbedder() }.isReady())
+    }
+
+    @Test fun `a model that did not load is not tried for every phrase, and is tried again after a new download`() {
+        var loads = 0
+        val problems = mutableListOf<String>()
+        val model = VoiceModel(tempDir(), spec, { kind, _ -> problems += kind }) { if (loads++ == 0) error("bad model") else FakeEmbedder() }
+        model.file.writeText("hello")
+        model.accept()
+        assertTrue(runCatching { model.embed(FloatArray(16)) }.isFailure)
+        assertTrue(runCatching { model.embed(FloatArray(16)) }.isFailure)
+        assertEquals(1, loads)
+        assertEquals(listOf("own_voice_load_failed"), problems)
+        assertTrue("a failed load is not a crash: the file stays", model.isReady())
+        model.file.writeText("hello") // downloaded again
+        assertTrue(model.accept())
+        model.embed(FloatArray(16))
+        assertEquals(2, loads)
+    }
+
+    @Test fun `the voice print is read from its file once and follows a new recording and a delete`() {
+        val dir = tempDir()
+        val file = java.io.File(dir, "print.f32")
+        val print = VoicePrint(file)
+        assertNull(print.get())
+        print.save(floatArrayOf(0.6f, 0.8f))
+        assertEquals("written whole: nothing but the print is left in the folder", listOf("print.f32"), dir.list()!!.toList())
+        assertArrayEquals(floatArrayOf(0.6f, 0.8f), VoicePrint(file).get(), 0f)
+        val read = VoicePrint(file).apply { get() }
+        file.delete()
+        assertArrayEquals("kept in memory after the first read", floatArrayOf(0.6f, 0.8f), read.get(), 0f)
+        print.save(floatArrayOf(1f, 0f))
+        assertArrayEquals(floatArrayOf(1f, 0f), print.get(), 0f)
+        print.forget()
+        assertNull(print.get())
+        assertFalse(file.exists())
     }
 
     // The sessions.

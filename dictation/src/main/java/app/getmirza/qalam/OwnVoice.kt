@@ -2,6 +2,7 @@ package app.getmirza.qalam
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -48,13 +49,31 @@ object OwnVoice {
     const val ENROLL_SAMPLES = 4 * WINDOW
 
     /**
-     * How like the enrolled voice [phrase] is, -1..1: the best of its 3 s pieces (half a piece apart, the last one
-     * ending with the phrase), so a phrase with the owner's voice in any part of it scores as the owner's. It stops
-     * at the first piece that is enough to keep the phrase. Null: too short, or the model gave nothing.
+     * The most pieces of one phrase the model is asked about (review, 5 Dec): a minute of a TV was 39 calls in a row
+     * on the session's worker, and the live text stood still meanwhile. The price: in a phrase longer than 13.5 s the
+     * pieces no longer overlap, so a few seconds of the owner between two of them can go unheard.
+     */
+    private const val MAX_WINDOWS = 8
+
+    /**
+     * Each of the four enrollment pieces must be at least this like their mean, else the recording is refused (review,
+     * 5 Dec: with a TV on, or a second person, the print is not the owner's and the owner's own phrases would vanish).
+     * From the same 11 speakers, 48 enrollments each way: clean ones never went under 0.66; with one piece from another
+     * person 98 % are refused here, with a TV as loud as the speaker 46 %, with a TV 5 dB quieter 4 %.
+     */
+    const val ENROLL_AGREE = 0.6f
+
+    /**
+     * How like the enrolled voice [phrase] is, -1..1: the best of its 3 s pieces (half a piece apart, at most
+     * [MAX_WINDOWS] spread evenly from the phrase's start to its end), so a phrase with the owner's voice in any part
+     * of it scores as the owner's. It stops at the first piece that is enough to keep the phrase. Null: too short, or
+     * the model gave nothing.
      */
     fun score(embedder: VoiceEmbedder, enrolled: FloatArray, phrase: ShortArray): Float? {
         if (phrase.size < MIN_PHRASE) return null
-        val starts = if (phrase.size <= WINDOW) listOf(0) else ((0..phrase.size - WINDOW step WINDOW / 2) + (phrase.size - WINDOW)).distinct()
+        val room = phrase.size - WINDOW
+        val count = if (room <= 0) 1 else minOf(MAX_WINDOWS, (room + WINDOW / 2 - 1) / (WINDOW / 2) + 1)
+        val starts = List(count) { if (count == 1) 0 else (it.toLong() * room / (count - 1)).toInt() }
         var best: Float? = null
         for (start in starts) {
             val print = unit(embedder.embed(floats(phrase, start, minOf(start + WINDOW, phrase.size)))) ?: continue
@@ -67,11 +86,15 @@ object OwnVoice {
         return best
     }
 
-    /** The owner's voice print from [speech] (at least [ENROLL_SAMPLES] of it): the mean of four 3 s pieces. Null: not enough. */
+    /**
+     * The owner's voice print from [speech] (at least [ENROLL_SAMPLES] of it): the mean of four 3 s pieces. Null: not
+     * enough speech, or the pieces are not clearly one voice ([ENROLL_AGREE]).
+     */
     fun enroll(embedder: VoiceEmbedder, speech: ShortArray): FloatArray? {
         if (speech.size < ENROLL_SAMPLES) return null
         val prints = (0 until ENROLL_SAMPLES step WINDOW).map { unit(embedder.embed(floats(speech, it, it + WINDOW))) ?: return null }
-        return unit(FloatArray(prints[0].size) { i -> prints.sumOf { it[i].toDouble() }.toFloat() })
+        val mean = unit(FloatArray(prints[0].size) { i -> prints.sumOf { it[i].toDouble() }.toFloat() }) ?: return null
+        return mean.takeIf { prints.all { print -> print.indices.sumOf { (print[it] * mean[it]).toDouble() } >= ENROLL_AGREE } }
     }
 
     /**
@@ -103,13 +126,123 @@ object OwnVoice {
 }
 
 /**
+ * The voice model's file and its loaded copy. Free of Android types, so it is tested on the JVM (review, 5 Dec).
+ *
+ * The model is native code's input inside the keyboard's process, so two things guard the keyboard:
+ * - the file counts only after its size and pinned SHA-256 were checked once, after the download ([accept]);
+ * - a mark is written before the engine loads it and removed when the load comes back. A mark still there at the next
+ *   start means the process died inside the engine: the model is dropped (the gate is off until it is downloaded
+ *   again) instead of taking the keyboard down at every dictation.
+ *
+ * [onProblem] hears `own_voice_load_crashed` and `own_voice_load_failed`.
+ */
+class VoiceModel(
+    private val dir: File,
+    private val spec: ModelFile,
+    private val onProblem: (String, Throwable?) -> Unit = { _, _ -> },
+    private val load: (File) -> VoiceEmbedder,
+) {
+    val file: File get() = File(dir, spec.name)
+    private val checked get() = File(dir, "checked")
+    private val mark get() = File(dir, "loading")
+
+    @Volatile private var loading = false
+    private var loaded: VoiceEmbedder? = null
+    /** The model did not load: say so once and do not load it again for every phrase, until its file is new ([accept]). */
+    private var broken = false
+
+    fun isReady(): Boolean {
+        if (!loading && mark.exists()) {
+            onProblem("own_voice_load_crashed", null)
+            delete()
+            return false
+        }
+        return checked.isFile && file.length() == spec.bytes
+    }
+
+    /** After a download: checks the file's size and hash, once. True: it is ready. False: it was removed. */
+    fun accept(): Boolean {
+        release()
+        val good = file.length() == spec.bytes && EnginePackFiles.sha256(file).equals(spec.sha256, ignoreCase = true)
+        if (good) checked.writeText(spec.sha256) else delete()
+        return good
+    }
+
+    /** Loads the model at the first call (on the caller's thread: a session's worker, or the enrollment's) and keeps it. */
+    @Synchronized
+    fun embed(samples: FloatArray): FloatArray {
+        check(!broken) { "the voice model did not load" }
+        val model = loaded ?: try {
+            loading = true
+            mark.writeText("")
+            load(file).also { loaded = it }
+        } catch (e: Throwable) {
+            broken = true
+            // Reflection wraps the real cause; the report should show it.
+            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+            onProblem("own_voice_load_failed", real)
+            throw real
+        } finally {
+            mark.delete()
+            loading = false
+        }
+        return model.embed(samples)
+    }
+
+    @Synchronized
+    fun release() {
+        runCatching { (loaded as? AutoCloseable)?.close() }
+        loaded = null
+        broken = false
+    }
+
+    fun delete() {
+        release()
+        dir.deleteRecursively()
+    }
+}
+
+/**
+ * The owner's voice print in its file. Read once and kept in memory, so opening a dictation reads no file (review,
+ * 5 Dec); written whole or not at all (a temporary file, then a rename).
+ */
+class VoicePrint(private val file: File) {
+    @Volatile private var known = false
+    @Volatile private var print: FloatArray? = null
+
+    fun get(): FloatArray? {
+        if (!known) {
+            print = runCatching { OwnVoice.fromBytes(file.readBytes()) }.getOrNull()
+            known = true
+        }
+        return print
+    }
+
+    fun save(print: FloatArray) {
+        val tmp = File(file.path + ".tmp")
+        tmp.writeBytes(OwnVoice.toBytes(print))
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            throw IOException("the voice print was not saved")
+        }
+        this.print = print
+        known = true
+    }
+
+    fun forget() {
+        file.delete()
+        print = null
+        known = true
+    }
+}
+
+/**
  * What «صدای من» keeps on the phone: the voice model (an optional download beside the speech models, run by the
  * engine pack) and the owner's voice print. Only the print is kept, in storage that is never backed up; no audio is
  * kept or sent anywhere (owner, 4 Dec).
  */
 object OwnVoiceStore {
     private const val ID = "speaker-campplus-zh-en"
-    private const val DIR = "models/$ID"
 
     /**
      * 3D-Speaker CAM++ (zh+en, "common advanced"), Apache-2.0, as published by sherpa-onnx; the best of the five we
@@ -126,92 +259,69 @@ object OwnVoiceStore {
     /** The engine pack is the smaller part of the download, when it is missing (a phone with only Rizeh has none). */
     private const val PACK_SHARE = 0.25f
 
-    private fun dirs(context: Context) = listOfNotNull(context.getExternalFilesDir(DIR), File(context.filesDir, DIR))
+    @Volatile private var theModel: VoiceModel? = null
+    @Volatile private var thePrint: VoicePrint? = null
 
-    /** The model file (its hash was checked when it was downloaded), or null. */
-    private fun modelFile(context: Context): File? =
-        dirs(context).map { File(it, MODEL.name) }.firstOrNull { it.isFile && it.length() == MODEL.bytes }
+    /** In the app's own storage, where no other app can change it (review, 5 Dec). */
+    private fun model(context: Context): VoiceModel = theModel ?: synchronized(this) {
+        theModel ?: context.applicationContext.let { app ->
+            VoiceModel(
+                File(app.filesDir, "models/$ID"), MODEL,
+                onProblem = { kind, error ->
+                    AppLog.w("own-voice", kind, error)
+                    // A crash has no error to report: an event, with nothing of the user's in it.
+                    if (error == null) Monitoring.event(kind) else Report.problem(kind, error.message ?: error::class.java.simpleName, error)
+                },
+            ) { file -> SherpaSpeakerBridge(EnginePack.classLoader(app), file.absolutePath) }.also { theModel = it }
+        }
+    }
 
-    fun isModelReady(context: Context): Boolean = EnginePack.isInstalled(context) && modelFile(context) != null
+    // The print is only good with the model that made it, so the model is in its file's name.
+    private fun print(context: Context): VoicePrint = thePrint ?: synchronized(this) {
+        thePrint ?: VoicePrint(File(context.applicationContext.noBackupFilesDir, "own-voice-$ID.f32")).also { thePrint = it }
+    }
+
+    fun isModelReady(context: Context): Boolean = EnginePack.isInstalled(context) && model(context).isReady()
 
     /** Megabytes still to download (decimal MB, rounded), with the engine pack when it is missing. */
     fun downloadMb(context: Context): Int =
-        (((if (modelFile(context) == null) MODEL.bytes else 0L) + (if (EnginePack.isInstalled(context)) 0L else OfflineModels.PACK_BYTES) + 500_000) / 1_000_000).toInt()
+        (((if (model(context).isReady()) 0L else MODEL.bytes) + (if (EnginePack.isInstalled(context)) 0L else OfflineModels.PACK_BYTES) + 500_000) / 1_000_000).toInt()
 
     /** Blocking; run off the main thread. Downloads the engine pack when it is missing, then the model. [onProgress] gets 0..1, or -1. */
     fun download(context: Context, isCancelled: () -> Boolean = { false }, onProgress: (Float) -> Unit) {
         val packMissing = !EnginePack.isInstalled(context)
         OfflineSetup.ensurePack(context, isCancelled) { p -> onProgress(if (p < 0) -1f else p * PACK_SHARE) }
         val share = if (packMissing) PACK_SHARE else 0f
-        if (modelFile(context) == null) {
-            val dir = dirs(context).first().apply { mkdirs() }
-            OfflineModel.downloadVerified(MODEL.urls, File(dir, MODEL.name), MODEL.sha256, isCancelled = isCancelled) { p ->
+        val model = model(context)
+        if (!model.isReady()) {
+            model.file.parentFile?.mkdirs()
+            OfflineModel.downloadVerified(MODEL.urls, model.file, MODEL.sha256, isCancelled = isCancelled) { p ->
                 onProgress(if (p < 0) -1f else share + (1 - share) * p)
             }
+            if (!model.accept()) throw ModelDownloadException(tr("فایل دانلودشده سالم نیست؛ دوباره امتحان کنید.", "The downloaded file is damaged; try again."))
         }
         onProgress(1f)
     }
 
     /** With all the offline files ([OfflineSetup.delete]). The voice print stays: it is the user's, with its own delete. */
-    fun deleteModel(context: Context) {
-        release()
-        dirs(context).forEach { it.deleteRecursively() }
-    }
+    fun deleteModel(context: Context) = model(context).delete()
 
-    // The print is only good with the model that made it, so the model is in its file's name.
-    private fun printFile(context: Context) = File(context.noBackupFilesDir, "own-voice-$ID.f32")
+    /** The owner's voice print, or null. Before the first unlock its storage is closed: null, and nothing is remembered. */
+    fun enrolled(context: Context): FloatArray? = if (DirectBoot.locked(context)) null else runCatching { print(context).get() }.getOrNull()
 
-    /** The owner's voice print, or null (also before the first unlock, when this storage is closed). */
-    fun enrolled(context: Context): FloatArray? = runCatching { OwnVoice.fromBytes(printFile(context).readBytes()) }.getOrNull()
+    fun isEnrolled(context: Context): Boolean = enrolled(context) != null
 
-    fun isEnrolled(context: Context): Boolean = runCatching { printFile(context).isFile }.getOrDefault(false)
+    fun save(context: Context, print: FloatArray) = print(context).save(print)
 
-    fun save(context: Context, print: FloatArray) = printFile(context).writeBytes(OwnVoice.toBytes(print))
-
-    fun forget(context: Context) {
-        printFile(context).delete()
-    }
-
-    private var bridge: SherpaSpeakerBridge? = null
-    /** The model did not load in this process: say so once and do not load it again for every phrase. */
-    private var broken = false
-
-    /** Loads the model at the first call (on the caller's thread: a session's worker, or the enrollment's) and keeps it. */
-    @Synchronized
-    private fun embed(context: Context, samples: FloatArray): FloatArray {
-        check(!broken) { "the voice model did not load" }
-        val loaded = bridge ?: try {
-            val started = System.currentTimeMillis()
-            SherpaSpeakerBridge(EnginePack.classLoader(context), modelFile(context)!!.absolutePath).also {
-                bridge = it
-                AppLog.d("own-voice", "voice model ready in ${System.currentTimeMillis() - started} ms")
-            }
-        } catch (e: Throwable) {
-            broken = true
-            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
-            Report.problem("own_voice_load_failed", real.message ?: real::class.java.simpleName, real)
-            throw real
-        }
-        return loaded.embed(samples)
-    }
-
-    @Synchronized
-    private fun release() {
-        runCatching { bridge?.close() }
-        bridge = null
-        broken = false
-    }
+    fun forget(context: Context) = print(context).forget()
 
     /** The model as an embedder, or null when it is not on the phone. */
-    fun embedder(context: Context): VoiceEmbedder? {
-        val app = context.applicationContext
-        return if (isModelReady(app)) VoiceEmbedder { embed(app, it) } else null
-    }
+    fun embedder(context: Context): VoiceEmbedder? = model(context).takeIf { isModelReady(context) }?.let { model -> VoiceEmbedder { model.embed(it) } }
 
     /** The gate for an offline dictation: null (nothing changes) unless the model and an enrollment are on the phone. */
     fun gate(context: Context): VoiceGate? {
-        if (!isEnrolled(context)) return null
-        return OwnVoice.gate(enrolled(context), embedder(context)) { score, ms, dropped ->
+        val enrolled = enrolled(context) ?: return null
+        return OwnVoice.gate(enrolled, embedder(context)) { score, ms, dropped ->
             // Numbers only, never the text or the audio.
             AppLog.d("own-voice", "phrase of $ms ms scored $score: ${if (dropped) "dropped" else "kept"}")
             if (dropped) Monitoring.event("own_voice_dropped", mapOf("score" to score, "ms" to ms))

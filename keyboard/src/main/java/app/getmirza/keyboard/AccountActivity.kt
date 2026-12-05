@@ -499,6 +499,7 @@ class AccountActivity : android.app.Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        app.getmirza.qalam.OwnVoiceRow.onMicAnswer(this, requestCode)
         if (requestCode != REQ_MIC) return
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
         app.getmirza.qalam.MicPermission.afterResult(this, micRationaleBefore)
