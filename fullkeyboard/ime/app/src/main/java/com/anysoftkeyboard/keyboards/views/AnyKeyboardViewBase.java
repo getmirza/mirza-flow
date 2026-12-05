@@ -1772,25 +1772,26 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   private static final RectF MIRZA_MARK_LINE = new RectF();
 
   /**
-   * Lays out a vowel mark of a popup in a [w] x [h] key (owner, 5 Dec): a short line, about 40 % of the key's width, and
-   * the bare mark just on it (just under it for kasra and kasratan), the mark's ink centred on the key and about 40 %
-   * of its height. Sets [paint]'s size and writes {glyphX, glyphBaseline, lineTop, lineThickness} to the scratch array.
+   * Lays out a vowel mark of a popup in a [w] x [h] key (owner, 5 Dec): a short slim line (about 34 % of the key's
+   * width), and the bare mark centred just above it (or just under it for kasra and kasratan), sized proportionally to
+   * the neighboring punctuation keys (about 14 % of key height and capped at 32 % of key width so flat marks like fatha
+   * do not blow up into thick slabs). Sets [paint]'s size and writes {glyphX, glyphBaseline, lineTop, lineThickness}.
    */
   private static void mirzaMarkGeometry(Paint paint, char mark, float w, float h) {
     final String text = "\u00A0" + mark;
     paint.setTextAlign(Paint.Align.LEFT);
     paint.setTextSize(100f);
     paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
-    float size = 100f * 0.235f * h / Math.max(1, MIRZA_MARK_INK.height());
+    float size = 100f * 0.145f * h / Math.max(1, MIRZA_MARK_INK.height());
     paint.setTextSize(size);
     paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
-    if (MIRZA_MARK_INK.width() > 0.66f * w) {
-      size *= 0.66f * w / MIRZA_MARK_INK.width();
+    if (MIRZA_MARK_INK.width() > 0.32f * w) {
+      size *= 0.32f * w / MIRZA_MARK_INK.width();
       paint.setTextSize(size);
       paint.getTextBounds(text, 0, text.length(), MIRZA_MARK_INK);
     }
-    final float thickness = Math.max(2f, 0.045f * h);
-    final float gap = 0.03f * h;
+    final float thickness = Math.max(2f, 0.032f * h);
+    final float gap = 0.04f * h;
     final float markHeight = MIRZA_MARK_INK.height();
     final float top = (h - (markHeight + gap + thickness)) / 2f;
     final boolean below = com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaMarkIsBelow(mark);
@@ -1804,7 +1805,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** The line of a vowel-mark label, in the key's own coordinates (public for the tests). */
   public static void mirzaDrawMarkLine(Canvas canvas, Paint paint, char mark, float w, float h) {
     mirzaMarkGeometry(paint, mark, w, h);
-    final float length = 0.4f * w;
+    final float length = 0.34f * w;
     MIRZA_MARK_LINE.set(
         (w - length) / 2f,
         MIRZA_MARK_GEOMETRY[2],
