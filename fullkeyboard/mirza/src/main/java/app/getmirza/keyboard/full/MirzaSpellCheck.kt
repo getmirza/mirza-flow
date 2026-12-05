@@ -46,11 +46,13 @@ object MirzaSpellCheck {
         // Skip ALL-CAPS abbreviations (API, URL, OK) and camelCase / brand identifiers (iPhone, GitHub).
         if (word.none { it in 'a'..'z' }) return false
         if (word.drop(1).any { it in 'A'..'Z' }) return false
-        val lower = word.lowercase(Locale.ROOT)
-        if (known(word) || known(lower)) return false
-        if (lower.length >= 4 && (lower.endsWith("'s") || lower.endsWith("’s"))) {
-            val stem = lower.dropLast(2)
-            if (known(stem)) return false
+        val normalized = word.replace('’', '\'')
+        val lower = normalized.lowercase(Locale.ROOT)
+        if (known(normalized) || known(lower)) return false
+        if (lower.length >= 4 && lower.endsWith("'s")) {
+            val stemOrig = normalized.dropLast(2)
+            val stemLower = lower.dropLast(2)
+            if (known(stemOrig) || known(stemLower)) return false
         }
         return true
     }
@@ -65,7 +67,7 @@ object MirzaSpellCheck {
         return true
     }
 
-    fun isEnglishWord(word: String): Boolean {
+    fun isEnglishWord(word: String, minLetters: Int = MIN_LENGTH): Boolean {
         if (word.isEmpty()) return false
         var letters = 0
         for (i in word.indices) {
@@ -76,24 +78,24 @@ object MirzaSpellCheck {
                 else -> return false
             }
         }
-        return letters >= MIN_LENGTH
+        return letters >= minLetters
     }
 
-    fun isArabicWord(word: String): Boolean {
+    fun isArabicWord(word: String, minLetters: Int = MIN_LENGTH): Boolean {
         if (word.isEmpty()) return false
         var letters = 0
         for (c in word) {
             when {
-                c in '\u0621'..'\u064A' || c == '\u0671' -> letters++
-                c in '\u064B'..'\u065F' || c == '\u0670' -> Unit
+                (c in '\u0621'..'\u064A' && c != '\u0640') || c == '\u0671' -> letters++
+                c in '\u064B'..'\u065F' || c == '\u0670' || c == '\u0640' -> Unit
                 else -> return false
             }
         }
-        return letters >= MIN_LENGTH
+        return letters >= minLetters
     }
 
     private fun stripArabicDiacritics(word: String): String = buildString(word.length) {
-        for (c in word) if (c !in '\u064B'..'\u065F' && c != '\u0670') append(c)
+        for (c in word) if (c !in '\u064B'..'\u065F' && c != '\u0670' && c != '\u0640') append(c)
     }
 
     /** [word] with the misspelled mark and up to [MAX_SUGGESTIONS] of [suggestions]. */

@@ -1562,19 +1562,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val typed = word.toString()
         val lang = currentAlphabetKeyboard?.defaultDictionaryLocale?.lowercase(java.util.Locale.ROOT).orEmpty()
         return when {
-            MirzaTypoFix.persianActive || lang.startsWith("fa") -> {
-                val fixer = MirzaTypoFix.fixer
-                if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
-                val offers = if (spellWords.firstOrNull()?.toString() == typed) {
-                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
-                } else emptyList()
-                MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.PERSIAN)
-            }
             lang.startsWith("en") -> {
                 if (!suggest.isValidWord("the")) return word // dictionary still loading
                 if (!MirzaSpellCheck.suspectEnglish(typed) { suggest.isValidWord(it) }) return word
                 val offers = if (spellWords.firstOrNull()?.toString() == typed) {
-                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isEnglishWord(it) }
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isEnglishWord(it, minLetters = 1) }
                 } else emptyList()
                 MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.ENGLISH)
             }
@@ -1582,9 +1574,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (!suggest.isValidWord("في")) return word // dictionary not loaded / not downloaded
                 if (!MirzaSpellCheck.suspectArabic(typed) { suggest.isValidWord(it) }) return word
                 val offers = if (spellWords.firstOrNull()?.toString() == typed) {
-                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isArabicWord(it) }
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isArabicWord(it, minLetters = 1) }
                 } else emptyList()
                 MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.ARABIC)
+            }
+            lang.startsWith("fa") || MirzaTypoFix.persianActive -> {
+                val fixer = MirzaTypoFix.fixer
+                if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
+                val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
+                } else emptyList()
+                MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.PERSIAN)
             }
             else -> word
         }

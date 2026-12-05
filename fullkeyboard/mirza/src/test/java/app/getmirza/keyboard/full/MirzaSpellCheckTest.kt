@@ -94,19 +94,39 @@ class MirzaSpellCheckTest {
 
     @Test
     fun `english and arabic spell check marks unknown words and skips known words, abbreviations and camelCase`() {
-        val enKnown = setOf("the", "hello", "today", "don't", "ali")
+        val enKnown = setOf("the", "hello", "today", "don't", "Monday")
         assertTrue("unknown english word is suspect", MirzaSpellCheck.suspectEnglish("hellizz") { it in enKnown })
         assertTrue("known lowercase is not suspect", !MirzaSpellCheck.suspectEnglish("hello") { it in enKnown })
         assertTrue("capitalized known word is not suspect", !MirzaSpellCheck.suspectEnglish("Hello") { it in enKnown })
+        assertTrue("curly apostrophe contraction is not suspect", !MirzaSpellCheck.suspectEnglish("don’t") { it in enKnown })
         assertTrue("ALL-CAPS abbreviation is not suspect", !MirzaSpellCheck.suspectEnglish("API") { it in enKnown })
         assertTrue("camelCase identifier is not suspect", !MirzaSpellCheck.suspectEnglish("GitHub") { it in enKnown })
         assertTrue("word with digits is not suspect", !MirzaSpellCheck.suspectEnglish("v2") { it in enKnown })
-        assertTrue("possessive of known word is not suspect", !MirzaSpellCheck.suspectEnglish("Ali's") { it in enKnown })
+        assertTrue("possessive of capitalized dictionary word is not suspect", !MirzaSpellCheck.suspectEnglish("Monday's") { it in enKnown })
+        assertTrue("curly possessive of capitalized dictionary word is not suspect", !MirzaSpellCheck.suspectEnglish("Monday’s") { it in enKnown })
 
         val arKnown = setOf("في", "مرحبا", "السلام")
         assertTrue("unknown arabic word is suspect", MirzaSpellCheck.suspectArabic("مرحباا") { it in arKnown })
         assertTrue("known arabic word is not suspect", !MirzaSpellCheck.suspectArabic("مرحبا") { it in arKnown })
         assertTrue("arabic word with diacritics matching known base is not suspect", !MirzaSpellCheck.suspectArabic("مَرحَبا") { it in arKnown })
+        assertTrue("arabic word with tatweel matching known base is not suspect", !MirzaSpellCheck.suspectArabic("مـرحبا") { it in arKnown })
+    }
+
+    @Test
+    fun `service underlines unknown english and arabic words with matching locale and leaves known words clean`() {
+        repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
+        assertTrue("on English layout", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en"))
+        write("hello", "qzxv")
+        val enMarked = marked()
+        assertEquals(listOf("qzxv"), enMarked.map { it.first })
+        assertEquals(MirzaSpellCheck.ENGLISH.language, enMarked.single().second.localeObject?.language)
+
+        repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("ar")) kb.press(KeyCodes.MODE_ALPHABET) }
+        assertTrue("on Arabic layout", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("ar"))
+        write("مرحبا", "قزخث")
+        val arMarked = marked().filter { it.first != "qzxv" }
+        assertEquals(listOf("قزخث"), arMarked.map { it.first })
+        assertEquals(MirzaSpellCheck.ARABIC.language, arMarked.single().second.localeObject?.language)
     }
 
     @Test

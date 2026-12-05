@@ -23,6 +23,6 @@ class ShadowTestWordList {
         InMemoryDictionary(real.name, RuntimeEnvironment.getApplication(), WORDS.map { Pair.create(it, 150) }, true)
 
     companion object {
-        val WORDS = listOf("سلام", "سال", "سیم", "مسلم", "من", "خوبی", "the", "they", "hello", "مرحبا", "السلام")
+        val WORDS = listOf("سلام", "سال", "سیم", "مسلم", "من", "خوبی", "the", "they", "hello", "في", "مرحبا", "السلام")
     }
 }
