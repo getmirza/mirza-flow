@@ -52,11 +52,11 @@
     </Row>
 
     <!-- Row 3 (right to left: پاک‌کن گ ک و د ر ز ط شیفت) -->
-    <!-- Widths stay 15 / 7 x 10 / 15 per cent. A narrower shift with wider letters (13 and 10.2857 per cent, owner's look
-         feedback of 4 Dec) was tried: the swipe bench's exact-path top 1 fell from 90.5 to 87.5 per cent, under its floor of
-         90 (TypingQualityBenchTest; other widths gave 84 to 88). It needs a decision on that floor first. -->
+    <!-- The shift is 13 per cent wide with a 2 per cent empty gap after it (owner, 5 Dec: «عرضش را فقط یکم کم کن»; Persian
+         shift is a one-tap key). The letters keep their 10 per cent places: moving them (13 / 10.2857 per cent, 4 Dec)
+         dropped the swipe bench's exact-path top 1 from 90.5 to 87.5 per cent, under its floor of 90. -->
     <Row android:keyWidth="10%p">
-        <Key android:codes="-1" android:keyWidth="15%p" android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
+        <Key android:codes="-1" android:keyWidth="13%p" android:horizontalGap="2%p" android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
         <Key android:codes="1591" android:keyLabel="ط" android:popupCharacters="&#1592;" ask:hintLabel="ظ" ask:shiftedCodes="1592" ask:shiftedKeyLabel="ظ"/>
         <Key android:codes="1586" android:keyLabel="ز" android:popupCharacters="&#1688;" ask:hintLabel="ژ" ask:shiftedCodes="1688" ask:shiftedKeyLabel="ژ"/>
         <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="&#65020;"/>

@@ -521,4 +521,19 @@ class MirzaKeyLayoutTest {
         kb.press('1'.code)
         assertEquals("1", kb.field.value)
     }
+
+    // ---- The Persian shift (owner, 5 Dec: «عرضش را فقط یکم کم کن») ----
+
+    @Test
+    fun `the persian shift is a little narrower than backspace and the letters beside it do not move`() {
+        assertTrue("starts on Persian letters: ${locale()}", locale().startsWith("fa"))
+        val shift = keys().first { it.primaryCode == KeyCodes.SHIFT }
+        val delete = keys().first { it.primaryCode == KeyCodes.DELETE }
+        val taa = keys().first { it.primaryCode == 'ط'.code }
+        val w = width()
+        assertTrue("shift ${shift.width / w} is narrower than backspace ${delete.width / w}", shift.width < delete.width)
+        assertTrue("shift ${shift.width / w} is still wider than a letter ${taa.width / w}", shift.width > taa.width)
+        assertEquals("ط starts where it did with the old 15 per cent shift", 0.15, taa.x / w, 0.01)
+        assertTrue("an empty gap separates shift from ط", shift.x + shift.width < taa.x)
+    }
 }
