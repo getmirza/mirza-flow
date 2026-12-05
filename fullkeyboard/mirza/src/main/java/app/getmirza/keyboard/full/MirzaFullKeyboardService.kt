@@ -1253,6 +1253,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             predictionOn = isPredictionOn(),
             layoutSupports = isGestureTypingSupportedFor(currentAlphabetKeyboard),
             detectorReady = isGestureDetectorReady(),
+            codeMode = codeOn,
         )
         // A field with suggestions off gets no swipe words (a password): no swipe there, whatever the decoder holds.
         if (reason == null) return isPredictionOn() && super.onGestureTypingInputStart(x, y, key, eventTime)
@@ -2905,6 +2906,25 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */
     override fun isPredictionOn(): Boolean = !codeOn && super.isPredictionOn()
+
+    internal fun isPredictionOnForTests(): Boolean = isPredictionOn()
+
+    /**
+     * Owner, 5 Dec 2026: web/chat editors (such as T3 Code, Chrome/WebView contenteditable boxes) routinely set
+     * TYPE_TEXT_FLAG_NO_SUGGESTIONS to suppress browser autofill, which killed both suggestions and swipe. Like Gboard
+     * and Samsung, ignore NO_SUGGESTIONS on ordinary non-sensitive text fields, while still honoring it on passwords,
+     * URLs, emails, filter boxes, numbers, OTP/card/IBAN fields, force-ASCII fields, and terminals (TYPE_NULL).
+     * Code mode disables predictions dynamically via [isPredictionOn] so toggling it off restores them mid-field.
+     */
+    override fun mirzaHonorNoSuggestionsFlag(attribute: EditorInfo, textFlag: Int): Boolean {
+        val textClass = (attribute.inputType and EditorInfo.TYPE_MASK_CLASS) == EditorInfo.TYPE_CLASS_TEXT
+        val variation = attribute.inputType and EditorInfo.TYPE_MASK_VARIATION
+        val field = MirzaFieldDigits.contextOf(attribute)
+        if (textClass && variation != EditorInfo.TYPE_TEXT_VARIATION_FILTER &&
+            field.kind == FieldKind.TEXT && !field.sensitive && !field.forceAscii
+        ) return false
+        return super.mirzaHonorNoSuggestionsFlag(attribute, textFlag)
+    }
 
     /**
      * Code mode, and a field that asks for raw keys (TYPE_NULL: a terminal such as Termux): a space and a period stay

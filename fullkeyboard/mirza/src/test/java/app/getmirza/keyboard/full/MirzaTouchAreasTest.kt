@@ -342,7 +342,7 @@ class MirzaTouchAreasTest {
     @Test
     fun `پ۴ج a field with suggestions off gets the drawn keys`() {
         MirzaTouchBias.shared.strength = 0.01f
-        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
         val (x, y) = borderPoints().first { (x, y) -> predict("", x, y) != predict(null, x, y) }
         tap(x, y)
         assertEquals(predict(null, x, y)!!.toChar().toString(), kb.field.value)

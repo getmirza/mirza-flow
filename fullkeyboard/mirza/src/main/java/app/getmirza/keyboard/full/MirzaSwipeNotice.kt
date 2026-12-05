@@ -12,7 +12,9 @@ object MirzaSwipeNotice {
     const val SHOW_MS = 3_000L
 
     enum class Reason(val wire: String) {
-        /** The field asked for no suggestions (a password, the app's NO_SUGGESTIONS flag): swipe writes no words there. */
+        /** The user turned on code mode for this app: swipe and suggestions stay off until turned off. */
+        CODE_MODE("code_mode"),
+        /** The field asked for no suggestions (a password, terminal, URL/email with NO_SUGGESTIONS): swipe writes no words there. */
         FIELD_NO_PREDICTIONS("field_no_predictions"),
         /** The swipe words of these keys are still loading. */
         DETECTOR_NOT_READY("detector_not_ready"),
@@ -24,8 +26,16 @@ object MirzaSwipeNotice {
      * Null: swipe can run, or nothing is said ([swipeOn]: the person's own swipe setting; off, they chose it; not on
      * the numbers and symbols page).
      */
-    fun reason(swipeOn: Boolean, alphabet: Boolean, predictionOn: Boolean, layoutSupports: Boolean, detectorReady: Boolean): Reason? = when {
+    fun reason(
+        swipeOn: Boolean,
+        alphabet: Boolean,
+        predictionOn: Boolean,
+        layoutSupports: Boolean,
+        detectorReady: Boolean,
+        codeMode: Boolean = false,
+    ): Reason? = when {
         !swipeOn || !alphabet -> null
+        codeMode -> Reason.CODE_MODE
         !predictionOn -> Reason.FIELD_NO_PREDICTIONS
         !layoutSupports -> Reason.LAYOUT
         !detectorReady -> Reason.DETECTOR_NOT_READY
@@ -33,6 +43,7 @@ object MirzaSwipeNotice {
     }
 
     fun text(reason: Reason): String = when (reason) {
+        Reason.CODE_MODE -> tr("حالت کد روشن است؛ کشیدن و پیشنهاد خاموش است.", "Code mode is on; swipe and suggestions are off.")
         Reason.FIELD_NO_PREDICTIONS -> tr("در این کادر کشیدن کار نمی‌کند؛ حرف‌ها را تک‌تک بزنید.", "Swipe does not work in this field; tap the letters.")
         Reason.DETECTOR_NOT_READY -> tr("کشیدن هنوز آماده نیست؛ چند لحظه‌ی دیگر دوباره بکشید.", "Swipe is not ready yet; try again in a moment.")
         Reason.LAYOUT -> tr("این صفحه‌کلید کشیدن ندارد؛ حرف‌ها را تک‌تک بزنید.", "These keys have no swipe; tap the letters.")

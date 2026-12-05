@@ -416,7 +416,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     }
 
     final int textFlag = attribute.inputType & EditorInfo.TYPE_MASK_FLAGS;
-    if (IMEUtil.shouldHonorNoSuggestionsFlag(textFlag)) {
+    if (mirzaHonorNoSuggestionsFlag(attribute, textFlag)) {
       Logger.d(TAG, "Input requested NO_SUGGESTIONS.");
       mPredictionOn = false;
     }
@@ -1010,6 +1010,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {
     return false;
+  }
+
+  /** Mirza (owner, 5 Dec 2026): lets the subclass ignore NO_SUGGESTIONS on ordinary web/text fields (like Gboard/Samsung). */
+  protected boolean mirzaHonorNoSuggestionsFlag(@NonNull EditorInfo attribute, int textFlag) {
+    return IMEUtil.shouldHonorNoSuggestionsFlag(textFlag);
   }
 
   private boolean isSpaceSwapCharacter(int primaryCode) {

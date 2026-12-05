@@ -177,14 +177,40 @@ class MirzaSwipeAvailabilityTest {
         // Once per field: a second drag in the same field says nothing more.
         drag("سلام")
         assertFalse(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
-        // Another field, not sensitive, that asks for no suggestions: said again, and one event with its kind.
-        kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
+        // Another field, not sensitive, that asks for no suggestions (URL with NO_SUGGESTIONS): said again, and one event with its kind.
+        kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS })
         drag("سلام")
         assertTrue(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
         assertEquals(swipeEvents().toString(), 1, swipeEvents().size)
         assertTrue(swipeEvents().single(), "reason=field_no_predictions" in swipeEvents().single())
-        assertTrue(swipeEvents().single(), "field=text" in swipeEvents().single())
+        assertTrue(swipeEvents().single(), "field=url" in swipeEvents().single())
         assertFalse("no text of the field is in the event", swipeEvents().any { "سلام" in it })
+    }
+
+    @Test
+    fun `web and chat text fields with NO_SUGGESTIONS keep suggestions and swipe on like Gboard and Samsung`() {
+        kb.open(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        })
+        assertTrue("predictions stay on in web text box", kb.service.isPredictionOnForTests())
+        drag("سلام")
+        assertFalse(barTexts().contains(MirzaSwipeNotice.text(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS)))
+
+        kb.open(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        })
+        assertTrue("predictions stay on in ordinary text box with NO_SUGGESTIONS", kb.service.isPredictionOnForTests())
+
+        // Negative boundaries: password, filter, email, and terminal (TYPE_NULL) still keep predictions off.
+        for (inputType in listOf(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_FILTER or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_NULL,
+        )) {
+            kb.open(EditorInfo().apply { this.inputType = inputType })
+            assertFalse("predictions stay off for inputType=0x${inputType.toString(16)}", kb.service.isPredictionOnForTests())
+        }
     }
 
     @Test
@@ -225,8 +251,11 @@ class MirzaSwipeAvailabilityTest {
 
     @Test
     fun `S2 the reasons, plain`() {
-        val r = MirzaSwipeNotice::reason
+        val r = { swipeOn: Boolean, alphabet: Boolean, predictionOn: Boolean, layoutSupports: Boolean, detectorReady: Boolean ->
+            MirzaSwipeNotice.reason(swipeOn, alphabet, predictionOn, layoutSupports, detectorReady)
+        }
         assertEquals(MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS, r(true, true, false, true, true))
+        assertEquals(MirzaSwipeNotice.Reason.CODE_MODE, MirzaSwipeNotice.reason(true, true, false, true, true, codeMode = true))
         assertEquals(MirzaSwipeNotice.Reason.LAYOUT, r(true, true, true, false, false))
         assertEquals(MirzaSwipeNotice.Reason.DETECTOR_NOT_READY, r(true, true, true, true, false))
         assertEquals(null, r(true, true, true, true, true))

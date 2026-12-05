@@ -566,7 +566,7 @@ class MirzaParenthesesTest {
 
     @Test
     fun `پ۱۴ no mark in a field that asks for no suggestions`() {
-        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
         letters("fa"); open(); english("hello")
         assertEquals("(hello", kb.field.value)
     }
