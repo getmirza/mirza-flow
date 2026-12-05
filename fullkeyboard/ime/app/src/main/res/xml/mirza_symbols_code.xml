@@ -8,8 +8,10 @@
           android:keyWidth="10%p"
           android:keyHeight="@integer/key_normal_height">
     <!-- First and last row: the heights of the letters' number row and space row (owner, 4 Dec), so the rows of this
-         page are where the rows of the letters are. -->
+         page are where the rows of the letters are. Owner, 5 Dec: PC-like Esc (top-left), Tab (left edge below Esc),
+         and inverted-T arrows (↑ directly above ↓ between ← and →). -->
     <Row android:keyHeight="@integer/mirza_number_row_height">
+        <Key android:codes="@integer/key_code_esc" android:keyLabel="Esc" android:keyEdgeFlags="left"/>
         <Key android:codes="123" android:keyLabel="{"/>
         <Key android:codes="125" android:keyLabel="}"/>
         <Key android:codes="91" android:keyLabel="["/>
@@ -18,10 +20,10 @@
         <Key android:codes="62" android:keyLabel="&gt;" android:popupCharacters="≥"/>
         <Key android:codes="124" android:keyLabel="|"/>
         <Key android:codes="92" android:keyLabel="\\"/>
-        <Key android:codes="126" android:keyLabel="~"/>
-        <Key android:codes="94" android:keyLabel="^"/>
+        <Key android:codes="126" android:keyLabel="~" android:keyEdgeFlags="right"/>
     </Row>
     <Row>
+        <Key android:codes="@integer/key_code_tab" android:keyLabel="Tab" android:keyEdgeFlags="left"/>
         <Key android:codes="38" android:keyLabel="&amp;"/>
         <Key android:codes="42" android:keyLabel="*" android:popupCharacters="×"/>
         <Key android:codes="61" android:keyLabel="=" android:popupCharacters="≠"/>
@@ -30,32 +32,31 @@
         <Key android:codes="35" android:keyLabel="\#"/>
         <Key android:codes="36" android:keyLabel="$"/>
         <Key android:codes="37" android:keyLabel="%"/>
-        <Key android:codes="64" android:keyLabel="\@"/>
-        <Key android:codes="33" android:keyLabel="!"/>
+        <Key android:codes="64" android:keyLabel="\@" android:keyEdgeFlags="right"/>
     </Row>
     <Row>
-        <Key android:codes="39" android:keyLabel="\'"/>
+        <Key android:codes="39" android:keyLabel="\'" android:keyEdgeFlags="left"/>
         <Key android:codes="34" android:keyLabel="&quot;"/>
         <Key android:codes="58" android:keyLabel=":"/>
         <Key android:codes="59" android:keyLabel=";"/>
         <Key android:codes="47" android:keyLabel="/" android:popupCharacters="√÷"/>
         <Key android:codes="63" android:keyLabel="\?"/>
-        <Key android:codes="43" android:keyLabel="+" android:popupCharacters="±"/>
-        <Key android:codes="45" android:keyLabel="-"/>
-        <Key android:codes="40" android:keyLabel="("/>
-        <Key android:codes="41" android:keyLabel=")"/>
+        <Key android:codes="43" android:keyLabel="+" android:keyWidth="9%p" android:popupCharacters="±"/>
+        <Key android:codes="@integer/key_code_arrow_up" android:keyLabel="↑" android:keyWidth="9%p" android:isRepeatable="true"/>
+        <Key android:codes="40" android:keyLabel="(" android:keyWidth="11%p"/>
+        <Key android:codes="41" android:keyLabel=")" android:keyWidth="11%p" android:keyEdgeFlags="right"/>
     </Row>
-    <Row android:keyWidth="8.75%p">
-        <Key android:codes="@integer/key_code_mode_symbols" android:keyLabel="!#1" android:keyWidth="15%p" android:keyEdgeFlags="left"/>
-        <Key android:codes="@integer/key_code_esc" android:keyLabel="Esc"/>
-        <Key android:codes="@integer/key_code_tab" android:keyLabel="Tab"/>
-        <Key android:codes="@integer/mirza_key_code_ctrl" android:keyLabel="Ctrl"/>
-        <Key android:codes="@integer/mirza_key_code_alt" android:keyLabel="Alt"/>
-        <Key android:codes="@integer/key_code_arrow_left" android:keyLabel="←" android:isRepeatable="true"/>
-        <Key android:codes="@integer/key_code_arrow_down" android:keyLabel="↓" android:isRepeatable="true"/>
-        <Key android:codes="@integer/key_code_arrow_up" android:keyLabel="↑" android:isRepeatable="true"/>
-        <Key android:codes="@integer/key_code_arrow_right" android:keyLabel="→" android:isRepeatable="true"/>
-        <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
+    <Row>
+        <Key android:codes="@integer/key_code_mode_symbols" android:keyLabel="!#1" android:keyWidth="12%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="@integer/mirza_key_code_ctrl" android:keyLabel="Ctrl" android:keyWidth="11%p"/>
+        <Key android:codes="@integer/mirza_key_code_alt" android:keyLabel="Alt" android:keyWidth="11%p"/>
+        <Key android:codes="45" android:keyLabel="-" android:keyWidth="9%p"/>
+        <Key android:codes="33" android:keyLabel="!" android:keyWidth="9%p"/>
+        <Key android:codes="94" android:keyLabel="^" android:keyWidth="8%p"/>
+        <Key android:codes="@integer/key_code_arrow_left" android:keyLabel="←" android:keyWidth="9%p" android:isRepeatable="true"/>
+        <Key android:codes="@integer/key_code_arrow_down" android:keyLabel="↓" android:keyWidth="9%p" android:isRepeatable="true"/>
+        <Key android:codes="@integer/key_code_arrow_right" android:keyLabel="→" android:keyWidth="9%p" android:isRepeatable="true"/>
+        <Key android:codes="@integer/key_code_delete" android:keyWidth="13%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
     <Row android:rowEdgeFlags="bottom" android:keyHeight="@integer/mirza_bottom_row_height">
         <!-- The language key keeps its place and width on every page (owner, 26 Nov); the space bar is wider here. -->

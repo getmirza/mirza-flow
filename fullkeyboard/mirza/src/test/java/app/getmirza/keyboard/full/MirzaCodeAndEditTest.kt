@@ -160,6 +160,22 @@ class MirzaCodeAndEditTest {
         for (c in "{}[]<>|\\~^&*=_`#$%@'\":;/?!") assertTrue("the code page has the key $c", c.code in codes)
         for (code in listOf(KeyCodes.TAB, KeyCodes.ESCAPE, MirzaCodeKeys.CTRL, MirzaCodeKeys.ALT, KeyCodes.ARROW_LEFT, KeyCodes.ARROW_RIGHT, KeyCodes.ARROW_UP, KeyCodes.ARROW_DOWN))
             assertTrue("the code page has the key $code", code in codes)
+        // Owner, 5 Dec: inverted-T arrows (up directly above down, flanked by left/right) and PC-like Esc/Tab on left edge.
+        val up = keys().first { it.primaryCode == KeyCodes.ARROW_UP }
+        val down = keys().first { it.primaryCode == KeyCodes.ARROW_DOWN }
+        val left = keys().first { it.primaryCode == KeyCodes.ARROW_LEFT }
+        val right = keys().first { it.primaryCode == KeyCodes.ARROW_RIGHT }
+        val esc = keys().first { it.primaryCode == KeyCodes.ESCAPE }
+        val tab = keys().first { it.primaryCode == KeyCodes.TAB }
+        assertTrue("up sits above down", up.y < down.y)
+        assertEquals("up is aligned horizontally with down", down.x + down.width / 2.0, up.x + up.width / 2.0, 3.0)
+        assertEquals("left, down, right share the same row", down.y, left.y)
+        assertEquals("left, down, right share the same row", down.y, right.y)
+        assertTrue("left < down < right", left.x < down.x && down.x < right.x)
+        val leftEdge = keys().minOf { it.x }
+        assertEquals("Esc sits at the top-left edge", leftEdge, esc.x)
+        assertEquals("Tab sits at the left edge directly under Esc", leftEdge, tab.x)
+        assertTrue("Tab is on the row below Esc", tab.y > esc.y)
         assertEquals("same keyboard height as the letters (owner's rule)", height, keyboardHeight())
         assertEquals("the key back to the Persian letters is named as on the symbols pages", "اب", label(KeyCodes.KEYBOARD_MODE_CHANGE))
         assertEquals("each row as tall as the same row of the letters", letterRows, rowHeights())
