@@ -50,6 +50,8 @@ class OfflineSession(
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "mirza-offline-asr") },
     private val clock: () -> Long = System::currentTimeMillis,
     private val cutter: SegmentCutter = SegmentCutter(),
+    /** «صدای من» (owner, 4 Dec): a closed phrase that is clearly someone else's is not written. Null: nothing is gated. */
+    private val gate: VoiceGate? = null,
 ) : RealtimeSession() {
     @Volatile private var cancelled = false
     @Volatile private var ended = false
@@ -112,7 +114,8 @@ class OfflineSession(
             try {
                 val text = decode(segment)
                 finalsDone.incrementAndGet()
-                if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text "))
+                // Someone else's phrase is not written; its preview goes away as an empty phrase's does.
+                if (text.isNotEmpty() && !gate.drops(segment)) listener.onMessage(ServerMessage.Final("$text "))
                 else listener.onMessage(ServerMessage.Partial(""))
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)

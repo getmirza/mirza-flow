@@ -36,6 +36,7 @@ class OfflineCard(
     private val offlineButtons = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     /** The online/offline choice in [compact] mode, at the end of the title line. */
     private val modeSlot = LinearLayout(activity)
+    private val ownVoice = OwnVoiceRow(activity) { renderOffline() }
 
     /** Draws the card again when the download moves on; says so when a model became ready. */
     private val onDownload = ModelDownloads.Listener { finished ->
@@ -83,6 +84,7 @@ class OfflineCard(
     /** The page is closing; a download in progress goes on and is shown again when the page opens. */
     fun destroy() {
         ModelDownloads.unlisten(onDownload)
+        ownVoice.detach()
     }
 
     /**
@@ -138,6 +140,8 @@ class OfflineCard(
                     addView(modelRow(m, active = m.id == model.id, fits = OfflineModels.fits(m, ram), busy = busy, offline = offline))
                 }
             }, LinearLayout.LayoutParams(MATCH, WRAP))
+            // «صدای من» (owner, 4 Dec) works on offline dictation, so it shows once a model is on the phone.
+            if (ready && !chooserOnly) offlineActions.addView(ownVoice.view(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
         }
         offlineState.text = when {
             offline && ready -> tr("دیکته روی خود گوشی و بدون اینترنت انجام می‌شود. متن مرتب‌سازی نمی‌شود.", "Dictation runs on the phone, without internet. The text isn't tidied.")

@@ -70,7 +70,7 @@ data class OfflineModelSpec(
 
 object OfflineModels {
     /** Rounded size of the engine pack, counted once in the download size shown to the user. */
-    private const val PACK_BYTES = 9_000_000L
+    const val PACK_BYTES = 9_000_000L
     private const val OURS = "${EnginePack.BASE_URL}/models"
     private const val HF = "https://huggingface.co/Reza2kn"
     /** Peak memory of Rizeh v1.5; set from the run on uln (see the catalog entry). */

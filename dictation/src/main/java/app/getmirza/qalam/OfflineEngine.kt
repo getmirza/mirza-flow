@@ -154,7 +154,8 @@ object DictationEngines {
         if (!OfflineSetup.isReady(context)) return null
         lastWasOffline = true
         val offline = OfflineEngine.get(context)
-        return if (offline.isLive()) LiveOfflineSession(offline, listener) else OfflineSession(offline, listener)
+        val gate = OwnVoiceStore.gate(context)
+        return if (offline.isLive()) LiveOfflineSession(offline, listener, gate = gate) else OfflineSession(offline, listener, gate = gate)
     }
 
     fun open(
@@ -185,8 +186,10 @@ object DictationEngines {
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=$online)",
         )
         val offline = OfflineEngine.get(context)
-        return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener)
-        else if (engine == Engine.OFFLINE) OfflineSession(offline, listener)
+        // «صدای من» gates offline dictation only (owner, 4 Dec); online is unchanged.
+        val gate = if (engine == Engine.OFFLINE) OwnVoiceStore.gate(context) else null
+        return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener, gate = gate)
+        else if (engine == Engine.OFFLINE) OfflineSession(offline, listener, gate = gate)
         else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
     }
 }

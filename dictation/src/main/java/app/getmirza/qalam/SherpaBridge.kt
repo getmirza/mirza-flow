@@ -198,3 +198,43 @@ class SherpaStreamingBridge(
         const val THREADS = 2
     }
 }
+
+/**
+ * The voice model of «صدای من» ([OwnVoiceStore]): sherpa-onnx's SpeakerEmbeddingExtractor, with the calls of the run
+ * that chose the model (scratch/spkver/run.py, 4 Dec): one stream per piece of audio, the whole piece, then compute.
+ * One thread: it runs beside the speech model, inside other apps. Used by one thread at a time.
+ */
+class SherpaSpeakerBridge(private val loader: ClassLoader, modelPath: String) : VoiceEmbedder, AutoCloseable {
+    private fun type(name: String): Class<*> = Class.forName("com.k2fsa.sherpa.onnx.$name", true, loader)
+
+    private val extractorType = type("SpeakerEmbeddingExtractor")
+    private val streamType = type("OnlineStream")
+    private val extractor: Any
+
+    init {
+        // This config's model path has no setter (checked with `javap` on 2.0.1), so it goes through the constructor:
+        // model, threads, debug, provider.
+        val config = type("SpeakerEmbeddingExtractorConfig")
+            .getConstructor(String::class.java, Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, String::class.java)
+            .newInstance(modelPath, 1, false, "cpu")
+        // A null AssetManager means "read the model from the file path".
+        extractor = extractorType.getConstructor(AssetManager::class.java, config.javaClass).newInstance(null, config)
+    }
+
+    override fun embed(samples: FloatArray): FloatArray {
+        val stream = extractorType.getMethod("createStream").invoke(extractor)!!
+        try {
+            streamType.getMethod("acceptWaveform", FloatArray::class.java, Int::class.javaPrimitiveType).invoke(stream, samples, MicRecorder.SAMPLE_RATE)
+            streamType.getMethod("inputFinished").invoke(stream)
+            // Too little audio for the model: no print, and the phrase is kept.
+            if (extractorType.getMethod("isReady", streamType).invoke(extractor, stream) != true) return FloatArray(0)
+            return extractorType.getMethod("compute", streamType).invoke(extractor, stream) as FloatArray
+        } finally {
+            streamType.getMethod("release").invoke(stream)
+        }
+    }
+
+    override fun close() {
+        extractorType.getMethod("release").invoke(extractor)
+    }
+}

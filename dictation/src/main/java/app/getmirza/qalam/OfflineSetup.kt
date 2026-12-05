@@ -30,19 +30,7 @@ object OfflineSetup {
         val abi = EnginePack.abi()
         if (abi == null && model.runtime.needsPack) throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
         AppLog.d("offline-setup", "download start: abi=$abi, packInstalled=${EnginePack.isInstalled(context)}, model=${model.id}, modelReady=${OfflineModel.isReady(context, model)}")
-        if (model.runtime.needsPack && abi != null && !EnginePack.isInstalled(context)) {
-            val zip = File(context.cacheDir, "engine-pack.zip")
-            try {
-                OfflineModel.downloadVerified(listOf(EnginePack.url(abi)), zip, EnginePack.expectedSha256(abi), isCancelled = isCancelled) { p ->
-                    onProgress(if (p < 0) -1f else p * PACK_SHARE)
-                }
-                AppLog.d("offline-setup", "engine pack downloaded and verified (${zip.length()} bytes)")
-                EnginePack.install(context, zip, abi)
-                AppLog.d("offline-setup", "engine pack installed")
-            } finally {
-                zip.delete()
-            }
-        }
+        if (model.runtime.needsPack) ensurePack(context, isCancelled) { p -> onProgress(if (p < 0) -1f else p * PACK_SHARE) }
         onProgress(PACK_SHARE)
 
         // Complete a model where its files already are (internal or external storage), else the preferred place.
@@ -62,6 +50,26 @@ object OfflineSetup {
         if (andUse) use(context, model)
         AppLog.d("offline-setup", "download finished: model=${model.id}, ready=${isReady(context)}")
         onProgress(1f)
+    }
+
+    /**
+     * Blocking. Downloads and installs the engine pack unless it is on the phone (a speech model that needs it, or the
+     * voice model of «صدای من»). [onProgress] gets 0..1 of the pack alone, or -1 when its size is unknown. One at a
+     * time: a second caller waits and then finds the pack there.
+     */
+    @Synchronized
+    fun ensurePack(context: Context, isCancelled: () -> Boolean, onProgress: (Float) -> Unit) {
+        if (EnginePack.isInstalled(context)) return
+        val abi = EnginePack.abi() ?: throw IOException(tr("این گوشی از موتور آفلاین پشتیبانی نمی‌کند.", "This phone doesn't support the offline engine."))
+        val zip = File(context.cacheDir, "engine-pack.zip")
+        try {
+            OfflineModel.downloadVerified(listOf(EnginePack.url(abi)), zip, EnginePack.expectedSha256(abi), isCancelled = isCancelled, onProgress = onProgress)
+            AppLog.d("offline-setup", "engine pack downloaded and verified (${zip.length()} bytes)")
+            EnginePack.install(context, zip, abi)
+            AppLog.d("offline-setup", "engine pack installed")
+        } finally {
+            zip.delete()
+        }
     }
 
     /**
@@ -92,6 +100,8 @@ object OfflineSetup {
     fun delete(context: Context) {
         OfflineEngine.get(context).release()
         OfflineModel.deleteAll(context)
+        // The voice model of «صدای من» runs on the engine pack, so it goes with it.
+        OwnVoiceStore.deleteModel(context)
         EnginePack.delete(context)
     }
 

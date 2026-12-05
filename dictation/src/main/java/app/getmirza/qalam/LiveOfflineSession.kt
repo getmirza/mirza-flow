@@ -25,6 +25,8 @@ class LiveOfflineSession(
     // A phrase is closed at a pause; only a very long run of speech without one is closed at a minute, since closing
     // mid-speech can split a word.
     private val cutter: SegmentCutter = SegmentCutter(maxSegmentMs = 60_000),
+    /** «صدای من» (owner, 4 Dec): a closed phrase that is clearly someone else's is not written. Null: nothing is gated. */
+    private val gate: VoiceGate? = null,
 ) : RealtimeSession() {
     @Volatile private var cancelled = false
     @Volatile private var ended = false
@@ -47,24 +49,27 @@ class LiveOfflineSession(
 
     override fun sendAudio(buffer: ByteArray, length: Int) {
         if (cancelled || ended) return
-        // The cutter only tells where the pauses are; the audio itself goes to the model as it comes.
-        val pause = cutter.feed(buffer, length).isNotEmpty()
+        // The cutter only tells where the pauses are; the audio itself goes to the model as it comes. What the cutter
+        // closed is the phrase's speech, which the voice gate is asked about.
+        val phrase = cutter.feed(buffer, length).reduceOrNull { a, b -> a + b }
         val samples = FloatArray(length / 2) { i ->
             ((buffer[2 * i].toInt() and 0xFF) or (buffer[2 * i + 1].toInt() shl 8)).toShort() / 32768f
         }
         run {
             val stream = live ?: return@run
             stream.accept(samples)
-            if (pause) finishPhrase(stream) else showPartial(stream.text())
+            if (phrase != null) finishPhrase(stream, phrase) else showPartial(stream.text())
         }
     }
 
     override fun end() {
         if (cancelled || ended) return
         ended = true
+        // The microphone's thread may still be inside the cutter: then the last phrase is simply not asked about.
+        val phrase = runCatching { cutter.flush() }.getOrNull()
         worker.execute {
             try {
-                live?.let { finishPhrase(it, last = true) }
+                live?.let { finishPhrase(it, phrase, last = true) }
                 if (!cancelled) listener.onMessage(ServerMessage.Finished(null))
             } catch (e: Throwable) {
                 if (!cancelled) listener.onFailure(e)
@@ -121,13 +126,17 @@ class LiveOfflineSession(
         listener.onMessage(ServerMessage.Partial(text))
     }
 
-    /** Makes the phrase so far final text and, unless it is the [last], opens a fresh stream for the next one. */
-    private fun finishPhrase(stream: LiveStream, last: Boolean = false) {
+    /**
+     * Makes the phrase so far final text and, unless it is the [last], opens a fresh stream for the next one. A phrase
+     * whose speech ([phrase]) the voice gate calls someone else's is not written, and its live text goes away as an
+     * empty phrase's does. The gate runs here, on the worker, like every model call.
+     */
+    private fun finishPhrase(stream: LiveStream, phrase: ShortArray?, last: Boolean = false) {
         val text = PersianItn.convert(stream.finish())
         runCatching { stream.close() }
         live = null
         shown = ""
-        if (text.isNotEmpty()) listener.onMessage(ServerMessage.Final("$text ")) else listener.onMessage(ServerMessage.Partial(""))
+        if (text.isNotEmpty() && !gate.drops(phrase)) listener.onMessage(ServerMessage.Final("$text ")) else listener.onMessage(ServerMessage.Partial(""))
         if (!last && !cancelled) live = open()
     }
 }
