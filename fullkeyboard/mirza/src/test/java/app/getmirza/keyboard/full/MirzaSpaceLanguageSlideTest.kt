@@ -313,4 +313,39 @@ class MirzaSpaceLanguageSlideTest {
         assertTrue("title: $texts", "عوض کردن زبان با فاصله" in texts)
         assertTrue("help: $texts", "کشیدن فاصله به چپ و راست، زبان را عوض می‌کند" in texts)
     }
+
+    @Test
+    fun `sliding space shows the floating language pill with the new language and hides after lift`() {
+        val pill = view().rootView.findViewWithTag<android.view.ViewGroup>(MirzaSpaceLanguagePill.TAG)
+            ?: error("floating language pill missing from input shell")
+        assertEquals("hidden before slide", View.GONE, pill.visibility)
+
+        val x0 = Keyboard.Key.getCenterX(space()).toFloat()
+        val y = Keyboard.Key.getCenterY(space()).toFloat()
+        val down = now()
+        var x = x0
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        pause(60)
+        repeat(10) {
+            pause(16); x += 4f
+            touch(down, MotionEvent.ACTION_MOVE, x, y)
+        }
+        assertEquals("en", language())
+        assertEquals("pill visible while finger is still down", View.VISIBLE, pill.visibility)
+        val shown = (0 until pill.childCount).mapNotNull { (pill.getChildAt(it) as? android.widget.TextView)?.text?.toString() }
+        assertTrue("pill shows the new language: $shown", shown.any { it.equals("English", ignoreCase = true) })
+
+        pause(16)
+        touch(down, MotionEvent.ACTION_UP, x, y)
+        pause(MirzaSpaceLanguagePill.RELEASE_HOLD_MS + MirzaSpaceLanguagePill.FADE_OUT_MS + 100L)
+        assertEquals("pill hides after release hold and fade", View.GONE, pill.visibility)
+    }
+
+    @Test
+    fun `space bar arrows have wider breathing room around the language name`() {
+        assertTrue(
+            "arrow gap should be wider than the old 8 dp",
+            com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.MIRZA_LANGUAGE_ARROW_GAP_DP >= 14f,
+        )
+    }
 }

@@ -215,6 +215,7 @@ class MirzaSpaceLanguageSlide(
     private val cursor: AnyKeyboardView.MirzaSpaceSlide,
     /** The space press ended without its release (the slide cancelled it). */
     private val pressCancelled: () -> Unit,
+    private val onLanguageSlideEnd: () -> Unit = {},
     private val switchLanguage: (next: Boolean) -> Unit,
 ) : AnyKeyboardView.MirzaSpaceSlide {
     /** This touch switches the language (the setting as it was when the slide started). */
@@ -245,7 +246,11 @@ class MirzaSpaceLanguageSlide(
     }
 
     override fun onSpaceSlideEnd() {
-        if (!language) cursor.onSpaceSlideEnd()
+        if (language) {
+            if (switched) onLanguageSlideEnd()
+        } else {
+            cursor.onSpaceSlideEnd()
+        }
     }
 
     /** A hold on space may still become a cursor slide: its own long press (the half-space) waits for the lift. */

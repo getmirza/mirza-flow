@@ -694,8 +694,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     final float gap = MIRZA_LANGUAGE_ARROW_GAP_DP * density;
     final float centerX = key.width / 2f;
     // The open side of each arrow faces the name; that side is [gap] away from it, the tip a further [size].
-    final float left = centerX - labelWidth / 2f - gap - size;
-    final float right = centerX + labelWidth / 2f + gap + size;
+    // Keep both arrows inside the key's bounds on narrow space bars.
+    final float minMargin = 4f * density;
+    final float left = Math.max(minMargin, centerX - labelWidth / 2f - gap - size);
+    final float right = Math.min(key.width - minMargin, centerX + labelWidth / 2f + gap + size);
     final int alpha = paint.getAlpha();
     final Paint.Style style = paint.getStyle();
     final float strokeWidth = paint.getStrokeWidth();
@@ -716,7 +718,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   }
 
   /** The space between the language name and each arrow beside it, and the arrows' opacity against the name's. */
-  public static final float MIRZA_LANGUAGE_ARROW_GAP_DP = 8f;
+  public static final float MIRZA_LANGUAGE_ARROW_GAP_DP = 15f;
   public static final float MIRZA_LANGUAGE_ARROW_OPACITY = 0.5f;
 
   protected static boolean isSpaceKey(final AnyKey key) {

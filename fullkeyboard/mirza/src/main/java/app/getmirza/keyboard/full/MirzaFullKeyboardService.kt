@@ -270,6 +270,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private var askContainerView: KeyboardViewContainerView? = null
+    private var spaceLanguagePill: MirzaSpaceLanguagePill? = null
     private var currentLanguage = "fa"
     private var persianUseNoted = false
 
@@ -284,6 +285,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else R.font.vazirmatn_bold) }.getOrNull()
         (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(regular, bold)
         askContainerView?.candidateView?.setCustomTypeface(regular, bold)
+        spaceLanguagePill?.setTypeface(bold ?: regular)
     }
 
     override fun onAlphabetKeyboardSet(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard) {
@@ -431,6 +433,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         iranianPanel = iranian
         val edit = MirzaEditPanel(this, resolvePalette(), onAction = ::handleEditAction, onKeys = ::closePages)
         editPanel = edit
+        val pill = MirzaSpaceLanguagePill(this, resolvePalette())
+        spaceLanguagePill = pill
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -480,6 +484,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             addView(iranian.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
             addView(edit.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
             addView(rewrite.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
+            addView(
+                pill.view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                ),
+            )
         }
         askShell = shell
 
@@ -603,6 +615,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         closeLanguageSheet()
+        spaceLanguagePill?.hideNow()
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
         swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
@@ -1766,11 +1779,24 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     )
 
     /** ن۲ (owner, 27 Nov): with the setting on, the space-bar slide switches the language; off, it is [spaceSlide]'s. */
-    private val spaceLanguageSlide = MirzaSpaceLanguageSlide(spaceSlide, { MirzaTouchBias.shared.pressUp() }) { next ->
+    private val spaceLanguageSlide = MirzaSpaceLanguageSlide(
+        cursor = spaceSlide,
+        pressCancelled = { MirzaTouchBias.shared.pressUp() },
+        onLanguageSlideEnd = { spaceLanguagePill?.release() },
+    ) { next ->
         // The languages that are on, in the language key's order; from a symbols page the letters last shown count.
         val ids = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id.toString() }
         val at = ids.indexOf(currentAlphabetKeyboard?.keyboardId?.toString())
-        if (at >= 0 && ids.size > 1) keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, ids[(at + (if (next) 1 else ids.size - 1)) % ids.size])
+        if (at >= 0 && ids.size > 1) {
+            val fromName = currentAlphabetKeyboard?.keyboardName
+            keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, ids[(at + (if (next) 1 else ids.size - 1)) % ids.size])
+            val toName = currentAlphabetKeyboard?.keyboardName ?: ""
+            val density = resources.displayMetrics.density
+            val spaceHeight = (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)
+                ?.keyboard?.keys?.firstOrNull { it.primaryCode == KeyCodes.SPACE }?.height ?: Math.round(50f * density)
+            val anchorBottomPx = spaceHeight + (askContainerView?.bottomPadding ?: 0) + Math.round(12f * density)
+            spaceLanguagePill?.show(fromName, toName, movedRight = next, anchorBottomPx = anchorBottomPx)
+        }
     }
 
     /** One read of the field, only while there are own-word records (R1): no time window, the text decides. */
