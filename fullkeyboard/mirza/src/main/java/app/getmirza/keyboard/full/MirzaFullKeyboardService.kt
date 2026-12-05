@@ -1553,19 +1553,41 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The engine's words for the word being typed (spec م۷: they go with an underlined word); the bar's offers not. */
     private var spellWords: List<CharSequence> = emptyList()
 
-    /** Spec م۷: a Persian word no list knows, ended as typed, gets the misspelled mark; not in private or sensitive fields. */
+    /** Spec م۷ (extended to English and Arabic, owner 5 Dec): an unknown word ended as typed gets the misspelled mark. */
     private fun spellChecked(word: CharSequence): CharSequence {
-        if (privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || !MirzaTypoFix.persianActive) return word
+        if (!isPredictionOn() || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return word
         // A name field: names are in no list.
         val type = currentInputEditorInfo?.inputType ?: 0
         if (type and EditorInfo.TYPE_MASK_VARIATION == EditorInfo.TYPE_TEXT_VARIATION_PERSON_NAME) return word
         val typed = word.toString()
-        val fixer = MirzaTypoFix.fixer
-        if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
-        val offers = if (spellWords.firstOrNull()?.toString() == typed) {
-            MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
-        } else emptyList()
-        return MirzaSpellCheck.mark(this, typed, offers)
+        val lang = currentAlphabetKeyboard?.defaultDictionaryLocale?.lowercase(java.util.Locale.ROOT).orEmpty()
+        return when {
+            MirzaTypoFix.persianActive || lang.startsWith("fa") -> {
+                val fixer = MirzaTypoFix.fixer
+                if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
+                val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
+                } else emptyList()
+                MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.PERSIAN)
+            }
+            lang.startsWith("en") -> {
+                if (!suggest.isValidWord("the")) return word // dictionary still loading
+                if (!MirzaSpellCheck.suspectEnglish(typed) { suggest.isValidWord(it) }) return word
+                val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isEnglishWord(it) }
+                } else emptyList()
+                MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.ENGLISH)
+            }
+            lang.startsWith("ar") -> {
+                if (!suggest.isValidWord("في")) return word // dictionary not loaded / not downloaded
+                if (!MirzaSpellCheck.suspectArabic(typed) { suggest.isValidWord(it) }) return word
+                val offers = if (spellWords.firstOrNull()?.toString() == typed) {
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { MirzaSpellCheck.isArabicWord(it) }
+                } else emptyList()
+                MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.ARABIC)
+            }
+            else -> word
+        }
     }
 
     /** The last word this rule left as typed, and whether the word just written is one (never learned: review of #89). */

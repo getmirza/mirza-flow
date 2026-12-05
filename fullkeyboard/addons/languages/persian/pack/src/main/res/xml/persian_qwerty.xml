@@ -52,13 +52,11 @@
     </Row>
 
     <!-- Row 3 (right to left: پاک‌کن گ ک و د ر ز ط شیفت) -->
-    <!-- The shift is 13 per cent wide at the left edge, and ط keeps its 15 per cent place behind a 2 per cent empty gap
-         (owner, 5 Dec: «شیفت باید به سمت چپ کیبرد بچسبه و کلا فاصله خالی بین دکمه ی شیفت و حرف سمت راستی‌ش یکم بیشتر
-         شه»). A tap in the gap still reaches shift (Keyboard.Key.mirzaTouchTo). Moving the letters instead (13 / 10.2857
-         per cent, 4 Dec) dropped the swipe bench's exact-path top 1 from 90.5 to 87.5 per cent, under its floor of 90. -->
+    <!-- Widths are 15 / 7 x 10 / 15 per cent (owner, 5 Dec: reverted the 13% + 2% gap after testing on phone —
+         «سایز دکمه‌ی شیفت را برگردون»). Keeping letters at their places preserves the 90.5% swipe accuracy. -->
     <Row android:keyWidth="10%p">
-        <Key android:codes="-1" android:keyWidth="13%p" android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
-        <Key android:codes="1591" android:horizontalGap="2%p" android:keyLabel="ط" android:popupCharacters="&#1592;" ask:hintLabel="ظ" ask:shiftedCodes="1592" ask:shiftedKeyLabel="ظ"/>
+        <Key android:codes="-1" android:keyWidth="15%p" android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
+        <Key android:codes="1591" android:keyLabel="ط" android:popupCharacters="&#1592;" ask:hintLabel="ظ" ask:shiftedCodes="1592" ask:shiftedKeyLabel="ظ"/>
         <Key android:codes="1586" android:keyLabel="ز" android:popupCharacters="&#1688;" ask:hintLabel="ژ" ask:shiftedCodes="1688" ask:shiftedKeyLabel="ژ"/>
         <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="&#65020;"/>
         <Key android:codes="1583" android:keyLabel="د" android:popupCharacters="&#1584;" ask:hintLabel="ذ" ask:shiftedCodes="1584" ask:shiftedKeyLabel="ذ"/>

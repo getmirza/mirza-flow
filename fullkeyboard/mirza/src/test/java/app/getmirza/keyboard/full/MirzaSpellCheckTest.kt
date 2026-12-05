@@ -85,13 +85,42 @@ class MirzaSpellCheckTest {
     }
 
     @Test
-    fun `م۷ a latin word and a word picked from the bar are never underlined`() {
+    fun `م۷ a word picked from the bar is never underlined`() {
         kb.type("زژز")
         kb.service.pickSuggestionManually(0, "زژز")
         kb.idle()
-        repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
-        write("qzxv")
         assertEquals(emptyList<String>(), marked().map { it.first })
+    }
+
+    @Test
+    fun `english and arabic spell check marks unknown words and skips known words, abbreviations and camelCase`() {
+        val enKnown = setOf("the", "hello", "today", "don't", "ali")
+        assertTrue("unknown english word is suspect", MirzaSpellCheck.suspectEnglish("hellizz") { it in enKnown })
+        assertTrue("known lowercase is not suspect", !MirzaSpellCheck.suspectEnglish("hello") { it in enKnown })
+        assertTrue("capitalized known word is not suspect", !MirzaSpellCheck.suspectEnglish("Hello") { it in enKnown })
+        assertTrue("ALL-CAPS abbreviation is not suspect", !MirzaSpellCheck.suspectEnglish("API") { it in enKnown })
+        assertTrue("camelCase identifier is not suspect", !MirzaSpellCheck.suspectEnglish("GitHub") { it in enKnown })
+        assertTrue("word with digits is not suspect", !MirzaSpellCheck.suspectEnglish("v2") { it in enKnown })
+        assertTrue("possessive of known word is not suspect", !MirzaSpellCheck.suspectEnglish("Ali's") { it in enKnown })
+
+        val arKnown = setOf("في", "مرحبا", "السلام")
+        assertTrue("unknown arabic word is suspect", MirzaSpellCheck.suspectArabic("مرحباا") { it in arKnown })
+        assertTrue("known arabic word is not suspect", !MirzaSpellCheck.suspectArabic("مرحبا") { it in arKnown })
+        assertTrue("arabic word with diacritics matching known base is not suspect", !MirzaSpellCheck.suspectArabic("مَرحَبا") { it in arKnown })
+    }
+
+    @Test
+    fun `mirza_full_method suppresses Android system spell checker`() {
+        val parser = context.resources.getXml(app.getmirza.keyboard.R.xml.mirza_full_method)
+        var found = false
+        while (parser.eventType != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "input-method") {
+                found = parser.getAttributeBooleanValue("http://schemas.android.com/apk/res/android", "suppressesSpellChecker", false)
+                break
+            }
+            parser.next()
+        }
+        assertTrue("mirza_full_method.xml must declare android:suppressesSpellChecker=\"true\"", found)
     }
 
     @Test

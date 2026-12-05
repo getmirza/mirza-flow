@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="app.getmirza.qalam.SetupActivity"
-    android:supportsSwitchingToNextInputMethod="true">
+    android:supportsSwitchingToNextInputMethod="true"
+    android:suppressesSpellChecker="true">
     <subtype
         android:icon="@drawable/ic_keyboard_app_icon"
         android:imeSubtypeLocale="fa_IR"

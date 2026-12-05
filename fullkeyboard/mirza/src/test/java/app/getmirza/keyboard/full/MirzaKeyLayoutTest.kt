@@ -522,29 +522,22 @@ class MirzaKeyLayoutTest {
         assertEquals("1", kb.field.value)
     }
 
-    // ---- The Persian shift (owner, 5 Dec: «عرضش را فقط یکم کم کن», then «شیفت باید به سمت چپ کیبرد بچسبه و کلا فاصله
-    // خالی بین دکمه ی شیفت و حرف سمت راستی‌ش یکم بیشتر شه») ----
+    // ---- The Persian shift (owner, 5 Dec: reverted narrowing — «سایز دکمه‌ی شیفت را برگردون») ----
 
     @Test
-    fun `the persian shift is narrower, sits at the left edge, and a wider gap before ط still belongs to shift`() {
+    fun `the persian shift is full width (15 percent) at the left edge with no extra gap before ط`() {
         assertTrue("starts on Persian letters: ${locale()}", locale().startsWith("fa"))
         val shift = keys().first { it.primaryCode == KeyCodes.SHIFT }
         val delete = keys().first { it.primaryCode == KeyCodes.DELETE }
         val taa = keys().first { it.primaryCode == 'ط'.code }
         val zaa = keys().first { it.primaryCode == 'ز'.code }
         val w = width()
-        val mid = shift.y + shift.height / 2
-        assertTrue("shift ${shift.width / w} is narrower than backspace ${delete.width / w}", shift.width < delete.width)
-        assertTrue("shift ${shift.width / w} is still wider than a letter ${taa.width / w}", shift.width > taa.width)
-        assertEquals("shift starts at the left edge, like ص and ش above it", keys().first { it.primaryCode == 'ش'.code }.x.toDouble(), shift.x.toDouble(), 1.0)
-        assertEquals("ط starts where it did with the old 15 per cent shift", 0.15, taa.x / w, 0.01)
+        assertEquals("shift width matches backspace width (15%p)", delete.width.toDouble(), shift.width.toDouble(), 2.0)
+        assertEquals("shift starts at the left edge, like ش above it", keys().first { it.primaryCode == 'ش'.code }.x.toDouble(), shift.x.toDouble(), 1.0)
+        assertEquals("ط starts at 15%p", 0.15, taa.x / w, 0.01)
         val gap = taa.x - (shift.x + shift.width)
         val letterGap = zaa.x - (taa.x + taa.width)
-        assertTrue("the gap before ط ($gap) is wider than between two letters ($letterGap)", gap >= letterGap + 0.015 * w)
-        assertTrue("a tap in the middle of that gap reaches shift", shift.isInside(shift.x + shift.width + gap / 2, mid))
-        assertTrue("a tap just before ط reaches shift", shift.isInside(taa.x - 1, mid))
-        assertFalse("a tap on ط is not shift", shift.isInside(taa.x + 1, mid))
-        assertTrue("a tap on ط is ط", taa.isInside(taa.x + 1, mid))
+        assertEquals("no extra empty gap before ط", letterGap.toDouble(), gap.toDouble(), 2.0)
     }
 
     // ---- No shift lock in Persian (owner, 5 Dec: «تو زبان انگلیسی چون حروف بزرگ دارد نیاز به لاک شدن شیفت وجود داره. اما تو

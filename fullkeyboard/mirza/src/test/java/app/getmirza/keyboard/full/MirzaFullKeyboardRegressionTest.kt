@@ -168,7 +168,7 @@ class MirzaFullKeyboardRegressionTest {
         // Row 3 (LTR in XML = Shift, ط ز ر د و ک گ, Backspace)
         assertEquals(listOf("-1", "ط", "ز", "ر", "د", "و", "ک", "گ", "-5"), rowLabels(3))
 
-        // Every row's key widths and empty gaps sum cleanly to 100%p (row 3: a 2%p gap before ط, owner 5 Dec).
+        // Every row's key widths sum cleanly to 100%p (row 3: 15%p shift, 7 x 10%p letters, 15%p backspace).
         for (r in 0 until rows.length) {
             val row = rows.item(r) as org.w3c.dom.Element
             val defaultWidth = row.getAttributeNS("http://schemas.android.com/apk/res/android", "keyWidth")
