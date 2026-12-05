@@ -50,7 +50,9 @@ jobs:
             files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             shared=$(printf '%s\n' "$files" | grep -Eq '^(dictation/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)' && echo true || echo false)
             qalam=$(printf '%s\n' "$files" | grep -q '^app/' && echo true || echo "$shared")
-            keyboard=$(printf '%s\n' "$files" | grep -q '^keyboard/' && echo true || echo "$shared")
+            # keyboard/*.md is notes only: the full keyboard's release notes live there too (owner, 5 Dec: each
+            # full-keyboard beta also brought an unchanged voice-keyboard debug build).
+            keyboard=$(printf '%s\n' "$files" | grep -E '^keyboard/' | grep -qvE '\.md$' && echo true || echo "$shared")
           fi
           echo "qalam=$qalam" >> "$GITHUB_OUTPUT"
           echo "keyboard=$keyboard" >> "$GITHUB_OUTPUT"
