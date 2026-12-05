@@ -2895,16 +2895,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The sheet takes its colours from MirzaTokens while it is built; an app screen open in this process keeps its own.
         val appDark = app.getmirza.qalam.MirzaTokens.dark
         app.getmirza.qalam.MirzaTokens.dark = MirzaFullKeyboardApp.isDarkLook(this)
-        val current = currentAlphabetKeyboard?.keyboardId
-        val languages = keyboardSwitcher.enabledKeyboardsBuilders.map { builder ->
-            val id = builder.id
-            app.getmirza.qalam.SheetItem(if (id == current) app.getmirza.qalam.Icon.CHECK else app.getmirza.qalam.Icon.KEYBOARD, builder.name.toString()) {
-                keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, id)
+        try {
+            val current = currentAlphabetKeyboard?.keyboardId
+            val languages = keyboardSwitcher.enabledKeyboardsBuilders.map { builder ->
+                val id = builder.id
+                app.getmirza.qalam.SheetItem(if (id == current) app.getmirza.qalam.Icon.CHECK else app.getmirza.qalam.Icon.KEYBOARD, builder.name.toString()) {
+                    keyboardSwitcher.nextAlphabetKeyboard(currentInputEditorInfo, id)
+                }
             }
-        }
-        val settings = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.SETTINGS, tr("تنظیم زبان‌ها", "Language settings")) { openMirzaSettings() }
-        languageSheet = try {
-            app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
+            val settings = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.SETTINGS, tr("تنظیم زبان‌ها", "Language settings")) { openMirzaSettings() }
+            languageSheet = app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
                 // On the keyboard's window, and never taking the focus from the app (as the engine's dialogs: Chrome
                 // would close the keyboard, and the list with it).
                 dialog.window?.let { window ->

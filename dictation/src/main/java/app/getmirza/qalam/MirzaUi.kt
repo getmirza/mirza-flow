@@ -122,6 +122,7 @@ object MirzaSheet {
                 text = item.hint
                 applyType(MirzaTokens.Type.caption)
                 setTextColor(MirzaTokens.textSecondary)
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             })
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
