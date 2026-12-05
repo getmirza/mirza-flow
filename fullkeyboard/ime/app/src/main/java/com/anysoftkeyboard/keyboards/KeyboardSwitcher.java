@@ -691,23 +691,36 @@ public class KeyboardSwitcher {
         mAlphabetMode = false;
         mKeyboardLocked = true;
         keyboard = getSymbolsKeyboard(SYMBOLS_KEYBOARD_DATETIME_INDEX);
+        // a cached pad does not set it (owner, 5 Dec)
+        mLastSelectedSymbolsKeyboard = SYMBOLS_KEYBOARD_DATETIME_INDEX;
         break;
       case INPUT_MODE_NUMBERS:
         mAlphabetMode = false;
         mKeyboardLocked = true;
         keyboard = getSymbolsKeyboard(SYMBOLS_KEYBOARD_NUMBERS_INDEX);
+        // a cached pad does not set it (owner, 5 Dec)
+        mLastSelectedSymbolsKeyboard = SYMBOLS_KEYBOARD_NUMBERS_INDEX;
         break;
       case INPUT_MODE_SYMBOLS:
         mAlphabetMode = false;
         mKeyboardLocked = true;
         keyboard = getSymbolsKeyboard(SYMBOLS_KEYBOARD_REGULAR_INDEX);
+        // a cached pad does not set it (owner, 5 Dec)
+        mLastSelectedSymbolsKeyboard = SYMBOLS_KEYBOARD_REGULAR_INDEX;
         break;
       case INPUT_MODE_PHONE:
         mAlphabetMode = false;
         mKeyboardLocked = true;
-        keyboard = getSymbolsKeyboard(SYMBOLS_KEYBOARD_PHONE_INDEX);
+        // Apps restart input after each change: the same field keeps the signs page (review, 5 Dec).
+        final int phonePage =
+            restarting
+                    && !keyboardGlobalModeChanged
+                    && mLastSelectedSymbolsKeyboard == SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX
+                ? SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX
+                : SYMBOLS_KEYBOARD_PHONE_INDEX;
+        keyboard = getSymbolsKeyboard(phonePage);
         // a cached pad does not set it, and the page flip reads it (owner, 5 Dec)
-        mLastSelectedSymbolsKeyboard = SYMBOLS_KEYBOARD_PHONE_INDEX;
+        mLastSelectedSymbolsKeyboard = phonePage;
         break;
       case INPUT_MODE_EMAIL:
       case INPUT_MODE_IM:

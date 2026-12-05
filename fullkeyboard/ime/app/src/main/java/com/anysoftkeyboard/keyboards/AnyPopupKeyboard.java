@@ -132,22 +132,27 @@ public class AnyPopupKeyboard extends AnyKeyboard {
     return null;
   }
 
-  /** The dotted circle a combining mark is shown on. */
-  private static final char MIRZA_MARK_BASE = '\u25CC';
+  /** The kashida (tatweel) a combining mark is shown on: «ـَـ» (owner, 5 Dec). */
+  private static final char MIRZA_MARK_BASE = '\u0640';
 
   /**
    * Mirza (owner's look feedback, 4 Dec): a combining mark (fatha, shadda, ...) alone is a speck nobody can tell from the
-   * next one, so its popup key shows it on a dotted circle. Only the label: the key still types the mark itself.
+   * next one, so its popup key shows it on a kashida line, big and clear. Only the label: the key still types the mark itself.
    */
   public static String mirzaPopupLabel(int codePoint) {
     final String character = new String(new int[] {codePoint}, 0, 1);
-    return Character.getType(codePoint) == Character.NON_SPACING_MARK ? MIRZA_MARK_BASE + character : character;
+    return Character.getType(codePoint) == Character.NON_SPACING_MARK
+        ? MIRZA_MARK_BASE + character + MIRZA_MARK_BASE
+        : character;
   }
 
   /** True for a label made by {@link #mirzaPopupLabel} for a mark: drawn as one character, at the key text size. */
   public static boolean mirzaIsMarkLabel(@Nullable CharSequence label) {
-    return label != null && label.length() > 1 && label.charAt(0) == MIRZA_MARK_BASE
-        && Character.codePointCount(label, 0, label.length()) == 2;
+    return label != null
+        && label.length() == 3
+        && label.charAt(0) == MIRZA_MARK_BASE
+        && label.charAt(2) == MIRZA_MARK_BASE
+        && Character.getType(label.charAt(1)) == Character.NON_SPACING_MARK;
   }
 
   private void addPopupKeysToList(

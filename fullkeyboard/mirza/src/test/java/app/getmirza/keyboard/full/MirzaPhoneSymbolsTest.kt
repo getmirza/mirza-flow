@@ -120,7 +120,48 @@ class MirzaPhoneSymbolsTest {
     @Test
     fun `a new phone field starts on the digits`() {
         kb.openPad(PHONE_SYMBOLS_PAGE)
+        kb.open(kb.textField())
         assertEquals("phone_symbols_keyboard", phone().keyboardId)
+    }
+
+    /** Review, 5 Dec: many apps restart input after each change; the page must stay. */
+    @Test
+    fun `a restart of the same phone field keeps the symbols page`() {
+        val info = EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = EditorInfo.TYPE_CLASS_PHONE }
+        kb.open(info)
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        kb.service.onStartInputView(info, true)
+        kb.idle()
+        assertEquals("phone_more_symbols_keyboard", kb.service.keys().keyboardId)
+        kb.press('+'.code)
+        assertEquals("+", kb.field.value)
+    }
+
+    /** Review, 5 Dec: the last symbols page was stale, so a number pad's flip could land on the phone page. */
+    @Test
+    fun `after the symbols page a number field shows its own pad, not a phone page`() {
+        // the pads are built once; the order below makes the number and date pads come from the cache
+        for (type in listOf(EditorInfo.TYPE_CLASS_NUMBER, EditorInfo.TYPE_CLASS_DATETIME)) {
+            kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = type })
+        }
+        kb.openPad(PHONE_SYMBOLS_PAGE)
+        kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = EditorInfo.TYPE_CLASS_NUMBER })
+        assertEquals("numbers_symbols_keyboard", kb.service.keys().keyboardId)
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        assertEquals("numbers_symbols_keyboard", kb.service.keys().keyboardId)
+        kb.open(EditorInfo().apply { packageName = "ir.bank.mobile"; inputType = EditorInfo.TYPE_CLASS_DATETIME })
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        assertEquals("datetime_symbols_keyboard", kb.service.keys().keyboardId)
+    }
+
+    @Test
+    fun `the brackets type what they show while the Persian letters are the active language`() {
+        kb.open(kb.textField())
+        assertTrue("Persian letters: ${kb.service.keys().defaultDictionaryLocale}", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("fa"))
+        kb.openPad(PHONE_SYMBOLS_PAGE)
+        kb.press('('.code)
+        kb.press(')'.code)
+        assertEquals("()", kb.field.value)
     }
 
     @Test

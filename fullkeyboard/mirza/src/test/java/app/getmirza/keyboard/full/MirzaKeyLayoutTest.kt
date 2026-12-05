@@ -415,7 +415,7 @@ class MirzaKeyLayoutTest {
     }
 
     @Test
-    fun `the long-press popups of period, kaf and gaf show each diacritic on a dotted circle and type the mark alone`() {
+    fun `the long-press popups of period, kaf and gaf show each diacritic on a kashida line and type the mark alone`() {
         val addOn = AnyApplication.getKeyboardFactory(context).enabledAddOn
         for (code in listOf('.'.code, 'ک'.code, 'گ'.code)) {
             val characters = keys().first { it.primaryCode == code }.popupCharacters.toString()
@@ -428,7 +428,7 @@ class MirzaKeyLayoutTest {
                 val label = key.label.toString()
                 assertEquals("the key of $label types one character", 1, key.codesCount)
                 if (typed in marks) {
-                    assertEquals("the mark U+%04X is shown on a dotted circle".format(typed.code), "\u25CC$typed", label)
+                    assertEquals("the mark U+%04X is shown on a kashida (tatweel) line".format(typed.code), "\u0640$typed\u0640", label)
                     assertTrue("drawn as one character, at the key text size", com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label))
                 } else {
                     assertEquals("any other character is shown as itself", typed.toString(), label)

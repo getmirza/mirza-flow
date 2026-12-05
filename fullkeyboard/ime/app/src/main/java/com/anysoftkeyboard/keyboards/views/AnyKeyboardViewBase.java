@@ -1542,8 +1542,14 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           fm = mLabelFontMetrics;
         } else {
           setPaintToKeyText(paint);
-          if (mTextFontMetrics == null) mTextFontMetrics = paint.getFontMetrics();
-          fm = mTextFontMetrics;
+          if (com.anysoftkeyboard.keyboards.AnyPopupKeyboard.mirzaIsMarkLabel(label)) {
+            // a vowel mark on its kashida: larger, so the mark is clear (owner, 5 Dec)
+            paint.setTextSize(paint.getTextSize() * 2.2f);
+            fm = paint.getFontMetrics();
+          } else {
+            if (mTextFontMetrics == null) mTextFontMetrics = paint.getFontMetrics();
+            fm = mTextFontMetrics;
+          }
         }
 
         if (EmojiUtils.isLabelOfEmoji(label)) {
