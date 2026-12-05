@@ -126,8 +126,8 @@ class MirzaClipboardPageTest {
         val b = page.shownItems.first { it.text == "b2" }
         tagged(page.view, b.id).single().performLongClick()
         tagged(page.view, "select-delete").single().performClick()
-        // Owner, 26 Nov 2026: pinned clips come first, so the pinned «a1» is above the newer «c3».
-        assertEquals(listOf("a1", "c3"), page.shownItems.map { it.text })
+        // Owner, 5 Dec 2026: pinned clips sit in a separate row at the end of the list, after the newer unpinned «c3».
+        assertEquals(listOf("c3", "a1"), page.shownItems.map { it.text })
         // «پاک کردن همه» (owner, 27 Nov: the trash in the header, as on Samsung's page) first asks.
         views(page.view).first { it.contentDescription == "پاک کردن همه" && it.isClickable }.performClick()
         assertTrue(texts(page.view).contains("همه جز سنجاق‌شده‌ها پاک شود؟"))

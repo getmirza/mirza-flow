@@ -142,14 +142,15 @@ class MirzaClipboardTilesTest {
     }
 
     @Test
-    fun `ن۵ three tiles on a line at 411 dp, from the right, pinned first, text up to five lines`() {
+    fun `ن۵ three tiles on a line at 411 dp, from the right, pinned in a separate row at the end, text up to five lines`() {
         val clipboard = clipboard("a1", "b2", "c3", "d4", "متن بلند ".repeat(80))
         clipboard.store.pin(clipboard.store.items.first { it.text == "b2" }.id, true)
         val page = page(clipboard)
-        assertEquals(listOf("b2", "متن بلند ".repeat(80), "d4", "c3", "a1"), page.shownItems.map { it.text })
+        assertEquals(listOf("متن بلند ".repeat(80), "d4", "c3", "a1", "b2"), page.shownItems.map { it.text })
         val lines = tilesInReadingOrder(page)
-        assertEquals("three on a line, then two", listOf(3, 2), lines.map { it.size })
+        assertEquals("unpinned on two lines (3, 1), then pinned on its own separate line (1)", listOf(3, 1, 1), lines.map { it.size })
         assertEquals("the reading order is the page's order", page.shownItems.map { it.id as Any }, lines.flatten().map { it.tag })
+        assertEquals("pinned section label is shown between recent and pinned rows", 1, tagged(page, MirzaClipboardPanel.PINNED_SECTION_TAG).size)
         val width = page.view.width
         for (t in lines.flatten()) {
             assertTrue("a tile is about a third of the page: ${t.width} of $width", t.width in (width * 3 / 10)..(width / 3))
@@ -157,12 +158,13 @@ class MirzaClipboardTilesTest {
         }
         assertEquals("tiles on one line are the same height", lines[0].map { it.height }.toSet().size, 1)
         assertTrue("the first tile is at the right edge", at(lines[0][0])[0] > width * 2 / 3 - dp(8))
-        val long = views(lines[0][1]).filterIsInstance<TextView>().single()
+        val long = views(lines[0][0]).filterIsInstance<TextView>().single()
         assertEquals(5, long.maxLines)
         assertEquals(android.text.TextUtils.TruncateAt.END, long.ellipsize)
         assertTrue("five lines are drawn: ${long.lineCount}", long.lineCount == 5)
-        assertEquals("the pinned tile has one small pin mark", 1, views(lines[0][0]).count { it.tag == "pin" })
-        assertTrue("no other tile has it", lines.flatten().drop(1).none { t -> views(t).any { it.tag == "pin" } })
+        val pinnedTile = lines.last().single()
+        assertEquals("the pinned tile has one small pin mark", 1, views(pinnedTile).count { it.tag == "pin" })
+        assertTrue("no other tile has it", lines.flatten().dropLast(1).none { t -> views(t).any { it.tag == "pin" } })
     }
 
     @Test
@@ -198,7 +200,7 @@ class MirzaClipboardTilesTest {
         assertEquals("۲ مورد", (tagged(page, "select-count").single() as TextView).text.toString())
         tagged(page, "select-pin").single().performClick()
         assertEquals(setOf("a1", "c3"), clipboard.store.items.filter { it.pinned }.map { it.text }.toSet())
-        assertEquals("pinned first", listOf("c3", "a1", "d4", "b2"), page.shownItems.map { it.text })
+        assertEquals("pinned last", listOf("d4", "b2", "c3", "a1"), page.shownItems.map { it.text })
         assertEquals("select mode ended", 1, tagged(page, "keys").size)
         // Delete two; a tap on a selected tile takes it out of the selection first.
         tile(page, "d4").performLongClick()
@@ -248,11 +250,12 @@ class MirzaClipboardTilesTest {
         clipboard.store.pin(clipboard.store.items.first { it.text == "a1" }.id, true)
         val page = page(clipboard, shots())
         val lines = tilesInReadingOrder(page)
-        assertEquals("pinned first, then the screenshot (newer than the texts), then the texts newest first",
-            listOf<Any>(page.shownItems[0].id, MirzaShotCard.TAG, page.shownItems[1].id, page.shownItems[2].id), lines.flatten().map { it.tag })
-        val first = lines[0][1]
-        assertEquals("a tile like the others", lines[0][0].width, first.width)
-        assertEquals(lines[0][0].height, first.height)
+        assertEquals("screenshot (newer than texts) and unpinned texts first, then pinned on its own row at the end",
+            listOf<Any>(MirzaShotCard.TAG, page.shownItems[0].id, page.shownItems[1].id, page.shownItems[2].id), lines.flatten().map { it.tag })
+        assertEquals("unpinned row (3), then pinned row (1)", listOf(3, 1), lines.map { it.size })
+        val first = lines[0][0]
+        assertEquals("a tile like the others", lines[0][1].width, first.width)
+        assertEquals(lines[0][1].height, first.height)
         val picture = views(first).filterIsInstance<ImageView>().single { it.tag == "thumb" }
         assertNotNull("the picture is drawn", picture.drawable)
         assertEquals("the picture fills its tile", first.width, picture.width)
@@ -281,8 +284,8 @@ class MirzaClipboardTilesTest {
         shadowOf(Looper.getMainLooper()).idle()
         layout(page)
         assertEquals("nothing is sent by the bookmark", sent, actions.size)
-        val kept = page.shownItems.first()
-        assertEquals("kept, pinned, first", shot.uri, kept.uri)
+        val kept = page.shownItems.last()
+        assertEquals("kept, pinned, last", shot.uri, kept.uri)
         assertTrue(kept.pinned)
         assertEquals(ClipKind.IMAGE, kept.kind)
         assertTrue("shown once: the kept item, not the newest screenshot again", tagged(page, MirzaShotCard.TAG).isEmpty())
@@ -368,7 +371,7 @@ class MirzaClipboardTilesTest {
             val page = page(clipboard)
             val tiles = tilesInReadingOrder(page).flatten()
             assertEquals(setOf(dp(MirzaClipboardPanel.TILE_DP)), tiles.map { it.height }.toSet())
-            val pinned = tiles.first()
+            val pinned = tiles.last()
             assertEquals("two buttons", 2, views(pinned).count { it.tag == "shape" })
             assertEquals("the pin mark", 1, views(pinned).count { it.tag == "pin" })
             for (v in views(pinned).filter { shown(it, pinned) && it !== pinned }) {

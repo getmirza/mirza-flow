@@ -64,11 +64,11 @@ class MirzaClipboardCardsTest {
     private val textField = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
 
     /**
-     * Owner, 26 Nov: pinned clips come first and stay there. «a1» is pinned; a newer copy «d4» goes below it, above
-     * the unpinned ones; the page lists the pinned card first.
+     * Owner, 5 Dec: pinned clips sit in a separate row at the end of the list. «a1» is pinned; a newer copy «d4»
+     * goes at the top of the recent items, and «a1» stays at the end.
      */
     @Test
-    fun `ک۱ a pinned card is listed first, above newer copies, and stays first after a new copy`() {
+    fun `ک۱ a pinned card is listed in a separate section at the end and stays there after a new copy`() {
         val clipboard = clipboard()
         for (t in listOf("a1", "b2", "c3")) { copy(t); clipboard.onStartInput(textField) }
         system.clearPrimaryClip()
@@ -76,9 +76,9 @@ class MirzaClipboardCardsTest {
         page.show(800, 0)
         assertEquals(listOf("c3", "b2", "a1"), page.shownItems.map { it.text })
         pinToggle(page, page.shownItems.first { it.text == "a1" })
-        assertEquals(listOf("a1", "c3", "b2"), page.shownItems.map { it.text })
+        assertEquals(listOf("c3", "b2", "a1"), page.shownItems.map { it.text })
         copy("d4"); clipboard.onStartInput(textField)
-        assertEquals("the pinned card stays first, the newest copy is next", listOf("a1", "d4", "c3", "b2"), page.shownItems.map { it.text })
+        assertEquals("newest unpinned copies first, pinned card at the end", listOf("d4", "c3", "b2", "a1"), page.shownItems.map { it.text })
     }
 
     /** A long press selects the tile, then the header's pin button pins or unpins it (owner, 27 Nov: as Samsung's page). */
@@ -134,18 +134,18 @@ class MirzaClipboardCardsTest {
      */
     @Test
     @Config(qualifiers = "w360dp-h740dp-xhdpi")
-    fun `ن۵ on a phone the clipboard cards stand in three columns, pinned first then newest, read from the right`() {
+    fun `ن۵ on a phone the clipboard cards stand in three columns, recent first then pinned at the end, read from the right`() {
         val clipboard = clipboard()
         for (t in listOf("a1", "b2", "c3", "d4", "e5")) { copy(t); clipboard.onStartInput(textField) }
         system.clearPrimaryClip()
         clipboard.store.pin(clipboard.store.items.first { it.text == "b2" }.id, true)
         val page = laidOut(clipboard)
-        assertEquals("pinned first, then newest first", listOf("b2", "e5", "d4", "c3", "a1"), page.shownItems.map { it.text })
+        assertEquals("recent unpinned first, then pinned at the end", listOf("e5", "d4", "c3", "a1", "b2"), page.shownItems.map { it.text })
 
         val width = page.view.width
         val cards = page.shownItems.map { card(page.view, it) }
         val lines = cards.groupBy { onScreen(it)[1] }.toSortedMap().values.toList()
-        assertEquals("three cards on a line, then two", listOf(3, 2), lines.map { it.size })
+        assertEquals("unpinned on two lines (3, 1), then pinned on its own separate line (1)", listOf(3, 1, 1), lines.map { it.size })
         // Line by line from the right: the page's order is the reading order.
         assertEquals(cards, lines.flatMap { line -> line.sortedByDescending { onScreen(it)[0] } })
         for (c in cards) {
@@ -154,7 +154,7 @@ class MirzaClipboardCardsTest {
         assertTrue("the first card is in the right third", onScreen(cards[0])[0] >= width * 3 / 5)
         assertTrue("the third card is in the left third", onScreen(cards[2])[0] + cards[2].width <= width * 2 / 5)
         assertEquals("cards on one line are the same height", cards[0].height, cards[1].height)
-        assertEquals("the pinned card keeps its mark", 1f, views(cards[0]).single { it.tag == "pin" }.alpha)
+        assertEquals("the pinned card keeps its mark", 1f, views(cards[4]).single { it.tag == "pin" }.alpha)
     }
 
     /** A long text is cut to a few lines, so one long copy never fills the page (owner, 27 Nov: five, as Samsung's tiles). */

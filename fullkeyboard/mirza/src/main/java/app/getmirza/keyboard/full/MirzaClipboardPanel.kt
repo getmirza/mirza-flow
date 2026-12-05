@@ -22,7 +22,8 @@ import app.getmirza.qalam.tr
  * Mirza's clipboard page (spec ک۱, ک۲, ک۴, ک۵, ن۵): it sits in the keys' frame like the emoji page, so the keyboard keeps
  * its height, and the tiles scroll. Owner, 27 Nov ("compare" with Samsung's page): one thin header (the keyboard icon
  * back to the keys, «کلیپ‌بورد», search, delete all) and under it only tiles, three side by side on a phone
- * ([columnsFor]), read from the right: pinned items first, then the rest newest first, the newest screenshot among
+ * ([columnsFor]), read from the right: recent unpinned items first (newest first, the newest screenshot among
+ * them by time), then pinned items in their own separate row(s) at the end of the list (owner, 5 Dec).
  * them by its time; every tile one size (owner, 28 Nov). A tap on a tile pastes it; a text's other shapes (digits,
  * a card number with or without spaces) are buttons on its tile. A screenshot: a tap sends it, its pencil crops it,
  * its bookmark keeps it. A long press selects it: the header then pins or deletes the selected tiles, and one selected tile
@@ -158,7 +159,7 @@ class MirzaClipboardPanel(
         val pictures = shots != null && !shots.isBlocked
         val all = items().filter { it.uri == null || pictures }
         if (filter != null && all.none { it.kind == filter }) filter = null
-        shownItems = MirzaClipHistory.pinnedFirst(MirzaClipHistory.filter(all, filter))
+        shownItems = MirzaClipHistory.pinnedLast(MirzaClipHistory.filter(all, filter))
         selected.retainAll(shownItems.map { it.id }.toSet())
         // The screenshot tile, or the access offer at first use; nothing in private mode or a password field, and not
         // among the items of one kind. A screenshot already kept (its bookmark) shows once, as the kept item.
@@ -180,14 +181,20 @@ class MirzaClipboardPanel(
         renderExtra(all)
         list.removeAllViews()
         val columns = columnsFor(context.resources.configuration.screenWidthDp)
-        // One grid of equal tiles (owner, 28 Nov): pinned first, then texts and the screenshot together, newest first.
-        val tiles = shownItems.map(::tile).toMutableList()
+        // Equal tiles (owner, 5 Dec): recent unpinned items + newest screenshot first, then pinned items on their own
+        // separate row(s) at the end of the list.
+        val (pinnedItems, unpinnedItems) = shownItems.partition { it.pinned }
+        val unpinnedTiles = unpinnedItems.map(::tile).toMutableList()
         if (shotTile != null) {
             val taken = (shotRow as? MirzaShots.PageRow.Newest)?.shot?.takenAt
-            val at = if (taken == null) 0 else shownItems.indexOfFirst { !it.pinned && it.copiedAt < taken }.let { if (it < 0) shownItems.size else it }
-            tiles.add(at, shotTile)
+            val at = if (taken == null) 0 else unpinnedItems.indexOfFirst { it.copiedAt < taken }.let { if (it < 0) unpinnedItems.size else it }
+            unpinnedTiles.add(at, shotTile)
         }
-        for (row in tiles.chunked(columns)) list.addView(gridRow(row, columns))
+        for (row in unpinnedTiles.chunked(columns)) list.addView(gridRow(row, columns))
+        if (pinnedItems.isNotEmpty()) {
+            if (unpinnedTiles.isNotEmpty()) list.addView(pinnedSectionHeader())
+            for (row in pinnedItems.map(::tile).chunked(columns)) list.addView(gridRow(row, columns))
+        }
         empty.text = when {
             all.isNotEmpty() -> ""
             // A direct way on, not "in settings" (alpha62): a tap turns the history on here; never in private mode or a
@@ -264,7 +271,7 @@ class MirzaClipboardPanel(
                 if (search != null && all.any { it.uri == null && it.kind != ClipKind.IMAGE }) {
                     add(button(DictR.drawable.sol_search, tr("جست‌وجو", "Search"), "search") {
                         view.visibility = View.GONE
-                        search.open { MirzaClipHistory.pinnedFirst(items()) }
+                        search.open { MirzaClipHistory.pinnedLast(items()) }
                     })
                 }
                 if (all.any { !it.pinned && it.id != SYSTEM_ID }) {
@@ -530,6 +537,18 @@ class MirzaClipboardPanel(
         clipboard.report("paste", source)
     }
 
+    /** Subtle label separating the pinned row(s) at the end of the list from the recent copies above. */
+    private fun pinnedSectionHeader(): View = TextView(context).apply {
+        tag = PINNED_SECTION_TAG
+        text = tr("سنجاق‌شده‌ها", "Pinned")
+        textSize = 12f
+        setTextColor(palette.icon)
+        alpha = 0.7f
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(context.dp(4), context.dp(6), context.dp(4), context.dp(4))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+    }
+
     private fun textButton(label: String, color: Int, onClick: (() -> Unit)?) = TextView(context).apply {
         text = label
         textSize = 13f
@@ -571,6 +590,9 @@ class MirzaClipboardPanel(
     companion object {
         /** The empty page with the history off: what is off and the tap that turns it on (alpha62). */
         val HISTORY_OFF_TAP: String get() = tr("سابقه‌ی کلیپ‌بورد خاموش است؛ برای روشن کردن بزنید.", "Clipboard history is off; tap to turn it on.")
+        /** The tag of the section label above pinned rows at the end of the list. */
+        const val PINNED_SECTION_TAG = "pinned-section"
+
         /** The id of the system clip shown before the history has it. */
         const val SYSTEM_ID = -1L
 

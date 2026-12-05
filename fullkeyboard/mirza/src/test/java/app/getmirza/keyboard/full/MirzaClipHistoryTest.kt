@@ -140,5 +140,6 @@ class MirzaClipHistoryTest {
             ClipItem(1, "oldest", ClipKind.TEXT, 10),
         )
         assertEquals(listOf("pinned old", "newest", "oldest"), MirzaClipHistory.pinnedFirst(items).map { it.text })
+        assertEquals(listOf("newest", "oldest", "pinned old"), MirzaClipHistory.pinnedLast(items).map { it.text })
     }
 }
