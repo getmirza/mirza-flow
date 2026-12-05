@@ -358,6 +358,24 @@ class MirzaCodeAndEditTest {
         assertEquals("the password field keeps the layout's digits", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
     }
 
+    @Test
+    fun `a terminal that says it is not a text field gets each key at once and no word help`() {
+        // Termux by default: inputType TYPE_NULL. Holding the word until space made typing there slow (5 Dec).
+        kb.open(EditorInfo().apply { packageName = "com.termux"; inputType = EditorInfo.TYPE_NULL })
+        kb.type("سلم")
+        assertEquals("each key reaches the terminal at once", "", kb.field.composingText)
+        assertEquals("سلم", kb.field.value)
+        kb.space()
+        assertEquals("no correction", "سلم ", kb.field.value)
+        assertEquals("nothing is offered for the word", emptyList<String>(), kb.service.strip())
+        assertEquals("not code mode by itself: the number row is still Persian", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
+
+        kb.field.appReplace("")
+        kb.open(app("com.example.notes"))
+        kb.type("سلم")
+        assertEquals("an ordinary text field still holds the word (the control of this test)", "سلم", kb.field.composingText)
+    }
+
     // ---- پ۱۸: math on long presses ----
 
     @Test
