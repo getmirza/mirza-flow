@@ -116,6 +116,8 @@ class MirzaSpellCheckTest {
     fun `service underlines unknown english and arabic words with matching locale and leaves known words clean`() {
         repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
         assertTrue("on English layout", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en"))
+        kb.settle()
+        kb.waitFor("en dict") { kb.service.knows("the") }
         write("hello", "qzxv")
         val enMarked = marked()
         assertEquals(listOf("qzxv"), enMarked.map { it.first })
@@ -123,6 +125,8 @@ class MirzaSpellCheckTest {
 
         repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("ar")) kb.press(KeyCodes.MODE_ALPHABET) }
         assertTrue("on Arabic layout", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("ar"))
+        kb.settle()
+        kb.waitFor("ar dict") { kb.service.knows("في") }
         write("مرحبا", "قزخث")
         val arMarked = marked().filter { it.first != "qzxv" }
         assertEquals(listOf("قزخث"), arMarked.map { it.first })
