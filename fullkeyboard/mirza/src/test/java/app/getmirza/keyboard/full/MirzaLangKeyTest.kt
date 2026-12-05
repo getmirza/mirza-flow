@@ -53,10 +53,10 @@ class MirzaLangKeyTest {
         assertTrue("on the $language letters: ${locale()}", locale().startsWith(language))
     }
 
-    private class Run(val text: String, val x: Float, val y: Float, val bold: Boolean)
+    internal class Run(val text: String, val x: Float, val y: Float, val bold: Boolean)
 
     /** A canvas that notes every piece of text drawn on it and where. */
-    private class Recorder(bitmap: Bitmap) : Canvas(bitmap) {
+    internal class Recorder(bitmap: Bitmap) : Canvas(bitmap) {
         val runs = mutableListOf<Run>()
         private var dx = 0f
         private var dy = 0f

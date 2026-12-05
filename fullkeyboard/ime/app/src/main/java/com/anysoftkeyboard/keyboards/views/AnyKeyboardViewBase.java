@@ -1665,6 +1665,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
           mHintTextFontMetrics = paint.getFontMetrics();
         }
 
+        // Mirza (owner, 5 Dec): the corner letter keeps a clear inset from the key's edges, 3dp
+        final float hintInset = 3f * getResources().getDisplayMetrics().density;
         final float hintX;
         final float hintY;
 
@@ -1674,7 +1676,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         // label location
         if (hintAlign == Gravity.START || hintAlign == Gravity.LEFT) { // the theme sends LEFT (3), never START
           paint.setTextAlign(Align.LEFT);
-          hintX = mKeyBackgroundPadding.left + 0.5f;
+          hintX = mKeyBackgroundPadding.left + 0.5f + hintInset;
         } else if (hintAlign == Gravity.CENTER_HORIZONTAL) {
           // center
           paint.setTextAlign(Align.CENTER);
@@ -1685,15 +1687,15 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         } else {
           // right
           paint.setTextAlign(Align.RIGHT);
-          hintX = key.width - mKeyBackgroundPadding.right - 0.5f;
+          hintX = key.width - mKeyBackgroundPadding.right - 0.5f - hintInset;
         }
 
         if (hintVAlign == Gravity.TOP) {
           // above
-          hintY = mKeyBackgroundPadding.top - mHintTextFontMetrics.top + 0.5f;
+          hintY = mKeyBackgroundPadding.top - mHintTextFontMetrics.top + 0.5f + hintInset;
         } else {
           // below
-          hintY = key.height - mKeyBackgroundPadding.bottom - mHintTextFontMetrics.bottom - 0.5f;
+          hintY = key.height - mKeyBackgroundPadding.bottom - mHintTextFontMetrics.bottom - 0.5f - hintInset;
         }
 
         canvas.drawText(hintText, hintX, hintY, paint);
