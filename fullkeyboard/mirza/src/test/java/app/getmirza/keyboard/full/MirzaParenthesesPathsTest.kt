@@ -64,6 +64,12 @@ class MirzaParenthesesPathsTest {
     /** One road that types a bracket: what it shows and how it types. */
     private data class Road(val name: String, val shown: Char, val type: () -> Unit)
 
+    /** Shows the phone pad's page [id]: a restart of the same field keeps the page it was on. */
+    private fun phonePage(id: String) {
+        if (kb.service.keys().keyboardId != id) kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        assertEquals(id, kb.service.keys().keyboardId)
+    }
+
     private fun letters(lang: String) = repeat(4) { if (language() != lang) kb.press(KeyCodes.MODE_ALPHABET) }
 
     /** The roads of the page shown now. Each one checks, when it runs, that its key is on the page. */
@@ -120,7 +126,9 @@ class MirzaParenthesesPathsTest {
             })
         }
         // A phone number is not Persian text: the pad writes what it shows.
-        pages += Page("phone pad", phone, "fa", {})
+        // The digits page has no bracket key since 5 Dec (its side key opens the signs page, which has «(» and «)»).
+        pages += Page("phone pad", phone, "fa", { phonePage("phone_symbols_keyboard") })
+        pages += Page("phone signs page", phone, "fa", { phonePage("phone_more_symbols_keyboard") })
 
         val wrong = ArrayList<String>()
         val perPage = LinkedHashMap<String, Int>()
@@ -137,7 +145,7 @@ class MirzaParenthesesPathsTest {
             assertTrue("$lang symbols page 1 has both bracket keys: $perPage", keys >= 2)
             assertTrue("$lang code page has its brackets: $perPage", perPage.getValue("$lang code page") >= 2)
         }
-        assertTrue("the phone pad's long press has its brackets: $perPage", perPage.getValue("phone pad") >= 2)
+        assertTrue("the phone signs page has its brackets: $perPage", perPage.getValue("phone signs page") >= 2)
         assertTrue("roads that skip the rule:\n" + wrong.joinToString("\n"), wrong.isEmpty())
     }
 }

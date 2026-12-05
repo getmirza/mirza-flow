@@ -447,9 +447,13 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ the number pad writes plain parentheses and no mark`() {
         kb.open(field(EditorInfo.TYPE_CLASS_PHONE))
-        kb.longPress('-'.code, '(')
+        // «(» and «)» are keys of the signs page (side key); «123» comes back to the digits
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        kb.press('('.code)
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
         kb.type("021")
-        kb.longPress('-'.code, ')')
+        kb.press(KeyCodes.KEYBOARD_CYCLE_INSIDE_MODE)
+        kb.press(')'.code)
         assertEquals("(021)", kb.field.value)
     }
 
