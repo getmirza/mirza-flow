@@ -546,4 +546,34 @@ class MirzaKeyLayoutTest {
         assertFalse("a tap on ط is not shift", shift.isInside(taa.x + 1, mid))
         assertTrue("a tap on ط is ط", taa.isInside(taa.x + 1, mid))
     }
+
+    // ---- No shift lock in Persian (owner, 5 Dec: «تو زبان انگلیسی چون حروف بزرگ دارد نیاز به لاک شدن شیفت وجود داره. اما تو
+    // فارسی وجود نداره!») ----
+
+    private fun doubleTapShift() {
+        kb.press(KeyCodes.SHIFT, waitForApp = false)
+        kb.press(KeyCodes.SHIFT, waitForApp = false)
+        kb.idle()
+    }
+
+    @Test
+    fun `in persian a double tap on shift does not lock it and shift serves one letter`() {
+        assertTrue("starts on Persian letters: ${locale()}", locale().startsWith("fa"))
+        doubleTapShift()
+        assertFalse("no lock in Persian", kb.service.keys().isShiftLocked)
+        assertFalse("the second tap turned shift off", kb.service.keys().isShifted)
+        kb.press(KeyCodes.SHIFT)
+        assertTrue("one tap turns shift on", kb.service.keys().isShifted)
+        kb.press('ط'.code)
+        assertFalse("shift served one letter and is off again", kb.service.keys().isShifted)
+        assertFalse("still no lock", kb.service.keys().isShiftLocked)
+    }
+
+    @Test
+    fun `in english a double tap on shift still locks it`() {
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue("on English letters: ${locale()}", locale().startsWith("en"))
+        doubleTapShift()
+        assertTrue("caps lock in English", kb.service.keys().isShiftLocked)
+    }
 }

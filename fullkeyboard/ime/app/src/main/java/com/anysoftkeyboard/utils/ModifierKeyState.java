@@ -46,6 +46,13 @@ public class ModifierKeyState {
 
   private final boolean mSupportsLockedState;
 
+  /** Mirza (5 Dec): false where the letters have no capitals (Persian), so a double tap or long press does not lock. */
+  private boolean mMirzaLockAllowed = true;
+
+  public void setMirzaLockAllowed(boolean allowed) {
+    mMirzaLockAllowed = allowed;
+  }
+
   public ModifierKeyState(boolean supportsLockedState) {
     mSupportsLockedState = supportsLockedState;
   }
@@ -81,7 +88,7 @@ public class ModifierKeyState {
     } else {
       switch (mLogicalState) {
         case INACTIVE:
-          if (mSupportsLockedState
+          if (mSupportsLockedState && mMirzaLockAllowed
               && longPressTime < (SystemClock.elapsedRealtime() - mPressTime)) {
             mLogicalState = LOCKED;
           } else {
@@ -91,7 +98,7 @@ public class ModifierKeyState {
           mConsumed = false;
           break;
         case ACTIVE:
-          if (mSupportsLockedState
+          if (mSupportsLockedState && mMirzaLockAllowed
               && doubleClickTime > (SystemClock.elapsedRealtime() - mActiveStateStartTime)) {
             mLogicalState = LOCKED;
           } else {
