@@ -194,6 +194,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaOneSystemEntry.start(this)
         // A keyboard started after the phone's look changed takes the theme of now before its first view (review of alpha74).
         MirzaLook.apply(this)
+        // Owner, 6 Dec 2026: a corrected word is only corrected in place; the engine's pop text is off for everyone.
+        com.anysoftkeyboard.ime.AnySoftKeyboardPopText.sMirzaNoPopText = true
         super.onCreate()
         MirzaPacks.installTables()
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread

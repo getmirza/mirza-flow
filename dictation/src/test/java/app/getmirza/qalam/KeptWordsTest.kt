@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,5 +86,64 @@ class KeptWordsTest {
         assertTrue(KeptWords.count(short) in 8 until KeptWords.MIN_WORDS)
         assertFalse(KeptWords.enough(short, "فردا ساعت ده"))
         assertTrue(KeptWords.enough(short, "فردا ساعت ده صبح جلسه داریم؛ لطفاً همه سر وقت بیایید و گزارش هفتگی را بیاورید."))
+    }
+
+    // Owner, 6 Dec 2026: spoken structure commands are turned into line breaks and lists by the cleanup, so they are
+    // not lost words when they stand in the raw text.
+    private val ownerRaw = "سلام برای این مطلب دو تا موضوع داره یکی اینکه ببینیم چراییش رو چه شکلی می‌خوایم مطرح بکنیم و تو چراییش بیایم دو هم تو پاراگراف دوم بنویس که چیستی موضوع رو هم باید باز کنیم به نظرم یک پاراگراف سوم هم بذار سه چگونگیش رو هم بحث کنیم"
+    private val ownerCleaned = "سلام، برای این مطلب دو تا موضوع داره.\n۱. اینکه ببینیم چراییش رو چه شکلی می‌خوایم مطرح بکنیم و تو چراییش بیایم.\n۲. «چیستی» موضوع رو هم باید باز کنیم.\n۳. «چگونگیش» رو هم بحث کنیم."
+
+    /** Ten sentences of plain talk, then the same spoken commands (the guard's shares are counted on the whole). */
+    private val commandRaw = "اینتر خط بعدی پاراگراف بعدی برو پاراگراف بعدی پاراگراف جدید برو خط بعدی این پاراگراف بعدیه " +
+        "تاپیک اول بنویس که فهرست موضوع دوم هم یک پاراگراف سوم بنویس که دوباره می‌گم نه صبر کن ببخشید منظورم از اول اینو دوباره"
+    private val plain = "امروز صبح رفتم اداره و گزارش فروش ماه گذشته را به مدیر دادم و او گفت که باید هفته آینده جلسه بگذاریم"
+
+    @Test
+    fun `the owner's dictation full of structure commands is kept`() {
+        assertTrue(KeptWords.enough(ownerRaw, ownerCleaned))
+    }
+
+    @Test
+    fun `many command words in the raw text are not lost words`() {
+        assertTrue(KeptWords.enough("$plain $commandRaw $plain", "$plain.\n$plain."))
+        assertTrue(KeptWords.enough("$commandRaw $plain $commandRaw", "$plain."))
+    }
+
+    @Test
+    fun `an answer that lost real content with the same commands is not enough`() {
+        assertFalse(KeptWords.enough("$plain $commandRaw $plain", "امروز صبح رفتم."))
+        assertFalse(KeptWords.enough(ownerRaw, "سلام، برای این مطلب دو تا موضوع داره.\n۱. اینکه ببینیم."))
+        assertFalse(KeptWords.enough("$commandRaw $plain $plain", "$plain."))
+    }
+
+    @Test
+    fun `an answer cut at the end with the same commands is not enough`() {
+        val words = ownerCleaned.split(" ")
+        assertFalse(KeptWords.enough(ownerRaw, words.take(words.size * 2 / 3).joinToString(" ")))
+        assertFalse(KeptWords.enough(ownerRaw, words.take(words.size * 3 / 4).joinToString(" ")))
+    }
+
+    @Test
+    fun `a raw text of only commands is not met by an apology or any other text`() {
+        val only = "خط بعدی ".repeat(10)
+        val apology = "متاسفانه نمی توانم این درخواست را انجام دهم"
+        assertFalse(KeptWords.enough(only, apology))
+        assertFalse(KeptWords.enough("خط بعدی ".repeat(5), apology)) // 10 words: the short path
+        assertTrue(KeptWords.enough("", ""))
+    }
+
+    @Test
+    fun `from 8 to 19 words the commands are not counted among the words to keep`() {
+        val raw = "اینتر فردا ساعت ده خط بعدی جلسه داریم پاراگراف بعدی لطفا برو خط بعدی"
+        assertEquals(14, KeptWords.count(raw))
+        assertTrue(KeptWords.enough(raw, "فردا ساعت ده جلسه داریم لطفا"))
+        assertFalse(KeptWords.enough(raw, "فردا ساعت"))
+    }
+
+    @Test
+    fun `ordinary uses of the command words still count, and a lost fifth is refused`() {
+        val sentences = (1..5).map { "موضوع اول از اول هفته فهرست خرید ببخشید قیمت خانه شماره $it را بررسی کردیم و بعد نتیجه را نوشتیم" }
+        assertTrue(KeptWords.enough(sentences.joinToString(" "), sentences.joinToString(" ")))
+        assertFalse(KeptWords.enough(sentences.joinToString(" "), (sentences.take(2) + sentences.drop(3)).joinToString(" ")))
     }
 }
