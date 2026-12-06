@@ -482,3 +482,21 @@ Not a keyboard change: test code, test data, two test dependencies and `includeA
 - Screen size: one 411 dp portrait layout at mdpi.
 - Whether the 300 sentences represent what Mirza users write: Tatoeba is short, often translated everyday text;
   PerDT is mixed formal prose. Neither is chat-style Persian.
+
+## Step 2 (6 Dec 2026): whole-path shape ranking for swipe
+
+`GestureTypingDetector.rankByShape`: the corner step keeps 16 candidates; each is ranked again by the mean distance
+between the finger's path and the word's key-centre path, both resampled to 32 points (free 0.2 key, weight 16 px).
+Sweep over weight 2-32 and free 0.2/0.5 and frequency factor 0.5/1.0/1.5: 8-32 are one plateau; 1.5 dp stays best.
+
+| Number | Before | After |
+|---|---|---|
+| Persian 200, exact top 1 / top 3 | 90.5 / 94.5 | 93.5 / 96.0 |
+| Persian 200, moved 0.25, top 1 / top 3 | 79.3 / 85.3 | 85.0 / 87.2 |
+| Monkeytype Persian, exact / moved top 1 | 69.7 / 57.3 | 83.1 / 72.5 |
+| Monkeytype Persian_1k, exact / moved top 1 | 74.2 / 61.7 | 86.3 / 76.6 |
+| Monkeytype English, exact / moved top 1 | 81.8 / 71.2 | 88.4 / 79.6 |
+| Monkeytype English_1k, exact / moved top 1 | 81.1 / 63.7 | 87.9 / 73.9 |
+
+Weights were tuned on the 200-word list, the monkeytype lists were not used for tuning. Synthetic paths, not a real
+finger (human gate).

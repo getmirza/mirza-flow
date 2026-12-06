@@ -141,12 +141,13 @@ class TypingQualityBenchTest {
         // A7 (26 Nov): swipe candidates ranked by letter coverage too; the plan's target is 9 of 10 common words.
         assertTrue("the app's swipe coverage ranking is the benched one (8, 1.5)",
             GestureTypingDetector.sMirzaCoverageFactor == 8.0 && GestureTypingDetector.sMirzaCoverageTolerance == 1.5)
-        floor("Persian 200 swipe, exact path, top 1", 100.0 * clean.top1 / clean.words, 90.0)
-        floor("Persian 200 swipe, moved 0.25 key width, top 1", 100.0 * jitter.sumOf { it.top1 } / jitter.sumOf { it.words }, 78.0)
-        floor("Persian 200 swipe, moved 0.25 key width, top 3", 100.0 * jitter.sumOf { it.top3 } / jitter.sumOf { it.words }, 84.0)
+        assertTrue("the app's swipe shape ranking is the benched one (16, 0.2)", GestureTypingDetector.sMirzaShapeFactor == 16.0 && GestureTypingDetector.sMirzaShapeFree == 0.2)
+        floor("Persian 200 swipe, exact path, top 1", 100.0 * clean.top1 / clean.words, 92.0)
+        floor("Persian 200 swipe, moved 0.25 key width, top 1", 100.0 * jitter.sumOf { it.top1 } / jitter.sumOf { it.words }, 83.0)
+        floor("Persian 200 swipe, moved 0.25 key width, top 3", 100.0 * jitter.sumOf { it.top3 } / jitter.sumOf { it.words }, 86.0)
         // The monkeytype floors need the fetched lists (scripts/typing_bench/fetch_monkeytype.py); without them they are skipped.
-        numbers["persian exact top 1"]?.let { floor("monkeytype persian swipe, exact path, top 1", it, 68.0) }
-        numbers["english exact top 1"]?.let { floor("monkeytype english swipe, exact path, top 1", it, 80.0) }
+        numbers["persian exact top 1"]?.let { floor("monkeytype persian swipe, exact path, top 1", it, 81.0) }
+        numbers["english exact top 1"]?.let { floor("monkeytype english swipe, exact path, top 1", it, 86.0) }
     }
 
     private fun StringBuilder.metric(label: String, vararg values: String) =

@@ -76,6 +76,21 @@ public class GestureTypingDetector {
   /** Mirza (A7): free distance around a key, in halves of the key's smaller side (1 = inside the key). */
   public static volatile double sMirzaCoverageTolerance = 1;
 
+  /**
+   * Mirza (step 2, owner 6 Dec 2026): weight of the whole-path shape distance (px per resampled point, mean) added to
+   * the best candidates' weights. 0 = off. The corner comparison only sees sharp turns; this one compares the finger's
+   * whole path with the word's path through its key centres, point by point.
+   */
+  public static volatile double sMirzaShapeFactor = 0;
+
+  /** The shape distance of a point within this share of the key's smaller side costs nothing. */
+  public static volatile double sMirzaShapeFree = 0.35;
+
+  /** How many candidates the corner step keeps for the shape step to rank again (never fewer than the list asked). */
+  public static volatile int sMirzaShapePool = 16;
+
+  private static final int SHAPE_POINTS = 32;
+
   // How far away do two points of the gesture have to be (distance squared)?
   private final int mMinPointDistanceSquared;
 
@@ -511,6 +526,7 @@ public class GestureTypingDetector {
     }
 
     mCandidateWeights.clear();
+    final int pool = sMirzaShapeFactor > 0 ? Math.max(mMaxSuggestions, sMirzaShapePool) : mMaxSuggestions;
 
     // Iterate only over keys within proximity threshold and process their words
     for (Map.Entry<Keyboard.Key, CompactWordList> entry : mWordsByStartKey.entrySet()) {
@@ -569,10 +585,10 @@ public class GestureTypingDetector {
         // skipped every later word, even an exact path, once the list held frequent words.
         final double frequencyBonus = mFrequencyFactor * ((double) wordFrequencies[wordIndex]);
         final double failFastThreshold =
-            (mCandidateWeights.size() >= mMaxSuggestions)
+            (mCandidateWeights.size() >= pool)
                 ? Math.min(
                     MINIMUM_DISTANCE_FILTER,
-                    mCandidateWeights.get(mMaxSuggestions - 1)
+                    mCandidateWeights.get(pool - 1)
                         + frequencyBonus
                         - proximityPenalty
                         - endProximityPenalty)
@@ -598,18 +614,23 @@ public class GestureTypingDetector {
           candidateDistanceSortedIndex++;
         }
 
-        if (candidateDistanceSortedIndex < mMaxSuggestions) {
+        if (candidateDistanceSortedIndex < pool) {
           mCandidateWeights.add(candidateDistanceSortedIndex, finalWeight);
           mCandidates.add(candidateDistanceSortedIndex, new String(words[wordIndex]));
-          if (mCandidateWeights.size() > mMaxSuggestions) {
-            mCandidateWeights.remove(mMaxSuggestions);
-            mCandidates.remove(mMaxSuggestions);
+          if (mCandidateWeights.size() > pool) {
+            mCandidateWeights.remove(pool);
+            mCandidates.remove(pool);
           }
         }
       }
     }
 
     if (sMirzaCoverageFactor > 0 && mCandidates.size() > 1) rankByCoverage(sMirzaCoverageFactor);
+    if (sMirzaShapeFactor > 0 && mCandidates.size() > 1) rankByShape(sMirzaShapeFactor);
+    while (mCandidates.size() > mMaxSuggestions) {
+      mCandidates.remove(mCandidates.size() - 1);
+      mCandidateWeights.remove(mCandidateWeights.size() - 1);
+    }
     return mCandidates;
   }
 
@@ -619,6 +640,84 @@ public class GestureTypingDetector {
    */
   public ArrayList<Double> getCandidateWeights() {
     return new ArrayList<>(mCandidateWeights);
+  }
+
+  /** Mirza (step 2): adds factor x the whole-path shape distance to each candidate's weight and sorts again (stable). */
+  private void rankByShape(double factor) {
+    final int count = mWorkspaceData.mCurrentGestureArraySize;
+    if (count < 2) return;
+    final double[] user = resample(mWorkspaceData.mCurrentGestureXs, mWorkspaceData.mCurrentGestureYs, count);
+    if (user == null) return;
+    final int n = mCandidates.size();
+    final Integer[] order = new Integer[n];
+    final double[] weights = new double[n];
+    for (int i = 0; i < n; i++) {
+      order[i] = i;
+      weights[i] = mCandidateWeights.get(i) + factor * shapeDistance(user, mCandidates.get(i));
+    }
+    java.util.Arrays.sort(order, (a, b) -> Double.compare(weights[a], weights[b]));
+    final ArrayList<String> words = new ArrayList<>(n);
+    for (int i = 0; i < n; i++) words.add(mCandidates.get(order[i]));
+    mCandidates.clear();
+    mCandidates.addAll(words);
+    mCandidateWeights.clear();
+    for (int i = 0; i < n; i++) mCandidateWeights.add(weights[order[i]]);
+  }
+
+  /** Mean distance (px, less the free share of the key size) between the resampled user path and the word's key-centre path. */
+  private double shapeDistance(double[] user, String word) {
+    final int[] xs = new int[word.length()];
+    final int[] ys = new int[word.length()];
+    int m = 0;
+    Keyboard.Key lastKey = null;
+    double keySize = 0;
+    for (int c = 0; c < word.length(); c++) {
+      final char ch = word.charAt(c);
+      if (ch == '\u200C') continue;
+      Keyboard.Key key = mKeysByCharacter.get(Character.toLowerCase(ch));
+      if (key == null) key = mKeysByCharacter.get(Dictionary.toLowerCase(ch));
+      if (key == null || key == lastKey) continue;
+      lastKey = key;
+      xs[m] = Keyboard.Key.getCenterX(key);
+      ys[m] = Keyboard.Key.getCenterY(key);
+      keySize = Math.min(key.width, key.height);
+      m++;
+    }
+    if (m == 0) return 0;
+    if (m < 2) return 0; // one key: no shape to compare
+    final double[] ideal = resample(xs, ys, m);
+    if (ideal == null) return 0;
+    final double free = sMirzaShapeFree * keySize;
+    double total = 0;
+    for (int i = 0; i < SHAPE_POINTS; i++) {
+      final double dx = user[2 * i] - ideal[2 * i];
+      final double dy = user[2 * i + 1] - ideal[2 * i + 1];
+      total += Math.max(0, Math.sqrt(dx * dx + dy * dy) - free);
+    }
+    return total / SHAPE_POINTS;
+  }
+
+  /** SHAPE_POINTS points spaced evenly along the polyline (x0,y0,x1,y1...); null for a path of no length. */
+  private static double[] resample(int[] xs, int[] ys, int count) {
+    double length = 0;
+    for (int i = 1; i < count; i++) length += Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+    final double[] out = new double[2 * SHAPE_POINTS];
+    if (length <= 0) return null;
+    final double step = length / (SHAPE_POINTS - 1);
+    int seg = 1;
+    double walked = 0; // length up to the start of segment [seg-1, seg]
+    for (int k = 0; k < SHAPE_POINTS; k++) {
+      final double target = k * step;
+      while (seg < count - 1 && walked + Math.hypot(xs[seg] - xs[seg - 1], ys[seg] - ys[seg - 1]) < target) {
+        walked += Math.hypot(xs[seg] - xs[seg - 1], ys[seg] - ys[seg - 1]);
+        seg++;
+      }
+      final double segLen = Math.hypot(xs[seg] - xs[seg - 1], ys[seg] - ys[seg - 1]);
+      final double t = segLen == 0 ? 0 : Math.min(1, Math.max(0, (target - walked) / segLen));
+      out[2 * k] = xs[seg - 1] + t * (xs[seg] - xs[seg - 1]);
+      out[2 * k + 1] = ys[seg - 1] + t * (ys[seg] - ys[seg - 1]);
+    }
+    return out;
   }
 
   /** Mirza (A7): adds [factor] x the letter coverage distance to each candidate's weight and sorts again (stable). */
