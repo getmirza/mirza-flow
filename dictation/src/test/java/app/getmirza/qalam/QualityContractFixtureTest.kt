@@ -149,7 +149,7 @@ class QualityContractFixtureTest {
         }
         rig.posts.items().single().expectNumbers(
             "swipe_chars" to 3, "swipe_attempts" to 1, "swipe_inserted" to 1, "swipe_unknown" to 1,
-            "swipe_accepted" to 0, "swipe_corrected" to 0, "swipe_deleted" to 0, "window_ms" to 400,
+            "swipe_accepted" to 0, "swipe_corrected" to 0, "swipe_deleted" to 0, "window_ms" to 200,
         )
     }
 

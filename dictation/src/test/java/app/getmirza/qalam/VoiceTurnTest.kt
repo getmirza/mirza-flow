@@ -24,6 +24,13 @@ class VoiceTurnTest {
         assertEquals("voice", s.kind)
     }
 
+    @Test fun secondEditNeverRepeatsAStage() {
+        val v = turn()
+        v.start(); v.result(); v.editEnter(); v.backToTyping(); v.editEnter(); v.backToTyping()
+        v.inserted(true, "11-30")
+        assertEquals(listOf("start", "result", "edit_enter", "back_to_typing", "insert_edited"), out.single().stages)
+    }
+
     @Test fun editThenBackToTypingThenInsertEdited() {
         val v = turn()
         v.start(); v.result(); v.editEnter(); v.backToTyping()

@@ -32,11 +32,14 @@ class VoiceTurn(
 
     /** Mirza's own editing surface only (full keyboard). */
     fun editEnter() {
-        if (!done && stages.lastOrNull() in setOf("result", "back_to_typing")) stages += "edit_enter"
+        if (!done && "edit_enter" !in stages && stages.lastOrNull() in setOf("result", "back_to_typing")) {
+            stages += "edit_enter"
+        }
     }
 
+    /** Each stage at most once per turn (the backend rejects repeats): a second edit keeps the first occurrence. */
     fun backToTyping() {
-        if (!done && stages.lastOrNull() == "edit_enter") stages += "back_to_typing"
+        if (!done && "back_to_typing" !in stages && stages.lastOrNull() == "edit_enter") stages += "back_to_typing"
     }
 
     /** [changePctBucket] (see [changeBucket]) is kept only when the text was edited first. */
