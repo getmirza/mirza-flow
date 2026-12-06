@@ -345,13 +345,13 @@ class AccountActivity : android.app.Activity() {
                     )
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 addView(
-                    text(tr("همه‌چیز آماده است", "Everything is ready"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
+                    text(tr("همه‌چیز روبه‌راه است", "Everything is ready"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary),
                     LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
                 )
             })
             setupText.text = tr(
-                "می‌توانید از کیبرد صوتی میرزا در همه‌ی برنامه‌ها استفاده کنید. حرف بزنید تا تایپ شود.",
-                "You can use Mirza Voice Keyboard in all apps. Just speak to type.",
+                "برو در هر برنامه‌ای که می‌خواهی از کیبرد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.",
+                "Go use Mirza Voice Keyboard in any app; just speak to type.",
             )
             setupText.setTextColor(MirzaTokens.textSecondary)
             heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })

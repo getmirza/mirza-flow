@@ -147,9 +147,9 @@ class MirzaSettingsReviewTest {
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
-        assertTrue("ready hero card shown when all setup is complete: $t", t.contains("همه‌چیز آماده است"))
-        assertTrue("ready body copy shown: $t", t.any { it.contains("حرف بزنید تا تایپ شود") })
-        val readyLabel = views(activity.window.decorView).first { it is TextView && it.text.toString() == "همه‌چیز آماده است" }
+        assertTrue("ready hero card shown when all setup is complete: $t", t.contains("همه‌چیز روبه‌راه است"))
+        assertTrue("ready body copy shown: $t", t.any { it.contains("برو در هر برنامه‌ای") && it.contains("حرف بزن تا تایپ شود") })
+        val readyLabel = views(activity.window.decorView).first { it is TextView && it.text.toString() == "همه‌چیز روبه‌راه است" }
         assertTrue("ready hero card is not clickable", generateSequence(readyLabel) { it.parent as? View }.none { it.isClickable })
         val card = t.indexOf("یک ساعت دیکته‌ی آنلاین رایگان")
         assertTrue(t.toString(), card >= 0)
@@ -169,7 +169,7 @@ class MirzaSettingsReviewTest {
         idle()
         val t = texts(activity.window.decorView)
         assertTrue("hero CTA button shown: $t", t.contains("دادن اجازه‌ی میکروفون"))
-        assertFalse("ready state not shown while setup is incomplete: $t", t.contains("همه‌چیز آماده است"))
+        assertFalse("ready state not shown while setup is incomplete: $t", t.contains("همه‌چیز روبه‌راه است"))
         assertFalse("status card hides competing sign-in button while compact: $t", t.contains("ورود"))
     }
 

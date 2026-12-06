@@ -2897,11 +2897,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
     }
 
-    /** The code-mode row shows on the code page (the person's switch) and as the offer in a terminal app. */
+    /** The code-mode row shows on the code page, while code mode is on for this app, as the offer in a terminal app, or while Ctrl/Alt is armed. */
     private fun syncCodeRow() {
         val armed = armedOnLetters
-        if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt) else codeChip?.bind(codeChoice, offer = codeOffered && !codePageOpen)
-        topBar?.showCode(codePageOpen || codeOffered || armed, overSuggestions = armed)
+        if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt)
+        else codeChip?.bind(codeChoice, offer = (codeOffered || codeChoice) && !codePageOpen)
+        topBar?.showCode(codePageOpen || codeChoice || codeOffered || armed, overSuggestions = armed)
     }
 
     /** پ۱۷: in code mode nothing is predicted, corrected or completed; the engine writes each key as it is. */

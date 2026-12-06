@@ -217,12 +217,12 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
         addView(close, LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT))
     }
 
-    /** [on]: code mode is the person's choice for this app; [offer]: the keyboard's offer, which can be closed. */
+    /** [on]: code mode is the person's choice for this app; [offer]: shows the close button (to dismiss an offer or turn code mode off). */
     fun bind(on: Boolean, offer: Boolean) {
         val text = name(on)
         switch.text = text
         switch.contentDescription = text
-        close.contentDescription = tr("نه، ممنون", "No, thanks")
+        close.contentDescription = if (on) tr("خاموش کردن حالت کد", "Turn off code mode") else tr("نه، ممنون", "No, thanks")
         close.visibility = if (offer) View.VISIBLE else View.GONE
     }
 

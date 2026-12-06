@@ -375,6 +375,22 @@ class MirzaCodeAndEditTest {
     }
 
     @Test
+    fun `پ۱۷ while code mode is on, the top bar keeps a visible chip on letters so one tap turns it off`() {
+        kb.open(app("com.example.chat"))
+        kb.press(MirzaCodeKeys.CODE_PAGE)
+        kb.tap(bar(), switchName(false))
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE) // back to normal letters
+        assertFalse("predictions off while code mode is on", kb.service.isPredictionOnForTests())
+        assertEquals("code mode chip stays visible on letters", View.VISIBLE, kb.views(bar()).first { it.contentDescription == switchName(true) }.visibility)
+        val close = kb.views(bar()).first { it.contentDescription == tr("خاموش کردن حالت کد", "Turn off code mode") }
+        assertEquals("close button visible to turn code mode off", View.VISIBLE, close.visibility)
+        close.performClick()
+        kb.idle()
+        assertTrue("predictions immediately restored", kb.service.isPredictionOnForTests())
+        assertEquals("Persian digits restored", "۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
+    }
+
+    @Test
     fun `a terminal that says it is not a text field gets each key at once and no word help`() {
         // Termux by default: inputType TYPE_NULL. Holding the word until space made typing there slow (5 Dec).
         kb.open(EditorInfo().apply { packageName = "com.termux"; inputType = EditorInfo.TYPE_NULL })
