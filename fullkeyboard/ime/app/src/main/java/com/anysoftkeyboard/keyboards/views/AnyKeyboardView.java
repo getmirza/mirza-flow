@@ -179,6 +179,24 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   /** This touch went down on «۱۲۳» over the letters: it may slide to a symbol, so it is never a swipe gesture. */
   private boolean mSymbolsSlideTouch;
 
+  /**
+   * Mirza (owner, 6 Dec 2026): disable legacy whole-keyboard swipe actions (which stole fast letter swipes and
+   * switched language or symbols); keep backspace delete-word and space slide.
+   */
+  public static volatile boolean sMirzaDisableKeyboardSwipes = false;
+  private boolean mMirzaDeleteSwipeTouch;
+
+  private boolean isDeleteKeyAt(float x, float y) {
+    final AnyKeyboard keyboard = getKeyboard();
+    if (keyboard == null) return false;
+    final int ix = (int) x;
+    final int iy = (int) y;
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      if (key.getPrimaryCode() == KeyCodes.DELETE && key.isInside(ix, iy)) return true;
+    }
+    return false;
+  }
+
   private boolean isSymbolsSlideStart(float x, float y) {
     final MirzaSymbolsSlide slide = sMirzaSymbolsSlide;
     final Keyboard keyboard = getKeyboard();
@@ -535,7 +553,10 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
 
     PointerTracker pointerTracker = getPointerTracker(me);
     spaceLongPressOnRelease(me, pointerTracker);
-    if (action == MotionEvent.ACTION_DOWN) mSymbolsSlideTouch = isSymbolsSlideStart(me.getX(), me.getY());
+    if (action == MotionEvent.ACTION_DOWN) {
+      mSymbolsSlideTouch = isSymbolsSlideStart(me.getX(), me.getY());
+      mMirzaDeleteSwipeTouch = sMirzaDisableKeyboardSwipes && isDeleteKeyAt(me.getX(), me.getY());
+    }
     mGestureTypingPathShouldBeDrawn = pointerTracker.isInGestureTyping();
     mGestureDrawingHelper.handleTouchEvent(me);
     // Gesture detector must be enabled only when mini-keyboard is not
@@ -544,6 +565,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         && !mGestureTypingPathShouldBeDrawn
         && !mSpaceSlideCandidate // Mirza: a sideways touch on space is a tap or a cursor slide, never a swipe
         && !mSymbolsSlideTouch // Mirza: a slide from «۱۲۳» goes to a key, it is not a swipe
+        && (!sMirzaDisableKeyboardSwipes || mMirzaDeleteSwipeTouch) // Mirza: fast letter swipes must never switch language or symbols
         && mGestureDetector.onTouchEvent(me)) {
       Logger.d(TAG, "Gesture detected!");
       mKeyPressTimingHandler.cancelAllMessages();

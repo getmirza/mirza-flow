@@ -198,6 +198,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaDisableKeyboardSwipes = true // owner, 6 Dec: fast letter swipes never trigger legacy language/symbol switches
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = symbolsSlide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position

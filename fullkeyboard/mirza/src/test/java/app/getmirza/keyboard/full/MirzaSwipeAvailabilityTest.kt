@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.PowerManager
 import android.os.SystemClock
 import android.text.InputType
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -11,6 +12,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.qalam.Monitoring
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.AnyKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.rx.TestRxSchedulers
@@ -269,5 +271,50 @@ class MirzaSwipeAvailabilityTest {
             assertFalse(t, t.contains('ۀ') || t.contains("هٔ"))
             assertTrue(t, t.length <= 60)
         }
+    }
+
+    @Test
+    fun `fast horizontal flick across letters never switches language or symbols while backspace swipe still deletes word`() {
+        kb.attachWindow()
+        val view = kb.service.inputView as View
+        fun lang() = kb.service.keys().defaultDictionaryLocale.orEmpty().substringBefore('_').substringBefore('-')
+        fun fastFlick(startX: Float, endX: Float, y: Float) {
+            val down = SystemClock.uptimeMillis()
+            val e0 = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, startX, y, 0)
+            view.dispatchTouchEvent(e0); e0.recycle()
+            for (i in 1..4) {
+                val t = down + i * 5L
+                val x = startX + (endX - startX) * i / 4f
+                val em = MotionEvent.obtain(down, t, MotionEvent.ACTION_MOVE, x, y, 0)
+                view.dispatchTouchEvent(em); em.recycle()
+            }
+            val eu = MotionEvent.obtain(down, down + 25L, MotionEvent.ACTION_UP, endX, y, 0)
+            view.dispatchTouchEvent(eu); eu.recycle()
+            kb.idle(50)
+        }
+
+        val leftKey = kb.service.keys().keys.first { it.primaryCode == 'ش'.code }
+        val rightKey = kb.service.keys().keys.first { it.primaryCode == 'ک'.code }
+        val rowY = Keyboard.Key.getCenterY(leftKey).toFloat()
+
+        assertEquals("fa", lang())
+        // Fast flick left -> right across letter row (< 40ms): previously triggered legacy onSwipeRight -> switched language!
+        fastFlick(Keyboard.Key.getCenterX(leftKey).toFloat(), Keyboard.Key.getCenterX(rightKey).toFloat(), rowY)
+        assertEquals("fast flick right on letters must keep Persian", "fa", lang())
+        assertTrue("fast flick right on letters must keep alphabet mode", kb.service.keys().keys.any { it.primaryCode == 'ش'.code })
+
+        // Fast flick right -> left across letter row (< 40ms): previously triggered legacy onSwipeLeft -> switched to symbols!
+        fastFlick(Keyboard.Key.getCenterX(rightKey).toFloat(), Keyboard.Key.getCenterX(leftKey).toFloat(), rowY)
+        assertEquals("fast flick left on letters must keep Persian", "fa", lang())
+        assertTrue("fast flick left on letters must keep alphabet mode", kb.service.keys().keys.any { it.primaryCode == 'ش'.code })
+
+        // Backspace swipe-left still deletes the previous word.
+        val prefix = kb.field.value
+        kb.type(" سلام دنیا")
+        val del = kb.service.keys().keys.first { it.primaryCode == KeyCodes.DELETE }
+        val delX = Keyboard.Key.getCenterX(del).toFloat()
+        val delY = Keyboard.Key.getCenterY(del).toFloat()
+        fastFlick(delX, delX - 240f, delY)
+        assertEquals("backspace swipe-left must still delete last word", "$prefix سلام ", kb.field.value)
     }
 }
