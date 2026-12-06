@@ -28,6 +28,12 @@ import com.menny.android.anysoftkeyboard.R;
 
 public abstract class AnySoftKeyboardPopText extends AnySoftKeyboardPowerSaving {
 
+  /**
+   * Owner, 6 Dec 2026 (Mirza): no word floats over the keys, whatever value a phone stored. Set before
+   * onCreate; the engine's own default stays on.
+   */
+  public static volatile boolean sMirzaNoPopText = false;
+
   private boolean mPopTextOnCorrection = true;
   private boolean mPopTextOnWord = false;
   private boolean mPopTextOnKeyPress = false;
@@ -52,6 +58,7 @@ public abstract class AnySoftKeyboardPopText extends AnySoftKeyboardPowerSaving 
     mPopTextOnCorrection = false;
     mPopTextOnWord = false;
     mPopTextOnKeyPress = false;
+    if (sMirzaNoPopText) return;
     // letting the switch cases to fall-through - each value level enables additional flag
     switch (newValue) {
       case "any_key":
