@@ -10,6 +10,9 @@ import app.getmirza.qalam.QualityTelemetry
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.rx.TestRxSchedulers
 import com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions
+import com.anysoftkeyboard.keyboards.AnyKeyboard
+import com.anysoftkeyboard.keyboards.Keyboard
+import android.os.SystemClock
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -110,9 +113,23 @@ class MirzaQualityCountersTest {
         kb.closeAndOpen()
         val s = typingItems().single()
         assertEquals(1, s.getInt("swipe_inserted"))
+        assertEquals(1, s.getInt("swipe_attempts"))
         assertEquals(1, s.getInt("swipe_deleted"))
         assertEquals(0, s.getInt("swipe_accepted"))
         assertEquals(4, s.getInt("swipe_chars"))
+    }
+
+    @Test
+    fun `a tap on a letter is not a swipe attempt`() {
+        kb.swipeReady()
+        val key = kb.service.keys().keys.first { it.primaryCode == 'س'.code }
+        kb.service.onPress(key.primaryCode)
+        // Gesture typing starts on every key down (PointerTracker); no finger movement means a tap, not a swipe.
+        kb.service.onGestureTypingInputStart(Keyboard.Key.getCenterX(key), Keyboard.Key.getCenterY(key), key as AnyKeyboard.AnyKey, SystemClock.uptimeMillis())
+        kb.service.onGestureTypingInputDone()
+        kb.service.onRelease(key.primaryCode)
+        kb.closeAndOpen()
+        assertEquals(0, typingItems().firstOrNull()?.optInt("swipe_attempts", 0) ?: 0)
     }
 
     @Test
