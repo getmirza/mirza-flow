@@ -385,12 +385,12 @@ class QualityContractFixtureTest {
     }
 
     private fun assertContract(body: JSONObject) {
-        assertEquals(setOf("items"), body.keySet())
+        assertEquals(setOf("items"), keysOf(body))
         val items = body.getJSONArray("items")
         assertTrue("1 to 20 items", items.length() in 1..20)
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
-            val keys = item.keySet()
+            val keys = keysOf(item)
             assertTrue("keys outside the allow-list: ${keys - QualityJson.ALLOWED_KEYS}", QualityJson.ALLOWED_KEYS.containsAll(keys))
             assertTrue("identifying key sent: ${keys.intersect(FORBIDDEN)}", keys.intersect(FORBIDDEN).isEmpty())
             if (item.getString("kind") == "voice") {
@@ -417,6 +417,8 @@ class QualityContractFixtureTest {
         assertEquals("change_pct_bucket", bucket, if (has("change_pct_bucket")) getString("change_pct_bucket") else null)
     }
 
+    private fun keysOf(o: JSONObject): Set<String> = o.keys().asSequence().toSet()
+
     private fun stagesOf(item: JSONObject): List<String> {
         val arr = item.getJSONArray("stages")
         return (0 until arr.length()).map { arr.getString(it) }
@@ -426,7 +428,7 @@ class QualityContractFixtureTest {
     private fun canonical(value: Any?, indent: String = ""): String {
         val inner = "$indent  "
         return when (value) {
-            is JSONObject -> if (value.length() == 0) "{}" else value.keySet().sorted()
+            is JSONObject -> if (value.length() == 0) "{}" else keysOf(value).sorted()
                 .joinToString(",\n", "{\n", "\n$indent}") { "$inner${JSONObject.quote(it)}: ${canonical(value.get(it), inner)}" }
             is JSONArray -> if (value.length() == 0) "[]" else (0 until value.length())
                 .joinToString(",\n", "[\n", "\n$indent]") { "$inner${canonical(value.get(it), inner)}" }
