@@ -1580,6 +1580,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Spec م۷ (extended to English and Arabic, owner 5 Dec): an unknown word ended as typed gets the misspelled mark. */
     private fun spellChecked(word: CharSequence): CharSequence {
+        if (!MirzaSpellCheck.systemMarksEnabled) return word
         if (!isPredictionOn() || privacyFence || keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return word
         // A name field: names are in no list.
         val type = currentInputEditorInfo?.inputType ?: 0

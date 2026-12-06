@@ -47,7 +47,22 @@ class MirzaSpellCheckTest {
     }
 
     @After
-    fun tearDown() = kb.stop()
+    fun tearDown() {
+        MirzaSpellCheck.systemMarksEnabled = false
+        kb.stop()
+    }
+
+    @Test
+    fun `system red underline and Android popup are off by default and top bar prompts are Persian`() {
+        assertTrue("systemMarksEnabled must default to false", !MirzaSpellCheck.systemMarksEnabled)
+        write("کتابر", "زژزژ")
+        assertEquals("کتابر زژزژ ", kb.field.value)
+        assertEquals("no system SuggestionSpan attached by default", emptyList<String>(), marked().map { it.first })
+        assertEquals("افزودن به واژه‌نامه", context.getString(com.menny.android.anysoftkeyboard.R.string.hint_add_to_dictionary))
+        assertEquals("\u200F«\u2068سلام\u2069» ذخیره شد", context.getString(com.menny.android.anysoftkeyboard.R.string.added_word, "سلام"))
+        assertEquals("حذف؟", context.getString(com.menny.android.anysoftkeyboard.R.string.revert_added_word_question))
+        assertEquals("\u200F«\u2068سلام\u2069» حذف شد", context.getString(com.menny.android.anysoftkeyboard.R.string.removed_word, "سلام"))
+    }
 
     /** The words the keyboard marked as misspelled, with their marks. */
     private fun marked(): List<Pair<String, SuggestionSpan>> =
@@ -57,6 +72,7 @@ class MirzaSpellCheckTest {
 
     @Test
     fun `م۷ a persian word no list knows is underlined when it ends, with the bar's suggestions`() {
+        MirzaSpellCheck.systemMarksEnabled = true
         kb.type("کتابر")
         val strip = kb.service.strip()
         assertTrue("not underlined while it is typed", marked().isEmpty())
@@ -114,6 +130,7 @@ class MirzaSpellCheckTest {
 
     @Test
     fun `service underlines unknown english and arabic words with matching locale and leaves known words clean`() {
+        MirzaSpellCheck.systemMarksEnabled = true
         repeat(3) { if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) kb.press(KeyCodes.MODE_ALPHABET) }
         assertTrue("on English layout", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en"))
         kb.settle()
@@ -187,6 +204,7 @@ class MirzaSpellCheckTest {
 
     @Test
     fun `م۷ the word is checked once when it ends, never on a key press`() {
+        MirzaSpellCheck.systemMarksEnabled = true
         val before = MirzaSpellCheck.checks
         kb.type("زژزژزژ")
         assertEquals("no check while typing", before, MirzaSpellCheck.checks)

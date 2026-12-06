@@ -3,4 +3,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ExtraTranslation">
     <string name="select_keyboard_popup_title">انتخاب زبان</string>
     <string name="setup_wizard_step_three_action_languages">تنظیم زبان‌ها…</string>
+    <string name="hint_add_to_dictionary">افزودن به واژه‌نامه</string>
+    <string name="added_word">\u200F«\u2068%1$s\u2069» ذخیره شد</string>
+    <string name="revert_added_word_question">حذف؟</string>
+    <string name="removed_word">\u200F«\u2068%1$s\u2069» حذف شد</string>
 </resources>

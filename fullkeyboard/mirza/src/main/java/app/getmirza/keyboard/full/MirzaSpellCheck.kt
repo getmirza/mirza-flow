@@ -19,6 +19,13 @@ import java.util.Locale
  * - Arabic: checked against the active Arabic/personal dictionary (only when loaded).
  */
 object MirzaSpellCheck {
+    /**
+     * Owner, 6 Dec 2026: Android's SuggestionSpan forces a harsh system red underline and opens Android's own
+     * unstyled "Add to dictionary / Delete" popup in the host app. Keep system marks off by default so suggestions
+     * and "Add to dictionary" appear only inside Mirza's own top bar.
+     */
+    @Volatile @JvmField var systemMarksEnabled: Boolean = false
+
     private const val MIN_LENGTH = 2
     private const val MAX_LENGTH = Dictionary.MAX_WORD_LENGTH
     /** Android keeps at most five suggestions in a mark (SuggestionSpan). */
