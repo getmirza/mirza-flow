@@ -285,6 +285,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bold = runCatching { ResourcesCompat.getFont(this, if (arabic) R.font.noto_sans_arabic_bold else R.font.vazirmatn_bold) }.getOrNull()
         (askContainerView?.standardKeyboardView as? AnyKeyboardViewBase)?.setCustomTypeface(regular, bold)
         askContainerView?.candidateView?.setCustomTypeface(regular, bold)
+        askContainerView?.candidateView?.setRightToLeft(language == "fa" || language == "ar")
         spaceLanguagePill?.setTypeface(bold ?: regular)
     }
 
@@ -1280,9 +1281,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
                     swipeNoticeTimer.postDelayed(hideSwipeNotice, MirzaSwipeNotice.SHOW_MS)
                 }
-                // No usage event in private mode or a sensitive field (password, code, card…), as for the clipboard
+                // No usage event or log in private mode or a sensitive field (password, code, card…), as for the clipboard
                 // (review of alpha54, finding 3).
-                if (!keepsNothing()) Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+                if (!keepsNothing()) {
+                    val info = currentInputEditorInfo
+                    app.getmirza.qalam.AppLog.d(
+                        "swipe",
+                        "unavailable reason=${probe.reason.wire} inputType=0x${Integer.toHexString(info?.inputType ?: 0)} " +
+                            "imeOptions=0x${Integer.toHexString(info?.imeOptions ?: 0)} kind=${fieldDigits.field.kind} " +
+                            "pred=${isPredictionOn()} codeOn=$codeOn",
+                    )
+                    Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+                }
             }
             return false
         }
@@ -1732,7 +1742,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!keepsNothing() && trimmed.suggestions.any { it.toString() in modelOnly } && !MirzaNextWordHint.shown(this)) {
             topBar?.view?.let { strip ->
                 val palette = resolvePalette()
-                val firstX = (topBar?.toggleSlotWidthPx ?: 0) + (strip.width - (topBar?.toggleSlotWidthPx ?: 0) - (topBar?.micSlotWidthPx ?: 0)) / 6
+                val toggleW = topBar?.toggleSlotWidthPx ?: 0
+                val micW = topBar?.micSlotWidthPx ?: 0
+                val avail = (strip.width - toggleW - micW).coerceAtLeast(0)
+                val rtlStrip = currentLanguage == "fa" || currentLanguage == "ar"
+                val firstX = if (rtlStrip) (strip.width - micW - avail / 6) else (toggleW + avail / 6)
                 strip.post {
                     if (!MirzaNextWordHint.shown(this) && MirzaNextWordHint.showBubble(strip, firstX, palette.icon, palette.background) != null)
                         MirzaNextWordHint.markShown(this)

@@ -89,6 +89,8 @@ public class CandidateView extends View implements ThemeableChild {
 
   private boolean mAlwaysUseDrawText;
   private boolean mEvenDistribution = false;
+  /** Mirza (owner, 6 Dec 2026): in Persian/Arabic, lay out suggestions right-to-left (best word on the right). */
+  private boolean mRightToLeft = false;
   @Nullable private Typeface mCustomRegularTypeface;
   @Nullable private Typeface mCustomBoldTypeface;
   private boolean mIsDimmed;
@@ -263,6 +265,19 @@ public class CandidateView extends View implements ThemeableChild {
     }
   }
 
+  /** When true, suggestions are laid out right-to-left so index 0 (best candidate) sits on the right. */
+  public void setRightToLeft(boolean rtl) {
+    if (mRightToLeft != rtl) {
+      mRightToLeft = rtl;
+      invalidate();
+    }
+  }
+
+  /** Exposed for JVM tests checking RTL suggestion ordering. */
+  public int getWordXForTests(int index) {
+    return (index >= 0 && index < mWordX.length) ? mWordX[index] : -1;
+  }
+
   /** A connection back to the service to communicate with the text field */
   public void setService(AnySoftKeyboardSuggestions listener) {
     mService = listener;
@@ -304,7 +319,29 @@ public class CandidateView extends View implements ThemeableChild {
         (mEvenDistribution && count > 0 && count <= 3 && availableWidth > 0)
             ? (availableWidth / count)
             : 0;
-    int x = getPaddingLeft();
+    final boolean rtl = mRightToLeft && !mShowingAddToDictionary && !mNoticing;
+    int preMeasuredRtl = 0;
+    if (rtl && evenSlotWidth == 0) {
+      for (int i = 0; i < count; i++) {
+        CharSequence s = mSuggestions.get(i);
+        if (s == null) continue;
+        int w = mWordWidth[i];
+        if (w == 0) {
+          paint.setTypeface(
+              i == mHighlightedIndex
+                  ? (mCustomBoldTypeface != null ? mCustomBoldTypeface : Typeface.DEFAULT_BOLD)
+                  : (mCustomRegularTypeface != null ? mCustomRegularTypeface : Typeface.DEFAULT));
+          w = (int) (paint.measureText(s, 0, s.length()) + mHorizontalGap * 2);
+          mWordWidth[i] = w;
+        }
+        preMeasuredRtl += w;
+      }
+    }
+    int x =
+        rtl
+            ? Math.max(getWidth() - getPaddingRight(), getPaddingLeft() + preMeasuredRtl)
+            : getPaddingLeft();
+    int totalMeasured = 0;
     for (int i = 0; i < count; i++) {
       CharSequence suggestion = mSuggestions.get(i);
       if (suggestion == null) {
@@ -338,17 +375,18 @@ public class CandidateView extends View implements ThemeableChild {
         mWordWidth[i] = wordWidth;
       }
 
-      mWordX[i] = x;
+      final int slotX = rtl ? (x - wordWidth) : x;
+      mWordX[i] = slotX;
 
       if (touchX != OUT_OF_BOUNDS_X_CORD
           && !scrolled
-          && touchX + scrollX >= x
-          && touchX + scrollX < x + wordWidth) {
+          && touchX + scrollX >= slotX
+          && touchX + scrollX < slotX + wordWidth) {
         if (!mShowingAddToDictionary) {
-          canvas.translate(x, 0);
+          canvas.translate(slotX, 0);
           mSelectionHighlight.setBounds(0, bgPadding.top, wordWidth, height);
           mSelectionHighlight.draw(canvas);
-          canvas.translate(-x, 0);
+          canvas.translate(-slotX, 0);
         }
         mSelectedString = suggestion;
         mSelectedIndex = i;
@@ -357,11 +395,11 @@ public class CandidateView extends View implements ThemeableChild {
       // (+)This is the trick to get RTL/LTR text correct
       if (mAlwaysUseDrawText) {
         final int y = (int) (height + paint.getTextSize() - paint.descent()) / 2;
-        canvas.drawText(suggestion, 0, wordLength, x + wordWidth / 2f, y, paint);
+        canvas.drawText(suggestion, 0, wordLength, slotX + wordWidth / 2f, y, paint);
       } else {
         final int y = (int) (height - paint.getTextSize() + paint.descent()) / 2;
         // no matter what: StaticLayout
-        float textX = x + (wordWidth / 2.0f) - mHorizontalGap;
+        float textX = slotX + (wordWidth / 2.0f) - mHorizontalGap;
         float textY = y - bgPadding.bottom - bgPadding.top;
 
         canvas.translate(textX, textY);
@@ -377,7 +415,8 @@ public class CandidateView extends View implements ThemeableChild {
       }
       // (-)
       // paint.setColor(themeResources.getHintTextColor());
-      canvas.translate(x + wordWidth, 0);
+      final int dividerX = rtl ? slotX : (slotX + wordWidth);
+      canvas.translate(dividerX, 0);
       // Draw a divider unless it's after the hint
       // or the last suggested word
       if (count > 1 && !mShowingAddToDictionary && i != (count - 1)) {
@@ -385,11 +424,12 @@ public class CandidateView extends View implements ThemeableChild {
         mDivider.draw(canvas);
         canvas.translate(0, -dividerYOffset);
       }
-      canvas.translate(-x - wordWidth, 0);
+      canvas.translate(-dividerX, 0);
       // paint.setTypeface(Typeface.DEFAULT);
-      x += wordWidth;
+      x = rtl ? (x - wordWidth) : (x + wordWidth);
+      totalMeasured += wordWidth;
     }
-    mTotalWidth = x;
+    mTotalWidth = rtl ? (getPaddingLeft() + totalMeasured) : x;
     if (mTargetScrollX != scrollX) {
       scrollToTarget();
     }

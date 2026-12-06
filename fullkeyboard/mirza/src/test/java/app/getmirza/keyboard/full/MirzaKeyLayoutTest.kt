@@ -602,4 +602,34 @@ class MirzaKeyLayoutTest {
         doubleTapShift()
         assertTrue("caps lock in English", kb.service.keys().isShiftLocked)
     }
+
+    @Test
+    fun `persian suggestions are laid out right-to-left with best word rightmost, english left-to-right`() {
+        val cv = kb.views((kb.service.inputView as android.view.View).rootView)
+            .filterIsInstance<com.anysoftkeyboard.keyboards.views.CandidateView>().single()
+        cv.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(360, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(44, android.view.View.MeasureSpec.EXACTLY),
+        )
+        cv.layout(0, 0, 360, 44)
+        val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(360, 44, android.graphics.Bitmap.Config.ARGB_8888))
+
+        // Persian (starts in fa): best word (index 0) is rightmost.
+        cv.setSuggestions(listOf("سلام", "سالم", "سلم"), 0)
+        cv.draw(canvas)
+        assertTrue(
+            "Persian RTL: x0=${cv.getWordXForTests(0)} > x1=${cv.getWordXForTests(1)} > x2=${cv.getWordXForTests(2)}",
+            cv.getWordXForTests(0) > cv.getWordXForTests(1) && cv.getWordXForTests(1) > cv.getWordXForTests(2),
+        )
+
+        // English: best word (index 0) is leftmost.
+        kb.press(KeyCodes.MODE_ALPHABET)
+        assertTrue(locale().startsWith("en"))
+        cv.setSuggestions(listOf("hello", "help", "held"), 0)
+        cv.draw(canvas)
+        assertTrue(
+            "English LTR: x0=${cv.getWordXForTests(0)} < x1=${cv.getWordXForTests(1)} < x2=${cv.getWordXForTests(2)}",
+            cv.getWordXForTests(0) < cv.getWordXForTests(1) && cv.getWordXForTests(1) < cv.getWordXForTests(2),
+        )
+    }
 }
