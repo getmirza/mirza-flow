@@ -24,6 +24,7 @@ import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
@@ -156,12 +157,14 @@ object MirzaSpaceLanguage {
     fun load(context: Context) {
         val value = isOn(context)
         on = value
+        AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows = value
         syncHideLanguageKey(context, value)
     }
 
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         this.on = on
+        AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows = on
         syncHideLanguageKey(context, on)
     }
 }

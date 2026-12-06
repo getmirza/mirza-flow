@@ -106,6 +106,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** Mirza (owner, 6 Dec 2026): show/hide key boxes around letter keys (Samsung default: true, Google default: false). */
   public static volatile boolean sMirzaShowKeyBorders = true;
   private boolean mMirzaLastDrawnKeyBorders = true;
+  /** Mirza (owner, 6 Dec 2026): draw < > arrows on spacebar only when space-slide switches language (Samsung mode). */
+  public static volatile boolean sMirzaShowSpaceLanguageArrows = true;
+  private boolean mMirzaLastDrawnSpaceLanguageArrows = true;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -1395,8 +1398,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   @CallSuper
   public void onDraw(@NonNull final Canvas canvas) {
     super.onDraw(canvas);
-    if (mKeyboardChanged || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders) {
+    if (mKeyboardChanged
+        || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders
+        || mMirzaLastDrawnSpaceLanguageArrows != sMirzaShowSpaceLanguageArrows) {
       mMirzaLastDrawnKeyBorders = sMirzaShowKeyBorders;
+      mMirzaLastDrawnSpaceLanguageArrows = sMirzaShowSpaceLanguageArrows;
       invalidateAllKeys();
       mKeyboardChanged = false;
     }
@@ -1627,7 +1633,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         }
         canvas.translate(-textX, -textY);
         // (-)
-        if (keyIsSpace) mirzaDrawLanguageArrows(canvas, key, textWidth, centerY, paint);
+        if (keyIsSpace && sMirzaShowSpaceLanguageArrows) {
+          mirzaDrawLanguageArrows(canvas, key, textWidth, centerY, paint);
+        }
 
         // Turn off drop shadow
         paint.setShadowLayer(0, 0, 0, 0);

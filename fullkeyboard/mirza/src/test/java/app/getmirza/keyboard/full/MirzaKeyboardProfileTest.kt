@@ -98,6 +98,7 @@ class MirzaKeyboardProfileTest {
         assertTrue("Samsung: key borders ON", MirzaKeyBorders.isOn(context))
         assertEquals(0, KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId)
         assertTrue(AnyKeyboardViewBase.sMirzaShowKeyBorders)
+        assertTrue(AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows)
 
         // Google preset defaults
         clearProfilePrefs()
@@ -110,6 +111,7 @@ class MirzaKeyboardProfileTest {
         assertFalse("Google: key borders OFF", MirzaKeyBorders.isOn(context))
         assertEquals(app.getmirza.keyboard.R.xml.persian_qwerty_full, KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId)
         assertFalse(AnyKeyboardViewBase.sMirzaShowKeyBorders)
+        assertFalse(AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows)
     }
 
     @Test
@@ -138,13 +140,31 @@ class MirzaKeyboardProfileTest {
         kb.closeAndOpen()
         assertFalse("standalone toggle back on removes Shift key", KeyCodes.SHIFT in kb.service.keys().keys.map { it.primaryCode })
 
-        // Switch to Samsung settings: Shift returns, globe key hides.
+        // Switch to Samsung settings: Shift returns, globe key hides on Persian AND English, space arrows turn ON.
         MirzaPersianLayout.set(context, false)
         MirzaSpaceLanguage.set(context, true)
         kb.closeAndOpen()
         val samsungCodes = kb.service.keys().keys.map { it.primaryCode }.toSet()
         assertTrue("Samsung layout has Shift key", KeyCodes.SHIFT in samsungCodes)
-        assertFalse("Samsung space-slide hides globe key", KeyCodes.MODE_ALPHABET in samsungCodes)
+        assertFalse("Samsung space-slide hides globe key on Persian", KeyCodes.MODE_ALPHABET in samsungCodes)
+        assertTrue("Samsung space-slide shows space arrows", AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows)
+
+        // Switch to English in Samsung mode: globe key must ALSO be hidden on English (ext_kbd_bottom_row_aosp).
+        repeat(4) {
+            if (!kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en")) {
+                kb.press(KeyCodes.MODE_ALPHABET)
+            }
+        }
+        assertTrue("switched to English", kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("en"))
+        val englishSamsungCodes = kb.service.keys().keys.map { it.primaryCode }.toSet()
+        assertFalse("Samsung space-slide hides globe key on English too", KeyCodes.MODE_ALPHABET in englishSamsungCodes)
+
+        // Switch back to Google mode on English: globe key returns, space arrows turn OFF.
+        MirzaSpaceLanguage.set(context, false)
+        kb.closeAndOpen()
+        val englishGoogleCodes = kb.service.keys().keys.map { it.primaryCode }.toSet()
+        assertTrue("Google mode shows globe key on English", KeyCodes.MODE_ALPHABET in englishGoogleCodes)
+        assertFalse("Google mode hides space arrows", AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows)
     }
 
     @Test
