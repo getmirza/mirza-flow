@@ -33,6 +33,45 @@ object KeptWords {
     /** Sounds a cleanup rightly removes: not counted among the person's last words. */
     private val fillers = setOf("ا", "اه", "ام", "اوم", "خب", "یعنی", "چیز")
 
+    /**
+     * Spoken structure commands and self-correction cues (owner, 6 Dec 2026: a dictation full of them was refused
+     * although the cleanup was right). The cleanup turns the commands into line breaks and numbered lists and drops
+     * the cues, so these words, when they stand in the RAW text, are not counted as lost. What a person struck out
+     * after a cue is not modelled. Each phrase is written as the words are compared (letters only, half-space = gap).
+     */
+    private val commandPhrases = listOf(
+        "اینتر", "خط بعد", "خط بعدی", "برو خط بعدی", "پاراگراف بعد", "پاراگراف بعدی", "برو پاراگراف بعدی",
+        "پاراگراف جدید", "این پاراگراف بعدیه", "فهرست",
+        "دوباره می گم", "دوباره میگم", "اینو دوباره", "از اول", "نه صبر کن", "ببخشید", "منظورم",
+    ).map { it.split(' ') }
+
+    /** «تاپیک اول», «موضوع دوم», «پاراگراف سوم»: a list or paragraph word and its ordinal, with what may follow. */
+    private val listHeads = setOf("تاپیک", "موضوع", "پاراگراف")
+    private val ordinals = setOf("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم")
+    private val ordinalTails = setOf("بنویس", "که", "بذار", "هم")
+
+    /** A bare ordinal that counts only directly before a list or paragraph word («یک پاراگراف سوم»). */
+    private val bareOrdinals = ordinals + setOf("یک", "دو", "سه", "چهار", "پنج")
+
+    /** The compared words of the raw text without the command words above (one place, like [fillers]). */
+    private fun withoutCommands(said: List<String>): List<String> {
+        val out = ArrayList<String>(said.size)
+        var i = 0
+        while (i < said.size) {
+            val phrase = commandPhrases.filter { p -> p.indices.all { i + it < said.size && said[i + it] == p[it] } }.maxByOrNull { it.size }
+            when {
+                phrase != null -> i += phrase.size
+                said[i] in listHeads && i + 1 < said.size && said[i + 1] in ordinals -> {
+                    i += 2
+                    while (i < said.size && said[i] in ordinalTails) i++
+                }
+                said[i] in bareOrdinals && i + 1 < said.size && said[i + 1] in listHeads -> i++
+                else -> out += said[i++]
+            }
+        }
+        return out
+    }
+
     fun count(text: String): Int = text.split(gap).count { it.isNotEmpty() }
 
     /** The words as compared: letters and digits only, one form for «ي/ی», «ك/ک» and every kind of digit. */
@@ -52,8 +91,9 @@ object KeptWords {
         val count = count(original)
         if (count < SHORT_MIN_WORDS) return true
         if (count < MIN_WORDS) return count(answer) >= SHORT_SHARE * count
-        if (count(answer) < MIN_SHARE * count) return false
-        val said = words(original)
+        val spoken = words(original)
+        val said = withoutCommands(spoken)
+        if (count(answer) < MIN_SHARE * (count - (spoken.size - said.size))) return false
         val written = words(answer)
         val at = keptAt(said, written)
         for (part in 0 until PARTS) {
