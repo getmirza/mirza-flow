@@ -90,10 +90,14 @@ object KeptWords {
         if (answer.isBlank()) return original.isBlank()
         val count = count(original)
         if (count < SHORT_MIN_WORDS) return true
-        if (count < MIN_WORDS) return count(answer) >= SHORT_SHARE * count
         val spoken = words(original)
         val said = withoutCommands(spoken)
-        if (count(answer) < MIN_SHARE * (count - (spoken.size - said.size))) return false
+        // Only commands were said: there is nothing to compare, so no answer can show that the text was kept.
+        if (said.isEmpty() && spoken.isNotEmpty()) return false
+        // The path is chosen by the raw count; the share is of the words that are not commands.
+        val own = count - (spoken.size - said.size)
+        if (count < MIN_WORDS) return count(answer) >= SHORT_SHARE * own
+        if (count(answer) < MIN_SHARE * own) return false
         val written = words(answer)
         val at = keptAt(said, written)
         for (part in 0 until PARTS) {

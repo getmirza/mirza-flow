@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,10 +124,26 @@ class KeptWordsTest {
     }
 
     @Test
-    fun `command words in the answer only, or ordinary uses of the words, are still counted`() {
-        // «موضوع» and «اول» as ordinary words are not commands: dropping them from the answer still counts.
-        val talk = (1..4).joinToString(" ") { "اول موضوع خرید خانه را بررسی کردیم و بعد قیمت ها را مقایسه کردیم $it" }
-        assertFalse(KeptWords.enough(talk, "اول"))
-        assertTrue(KeptWords.enough(talk, talk))
+    fun `a raw text of only commands is not met by an apology or any other text`() {
+        val only = "خط بعدی ".repeat(10)
+        val apology = "متاسفانه نمی توانم این درخواست را انجام دهم"
+        assertFalse(KeptWords.enough(only, apology))
+        assertFalse(KeptWords.enough("خط بعدی ".repeat(5), apology)) // 10 words: the short path
+        assertTrue(KeptWords.enough("", ""))
+    }
+
+    @Test
+    fun `from 8 to 19 words the commands are not counted among the words to keep`() {
+        val raw = "اینتر فردا ساعت ده خط بعدی جلسه داریم پاراگراف بعدی لطفا برو خط بعدی"
+        assertEquals(14, KeptWords.count(raw))
+        assertTrue(KeptWords.enough(raw, "فردا ساعت ده جلسه داریم لطفا"))
+        assertFalse(KeptWords.enough(raw, "فردا ساعت"))
+    }
+
+    @Test
+    fun `ordinary uses of the command words still count, and a lost fifth is refused`() {
+        val sentences = (1..5).map { "موضوع اول از اول هفته فهرست خرید ببخشید قیمت خانه شماره $it را بررسی کردیم و بعد نتیجه را نوشتیم" }
+        assertTrue(KeptWords.enough(sentences.joinToString(" "), sentences.joinToString(" ")))
+        assertFalse(KeptWords.enough(sentences.joinToString(" "), (sentences.take(2) + sentences.drop(3)).joinToString(" ")))
     }
 }
