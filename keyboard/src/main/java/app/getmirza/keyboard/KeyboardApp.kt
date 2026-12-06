@@ -2,11 +2,14 @@ package app.getmirza.keyboard
 
 import android.app.Application
 import app.getmirza.qalam.AppStart
+import app.getmirza.qalam.QualityHub
 
 /** Starts what the keyboard, the bubble and the app's page rely on: the same start as the full app ([AppStart]). */
 class KeyboardApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless the build flag and the person's switch are on.
+        QualityHub.install(this, "voice", BuildConfig.QUALITY_TELEMETRY, BuildConfig.VERSION_NAME)
         // The keyboard may start before the first unlock after a restart; the app's storage opens only then.
         app.getmirza.qalam.DirectBoot.whenUnlocked(this) { startMirzaKeyboard(this) }
     }

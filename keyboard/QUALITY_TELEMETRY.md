@@ -4,7 +4,7 @@ Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/`
 Status: test environment only. Off by default. Not enabled in production until the owner has seen the test output.
 
 ## Gates (all must hold, checked before every count and before every send)
-1. Build flag `QualityTelemetry.FLAG_ENABLED` (default `false`; a debug/test build or `-PqualityTelemetry=true` turns it on).
+1. Build flag `BuildConfig.QUALITY_TELEMETRY` in each keyboard (default `false`; `-PqualityTelemetry=true` turns it on). It is passed to `QualityHub.install` in each keyboard app.
 2. Explicit user consent, a separate pref `mirza_quality_stats` (default off, own switch, own text; independent of the existing usage-reports switch).
 3. Field is not sensitive: password / number-password / web-password / visible-password, `IME_FLAG_NO_PERSONALIZED_LEARNING`, full-keyboard private mode, or field kind unknown. Existing helpers: `RecentDictations.isPrivateField`, `MirzaService.keepsNothing()`, `FieldContext.sensitive`.
    If the field turns sensitive mid-session the accumulator is discarded, not flushed.

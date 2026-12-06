@@ -195,18 +195,26 @@ class QualityAccumulator(
         sameWordKnown = false
     }
 
-    /** Grapheme clusters (BreakIterator character instance): a Persian letter with ZWNJ, or an emoji ZWJ sequence, is one. */
-    private fun clusters(text: String): Long {
-        if (text.isEmpty()) return 0L
-        val bi = breaker
-        bi.setText(text)
-        var n = 0L
-        var end = bi.next()
-        while (end != BreakIterator.DONE) {
-            n++
-            end = bi.next()
+    private fun clusters(text: String): Long = clusterCount(text, breaker)
+
+    companion object {
+        /**
+         * Grapheme clusters of [text] (BreakIterator character instance): a Persian letter with ZWNJ, or an emoji ZWJ
+         * sequence, is one. For callers outside the accumulator, such as a keyboard sizing a swipe insert.
+         */
+        fun clusterCount(text: String): Int = clusterCount(text, BreakIterator.getCharacterInstance()).toInt()
+
+        private fun clusterCount(text: String, bi: BreakIterator): Long {
+            if (text.isEmpty()) return 0L
+            bi.setText(text)
+            var n = 0L
+            var end = bi.next()
+            while (end != BreakIterator.DONE) {
+                n++
+                end = bi.next()
+            }
+            return n
         }
-        return n
     }
 
     private fun isWord(s: String): Boolean = s.isNotEmpty() && s.length <= 40 && s.none { it.isWhitespace() }
