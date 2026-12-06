@@ -557,6 +557,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
+        appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
         startCodeMode()
         if (!restarting) privateInSession = false
         parenOpened = false
@@ -1519,11 +1520,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
         inSeparator = true
         try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
-        parenOpened = rtl && primaryCode == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn()
+        parenOpened = rtl && primaryCode == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
         parenOpenedAt = -1
     }
 
     // ---- Parentheses (spec پ۱۴, keyboard/PARENTHESES.md) -------------------------------------------------------------
+
+    /**
+     * The field's no-suggestions flag as the app set it, before the 5 Dec override ([mirzaHonorNoSuggestionsFlag]) that
+     * keeps suggestions and swipe on in web and chat boxes. Rule 3 reads this one: such a field often holds a code, a
+     * user name or a search word, and a hidden mark there does harm.
+     */
+    private var appAskedNoSuggestions = false
 
     /** The last character written is an opening parenthesis from right-to-left keys in a text field with suggestions. */
     private var parenOpened = false
