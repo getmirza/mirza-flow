@@ -369,7 +369,7 @@ class AccountActivity : android.app.Activity() {
             heroBody.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
             setupRow.contentDescription = listOf(title, missing, cta).joinToString(tr("، ", ", "))
         } else {
-            val accent = MirzaTokens.Accent.primary
+            val accent = MirzaTokens.Accent.success
             setupRow.background = app.getmirza.qalam.UiStyle.rect(
                 MirzaTokens.paper,
                 dp(MirzaTokens.Radius.CARD),
