@@ -76,6 +76,17 @@ class QualityJsonTest {
         }
     }
 
+    @Test fun appVersionAcceptsOnlyVersionForms() {
+        val base = QualitySummary(
+            kind = "voice", id = uuidOf(9), keyboard = QualityConfig.KEYBOARD_VOICE, appVersion = "1.0",
+            windowMs = 1, turn = uuidOf(10), stages = listOf("start", "insert"),
+        )
+        assertNotNull(QualityJson.serialise(base.copy(appVersion = "1.0.37-alpha80")))
+        assertNotNull(QualityJson.serialise(base.copy(appVersion = "0.9.50")))
+        assertNull(QualityJson.serialise(base.copy(appVersion = "secret-text")))
+        assertNull(QualityJson.serialise(base.copy(appVersion = "1.0 secret")))
+    }
+
     @Test fun invalidSlotsFailClosed() {
         val base = QualitySummary(
             kind = "voice", id = uuidOf(7), keyboard = QualityConfig.KEYBOARD_VOICE, appVersion = "1.0",

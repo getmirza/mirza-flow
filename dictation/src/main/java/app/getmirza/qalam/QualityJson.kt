@@ -41,7 +41,8 @@ object QualityJson {
     ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS
 
     private val UUID_RE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    private val VERSION_RE = Regex("[0-9A-Za-z._-]{1,32}")
+    /** App versions only, e.g. 1.0.37 or 1.0.37-alpha80: a word in this slot would be a text leak. */
+    private val VERSION_RE = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){1,3}(-[a-z]{2,8}[0-9]{1,4})?")
 
     /** The item as JSON, or null when any value is not in its allowed form (fail closed: the item is not sent). */
     fun serialise(s: QualitySummary): String? {
