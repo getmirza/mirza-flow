@@ -50,7 +50,7 @@ open class VoiceKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voice.onStartInputView(restarting)
-        QualityHub.telemetry?.inputStarted(voice.sensitiveField())
+        QualityHub.telemetry?.inputStarted(voice.keepsNothing())
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         voice.onFinishInputView()
@@ -604,9 +604,6 @@ class VoicePanel(
 
     /** Private mode or a private field: nothing from it is kept or sent (review 1, finding 5). */
     private fun sensitive() = privateNow() || inPrivateField()
-
-    /** For the keyboard's own input-view start: a private or sensitive field keeps nothing (quality counters). */
-    fun sensitiveField(): Boolean = sensitive()
 
     /** The current dictation turn (quality counters): one per microphone press, see [VoiceTurn]. */
     private var voiceTurn: VoiceTurn? = null
