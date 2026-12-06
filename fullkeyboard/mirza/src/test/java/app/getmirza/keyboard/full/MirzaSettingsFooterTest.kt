@@ -105,6 +105,8 @@ class MirzaSettingsFooterTest {
 
     @Test fun `«حریم خصوصی» shows once - the row, whose page links the full policy`() {
         val a = page()
+        shown(a.window.decorView).first { it.contentDescription?.toString()?.startsWith("تنظیمات") == true }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(texts(a.window.decorView).toString(), 1, texts(a.window.decorView).count { it == "حریم خصوصی" })
         val privacy = MirzaPrivacyPage.section(a)
         assertTrue(texts(privacy.view!!).contains("متن کامل سیاست حریم خصوصی"))

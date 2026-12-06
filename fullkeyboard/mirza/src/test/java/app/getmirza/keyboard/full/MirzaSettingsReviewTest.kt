@@ -54,7 +54,8 @@ class MirzaSettingsReviewTest {
     }
 
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-    private fun texts(v: View) = views(v).mapNotNull { (it as? TextView)?.text?.toString() }
+    private fun visibleViews(v: View): List<View> = if (v.visibility != View.VISIBLE) emptyList() else listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { visibleViews(v.getChildAt(it)) } else emptyList()
+    private fun texts(v: View) = visibleViews(v).mapNotNull { (it as? TextView)?.text?.toString() }
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
     @Test
@@ -154,12 +155,25 @@ class MirzaSettingsReviewTest {
         val card = t.indexOf("یک ساعت دیکته‌ی آنلاین رایگان")
         assertTrue(t.toString(), card >= 0)
         val settingsTitle = t.indexOf("تنظیمات")
-        assertTrue("«تنظیمات» heading sits between status card and groups: $t", settingsTitle > card && settingsTitle < t.indexOf("کیبرد"))
-        assertTrue("the card before the groups", card < t.indexOf("کیبرد") && t.indexOf("کیبرد") < t.indexOf("زبان‌ها"))
+        assertTrue("«تنظیمات» accordion header sits below status card: $t", settingsTitle > card)
+        assertTrue("collapsed summary derived from sections shown before expanding: $t", t.any { it.contains("زبان‌ها، تایپ") })
+        assertFalse("settings groups start collapsed: $t", t.contains("زبان‌ها"))
         assertTrue("signed out: one clear sign-in", t.contains("ورود"))
+
+        // Tap «تنظیمات» to expand the accordion and verify all groups appear in order.
+        val header = views(activity.window.decorView).first { it.contentDescription?.toString()?.startsWith("تنظیمات") == true }
+        assertTrue("collapsed contentDescription includes summary", header.contentDescription.toString().contains("زبان‌ها"))
+        header.performClick()
+        idle()
+        val expanded = texts(activity.window.decorView)
+        assertTrue("the card before the groups", expanded.indexOf("تنظیمات") < expanded.indexOf("کیبرد") && expanded.indexOf("کیبرد") < expanded.indexOf("زبان‌ها"))
         for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")) {
-            assertTrue("heading $heading: $t", t.contains(heading))
+            assertTrue("heading $heading: $expanded", expanded.contains(heading))
         }
+        // Tap again to collapse.
+        header.performClick()
+        idle()
+        assertFalse("settings groups collapse again", texts(activity.window.decorView).contains("زبان‌ها"))
     }
 
     @Test
@@ -177,6 +191,8 @@ class MirzaSettingsReviewTest {
     fun `every settings row has an icon, a one-line caption, a 48 dp target and a screen-reader name`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().visible().get()
+        idle()
+        views(activity.window.decorView).first { it.contentDescription?.toString()?.startsWith("تنظیمات") == true }.performClick()
         idle()
         val rows = views(activity.window.decorView).filter { it.tag is SettingsSection }
         assertTrue("the rows: ${rows.size}", rows.size >= 10)

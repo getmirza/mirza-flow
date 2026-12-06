@@ -138,22 +138,71 @@ class AccountActivity : android.app.Activity() {
                 // action so there is only one primary CTA), then «تنظیمات» above the headed settings groups.
                 addView(topCards)
                 addView(status.view)
-                addView(text(tr("تنظیمات", "Settings"), MirzaTokens.Type.subtitle1).apply {
-                    setPadding(dp(8), dp(14), dp(8), dp(2))
-                    isFocusable = false
+                var settingsExpanded = false
+                val summaryText = sections.take(4).joinToString(tr("، ", ", ")) { it.title }
+                lateinit var settingsBody: LinearLayout
+                lateinit var settingsSummary: android.widget.TextView
+                lateinit var settingsChevron: IconView
+                lateinit var syncAccordion: (Boolean) -> Unit
+                val settingsHeader = LinearLayout(this@AccountActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(MirzaTokens.Size.LIST_ROW)
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    background = pressable(this@AccountActivity)
                     androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-                })
-                for (group in SettingsSection.Group.entries) {
-                    val rows = sections.filter { it.group == group }
-                    if (rows.isEmpty()) continue
-                    addView(groupHeading(group.title()))
-                    addView(card(padV = 4) {
-                        rows.forEachIndexed { i, section ->
-                            if (i > 0) addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { marginStart = dp(52) })
-                            addView(sectionRow(section))
+                    settingsSummary = text(summaryText, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    addView(LinearLayout(this@AccountActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        addView(text(tr("تنظیمات", "Settings"), MirzaTokens.Type.subtitle1))
+                        addView(settingsSummary)
+                    }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    settingsChevron = IconView(this@AccountActivity, Icon.CHEVRON_DOWN, MirzaTokens.textSecondary).apply {
+                        isClickable = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }
+                    addView(settingsChevron, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(12) })
+                    syncAccordion = { animate ->
+                        settingsBody.visibility = if (settingsExpanded) View.VISIBLE else View.GONE
+                        settingsSummary.visibility = if (settingsExpanded) View.GONE else View.VISIBLE
+                        val targetRot = if (settingsExpanded) 180f else 0f
+                        if (animate) settingsChevron.animate().rotation(targetRot).setDuration(160).start()
+                        else settingsChevron.rotation = targetRot
+                        contentDescription = if (settingsExpanded) {
+                            tr("تنظیمات، باز", "Settings, expanded")
+                        } else {
+                            tr("تنظیمات، بسته", "Settings, collapsed") +
+                                if (summaryText.isNotEmpty()) tr("، ", ", ") + summaryText else ""
                         }
-                    })
+                    }
+                    setOnClickListener {
+                        settingsExpanded = !settingsExpanded
+                        syncAccordion(true)
+                    }
                 }
+                addView(settingsHeader, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+                settingsBody = LinearLayout(this@AccountActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    for (group in SettingsSection.Group.entries) {
+                        val rows = sections.filter { it.group == group }
+                        if (rows.isEmpty()) continue
+                        addView(groupHeading(group.title()))
+                        addView(card(padV = 4) {
+                            rows.forEachIndexed { i, section ->
+                                if (i > 0) addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { marginStart = dp(52) })
+                                addView(sectionRow(section))
+                            }
+                        })
+                    }
+                }
+                addView(settingsBody, LinearLayout.LayoutParams(MATCH, WRAP))
+                syncAccordion(false)
             }
             // The full keyboard has «حریم خصوصی» in its list, and the policy text is linked from that page (owner, 3 Dec:
             // a second «حریم خصوصی» here was a duplicate). The voice keyboard has no such row: the link stays here.
