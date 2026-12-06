@@ -308,10 +308,10 @@ class MirzaSpaceLanguageSlideTest {
 
     @Test
     fun `the setting's row names the slide`() {
-        val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[0].view!!
+        val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[2].view!!
         val texts = kb.views(page).mapNotNull { (it as? android.widget.TextView)?.text?.toString() }
-        assertTrue("title: $texts", "عوض کردن زبان با فاصله" in texts)
-        assertTrue("help: $texts", "کشیدن فاصله به چپ و راست، زبان را عوض می‌کند" in texts)
+        assertTrue("title: $texts", "روش تغییر زبان" in texts)
+        assertTrue("help: $texts", "کشیدن روی کلید فاصله یا نمایش دکمه‌ی تغییر زبان" in texts)
     }
 
     @Test

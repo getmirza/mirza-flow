@@ -200,14 +200,25 @@ public class KeyboardAddOnAndBuilder extends AddOnImpl {
     return mRadicalKeyCharacters != null && mRadicalKeyCharacters.indexOf((char) keyCode) >= 0;
   }
 
+  /**
+   * Mirza (owner, 6 Dec 2026): when non-zero, swaps the Persian keyboard's layout XML to the full 32-letter
+   * Google-style layout (no Shift key) while keeping the same Persian keyboard add-on ID.
+   */
+  public static volatile int sMirzaPersianFullLayoutResId = 0;
+
   @Nullable
   public AnyKeyboard createKeyboard(@Keyboard.KeyboardRowModeId int mode) {
     if (getPackageContext() == null) return null;
+    final boolean useFullPersian =
+        sMirzaPersianFullLayoutResId != 0
+            && "57fe6e29-f514-4ae8-a268-88fe2c1d8332".equals(getId());
+    final int portraitRes = useFullPersian ? sMirzaPersianFullLayoutResId : mResId;
+    final int landscapeRes = useFullPersian ? sMirzaPersianFullLayoutResId : mLandscapeResId;
     return new ExternalAnyKeyboard(
         this,
         mAskContext,
-        mResId,
-        mLandscapeResId,
+        portraitRes,
+        landscapeRes,
         getName(),
         mIconResId,
         mQwertyTranslationId,

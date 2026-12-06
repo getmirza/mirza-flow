@@ -103,6 +103,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
    * view (not while drawing); the key height does not depend on it. Set by the Mirza app from its settings.
    */
   public static volatile float sMirzaKeyTextScale = 1f;
+  /** Mirza (owner, 6 Dec 2026): show/hide key boxes around letter keys (Samsung default: true, Google default: false). */
+  public static volatile boolean sMirzaShowKeyBorders = true;
+  private boolean mMirzaLastDrawnKeyBorders = true;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -1392,7 +1395,8 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   @CallSuper
   public void onDraw(@NonNull final Canvas canvas) {
     super.onDraw(canvas);
-    if (mKeyboardChanged) {
+    if (mKeyboardChanged || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders) {
+      mMirzaLastDrawnKeyBorders = sMirzaShowKeyBorders;
       invalidateAllKeys();
       mKeyboardChanged = false;
     }
@@ -1478,7 +1482,13 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
         continue;
       }
-      keyBackground.draw(canvas);
+      final int drawCode = key.getPrimaryCode();
+      if (sMirzaShowKeyBorders
+          || key.pressed
+          || drawCode == KeyCodes.SPACE
+          || drawCode == KeyCodes.ENTER) {
+        keyBackground.draw(canvas);
+      }
 
       if (TextUtils.isEmpty(label)) {
         Drawable iconToDraw = getIconToDrawForKey(key, false);

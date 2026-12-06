@@ -35,9 +35,12 @@ class MirzaFullKeyboardApp : AnyApplication() {
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         // An older version's «contacts permission» notification opened the engine's "Welcome" page (owner, 26 Nov).
         notifier(this).cancel(com.anysoftkeyboard.notification.NotificationIds.RequestContactsPermission)
+        MirzaKeyboardProfile.resolve(this)
         MirzaNumberRow.load(this)
         MirzaLetterDigits.load(this)
         MirzaSpaceLanguage.load(this)
+        MirzaPersianLayout.load(this)
+        MirzaKeyBorders.load(this)
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
         // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).
         MirzaPacks.init(this)

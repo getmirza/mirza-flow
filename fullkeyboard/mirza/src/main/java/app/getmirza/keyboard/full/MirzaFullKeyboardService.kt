@@ -535,12 +535,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return root
     }
 
+    private var appliedPersianFull = MirzaPersianLayout.full
+    private var appliedSpaceLanguage = MirzaSpaceLanguage.on
+
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
         if (builtLook != null && builtLook != MirzaLook.key(this)) {
             MirzaLook.apply(this)
             setInputView(onCreateInputView())
+        }
+        // Owner, 6 Dec: flush keyboard cache whenever Persian layout or language-key mode changed in settings.
+        if (appliedPersianFull != MirzaPersianLayout.full || appliedSpaceLanguage != MirzaSpaceLanguage.on) {
+            appliedPersianFull = MirzaPersianLayout.full
+            appliedSpaceLanguage = MirzaSpaceLanguage.on
+            onAddOnsCriticalChange()
         }
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)

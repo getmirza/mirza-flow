@@ -73,6 +73,8 @@ class MirzaKeyLayoutTest {
 
     @Test
     fun `the language key has the same place and width on persian, english and arabic letters and on the symbols pages`() {
+        MirzaSpaceLanguage.set(context, false)
+        kb.closeAndOpen()
         val spots = linkedMapOf<String, Pair<Double, Double>>()
         spots["persian letters"] = languageSpot()
         kb.press(KeyCodes.MODE_ALPHABET)
@@ -147,10 +149,10 @@ class MirzaKeyLayoutTest {
     }
 
     @Test
-    fun `the space language setting is in the languages page of the settings`() {
-        val title = tr("عوض کردن زبان با فاصله", "Switch language with space")
-        val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[0].view!!
-        assertTrue("the languages page has «$title»", kb.views(page).any { (it as? TextView)?.text == title })
+    fun `the space language setting is in the layout and keys page of the settings`() {
+        val title = tr("روش تغییر زبان", "Language switching")
+        val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[2].view!!
+        assertTrue("the layout page has «$title»", kb.views(page).any { (it as? TextView)?.text == title })
     }
 
     // ---- Height (owner, 26 Nov: "the height of the symbol keys changes in English") ----

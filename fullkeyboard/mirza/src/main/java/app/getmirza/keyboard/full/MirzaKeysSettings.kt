@@ -3,10 +3,13 @@ package app.getmirza.keyboard.full
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
+import java.util.Locale
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.dp
@@ -70,9 +73,62 @@ object MirzaRequestedLanguages {
 }
 
 /**
- * A sideways slide on the space bar switches the language, as on Samsung: right to the next one, left to the previous
- * one (owner, 27 Nov: "we hold the space bar and move left and right"). On by default; off, the slide moves the cursor
- * (پ۸). [MirzaSpaceLanguageSlide] reads [on].
+ * Smart first-install defaults (owner, 6 Dec 2026):
+ * - If Gboard was the active default IME at install time -> GOOGLE preset (even on a Samsung phone).
+ * - Else if the phone is a Samsung device -> SAMSUNG preset.
+ * - Else (Xiaomi, Pixel, etc.) -> GOOGLE preset.
+ *
+ * Resolved and persisted ONCE on first run so switching the default IME to Mirza never flips the preset later.
+ */
+object MirzaKeyboardProfile {
+    enum class Preset { SAMSUNG, GOOGLE }
+
+    private const val PREF = "mirza_detected_preset"
+
+    fun detect(defaultIme: String?, manufacturer: String?, brand: String?, ownPackage: String? = null): Preset {
+        val ime = defaultIme.orEmpty().lowercase(Locale.ROOT)
+        // Upgrade from an older Mirza version where Mirza is already active: preserve previous Samsung-style behavior.
+        if (!ownPackage.isNullOrBlank() && ime.startsWith(ownPackage.lowercase(Locale.ROOT) + "/")) {
+            return Preset.SAMSUNG
+        }
+        if ("com.google.android.inputmethod" in ime) return Preset.GOOGLE
+        val isSamsung = manufacturer.equals("samsung", ignoreCase = true) ||
+            brand.equals("samsung", ignoreCase = true)
+        return if (isSamsung) Preset.SAMSUNG else Preset.GOOGLE
+    }
+
+    fun resolve(context: Context): Preset {
+        val sp = DirectBootAwareSharedPreferences.create(context)
+        val saved = sp.getString(PREF, null)
+        Preset.entries.firstOrNull { it.name == saved }?.let { return it }
+        val isUpgrade = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            info.firstInstallTime > 0 && info.lastUpdateTime > info.firstInstallTime
+        }.getOrDefault(false)
+        val detected = if (isUpgrade) {
+            Preset.SAMSUNG
+        } else {
+            val defaultIme = runCatching {
+                Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            }.getOrNull()
+            detect(defaultIme, Build.MANUFACTURER, Build.BRAND, context.packageName)
+        }
+        sp.edit().putString(PREF, detected.name).apply()
+        return detected
+    }
+
+    internal fun setForTests(context: Context, preset: Preset?) {
+        val ed = DirectBootAwareSharedPreferences.create(context).edit()
+        if (preset == null) ed.remove(PREF) else ed.putString(PREF, preset.name)
+        ed.apply()
+    }
+}
+
+/**
+ * Language switching mode (owner, 6 Dec 2026):
+ * - Samsung preset (on = true): slide space bar to switch language, hide the globe key (wider space bar).
+ * - Google preset (on = false): show the globe key to switch language, slide space bar to move the cursor.
+ * [MirzaSpaceLanguageSlide] reads [on].
  */
 object MirzaSpaceLanguage {
     private const val PREF = "mirza_space_language"
@@ -82,16 +138,100 @@ object MirzaSpaceLanguage {
     var on = true
         private set
 
-    fun isOn(context: Context): Boolean = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, true)
+    fun isOn(context: Context): Boolean {
+        val sp = DirectBootAwareSharedPreferences.create(context)
+        if (sp.contains(PREF)) return sp.getBoolean(PREF, true)
+        return MirzaKeyboardProfile.resolve(context) == MirzaKeyboardProfile.Preset.SAMSUNG
+    }
 
-    /** Reads the saved value at start-up. */
+    private fun syncHideLanguageKey(context: Context, hide: Boolean) {
+        val pref = AnyApplication.prefs(context).getBoolean(
+            AskR.string.settings_key_always_hide_language_key,
+            AskR.bool.settings_default_always_hide_language_key,
+        )
+        if (pref.get() != hide) pref.set(hide)
+    }
+
+    /** Reads the saved value (or detected preset default) at start-up. */
     fun load(context: Context) {
-        on = isOn(context)
+        val value = isOn(context)
+        on = value
+        syncHideLanguageKey(context, value)
     }
 
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         this.on = on
+        syncHideLanguageKey(context, on)
+    }
+}
+
+/**
+ * Persian letter layout (owner, 6 Dec 2026):
+ * - Samsung preset (full = false): 5 rarer letters (غ ذ ژ ظ ض) on Shift / long-press (10 wide keys per row).
+ * - Google preset (full = true): all 32 Persian letters visible on the main screen with no Shift key.
+ */
+object MirzaPersianLayout {
+    private const val PREF = "mirza_persian_full_layout"
+
+    @Volatile
+    var full = false
+        private set
+
+    fun isFull(context: Context): Boolean {
+        val sp = DirectBootAwareSharedPreferences.create(context)
+        if (sp.contains(PREF)) return sp.getBoolean(PREF, false)
+        return MirzaKeyboardProfile.resolve(context) == MirzaKeyboardProfile.Preset.GOOGLE
+    }
+
+    fun load(context: Context) {
+        val value = isFull(context)
+        full = value
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId =
+            if (value) app.getmirza.keyboard.R.xml.persian_qwerty_full else 0
+    }
+
+    fun set(context: Context, full: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, full).apply()
+        this.full = full
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId =
+            if (full) app.getmirza.keyboard.R.xml.persian_qwerty_full else 0
+        // Trigger keyboard cache rebuild so the Persian layout updates immediately.
+        AnyApplication.getTopRowFactory(context).setAddOnEnabled(
+            MirzaNumberRow.topRowFor(MirzaNumberRow.isOn(context)),
+            true,
+        )
+    }
+}
+
+/**
+ * Key borders around letter keys (owner, 6 Dec 2026):
+ * - Samsung preset (on = true): show button boxes around letters.
+ * - Google preset (on = false): borderless letters (Space, Enter and pressed state keep their pill/highlight).
+ */
+object MirzaKeyBorders {
+    private const val PREF = "mirza_key_borders"
+
+    @Volatile
+    var on = true
+        private set
+
+    fun isOn(context: Context): Boolean {
+        val sp = DirectBootAwareSharedPreferences.create(context)
+        if (sp.contains(PREF)) return sp.getBoolean(PREF, true)
+        return MirzaKeyboardProfile.resolve(context) == MirzaKeyboardProfile.Preset.SAMSUNG
+    }
+
+    fun load(context: Context) {
+        val value = isOn(context)
+        on = value
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = value
+    }
+
+    fun set(context: Context, on: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
+        this.on = on
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = on
     }
 }
 
@@ -195,10 +335,6 @@ object MirzaKeysSettings {
             addView(row)
         }
 
-        addView(toggle(activity, tr("عوض کردن زبان با فاصله", "Switch language with space"), tr("کشیدن فاصله به چپ و راست، زبان را عوض می‌کند", "Sliding the space bar left or right switches the language"), MirzaSpaceLanguage.isOn(activity)) {
-            MirzaSpaceLanguage.set(activity, it)
-        })
-
         addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
         for ((code, name) in MirzaRequestedLanguages.ALL) {
             addView(LinearLayout(activity).apply {
@@ -220,6 +356,28 @@ object MirzaKeysSettings {
 
     private fun keys(activity: Activity): View = activity.card {
         val prefs = AnyApplication.prefs(activity)
+        // Owner, 6 Dec: 3 Samsung-vs-Google layout settings at the top of «چیدمان و کلیدها».
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("روش تغییر زبان", "Language switching"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("کشیدن روی کلید فاصله یا نمایش دکمه‌ی تغییر زبان", "Slide space bar or show the language key"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(segmented(activity, listOf(tr("کشیدن فاصله", "Space slide"), tr("دکمه‌ی زبان", "Language key")), if (MirzaSpaceLanguage.isOn(activity)) 0 else 1) { i ->
+                MirzaSpaceLanguage.set(activity, i == 0)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("چیدمان حروف فارسی", "Persian letter layout"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("با کلید شیفت برای ۵ حرف نادر، یا همه‌ی ۳۲ حرف بدون شیفت", "Shift for 5 rare letters, or all 32 letters without Shift"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(segmented(activity, listOf(tr("با شیفت", "With Shift"), tr("همه‌ی حروف", "All letters")), if (MirzaPersianLayout.isFull(activity)) 1 else 0) { i ->
+                MirzaPersianLayout.set(activity, i == 1)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
+        addView(toggle(activity, tr("کادر دور حروف", "Key borders"), tr("نمایش کادر دور هر حرف", "Show borders around letter keys"), MirzaKeyBorders.isOn(activity)) {
+            MirzaKeyBorders.set(activity, it)
+        })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
         addView(toggle(activity, tr("ردیف عدد", "Number row"), tr("ردیف عددها بالای حرف‌ها", "Digits above the letters"), MirzaNumberRow.isOn(activity)) { MirzaNumberRow.set(activity, it) })
