@@ -325,7 +325,8 @@ class MirzaCodeAndEditTest {
         if (kb.voiceView.visibility == View.VISIBLE) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
         kb.open(app("com.termux"))
         assertEquals("remembered for the terminal app", "1234567890", kb.numberRow())
-        assertFalse("no offer once the person chose", kb.buttons(bar()).any { kb.name(it) == switchName(false) || kb.name(it) == switchName(true) })
+        assertFalse("no offer once the person chose", kb.buttons(bar()).any { kb.name(it) == switchName(false) })
+        assertTrue("active code-mode chip stays visible so it can be turned off", kb.buttons(bar()).any { kb.name(it) == switchName(true) })
         kb.open(app("com.example.notes"))
         assertEquals("۱۲۳۴۵۶۷۸۹۰", kb.numberRow())
     }
@@ -354,6 +355,7 @@ class MirzaCodeAndEditTest {
         kb.press('('.code)
         kb.press(')'.code)
         assertEquals("the Persian symbols page writes the parentheses as shown, with no hidden mark", "میروم()", kb.field.value)
+        kb.tap(bar(), tr("ابزارها", "Tools"))
         kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحه‌ی کد", "Code page")) // in «⋯» since 28 Nov
         kb.tap(bar(), switchName(true))
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)

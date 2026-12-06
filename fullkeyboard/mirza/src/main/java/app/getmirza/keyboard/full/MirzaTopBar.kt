@@ -461,9 +461,11 @@ class MirzaTopBar(
 
     /** [overSuggestions]: the row is a state the person must see (an armed Ctrl), so it stands in place of the suggestions too. */
     fun showCode(show: Boolean, overSuggestions: Boolean = false) {
-        if (showingCode == show && codeOverSuggestions == overSuggestions) return
+        val resetTools = show && toolsOnPurpose
+        if (showingCode == show && codeOverSuggestions == overSuggestions && !resetTools) return
         showingCode = show
         codeOverSuggestions = overSuggestions
+        if (show) toolsOnPurpose = false
         sync()
     }
 
@@ -677,7 +679,8 @@ class MirzaTopBar(
         // On a symbols page its row stands where the suggestions would (spec م۲). With no symbols (owner, 28 Nov) the
         // page shows the tools only: no word suggestions and no toggle.
         val symbolRowShown = symbolsOpen && symbols.isNotEmpty()
-        val togglable = (suggestionsAllowed && !symbolsOpen) || symbolRowShown
+        val codeBanner = showingCode && !codeOverSuggestions && codeRow != null
+        val togglable = (suggestionsAllowed && !symbolsOpen) || symbolRowShown || codeBanner
         val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
             !(showingAi && (comparing || rewriteRunning)) && !(showingCode && codeOverSuggestions)
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
@@ -688,14 +691,15 @@ class MirzaTopBar(
             // Over the suggestions the bar is see-through; over every row it is the row's colour, also in the start gap.
             view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
         }
-        // The toggle offers the tools while the suggestions or the symbols show, and gives them back over the tools.
-        val toolsOffered = showSuggestions || (symbolRowShown && !toolsOnPurpose && !pageOpen)
+        // The toggle offers the tools while the suggestions, symbols or code-mode banner show, and gives them back over the tools.
+        val toolsOffered = showSuggestions || ((symbolRowShown || codeBanner) && !toolsOnPurpose && !pageOpen)
         if (toolsOffered != lastToolsOffered) {
             lastToolsOffered = toolsOffered
             suggestionToggle.setImageResource(if (toolsOffered) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
             suggestionToggle.contentDescription = when {
                 toolsOffered -> tr("ابزارها", "Tools")
                 symbolsOpen -> tr("نشانه‌ها", "Symbols")
+                codeBanner -> tr("حالت کد", "Code mode")
                 else -> tr("پیشنهادها", "Suggestions")
             }
         }
