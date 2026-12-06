@@ -14,7 +14,7 @@
         <Key android:codes="52" android:keyLabel="4" android:keyEdgeFlags="left"/>
         <Key android:codes="53" android:keyLabel="5"/>
         <Key android:codes="54" android:keyLabel="6"/>
-        <Key android:codes="@integer/key_code_mode_alphabet" android:keyEdgeFlags="right"/>
+        <Key android:codes="@integer/key_code_mode_alphabet" ask:showInLayout="if_applicable" android:keyEdgeFlags="right"/>
     </Row>
 
     <Row>
