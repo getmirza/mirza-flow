@@ -50,7 +50,7 @@ open class VoiceKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voice.onStartInputView(restarting)
-        QualityHub.telemetry?.inputStarted(voice.keepsNothing())
+        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.countsAllowed(info?.inputType))
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         voice.onFinishInputView()
@@ -634,6 +634,13 @@ class VoicePanel(
 
     fun qualityBackToTyping() {
         voiceTurn?.backToTyping()
+    }
+
+    /** An AI edit of a dictation ended without knowing what the field holds: the turn ends with no insert (end_unknown). */
+    fun qualityEndUnknown() {
+        val turn = voiceTurn ?: return
+        voiceTurn = null
+        turn.endUnknown()
     }
 
     /** The edited text [inserted] went into the field in place of the dictated [dictated] (Mirza's own edit surface). */
@@ -2113,9 +2120,11 @@ class VoicePanel(
     private fun deleteWord() {
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) { QualityHub.telemetry?.deleted(1); ic.commitText("", 1); return }
-        val n = DeleteHold.wordLength(ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return)
+        val before = (ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return).toString()
+        val n = DeleteHold.wordLength(before)
         if (n > 0) {
-            QualityHub.telemetry?.deleted(n) // a whole word: its length, as the keyboard counts it (UTF-16 units)
+            // A whole word counts its grapheme clusters (a Persian letter with ZWNJ, an emoji: one each), not UTF-16 units.
+            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)))
             ic.deleteSurroundingText(n, 0)
         }
     }

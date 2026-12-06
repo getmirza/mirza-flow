@@ -87,7 +87,11 @@ class VoiceTurn(
          * Share of [dictated] that the person changed before inserting, as a bucket. Computed here in device memory
          * (Levenshtein on the two strings); the strings are not kept.
          */
-        fun changeBucket(dictated: String, inserted: String): String {
+        /** Longer texts give no bucket: the distance is O(n*m) and runs on the keyboard's thread (a cap, not a guess). */
+        const val MAX_CHANGE_CHARS = 2_000
+
+        fun changeBucket(dictated: String, inserted: String): String? {
+            if (dictated.length > MAX_CHANGE_CHARS || inserted.length > MAX_CHANGE_CHARS) return null
             val d = editDistance(dictated, inserted)
             if (d == 0) return "0"
             val len = dictated.length

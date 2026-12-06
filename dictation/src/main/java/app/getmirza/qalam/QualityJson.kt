@@ -41,12 +41,20 @@ object QualityJson {
     ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS
 
     private val UUID_RE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    /** App versions only, e.g. 1.0.37 or 1.0.37-alpha80: a word in this slot would be a text leak. */
-    private val VERSION_RE = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){1,3}(-[a-z]{2,8}[0-9]{1,4})?")
+    /**
+     * App versions only, e.g. 1.0.37, 1.0.37-alpha80 or 1.0.37-alpha80-lmtest: at most two short suffixes of lowercase
+     * letters and digits. A word in this slot would be a text leak, so a suffix is bounded and never starts with a letter.
+     */
+    private val VERSION_RE = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){1,3}(-[a-z0-9]{1,16}){0,2}")
+    private const val MAX_MS = 86_400_000L
+    private const val MAX_COUNT = 1_000_000L
+    private val MS_COUNTS = setOf("active_ms", "result_ms")
 
     /** The item as JSON, or null when any value is not in its allowed form (fail closed: the item is not sent). */
     fun serialise(s: QualitySummary): String? {
         if (!UUID_RE.matches(s.id) || !VERSION_RE.matches(s.appVersion)) return null
+        // Out of the schema's bounds: the summary is not sent (fail closed), never clipped into a lie.
+        if (s.windowMs !in 0..MAX_MS || s.counts.any { (k, v) -> v !in 0..(if (k in MS_COUNTS) MAX_MS else MAX_COUNT) }) return null
         if (s.keyboard != QualityConfig.KEYBOARD_FULL && s.keyboard != QualityConfig.KEYBOARD_VOICE) return null
         val o = JSONObject()
         o.put("schema", SCHEMA)

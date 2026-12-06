@@ -55,6 +55,13 @@ class QualityTelemetry(
         lastMs = null
     }
 
+    /** Signed out: memory and the saved queue are dropped; nothing more is sent until a new period is counted. */
+    fun signedOut() {
+        acc.sensitive()
+        lastMs = null
+        outbox.clear()
+    }
+
     /** Call when the consent switch is turned off: memory and outbox are cleared and nothing more is sent. */
     fun setConsent(on: Boolean) {
         if (on) return

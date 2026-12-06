@@ -58,8 +58,9 @@ class QualityAccumulator(
 
     fun swipeInserted(chars: Int) {
         val now = begin()
-        // A newer insert while the older one is still open: the older outcome can no longer be seen.
-        if (swipe != null) add("swipe_unknown")
+        // A newer swipe while the older one is still open: the older word can no longer be corrected or deleted in
+        // its window, so it counts as accepted (a fluent swiper gets full coverage). The newer one is still open.
+        if (swipe != null) add("swipe_accepted")
         swipe = Swipe(now, 0)
         add("swipe_inserted")
         add("swipe_chars", chars.coerceAtLeast(0).toLong())

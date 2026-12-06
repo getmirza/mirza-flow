@@ -133,6 +133,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     }
 
     fun signOut() {
+        QualityHub.signedOut()
         prefs.accessToken = ""
         prefs.refreshToken = ""
         prefs.sessionClientId = ""

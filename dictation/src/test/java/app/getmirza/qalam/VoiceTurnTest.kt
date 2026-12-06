@@ -24,6 +24,13 @@ class VoiceTurnTest {
         assertEquals("voice", s.kind)
     }
 
+    @Test fun changeBucketIsCappedAtTwoThousandCharacters() {
+        val long = "ا".repeat(VoiceTurn.MAX_CHANGE_CHARS)
+        assertEquals("0", VoiceTurn.changeBucket(long, long))
+        assertNull(VoiceTurn.changeBucket(long + "ب", long))
+        assertNull(VoiceTurn.changeBucket("ا", long + "ب"))
+    }
+
     @Test fun secondEditNeverRepeatsAStage() {
         val v = turn()
         v.start(); v.result(); v.editEnter(); v.backToTyping(); v.editEnter(); v.backToTyping()

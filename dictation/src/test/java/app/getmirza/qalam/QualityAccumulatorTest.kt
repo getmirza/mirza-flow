@@ -183,14 +183,25 @@ class QualityAccumulatorTest {
         assertEquals(0L, s.n("swipe_unknown"))
     }
 
-    @Test fun newerSwipeInsertMakesTheOlderOneUnknown() {
+    @Test fun newerSwipeInsertMakesTheOlderOneAcceptedAndTheNewerUnknown() {
         val a = full()
         clock.now = 0; a.swipeInserted(4)
         clock.now = 100; a.swipeInserted(3)
         clock.now = 200
         val s = a.flush()!!
         assertEquals(2L, s.n("swipe_inserted"))
-        assertEquals(2L, s.n("swipe_unknown"))
+        assertEquals(1L, s.n("swipe_accepted"))
+        assertEquals(1L, s.n("swipe_unknown"))
+    }
+
+    @Test fun fluentSwipersGetFullCoverage() {
+        val a = full()
+        for (i in 0 until 5) { clock.now = i * 200L; a.swipeInserted(3) }
+        clock.now = 1_000
+        val s = a.flush()!!
+        assertEquals(5L, s.n("swipe_inserted"))
+        assertEquals(4L, s.n("swipe_accepted"))
+        assertEquals(1L, s.n("swipe_unknown"))
     }
 
     @Test fun pasteSwipeAndVoiceStayOutOfTypedAndActiveTime() {

@@ -18,14 +18,17 @@ object QualityHub {
 
     /** [flagEnabled] is the build flag (BuildConfig.QUALITY_TELEMETRY, default false). */
     fun install(context: Context, keyboard: String, flagEnabled: Boolean, appVersion: String) {
-        // Build flag off: no object at all, so no worker thread and no file are touched (the hooks are no-ops).
+        val app = context.applicationContext
+        val file = File(app.filesDir, "quality-outbox.json")
+        // Build flag off: no object, and a queue saved by an earlier build is deleted, not kept.
         if (!flagEnabled) {
             telemetry = null
+            FileQualityStore(file).delete()
             return
         }
-        val app = context.applicationContext
-        val api = MirzaApi(Prefs(app))
-        val sender = QualitySender(api)
+        // Lazy: the account store (encrypted prefs) is opened by the first hook that needs it, never in Application.onCreate,
+        // which can run before the first unlock (services are direct-boot aware).
+        val api by lazy { MirzaApi(Prefs(app)) }
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
         DirectBoot.whenUnlocked(app) { consentOn = Prefs(app).qualityStats }
         telemetry = QualityTelemetry(
@@ -35,9 +38,14 @@ object QualityHub {
             keyboard = keyboard,
             appVersion = appVersion,
             clock = SystemQualityClock,
-            store = FileQualityStore(File(app.filesDir, "quality-outbox.json")),
-            send = sender::send,
+            store = FileQualityStore(file),
+            send = { json -> QualitySender(api).send(json) },
         )
+    }
+
+    /** Signed out: the queued and open summaries belong to that account and are dropped (a later sign-in sends none). */
+    fun signedOut() {
+        telemetry?.signedOut()
     }
 
     fun consentOn(context: Context): Boolean = Prefs(context.applicationContext).qualityStats
@@ -48,4 +56,15 @@ object QualityHub {
         consentOn = on
         telemetry?.setConsent(on)
     }
+}
+
+/**
+ * Contract gate 3 (keyboard/QUALITY_TELEMETRY.md): a field counts only when the app declares a known text, number, phone
+ * or date field. No EditorInfo (null), TYPE_NULL (a terminal that takes raw keys) or an unknown class counts nothing.
+ */
+object QualityFieldGate {
+    private const val CLASS_MASK = 0x0000000f
+    private val KNOWN_CLASSES = setOf(1, 2, 3, 4) // TYPE_CLASS_TEXT, NUMBER, PHONE, DATETIME
+
+    fun countsAllowed(inputType: Int?): Boolean = inputType != null && (inputType and CLASS_MASK) in KNOWN_CLASSES
 }

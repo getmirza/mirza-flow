@@ -23,6 +23,7 @@ import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.OfflineEngine
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.QualityAccumulator
+import app.getmirza.qalam.QualityFieldGate
 import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
@@ -553,7 +554,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         touchWordStart = cursorAtStart
         pushTouchContext()
         inputSession++
-        quality?.inputStarted(keepsNothing()) // keyboard/QUALITY_TELEMETRY.md: a new input context
+        quality?.inputStarted(keepsNothing() || !QualityFieldGate.countsAllowed(currentInputEditorInfo?.inputType)) // keyboard/QUALITY_TELEMETRY.md: a new input context
         lastWord.clear()
         clearOwnWords()
         words?.notFromKeys()
@@ -1173,6 +1174,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection ?: return false.also { lastWord.clear() }
         val length = lastWord.backspace(snapshot(lastWord.lookBehind), inputSession)
         if (length == 0) return false
+        val gone = ic.getTextBeforeCursor(length, 0)?.toString()
         ic.beginBatchEdit()
         // Ends the word in progress (a swiped word is still being composed) and the engine's pending swipe.
         abortCorrectionAndResetPredictionState(false)
@@ -1181,7 +1183,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (deleted && toneLearns()) tone.deleteWord() // K3
         if (deleted) {
             if (swiped) quality?.swipeDeletedFirstBackspace()
-            quality?.deleted(length) // the word's length, UTF-16 units (an approximation of clusters)
+            quality?.deleted(clustersDeleted(gone, length))
         }
         // The app refused: the key is not lost, it does an ordinary backspace (B2).
         return deleted
@@ -1199,14 +1201,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // No answer from the app, or a selection: an ordinary backspace.
         val length = ic?.let(::heldWordBefore)?.let { MirzaHeldDelete.wordLength(it) } ?: 0
         var deleted = false
+        var gone: String? = null
         if (ic != null && length > 0) {
+            gone = ic.getTextBeforeCursor(length, 0)?.toString()
             ic.beginBatchEdit()
             abortCorrectionAndResetPredictionState(false)
             deleted = ic.deleteSurroundingText(length, 0)
             ic.endBatchEdit()
         }
         if (deleted && toneLearns()) tone.deleteWord() // K3
-        if (deleted) quality?.deleted(length)
+        if (deleted) quality?.deleted(clustersDeleted(gone, length))
         // The hold must not get slower than its letters were in a field that cannot do word steps.
         if (!deleted) heldDelete.wordFailed()
         return deleted
@@ -1235,6 +1239,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * says why once per field ([MirzaSwipeNotice]).
      */
     private class SwipeProbe(val reason: MirzaSwipeNotice.Reason, val x: Int, val y: Int, var far: Long = 0)
+
+    /** The gesture under way: where it started, and whether its swipe is counted yet (keyboard/QUALITY_TELEMETRY.md). */
+    private class GestureStart(val x: Int, val y: Int, var counted: Boolean = false)
+    private var gestureStart: GestureStart? = null
+    private fun squaredMove(dx: Int, dy: Int): Long = dx.toLong() * dx + dy.toLong() * dy
+
+    /** A finger that moved about one key (8 % of the width, as for the swipe notice) has left the first key. */
+    private fun swipeLeaveSquared(): Long {
+        val key = (resources.displayMetrics.widthPixels * 0.08f).toLong()
+        return key * key
+    }
+
+    /** Grapheme clusters of the [deleted] text; [units] (UTF-16) when the app gave no text back. */
+    private fun clustersDeleted(deleted: String?, units: Int): Int =
+        deleted?.takeIf { it.isNotEmpty() }?.let { QualityAccumulator.clusterCount(it) } ?: units
     private var swipeProbe: SwipeProbe? = null
     /** The input session in which the swipe line was said (once per field). */
     private var swipeNoticeSession = -1
@@ -1246,7 +1265,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (clipSearch?.isOpen == true) return false
         val alphabet = currentKeyboard != null && currentKeyboard === currentAlphabetKeyboard
         val letter = !key.isFunctional && Character.isLetter(key.primaryCode)
-        if (letter) quality?.swipeAttempt()
+        // A swipe is counted when the finger leaves the first key (onGestureTypingInput), never for a tap.
+        gestureStart = if (letter && isGestureTypingOn) GestureStart(x, y) else null
         val reason = if (!letter || swipeNoticeSession == inputSession) null else MirzaSwipeNotice.reason(
             swipeOn = isGestureTypingOn,
             alphabet = alphabet,
@@ -1261,6 +1281,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onGestureTypingInput(x: Int, y: Int, eventTime: Long) {
+        gestureStart?.let { g ->
+            if (!g.counted && squaredMove(x - g.x, y - g.y) >= swipeLeaveSquared()) {
+                g.counted = true
+                quality?.swipeAttempt()
+            }
+        }
         val probe = swipeProbe ?: return super.onGestureTypingInput(x, y, eventTime)
         val dx = (x - probe.x).toLong()
         val dy = (y - probe.y).toLong()
@@ -2514,12 +2540,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         tidyUndo = null
         val session = editorSession
         writeInField(source.whole, source.start, source.end, resultText) { outcome ->
-            if (session != editorSession || keepsNothing()) return@writeInField
+            if (session != editorSession || keepsNothing()) {
+                if (unreviewed != null) voicePanel.qualityEndUnknown()
+                return@writeInField
+            }
             val bar = topBar
             when (outcome) {
                 MirzaRangeEdit.FieldResult.NOT_WRITTEN ->
                     if (unreviewed != null) writeUnreviewed(unreviewed) else bar?.setAiState("متن عوض شد؛ دوباره بزنید", false)
                 MirzaRangeEdit.FieldResult.UNSURE -> {
+                    if (unreviewed != null) voicePanel.qualityEndUnknown() // not known what the field holds: no insert
                     tidyUndo = tidyAsWritten(source, original)
                     bar?.setAiState(if (tidyUndo != null) success else WRITTEN_CHECK, tidyUndo != null)
                 }

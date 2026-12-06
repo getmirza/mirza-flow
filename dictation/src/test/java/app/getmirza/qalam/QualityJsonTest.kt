@@ -87,6 +87,26 @@ class QualityJsonTest {
         assertNull(QualityJson.serialise(base.copy(appVersion = "1.0 secret")))
     }
 
+    @Test fun buildVersionsWithAShortSuffixAreAccepted() {
+        val base = QualitySummary(
+            kind = "voice", id = uuidOf(11), keyboard = QualityConfig.KEYBOARD_VOICE, appVersion = "1.0",
+            windowMs = 1, turn = uuidOf(12), stages = listOf("start", "insert"),
+        )
+        assertNotNull(QualityJson.serialise(base.copy(appVersion = "1.0.37-alpha80-lmtest")))
+        assertNull(QualityJson.serialise(base.copy(appVersion = "1.0.37-lmtest-secret-text-here-now")))
+        assertNull(QualityJson.serialise(base.copy(appVersion = "1.0.37-alpha80-lmtest-extra")))
+    }
+
+    @Test fun windowLongerThanADayFailsClosedAndTheBoundIsAccepted() {
+        val base = QualitySummary(
+            kind = "typing", id = uuidOf(13), keyboard = QualityConfig.KEYBOARD_FULL, appVersion = "1.0.37",
+            windowMs = 0, counts = mapOf("typed_chars" to 1L),
+        )
+        assertNull(QualityJson.serialise(base.copy(windowMs = 86_400_001)))
+        assertNotNull(QualityJson.serialise(base.copy(windowMs = 86_400_000)))
+        assertNull(QualityJson.serialise(base.copy(counts = mapOf("typed_chars" to 1_000_001L))))
+    }
+
     @Test fun invalidSlotsFailClosed() {
         val base = QualitySummary(
             kind = "voice", id = uuidOf(7), keyboard = QualityConfig.KEYBOARD_VOICE, appVersion = "1.0",
