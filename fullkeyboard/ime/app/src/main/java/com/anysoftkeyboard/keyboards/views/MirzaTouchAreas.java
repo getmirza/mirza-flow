@@ -41,10 +41,25 @@ public final class MirzaTouchAreas {
   public static volatile float sMaxShift = 0.15f;
 
   /**
-   * True (default, A6 review 1): the touch areas act only on touches outside every drawn key (the gaps between keys),
+   * True (A6 review 1): the touch areas act only on touches outside every drawn key (the gaps between keys),
    * so a touch inside a drawn key always selects that key and a letter is never taken from inside its own key. False:
    * they also act up to {@link #sMaxShift} inside a key's border (measured on the touch-replay bench only,
-   * keyboard/TYPING_BENCH.md, A6).
+   * keyboard/TYPING_BENCH.md, A6). Default false since 6 Dec 2026 (owner step 1; bench: 6% fewer wrong letters at
+   * noise 0.25, about 1 in 15000 taken from inside its key).
    */
-  public static volatile boolean sOutsideKeysOnly = true;
+  public static volatile boolean sOutsideKeysOnly = false;
+
+  /**
+   * Learned thumb drift in pixels, added to every touch ({@code app.getmirza.keyboard.full.MirzaTouchDrift}); 0 until
+   * the user's own corrections have taught it.
+   */
+  public static volatile int sDriftX = 0;
+
+  public static volatile int sDriftY = 0;
+
+  /**
+   * The last touch the detector turned into a key (corrected coordinates) and that key's centre and size, for the
+   * drift learner. Written on the touch path (plain fields, no allocation); read when the key is written.
+   */
+  public static volatile int sLastTouchX, sLastTouchY, sLastKeyX, sLastKeyY, sLastKeyW, sLastKeyH, sLastKeyCode;
 }

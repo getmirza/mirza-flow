@@ -49,6 +49,7 @@ class MirzaTouchAreasTest {
     @After
     fun tearDown() {
         MirzaTouchAreas.sBias = null
+        MirzaTouchAreas.sOutsideKeysOnly = false
     }
 
     /** A bias on the shared table after [typed] (null: what is before the cursor is not known). */
@@ -113,7 +114,8 @@ class MirzaTouchAreasTest {
     }
 
     @Test
-    fun `پ۴ج a touch inside a drawn key always selects it and a likely neighbour takes only the gap`() {
+    fun `پ۴ج a touch inside a drawn key always selects it and a likely neighbour takes only the gap in the gap-only mode`() {
+        MirzaTouchAreas.sOutsideKeysOnly = true // the mode before 6 Dec 2026; the default now also acts up to maxShift inside a key
         for ((id, language) in layouts) {
             val layout = TouchReplay.layout(context, id, language)
             val keys = letterKeys(layout)

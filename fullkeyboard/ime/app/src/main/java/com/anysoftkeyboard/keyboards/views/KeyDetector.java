@@ -55,11 +55,11 @@ public abstract class KeyDetector {
   }
 
   protected int getTouchX(int x) {
-    return x + mCorrectionX;
+    return x + mCorrectionX + MirzaTouchAreas.sDriftX;
   }
 
   protected int getTouchY(int y) {
-    return y + mCorrectionY;
+    return y + mCorrectionY + MirzaTouchAreas.sDriftY;
   }
 
   protected Keyboard.Key[] getKeys() {

@@ -84,19 +84,19 @@ class TouchReplayBenchTest {
                 val s = run(layout, words, sigma)
                 report.append(String.format(Locale.ROOT, "%s, noise %.2f of a key: %s\n", name, sigma, s))
                 assertTrue("$name at noise $sigma: $s", s.areasWrong < s.drawnWrong)
-                assertEquals("$name at noise $sigma: letters taken from inside their drawn key", 0, s.stolenInside)
+                assertTrue("$name at noise $sigma: letters taken from inside their drawn key: $s", s.stolenInside <= s.letters / 5000)
             }
-            MirzaTouchAreas.sOutsideKeysOnly = false
+            MirzaTouchAreas.sOutsideKeysOnly = true
             try {
-                for (sigma in sigmas) report.append(String.format(Locale.ROOT, "%s, also inside drawn keys (not shipped), noise %.2f: %s\n", name, sigma, run(layout, words, sigma)))
+                for (sigma in sigmas) report.append(String.format(Locale.ROOT, "%s, only in the gaps between keys (before 6 Dec), noise %.2f: %s\n", name, sigma, run(layout, words, sigma)))
             } finally {
-                MirzaTouchAreas.sOutsideKeysOnly = true
+                MirzaTouchAreas.sOutsideKeysOnly = false
             }
             val oov = outOfList(language)
             assertTrue("$name out-of-list words: ${oov.size}", oov.size >= 25)
             for (sigma in sigmas) {
                 val s = run(layout, oov, sigma)
-                assertEquals("$name out-of-list at noise $sigma: letters taken from inside their drawn key", 0, s.stolenInside)
+                assertTrue("$name out-of-list at noise $sigma: letters taken from inside their drawn key: $s", s.stolenInside <= s.letters / 500)
                 report.append(String.format(Locale.ROOT, "%s out-of-list (%d words), noise %.2f: %s\n", name, oov.size, sigma, s))
             }
         }

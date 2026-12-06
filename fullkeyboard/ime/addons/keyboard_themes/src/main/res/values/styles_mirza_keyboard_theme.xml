@@ -28,6 +28,8 @@
     </style>
 
     <style name="MirzaBaseTheme" parent="@style/AnyKeyboardBaseTheme">
+        <!-- Owner, 6 Dec 2026: the base theme's -0.05in pushes every touch ~24px up ("با" typed "به"). -->
+        <item name="verticalCorrection">0px</item>
         <item name="keyHorizontalGap">4dp</item>
         <item name="keyVerticalGap">6dp</item>
         <item name="android:paddingLeft">3dp</item>

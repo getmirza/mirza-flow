@@ -120,6 +120,16 @@ class ProximityKeyDetector extends KeyDetector {
     } else if (state == MirzaTouchAreas.OFF) {
       mMirzaDrawn = AnyKeyboardViewBase.NOT_A_KEY;
     }
+    if (primaryIndex != AnyKeyboardViewBase.NOT_A_KEY) {
+      final Keyboard.Key k = keys[primaryIndex];
+      MirzaTouchAreas.sLastTouchX = touchX;
+      MirzaTouchAreas.sLastTouchY = touchY;
+      MirzaTouchAreas.sLastKeyX = k.x + k.width / 2;
+      MirzaTouchAreas.sLastKeyY = k.y + k.height / 2;
+      MirzaTouchAreas.sLastKeyW = k.width;
+      MirzaTouchAreas.sLastKeyH = k.height;
+      MirzaTouchAreas.sLastKeyCode = k.getPrimaryCode();
+    }
     if (likely != primaryIndex) {
       primaryIndex = likely;
       if (allKeys != null) {

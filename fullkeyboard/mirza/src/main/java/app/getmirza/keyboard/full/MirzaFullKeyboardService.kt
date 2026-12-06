@@ -30,6 +30,7 @@ import com.anysoftkeyboard.keyboards.AnyKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.keyboards.views.KeyboardViewContainerView
+import com.anysoftkeyboard.keyboards.views.MirzaTouchAreas
 import com.menny.android.anysoftkeyboard.R as AskR
 import com.menny.android.anysoftkeyboard.SoftKeyboard
 
@@ -201,6 +202,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaDisableKeyboardSwipes = true // owner, 6 Dec: fast letter swipes never trigger legacy language/symbol switches
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = symbolsSlide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
+        MirzaTouchDrift.shared.load(this) // step 1: the learned thumb drift (local only)
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
         freeVoiceEdgesForBack()
         voicePanel = VoicePanel(
@@ -791,6 +793,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (toneLearns()) { if (code > 0) tone.key(code) else if (primaryCode == KeyCodes.DELETE) tone.delete() } // K3, constant time
         // A6: a separator starts a word; a backspace leaves unknown what is before the cursor.
         if (code > 0) touchWordStart = !MirzaOwnWords.isWordChar(code) else if (primaryCode == KeyCodes.DELETE) touchWordStart = false
+        learnTouchDrift(primaryCode, code)
         pushTouchContext()
         // After the first backspace (an auto-correction undone, or a normal delete) the next ones delete letters.
         if (primaryCode == KeyCodes.DELETE) lastWord.clear()
@@ -807,6 +810,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The cursor follows a separator or the start of the field, so an empty word is the start of a word. */
     private var touchWordStart = false
+
+    /** Step 1 (owner, 6 Dec 2026): learns the thumb drift from «letter, backspace, neighbouring letter»; local only. */
+    private fun learnTouchDrift(primaryCode: Int, code: Int) {
+        if (keepsNothing()) return
+        val drift = MirzaTouchDrift.shared
+        val now = SystemClock.uptimeMillis()
+        when {
+            primaryCode == KeyCodes.DELETE -> drift.onDelete(now)
+            code > 0 && primaryCode > 0 && Character.isLetter(primaryCode) -> {
+                val t = MirzaTouchDrift.Touch(MirzaTouchAreas.sLastTouchX, MirzaTouchAreas.sLastTouchY, MirzaTouchAreas.sLastKeyX, MirzaTouchAreas.sLastKeyY, MirzaTouchAreas.sLastKeyW, MirzaTouchAreas.sLastKeyH)
+                val learned = drift.onLetter(primaryCode, t, now)
+                if (t.keyW > 0) drift.publish(t.keyW, t.keyH) // also applies a drift loaded from the preferences
+                if (learned && drift.samples % 8 == 0) drift.save(this)
+            }
+            else -> drift.onOther()
+        }
+    }
 
     /** The letters before the cursor in the composed word, for the next touch (never read on the touch path). */
     private fun pushTouchContext() {
