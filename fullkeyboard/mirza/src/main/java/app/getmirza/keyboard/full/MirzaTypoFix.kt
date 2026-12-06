@@ -372,6 +372,89 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
     }
 
     /**
+     * Suggests splitting two run-together Persian words with a space («یهبخش» → «یه بخش»), and if no exact split
+     * exists, also allows one near-key or swapped-letter typo in one half («یهبحش» → «یه بخش»). Pure suggestion:
+     * never auto-replaces on space.
+     */
+    fun bestSplit(typed: String): String? {
+        val plain = typed.replace(PersianLexicon.ZWNJ.toString(), "").replace('ي', 'ی').replace('ك', 'ک')
+        val n = plain.length
+        if (n < 4 || n > MAX_LEN) return null
+
+        var bestLi = -1
+        var bestRi = -1
+        var bestRank = Int.MIN_VALUE
+        fun considerPair(li: Int, ri: Int) {
+            val ls = lexicon.score(li)
+            val rs = lexicon.score(ri)
+            val rank = minOf(ls, rs) * 2 + maxOf(ls, rs)
+            if (rank > bestRank) {
+                bestRank = rank
+                bestLi = li
+                bestRi = ri
+            }
+        }
+
+        // Pass 1: exact split into two common Persian words.
+        for (k in 2..(n - 2)) {
+            val li = lexicon.find(plain.substring(0, k))
+            if (li < 0 || lexicon.score(li) < MIN_SPLIT_PART_SCORE) continue
+            val ri = lexicon.find(plain.substring(k))
+            if (ri < 0 || lexicon.score(ri) < MIN_SPLIT_PART_SCORE) continue
+            considerPair(li, ri)
+        }
+        if (bestLi >= 0) return "${lexicon.spelling(bestLi)} ${lexicon.spelling(bestRi)}"
+
+        // Pass 2: one common half + one half with a single near-key or adjacent-swap typo.
+        for (k in 2..(n - 2)) {
+            val left = plain.substring(0, k)
+            val right = plain.substring(k)
+            if (right.length >= 3) {
+                val li = lexicon.find(left)
+                if (li >= 0 && lexicon.score(li) >= MIN_SPLIT_EXACT_SCORE) {
+                    val ri = bestNearKeyOrSwap(right, MIN_SPLIT_TYPO_SCORE)
+                    if (ri >= 0) considerPair(li, ri)
+                }
+            }
+            if (left.length >= 3) {
+                val ri = lexicon.find(right)
+                if (ri >= 0 && lexicon.score(ri) >= MIN_SPLIT_EXACT_SCORE) {
+                    val li = bestNearKeyOrSwap(left, MIN_SPLIT_TYPO_SCORE)
+                    if (li >= 0) considerPair(li, ri)
+                }
+            }
+        }
+        return if (bestLi >= 0) "${lexicon.spelling(bestLi)} ${lexicon.spelling(bestRi)}" else null
+    }
+
+    private fun bestNearKeyOrSwap(part: String, minScore: Int): Int {
+        val w = part.toCharArray()
+        val n = w.size
+        val local = CharArray(n)
+        var best = -1
+        var bestScore = minScore - 1
+        fun check() {
+            val i = lexicon.find(local, n)
+            if (i >= 0) {
+                val s = lexicon.score(i)
+                if (s > bestScore) { bestScore = s; best = i }
+            }
+        }
+        for (p in 0 until n) {
+            val alts = near[w[p]] ?: continue
+            w.copyInto(local)
+            for (c in alts) { local[p] = c; check() }
+        }
+        for (p in 0 until n - 1) {
+            if (w[p] == w[p + 1]) continue
+            w.copyInto(local)
+            local[p] = w[p + 1]; local[p + 1] = w[p]
+            check()
+        }
+        return best
+    }
+
+    /**
      * The keyboard's hook (after the half-space rewriter): drops offensive words the user did not type, and for an
      * unknown Persian word puts the fix right after the typed word; space writes it when [autoCorrect] is on and
      * the word is long enough. Without a fix, space writes the typed word: the engine's own pick (a frequent word
@@ -388,13 +471,14 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
         if ((autoCorrect && highlighted == 0 && typedFirst) || known(t)) return indexOf(picked)
         val fix = best(t)
         val more = completion(t)?.takeIf { it.word != fix?.word }
+        val split = if ((fix == null || !confident(fix)) && !looksInflected(t)) bestSplit(t)?.takeIf { it != fix?.word && it != more?.word } else null
         // Unfinished, not misspelt: the letters begin a word at least as common as the fix («میخو» is the start of
         // «می‌خوام», not a typo of «مینو»). That word comes first and space writes the typed letters.
         val unfinished = fix != null && more != null && more.score >= fix.score
         val at = if (typedFirst) 1 else 0
         // The completion is added only when the engine cannot find it (a half-space word) or it must go first.
-        val order = if (unfinished) listOf(more!!.word, fix!!.word)
-        else listOfNotNull(fix?.word, fix?.alt, more?.word?.takeIf { PersianLexicon.ZWNJ in it })
+        val order = if (unfinished) listOfNotNull(more.word, fix.word, split)
+        else listOfNotNull(fix?.word, fix?.alt, split, more?.word?.takeIf { PersianLexicon.ZWNJ in it })
         list.removeAll { w -> order.any { it == w.toString() } }
         order.asReversed().forEach { list.add(minOf(at, list.size), it) }
         if (fix == null) return if (KEEP_ENGINE_PICK) indexOf(picked) else -1
@@ -459,6 +543,11 @@ class PersianTypoFixer(private val lexicon: PersianLexicon) {
 
         /** A stem must score at least this (about the 25,000 most common words). */
         const val MIN_STEM_SCORE = 50
+
+        /** Minimum lexicon scores for suggesting a missing space between two run-together Persian words. */
+        const val MIN_SPLIT_PART_SCORE = 90
+        const val MIN_SPLIT_EXACT_SCORE = 110
+        const val MIN_SPLIT_TYPO_SCORE = 110
 
         /** Priors (in score points) for a dropped letter that is not a repeat, and for an added letter. */
         @JvmField var EXTRA_LETTER_PENALTY = 15

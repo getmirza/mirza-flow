@@ -1607,7 +1607,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 val fixer = MirzaTypoFix.fixer
                 if (!MirzaSpellCheck.suspect(typed, fixer) { suggest.isValidWord(it) }) return word
                 val offers = if (spellWords.firstOrNull()?.toString() == typed) {
-                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { fixer?.isPersianWord(it) == true }
+                    MirzaSuggestionsPolicy.trim(spellWords, -1).suggestions.map { it.toString() }.filter { offer ->
+                        fixer != null && offer.split(' ').let { parts -> parts.size <= 2 && parts.all { it.isNotEmpty() && fixer.isPersianWord(it) } }
+                    }
                 } else emptyList()
                 MirzaSpellCheck.mark(this, typed, offers, MirzaSpellCheck.PERSIAN)
             }

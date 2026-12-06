@@ -141,4 +141,37 @@ class MirzaTypoFixTest {
         val typoTable = PersianLexicon.parse(java.io.File(file.parentFile, "persian_words.tsv").readText())
         assertTrue("no word of the typo table is repeated", (0 until real.size).none { typoTable.find(real.spelling(it)) >= 0 })
     }
+
+    @Test fun twoWordSplitSuggestsMissingSpaceEvenWithAdjacentKeyTypo() {
+        val file = java.io.File(System.getProperty("user.dir")!!, "src/main/assets/persian_words.tsv")
+        val f = PersianTypoFixer(PersianLexicon.parse(file.readText()))
+        // Standard Persian top row keys including ج ح خ so ح↔خ is an adjacent-key typo.
+        val row = "ضصثقفغعهخحجچ"
+        f.setKeys(row.mapIndexed { i, c -> PersianTypoFixer.KeyInfo(c, null, i * 100, 0, 100, 100) })
+
+        // Exact missing-space splits.
+        assertEquals("یه بخش", f.bestSplit("یهبخش"))
+        assertEquals("من میام", f.bestSplit("منمیام"))
+        assertEquals("این کار", f.bestSplit("اینکار"))
+
+        // Missing space + 1 adjacent-key typo (owner's screenshot: «یهبحش» → «یه بخش»).
+        assertEquals("یه بخش", f.bestSplit("یهبحش"))
+
+        // rewrite offers the split in the bar right after the typed word, without auto-replacing on space.
+        val strip = mutableListOf<CharSequence>("یهبحش")
+        val picked = f.rewrite("یهبحش", strip, highlighted = -1, autoCorrect = true)
+        assertEquals("space must not auto-replace a split", -1, picked)
+        assertEquals("یه بخش", strip[1].toString())
+
+        // Exact missing-space split is also offered in rewrite without auto-replacing on space («یهبخش»).
+        val exactStrip = mutableListOf<CharSequence>("یهبخش")
+        val exactPicked = f.rewrite("یهبخش", exactStrip, highlighted = -1, autoCorrect = true)
+        assertEquals(-1, exactPicked)
+        assertTrue("expected «یه بخش» in $exactStrip", "یه بخش" in exactStrip.map { it.toString() })
+
+        // Known splittable compound words («اینجا», «همکار») stay untouched via known(t) (highlighted = -1).
+        val knownStrip = mutableListOf<CharSequence>("اینجا")
+        f.rewrite("اینجا", knownStrip, highlighted = -1, autoCorrect = true)
+        assertEquals(listOf("اینجا"), knownStrip.map { it.toString() })
+    }
 }
