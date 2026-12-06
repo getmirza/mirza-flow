@@ -18,13 +18,18 @@ object QualityHub {
 
     /** [flagEnabled] is the build flag (BuildConfig.QUALITY_TELEMETRY, default false). */
     fun install(context: Context, keyboard: String, flagEnabled: Boolean, appVersion: String) {
+        // Build flag off: no object at all, so no worker thread and no file are touched (the hooks are no-ops).
+        if (!flagEnabled) {
+            telemetry = null
+            return
+        }
         val app = context.applicationContext
         val api = MirzaApi(Prefs(app))
         val sender = QualitySender(api)
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
         DirectBoot.whenUnlocked(app) { consentOn = Prefs(app).qualityStats }
         telemetry = QualityTelemetry(
-            flagEnabled = { flagEnabled },
+            flagEnabled = { true },
             consent = { consentOn },
             signedIn = { api.auth.isSignedIn },
             keyboard = keyboard,
