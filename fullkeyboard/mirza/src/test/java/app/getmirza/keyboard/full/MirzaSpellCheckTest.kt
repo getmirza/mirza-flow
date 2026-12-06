@@ -48,16 +48,13 @@ class MirzaSpellCheckTest {
 
     @After
     fun tearDown() {
-        MirzaSpellCheck.systemMarksEnabled = false
+        MirzaSpellCheck.systemMarksEnabled = true
         kb.stop()
     }
 
     @Test
-    fun `system red underline and Android popup are off by default and top bar prompts are Persian`() {
-        assertTrue("systemMarksEnabled must default to false", !MirzaSpellCheck.systemMarksEnabled)
-        write("کتابر", "زژزژ")
-        assertEquals("کتابر زژزژ ", kb.field.value)
-        assertEquals("no system SuggestionSpan attached by default", emptyList<String>(), marked().map { it.first })
+    fun `misspelled underline is on by default and top bar prompts are Persian`() {
+        assertTrue("systemMarksEnabled must default to true", MirzaSpellCheck.systemMarksEnabled)
         assertEquals("افزودن به واژه‌نامه", context.getString(com.menny.android.anysoftkeyboard.R.string.hint_add_to_dictionary))
         assertEquals("\u200F«\u2068سلام\u2069» ذخیره شد", context.getString(com.menny.android.anysoftkeyboard.R.string.added_word, "سلام"))
         assertEquals("حذف؟", context.getString(com.menny.android.anysoftkeyboard.R.string.revert_added_word_question))

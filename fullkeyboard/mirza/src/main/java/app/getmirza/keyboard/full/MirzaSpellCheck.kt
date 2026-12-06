@@ -20,11 +20,10 @@ import java.util.Locale
  */
 object MirzaSpellCheck {
     /**
-     * Owner, 6 Dec 2026: Android's SuggestionSpan forces a harsh system red underline and opens Android's own
-     * unstyled "Add to dictionary / Delete" popup in the host app. Keep system marks off by default so suggestions
-     * and "Add to dictionary" appear only inside Mirza's own top bar.
+     * Owner, 6 Dec 2026: misspelled words must stay visibly underlined in the text field (turning marks off hid typos).
+     * Keep Persian top-bar add-to-dictionary prompts alongside the system mark.
      */
-    @Volatile @JvmField var systemMarksEnabled: Boolean = false
+    @Volatile @JvmField var systemMarksEnabled: Boolean = true
 
     private const val MIN_LENGTH = 2
     private const val MAX_LENGTH = Dictionary.MAX_WORD_LENGTH
