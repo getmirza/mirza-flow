@@ -35,6 +35,7 @@ All integers >= 0.
 ### kind = "voice"  (one per dictation turn; `turn` = random id)
 - `turn:str` random UUID per turn (used by the backend as the temporary anonymous id for the funnel; never reused, not stable).
 - `stages: [str]` ordered, subset of: `start`, `result`, `edit_enter`, `back_to_typing`, `insert`, `insert_edited`, `cancel`, `end_unknown`.
+  A stage is never repeated within a turn: the first occurrence is kept (a second edit round after back_to_typing adds nothing). Swipe: a newer swipe inside the window settles the older one as accepted (it can no longer be corrected).
   * `start`: mic started. `result`: final text received.
   * `edit_enter` / `back_to_typing`: only where Mirza has its own editing surface (full keyboard "AI edit"/review). Elsewhere never emitted.
   * `insert`: text inserted into the host field. In a host app it is "insert", never "send". `insert_edited` = inserted after an edit.
