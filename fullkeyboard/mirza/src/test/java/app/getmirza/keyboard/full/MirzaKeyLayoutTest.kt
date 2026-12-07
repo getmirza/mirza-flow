@@ -441,6 +441,30 @@ class MirzaKeyLayoutTest {
         }
     }
 
+    /**
+     * Ali, 7 Dec 2026: the period's popup (3 rows of 5) put «؟» far from the finger; Gboard puts «؟» and «!» nearest the
+     * key. The popup starts above the key (the first cell, bottom row, over the key) or, from a key at the right edge,
+     * mirrored (the first cell at the right end of the bottom row): «؟» is the nearest cell and «!» the next, and every
+     * other character stays.
+     */
+    @Test
+    fun `the period popup puts the question mark nearest the finger and the exclamation mark next`() {
+        val addOn = AnyApplication.getKeyboardFactory(context).enabledAddOn
+        val characters = keys().first { it.primaryCode == '.'.code }.popupCharacters.toString()
+        val all = "\u064E\u064F\u0650\u0651\u064B\u064C\u064D\u0652\u061F!:-\u2026\u00AB\u00BB".toSet() + '\u061F'
+        assertEquals("the same 15 characters as before", all.toSortedSet(), characters.toSortedSet())
+        assertEquals(15, characters.length)
+        for (mirrored in listOf(false, true)) {
+            val popup = com.anysoftkeyboard.keyboards.AnyPopupKeyboard(addOn, context, characters, PopupDimens, "popup")
+            if (mirrored) popup.mirrorKeys()
+            val bottom = popup.keys.maxOf { it.y }
+            val row = popup.keys.filter { it.y == bottom }
+            val nearest = if (mirrored) row.sortedByDescending { it.x } else row.sortedBy { it.x }
+            assertEquals("mirrored=$mirrored: the nearest cell", '؟'.code, nearest[0].primaryCode)
+            assertEquals("mirrored=$mirrored: the next cell", '!'.code, nearest[1].primaryCode)
+        }
+    }
+
     // ---- Number and phone pads (owner, 26 Nov: "backspace must be at the very top") ----
 
     private fun field(type: Int) = EditorInfo().apply {
