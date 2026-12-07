@@ -166,4 +166,69 @@ class MirzaFastSpaceTapTest {
         }
         assertTrue("lost space taps:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
+
+    @Test
+    fun `a 20px sideways slip on space still types space in both modes`() {
+        val failures = mutableListOf<String>()
+        for (lang in listOf(false, true)) {
+            val bad = check("20px sideways slip (lang=$lang)", lang) {
+                letterThenSpace(40, 50, 50, spaceDx = 20f, moves = 4)
+            }
+            if (bad != null) failures += bad
+            kb.backspace(); kb.backspace(); kb.idle(300)
+        }
+        assertTrue("lost space taps:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun `a diagonal flick on space stays space rather than switching language or moving cursor`() {
+        val failures = mutableListOf<String>()
+        for (lang in listOf(false, true)) {
+            val bad = check("diagonal flick dx=28 dy=22 (lang=$lang)", lang) {
+                letterThenSpace(40, 50, 50, spaceDx = 28f, spaceDy = 22f, moves = 4)
+            }
+            if (bad != null) failures += bad
+            kb.backspace(); kb.backspace(); kb.idle(300)
+        }
+        assertTrue("lost space taps:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun `a quick 40px flick with only one language enabled still types space`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val factory = com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(ctx)
+        val activeId = kb.service.keys().keyboardId.toString()
+        val others = listOf(
+            MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID,
+            MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID,
+            MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID,
+        ).filter { it != activeId && factory.isAddOnEnabled(it) }
+        others.forEach { factory.setAddOnEnabled(it, false) }
+        kb.settle()
+        try {
+            val bad = check("single-language 40px flick", spaceLanguage = true) {
+                letterThenSpace(40, 50, 50, spaceDx = 40f, moves = 4)
+            }
+            assertTrue("lost space tap: $bad", bad == null)
+        } finally {
+            others.forEach { factory.setAddOnEnabled(it, true) }
+            kb.settle()
+            kb.backspace(); kb.backspace(); kb.idle(300)
+        }
+    }
+
+    @Test
+    fun `an edge tap on space drifting 20px past its edge still types space`() {
+        val space = kb.service.keys().keys.first { it.primaryCode == com.anysoftkeyboard.api.KeyCodes.SPACE }
+        val startNearRightEdge = space.width / 2f - 4f
+        val failures = mutableListOf<String>()
+        for (lang in listOf(false, true)) {
+            val bad = check("edge tap drifting 20px past spacebar edge (lang=$lang)", lang) {
+                letterThenSpace(40, 50, 50, startDx = startNearRightEdge, spaceDx = 24f, moves = 4)
+            }
+            if (bad != null) failures += bad
+            kb.backspace(); kb.backspace(); kb.idle(300)
+        }
+        assertTrue("lost space taps:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
 }

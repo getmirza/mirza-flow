@@ -85,6 +85,10 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   // touch. One step per SPACE_SLIDE_STEP_DP after the start.
   private static final float SPACE_SLIDE_HOLD_CANCEL_DP = 6f;
   private static final float SPACE_SLIDE_START_DP = 16f;
+  // Mirza (owner, 7 Dec 2026): a quick language flick needs a wider swipe than a cursor slide so fast typing slips on
+  // space never enter language-switch mode or drop the space.
+  private static final float SPACE_SLIDE_FLICK_START_DP = 28f;
+  private static final float SPACE_DISMISS_TRAVEL_DP = 36f;
   private static final float SPACE_SLIDE_STEP_DP = 10f;
   private static final long SPACE_SLIDE_MIN_MS = 150;
   // Mirza (owner, 29 Nov, Samsung): a finger that rests on space this long before the slide starts holds the cursor:
@@ -117,6 +121,8 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private float mSpaceSlideAnchorY;
   private final float mSpaceSlideHoldCancelPx;
   private final float mSpaceSlideStartPx;
+  private final float mSpaceSlideFlickStartPx;
+  private final float mSpaceDismissTravelPx;
   private final float mSpaceSlideStepPx;
   /** This touch started on space, moved sideways and may become a slide: the swipe detector does not see it. */
   private boolean mSpaceSlideCandidate;
@@ -150,6 +156,11 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     void onSpaceSlideStep(boolean left);
 
     void onSpaceSlideEnd();
+
+    /** True if this slide actually moved the cursor or switched the language (owner, 7 Dec 2026: else emit space). */
+    default boolean didSpaceSlideAct() {
+      return true;
+    }
 
     /**
      * True while the space bar's long press must wait for the finger to lift (ن۲; owner, 27 Nov: "we HOLD the space
@@ -228,6 +239,8 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     final float density = getResources().getDisplayMetrics().density;
     mSpaceSlideHoldCancelPx = SPACE_SLIDE_HOLD_CANCEL_DP * density;
     mSpaceSlideStartPx = SPACE_SLIDE_START_DP * density;
+    mSpaceSlideFlickStartPx = SPACE_SLIDE_FLICK_START_DP * density;
+    mSpaceDismissTravelPx = SPACE_DISMISS_TRAVEL_DP * density;
     mSpaceSlideStepPx = SPACE_SLIDE_STEP_DP * density;
     mSpaceSlideLinePx = SPACE_SLIDE_LINE_DP * density;
     mSpaceSlideEdgePx = SPACE_SLIDE_EDGE_DP * density;
@@ -417,19 +430,29 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         mSpaceSlideCandidate = true;
         mKeyPressTimingHandler.cancelLongPressTimer(); // a sideways finger is not a hold
       }
-      if (Math.abs(dx) < mSpaceSlideStartPx || (!flick && age < SPACE_SLIDE_MIN_MS)) {
+      final float neededDx = flick ? mSpaceSlideFlickStartPx : mSpaceSlideStartPx;
+      if (Math.abs(dx) < neededDx || (!flick && age < SPACE_SLIDE_MIN_MS)) {
+        return false;
+      }
+      if (flick && Math.abs(dx) < Math.abs(dy) * 1.5f) {
         return false;
       }
       if (lift && !flick) return false;
       startSpaceSlide(false);
       // The first step at the start distance, then the steps the finger has already covered past it.
       final boolean left = dx < 0;
-      mSpaceSlideAnchorX = mFirstTouchPoint.x + (left ? -mSpaceSlideStartPx : mSpaceSlideStartPx);
+      mSpaceSlideAnchorX = mFirstTouchPoint.x + (left ? -neededDx : neededDx);
       spaceSlideStep(left);
       spaceSlideSteps(me.getX(index));
-      if (lift) { // a flick that lifted before any move reached the start: the space is not typed
+      if (lift) { // a flick that lifted before any move reached the start: type space if it did not act
+        final boolean acted = listener == null || listener.didSpaceSlideAct();
         endSpaceSlide();
         areTouchesDisabled(me);
+        if (!acted && mSpaceBarKey != null) {
+          mKeyboardActionListener.onKey(
+              KeyCodes.SPACE, mSpaceBarKey, 0, new int[] {KeyCodes.SPACE}, true);
+          mKeyboardActionListener.onRelease(KeyCodes.SPACE);
+        }
       }
       return true;
     }
@@ -450,10 +473,28 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         || action == MotionEvent.ACTION_CANCEL
         || (action == MotionEvent.ACTION_POINTER_UP
             && me.getPointerId(me.getActionIndex()) == mSpaceSlidePointerId)) {
+      final MirzaSpaceSlide slide = sMirzaSpaceSlide;
+      final boolean acted = slide == null || slide.didSpaceSlideAct();
+      final boolean emitSpaceOnNoOp =
+          action != MotionEvent.ACTION_CANCEL
+              && !acted
+              && (!mSpaceSlideHeld || me.getEventTime() - mSpaceSlideDownTime < MIRZA_SPACE_HOLD_MS)
+              && mSpaceBarKey != null;
       endSpaceSlide();
       areTouchesDisabled(me); // the last finger is up: touches work again
+      if (emitSpaceOnNoOp) {
+        mKeyboardActionListener.onKey(
+            KeyCodes.SPACE, mSpaceBarKey, 0, new int[] {KeyCodes.SPACE}, true);
+        mKeyboardActionListener.onRelease(KeyCodes.SPACE);
+      }
     }
     return true;
+  }
+
+  private boolean isSpaceKeyIndex(int keyIndex) {
+    if (keyIndex < 0 || getKeyboard() == null) return false;
+    final List<Keyboard.Key> keys = getKeyboard().getKeys();
+    return keyIndex < keys.size() && keys.get(keyIndex) == mSpaceBarKey;
   }
 
   private void startSpaceSlide(boolean held) {
@@ -580,7 +621,13 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
       mFirstTouchPoint.x = (int) me.getX();
       mFirstTouchPoint.y = (int) me.getY();
       mIsFirstDownEventInsideSpaceBar =
-          mSpaceBarKey != null && mSpaceBarKey.isInside(mFirstTouchPoint.x, mFirstTouchPoint.y);
+          mSpaceBarKey != null
+              && (mSpaceBarKey.isInside(mFirstTouchPoint.x, mFirstTouchPoint.y)
+                  || (getKeyDetector() != null
+                      && isSpaceKeyIndex(
+                          getKeyDetector()
+                              .getKeyIndexAndNearbyCodes(
+                                  mFirstTouchPoint.x, mFirstTouchPoint.y, null))));
     } else if (action != MotionEvent.ACTION_MOVE) {
       mGestureTypingPathShouldBeDrawn = false;
     }
@@ -596,7 +643,7 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
         && me.getY() > mDismissYValue
         && mFirstTouchPoint.y <= mDismissYValue
         // Mirza (owner, 7 Dec): a tap that rolls a few dp past the bottom edge is still a tap, not a swipe down.
-        && me.getY() - mFirstTouchPoint.y >= mSpaceSlideStartPx) {
+        && me.getY() - mFirstTouchPoint.y >= (mIsFirstDownEventInsideSpaceBar ? mSpaceDismissTravelPx : mSpaceSlideStartPx)) {
       mDismissTriggeredByCurrentTouch = true;
       MotionEvent cancel =
           MotionEvent.obtain(

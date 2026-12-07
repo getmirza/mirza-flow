@@ -18,8 +18,8 @@ import org.robolectric.annotation.Config
  * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. Rule
  * changed by the owner on 4 Dec 2026 (an owner-driven change, not a weakening; it replaces the 3 Dec rule "either key
  * opens or closes by the text before it", which the owner found unpredictable): every key writes the bracket it
- * shows, on the Persian and the English keys, the code page and the phone pad. Each road is checked in two places,
- * after «سل » and inside an open bracket after «(سل», so no road can guess from the text before it. The walk covers the letters and every symbols page of both languages (each key's character, its
+ * shows (from 7 Dec, with the setting on, the Persian and Arabic keys write the other one). Each road is checked in two places,
+ * after «سل » and inside an open bracket after «(سل», so no road can guess from the text before it. Owner, 7 Dec 2026 (case 14, replaces the 4 Dec rule): on Persian and Arabic pages of ordinary text the key labelled «(» writes U+0029 and the key labelled «)» U+0028, by every road; the setting off restores the 4 Dec rule. The walk covers the letters and every symbols page of both languages (each key's character, its
  * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
  * popup that types a bracket by another road fails here. Emoji, kaomoji and saved texts are typed as written on purpose
  * (they are text, not keys) and are not walked.
@@ -101,7 +101,11 @@ class MirzaParenthesesPathsTest {
     /** [closes]: the line before the road holds an open bracket, «(سل»; otherwise it is «سل ». */
     private fun run(page: Page, road: Road, closes: Boolean): String? {
         kb.open(page.field)
-        kb.field.appReplace(if (closes) "(" else "")
+        // The bracket already open before the road: the one the page's own opening key stores (case 14).
+        val rtlPage = page.lang != "en"
+        val ordinary = page.field === message
+        val opened = ParenModel.written('(', rtlPage, ordinary, MirzaParenByKey.on)
+        kb.field.appReplace(if (closes) opened.toString() else "")
         kb.idle()
         letters(page.lang)
         if (page.field === message) { kb.type(if (page.lang == "fa") "سل" else "ab"); if (!closes) kb.space() }
@@ -109,13 +113,29 @@ class MirzaParenthesesPathsTest {
         road.type()
         val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
             ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        val expected = road.shown
+        // Case 14 (owner, 7 Dec): on Persian pages (and Arabic) of an ordinary text field the key labelled «(» writes U+0029
+        // and the key labelled «)» U+0028, by every road, in both places (no guess from the text before it). English
+        // pages and the phone pad write what they show; with the setting off every key does.
+        // Case 14b (owner, 7 Dec): inside an open bracket, right after the word «سل», the opening key writes the closing
+        // bracket; this holds on the Persian pages of ordinary text, not on the code page and not for a text key.
+        val closesInstead = closes && road.shown == '(' && rtlPage && ordinary && !page.name.endsWith("code page") && !road.name.contains("text key")
+        val expected = ParenModel.written(if (closesInstead) ')' else road.shown, rtlKeys = rtlPage, textField = ordinary, settingOn = MirzaParenByKey.on)
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }
 
     @Test
-    fun `every key, page and popup that types a bracket follows the parentheses rule`() {
+    fun `every key, page and popup that types a bracket follows the parentheses rule`() = walk()
+
+    /** The setting «پرانتز مطابق شکل کلید» off restores the 4 Dec rule on every road: each key writes what its label means. */
+    @Test
+    fun `with the setting off every road writes the bracket by its meaning again`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        MirzaParenByKey.set(context, false)
+        try { walk() } finally { MirzaParenByKey.set(context, true) }
+    }
+
+    private fun walk() {
         val pages = ArrayList<Page>()
         for (lang in listOf("fa", "en")) {
             pages += Page("$lang letters", message, lang, {})

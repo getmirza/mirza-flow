@@ -49,6 +49,20 @@ object MirzaSwipeNotice {
         Reason.LAYOUT -> tr("این صفحه‌کلید کشیدن ندارد؛ حرف‌ها را تک‌تک بزنید.", "These keys have no swipe; tap the letters.")
     }
 
-    /** The event's properties: the reason and the field's kind, nothing typed. */
-    fun props(reason: Reason, field: FieldKind): Map<String, Any?> = mapOf("reason" to reason.wire, "field" to field.name.lowercase())
+    /** The event's properties: the reason, the field's kind, and non-PII editor flags; never any text. */
+    fun props(
+        reason: Reason,
+        field: FieldKind,
+        inputType: Int? = null,
+        showSuggestions: Boolean? = null,
+    ): Map<String, Any?> = buildMap {
+        put("reason", reason.wire)
+        put("field", field.name.lowercase())
+        if (inputType != null) {
+            put("input_class", inputType and android.view.inputmethod.EditorInfo.TYPE_MASK_CLASS)
+            put("input_variation", inputType and android.view.inputmethod.EditorInfo.TYPE_MASK_VARIATION)
+            put("no_suggestions_flag", (inputType and android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0)
+        }
+        if (showSuggestions != null) put("show_suggestions", showSuggestions)
+    }
 }

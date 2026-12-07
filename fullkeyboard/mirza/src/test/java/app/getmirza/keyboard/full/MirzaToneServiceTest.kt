@@ -297,9 +297,13 @@ class MirzaToneServiceTest {
             kb.press('\n'.code)
         }
         inApp(office)
+        kb.swipeReady(listOf("میخوام"))
         repeat(MirzaTone.MIN_SENTENCES) {
+            kb.swipe("میخوام")
+            kb.backspace() // a swiped word goes in one backspace (picked words go char by char)
+            kb.type("میخ")
             kb.pick("میخوام")
-            kb.backspace() // the first backspace takes the picked word back
+            repeat("میخوام ".length) { kb.backspace() }
         }
         close()
         val picked = summaryOf(notes)
@@ -387,11 +391,11 @@ class MirzaToneServiceTest {
         assertTrue(MirzaToneStore.profile(notes) != null)
     }
 
-    /** What a person does on the keys: letters, a picked word taken back, a picked word kept, a new line. */
+    /** What a person does on the keys: letters, a backspace after a picked word, a picked word kept, a new line. */
     private fun typeEveryWay() {
         typeLines(spoken)
         kb.pick("میخوام")
-        kb.backspace() // the first backspace takes the picked word back
+        kb.backspace()
         kb.type("میخ")
         kb.pick("میخوام")
         kb.press('\n'.code)

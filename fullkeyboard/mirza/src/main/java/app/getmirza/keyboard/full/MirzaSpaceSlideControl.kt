@@ -216,7 +216,7 @@ class MirzaSpaceLanguageSlide(
     /** The space press ended without its release (the slide cancelled it). */
     private val pressCancelled: () -> Unit,
     private val onLanguageSlideEnd: () -> Unit = {},
-    private val switchLanguage: (next: Boolean) -> Unit,
+    private val switchLanguage: (next: Boolean) -> Boolean,
 ) : AnyKeyboardView.MirzaSpaceSlide {
     /** This touch switches the language (the setting as it was when the slide started). */
     private var language = false
@@ -241,9 +241,10 @@ class MirzaSpaceLanguageSlide(
     override fun onSpaceSlideStep(left: Boolean) {
         if (!language) return cursor.onSpaceSlideStep(left)
         if (switched) return
-        switched = true
-        switchLanguage(!left)
+        switched = switchLanguage(!left)
     }
+
+    override fun didSpaceSlideAct(): Boolean = if (language) switched else cursor.didSpaceSlideAct()
 
     override fun onSpaceSlideEnd() {
         if (language) {

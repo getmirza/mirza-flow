@@ -129,7 +129,7 @@ class MirzaHeldBackspaceTypedTest {
         kb.open(message())
         letters("fa"); kb.type("سلام"); kb.press(KeyCodes.ENTER)
         open(); letters("en"); kb.type("h"); kb.backspace()
-        assertEquals("سلام\n$rlm(", kb.field.value)
+        assertEquals("سلام\n$rlm)", kb.field.value)
         kb.type(" abcdefghij")
         val seen = holdDownTo("سلام\n")
         lift()
@@ -141,10 +141,10 @@ class MirzaHeldBackspaceTypedTest {
         kb.open(message())
         letters("fa"); kb.type("سلام"); kb.press(KeyCodes.ENTER)
         open(); letters("en"); kb.type("hello abcdefghij")
-        assertEquals("سلام\n$rlm(hello abcdefghij", kb.field.value)
+        assertEquals("سلام\n$rlm)hello abcdefghij", kb.field.value)
         val seen = holdDownTo("سلام\n")
         lift()
-        assertTrue("the word went, then the parenthesis with its mark: ${seen.distinct()}", "سلام\n$rlm(" in seen)
+        assertTrue("the word went, then the parenthesis with its mark: ${seen.distinct()}", "سلام\n$rlm)" in seen)
         assertTrue("the mark never stood alone before the cursor: ${seen.distinct()}", seen.none { it.endsWith(rlm) })
     }
 }

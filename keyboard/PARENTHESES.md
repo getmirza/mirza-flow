@@ -6,8 +6,8 @@ keyboards. Put tests, build the good output, and deliver it."). Code: `MirzaPare
 `filterGestureCandidates`). Tests:
 `ParenthesesTest` (the rules and the reading table), `MirzaParenthesesTest` (the same cases typed through the real
 keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a bracket follows rule 1), helper
-`BidiReading`. Rule 1 was changed by the owner on 3 Dec 2026 (case 12) and again on 4 Dec 2026 (case 13; the rule
-now in force).
+`BidiReading`; `MirzaParenthesesCloseTest` (case 14b). Rule 1 was changed by the owner on 3 Dec 2026 (case 12), on
+4 Dec 2026 (case 13) and on 7 Dec 2026 (case 14, with the exception of case 14b; the rule now in force).
 
 ## Why parentheses go wrong
 
@@ -40,6 +40,8 @@ When the layout is right, that equals the sentence as it was meant.
 
 | 12 | «سلام » + the key that shows «(» + «خوب» + the key that shows «)», the English habit (owner, reported three times, last 3 Dec) | text, address bar after a Persian word | «سلام (خوب)» | **wrong** by the old rule 1: «سلام) خوب(» | right (3 Dec): either key opened or closed by the text before it; **replaced 4 Dec** by case 13 |
 | 13 | The owner, 4 Dec: «اصل مشکل اینه که معلوم نیست چه زمانی کیبرد داره پرانتز باز را ثبت می‌کنه و چه زمانی پرانتز بسته. به این مورد مخصوصا در ابتدای یک خط و میان ان باید خیلی دقیق توجه کنی. )( الان هر دوی این علامت ها با دکمه ی پرانتز باز از کیبرد فارسی در میانه ی جمله فارسی نوشته شده است!!!! این ها هم هر دو با دکمه پرانتز بسته نوشته شده است )()(!!!!» | text | each key does one thing: «دکمه‌ی پرانتز باز» opens, «دکمه‌ی پرانتز بسته» closes, at the start of a line and mid-sentence | **wrong** by the 3 Dec rule: the same key gave «(» or «)» by the text before it, so the opening key twice gave «)(» | right (4 Dec): the key labelled «(» always writes U+0028 and the key labelled «)» always U+0029; the opening key twice gives «((», the closing key twice «))» |
+| 14 | The owner, 7 Dec 2026: «هرچه روی کلید است همان عمل کند». The shape on the key is the shape on the screen. | text (Persian, Arabic letters and their pages) | the key whose label shows «(» draws «(» where it is typed, the key labelled «)» draws «)» | case 13: the key labelled «(» stored U+0028, which a right-to-left line draws as «)» | right (7 Dec): on right-to-left letter pages and their symbols pages, the code page and the phone pad when the letters are right to left, in ordinary text, the key labelled «(» writes **U+0029** and the key labelled «)» writes **U+0028**, always, by every road. English pages and left-to-right locales write what they show. A setting turns it off. See "The rule". |
+| 14b | The owner, 7 Dec 2026: the one exception to case 14. | text | after «(لف» (a bracket still open) and a word, the opening key closes | the opening key opened a second bracket | right (7 Dec): see rule 1b |
 | 11 | «سلام (خوبی)» typed by the key shapes in an address bar that is a search box (Chrome's, owner 2 Dec) | address (URI) | as written | **wrong** (alpha53, emulator): rule 2 kept the address keys plain, so the line read «سلام) خوبی(» | right: after a Persian word the keys write the shape they show there too; an address (no Persian letter before the cursor on its line) stays plain; no mark is written there |
 
 Emulator check, 2 Dec (keys picked by shape on the Persian symbols page): a Chrome page text box, a right-to-left
@@ -56,26 +58,46 @@ cases 9–10 (the app's field, every keyboard).
   «)» and the key that shows «)» writes «(» (public resource `values-fa/donottranslate-more-keys.xml`:
   `keyspec_left_parenthesis` = `(|)`). The key order stays «(» then «)». The same holds there for «[ ]», «{ }» and «< >».
   This was the rule our engine had until 4 Dec (case 13), and the Persian standard layout (ISIRI 9147) does the same on a
-  computer. The owner decided against it: each key writes what its label means.
+  computer. The owner decided against it on 4 Dec (each key writes what its label means) and for it again on 7 Dec
+  (case 14), with a setting to go back.
 - Not checked on a phone in this work package: Gboard's and Samsung's current behaviour, and whether either writes a
   direction mark. From the open-source keyboard, no mark is written. Case 6 goes wrong there for the same reason it
   went wrong here.
 
 ## The rule
 
-1. **Each key writes what its label means, always** (owner, 4 Dec 2026, case 13; this replaces the 3 Dec rule "either
-   key opens or closes by the text before it" and, before it, "the shape on the key is the shape in the text"). The
-   key labelled «(» writes the opening parenthesis U+0028 and the key labelled «)» writes the closing one U+0029, on the
-   Persian, Arabic and English letters, every symbols page, the code page and the phone pad, and by every road: a tap,
-   the «۱۲۳» slide, a long press, a text key. Nothing guesses from the text before the cursor, and neither the keyboard
-   nor the engine mirrors a parenthesis any more (the engine's old right-to-left swap, "Issue 146", is removed). In a
-   right-to-left line the layout draws U+0028 as «)» to the right of the words it encloses: that is the Persian shape,
-   and it is kept. `MirzaParenthesesPathsTest` checks every road after «سل » and inside an open bracket after «(سل».
-   Why: the owner could not tell which character a key would write (case 13); one fixed character per key is
-   predictable. The brackets «[ ] { } < >» were never mirrored by the engine; they already write what they show.
+1. **The key writes the character that draws the shape on its label** (owner, 7 Dec 2026, case 14; it replaces the 4 Dec
+   rule "each key writes what its label means", which replaced the 3 Dec rule "either key opens or closes by the text
+   before it"). A right-to-left line draws U+0029 as «(» and U+0028 as «)». So on right-to-left letters (Persian,
+   Arabic) and their symbols pages, the code page and the pad pages when the current letters are right to left, in
+   ordinary text, **the key labelled «(» writes U+0029 and the key labelled «)» writes U+0028**, always. Nothing guesses
+   from the text before the cursor (no dependence on a space, letter, digit or full stop before it; that was the 3 Dec
+   mistake). Every road follows the key's identity: a tap, the «۱۲۳» slide, a long press, the popups, the number row's
+   long press, a text key (each bracket in its text), and the swiped word's space after the bracket. English letters and
+   symbols pages and every page of a left-to-right locale write what they show (U+0028 for «(»). The setting «پرانتز
+   مطابق شکل کلید» (Settings, typing; default on) off restores the 4 Dec rule on every road: each key writes U+0028 or
+   U+0029 by its meaning. `MirzaParenthesesPathsTest` checks every road after «سل » and inside an open bracket after
+   «(سل», with the setting on and off.
+   What changed in the finished sentence: with case 14 the stored text is «سلام )خوبی(» and the pair faces outward in a
+   right-to-left line («(» at the right end, «)» at the left end of the words). The owner accepted that knowingly on 7 Dec
+   2026; the setting exists to go back. A mixed pair (the opening key of the Persian keys, the closing key of the
+   English keys) is two U+0029. In a field fixed left to right the pair no longer encloses the word (limits below).
+   The engine decides the space swap («word )» → «word) ») and the sentence end by the key's meaning
+   (`mirzaBracketKeyMeaning`), not by the stored character, so the opening key after a space still opens after the space.
+1b. **One exception: the opening key closes an open bracket after a word** (case 14b, owner, 7 Dec 2026). On right-to-left
+   letters, in ordinary text, when a bracket opened earlier in the same line is still open (more of the opening key's
+   character than of the closing key's in the line, looked for 200 characters back) and the cursor is right after a
+   word (a letter, digit or mark), the first press of the opening key writes the closing bracket. If the person then
+   presses Backspace (taking that bracket away) and the opening key again, it writes an opening bracket: the undo means
+   «I meant to open». A space, a new line or another character after the word cancels it: the opening key opens. The
+   closing key is never changed. The keyboard remembers one place (`autoClosedAt`, `undoOpenAt`), checked against the
+   cursor when the key is pressed, and reads the field once, only for the opening key. It holds with the setting on and
+   off, on every road of the opening key except a text key. Not in password, address, e-mail, phone, number, card or
+   code fields (rule 2), not on the English keys, not on the code page (code opens a bracket after a name: `f(g(`).
 2. **Outside ordinary text the key writes what it shows.** Password, address, e-mail, phone, number, card and
    one-time-code fields hold no Persian sentence; nothing is swapped and no mark is ever written there.
-3. **One mark, in one place.** When an opening parenthesis from the Persian keys is the first thing with a direction
+3. **One mark, in one place.** When the opening key of the Persian keys (its identity, the key labelled «(»; the character
+   it stored is U+0029 now) is the first thing with a direction
    in its line, and the next character is a Latin letter (typed or swiped), a right-to-left mark (U+200F) is written
    before that parenthesis. Without it the Latin letter is the line's first letter and the whole line turns left to
    right. Nothing is written when a Persian letter follows, when a letter stands before the parenthesis in the line,
@@ -129,6 +151,12 @@ backspace reads it), and once per backspace only while the field holds a mark th
 - The mark is also written in a field the app fixed right to left or left to right, where it is not needed: the
   keyboard cannot see the direction of the field. It is one invisible character in what is copied out.
 
+- **Case 14 in a field fixed left to right:** «سلام (خوبی)» typed on the Persian keys is stored «سلام )خوبی(» and reads
+  «(سلام )خوبی» there (the pair no longer encloses the word; it did before 7 Dec). Known to the owner; the setting
+  goes back. The same line in a field the app turns by its first letter or fixes right to left reads in the typed order.
+- **Case 14b is not done for a bracket from another page or key** (a bracket the English keys wrote counts as the
+  closing character of the Persian keys when it is a U+0029 pair); an open bracket farther than 200 characters back is
+  not seen; a text key (the key writes a whole text) never closes.
 - **A field fixed left to right** (cases 9 and 10). A Latin word inside a Persian line is out of place there with or
   without parentheses («سلام Google خوبی» reads «خوبی Google سلام»), and a mark next to the parenthesis does not
   mend it (test `پ۱۴ persian text in a field fixed left to right…`). A mark after a lone line-end «)» would mend case
@@ -141,8 +169,8 @@ backspace reads it), and once per backspace only while the field holds a mark th
   until the next Persian letter is typed. It heals by itself.
 - **A mark that stops being needed** (the Latin word is deleted and a Persian one typed in its place) stays; the line
   is right to left either way.
-- **Brackets «[ ] { } < >» and «« »»** were never swapped on the Persian keys; like the parentheses since 4 Dec, each
-  key writes what it shows.
+- **Brackets «[ ] { } < >» and «« »»** were never swapped on the Persian keys; each key writes what it shows (only
+  the parentheses follow case 14).
 - The mark of rule 3 for an Arabic line follows the same rule (the engine's swap is for every right-to-left layout).
 - Gboard and Samsung were not checked on a phone.
 
@@ -171,3 +199,7 @@ backspace reads it), and once per backspace only while the field holds a mark th
   first closing mark against the word, as before). A Chrome page `<textarea>` (fixed left to right) held the same
   characters; «سلام (خوبی)» read right there, «(سلام) خوب» did not (limit above). Screenshots and code points:
   `~/tmp-scripts/alpha74/brackets/`.
+- Unit tests, 7 Dec 2026 (case 14 and 14b): the rule on every road and state, with the setting on and off
+  (`MirzaParenthesesPathsTest`, `MirzaParenthesesMatrixTest`, `MirzaParenthesesTouchTest`), the cases through the real
+  service (`MirzaParenthesesTest`, `MirzaParenthesesCloseTest`), the rules alone (`ParenthesesTest`). Not checked on a
+  phone or the emulator yet.

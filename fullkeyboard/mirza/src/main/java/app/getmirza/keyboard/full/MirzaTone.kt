@@ -263,7 +263,7 @@ object MirzaTone {
             if (space) text.append(' ')
         }
 
-        /** The first backspace after a picked or swiped word takes the word and its automatic space. */
+        /** The first backspace after a swiped word (or held word delete) takes the word and its automatic space. */
         fun deleteWord() {
             var end = text.length
             while (end > 0 && text[end - 1].isWhitespace()) end--

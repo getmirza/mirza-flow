@@ -740,6 +740,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         spaceSlide.forget()
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
         digitUndo = null
+        if (primaryCode == KeyCodes.DELETE) noteUndoOfAutoClose()
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
@@ -767,7 +768,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         shots?.shots?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
-        val code = fieldDigits.onKey(primaryCode, key, letters, privateNow() || codeOn) {
+        val code0 = fieldDigits.onKey(primaryCode, key, letters, privateNow() || codeOn) {
             // D-4: the field is read once per number, at its first digit (emulator: median 1.7 ms, p95 8.6 ms per
             // read); the next digits of the same run are known to follow a digit. Timed in debug builds.
             if (digitRunOpen) return@onKey DIGIT_BEFORE
@@ -776,6 +777,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
+        // پ۱۴ case 14: the key's identity is the label it shows; the character written follows the key's shape.
+        // Case 14b (owner, 7 Dec): the opening key right after a word, with a bracket still open in the line, closes (once).
+        val identity = if (code0 == '('.code && closesInsteadOfOpening()) ')'.code else code0
+        if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1 }
+        else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
+        if (primaryCode != '('.code && primaryCode > 0) { autoClosedAt = -1; undoOpenAt = -1 } // any other typed key cancels 14b
+        val code = if (identity == '('.code || identity == ')'.code) MirzaParentheses.written(identity, parenSwapped()) else identity
+        if (primaryCode == '('.code || primaryCode == ')'.code) { pressedBracket = primaryCode; writtenBracket = code }
         if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
@@ -882,7 +891,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onRelease(primaryCode: Int) {
         if (primaryCode == KeyCodes.DELETE) heldDelete.release()
-        super.onRelease(primaryCode)
+        // Case 14: the engine matches the release with the code it handled (the stored bracket), not the key pressed.
+        val handled = if (primaryCode == pressedBracket) writtenBracket else primaryCode
+        if (primaryCode == pressedBracket) pressedBracket = 0
+        super.onRelease(handled)
         MirzaTouchBias.shared.pressUp()
     }
 
@@ -1173,7 +1185,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         beforeKeyboardEdit(selectionNow())
-        super.onText(key, text)
+        bracketKey = 0; autoClosedAt = -1; undoOpenAt = -1
+        // پ۱۴ case 14: a text key (not an emoji or a pasted text, which come with no key) follows its brackets' shape too.
+        val written = if (key != null && text != null && parenSwapped()) MirzaParentheses.writtenText(text) else text
+        super.onText(key, written)
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
         pushTouchContext()
@@ -1220,7 +1235,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
         val ic = editConnection ?: return false.also { lastWord.clear() }
         val length = lastWord.backspace(snapshot(lastWord.lookBehind), inputSession)
-        if (length == 0) return false
+        if (length == 0) {
+            if (swiped && !currentComposedWord.isEmpty) abortCorrectionAndResetPredictionState(false)
+            return false
+        }
         val gone = ic.getTextBeforeCursor(length, 0)?.toString()
         ic.beginBatchEdit()
         // Ends the word in progress (a swiped word is still being composed) and the engine's pending swipe.
@@ -1363,7 +1381,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                             "imeOptions=0x${Integer.toHexString(info?.imeOptions ?: 0)} kind=${fieldDigits.field.kind} " +
                             "pred=${isPredictionOn()} codeOn=$codeOn",
                     )
-                    Monitoring.event(MirzaSwipeNotice.EVENT, MirzaSwipeNotice.props(probe.reason, fieldDigits.field.kind))
+                    Monitoring.event(
+                        MirzaSwipeNotice.EVENT,
+                        MirzaSwipeNotice.props(
+                            reason = probe.reason,
+                            field = fieldDigits.field.kind,
+                            inputType = info?.inputType,
+                            showSuggestions = isShowSuggestionsEnabled(),
+                        ),
+                    )
                 }
             }
             return false
@@ -1428,7 +1454,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
-        lastWord.picked(suggestion.toString(), inputSession, snapshot(suggestion.length + 2))
+        // Owner, 7 Dec 2026: backspace after a picked suggestion edits the word letter by letter («انضباطی» -> «انضباط»),
+        // instead of deleting the whole word; saved-shortcut expansions still undo whole via [writeSavedText].
+        lastWord.clear()
     }
 
     override fun commitWordToInput(wordToCommit: CharSequence, typedWord: CharSequence) {
@@ -1538,7 +1566,77 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /** پ۱۴ (K2): a swiped word right after an opening bracket gets no space before it («(they», not «( they»). */
-    override fun isGestureJoinedTo(codePointBefore: Int): Boolean = MirzaParentheses.opens(codePointBefore)
+    override fun isGestureJoinedTo(codePointBefore: Int): Boolean {
+        // Case 14: «(» and «)» are stored swapped on right-to-left keys, so right after a bracket key its identity (the
+        // opening key or the closing key) decides, not the stored character.
+        if (bracketKey != 0 && (codePointBefore == '('.code || codePointBefore == ')'.code)) return bracketKey == '('.code
+        return MirzaParentheses.opens(codePointBefore)
+    }
+
+    /** Where the app reported the cursor after the bracket key (-1: not reported yet). */
+    private var bracketAt = -1
+
+    /** The cursor moved from where the bracket key left it (a tap, the app): the key no longer decides a swiped word's space. */
+    private fun bracketReport(selStart: Int, selEnd: Int) {
+        if (selStart == selEnd && bracketAt < 0) { bracketAt = selEnd; return } // the report of the bracket's own edit
+        if (isOwnSelectionReport) return
+        if (selStart != selEnd || selEnd != bracketAt) bracketKey = 0
+    }
+
+    /** The bracket key pressed last and the character handled for it (for [onRelease]); 0: none. */
+    private var pressedBracket = 0
+    private var writtenBracket = 0
+
+    /** Case 14b: the cursor after the closing bracket the opening key wrote instead (-1: none). */
+    private var autoClosedAt = -1
+
+    /** Case 14b: the cursor where a Backspace took that bracket away again; the opening key there opens (-1: none). */
+    private var undoOpenAt = -1
+
+    /**
+     * Case 14b (owner, 7 Dec). Only on right-to-left letters, in ordinary text, not on the code page (code opens
+     * brackets after names: `f(g(`). One read of the field, only when the opening key is pressed. A Backspace that
+     * took away the bracket this wrote ([undoOpenAt]) means «I meant to open»: the next press at that place opens.
+     */
+    private fun closesInsteadOfOpening(): Boolean {
+        val here = undoOpenAt
+        undoOpenAt = -1
+        autoClosedAt = -1
+        if (!parenSwapped0() || codeOn) return false
+        val now = snapshot(PAREN_LOOK) ?: return false
+        if (now.selStart != now.selEnd || now.selStart == here) return false
+        val swapped = parenSwapped()
+        val opened = MirzaParentheses.written('('.code, swapped).toChar()
+        val closed = MirzaParentheses.written(')'.code, swapped).toChar()
+        if (!MirzaParentheses.closesInstead(now.before, opened, closed)) return false
+        autoClosedAt = now.selStart + 1
+        return true
+    }
+
+    /** A Backspace right after the bracket of case 14b: remember the place, so the opening key there opens. */
+    private fun noteUndoOfAutoClose() {
+        if (autoClosedAt < 0) return
+        val sel = selectionNow()
+        undoOpenAt = if (sel != null && sel.first == autoClosedAt && sel.last == autoClosedAt) autoClosedAt - 1 else -1
+        autoClosedAt = -1
+    }
+
+    override fun mirzaBracketKeyMeaning(primaryCode: Int): Int =
+        if ((primaryCode == '('.code || primaryCode == ')'.code) && bracketKey != 0) bracketKey else primaryCode
+
+    /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
+    private var bracketKey = 0
+
+    /**
+     * پ۱۴ case 14 (owner, 7 Dec): on right-to-left letters and their pages, in ordinary text, the key labelled «(» writes
+     * U+0029 and the key labelled «)» writes U+0028, so the line draws the shape on the key. Password, address, e-mail,
+     * phone, number, card and code fields write what the key shows (rule 2). Off by the setting: each key writes what
+     * its label means (case 13).
+     */
+    private fun parenSwapped(): Boolean = MirzaParenByKey.on && parenSwapped0()
+
+    /** Right-to-left letters, ordinary text, not in code mode: where case 14 and 14b apply, whatever the setting says. */
+    private fun parenSwapped0(): Boolean = !codeChoice && currentAlphabetKeyboard?.isLeftToRightLanguage == false && fieldDigits.field.kind == FieldKind.TEXT
 
     override fun getRevertCursorPosition(): Int = revertEnd
 
@@ -1557,13 +1655,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var inSeparator = false
 
     override fun handleSeparator(primaryCode: Int) {
+        // The key's identity: what its label shows. [primaryCode] is what is written (swapped on right-to-left keys).
+        val opening = if (bracketKey != 0) bracketKey == '('.code else primaryCode == '('.code
         // پ۱۴ (owner, 4 Dec): each parenthesis key writes what its label means, everywhere: «(» the opening U+0028,
         // «)» the closing U+0029. Nothing is mirrored here or in the engine; a right-to-left line draws U+0028 as «)»
         // at the right of the words it encloses, which is the Persian shape.
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
         inSeparator = true
         try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
-        parenOpened = rtl && primaryCode == '('.code && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
+        parenOpenedChar = primaryCode.toChar()
+        parenOpened = rtl && opening && (primaryCode == '('.code || primaryCode == ')'.code) && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
         parenOpenedAt = -1
     }
 
@@ -1581,6 +1682,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Where the app reported the cursor after that parenthesis (-1: not reported yet). */
     private var parenOpenedAt = -1
+
+    /** The character the opening key wrote (U+0029 on right-to-left keys by the case 14 rule, U+0028 otherwise). */
+    private var parenOpenedChar = '('
 
     /** The marks the keyboard wrote itself: only these go with their parenthesis on backspace. */
     private val ownMarks = MirzaParentheses.OwnMarks()
@@ -1603,12 +1707,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!latin) return
         val ic = editConnection ?: return
         val now = snapshot(MirzaParentheses.LOOK_BEHIND) ?: return
-        if (now.selStart != now.selEnd || !MirzaParentheses.opensLine(now.before)) return
+        if (now.selStart != now.selEnd || !MirzaParentheses.opensLine(now.before, parenOpenedChar)) return
         markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
         ic.beginBatchEdit()
         if (ic.deleteSurroundingText(1, 0)) {
-            ic.commitText("${MirzaParentheses.RLM}(", 1)
+            ic.commitText("${MirzaParentheses.RLM}$parenOpenedChar", 1)
             ownMarks.wrote(now.selStart - 1, inputSession)
+            if (bracketAt >= 0) bracketAt += 1 // the mark moved the bracket one place on
         }
         ic.endBatchEdit()
     }
@@ -1911,6 +2016,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 ?.keyboard?.keys?.firstOrNull { it.primaryCode == KeyCodes.SPACE }?.height ?: Math.round(50f * density)
             val anchorBottomPx = spaceHeight + (askContainerView?.bottomPadding ?: 0) + Math.round(12f * density)
             spaceLanguagePill?.show(fromName, toName, movedRight = next, anchorBottomPx = anchorBottomPx)
+            true
+        } else {
+            false
         }
     }
 
@@ -1952,6 +2060,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
+        if (bracketKey != 0) bracketReport(newSelStart, newSelEnd)
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
         val atStart = newSelStart <= 0 && newSelEnd <= 0
@@ -3033,6 +3142,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     internal fun isPredictionOnForTests(): Boolean = isPredictionOn()
 
+    override fun mirzaAllowCancelSuggestionsAction(): Boolean = false
+
+    override fun mirzaAllowClearGestureStripAction(): Boolean = false
+
+    override fun mirzaDisablePredictionOnWindowHidden(): Boolean = false
+
     /**
      * Owner, 5 Dec 2026: web/chat editors (such as T3 Code, Chrome/WebView contenteditable boxes) routinely set
      * TYPE_TEXT_FLAG_NO_SUGGESTIONS to suppress browser autofill, which killed both suggestions and swipe. Like Gboard
@@ -3142,6 +3257,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
 private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 /** How far back the digit shape looks for the last letter or number (ع۱). */
+/** Case 14b: how far before the cursor an open bracket is looked for (the line is counted inside it). */
+private const val PAREN_LOOK = 200
+
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
 private const val DIGIT_REFRESH_MS = 120L

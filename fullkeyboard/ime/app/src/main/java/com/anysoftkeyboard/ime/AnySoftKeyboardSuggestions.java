@@ -80,6 +80,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   private CandidateView mCandidateView;
   @NonNull private CompletionInfo[] mCompletions = EMPTY_COMPLETIONS;
   private long mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+  private long mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+  private boolean mSkipNextSpaceTimeStamp = false;
   @Nullable private Keyboard.Key mLastKey;
   private int mLastPrimaryKey = Integer.MIN_VALUE;
   private long mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
@@ -141,9 +143,21 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   private boolean mJustAutoAddedWord = false;
 
+  /** Mirza (owner, 7 Dec 2026): disables ASK's floating "cancel suggestions" strip button that overlaps Mirza's bar. */
+  protected boolean mirzaAllowCancelSuggestionsAction() {
+    return true;
+  }
+
+  protected boolean isShowSuggestionsEnabled() {
+    return mShowSuggestions;
+  }
+
   @VisibleForTesting
   final CancelSuggestionsAction mCancelSuggestionsAction =
-      new CancelSuggestionsAction(() -> abortCorrectionAndResetPredictionState(true));
+      new CancelSuggestionsAction(
+          () -> {
+            if (mirzaAllowCancelSuggestionsAction()) abortCorrectionAndResetPredictionState(true);
+          });
 
   /*
    * Configuration flag. Should we support dictionary suggestions
@@ -424,10 +438,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mPredictionOn = mPredictionOn && mShowSuggestions;
 
     mCancelSuggestionsAction.setCancelIconVisible(false);
-    getInputViewContainer().addStripAction(mCancelSuggestionsAction, false);
+    if (mirzaAllowCancelSuggestionsAction()) {
+      getInputViewContainer().addStripAction(mCancelSuggestionsAction, false);
+    }
     getInputViewContainer()
         .setActionsStripVisibility(isPredictionOn() || isCurrentKeyboardRadical());
     clearSuggestions();
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
   }
 
   @Override
@@ -440,6 +458,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mKeyboardHandler.sendEmptyMessageDelayed(
         KeyboardUIStateHandler.MSG_CLOSE_DICTIONARIES, CLOSE_DICTIONARIES_DELAY);
     mExpectingSelectionUpdateBy = NEVER_TIME_STAMP;
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
   }
 
   @Override
@@ -498,6 +518,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     final boolean cursorMovedUnexpectedly = (oldSelStart != newSelStart || oldSelEnd != newSelEnd);
     if (cursorMovedUnexpectedly) {
       mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+      mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+      mSkipNextSpaceTimeStamp = false;
       if (shouldRevertOnDelete()) {
         Logger.d(
             TAG,
@@ -714,6 +736,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           isCurrentlyPredicting());
     }
 
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
     if (mWord.charCount() == 0) {
       mWordRevertLength = 0;
       mWord.reset();
@@ -838,13 +862,15 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   protected void handleSeparator(int primaryCode) {
     performUpdateSuggestions();
-    // Mirza (owner, 4 Dec 2026, spec پ۱۴): no reversed parenthesis on right-to-left keyboards. The key labelled «(»
-    // writes U+0028 and the key labelled «)» writes U+0029; the text layout draws them mirrored in a right-to-left line.
+    // Mirza (spec پ۱۴): the engine no longer reverses the parenthesis on right-to-left keyboards (Issue 146); the
+    // Mirza service decides which character a bracket key writes (case 14) and passes it in primaryCode.
     // will not show next-word suggestion in case of a new line or if the separator is a
     // sentence separator.
     final boolean wasPredicting = isCurrentlyPredicting();
     final boolean newLine = primaryCode == KeyCodes.ENTER;
-    boolean isEndOfSentence = newLine || isSentenceSeparator(primaryCode);
+    // Mirza (spec پ۱۴ case 14): a bracket key counts by the key's meaning, not by the character it stored.
+    final int separatorKey = mirzaBracketKeyMeaning(primaryCode);
+    boolean isEndOfSentence = newLine || isSentenceSeparator(separatorKey);
     final boolean isSpace = primaryCode == KeyCodes.SPACE;
     final boolean radicalMode = isRadicalInputMode();
 
@@ -932,7 +958,19 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
     if (ic != null) {
       if (isSpace) {
-        if (mIsDoubleSpaceChangesToPeriod
+        final long swappedAgo =
+            mLastSwappedPunctSpaceTime == NEVER_TIME_STAMP
+                ? Long.MAX_VALUE
+                : (SystemClock.uptimeMillis() - mLastSwappedPunctSpaceTime);
+        mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+        if (!mirzaPlainSeparators()
+            && swappedAgo >= 0L
+            && swappedAgo < 1500L
+            && isSwappedPunctSpaceBeforeCursor(ic)) {
+          // Mirza: after swapping «word » + «.» → «word. », drop one duplicate trailing space within 1.5 s.
+          mSkipNextSpaceTimeStamp = true;
+          handledOutputToInputConnection = true;
+        } else if (mIsDoubleSpaceChangesToPeriod
             && !mirzaPlainSeparators()
             && (SystemClock.uptimeMillis() - mLastSpaceTimeStamp) < mMultiTapTimeout) {
           // current text in the input-box should be something like "word "
@@ -944,18 +982,32 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           isEndOfSentence = true;
           handledOutputToInputConnection = true;
         }
-      } else if (mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
-          && (mSwapPunctuationAndSpace || newLine)
-          && !mirzaPlainSeparators()
-          && isSpaceSwapCharacter(primaryCode)) {
-        // current text in the input-box should be something like "word "
-        // the user pressed a punctuation (say ","). So we want to change the text in the
-        // input-box
-        // into "word "->"word, "
-        ic.deleteSurroundingText(1, 0);
-        ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1);
-        handledOutputToInputConnection = true;
+      } else {
+        mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+        final boolean autoAttachPunct = isMirzaAutoAttachPunctuation(separatorKey);
+        if (!mirzaPlainSeparators()
+            && ((mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
+                    && (mSwapPunctuationAndSpace || newLine)
+                    && isSpaceSwapCharacter(separatorKey)
+                    && (!autoAttachPunct || hasSwappableSpaceBeforeCursor(ic)))
+                || (!wasPredicting
+                    && !newLine
+                    && autoAttachPunct
+                    && hasSwappableSpaceBeforeCursor(ic)))) {
+          // current text in the input-box should be something like "word "
+          // the user pressed a punctuation (say ","). So we want to change the text in the
+          // input-box
+          // into "word "->"word, "
+          ic.deleteSurroundingText(1, 0);
+          ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1);
+          if (!newLine && autoAttachPunct) {
+            mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
+          }
+          handledOutputToInputConnection = true;
+        }
       }
+    } else {
+      mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
     }
 
     if (!handledOutputToInputConnection) {
@@ -1007,6 +1059,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return typedWord;
   }
 
+  /**
+   * Mirza (spec پ۱۴, case 14): the character a bracket key means (U+0028 for the key labelled «(», U+0029 for «)»),
+   * which can differ from [primaryCode] on right-to-left keys. Decides sentence end and the space swap.
+   */
+  protected int mirzaBracketKeyMeaning(int primaryCode) {
+    return primaryCode;
+  }
+
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {
     return false;
@@ -1015,6 +1075,29 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   /** Mirza (owner, 5 Dec 2026): lets the subclass ignore NO_SUGGESTIONS on ordinary web/text fields (like Gboard/Samsung). */
   protected boolean mirzaHonorNoSuggestionsFlag(@NonNull EditorInfo attribute, int textFlag) {
     return IMEUtil.shouldHonorNoSuggestionsFlag(textFlag);
+  }
+
+  private static boolean isMirzaAutoAttachPunctuation(int code) {
+    return switch (code) {
+      case '.', ',', '\u060C', '!', '?', '\u061F', ';', '\u061B' -> true;
+      default -> false;
+    };
+  }
+
+  private static boolean isSwappedPunctSpaceBeforeCursor(@NonNull InputConnection ic) {
+    final CharSequence before = ic.getTextBeforeCursor(2, 0);
+    return before != null
+        && before.length() >= 2
+        && before.charAt(1) == ' '
+        && isMirzaAutoAttachPunctuation(before.charAt(0));
+  }
+
+  private static boolean hasSwappableSpaceBeforeCursor(@NonNull InputConnection ic) {
+    final CharSequence before = ic.getTextBeforeCursor(2, 0);
+    if (before == null || before.length() < 2) return false;
+    final char prev = before.charAt(0);
+    final char last = before.charAt(1);
+    return last == ' ' && !Character.isWhitespace(prev) && !isMirzaAutoAttachPunctuation(prev);
   }
 
   private boolean isSpaceSwapCharacter(int primaryCode) {
@@ -1110,6 +1193,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   @Override
   public void onText(Keyboard.Key key, CharSequence text) {
     Logger.d(TAG, "onText: '%s'", text);
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
     InputConnection ic = getEditConnection();
     if (ic == null) {
       return;
@@ -1248,6 +1333,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
     mWord.reset();
     mWordRevertLength = 0;
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
     mJustAutoAddedWord = false;
     mHomophoneSearchMode = false;
     mHomophoneSuggestionsActive = false;
@@ -1417,7 +1504,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       suggestions = Collections.emptyList();
       highlightedSuggestionIndex = -1;
     }
-    mCancelSuggestionsAction.setCancelIconVisible(!suggestions.isEmpty());
+    if (mirzaAllowCancelSuggestionsAction()) {
+      mCancelSuggestionsAction.setCancelIconVisible(!suggestions.isEmpty());
+    } else {
+      mCancelSuggestionsAction.setCancelIconVisible(false);
+    }
     if (mCandidateView != null) {
       mCandidateView.setSuggestions(suggestions, highlightedSuggestionIndex);
     }
@@ -1641,6 +1732,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   public void pickSuggestionManually(
       int index, CharSequence suggestion, boolean withAutoSpaceEnabled) {
     mWordRevertLength = 0; // no reverts
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
     final InputConnection ic = getEditConnection();
     if (ic != null) {
       ic.beginBatchEdit();
@@ -1829,6 +1922,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   protected void setSpaceTimeStamp(boolean isSpace) {
+    if (mSkipNextSpaceTimeStamp) {
+      mSkipNextSpaceTimeStamp = false;
+      mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+      return;
+    }
     if (isSpace) {
       mLastSpaceTimeStamp = SystemClock.uptimeMillis();
     } else {
@@ -1904,6 +2002,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   public void revertLastWord() {
+    mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+    mSkipNextSpaceTimeStamp = false;
     if (mWordRevertLength == 0) {
       sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     } else {

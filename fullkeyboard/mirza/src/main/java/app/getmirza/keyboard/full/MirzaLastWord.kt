@@ -4,8 +4,10 @@ package app.getmirza.keyboard.full
  * How the keyboard wrote the last word, for the first backspace after it (spec پ۴, پ۴ب; owner, 25 Nov 2026).
  * Pure logic: the service reports what happened and asks what a backspace should do.
  *
- * - Swipe word or picked suggestion (also a next word picked from the bar): the first backspace deletes the whole
- *   word together with the space the keyboard added for it. Later backspaces delete letters.
+ * - Swipe word or expanded saved-text shortcut ([Origin.SWIPE] / [Origin.PICKED] via `writeSavedText`): the first
+ *   backspace deletes the whole text together with the space the keyboard added for it. Later backspaces delete letters.
+ * - Picked word or next-word suggestion from the bar (owner, 7 Dec 2026): cleared so backspace deletes one character
+ *   at a time («انضباطی» → «انضباط»); the person taps a suffix-carrying suggestion and trims the ending.
  * - Auto-corrected word: the first backspace brings back the user's own word (the engine's revert does the edit;
  *   [typed] tells which word was restored).
  * - A word typed letter by letter: nothing is tracked, so backspace deletes letters (owner's decision, 3 Azar).

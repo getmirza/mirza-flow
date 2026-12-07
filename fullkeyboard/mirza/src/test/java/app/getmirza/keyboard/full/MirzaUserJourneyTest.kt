@@ -69,12 +69,16 @@ class MirzaUserJourneyTest {
         kb.space()
         assertEquals("4 kept", "من می‌روم سلام تهارن ", field.value)
 
-        // 5. A picked suggestion, deleted with one backspace.
+        // 5. A picked suggestion deletes one character on backspace (e.g., trimming a suffix).
         kb.type("خو")
         kb.pick("خوبی")
         assertEquals("5 picked", "من می‌روم سلام تهارن خوبی ", field.value)
         kb.backspace()
-        assertEquals("5 deleted whole", "من می‌روم سلام تهارن ", field.value)
+        assertEquals("5 one char (space)", "من می‌روم سلام تهارن خوبی", field.value)
+        kb.backspace()
+        assertEquals("5 one char (letter)", "من می‌روم سلام تهارن خوب", field.value)
+        repeat(3) { kb.backspace() }
+        assertEquals("5 cleared back to previous word", "من می‌روم سلام تهارن ", field.value)
 
         // 6. Copied text pasted from the chip in the top bar; one backspace removes one character.
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "متن کپی"))

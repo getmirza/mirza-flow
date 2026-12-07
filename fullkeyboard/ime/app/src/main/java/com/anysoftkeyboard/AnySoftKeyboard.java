@@ -1167,11 +1167,19 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
         || (getInputView() != null && getInputView().resetInputView());
   }
 
+  /**
+   * Mirza (owner, 7 Dec 2026): when false, hiding the IME window resets the current word without permanently
+   * disabling predictions ([mPredictionOn]) in case the host app re-shows the view without re-running onStartInputView.
+   */
+  protected boolean mirzaDisablePredictionOnWindowHidden() {
+    return true;
+  }
+
   @Override
   public void onWindowHidden() {
     super.onWindowHidden();
 
-    abortCorrectionAndResetPredictionState(true);
+    abortCorrectionAndResetPredictionState(mirzaDisablePredictionOnWindowHidden());
   }
 
   private void nextAlterKeyboard(EditorInfo currentEditorInfo) {

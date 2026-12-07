@@ -14,6 +14,16 @@ object ParenModel {
 
     fun latinLetter(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z'
 
+    /**
+     * Case 14 (owner, 7 Dec 2026): the character the key that shows [shown] («(» or «)») writes. On right-to-left letter
+     * pages (Persian, Arabic) and their symbols pages, the code page included, in an ordinary text field ([textField]:
+     * not a password, address, e-mail, phone, number, card or code field), with the setting on, a right-to-left line
+     * draws U+0029 as «(», so the key labelled «(» writes U+0029 and the key labelled «)» writes U+0028. Nothing here
+     * looks at the text before the cursor. Everywhere else the key writes what it shows.
+     */
+    fun written(shown: Char, rtlKeys: Boolean, textField: Boolean, settingOn: Boolean = true): Char =
+        if (rtlKeys && textField && settingOn) when (shown) { '(' -> ')'; ')' -> '('; else -> shown } else shown
+
     /** Where the cursor stands when the opening parenthesis key is pressed: the text before it. */
     enum class Place(val prefix: String) {
         EMPTY(""),
@@ -44,11 +54,11 @@ object ParenModel {
     /**
      * The text after «(» + [word] + «)» typed at [prefix]. Returns the text and where the keyboard's own mark is (or -1).
      */
-    fun typed(prefix: String, marked: Boolean, word: String): Pair<String, Int> =
-        (prefix + (if (marked) RLM.toString() else "") + "(" + word + ")") to (if (marked) prefix.length else -1)
+    fun typed(prefix: String, marked: Boolean, word: String, open: Char = '(', close: Char = ')'): Pair<String, Int> =
+        (prefix + (if (marked) RLM.toString() else "") + open + word + close) to (if (marked) prefix.length else -1)
 
     /** One press of Backspace: one character, but a parenthesis the keyboard marked goes with its mark (rule 4). */
     fun backspace(text: String, markAt: Int): Pair<String, Int> =
-        if (markAt >= 0 && text.length == markAt + 2 && text.endsWith("(") && text[markAt] == RLM) text.dropLast(2) to -1
+        if (markAt >= 0 && text.length == markAt + 2 && (text.endsWith("(") || text.endsWith(")")) && text[markAt] == RLM) text.dropLast(2) to -1
         else text.dropLast(1) to markAt
 }

@@ -241,7 +241,7 @@ class MirzaHeldBackspaceTest {
     // ---- 3. پ۴ب stays; password fields ----
 
     @Test
-    fun `a picked word still goes whole with the press, then the hold deletes letters`() {
+    fun `a picked suggestion deletes one character on press, then the hold deletes letters`() {
         fun type(text: String) = text.forEach { c ->
             service.onPress(c.code)
             service.onKey(c.code, service.keys().keys.firstOrNull { it.primaryCode == c.code }, 0, intArrayOf(c.code), true)
@@ -253,9 +253,8 @@ class MirzaHeldBackspaceTest {
         idle()
         assertEquals("من سلام ", field.value)
         val changes = hold(DELAY + 100)
-        assertEquals("the picked word and its space with the press", "من ", changes[0].text)
-        assertEquals("then a letter (the space)", "من", changes[1].text)
-        assertEquals("م", changes[2].text)
+        assertEquals("first press drops only the space after a picked suggestion", "من سلام", changes[0].text)
+        assertEquals("then the next letter", "من سلا", changes[1].text)
     }
 
     @Test

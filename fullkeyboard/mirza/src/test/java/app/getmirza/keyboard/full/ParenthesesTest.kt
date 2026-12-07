@@ -86,6 +86,44 @@ class ParenthesesTest {
         assertEquals("U+0029 is drawn «(» at its left", '(', BidiReading.shape(text, 10, FIRST_LETTER))
     }
 
+    /**
+     * Case 14 (owner, 7 Dec 2026, replaces the 4 Dec rule): on right-to-left keys in ordinary text the key labelled «(»
+     * stores U+0029 and the key labelled «)» stores U+0028, so a right-to-left line draws the shape on the key. In the
+     * finished sentence the pair now faces outward; the owner accepted it knowingly (the setting goes back).
+     */
+    @Test
+    fun `پ۱۴ the key shape rule stores the other parenthesis on right-to-left keys and reads in the typed order`() {
+        assertEquals(')'.code, MirzaParentheses.written('('.code, swapped = true))
+        assertEquals('('.code, MirzaParentheses.written(')'.code, swapped = true))
+        assertEquals("not swapped: what the key shows", '('.code, MirzaParentheses.written('('.code, swapped = false))
+        assertEquals(')'.code, MirzaParentheses.written(')'.code, swapped = false))
+        for (c in "[]{}<>«»a۱ ") assertEquals("only parentheses change: «$c»", c.code, MirzaParentheses.written(c.code, swapped = true))
+        // The opening key, a word, the closing key: stored ")خوبی(" after «سلام »; the pair is drawn «(» at the right and
+        // «)» at the left of the word (outward), and the order of the reading is the typed order.
+        val text = "سلام )خوبی("
+        assertEquals('(', BidiReading.shape(text, 5, FIRST_LETTER))
+        assertEquals(')', BidiReading.shape(text, 10, FIRST_LETTER))
+        for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
+    }
+
+    @Test
+    fun `پ۱۴ the brackets of a text key are swapped one by one and nothing else changes`() {
+        assertEquals("a)b(c", MirzaParentheses.writtenText("a(b)c").toString())
+        assertEquals(")(", MirzaParentheses.writtenText("()").toString())
+        assertEquals("no bracket: the same text", "سلام [x]", MirzaParentheses.writtenText("سلام [x]").toString())
+    }
+
+    @Test
+    fun `پ۱۴ the mark is wanted before the character the opening key stored, whichever it is`() {
+        assertTrue(MirzaParentheses.opensLine(")", ')'))
+        assertTrue(MirzaParentheses.opensLine("سلام\n)", ')'))
+        assertFalse("the character written is the one that counts", MirzaParentheses.opensLine("(", ')'))
+        assertFalse(MirzaParentheses.opensLine(")", '('))
+        assertFalse("a persian letter already turned the line", MirzaParentheses.opensLine("سلام )", ')'))
+        assertTrue(MirzaParentheses.endsWithMarked("$rlm)"))
+        assertFalse(MirzaParentheses.endsWithMarked(")"))
+    }
+
     @Test
     fun `پ۱۴ the mark is wanted only for an opening parenthesis with no letter before it in its line`() {
         assertTrue(MirzaParentheses.opensLine("("))

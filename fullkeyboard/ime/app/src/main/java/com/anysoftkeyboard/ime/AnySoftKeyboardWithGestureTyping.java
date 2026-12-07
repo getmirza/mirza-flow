@@ -128,11 +128,18 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     return am != null && am.isLowRamDevice();
   }
 
+  /** Mirza (owner, 7 Dec 2026): disables ASK's legacy clear-gesture strip icon over Mirza's custom top bar. */
+  protected boolean mirzaAllowClearGestureStripAction() {
+    return true;
+  }
+
   @Override
   public void onStartInputView(EditorInfo info, boolean restarting) {
     super.onStartInputView(info, restarting);
 
-    getInputViewContainer().addStripAction(mClearLastGestureAction, true);
+    if (mirzaAllowClearGestureStripAction()) {
+      getInputViewContainer().addStripAction(mClearLastGestureAction, true);
+    }
     mClearLastGestureAction.setVisibility(View.GONE);
     // the gesture path must be less than a key width, usually, 10%s.
     // but we need to square it, since we are dealing with distances. See addPoint method.
@@ -536,7 +543,9 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
           ic.setComposingText(currentComposedWord.getTypedWord(), 1);
 
           mJustPerformedGesture = true;
-          mClearLastGestureAction.setVisibility(View.VISIBLE);
+          if (mirzaAllowClearGestureStripAction()) {
+            mClearLastGestureAction.setVisibility(View.VISIBLE);
+          }
 
           if (gestureTypingPossibilities.size() > 1) {
             setSuggestions(gestureTypingPossibilities, 0);

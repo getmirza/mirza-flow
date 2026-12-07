@@ -44,12 +44,12 @@ class MirzaPersianLookTest {
     }
 
     @Test
-    fun thePeriodLongPressStartsWithTheQuestionMarkAndExclamationMarkThenTheDiacritics() {
+    fun thePeriodLongPressStartsWithThePunctuationThenTheDiacritics() {
         // fatha, damma, kasra, shadda, fathatan, dammatan, kasratan, sukun (owner, 4 Dec)
         val diacritics = "&#1614;&#1615;&#1616;&#1617;&#1611;&#1612;&#1613;&#1618;"
         val period = Regex("<Key [^>]*android:codes=\"46\"[^>]*popupCharacters=\"([^\"]*)\"").find(layout)!!.groupValues[1]
-        // «؟» and «!» are the cells nearest the finger (Ali, 7 Dec), the diacritics follow.
-        assertTrue(period, period.startsWith("&#1567;!" + diacritics))
+        // Punctuation fills the cells nearest the finger («؟» first, Ali, 7 Dec); the diacritics are further up.
+        assertTrue(period, period.startsWith("&#1567;!:-&#8230;&#171;&#187;" + diacritics))
         // The popup holds 15 characters. «-» stays (the lead's decision, 4 Dec); «—», «_» and «·» made room for the diacritics.
         assertTrue("«-» stays on the period: $period", period.contains("-"))
         for (dropped in listOf("&#8212;", "_", "&#183;")) assertTrue("$dropped left the period: $period", !period.contains(dropped))

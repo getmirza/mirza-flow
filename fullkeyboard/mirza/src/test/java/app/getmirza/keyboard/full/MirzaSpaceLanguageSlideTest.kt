@@ -136,9 +136,9 @@ class MirzaSpaceLanguageSlideTest {
     @Test
     fun `the new language shows as soon as the finger passes the start, before it lifts`() {
         val seen = slideOnSpace(40)
-        // 16 px to start: the fourth move of 4 px is the first one past it.
-        assertEquals("not before the start distance: $seen", "fa", seen[2])
-        assertEquals("at the start distance, the finger still down: $seen", "en", seen[3])
+        // 28 px to start: six 4 px moves reach 24 px (before), the seventh reaches 28 px (at start).
+        assertEquals("not before the start distance: $seen", "fa", seen[5])
+        assertEquals("at the start distance, the finger still down: $seen", "en", seen[6])
         val shown = (view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase).keyboard as com.anysoftkeyboard.keyboards.AnyKeyboard
         assertTrue("the keys on the screen (the space bar's name) are the new language: ${shown.defaultDictionaryLocale}", shown.defaultDictionaryLocale.orEmpty().startsWith("en"))
     }

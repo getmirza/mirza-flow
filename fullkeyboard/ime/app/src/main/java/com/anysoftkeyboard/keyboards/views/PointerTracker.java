@@ -87,6 +87,9 @@ class PointerTracker {
 
   // pressed key
   private int mPreviousKey = NOT_A_KEY;
+  // Mirza (owner, 7 Dec 2026): when a touch starts on space, small fast-typing lateral/edge drift within its row height
+  // stays locked to space so minor finger slip never drops space or hits an adjacent key.
+  private int mSpaceDownKeyIndex = NOT_A_KEY;
 
   // Touch trajectory start coordinates and time
   private int mStartX;
@@ -285,6 +288,10 @@ class PointerTracker {
         keyIndex = mKeyState.onDownKey(x, y);
       }
     }
+    mSpaceDownKeyIndex =
+        (isValidKeyIndex(keyIndex) && mKeys[keyIndex].getPrimaryCode() == KeyCodes.SPACE)
+            ? keyIndex
+            : NOT_A_KEY;
     if (isValidKeyIndex(keyIndex)) {
       if (mKeys[keyIndex].repeatable) {
         repeatKey(keyIndex);
@@ -311,6 +318,9 @@ class PointerTracker {
     final KeyState keyState = mKeyState;
     final int oldKeyIndex = keyState.getKeyIndex();
     int keyIndex = keyState.onMoveKey(x, y);
+    if (isLockedOnSpaceKey(y)) {
+      keyIndex = mSpaceDownKeyIndex;
+    }
     final Keyboard.Key oldKey = getKey(oldKeyIndex);
 
     if (isValidKeyIndex(keyIndex)) {
@@ -406,6 +416,14 @@ class PointerTracker {
     mKeyState.onMoveToNewKey(NOT_A_KEY, x, y);
   }
 
+  private boolean isLockedOnSpaceKey(int y) {
+    return mSpaceDownKeyIndex != NOT_A_KEY
+        && mSpaceDownKeyIndex < mKeys.length
+        && mKeys[mSpaceDownKeyIndex].getPrimaryCode() == KeyCodes.SPACE
+        && !isInGestureTyping()
+        && Math.abs(y - mStartY) < mKeys[mSpaceDownKeyIndex].height;
+  }
+
   void onUpEvent(int x, int y, long eventTime) {
     final OnKeyboardActionListener listener = mListener;
     final int oldKeyIndex = mPreviousKey;
@@ -413,10 +431,14 @@ class PointerTracker {
     mProxy.hidePreview(mKeyState.getKeyIndex(), this);
     showKeyPreviewAndUpdateKey(NOT_A_KEY);
     if (mKeyAlreadyProcessed) {
+      mSpaceDownKeyIndex = NOT_A_KEY;
       return;
     }
     int keyIndex = mKeyState.onUpKey(x, y);
-    if (isMinorMoveBounce(x, y, keyIndex, eventTime)) {
+    final boolean lockedOnSpace = isLockedOnSpaceKey(y);
+    if (lockedOnSpace) {
+      keyIndex = mSpaceDownKeyIndex;
+    } else if (isMinorMoveBounce(x, y, keyIndex, eventTime)) {
       int downKeyIndex = mKeyState.getKeyIndex();
       if (downKeyIndex != keyIndex) {
         Logger.d(
@@ -463,10 +485,12 @@ class PointerTracker {
     if (isValidKeyIndex(keyIndex)) {
       mProxy.invalidateKey(mKeys[keyIndex]);
     }
+    mSpaceDownKeyIndex = NOT_A_KEY;
   }
 
   void onCancelEvent() {
     mKeyCodesInPathLength = -1;
+    mSpaceDownKeyIndex = NOT_A_KEY;
     mHandler.cancelAllMessages();
     int keyIndex = mKeyState.getKeyIndex();
     mProxy.hidePreview(keyIndex, this);

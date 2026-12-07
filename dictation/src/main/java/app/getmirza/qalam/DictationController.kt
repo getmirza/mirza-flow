@@ -252,9 +252,8 @@ class DictationController(
      * answer cut short, a summary or an empty one is dropped and the whole raw text is written instead (owner, 27 Nov
      * 2026: a long dictation came back from cleanup with almost nothing left).
      */
-    private fun deliverCleaned(raw: String, rawOrigin: TextOrigin, answer: String) {
-        val cleaned = cleanText(answer)
-        if (KeptWords.enough(raw, cleaned)) {
+    private fun deliverCleaned(raw: String, rawOrigin: TextOrigin, cleaned: String, enough: Boolean) {
+        if (enough) {
             deliver(cleaned, TextOrigin.SERVER)
             set(DictationState.Idle)
         } else {
@@ -871,10 +870,14 @@ class DictationController(
                             ports.heard(cleaned)
                             set(DictationState.Cleaning)
                             ports.cleanup(cleaned, null) { cleanResult ->
+                                val prepared = cleanResult.map { answer ->
+                                    val textOut = cleanText(answer)
+                                    textOut to KeptWords.enough(cleaned, textOut)
+                                }
                                 ports.post {
                                     if (op != operationId || state != DictationState.Cleaning) return@post
-                                    cleanResult.fold(
-                                        onSuccess = { deliverCleaned(cleaned, TextOrigin.SERVER, it) },
+                                    prepared.fold(
+                                        onSuccess = { (textOut, enough) -> deliverCleaned(cleaned, TextOrigin.SERVER, textOut, enough) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
                                             fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
@@ -990,6 +993,10 @@ class DictationController(
         val finishedAt = ports.nowMs()
         val op = operationId
         ports.cleanup(raw, taskUid) { result ->
+            val prepared = result.map { answer ->
+                val textOut = cleanText(answer)
+                textOut to KeptWords.enough(raw, textOut)
+            }
             ports.post {
                 if (op != operationId || state != DictationState.Cleaning) return@post
                 val now = ports.nowMs()
@@ -999,12 +1006,12 @@ class DictationController(
                         "release_to_finished_ms" to (finishedAt - releasedAtMs).takeIf { releasedAtMs > 0 },
                         "cleanup_ms" to now - finishedAt,
                         "release_to_text_ms" to (now - releasedAtMs).takeIf { releasedAtMs > 0 },
-                        "cleanup_ok" to result.isSuccess,
+                        "cleanup_ok" to prepared.isSuccess,
                         "text_length" to raw.length,
                     ),
                 )
-                result.fold(
-                    onSuccess = { deliverCleaned(raw, liveOrigin(), it) },
+                prepared.fold(
+                    onSuccess = { (textOut, enough) -> deliverCleaned(raw, liveOrigin(), textOut, enough) },
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())

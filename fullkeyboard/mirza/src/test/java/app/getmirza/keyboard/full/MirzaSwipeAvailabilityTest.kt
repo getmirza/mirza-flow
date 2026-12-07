@@ -317,4 +317,44 @@ class MirzaSwipeAvailabilityTest {
         fastFlick(delX, delX - 240f, delY)
         assertEquals("backspace swipe-left must still delete last word", "$prefix سلام ", kb.field.value)
     }
+
+    @Test
+    fun `legacy cancel-suggestions action never shows and onWindowHidden never disables suggestions or swipe mid-chat`() {
+        kb.attachWindow()
+        kb.open(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE })
+        assertTrue("suggestions on at open", kb.service.isPredictionOnForTests())
+
+        // Showing suggestions must never attach or show ASK's cancel-suggestions icon over Mirza's top bar.
+        kb.type("سل")
+        val cancelField = com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions::class.java.getDeclaredField("mCancelSuggestionsAction")
+        val cancelAction = cancelField.apply { isAccessible = true }.get(kb.service)
+        val rootField = cancelAction.javaClass.getDeclaredField("mRootView").apply { isAccessible = true }
+        assertEquals("cancel-suggestions strip action is never inflated/attached", null, rootField.get(cancelAction))
+
+        // Invoking mCancelPrediction directly must also be a no-op.
+        val cancelRunField = cancelAction.javaClass.getDeclaredField("mCancelPrediction").apply { isAccessible = true }
+        (cancelRunField.get(cancelAction) as Runnable).run()
+        assertTrue("cancel-suggestions callback cannot turn predictions off", kb.service.isPredictionOnForTests())
+
+        // Hiding the window (e.g. app popup or transient focus change in messaging app) must not leave mPredictionOn=false.
+        kb.service.onWindowHidden()
+        assertTrue("predictions stay on after onWindowHidden", kb.service.isPredictionOnForTests())
+        kb.swipeReady()
+        kb.swipe("سلام")
+        assertTrue("swipe still writes after onWindowHidden: «${kb.field.value}»", "سلام" in kb.field.value)
+
+        // Diagnostics props keep existing keys and include non-PII inputType flags when given.
+        val props = MirzaSwipeNotice.props(
+            MirzaSwipeNotice.Reason.FIELD_NO_PREDICTIONS,
+            FieldKind.TEXT,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            showSuggestions = true,
+        )
+        assertEquals("field_no_predictions", props["reason"])
+        assertEquals("text", props["field"])
+        assertEquals(InputType.TYPE_CLASS_TEXT, props["input_class"])
+        assertEquals(InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, props["input_variation"])
+        assertEquals(true, props["no_suggestions_flag"])
+        assertEquals(true, props["show_suggestions"])
+    }
 }

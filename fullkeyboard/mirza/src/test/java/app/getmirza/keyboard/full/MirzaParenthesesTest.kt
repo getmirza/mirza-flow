@@ -49,6 +49,14 @@ class MirzaParenthesesTest {
         MirzaSymbolStore.resetForTests()
     }
 
+    /**
+     * Case 14 (owner, 7 Dec 2026; replaces the 4 Dec rule, an owner-driven change and not a weakening): on the Persian
+     * keys the key labelled «(» stores [po] (U+0029) and the key labelled «)» stores [pc] (U+0028), so a right-to-left
+     * line draws the shape on the key. The English keys store what they show.
+     */
+    private val po = ')'
+    private val pc = '('
+
     private fun language() = kb.service.keys().defaultDictionaryLocale.orEmpty().take(2)
     private fun keys() = kb.service.keys().keys
 
@@ -108,18 +116,18 @@ class MirzaParenthesesTest {
     }
 
     @Test
-    fun `پ۱۴ the persian key labelled opening parenthesis always writes U+0028`() {
+    fun `پ۱۴ the persian key labelled opening parenthesis always writes U+0029`() {
         for ((name, place) in places) {
             val (before, after) = pressedAt(place, '(')
-            assertEquals("$name: «${kb.field.value}»", "$before(", after)
+            assertEquals("$name: «${kb.field.value}»", "$before$po", after)
         }
     }
 
     @Test
-    fun `پ۱۴ the persian key labelled closing parenthesis always writes U+0029`() {
+    fun `پ۱۴ the persian key labelled closing parenthesis always writes U+0028`() {
         for ((name, place) in places) {
             val (before, after) = pressedAt(place, ')')
-            assertEquals("$name: «${kb.field.value}»", "$before)", after)
+            assertEquals("$name: «${kb.field.value}»", "$before$pc", after)
         }
     }
 
@@ -148,7 +156,7 @@ class MirzaParenthesesTest {
         kb.type("۱")
         kb.longPress('۰'.code, ')')
         val text = kb.field.value
-        assertEquals("سلام (۱)", text)
+        assertEquals("سلام ${po}۱$pc", text)
         assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
     }
 
@@ -159,8 +167,8 @@ class MirzaParenthesesTest {
         kb.press(KeyCodes.MODE_SYMBOLS)
         val at = kb.field.value.length
         kb.press(keys().first { it.label?.toString() == ")" }.primaryCode)
-        assertEquals("سلام)", kb.field.value)
-        assertEquals('(', BidiReading.shape(kb.field.value, at, FIRST_LETTER))
+        assertEquals("سلام$pc", kb.field.value)
+        assertEquals("the shape drawn is the one on the key", ')', BidiReading.shape(kb.field.value, at, FIRST_LETTER))
     }
 
     /** Both keys of the Persian symbols page, in the order given; the field is read as a Persian reader meets it. */
@@ -176,9 +184,9 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ the opening key then the closing key give a persian sentence in parentheses`() {
         val text = bracketsTyped('(', ')')
-        assertEquals("سلام (خوبی)", text)
-        assertEquals('('.code, text.codePointAt(5))
-        assertEquals(')'.code, text.codePointAt(10))
+        assertEquals("سلام ${po}خوبی$pc", text)
+        assertEquals(po.code, text.codePointAt(5))
+        assertEquals(pc.code, text.codePointAt(10))
         readsAsWritten(text)
     }
 
@@ -186,24 +194,25 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ the owner's two sequences give two opening and two closing parentheses`() {
         persian("سلام"); kb.space(); symbol('('); symbol('(')
-        assertEquals("the opening key twice", "سلام ((", kb.field.value)
+        assertEquals("the opening key twice", "سلام $po$po", kb.field.value)
         kb.field.appReplace("", 0); kb.idle()
         persian("سلام"); kb.space(); persian("خوبی"); symbol(')'); symbol(')')
-        assertEquals("the closing key twice", "سلام خوبی))", kb.field.value)
+        assertEquals("the closing key twice", "سلام خوبی$pc$pc", kb.field.value)
     }
 
     @Test
     fun `پ۱۴ the keys pressed the other way round write the other parentheses`() {
         // Predictable, not guessed: the closing key closes even where nothing is open.
         val text = bracketsTyped(')', '(')
-        assertEquals(1, text.count { it == ')' })
-        assertTrue("«$text»", text.indexOf(')') < text.indexOf('('))
+        assertEquals(1, text.count { it == po })
+        assertEquals(1, text.count { it == pc })
+        assertTrue("«$text»", text.indexOf(pc) < text.indexOf(po))
     }
 
     @Test
     fun `پ۱۴ a bracket pair at the start of a line`() {
         symbol('('); persian("خوبی"); symbol(')')
-        assertEquals("(خوبی)", kb.field.value)
+        assertEquals("${po}خوبی$pc", kb.field.value)
         readsAsWritten(kb.field.value)
     }
 
@@ -213,7 +222,7 @@ class MirzaParenthesesTest {
         persian("الف"); symbol(')'); kb.space(); persian("سلام"); kb.press(KeyCodes.ENTER)
         kb.type("۱"); symbol(')'); kb.space(); persian("خوبی")
         val text = kb.field.value
-        assertEquals("الف) سلام\n۱) خوبی", text)
+        assertEquals("الف$pc سلام\n۱$pc خوبی", text)
         for (line in text.split('\n')) assertEquals(line, BidiReading.fromRight(line, FIRST_LETTER))
     }
 
@@ -221,18 +230,18 @@ class MirzaParenthesesTest {
     fun `پ۱۴ nested brackets and an empty pair`() {
         persian("سلام"); kb.space(); symbol('('); symbol('('); kb.type("خوبی"); symbol(')'); symbol(')')
         val text = kb.field.value
-        assertEquals("سلام ((خوبی))", text)
+        assertEquals("سلام $po${po}خوبی$pc$pc", text)
         readsAsWritten(text)
         kb.field.appReplace("", 0); kb.idle()
         persian("سلام"); kb.space(); symbol('('); symbol(')')
-        assertEquals("an empty pair, which the 3 Dec rule could not type", "سلام ()", kb.field.value)
+        assertEquals("an empty pair, which the 3 Dec rule could not type", "سلام $po$pc", kb.field.value)
     }
 
     /** A picked word leaves a space after it; the closing key puts its bracket against the word. */
     @Test
     fun `پ۱۴ the closing key after a space closes against the word`() {
         persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
-        assertEquals("سلام (خوبی) ", kb.field.value)
+        assertEquals("سلام ${po}خوبی$pc ", kb.field.value)
     }
 
     @Test
@@ -248,7 +257,7 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a latin word in parentheses inside a persian sentence`() {
         persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
         val text = kb.field.value
-        assertEquals("سلام (hello) خوبی", text)
+        assertEquals("سلام ${po}hello$pc خوبی", text)
         assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
         assertEquals(text, BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
@@ -256,41 +265,45 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ the closing parenthesis after a latin word may also come from the english symbols page`() {
         persian("سلام"); kb.space(); open(); english("hello"); close(); kb.space(); persian("خوبی")
-        assertEquals("سلام (hello) خوبی", kb.field.value)
+        // The opening key is Persian (U+0029), the closing key English (U+0029): a mixed pair is two of the same, by the rule.
+        assertEquals("سلام ${po}hello) خوبی", kb.field.value)
     }
 
     @Test
     fun `پ۱۴ digits and a persian word in parentheses at the end of the line`() {
         persian("سال"); kb.space(); open(); kb.type("۲۰۰"); kb.space(); kb.type("من"); close()
         val text = kb.field.value
-        assertEquals("سال (۲۰۰ من)", text)
-        for (f in BidiReading.Field.values()) assertEquals("$f", text, BidiReading.fromRight(text, f))
+        assertEquals("سال ${po}۲۰۰ من$pc", text)
+        for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
+        assertEquals("the same limit in a field fixed left to right", "(سال )۲۰۰ من", BidiReading.fromRight(text, LEFT_TO_RIGHT))
     }
 
     @Test
     fun `پ۱۴ a persian line that ends with a parenthesis, also in a field fixed left to right`() {
         persian("سلام"); kb.space(); open(); kb.type("خوبی"); close()
         val text = kb.field.value
-        assertEquals("سلام (خوبی)", text)
-        for (f in BidiReading.Field.values()) assertEquals("$f", text, BidiReading.fromRight(text, f))
+        assertEquals("سلام ${po}خوبی$pc", text)
+        for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
+        // Case 14 limit (owner accepted it, 7 Dec): in a field fixed left to right the pair is not drawn around the word.
+        assertEquals("(سلام )خوبی", BidiReading.fromRight(text, LEFT_TO_RIGHT))
     }
 
     @Test
     fun `پ۱۴ a lone closing parenthesis after a persian word`() {
         persian("من"); close()
         val text = kb.field.value
-        assertEquals("من)", text)
+        assertEquals("من$pc", text)
         assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
-        assertEquals("it curves toward the word", '(', BidiReading.shape(text, 2, FIRST_LETTER))
+        assertEquals("the shape drawn is the one on the key", ')', BidiReading.shape(text, 2, FIRST_LETTER))
     }
 
     @Test
     fun `پ۱۴ a persian line that starts with a latin word in parentheses keeps the word at the right`() {
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("سلام")
         val text = kb.field.value
-        assertEquals("one mark, before the parenthesis", "$rlm(hello) سلام", text)
-        assertEquals("(hello) سلام", BidiReading.fromRight(text, FIRST_LETTER))
-        assertEquals("(hello) سلام", BidiReading.fromRight(text, RIGHT_TO_LEFT))
+        assertEquals("one mark, before the parenthesis", "$rlm${po}hello$pc سلام", text)
+        assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, FIRST_LETTER))
+        assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
 
     @Test
@@ -298,7 +311,7 @@ class MirzaParenthesesTest {
         kb.open(message())
         persian("سلام"); kb.press(KeyCodes.ENTER)
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
-        assertEquals("سلام\n$rlm(hello) خوبی", kb.field.value)
+        assertEquals("سلام\n$rlm${po}hello$pc خوبی", kb.field.value)
     }
 
     @Test
@@ -307,7 +320,7 @@ class MirzaParenthesesTest {
         kb.swipe("they")
         val text = kb.field.value
         assertTrue("the swipe wrote its word: «$text»", text.endsWith("they"))
-        assertTrue("one mark, before the parenthesis: «$text»", text.startsWith("$rlm(") && text.count { it == rlm } == 1)
+        assertTrue("one mark, before the parenthesis: «$text»", text.startsWith("$rlm${po}") && text.count { it == rlm } == 1)
     }
 
     /** Review 1, finding 2: the mark is written only once the swipe gave a word. */
@@ -315,9 +328,9 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a swipe that gives no word leaves no mark`() {
         open(); letters("en"); kb.settle(); kb.swipeReady(emptyList())
         assertFalse("the swipe finds no word", kb.swipe("they", mustWrite = false))
-        assertEquals("(", kb.field.value)
+        assertEquals("$po", kb.field.value)
         kb.type("h")
-        assertEquals("the letter typed next still gets the mark", "$rlm(h", kb.field.value)
+        assertEquals("the letter typed next still gets the mark", "$rlm${po}h", kb.field.value)
     }
 
     // ---- K2: a swiped or picked word right after an opening bracket ----
@@ -334,14 +347,14 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a swiped persian word right after the opening parenthesis of the persian keys has no space before it`() {
         persian("من"); kb.space(); open(); kb.settle(); kb.swipeReady()
         kb.swipe("سلام")
-        assertEquals("من (سلام", kb.field.value)
+        assertEquals("من ${po}سلام", kb.field.value)
     }
 
     @Test
     fun `پ۱۴ a swiped latin word at the start of a persian line keeps its mark and gets no space`() {
         open(); letters("en"); kb.settle(); kb.swipeReady()
         kb.swipe("they")
-        assertEquals("$rlm(they", kb.field.value)
+        assertEquals("$rlm${po}they", kb.field.value)
     }
 
     @Test
@@ -403,7 +416,7 @@ class MirzaParenthesesTest {
         kb.type("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.press(KeyCodes.ENTER) // Latin after Persian
         letters("en"); open(); kb.type("hello"); close(); kb.space(); kb.type("they") // an English line from the English keys
         val text = kb.field.value
-        assertEquals("(سلام) خوبی\nسلام (hello)\n(hello) they", text)
+        assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc\n(hello) they", text)
         assertFalse("what is copied out carries no mark", text.any { it == rlm || it == '‎' })
     }
 
@@ -462,11 +475,11 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ backspace takes the two parentheses of a pair one press each`() {
         persian("سلام"); kb.space(); open(); kb.type("۱"); close()
-        assertEquals("سلام (۱)", kb.field.value)
+        assertEquals("سلام ${po}۱$pc", kb.field.value)
         kb.backspace()
-        assertEquals("سلام (۱", kb.field.value)
+        assertEquals("سلام ${po}۱", kb.field.value)
         kb.backspace()
-        assertEquals("سلام (", kb.field.value)
+        assertEquals("سلام $po", kb.field.value)
         kb.backspace()
         assertEquals("سلام ", kb.field.value)
     }
@@ -476,9 +489,9 @@ class MirzaParenthesesTest {
         kb.open(message())
         persian("سلام"); kb.press(KeyCodes.ENTER)
         open(); english("h")
-        assertEquals("سلام\n$rlm(h", kb.field.value)
+        assertEquals("سلام\n$rlm${po}h", kb.field.value)
         kb.backspace()
-        assertEquals("سلام\n$rlm(", kb.field.value)
+        assertEquals("سلام\n$rlm${po}", kb.field.value)
         kb.backspace()
         assertEquals("the mark goes with its parenthesis", "سلام\n", kb.field.value)
         kb.backspace()
@@ -498,11 +511,11 @@ class MirzaParenthesesTest {
     fun `پ۱۴ backspace over a selection that follows a marked parenthesis deletes the selection only`() {
         open(); english("hello")
         kb.space()
-        assertEquals("$rlm(hello ", kb.field.value)
+        assertEquals("$rlm${po}hello ", kb.field.value)
         kb.field.setSelection(2, kb.field.value.length)
         kb.idle()
         kb.backspace()
-        assertEquals("$rlm(", kb.field.value)
+        assertEquals("$rlm${po}", kb.field.value)
     }
 
     // ---- only the keyboard's own marks, only for typed text (review 1) ----
@@ -511,15 +524,15 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a marked parenthesis from a paste loses only its parenthesis, the keyboard's own goes in one press`() {
         kb.open(message())
         open(); english("h")
-        assertEquals("$rlm(h", kb.field.value)
+        assertEquals("$rlm${po}h", kb.field.value)
         kb.field.pasteText = "\n$rlm("
         kb.service.appPaste()
         kb.idle()
-        assertEquals("$rlm(h\n$rlm(", kb.field.value)
+        assertEquals("$rlm${po}h\n$rlm(", kb.field.value)
         kb.backspace()
-        assertEquals("the pasted mark is not the keyboard's", "$rlm(h\n$rlm", kb.field.value)
+        assertEquals("the pasted mark is not the keyboard's", "$rlm${po}h\n$rlm", kb.field.value)
         repeat(3) { kb.backspace() }
-        assertEquals("$rlm(", kb.field.value)
+        assertEquals("$rlm${po}", kb.field.value)
         kb.backspace()
         assertEquals("the keyboard's own mark goes with its parenthesis", "", kb.field.value)
     }
@@ -527,7 +540,7 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ a marked parenthesis the app put in the field loses only its parenthesis`() {
         open(); english("h"); kb.backspace()
-        assertEquals("$rlm(", kb.field.value)
+        assertEquals("$rlm${po}", kb.field.value)
         kb.field.appReplace("سلام\n$rlm(")
         kb.idle()
         kb.backspace()
@@ -552,11 +565,11 @@ class MirzaParenthesesTest {
 
     private fun reopened() {
         open(); english("h"); kb.backspace()
-        assertEquals("$rlm(", kb.field.value)
+        assertEquals("$rlm${po}", kb.field.value)
         kb.backspace()
         assertEquals("in the same session: one press", "", kb.field.value)
         letters("fa"); open(); english("h"); kb.backspace()
-        assertEquals("$rlm(", kb.field.value)
+        assertEquals("$rlm${po}", kb.field.value)
         kb.reopen()
         kb.backspace()
         assertEquals("$rlm", kb.field.value)
@@ -577,11 +590,11 @@ class MirzaParenthesesTest {
         kb.field.appReplace("(\n")
         kb.idle()
         letters("fa"); open()
-        assertEquals("(\n(", kb.field.value)
+        assertEquals("(\n$po", kb.field.value)
         kb.field.setSelection(1, 1) // the person taps after the parenthesis of the first line
         kb.idle()
         english("h")
-        assertEquals("(h\n(", kb.field.value)
+        assertEquals("(h\n$po", kb.field.value)
     }
 
     @Test
@@ -591,7 +604,7 @@ class MirzaParenthesesTest {
         kb.service.appPaste()
         kb.idle()
         english("s")
-        assertEquals("(tests", kb.field.value)
+        assertEquals("${po}tests", kb.field.value)
     }
 
     @Test
@@ -601,7 +614,7 @@ class MirzaParenthesesTest {
         kb.idle()
         english("s")
         assertFalse("«${kb.field.value}»", kb.field.value.any { it == rlm })
-        assertTrue("«${kb.field.value}»", kb.field.value.startsWith("(") && kb.field.value.contains("hello"))
+        assertTrue("«${kb.field.value}»", kb.field.value.startsWith("$po") && kb.field.value.contains("hello"))
     }
 
     /** The engine puts a pair around selected text; the keyboard adds no mark to that pair (stated limit). */
@@ -645,13 +658,13 @@ class MirzaParenthesesTest {
             kb.field.holdReports = true // the report of the parenthesis itself is late too
             open(); letters("en")
             typeLate("hello", lag)
-            assertEquals("lag $lag", "$rlm(hello", kb.field.value)
+            assertEquals("lag $lag", "$rlm${po}hello", kb.field.value)
             assertEquals("lag $lag: the word is still being composed", "hello", kb.field.composingText)
             assertEquals("lag $lag", "hello", kb.service.typedNow())
             assertTrue("lag $lag: suggested ${kb.service.strip()}", kb.service.strip().contains("hello"))
             kb.space()
             kb.type("the")
-            assertEquals("lag $lag", "$rlm(hello the", kb.field.value)
+            assertEquals("lag $lag", "$rlm${po}hello the", kb.field.value)
         }
     }
 

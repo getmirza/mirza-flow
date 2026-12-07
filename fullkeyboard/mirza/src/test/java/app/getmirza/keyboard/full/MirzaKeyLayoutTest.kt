@@ -462,6 +462,12 @@ class MirzaKeyLayoutTest {
             val nearest = if (mirrored) row.sortedByDescending { it.x } else row.sortedBy { it.x }
             assertEquals("mirrored=$mirrored: the nearest cell", '؟'.code, nearest[0].primaryCode)
             assertEquals("mirrored=$mirrored: the next cell", '!'.code, nearest[1].primaryCode)
+            // Ali, 7 Dec: the punctuation fills the cells nearest the key (the bottom row, then spills up); the 8 vowel marks are further up.
+            val ordered = popup.keys.sortedWith(compareBy({ -it.y }, { if (mirrored) -it.x else it.x })).map { it.primaryCode.toChar() }
+            assertEquals("mirrored=$mirrored: punctuation nearest, in order", "\u061F!:-\u2026\u00AB\u00BB", ordered.take(7).joinToString(""))
+            assertEquals("mirrored=$mirrored: the 8 vowel marks further up", "\u064E\u064F\u0650\u0651\u064B\u064C\u064D\u0652".toSet(), ordered.drop(7).toSet())
+            val bottomRow = popup.keys.filter { it.y == bottom }.map { it.primaryCode.toChar() }.toSet()
+            assertEquals("mirrored=$mirrored: the bottom row holds only punctuation", "\u061F!:-\u2026".toSet(), bottomRow)
         }
     }
 

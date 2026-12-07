@@ -146,4 +146,124 @@ class KeptWordsTest {
         assertTrue(KeptWords.enough(sentences.joinToString(" "), sentences.joinToString(" ")))
         assertFalse(KeptWords.enough(sentences.joinToString(" "), (sentences.take(2) + sentences.drop(3)).joinToString(" ")))
     }
+
+    // Owner, 7 Dec 2026: «وقتی کاربر گفته حذف کن، باید حذف کنیم» - spoken delete commands and independent review fixes.
+
+    private val deleted = "این پاراگراف رو پاک کن"
+    private fun without(index: Int) = tidy.filterIndexed { i, _ -> i != index }.joinToString(" ")
+
+    @Test
+    fun `a paragraph the person asked to delete is gone and the answer is still enough`() {
+        val spoken = (said.take(3) + deleted + said.drop(3)).joinToString(" ")
+        assertTrue(KeptWords.enough(spoken, without(2)))
+
+        // Including a delete command at the very end of the dictation (shifts tail check to previous paragraph).
+        val atEnd = (said + "این جمله آخر رو حذفش کن").joinToString(" ")
+        assertTrue(KeptWords.enough(atEnd, tidy.joinToString(" ")))
+    }
+
+    @Test
+    fun `the same paragraph gone without any command is still not enough`() {
+        assertFalse(KeptWords.enough(raw, without(2)))
+    }
+
+    @Test
+    fun `a delete command kept in the answer does not mask a later dropped paragraph (F6)`() {
+        val spoken = listOf(
+            "من امروز یه پاک کن آبی از لوازم‌التحریر سر کوچه برای مدرسه برادرم خریدم و آمدم خانه",
+            said[0],
+            "این جمله دوم اضافه بود لطفا پاک کن",
+            said[1],
+        ).joinToString(" ")
+        assertTrue(
+            KeptWords.enough(
+                spoken,
+                "من امروز یه پاک کن آبی از لوازم‌التحریر سر کوچه برای مدرسه برادرم خریدم و آمدم خانه. ${tidy[0]} ${tidy[1]}",
+            ),
+        )
+        // Keeping "یه پاک کن" while silently dropping said[1] must be rejected even with "پاک کن" at start.
+        assertFalse(
+            KeptWords.enough(
+                "یه پاک کن از مغازه خریدم " + said.take(3).joinToString(" "),
+                "یه پاک کن از مغازه خریدم " + tidy.take(2).joinToString(" "),
+            ),
+        )
+    }
+
+    @Test
+    fun `eraser words and ZWNJ pak-kon at end of dropped paragraph are not delete commands (F7)`() {
+        for (phrase in listOf("یه پاک کن", "پاک‌کن", "تخته پاک کن", "شیشه پاک کن", "دو تا پاک کن")) {
+            val badPara = "دیروز برای مدرسه لوازم جدید خریدیم و همه دفترها را مرتب گذاشتیم کنار $phrase"
+            val spoken = (said.take(2) + badPara + said.drop(3)).joinToString(" ")
+            assertFalse("expected rejection for $phrase", KeptWords.enough(spoken, without(2)))
+        }
+    }
+
+    @Test
+    fun `ZWNJ bi-khiyal counts as delete command (F7)`() {
+        val spoken = "جلسه ساعت پنج است بی‌خیال ساعت شش است همین امروز هماهنگ کنید"
+        assertTrue(KeptWords.enough(spoken, "ساعت شش است همین امروز هماهنگ کنید."))
+    }
+
+    @Test
+    fun `short leftover after deleting most of a long input rejects hallucinated words (F1)`() {
+        val longTail = (1..125).joinToString(" ") { "کلمه$it" } + " پاک کن"
+        assertFalse(KeptWords.enough(longTail, "اوکی"))
+
+        val medium = (1..25).joinToString(" ") { "واژه$it" } + " همه رو حذف کن"
+        assertFalse(KeptWords.enough(medium, "اوکی"))
+        assertFalse(KeptWords.enough("امروز سلام گفتم " + (1..22).joinToString(" ") { "اضافه$it" } + " پاک کن", "گفتم"))
+    }
+
+    @Test
+    fun `delete reach cannot cross a kept paragraph to mask an earlier silent drop (F4)`() {
+        val droppedEarly = "یک گزارش بسیار مهم مالی که نباید حذف شود ابدا"
+        val keptMiddle = "سلام مهندس فردا ساعت نه جلسه داریم لطفا حتما به موقع تشریف بیاورید و مدارک کامل را هم همراه داشته باشید"
+        val deletedEnd = "این آخرین جمله رو اشتباه گفتم پاک کن"
+        val spoken = "$droppedEarly $keptMiddle $deletedEnd"
+        assertFalse(KeptWords.enough(spoken, keptMiddle))
+    }
+
+    @Test
+    fun `worst case 1500 words with repeated delete commands runs in single pass (F3)`() {
+        val block = "یک جمله معمولی که در متن هست پاک کن جمله دیگر که هست"
+        val spoken1500 = (1..125).joinToString(" ") { "$block $it" }
+        val kept = (1..125).joinToString(" ") { "یک جمله معمولی که در متن هست جمله دیگر که هست $it" }
+        val startNs = System.nanoTime()
+        assertTrue(KeptWords.enough(spoken1500, kept))
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000
+        assertTrue("expected single-pass LCS under 1500 ms, took ${elapsedMs}ms", elapsedMs < 1500)
+    }
+
+    @Test
+    fun `under twenty words - a deleted clause with its command is enough and silent drop is not`() {
+        val spoken = "امروز رفتم بازار و کلی خرید کردم این رو پاک کن بعد رفتم خونه"
+        assertTrue(KeptWords.count(spoken) in 8 until KeptWords.MIN_WORDS)
+        assertTrue(KeptWords.enough(spoken, "امروز رفتم بازار. بعد رفتم خونه."))
+        assertFalse(KeptWords.enough("امروز رفتم بازار و کلی خرید کردم بعد رفتم خونه و استراحت کردم", "امروز رفتم."))
+    }
+
+    @Test
+    fun `a second delete command separated by kept bridge never clobbers the first deletion`() {
+        val spoken = listOf(
+            "اول اینکه قرارداد آماده است و بررسی شد.",
+            "ببخشید جمله اشتباه اول را پاک کن",
+            "دوم",
+            "سوم این بخش دوم را هم کامل حذف کن",
+            "چهارم اینکه همه مدارک تایید نهایی شدند و ارسال گردیدند.",
+        ).joinToString(" ")
+        assertTrue(
+            KeptWords.enough(
+                spoken,
+                "اول اینکه قرارداد آماده است و بررسی شد. دوم چهارم اینکه همه مدارک تایید نهایی شدند و ارسال گردیدند.",
+            ),
+        )
+    }
+
+    @Test
+    fun `kept cluster after silent drop cannot let delete reach leap backward across single kept word (R1)`() {
+        val dropped = (1..30).joinToString(" ") { "مهم$it" }
+        val spoken = "بخش اول محفوظ است $dropped پل اضافه1 اضافه2 اضافه3 اضافه4 اضافه5 پاک کن"
+        assertFalse(KeptWords.enough(spoken, "بخش اول محفوظ است پل"))
+    }
 }

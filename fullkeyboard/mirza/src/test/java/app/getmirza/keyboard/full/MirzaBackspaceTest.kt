@@ -197,50 +197,55 @@ class MirzaBackspaceTest {
     }
 
     @Test
-    fun `a picked suggestion goes with its automatic space in one backspace`() {
-        type("من ")
-        type("سل")
-        pick("سلام")
-        assertEquals("من سلام ", field.value)
+    fun `a picked suggestion deletes one character at a time so an ending can be trimmed`() {
+        type("انضبا")
+        pick("انضباطی")
+        assertEquals("انضباطی ", field.value)
         backspace()
-        assertEquals("من ", field.value)
+        assertEquals("انضباطی", field.value)
         backspace()
-        assertEquals("من", field.value)
+        assertEquals("انضباط", field.value)
     }
 
     @Test
-    fun `a picked next word goes with one backspace`() {
+    fun `a picked next word deletes one character at a time`() {
         type("سلام")
         space()
         pick("خوبی")
         assertEquals("سلام خوبی ", field.value)
         backspace()
-        assertEquals("سلام ", field.value)
+        assertEquals("سلام خوبی", field.value)
+        backspace()
+        assertEquals("سلام خوب", field.value)
     }
 
     @Test
-    fun `an english and an arabic picked word go with one backspace`() {
+    fun `an english and an arabic picked word delete one character at a time`() {
         type("th")
         pick("the")
         assertEquals("the ", field.value)
         backspace()
-        assertEquals("", field.value)
+        assertEquals("the", field.value)
+        backspace()
+        assertEquals("th", field.value)
         type("مر")
         pick("مرحبا")
-        assertEquals("مرحبا ", field.value)
+        assertEquals("thمرحبا ", field.value)
         backspace()
-        assertEquals("", field.value)
+        assertEquals("thمرحبا", field.value)
+        backspace()
+        assertEquals("thمرحب", field.value)
     }
 
     @Test
-    fun `holding backspace after a picked word removes the word then single letters`() {
+    fun `holding backspace after a picked word removes letters one by one`() {
         type("من ")
         pick("سلام")
-        // A held key repeats DELETE without waiting for the app between repeats.
+        // Two deletes strip the automatic space and the final letter, never the whole picked word.
         backspace(waitForApp = false)
         backspace(waitForApp = false)
         idle()
-        assertEquals("من", field.value)
+        assertEquals("من سلا", field.value)
     }
 
     // ---- 2. Auto-corrected word: the first backspace brings back the user's own word ----
@@ -308,15 +313,17 @@ class MirzaBackspaceTest {
     // ---- 4. Moving the cursor, another key, or another field cancels the whole-word delete ----
 
     @Test
-    fun `moving the cursor after a pick cancels the whole-word delete`() {
-        type("من ")
-        pick("سلام")
+    fun `moving the cursor after a swipe cancels the whole-word delete`() {
+        swipeReady()
+        type("من")
+        swipe("سلام")
+        assertEquals("من سلام", field.value)
         field.setSelection(2, 2)
         idle()
         field.setSelection(field.value.length, field.value.length)
         idle()
         backspace()
-        assertEquals("من سلام", field.value)
+        assertEquals("من سلا", field.value)
     }
 
     @Test
@@ -421,14 +428,16 @@ class MirzaBackspaceTest {
     }
 
     @Test
-    fun `picking another swipe candidate deletes it with the swipe's space`() {
+    fun `picking another swipe candidate deletes one character at a time`() {
         swipeReady()
         type("من")
         swipe("سلام")
         pick("سال")
         assertEquals("من سال ", field.value)
         backspace()
-        assertEquals("من", field.value)
+        assertEquals("من سال", field.value)
+        backspace()
+        assertEquals("من سا", field.value)
     }
 
     // ---- 6. Wave 2a review: a backspace never deletes or overwrites text the keyboard did not just write ----
@@ -469,45 +478,47 @@ class MirzaBackspaceTest {
 
     /** B2: the same word earlier in the text; the cursor after it must not delete it. */
     @Test
-    fun `B2 a picked word does not delete an equal earlier word`() {
+    fun `B2 a swiped word does not delete an equal earlier word`() {
+        swipeReady()
         type("سلام")
-        space()
-        pick("سلام")
-        assertEquals("سلام سلام ", field.value)
-        field.setSelection(5, 5)
+        swipe("سلام")
+        assertEquals("سلام سلام", field.value)
+        field.setSelection(4, 4)
         idle()
         backspace()
-        assertEquals("سلامسلام ", field.value)
+        assertEquals("سلا سلام", field.value)
     }
 
     @Test
     fun `B2 the same before the app reports the cursor`() {
+        swipeReady()
         type("سلام")
-        space()
-        pick("سلام")
+        swipe("سلام")
         field.holdReports = true
-        field.setSelection(5, 5)
+        field.setSelection(4, 4)
         backspace()
-        assertEquals("سلامسلام ", field.value)
+        assertEquals("سلا سلام", field.value)
     }
 
     @Test
     fun `B2 a whole-word delete the app refuses falls back to one character`() {
-        type("من ")
-        pick("سلام")
+        swipeReady()
+        type("من")
+        swipe("سلام")
         field.failDeletes = true
         backspace()
-        assertEquals("من سلام", field.value)
+        assertEquals("من سلا", field.value)
     }
 
     @Test
-    fun `B2 no reply from the app, an ordinary backspace after a pick`() {
-        type("من ")
-        pick("سلام")
+    fun `B2 no reply from the app, an ordinary backspace after a swipe`() {
+        swipeReady()
+        type("من")
+        swipe("سلام")
         field.nullReplies = true
         backspace()
         field.nullReplies = false
-        assertEquals("من سلام", field.value)
+        assertEquals("من سلا", field.value)
     }
 
     /** X1: a paste that ends in the picked word; the first backspace removes one character only. */

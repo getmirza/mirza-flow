@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * end of its test, so one run shows every broken combination.
  *
  * - `inventory`: every keyboard, page and pad of every configuration, and every key that types a bracket.
- * - `every road`: every road (code, shifted code, popup character, XML popup, text) types the bracket it shows.
+ * - `every road`: every road (code, shifted code, popup character, XML popup, text) types the bracket its key means (case 14: on Persian and Arabic pages of ordinary text the other one; with the setting off, the one it shows).
  * - `typing sequences`: «(» word «)» and Backspace, in every field kind and place, on every page's own keys.
  * - `reading`: the order a reader sees, for the ordinary text cases.
  * - `pads`: the phone pad, its signs page and the number pads.
@@ -130,10 +130,16 @@ class MirzaParenthesesMatrixTest {
         if (cfg.name.endsWith("-default")) lettersFields else listOf(Field.TEXT)
 
     @Test
-    fun `every road that types a bracket types the bracket it shows, in every configuration, field and place`() {
+    fun `every road that types a bracket types the bracket its key means, in every configuration, field and place`() = runRoads { true }
+
+    /** Case 14 setting off (owner, 7 Dec): every road writes what its label shows again, on both profiles' defaults. */
+    @Test
+    fun `with the setting off every road types the bracket it shows`() { rig.parenByKey = false; runRoads { it.name.endsWith("-default") } }
+
+    private fun runRoads(only: (Cfg) -> Boolean) {
         val f = Failures()
         val places = listOf(ParenModel.Place.EMPTY, ParenModel.Place.AFTER_PERSIAN_WORD)
-        for (cfg in ParenRig.settingsConfigs()) {
+        for (cfg in ParenRig.settingsConfigs().filter(only)) {
             rig.apply(cfg)
             for (field in fieldsFor(cfg)) for (lang in languages) for (page in pages) {
                 openField(field); rig.show(lang, page)
@@ -142,7 +148,7 @@ class MirzaParenthesesMatrixTest {
                     openField(field)
                     kb.field.appReplace(place.prefix); kb.idle()
                     rig.show(lang, page)
-                    val want = place.prefix + road.ch
+                    val want = place.prefix + ParenModel.written(road.ch, rtlKeys = lang != "en", textField = field.textKind, settingOn = rig.parenByKey)
                     try { road.type() } catch (gone: ParenRig.RoadGone) { f.check(false) { "${cfg.name} | ${road.name} | $field | $place | ${gone.message}" }; continue }
                     val text = kb.field.value
                     f.check(text == want) { "${cfg.name} | ${road.name} | $field | $place | expected «${show(want)}» actual «${show(text)}»" }
@@ -194,7 +200,11 @@ class MirzaParenthesesMatrixTest {
         val marked = ParenModel.marked(place.prefix, rtlKeys, ordinary, set.page == Page.CODE, word.text)
         if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
         try { pressRoad(set, ')') } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
-        var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text)
+        val textKind = field.textKind
+        var (want, markAt) = ParenModel.typed(
+            place.prefix, marked, word.text,
+            ParenModel.written('(', rtlKeys, textKind, rig.parenByKey), ParenModel.written(')', rtlKeys, textKind, rig.parenByKey),
+        )
         // The swipe engine may leave one space after a swiped word that a closing key then writes behind the bracket
         // («(they) »). That is the swipe's auto-space, not the parentheses rule: it is accepted, noted, and followed.
         if (word == ParenModel.Word.SWIPED && kb.field.value == want + " ") { println("NOTE swipe-space | $tag"); want += " " }
@@ -213,6 +223,7 @@ class MirzaParenthesesMatrixTest {
 
     @Test fun `typing sequences open, a word, close and Backspace give the exact text in every field and place samsung`() = run0("samsung-default")
     @Test fun `typing sequences open, a word, close and Backspace give the exact text in every field and place google`() = run0("google-default")
+    @Test fun `typing sequences with the setting off give the exact text in every field and place samsung`() { rig.parenByKey = false; run0("samsung-default") }
     private fun run0(profile: String) {
         val f = Failures()
         val started = System.nanoTime()
@@ -236,6 +247,7 @@ class MirzaParenthesesMatrixTest {
 
     @Test fun `reading the bracketed word then a Persian word reads as written on the ordinary text fields samsung`() = run2("samsung-default")
     @Test fun `reading the bracketed word then a Persian word reads as written on the ordinary text fields google`() = run2("google-default")
+    @Test fun `reading with the setting off reads as written on the ordinary text fields samsung`() { rig.parenByKey = false; run2("samsung-default") }
     private fun run2(profile: String) {
         val f = Failures()
         for (cfg in ParenRig.settingsConfigs().filter { it.name == profile }) {
@@ -250,7 +262,9 @@ class MirzaParenthesesMatrixTest {
                         rig.letters("fa"); kb.space(); kb.type("خوبی")
                         val line = kb.field.value.substringAfterLast('\n')
                         val read = BidiReading.fromRight(line, FIRST_LETTER)
-                        val want = "(${word.text}) خوبی"
+                        val openCh = ParenModel.written('(', true, true, rig.parenByKey)
+                        val closeCh = ParenModel.written(')', true, true, rig.parenByKey)
+                        val want = "$openCh${word.text}$closeCh خوبی"
                         f.check(read == want) { "${cfg.name} | ${set.name} | $field | $place | $word | read from the right «${show(read)}» expected «$want» (stored «${show(line)}»)" }
                     }
                 }
