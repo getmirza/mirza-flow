@@ -150,6 +150,7 @@ class AccountScreen(
             listOf(DialogButton(tr("بمانم", "Stay")), DialogButton(tr("خروج", "Sign out"), DialogButton.Style.DANGER) {
                 api.auth.signOut()
                 OfflineDictations.clear(activity) // the history's on-phone dictations leave with the account (owner, 4 Dec)
+                OfflineFallbackDownloads.onSignOut(activity)
                 Monitoring.event("sign_out")
                 credit = null
                 drawProfile()

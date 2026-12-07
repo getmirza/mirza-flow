@@ -18,6 +18,7 @@ import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.OfflineFallbackCard
 import app.getmirza.qalam.OnboardingScreen
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.SessionNotice
@@ -137,10 +138,13 @@ class KeyboardActivity : android.app.Activity() {
         // Owner, 3 Dec: the subscription card at the top of the main screen, under the update card when there is one.
         // A session that ends while the status is read: the page (and its account badge) is drawn again, signed out.
         val status = StatusCard(this, prefs, api, io, onSignIn = { openSettings() }, onSignedOut = { showHome() }).also { statusCard = it }
+        fallbackCard?.destroy()
+        val fallback = OfflineFallbackCard(this, prefs, api, surface = "home").also { fallbackCard = it }
         val top = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             addView(updateCard.view)
             addView(status.view)
+            addView(fallback.view)
         }
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
@@ -159,9 +163,11 @@ class KeyboardActivity : android.app.Activity() {
 
     /** The subscription card on the home page (the voice keyboard app; the full keyboard's home is Settings). */
     private var statusCard: StatusCard? = null
+    private var fallbackCard: OfflineFallbackCard? = null
 
     private fun refresh() {
         statusCard?.refresh()
+        fallbackCard?.refresh()
         keyboardPage?.refresh()
         recent?.refresh()
     }
@@ -237,6 +243,7 @@ class KeyboardActivity : android.app.Activity() {
 
     override fun onDestroy() {
         onboarding?.destroy()
+        fallbackCard?.destroy()
         keyboardPage?.destroy()
         io.shutdownNow()
         super.onDestroy()

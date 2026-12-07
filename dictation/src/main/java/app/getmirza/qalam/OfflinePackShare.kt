@@ -342,7 +342,10 @@ object OfflinePackSharing {
         context.packageManager.resolveActivity(android.content.Intent(ACTION_IMPORT).setPackage(context.packageName), 0) != null
 
     fun openImport(context: android.content.Context) {
-        runCatching { context.startActivity(android.content.Intent(ACTION_IMPORT).setPackage(context.packageName)) }
+        val intent = android.content.Intent(ACTION_IMPORT).setPackage(context.packageName).apply {
+            if (context !is android.app.Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
     }
 
     /** The share button's size line: the file's size, the same as on the receiving phone's confirmation. */

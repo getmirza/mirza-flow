@@ -417,6 +417,11 @@ class DictationController(
         val gen = generation
         ports.postDelayed(OPEN_AFTER_RELEASE_MS) {
             if (gen == generation && !hasOpenedSession && state is DictationState.Finishing && !finishedViaAsync) {
+                if (!everOpened && !onPhoneAttempt && !ports.online()) {
+                    if (fallBackToPhone()) return@postDelayed
+                    fail(NoInternet.needsModel(), code = "no_internet")
+                    return@postDelayed
+                }
                 report("dictation_link_not_open", "live link not open ${OPEN_AFTER_RELEASE_MS} ms after letting go; recorded ${recordedBytes / BYTES_PER_SECOND} s")
                 sendWholeAudio("link not open after letting go")
             }
@@ -663,6 +668,7 @@ class DictationController(
         // Link lost after release: the audio is still buffered, so transcribe it in batch.
         if (state is DictationState.Finishing) {
             if (fallBackToPhone()) return // let go before the link opened, and it never did
+            if (!everOpened && !onPhoneAttempt && !ports.online()) return fail(NoInternet.needsModel(), code = "no_internet")
             if (!finishedViaAsync) sendWholeAudio("link lost after release")
             return
         }
@@ -898,6 +904,8 @@ class DictationController(
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
                             fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
+                        } else if (!everOpened && !onPhoneAttempt && !ports.online()) {
+                            fail(NoInternet.needsModel(), code = "no_internet")
                         } else {
                             fail(UserErrors.text(error, tr("ارسال صدا نشد", "Sending the audio failed")), code = UserErrors.code(error))
                         }

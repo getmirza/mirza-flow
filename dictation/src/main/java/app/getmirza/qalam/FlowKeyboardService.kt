@@ -1036,6 +1036,8 @@ class VoicePanel(
             // In the status line's place, so showing it never moves the microphone (flow screen 10).
             addView(noCreditButtons().also { noCreditRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(noInternetButtons().also { noInternetRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(actionButtons().also { actionRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(signInButton().also { signInRow = it },
@@ -1805,6 +1807,102 @@ class VoicePanel(
         statusView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
     }
 
+    /** No internet and no offline model on the phone: queue Wi-Fi download or import from another phone in place. */
+    private var noInternetRow: View? = null
+    private var noInternetMessage: TextView? = null
+    private var noInternetQueueBtn: TextView? = null
+    private var noInternetImportBtn: TextView? = null
+
+    private fun noInternetButtons(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        noInternetMessage = TextView(context).apply {
+            textSize = 13f
+            setTextColor(theme.error)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+        }
+        addView(noInternetMessage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        fun button(label: String, onTap: () -> Unit) = TextView(context).apply {
+            text = label
+            textSize = 13f
+            setTextColor(theme.keyText)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            minHeight = dp(36)
+            setPadding(dp(10), 0, dp(10), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), theme.keyBorder)
+                cornerRadius = dp(18).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onTap() }
+        }
+        noInternetQueueBtn = button("") {
+            OfflineFallbackDownloads.enqueue(this@VoicePanel, wifiOnly = true, surface = "keyboard_no_internet")
+            controller.clearFailure()
+            noInternetRow?.visibility = View.GONE
+            statusView?.visibility = View.VISIBLE
+            statusView?.setTextColor(theme.statusText)
+            statusView?.showTail(tr("با وصل شدن به وای‌فای دانلود می‌شود.", "Will download on Wi-Fi."), STATUS_LINES)
+        }
+        noInternetImportBtn = button(tr("دریافت از گوشی دیگر", "Get from another phone")) {
+            if (!keepsNothing()) Monitoring.event("offline_pack_import_opened", mapOf("from" to "keyboard_no_internet"))
+            OfflinePackSharing.openImport(this@VoicePanel)
+        }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(noInternetQueueBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(noInternetImportBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    private fun offerNoInternetFallback(failure: DictationState.Failed?, undo: Boolean): Boolean {
+        val row = noInternetRow ?: return false
+        val recovery = if (failure != null && failure.code == "no_internet" && !undo && !prefs.useOfflineModel && !failure.signIn && !failure.noCredit) {
+            val target = OfflineFallbackDownloads.targetModel(this)
+            OfflineFallback.keyboardNoInternet(
+                supported = OfflineSetup.isSupported(),
+                fits = OfflineFallbackDownloads.fitsPhone(this, target),
+                modelReady = offlineReady(),
+                queued = OfflineFallbackDownloads.isQueued(this),
+                wifiOnly = OfflineFallbackDownloads.isWifiOnly(this),
+                downloading = ModelDownloads.state?.modelId == target.id && !ModelDownloads.isStopping(),
+                totalMb = OfflineModels.downloadMb(this, target),
+                canImport = OfflinePackSharing.canImport(this),
+                audioKept = failure.message == DictationController.AUDIO_KEPT_TEXT,
+            )
+        } else null
+        if (recovery == null) {
+            if (row.visibility == View.VISIBLE) row.visibility = View.GONE
+            return false
+        }
+        noInternetMessage?.apply {
+            text = recovery.message
+            maxLines = if (recovery.queueLabel != null || recovery.canImport) 1 else 2
+            setTextColor(if (recovery.queueLabel != null && failure?.message != DictationController.AUDIO_KEPT_TEXT) theme.error else theme.statusText)
+        }
+        noInternetQueueBtn?.apply {
+            visibility = if (recovery.queueLabel != null) View.VISIBLE else View.GONE
+            text = recovery.queueLabel.orEmpty()
+        }
+        noInternetImportBtn?.apply {
+            visibility = if (recovery.canImport) View.VISIBLE else View.GONE
+            (layoutParams as? LinearLayout.LayoutParams)?.marginStart = if (recovery.queueLabel != null) dp(6) else 0
+        }
+        row.visibility = View.VISIBLE
+        if (!keepsNothing()) FirstRun.of(prefs).deadEnd("keyboard_no_internet")
+        return true
+    }
+
     /** The app's settings page; an app without one opens at its start page. */
     private fun openSettings() {
         val settings = Intent(ACTION_SETTINGS).setPackage(packageName)
@@ -2048,8 +2146,14 @@ class VoicePanel(
         val undo = controller.cancelPending || commandUndo
         val note = (if (voiceCommands && state == DictationState.Idle) commands.note else null) ?: notWritten.takeIf { state == DictationState.Idle }
         val noCredit = offerSubscriptions(state is DictationState.Failed && state.noCredit && !undo && !prefs.useOfflineModel)
-        if (!noCredit) showSignInPrompt(state is DictationState.Failed && state.signIn && !undo)
-        if (!noCredit) showFailureAction((state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo })
+        val signIn = !noCredit && state is DictationState.Failed && state.signIn && !undo
+        showSignInPrompt(signIn)
+        val noInternet = offerNoInternetFallback((state as? DictationState.Failed)?.takeIf { !noCredit && !signIn }, undo)
+        val failureAction = if (!noCredit && !signIn && !noInternet) {
+            (state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo }
+        } else null
+        showFailureAction(failureAction)
+        statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null) View.INVISIBLE else View.VISIBLE
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,

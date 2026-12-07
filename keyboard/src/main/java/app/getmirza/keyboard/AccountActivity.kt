@@ -21,6 +21,8 @@ import app.getmirza.qalam.KeyboardSettingsExtras
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.pressable
 import app.getmirza.qalam.OfflineCard
+import app.getmirza.qalam.OfflineFallbackCard
+import app.getmirza.qalam.OfflineFallbackDownloads
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.MirzaTokens
@@ -59,6 +61,7 @@ class AccountActivity : android.app.Activity() {
     private lateinit var settings: KeyboardSettingsCard
     private val photo by lazy { ProfilePhotoRow(this, api, io) }
     private lateinit var offline: OfflineCard
+    private lateinit var fallbackCard: OfflineFallbackCard
     private lateinit var subscription: SubscriptionCard
     /** The subscription card at the top of the main screen (owner, 3 Dec), and the same card on the account page. */
     private lateinit var status: StatusCard
@@ -88,6 +91,7 @@ class AccountActivity : android.app.Activity() {
         api = MirzaApi(prefs)
 
         offline = OfflineCard(this, prefs, compact = true)
+        fallbackCard = OfflineFallbackCard(this, prefs, api, surface = "settings")
         settings = KeyboardSettingsCard(this, prefs, moreSettings = offline.view)
         subscription = SubscriptionCard(this, api, io)
         status = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() })
@@ -126,6 +130,7 @@ class AccountActivity : android.app.Activity() {
             if (sections == null) {
                 addView(accountCard)
                 addView(subscription.view)
+                addView(fallbackCard.view)
                 addView(settings.view)
                 addView(support)
             } else {
@@ -133,6 +138,7 @@ class AccountActivity : android.app.Activity() {
                 // «اشتراک‌ها» first; the account is behind the icon at the top; no purchase button on this page.
                 addView(topCards)
                 addView(status.view)
+                addView(fallbackCard.view)
                 for (group in SettingsSection.Group.entries) {
                     val rows = sections.filter { it.group == group }
                     if (rows.isEmpty()) continue
@@ -334,6 +340,7 @@ class AccountActivity : android.app.Activity() {
         openSection = null
         accountOpen = false
         refreshCaptions()
+        fallbackCard.refresh()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToList)
     }
 
@@ -364,10 +371,12 @@ class AccountActivity : android.app.Activity() {
             account.addView(textButton(tr("خروج", "Sign out")) {
                 api.auth.signOut()
                 OfflineDictations.clear(this) // the history's on-phone dictations leave with the account (owner, 4 Dec)
+                OfflineFallbackDownloads.onSignOut(this)
                 Monitoring.event("sign_out")
                 drawAccount()
                 // The status card showed this account's time left (review, 1 Dec, finding 7).
                 if (KeyboardSettingsExtras.sections != null) status.refresh() else subscription.refresh()
+                fallbackCard.refresh()
             }.apply { setTextColor(MirzaTokens.textSecondary) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             // Said before the tap (coordinator, 4 Dec): signing out takes this phone's offline dictations out of the history.
             account.addView(text(tr("با خروج، دیکته‌های آفلاین این گوشی از سابقه پاک می‌شوند.", "Signing out removes this phone's offline dictations from the history."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply {
@@ -376,7 +385,7 @@ class AccountActivity : android.app.Activity() {
         } else {
             account.addView(text(tr("برای تبدیل صدا به متن وارد شوید. دیکته‌ی بدون اینترنت بدون ورود هم کار می‌کند.", "Sign in to turn speech into text. Offline dictation works without signing in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             // Kept while the page is only drawn again, so a phone number typed here stays.
-            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); status.refresh() }).also { signInPanel = it }
+            val panel = signInPanel ?: SignInPanel(this, prefs, api, onSignedIn = { drawAccount(); subscription.refresh(); status.refresh(); fallbackCard.refresh() }).also { signInPanel = it }
             account.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
@@ -488,6 +497,7 @@ class AccountActivity : android.app.Activity() {
         } else subscription.refresh()
         settings.refresh()
         offline.refresh()
+        fallbackCard.refresh()
         if (KeyboardSettingsExtras.sections != null) refreshSetup()
         refreshCaptions()
     }
@@ -560,6 +570,7 @@ class AccountActivity : android.app.Activity() {
 
     override fun onDestroy() {
         offline.destroy()
+        fallbackCard.destroy()
         signInPanel?.destroy()
         io.shutdownNow()
         super.onDestroy()

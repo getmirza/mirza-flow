@@ -109,6 +109,7 @@ class OfflineCard(
             val chosen = i == 1
             if (chosen == prefs.useOfflineModel) return@segmented
             prefs.useOfflineModel = chosen
+            if (chosen) OfflineFallbackDownloads.cancelQueue(context)
             Monitoring.event("processing_mode_changed", mapOf("mode" to if (chosen) "offline" else "online", "engine_ready" to prefs.isOfflineModelDownloaded(), "model" to model.id))
             renderOffline()
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = if (compact) 0 else context.dp(8) })
