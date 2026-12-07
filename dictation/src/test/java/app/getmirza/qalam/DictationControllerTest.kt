@@ -67,7 +67,24 @@ class DictationControllerTest {
 
         val failed = controller.state as DictationState.Failed
         assertEquals(NoInternet.needsModel(), failed.message)
+        assertEquals("no_internet", failed.code)
         assertEquals("no second server link", 1, ports.openCount)
+    }
+
+    @Test
+    fun `quick release while offline before link opens still sets no_internet without sending whole audio`() {
+        ports.internet = false
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        controller.release()
+        assertEquals(DictationState.Finishing(DictationController.CONNECTING_AFTER_RELEASE), controller.state)
+
+        ports.listener!!.onFailure(RuntimeException("no route to host"))
+
+        val failed = controller.state as DictationState.Failed
+        assertEquals(NoInternet.needsModel(), failed.message)
+        assertEquals("no_internet", failed.code)
+        assertEquals("nothing is sent to the server when offline", null, ports.asyncAudio)
     }
 
     @Test

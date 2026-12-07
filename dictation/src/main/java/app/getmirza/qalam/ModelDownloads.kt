@@ -5,6 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * The offline model download, one at a time for the whole app (owner, 17 Nov: downloaded and missing models must
@@ -32,7 +35,11 @@ object ModelDownloads {
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val wanted = ConcurrentHashMap<String, String>()
     private val main = Handler(Looper.getMainLooper())
+    private val slotLock = ReentrantLock()
+    private val slotChanged = slotLock.newCondition()
     @Volatile private var stopping = false
+
+    internal fun isStopping(): Boolean = stopping
 
     fun listen(l: Listener) = listeners.add(l)
     fun unlisten(l: Listener) = listeners.remove(l)
@@ -42,55 +49,125 @@ object ModelDownloads {
 
     /** Starts [model]'s download; false when another one is running. */
     fun start(context: Context, model: OfflineModelSpec): Boolean {
-        synchronized(this) {
-            if (state != null) return false
+        val app = context.applicationContext
+        val kept = acquire(app, model) ?: return false
+        Thread({
+            execute(app, model, kept, recordError = true, notifyFinished = true, isCancelled = { false }, onProgress = {})
+        }, "mirza-offline-download").start()
+        return true
+    }
+
+    internal sealed interface WorkerOutcome {
+        data object BUSY : WorkerOutcome
+        data object READY : WorkerOutcome
+        data class STOPPED(val byUser: Boolean) : WorkerOutcome
+        data class FAILED(val error: Exception) : WorkerOutcome
+    }
+
+    /** Blocking entry point for [OfflineFallbackWorker]; shares the single download slot with [start]. */
+    internal fun runForWorker(
+        context: Context,
+        model: OfflineModelSpec,
+        isCancelled: () -> Boolean,
+        onProgress: (Float) -> Unit,
+    ): WorkerOutcome {
+        val app = context.applicationContext
+        val kept = acquire(app, model, waitForStoppingMs = 3_000L, isCancelled = isCancelled)
+            ?: return if (isCancelled()) WorkerOutcome.STOPPED(byUser = false) else WorkerOutcome.BUSY
+        return execute(app, model, kept, recordError = false, notifyFinished = false, isCancelled = isCancelled, onProgress = onProgress)
+    }
+
+    private fun acquire(
+        app: Context,
+        model: OfflineModelSpec,
+        waitForStoppingMs: Long = 0L,
+        isCancelled: () -> Boolean = { false },
+    ): Long? {
+        val deadline = if (waitForStoppingMs > 0L) System.currentTimeMillis() + waitForStoppingMs else 0L
+        slotLock.withLock {
+            while (state != null) {
+                val canWait = waitForStoppingMs > 0L && (stopping || state?.modelId == model.id) && !isCancelled()
+                val remaining = deadline - System.currentTimeMillis()
+                if (!canWait || remaining <= 0L) return null
+                runCatching { slotChanged.await(minOf(remaining, 200L), TimeUnit.MILLISECONDS) }
+            }
             state = State(model.id, null)
             stopping = false
         }
-        val app = context.applicationContext
         errors.remove(model.id)
         want(model)
         val kept = OfflineModel.bytesOnPhone(app, model)
         Monitoring.event("offline_download_start", mapOf("model" to model.id, "kept_bytes" to kept))
         post(null)
-        Thread({
-            val started = System.currentTimeMillis()
-            var shown = -1
-            val error = try {
-                OfflineSetup.download(app, isCancelled = { stopping }, model = model, andUse = false) { p ->
+        return kept
+    }
+
+    private fun execute(
+        app: Context,
+        model: OfflineModelSpec,
+        kept: Long,
+        recordError: Boolean,
+        notifyFinished: Boolean = true,
+        isCancelled: () -> Boolean,
+        onProgress: (Float) -> Unit,
+    ): WorkerOutcome {
+        val started = System.currentTimeMillis()
+        var shown = -1
+        var ready = false
+        try {
+            val failureOutcome = try {
+                OfflineSetup.download(app, isCancelled = { stopping || isCancelled() }, model = model, andUse = false) { p ->
                     val percent = if (p < 0) -1 else (p * 100).toInt()
                     if (percent != shown) {
                         shown = percent
                         state = State(model.id, p.takeIf { it >= 0 })
                         post(null)
                     }
+                    onProgress(p)
                 }
                 null
             } catch (e: Exception) {
-                if (stopping) {
-                    Monitoring.event("offline_download_stopped", mapOf("model" to model.id, "kept_bytes" to OfflineModel.bytesOnPhone(app, model)))
-                    null
+                val cancelledByCaller = isCancelled()
+                if (stopping || cancelledByCaller) {
+                    if (stopping) {
+                        Monitoring.event("offline_download_stopped", mapOf("model" to model.id, "kept_bytes" to OfflineModel.bytesOnPhone(app, model)))
+                    }
+                    WorkerOutcome.STOPPED(byUser = stopping)
                 } else {
-                    Report.problem("offline_download_failed", "model=${model.id}: ${e.message ?: e::class.java.simpleName}", e)
-                    UserErrors.text(e, tr("دانلود نشد", "Download failed"))
+                    if (recordError) {
+                        Report.problem("offline_download_failed", "model=${model.id}: ${e.message ?: e::class.java.simpleName}", e)
+                        errors[model.id] = UserErrors.text(e, tr("دانلود نشد", "Download failed"))
+                    }
+                    WorkerOutcome.FAILED(e)
                 }
             }
-            val ready = error == null && !stopping && OfflineModel.isReady(app, model)
+            if (failureOutcome != null) return failureOutcome
+            ready = !stopping && !isCancelled() && OfflineModel.isReady(app, model)
             if (ready) {
                 Monitoring.event("offline_download_done", mapOf("model" to model.id, "ms" to (System.currentTimeMillis() - started), "kept_bytes" to kept))
                 // Used when the user still wants it, or when the language has nothing else on the phone.
                 val inUse = OfflineModels.current(app, model.language)
                 if (wanted[model.language] == model.id || !OfflineModel.isReady(app, inUse)) OfflineSetup.use(app, model, setLanguage = false)
+                return WorkerOutcome.READY
             }
-            if (error != null) errors[model.id] = error
-            state = null
-            post(model.takeIf { ready })
-        }, "mirza-offline-download").start()
-        return true
+            return WorkerOutcome.STOPPED(byUser = stopping)
+        } finally {
+            slotLock.withLock {
+                state = null
+                stopping = false
+                slotChanged.signalAll()
+            }
+            post(model.takeIf { ready && notifyFinished })
+        }
     }
 
     /** Stops the download in progress; what came stays on the phone for the next try. */
-    fun stop() { stopping = true }
+    fun stop() {
+        slotLock.withLock {
+            stopping = true
+            slotChanged.signalAll()
+        }
+    }
 
     private fun post(finished: OfflineModelSpec?) = main.post { listeners.forEach { it.changed(finished) } }
 }

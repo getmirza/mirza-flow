@@ -65,6 +65,8 @@ class OnboardingScreen(
     private var tryField: EditText? = null
     /** The three sign-in choices of the welcome screen, while it shows. */
     private var signInPanel: SignInPanel? = null
+    /** Post-first-dictation offline backup card shown on the closing screen when applicable. */
+    private var fallbackCard: OfflineFallbackCard? = null
 
     val view: View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -103,6 +105,7 @@ class OnboardingScreen(
         if (step == OnboardingStep.KEYBOARD) show(OnboardingStep.KEYBOARD)
         // On the try screen another keyboard was picked: back to the keyboard step, or the try would use that keyboard.
         if (step == OnboardingStep.TRY && !MirzaKeyboard.isInUse(activity)) show(OnboardingStep.KEYBOARD)
+        if (step == OnboardingStep.CLOSING) fallbackCard?.refresh()
     }
 
     fun destroy() {
@@ -112,6 +115,8 @@ class OnboardingScreen(
         chooser?.destroy()
         signInPanel?.destroy()
         signInPanel = null
+        fallbackCard?.destroy()
+        fallbackCard = null
     }
 
     private fun show(requested: OnboardingStep) {
@@ -126,6 +131,8 @@ class OnboardingScreen(
         if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); TryMark.listening = true; keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
+        fallbackCard?.destroy()
+        fallbackCard = null
         val changed = next != step || body.childCount == 0
         step = next
         prefs.onboardingStep = next.name
@@ -508,6 +515,9 @@ class OnboardingScreen(
             OnboardingFlow.closingTips(fullKeyboard = KeyboardSettingsExtras.sections != null).forEach { addView(tip(it)) }
         }
         column.addView(tips, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(24) })
+        val fallback = OfflineFallbackCard(activity, prefs, api, surface = "closing").also { fallbackCard = it }
+        column.addView(fallback.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+        fallback.refresh()
         val raw = prefs.subscriptionCache
         val sub = raw.substringBefore('\n', "").takeIf { it.isNotEmpty() && it == prefs.userId }
             ?.let { runCatching { DictationSubscription.parse(raw.substringAfter('\n')) }.getOrNull() }

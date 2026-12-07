@@ -21,7 +21,7 @@ class NoInternetChoiceTest {
     @Test
     fun `no internet and no model - the server is tried, and the panel says what to do`() {
         assertEquals(Engine.ONLINE, chooseEngine(preferOffline = false, modelReady = false, signedIn = true, online = false))
-        assertEquals("اینترنت نیست. برای دیکته‌ی بدون اینترنت، مدل آفلاین را از تنظیمات بگیرید.", NoInternet.needsModel())
+        assertEquals("اینترنت نیست؛ پشتیبان آفلاین روی گوشی نیست.", NoInternet.needsModel())
     }
 
     @Test
