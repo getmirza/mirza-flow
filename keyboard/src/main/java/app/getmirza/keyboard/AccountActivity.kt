@@ -33,6 +33,8 @@ import app.getmirza.qalam.SignInPanel
 import app.getmirza.qalam.SupportForm
 import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.card
+import app.getmirza.qalam.QualityHub
+import app.getmirza.qalam.ToggleRow
 import app.getmirza.qalam.cardTitle
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
@@ -207,6 +209,8 @@ class AccountActivity : android.app.Activity() {
             // The full keyboard has «حریم خصوصی» in its list, and the policy text is linked from that page (owner, 3 Dec:
             // a second «حریم خصوصی» here was a duplicate). The voice keyboard has no such row: the link stays here.
             if (sections == null) addView(privacyButton())
+            // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on.
+            if (sections == null && BuildConfig.QUALITY_TELEMETRY) addView(qualityCard())
             val ownCheck = KeyboardUpdates.manualCheck?.let { c -> { done: () -> Unit -> c(this@AccountActivity, done) } }
             addView(versionBlock(BuildConfig.VERSION_NAME, ownCheck ?: updater?.let { u -> { done: () -> Unit -> u.check(manual = true, onDone = done) } }))
             if (KeyboardUpdates.progress != null) addView(updateFooter, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -725,6 +729,17 @@ class AccountActivity : android.app.Activity() {
 }
 
 /** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
+/** The switch for keyboard quality counts (off by default; the text says what is sent and how to stop it). */
+private fun AccountActivity.qualityCard() = card {
+    addView(cardTitle(tr("آمار کیفیت دیکته و تایپ", "Dictation and typing quality counts")))
+    addView(ToggleRow(this@qualityCard, tr("فرستادن شمار و زمان", "Send counts and times"),
+        tr("فقط شمار و زمان، هرگز متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.",
+            "Counts and times only, never your text, never in password fields. Turning it off deletes unsent data.")).apply {
+        isChecked = QualityHub.consentOn(this@qualityCard)
+        onChange = { QualityHub.setConsent(this@qualityCard, it) }
+    })
+}
+
 internal fun dictationSettingsCaption(bubble: Boolean): String =
     if (bubble) tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation")
     else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبرد", "Text cleanup, offline dictation, keyboard look")

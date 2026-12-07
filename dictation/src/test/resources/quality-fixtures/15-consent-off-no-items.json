@@ -1,0 +1,6 @@
+{
+  "description": "Mirza quality switch off: nothing counted or sent.",
+  "posts": [],
+  "regenerate": "QualityContractFixtureTest (dictation module). Regenerate on uln: QUALITY_FIXTURES_OUT=<dir> ./gradlew :dictation:testDebugUnitTest --tests 'app.getmirza.qalam.QualityContractFixtureTest'; then copy to dictation/src/test/resources/quality-fixtures/ and ai-toolkit app/tests/unit/fixtures/quality/.",
+  "scenario": "15-consent-off-no-items"
+}

@@ -1,0 +1,33 @@
+{
+  "description": "Edit, back to typing, edit again, back to typing, insert: each stage at most once.",
+  "posts": [
+    {
+      "body": {
+        "items": [
+          {
+            "app_version": "1.0.37",
+            "change_pct_bucket": "11-30",
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "voice",
+            "platform": "android",
+            "result_ms": 900,
+            "schema": 1,
+            "stages": [
+              "start",
+              "result",
+              "edit_enter",
+              "back_to_typing",
+              "insert_edited"
+            ],
+            "turn": "00000000-0000-4000-8000-000000000001",
+            "window_ms": 4500
+          }
+        ]
+      },
+      "delivered": true
+    }
+  ],
+  "regenerate": "QualityContractFixtureTest (dictation module). Regenerate on uln: QUALITY_FIXTURES_OUT=<dir> ./gradlew :dictation:testDebugUnitTest --tests 'app.getmirza.qalam.QualityContractFixtureTest'; then copy to dictation/src/test/resources/quality-fixtures/ and ai-toolkit app/tests/unit/fixtures/quality/.",
+  "scenario": "18-dictation-edit-twice"
+}

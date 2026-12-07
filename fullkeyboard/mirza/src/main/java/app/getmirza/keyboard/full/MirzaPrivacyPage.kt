@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import app.getmirza.qalam.MirzaTokens
+import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.ToggleRow
 import app.getmirza.qalam.card
@@ -24,6 +25,7 @@ import app.getmirza.qalam.tr
 object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
+    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality counts")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبرد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
@@ -52,6 +54,13 @@ object MirzaPrivacyPage {
             isChecked = MirzaPrivacy.usageOn
             onChange = { MirzaPrivacy.setUsage(activity, it) }
         })
+        // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, off by default.
+        if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
+            addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، هرگز متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, never your text; never in password fields. Turning it off deletes unsent data.")).apply {
+                isChecked = QualityHub.consentOn(activity)
+                onChange = { QualityHub.setConsent(activity, it) }
+            })
+        }
         if (MirzaWordReports.shown) {
             addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
                 isChecked = MirzaWordReports.isOn(activity)

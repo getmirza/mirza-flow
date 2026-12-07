@@ -38,6 +38,8 @@ android {
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
         // English screens (owner, 22 Nov: the Persian keyboard shows Persian only; English offline models stay); -Penglish=true turns them on.
         buildConfigField("boolean", "ENGLISH", providers.gradleProperty("english").getOrElse("false"))
+        // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless built with -PqualityTelemetry=true.
+        buildConfigField("boolean", "QUALITY_TELEMETRY", providers.gradleProperty("qualityTelemetry").getOrElse("false").toBoolean().toString())
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
     }
 

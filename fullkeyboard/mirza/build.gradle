@@ -46,6 +46,8 @@ android {
         def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
+        // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless built with -PqualityTelemetry=true.
+        buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('false').toBoolean().toString()
         if (store == 'myket') {
             // Myket's public app key, from ~/.gradle/gradle.properties or -P; never in the source.
             buildConfigField 'String', 'MYKET_RSA_KEY', "\"${providers.gradleProperty('myketRsaKey').getOrElse('')}\""

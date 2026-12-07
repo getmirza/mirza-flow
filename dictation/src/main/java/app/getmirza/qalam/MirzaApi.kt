@@ -173,6 +173,15 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Blocking. One batch of keyboard quality summaries (`{"items":[...]}`, QualityOutbox). True when the batch is done
+     * (taken, or refused for good: see [qualityBatchFinished]). The body is never logged and never put in an error message.
+     */
+    fun postQuality(body: String): Boolean {
+        val req = request("/dictation/quality").post(body.toRequestBody(json)).build()
+        http.newCall(req).execute().use { res -> return qualityBatchFinished(res.code) }
+    }
+
     /** Checks for updates and dynamic config from backend. */
     fun fetchAppConfig(): JSONObject? {
         return try {

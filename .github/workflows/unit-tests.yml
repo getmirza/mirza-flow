@@ -32,7 +32,9 @@ jobs:
   # bench (the bench builds the dictionary's C++ with g++ and is skipped without it).
   fullkeyboard:
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 30
+    # The :mirza tests alone took 16 min on 4 Dec (job 20 min, run 47278729113) and have since grown past 27 min on two
+    # vCPUs; every run since 4 Dec 10:00 was cancelled at the old 30 min limit, with no test failing.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
