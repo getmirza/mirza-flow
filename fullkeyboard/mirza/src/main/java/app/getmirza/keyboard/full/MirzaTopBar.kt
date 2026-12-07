@@ -64,7 +64,7 @@ data class TopBarPalette(
  *   and Mic in the right corner, where the voice screen has its keyboard key.
  * - Overflow state («بیشتر»): One-handed, Undo, Redo, Incognito, Text select, Settings, Close.
  * - AI state («میرزا», owner 24 Nov): tidy the text («مرتب کن»), put the text back («برگردان»), and a status line;
- *   V4: «لحن» (four choices), «انگلیسی», «فهرست»; their answer is a proposal with «بگذار» and «نه».
+ *   V4: «لحن» (four choices), «ترجمه», «فهرست»; their answer is a proposal with «بگذار» and «نه».
  * - Suggestions state (while typing): hides the left buttons so the underlying CandidateView shows up to
  *   3 evenly-spaced suggestions, while keeping the Mic button pinned in the corner to return to voice.
  */
@@ -127,7 +127,7 @@ class MirzaTopBar(
     private val aiStatus: TextView
     private val aiTidy: TextView
     private val aiRestore: TextView
-    /** «لحن», «انگلیسی», «فهرست» (V4): only while the status line is empty and [rewritesOffered]. */
+    /** «لحن», «ترجمه», «فهرست» (V4): only while the status line is empty and [rewritesOffered]. */
     private val aiRewrites = mutableListOf<TextView>()
     /** The four tone choices, in place of the actions while «لحن» is open. */
     private val aiTones = mutableListOf<TextView>()
@@ -275,45 +275,43 @@ class MirzaTopBar(
         }
 
         // AI row («میرزا»), right to left: tidy, the rewrites (or the tone choices, or a proposal's «بگذار» and «نه»),
-        // put back, the status line, then close by the microphone's side.
-        aiTidy = makeOverflowChip(tr("مرتب کن", "Tidy")) { onAiAction(AiAction.TIDY) }.apply { textSize = 13f }
+        // put back, the status line, then close by the microphone's side. Each chip shows a top icon above its label,
+        // matching the «بیشتر» row.
+        aiTidy = makeAiEntry(tr("مرتب کن", "Tidy"), rewriteIcon(MirzaRewrite.TIDY)) { onAiAction(AiAction.TIDY) }
         aiRow.addView(aiTidy, LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT))
-        fun rewriteChip(label: String, onClick: () -> Unit) = makeOverflowChip(label, onClick).apply {
-            textSize = 13f
+        fun rewriteChip(label: String, iconRes: Int, onClick: () -> Unit) = makeAiEntry(label, iconRes, onClick).apply {
             visibility = View.GONE
             aiRow.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
-        aiRewrites += rewriteChip(tr("لحن", "Tone")) { toneOpen = true; syncAi() }
-        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label) { onRewrite(MirzaRewrite.ENGLISH) }
-        aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label) { onRewrite(MirzaRewrite.BULLETS) }
-        for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label) { toneOpen = false; onRewrite(t) }
-        aiOwnTone = rewriteChip(MirzaRewrite.OWN.label) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
-        aiAccept = makeOverflowChip(tr("بگذار", "Use it")) { onAiAction(AiAction.ACCEPT) }.apply {
-            textSize = 13f
+        aiRewrites += rewriteChip(tr("لحن", "Tone"), DictR.drawable.sol_chat) { toneOpen = true; syncAi() }
+        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { onRewrite(MirzaRewrite.ENGLISH) }
+        aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label, rewriteIcon(MirzaRewrite.BULLETS)) { onRewrite(MirzaRewrite.BULLETS) }
+        for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label, rewriteIcon(t)) { toneOpen = false; onRewrite(t) }
+        aiOwnTone = rewriteChip(MirzaRewrite.OWN.label, rewriteIcon(MirzaRewrite.OWN)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
+        aiAccept = makeAiEntry(tr("بگذار", "Use it"), DictR.drawable.sol_check) { onAiAction(AiAction.ACCEPT) }.apply {
             setTextColor(palette.accent)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.accent)
             visibility = View.GONE
         }
         aiRow.addView(aiAccept, LinearLayout.LayoutParams(context.dp(56), LinearLayout.LayoutParams.MATCH_PARENT))
-        aiReject = makeOverflowChip(tr("نه", "No")) { onAiAction(if (usePersian) AiAction.USE_PERSIAN else AiAction.REJECT) }.apply {
-            textSize = 13f
+        aiReject = makeAiEntry(tr("نه", "No"), DictR.drawable.sol_close) { onAiAction(if (usePersian) AiAction.USE_PERSIAN else AiAction.REJECT) }.apply {
             visibility = View.GONE
         }
         aiRow.addView(aiReject, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
         // «ورود» or «لغو» (spec ب۶), in Mirza's blue so it reads as the one thing to do.
-        aiServerButton = makeOverflowChip("") {
+        aiServerButton = makeAiEntry("", null) {
             when (aiServerAction) {
                 ServerActionState.Button.SIGN_IN -> onAiAction(AiAction.SIGN_IN)
                 ServerActionState.Button.CANCEL -> onAiAction(AiAction.CANCEL)
                 ServerActionState.Button.NONE -> Unit
             }
         }.apply {
-            textSize = 13f
             setTextColor(palette.accent)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.accent)
             visibility = View.GONE
         }
         aiRow.addView(aiServerButton, LinearLayout.LayoutParams(context.dp(56), LinearLayout.LayoutParams.MATCH_PARENT))
-        aiRestore = makeOverflowChip(tr("برگردان", "Undo")) { onAiAction(AiAction.RESTORE) }.apply {
-            textSize = 13f
+        aiRestore = makeAiEntry(tr("برگردان", "Undo"), DictR.drawable.sol_undo) { onAiAction(AiAction.RESTORE) }.apply {
             visibility = View.GONE
         }
         aiRow.addView(aiRestore, LinearLayout.LayoutParams(context.dp(72), LinearLayout.LayoutParams.MATCH_PARENT))
@@ -552,6 +550,13 @@ class MirzaTopBar(
         restoreOffered = canRestore
         aiServerAction = button
         aiServerButton.text = button.label
+        aiServerButton.contentDescription = button.label
+        val serverIcon = when (button) {
+            ServerActionState.Button.SIGN_IN -> DictR.drawable.sol_account
+            ServerActionState.Button.CANCEL -> DictR.drawable.sol_close
+            ServerActionState.Button.NONE -> null
+        }
+        setEntryIcon(aiServerButton, serverIcon, color = palette.accent)
         syncAi()
     }
 
@@ -581,7 +586,7 @@ class MirzaTopBar(
         sync()
     }
 
-    /** «لحن», «انگلیسی» and «فهرست» are offered (false in private mode or a sensitive field: nothing is sent; V4). */
+    /** «لحن», «ترجمه» and «فهرست» are offered (false in private mode or a sensitive field: nothing is sent; V4). */
     fun setRewritesOffered(offered: Boolean) {
         if (rewritesOffered == offered) return
         rewritesOffered = offered
@@ -760,39 +765,87 @@ class MirzaTopBar(
     }
 
     /**
+     * Sets or clears the 18 dp top icon of an icon-over-label entry and re-tints it with [color].
+     */
+    private fun setEntryIcon(view: TextView, iconRes: Int?, mirrored: Boolean = false, color: Int = palette.icon) {
+        if (iconRes == null) {
+            view.setCompoundDrawablesRelative(null, null, null, null)
+            centerEntryVertically(view)
+            return
+        }
+        val size = context.dp(18)
+        val base = context.getDrawable(iconRes)!!.mutate()
+        val icon = if (!mirrored) base else object : android.graphics.drawable.DrawableWrapper(base) {
+            override fun draw(canvas: android.graphics.Canvas) {
+                canvas.save()
+                canvas.scale(-1f, 1f, bounds.exactCenterX(), bounds.exactCenterY())
+                super.draw(canvas)
+                canvas.restore()
+            }
+        }
+        icon.setBounds(0, 0, size, size)
+        view.setCompoundDrawablesRelative(null, icon, null, null)
+        view.compoundDrawablePadding = context.dp(1)
+        view.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
+        centerEntryVertically(view)
+    }
+
+    /** Adjusts top padding so the optional top icon and single-line label sit vertically centered inside [view]. */
+    private fun centerEntryVertically(view: TextView) {
+        val h = view.height
+        if (h <= 0) return
+        val iconH = view.compoundDrawablesRelative[1]?.bounds?.height() ?: 0
+        val group = iconH + (if (iconH > 0) view.compoundDrawablePadding else 0) + view.lineHeight
+        val pad = maxOf(0, (h - group) / 2)
+        if (view.paddingTop != pad) view.setPadding(view.paddingLeft, pad, view.paddingRight, 0)
+    }
+
+    /**
+     * An entry with a top icon above an auto-sizing label, tagged with [entryTag] and announced via [contentDescription].
+     */
+    private fun makeIconEntry(
+        label: String,
+        iconRes: Int?,
+        entryTag: String,
+        mirrored: Boolean = false,
+        onClick: () -> Unit,
+    ): TextView = makeOverflowChip(label, onClick).apply {
+        tag = entryTag
+        contentDescription = label
+        // A long label («شعر و پیام» / «محاوره ↔ نوشتاری») gets smaller rather than cut; the icon leaves room above and below.
+        setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setEntryIcon(this, iconRes, mirrored, palette.icon)
+        ellipsize = android.text.TextUtils.TruncateAt.END // the last resort on a narrow phone
+        // A top icon is drawn at the top padding; this padding puts icon and label in the middle together (review).
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
+            v.post { centerEntryVertically(v as TextView) }
+        }
+    }
+
+    /**
      * An entry of the «…» row (owner, 3 Dec: icons, not text only): the top bar's own icon above a small label, both in
      * the icon colour; the label is the screen reader's name too. [mirrored]: the icon drawn left to right reversed.
      */
     private fun makeMoreEntry(label: String, iconRes: Int, mirrored: Boolean = false, onClick: () -> Unit): TextView =
-        makeOverflowChip(label, onClick).apply {
-            tag = OVERFLOW_TAG
-            contentDescription = label
-            // A long label («شعر و پیام») gets smaller rather than cut; the icon leaves room above and below.
-            setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            val size = context.dp(18)
-            val base = context.getDrawable(iconRes)!!.mutate()
-            val icon = if (!mirrored) base else object : android.graphics.drawable.DrawableWrapper(base) {
-                override fun draw(canvas: android.graphics.Canvas) {
-                    canvas.save()
-                    canvas.scale(-1f, 1f, bounds.exactCenterX(), bounds.exactCenterY())
-                    super.draw(canvas)
-                    canvas.restore()
-                }
-            }
-            icon.setBounds(0, 0, size, size)
-            setCompoundDrawablesRelative(null, icon, null, null)
-            compoundDrawablePadding = context.dp(1)
-            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.icon)
-            ellipsize = android.text.TextUtils.TruncateAt.END // the last resort on a narrow phone
-            // A top icon is drawn at the top padding; this padding puts icon and label in the middle together (review).
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
-                if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
-                val group = size + compoundDrawablePadding + lineHeight
-                val pad = maxOf(0, (bottom - top - group) / 2)
-                if (v.paddingTop != pad) v.post { v.setPadding(v.paddingLeft, pad, v.paddingRight, 0) }
-            }
-        }
+        makeIconEntry(label, iconRes, OVERFLOW_TAG, mirrored, onClick)
+
+    /** An entry of the «میرزا» AI row, sharing the icon-above-label style with the «…» row. */
+    private fun makeAiEntry(label: String, iconRes: Int?, onClick: () -> Unit): TextView =
+        makeIconEntry(label, iconRes, AI_ENTRY_TAG, mirrored = false, onClick)
+
+    /** Top bar icons for each AI rewrite action in [MirzaRewrite]. */
+    private fun rewriteIcon(style: MirzaRewrite): Int = when (style) {
+        MirzaRewrite.TIDY -> DictR.drawable.sol_pencil
+        MirzaRewrite.ENGLISH -> DictR.drawable.sol_globe
+        MirzaRewrite.BULLETS -> KbR.drawable.mirza_ai_bullets
+        MirzaRewrite.FORMAL -> DictR.drawable.sol_text
+        MirzaRewrite.FRIENDLY -> KbR.drawable.sol_emoji
+        MirzaRewrite.SHORTER -> DictR.drawable.sol_minus
+        MirzaRewrite.REGISTER -> DictR.drawable.sol_refresh
+        MirzaRewrite.OWN -> DictR.drawable.sol_user
+    }
 
     private fun makeOverflowChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
@@ -854,6 +907,8 @@ class MirzaTopBar(
         const val NOTICE_TAG = "notice"
         /** The tag of each entry of the «…» row (tests find them by it). */
         const val OVERFLOW_TAG = "overflow-entry"
+        /** The tag of each entry of the «میرزا» AI row (tests find them by it). */
+        const val AI_ENTRY_TAG = "ai-entry"
         const val MIC_WIDTH_DP = 52
         /** The start-edge toggle (owner, 26 Nov). 40 dp: a small target that leaves room for three suggestions at 360 dp. */
         const val TOGGLE_WIDTH_DP = 40

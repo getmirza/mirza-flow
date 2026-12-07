@@ -99,7 +99,7 @@ class MirzaAiRowWidthTest {
                 assertTrue("$width dp: «$label» taller than the bar", layout.height <= chip.height)
             }
             laid()
-            for (label in listOf("مرتب کن", "لحن", "انگلیسی", "فهرست")) whole(label)
+            for (label in listOf("مرتب کن", "لحن", "ترجمه", "فهرست")) whole(label)
             textViews(bar.view).single { it.text.toString() == "لحن" }.performClick()
             laid()
             for (tone in MirzaRewrite.TONES) whole(tone.label)

@@ -89,7 +89,7 @@ object OfflineFallbackDownloads {
         val metered = runCatching {
             app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered
         }.getOrNull() ?: false
-        val activeThis = active?.takeIf { it.modelId == model.id && !ModelDownloads.isStopping() }
+        val activeThis = active?.takeIf { it.fallback && !ModelDownloads.isStopping() }
         return OfflineFallback.Input(
             supported = OfflineSetup.isSupported(),
             fits = fitsPhone(app, model),
@@ -154,9 +154,7 @@ object OfflineFallbackDownloads {
         val app = context.applicationContext
         cancelWork(app)
         val targetId = targetModel(app).id
-        val savedId = savedModelId(app)
-        val activeId = ModelDownloads.state?.modelId
-        if (activeId == targetId || (savedId != null && activeId == savedId)) {
+        if (ModelDownloads.state?.fallback == true) {
             ModelDownloads.stop()
         }
         prefs(app).edit()
@@ -194,10 +192,7 @@ object OfflineFallbackDownloads {
     fun onSignOut(context: Context) {
         val app = context.applicationContext
         cancelWork(app)
-        val targetId = targetModel(app).id
-        val savedId = savedModelId(app)
-        val activeId = ModelDownloads.state?.modelId
-        if (activeId == targetId || (savedId != null && activeId == savedId)) {
+        if (ModelDownloads.state?.fallback == true) {
             ModelDownloads.stop()
         }
         prefs(app).edit()
@@ -316,7 +311,7 @@ class OfflineFallbackWorker(context: Context, params: WorkerParameters) : Worker
             }
             is ModelDownloads.WorkerOutcome.STOPPED -> {
                 if (outcome.byUser || !OfflineFallbackDownloads.isQueued(app)) {
-                    OfflineFallbackDownloads.clearQueue(app)
+                    // The stop action owns queue state. A newer request may already be queued.
                     Result.success()
                 } else {
                     // Constraint dropped mid-download (e.g. Wi-Fi lost): keep queued = true so WorkManager resumes later.

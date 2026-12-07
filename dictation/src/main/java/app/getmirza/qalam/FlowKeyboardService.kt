@@ -1846,6 +1846,7 @@ class VoicePanel(
             setOnClickListener { onTap() }
         }
         noInternetQueueBtn = button("") {
+            if (keepsNothing()) return@button
             OfflineFallbackDownloads.enqueue(this@VoicePanel, wifiOnly = true, surface = "keyboard_no_internet")
             controller.clearFailure()
             noInternetRow?.visibility = View.GONE
@@ -1891,7 +1892,7 @@ class VoicePanel(
             setTextColor(if (recovery.queueLabel != null && failure?.message != DictationController.AUDIO_KEPT_TEXT) theme.error else theme.statusText)
         }
         noInternetQueueBtn?.apply {
-            visibility = if (recovery.queueLabel != null) View.VISIBLE else View.GONE
+            visibility = if (recovery.queueLabel != null && !keepsNothing()) View.VISIBLE else View.GONE
             text = recovery.queueLabel.orEmpty()
         }
         noInternetImportBtn?.apply {

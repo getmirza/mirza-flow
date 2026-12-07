@@ -21,7 +21,7 @@ import kotlin.concurrent.withLock
  */
 object ModelDownloads {
     /** [fraction] is 0..1, or null while the size is not known yet. */
-    data class State(val modelId: String, val fraction: Float?)
+    data class State(val modelId: String, val fraction: Float?, val fallback: Boolean = false)
 
     @Volatile var state: State? = null
         private set
@@ -72,7 +72,7 @@ object ModelDownloads {
         onProgress: (Float) -> Unit,
     ): WorkerOutcome {
         val app = context.applicationContext
-        val kept = acquire(app, model, waitForStoppingMs = 3_000L, isCancelled = isCancelled)
+        val kept = acquire(app, model, waitForStoppingMs = 3_000L, isCancelled = isCancelled, fallback = true)
             ?: return if (isCancelled()) WorkerOutcome.STOPPED(byUser = false) else WorkerOutcome.BUSY
         return execute(app, model, kept, recordError = false, notifyFinished = false, isCancelled = isCancelled, onProgress = onProgress)
     }
@@ -82,6 +82,7 @@ object ModelDownloads {
         model: OfflineModelSpec,
         waitForStoppingMs: Long = 0L,
         isCancelled: () -> Boolean = { false },
+        fallback: Boolean = false,
     ): Long? {
         val deadline = if (waitForStoppingMs > 0L) System.currentTimeMillis() + waitForStoppingMs else 0L
         slotLock.withLock {
@@ -91,7 +92,7 @@ object ModelDownloads {
                 if (!canWait || remaining <= 0L) return null
                 runCatching { slotChanged.await(minOf(remaining, 200L), TimeUnit.MILLISECONDS) }
             }
-            state = State(model.id, null)
+            state = State(model.id, null, fallback)
             stopping = false
         }
         errors.remove(model.id)
@@ -120,7 +121,7 @@ object ModelDownloads {
                     val percent = if (p < 0) -1 else (p * 100).toInt()
                     if (percent != shown) {
                         shown = percent
-                        state = State(model.id, p.takeIf { it >= 0 })
+                        state = state?.copy(fraction = p.takeIf { it >= 0 })
                         post(null)
                     }
                     onProgress(p)

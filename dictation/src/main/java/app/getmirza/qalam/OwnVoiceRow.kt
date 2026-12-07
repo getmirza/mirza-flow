@@ -48,10 +48,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             download != null -> Snack.show(activity, tr("در حال دانلود است؛ کمی صبر کنید.", "It is downloading; wait a little."))
             !OwnVoiceStore.isModelReady(activity) -> MirzaDialog.show(
                 activity, TITLE(),
-                Dates.persianDigits(tr(
-                    "میرزا صدای شما را یک بار یاد می‌گیرد و بعد از آن، در دیکته‌ی آفلاین حرف تلویزیون یا آدم‌های دیگر را نمی‌نویسد. برای این کار یک فایل حدود ${OwnVoiceStore.downloadMb(activity)} مگابایتی دانلود می‌شود.",
-                    "Mirza learns your voice once; after that, offline dictation doesn't write a TV or other people. This needs one download of about ${OwnVoiceStore.downloadMb(activity)} MB.",
-                )),
+                Dates.persianDigits(tr("میرزا صدای شما را یک بار یاد می‌گیرد و بعد از آن، در دیکته‌ی آفلاین حرف تلویزیون یا آدم‌های دیگر را نمی‌نویسد. برای این کار یک فایل حدود ${OwnVoiceStore.downloadMb(activity)} مگابایتی دانلود می‌شود.", "Mirza learns your voice once; after that, offline dictation doesn't write a TV or other people. This needs one download of about ${OwnVoiceStore.downloadMb(activity)} MB.")),
                 listOf(DialogButton(tr("لغو", "Cancel")), DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) { startDownload() }),
             )
             OwnVoiceStore.isEnrolled(activity) -> MirzaSheet.show(activity, TITLE(), listOf(
@@ -172,8 +169,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         }
         dialog = MirzaDialog.show(
             activity, TITLE(),
-            tr("چند جمله با صدای معمولی بخوانید تا حلقه پر شود. خودِ صدا نگه داشته یا فرستاده نمی‌شود؛ فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند.",
-                "Read a few sentences in your normal voice until the ring fills. The audio isn't kept or sent; only a print of your voice stays on this phone."),
+            tr("چند جمله با صدای معمولی بخوانید تا حلقه پر شود. خودِ صدا نگه داشته یا فرستاده نمی‌شود؛ فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند.", "Read a few sentences in your normal voice until the ring fills. The audio isn't kept or sent; only a print of your voice stays on this phone."),
             listOf(DialogButton(tr("لغو", "Cancel"))),
             content = LinearLayout(activity).apply { gravity = Gravity.CENTER; addView(ring, LinearLayout.LayoutParams(activity.dp(48), activity.dp(48))) },
         ).apply { setOnDismissListener { close(null) } }

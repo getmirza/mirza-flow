@@ -408,10 +408,7 @@ class AccountActivity : android.app.Activity() {
                     LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
                 )
             })
-            setupText.text = tr(
-                "برو در هر برنامه‌ای که می‌خواهی از کیبرد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.",
-                "Go use Mirza Voice Keyboard in any app; just speak to type.",
-            )
+            setupText.text = tr("برو در هر برنامه‌ای که می‌خواهی از کیبرد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.", "Go use Mirza Voice Keyboard in any app; just speak to type.")
             setupText.setTextColor(MirzaTokens.textSecondary)
             heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }

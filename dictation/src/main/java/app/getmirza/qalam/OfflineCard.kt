@@ -244,7 +244,14 @@ class OfflineCard(
             row.addView(ProgressRing(activity).apply { percent = r.takeIf { it != OfflineRowLook.TURNING } },
                 LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginStart = context.dp(8) })
         }
-        if (OfflineRowLook.Action.STOP in look.actions) row.addView(context.iconButton(Icon.STOP, tr("توقف دانلود", "Stop download"), MirzaTokens.textSecondary) { ModelDownloads.stop() })
+        if (OfflineRowLook.Action.STOP in look.actions) row.addView(context.iconButton(Icon.STOP, tr("توقف دانلود", "Stop download"), MirzaTokens.textSecondary) {
+            val active = ModelDownloads.state
+            if (active?.modelId == spec.id && active.fallback) {
+                OfflineFallbackDownloads.stop(activity)
+            } else {
+                ModelDownloads.stop()
+            }
+        })
         if (OfflineRowLook.Action.DELETE in look.actions) row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
         if (canDownload) row.addView(context.iconButton(Icon.CLOUD_DOWNLOAD, if (OfflineRowLook.Action.CONTINUE in look.actions) tr("ادامه‌ی دانلود", "Continue download") else tr("دانلود", "Download"), MirzaTokens.Accent.primary) { download(spec) })
         return row

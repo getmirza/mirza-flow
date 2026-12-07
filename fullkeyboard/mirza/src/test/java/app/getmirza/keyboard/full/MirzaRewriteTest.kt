@@ -96,7 +96,7 @@ class MirzaRewriteTest {
     private val page get() = kb.rewritePanel
 
     private val tone = tr("لحن", "Tone")
-    private val englishAction = tr("انگلیسی", "English")
+    private val englishAction = tr("ترجمه", "Translate")
     private val bullets = tr("فهرست", "Bullets")
     private val use = tr("بگذار", "Use it")
     private val no = tr("نه", "No")
@@ -602,7 +602,7 @@ class MirzaRewriteTest {
     fun `V4-29 the privacy page says what the rewrites and voice English send to the server`() {
         val line = MirzaPrivacy.lines(false).single { "لحن" in it.what }
         assertEquals(MirzaPrivacy.Where.SERVER, line.where)
-        for (word in listOf("مرتب کن", "انگلیسی", "فهرست")) assertTrue("«$word» named: ${line.what}", word in line.what)
+        for (word in listOf("مرتب کن", "ترجمه", "فهرست")) assertTrue("«$word» named: ${line.what}", word in line.what)
         for (said in listOf("فقط وقتی خودتان دکمه را بزنید", "«فارسی بگو، انگلیسی بنویس»", "«بگذار»", "در حالت خصوصی و در کادرهای حساس")) {
             assertTrue("«$said» in the note", said in line.note)
         }
