@@ -575,18 +575,17 @@ class AccountActivity : android.app.Activity() {
     }
 }
 
-/** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
 /** The switch for keyboard quality counts (off by default; the text says what is sent and how to stop it). */
 private fun AccountActivity.qualityCard() = card {
     addView(cardTitle(tr("آمار کیفیت دیکته و تایپ", "Dictation and typing quality counts")))
     addView(ToggleRow(this@qualityCard, tr("فرستادن شمار و زمان", "Send counts and times"),
-        tr("فقط شمار و زمان، هرگز متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.",
-            "Counts and times only, never your text, never in password fields. Turning it off deletes unsent data.")).apply {
+        tr("فقط شمار و زمان، هرگز متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times only, never your text, never in password fields. Turning it off deletes unsent data.")).apply {
         isChecked = QualityHub.consentOn(this@qualityCard)
         onChange = { QualityHub.setConsent(this@qualityCard, it) }
     })
 }
 
+/** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
 internal fun dictationSettingsCaption(bubble: Boolean): String =
     if (bubble) tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation")
     else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبرد", "Text cleanup, offline dictation, keyboard look")
