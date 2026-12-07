@@ -153,9 +153,24 @@ class MirzaPadLookTest {
     @Test
     fun `a tile as light or dark as the keyboard behind it gets an edge`() {
         assertTrue(AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()))
-        assertTrue("high contrast dark", AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFF232528.toInt(), 0xFF000000.toInt()))
+        assertTrue("high contrast dark", AnyKeyboardViewBase.mirzaPadNeedsEdge(AnyKeyboardViewBase.mirzaPadColors(true)[1], 0xFF000000.toInt()))
         assertTrue("unknown background: no edge", !AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), null))
         assertTrue("the usual light keyboard", !AnyKeyboardViewBase.mirzaPadNeedsEdge(0xFFFFFFFF.toInt(), 0xFFE8EAED.toInt()))
+    }
+
+    /**
+     * Ali, 5 Dec («مال تو شبیه این ماشین حساب قدیمی هاست»): on the usual dark keyboard (#1A1C1E, mirza_dark_surface) the
+     * other keys' tile was so close to it that every one of them got a white edge. No tile of the usual light or dark
+     * keyboard may need an edge: they stand out by their colour, as on Samsung.
+     */
+    @Test
+    fun `no tile of the usual light or dark keyboard gets an edge`() {
+        for ((dark, background) in listOf(false to 0xFFE8EAED.toInt(), true to 0xFF1A1C1E.toInt())) {
+            for (tile in AnyKeyboardViewBase.mirzaPadColors(dark).take(2)) {
+                assertTrue("dark=$dark: tile #${Integer.toHexString(tile)} stands out with no edge",
+                    !AnyKeyboardViewBase.mirzaPadNeedsEdge(tile, background))
+            }
+        }
     }
 
     /** Review, 3 Dec: «WXYZ» on a narrow tile is made smaller, never wider than its room right of the digit. */

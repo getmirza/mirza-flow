@@ -406,7 +406,10 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         break;
       default:
         Logger.d(TAG, "Setting INPUT_MODE_TEXT as keyboard due to a default input.");
-        // No class. Probably a console window, or no GUI input connection
+        // No class (TYPE_NULL): a terminal such as Termux, or no GUI input connection. The
+        // field asks for raw keys, so each key goes out at once: holding the word for
+        // suggestions made a terminal show nothing until space (Mirza, 5 Dec 2026).
+        mPredictionOn = false;
         mAutoSpace = mPrefsAutoSpace;
         getKeyboardSwitcher()
             .setKeyboardMode(KeyboardSwitcher.INPUT_MODE_TEXT, attribute, restarting);

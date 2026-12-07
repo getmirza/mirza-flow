@@ -50,9 +50,11 @@ open class VoiceKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voice.onStartInputView(restarting)
+        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.countsAllowed(info?.inputType))
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         voice.onFinishInputView()
+        QualityHub.telemetry?.inputEnded()
         super.onFinishInputView(finishingInput)
     }
     override fun onEvaluateInputViewShown(): Boolean {
@@ -291,6 +293,7 @@ class VoicePanel(
                 override fun heard(raw: String) {
                     heardRaw = raw
                     keepInRecent(raw)
+                    voiceTurn?.result()
                 }
 
                 override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {
@@ -314,6 +317,7 @@ class VoicePanel(
                 override fun commit(text: String) = commit(text, TextOrigin.SERVER)
 
                 override fun commit(text: String, origin: TextOrigin) {
+                    voiceTurn?.result()
                     val english = englishRecordSession != null
                     englishRecordSession = null
                     // Offline speech gets the offline Persian rules in English mode too (V4 review 1, finding 2).
@@ -536,6 +540,10 @@ class VoicePanel(
             ic?.commitText(text, 1) == true
         }
         if (written && !keepsNothing() && !attemptProtected()) dictationWritten(text)
+        if (written) {
+            QualityHub.telemetry?.voiceInserted(text)
+            voiceTurn?.inserted(edited = false)
+        }
         TryMark.written(written && text.isNotBlank())
         FirstDictation.count(prefs, "keyboard")
         return written
@@ -596,6 +604,51 @@ class VoicePanel(
 
     /** Private mode or a private field: nothing from it is kept or sent (review 1, finding 5). */
     private fun sensitive() = privateNow() || inPrivateField()
+
+    /** The current dictation turn (quality counters): one per microphone press, see [VoiceTurn]. */
+    private var voiceTurn: VoiceTurn? = null
+
+    /** The turn ends without an insert and without a cancel: end_unknown. A cancel the person made is kept as cancel. */
+    private fun endVoiceTurn() {
+        val turn = voiceTurn ?: return
+        voiceTurn = null
+        if (controller.cancelPending) turn.cancel() else turn.endUnknown()
+    }
+
+    /**
+     * The person cancels a wait. The cancel is counted after the undo window ([DictationController.UNDO_MS]): an undo
+     * is not a cancel. The turn is captured now, so a new dictation started meanwhile is not touched.
+     */
+    private fun cancelWait() {
+        val turn = voiceTurn
+        controller.cancelProcessing()
+        if (turn != null) {
+            main.postDelayed({ if (!controller.cancelPending && controller.state == DictationState.Idle) turn.cancel() }, DictationController.UNDO_MS + 100)
+        }
+    }
+
+    /** The full keyboard's AI edit of this dictation opened (its review), and went back to typing. */
+    fun qualityEditEnter() {
+        voiceTurn?.editEnter()
+    }
+
+    fun qualityBackToTyping() {
+        voiceTurn?.backToTyping()
+    }
+
+    /** An AI edit of a dictation ended without knowing what the field holds: the turn ends with no insert (end_unknown). */
+    fun qualityEndUnknown() {
+        val turn = voiceTurn ?: return
+        voiceTurn = null
+        turn.endUnknown()
+    }
+
+    /** The edited text [inserted] went into the field in place of the dictated [dictated] (Mirza's own edit surface). */
+    fun qualityEdited(dictated: String, inserted: String) {
+        val turn = voiceTurn ?: return
+        QualityHub.telemetry?.voiceInserted(inserted)
+        turn.inserted(edited = true, changePctBucket = VoiceTurn.changeBucket(dictated, inserted))
+    }
 
     /** No hint is read or sent now: private mode, a private or sensitive field, or no field (review 3, finding 5). */
     private fun noHintsNow() = currentInputEditorInfo == null || sensitive() || sensitiveField()
@@ -749,6 +802,7 @@ class VoicePanel(
     }
 
     fun onDestroy() {
+        endVoiceTurn()
         if (ready) {
             // The service ends while a dictation runs: the words already shown stay, as when the keyboard closes.
             if (!controller.cancelPending) keepLive(ims.currentInputConnection)
@@ -794,6 +848,7 @@ class VoicePanel(
     }
 
     fun onFinishInputView() {
+        endVoiceTurn()
         stopDeleting()
         if (!ready) return
         // The keyboard closed while a dictation ran: the words already shown stay. Not after the person's own cancel.
@@ -1024,7 +1079,7 @@ class VoicePanel(
                 when (controller.state) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
-                    else -> controller.cancelProcessing() // finishing / cleaning: the button is "cancel"
+                    else -> cancelWait() // finishing / cleaning: the button is "cancel"
                 }
             }
         }
@@ -1857,7 +1912,7 @@ class VoicePanel(
                         voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
                         wasListening -> Unit
                         controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
-                        else -> { wasListening = true; controller.cancelProcessing() } // finishing or cleaning: cancel
+                        else -> { wasListening = true; cancelWait() } // finishing or cleaning: cancel
                     }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -1895,6 +1950,8 @@ class VoicePanel(
         }
         hintsDropped = false
         markRecordStart()
+        endVoiceTurn() // a turn still open from before is not cancelled: it ended with no insert and no cancel
+        voiceTurn = QualityHub.telemetry?.voiceTurn()?.also { it.start() }
         controller.press()
         // The engine is picked as the recording starts, after its first drawing: the no-internet line is due now.
         if (DictationEngines.lastNoInternet) render(controller.state)
@@ -2019,6 +2076,7 @@ class VoicePanel(
     }
 
     private fun commit(text: String) {
+        QualityHub.telemetry?.typed(text)
         currentInputConnection?.commitText(text, 1)
     }
 
@@ -2053,6 +2111,7 @@ class VoicePanel(
 
     private fun deleteBack() {
         val ic = currentInputConnection ?: return
+        QualityHub.telemetry?.deleted(1)
         if (ic.getSelectedText(0).isNullOrEmpty()) ic.deleteSurroundingText(1, 0)
         else ic.commitText("", 1)
     }
@@ -2060,9 +2119,14 @@ class VoicePanel(
     /** The word before the cursor, with the spaces after it; a selection goes first, as with one character. */
     private fun deleteWord() {
         val ic = currentInputConnection ?: return
-        if (!ic.getSelectedText(0).isNullOrEmpty()) { ic.commitText("", 1); return }
-        val n = DeleteHold.wordLength(ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return)
-        if (n > 0) ic.deleteSurroundingText(n, 0)
+        if (!ic.getSelectedText(0).isNullOrEmpty()) { QualityHub.telemetry?.deleted(1); ic.commitText("", 1); return }
+        val before = (ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return).toString()
+        val n = DeleteHold.wordLength(before)
+        if (n > 0) {
+            // A whole word counts its grapheme clusters (a Persian letter with ZWNJ, an emoji: one each), not UTF-16 units.
+            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)))
+            ic.deleteSurroundingText(n, 0)
+        }
     }
 
 

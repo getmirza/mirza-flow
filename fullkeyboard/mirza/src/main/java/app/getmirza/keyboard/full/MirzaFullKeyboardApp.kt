@@ -8,6 +8,7 @@ import app.getmirza.qalam.AppName
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.KeyboardSettingsExtras
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.QualityHub
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.anysoftkeyboard.saywhat.PublicNotice
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -27,6 +28,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // Trust (spec ا۱, ا۳, ا۶): the usage switch and private mode gate every usage event; word reports ask once.
         MirzaPrivacy.loadUsage(this)
         MirzaPrivacy.installUsageGate()
+        // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless the build flag and the person's switch are on.
+        QualityHub.install(this, "full", app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY, app.getmirza.keyboard.BuildConfig.VERSION_NAME)
         MirzaWordReports.start(this)
         MirzaToneStore.load(this) // «لحن‌یاد» (spec ص۹): off until the person turns it on
         KeyboardSettingsExtras.topCard = MirzaWordReports::consentCard

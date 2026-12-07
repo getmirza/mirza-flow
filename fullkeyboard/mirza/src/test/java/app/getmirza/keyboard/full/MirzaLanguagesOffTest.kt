@@ -55,6 +55,38 @@ class MirzaLanguagesOffTest {
 
     private fun locale() = kb.service.keys().defaultDictionaryLocale.orEmpty()
 
+    // Owner's screenshot, 5 Dec: the held language key opened Android's grey list with a purple «لغو» and the engine's
+    // old settings, not the app's look.
+    @Test
+    fun `a held language key opens the app's own menu, and its rows change the language or open mirza's settings`() {
+        kb.attachWindow()
+        assertEquals("fa", locale().take(2))
+        kb.press(KeyCodes.MODE_ALPHABET_POPUP)
+        val sheet = kb.service.languageSheet
+        assertTrue("the menu is open", sheet?.isShowing == true)
+        assertFalse("not Android's list", sheet is androidx.appcompat.app.AlertDialog || sheet is android.app.AlertDialog)
+        val rows = kb.views(sheet!!.window!!.decorView).filter { it.isClickable && it.contentDescription != null }
+        val names = rows.map { it.contentDescription.toString() }
+        assertEquals("one row per language that is on, then settings: $names", AnyApplication.getKeyboardFactory(context).enabledIds.size + 1, names.size)
+        assertTrue(names.toString(), names.containsAll(listOf("فارسی", "English")))
+        assertEquals("تنظیم زبان‌ها", names.last())
+        rows.first { it.contentDescription == "English" }.performClick()
+        kb.settle()
+        assertEquals("en", locale().take(2))
+        assertFalse("the menu closed", sheet.isShowing)
+
+        kb.press(KeyCodes.MODE_ALPHABET_POPUP)
+        val again = kb.service.languageSheet!!
+        kb.views(again.window!!.decorView).first { it.contentDescription == "تنظیم زبان‌ها" }.performClick()
+        val opened = shadowOf(kb.service).nextStartedActivity ?: shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertEquals("Mirza's settings, not the engine's", app.getmirza.qalam.VoicePanel.ACTION_SETTINGS, opened?.action)
+
+        kb.press(KeyCodes.MODE_ALPHABET_POPUP)
+        val closing = kb.service.languageSheet!!
+        kb.service.onFinishInputView(true)
+        assertFalse("the keyboard closing closes the menu", closing.isShowing)
+    }
+
     private fun settingsPage(): View = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[0].view!!
 
     private fun row(page: View, name: String) = kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == name }

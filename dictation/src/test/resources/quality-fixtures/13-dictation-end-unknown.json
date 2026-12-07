@@ -1,0 +1,51 @@
+{
+  "description": "Turn ended with no insert and no cancel: end_unknown, never cancel.",
+  "posts": [
+    {
+      "body": {
+        "items": [
+          {
+            "app_version": "1.0.37",
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "voice",
+            "kind": "voice",
+            "platform": "android",
+            "result_ms": 900,
+            "schema": 1,
+            "stages": [
+              "start",
+              "result",
+              "end_unknown"
+            ],
+            "turn": "00000000-0000-4000-8000-000000000001",
+            "window_ms": 2000
+          }
+        ]
+      },
+      "delivered": true
+    },
+    {
+      "body": {
+        "items": [
+          {
+            "app_version": "1.0.37",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "keyboard": "voice",
+            "kind": "voice",
+            "platform": "android",
+            "schema": 1,
+            "stages": [
+              "start",
+              "end_unknown"
+            ],
+            "turn": "00000000-0000-4000-8000-000000000003",
+            "window_ms": 1000
+          }
+        ]
+      },
+      "delivered": true
+    }
+  ],
+  "regenerate": "QualityContractFixtureTest (dictation module). Regenerate on uln: QUALITY_FIXTURES_OUT=<dir> ./gradlew :dictation:testDebugUnitTest --tests 'app.getmirza.qalam.QualityContractFixtureTest'; then copy to dictation/src/test/resources/quality-fixtures/ and ai-toolkit app/tests/unit/fixtures/quality/.",
+  "scenario": "13-dictation-end-unknown"
+}

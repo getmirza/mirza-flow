@@ -338,6 +338,12 @@ public abstract class Keyboard {
     /** The horizontal gap before this key */
     public int gap;
 
+    /**
+     * Mirza (5 Dec): the key after an empty gap that a tap in this shift key's right still reaches, or null. The Persian
+     * shift is drawn narrower than its old place, and the gap before ط stays shift's to touch.
+     */
+    public Key mirzaTouchTo;
+
     /** X coordinate of the key in the mKeyboard layout */
     public int x;
 
@@ -606,8 +612,10 @@ public abstract class Keyboard {
       final boolean rightEdge = (edgeFlags & EDGE_RIGHT) != 0;
       final boolean topEdge = (edgeFlags & EDGE_TOP) != 0;
       final boolean bottomEdge = (edgeFlags & EDGE_BOTTOM) != 0;
-      return (x >= this.x || (leftEdge && x <= this.x + this.width))
-          && (x < this.x + this.width || (rightEdge && x >= this.x))
+      final int right =
+          mirzaTouchTo == null ? this.x + this.width : Math.max(this.x + this.width, mirzaTouchTo.x);
+      return (x >= this.x || (leftEdge && x <= right))
+          && (x < right || (rightEdge && x >= this.x))
           && (y >= this.y || (topEdge && y <= this.y + this.height))
           && (y < this.y + this.height || (bottomEdge && y >= this.y));
     }
@@ -941,6 +949,12 @@ public abstract class Keyboard {
                       (int) y,
                       parser);
               rowHeight = Math.max(rowHeight, key.height);
+              if (key.gap > 0 && !mKeys.isEmpty()) {
+                final Key before = mKeys.get(mKeys.size() - 1);
+                if (before.y == key.y && before.getPrimaryCode() == KeyCodes.SHIFT) {
+                  before.mirzaTouchTo = key;
+                }
+              }
               key.width = (int) (key.width - keyHorizontalGap); // the gap is on both
               // sides
               mKeys.add(key);

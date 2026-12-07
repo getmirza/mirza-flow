@@ -790,7 +790,8 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
     super.setKeyboardForView(currentKeyboard);
   }
 
-  private void showLanguageSelectionDialog() {
+  // Mirza: protected, the full keyboard shows the app's own menu instead (owner, 5 Dec).
+  protected void showLanguageSelectionDialog() {
     List<KeyboardAddOnAndBuilder> builders = getKeyboardSwitcher().getEnabledKeyboardsBuilders();
     ArrayList<CharSequence> keyboardsIds = new ArrayList<>();
     ArrayList<CharSequence> keyboards = new ArrayList<>();
@@ -1236,6 +1237,9 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       // Re-evaluate auto-capitalization if Shift was held as a momentary modifier (e.g.,
       // Shift+Delete, Shift+Enter)
       final boolean isMomentary = mShiftKeyState.isMomentary();
+      // Mirza (owner, 5 Dec): letters without capitals (Persian, Arabic) have nothing to lock; their shift serves one
+      // letter. mKeyboardAutoCap is false exactly for those keyboards (onAlphabetKeyboardSet; review, 5 Dec).
+      mShiftKeyState.setMirzaLockAllowed(mKeyboardAutoCap);
       mShiftKeyState.onRelease(mMultiTapTimeout, mLongPressTimeout);
       if (isMomentary) {
         updateShiftStateNow();

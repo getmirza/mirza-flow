@@ -252,10 +252,14 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return measured > room ? size * room / measured : size;
   }
 
-  /** {digit, other keys, accent} tile and text colours, as on Samsung, for a light or a dark theme. */
+  /**
+   * {digit, other keys, accent} tile and text colours, as on Samsung, for a light or a dark theme. The dark other-keys
+   * tile sits halfway between the digits and the keyboard (#1A1C1E): at #232528 it was so close to the keyboard that
+   * each such key got a white edge and the pad looked like an old calculator (Ali, 5 Dec).
+   */
   public static int[] mirzaPadColors(boolean dark) {
     return dark
-        ? new int[] {0xFF3B3E43, 0xFF232528, 0xFF8AB4F8}
+        ? new int[] {0xFF3B3E43, 0xFF2B2D31, 0xFF8AB4F8}
         : new int[] {0xFFFFFFFF, 0xFFCDD1D8, 0xFF1A73E8};
   }
 

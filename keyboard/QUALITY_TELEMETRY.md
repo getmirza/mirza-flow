@@ -1,0 +1,64 @@
+# Keyboard quality telemetry (typing, swipe, dictation)
+
+Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/` full keyboard). The Qalam app (`app/`) is out of scope and must not change behaviour.
+Status: test environment only. Off by default. Not enabled in production until the owner has seen the test output.
+
+## Gates (all must hold, checked before every count and before every send)
+1. Build flag `BuildConfig.QUALITY_TELEMETRY` in each keyboard (default `false`; `-PqualityTelemetry=true` turns it on). It is passed to `QualityHub.install` in each keyboard app.
+2. Explicit user consent, a separate pref `mirza_quality_stats` (default off, own switch, own text; independent of the existing usage-reports switch).
+3. Field is not sensitive: password / number-password / web-password / visible-password, `IME_FLAG_NO_PERSONALIZED_LEARNING`, full-keyboard private mode, or field kind unknown. Existing helpers: `RecentDictations.isPrivateField`, `MirzaService.keepsNothing()`, `FieldContext.sensitive`.
+   If the field turns sensitive mid-session the accumulator is discarded, not flushed.
+4. Signed in (Bearer token). No new Android permission. iOS Full Access is not used (no iOS code in this repo).
+Consent switched off, or the flag off => in-memory accumulator dropped, persisted queue deleted, sender stopped.
+
+## Never in telemetry
+Raw text, hashes of words, audio, clipboard, key codes or swipe paths, host app name/package, user/account id, device id, IP. Only counters, durations, bucketed numbers, platform, app version, schema version, random dedupe id.
+
+## Schema v1 (`schema = 1`), one JSON object per summary
+Common: `schema:int`, `id:str` (random UUID, dedupe), `kind:"typing"|"voice"`, `platform:"android"`, `keyboard:"full"|"voice"`, `app_version:str`, `window_ms:int` (monotonic length of the summarised period).
+
+### kind = "typing"  (one per input context: keyboard closed, field changed, 60 s idle)
+All integers >= 0.
+- `typed_chars`: grapheme clusters inserted by manual typing (`java.text.BreakIterator` character instance; Persian letters + ZWNJ and emoji ZWJ sequences count as one cluster each).
+- `deleted_chars`: grapheme clusters removed by backspace / whole-word delete (count what the keyboard deletes: 1 per backspace press; whole-word delete counts the known word length of the word the keyboard tracks, else 1).
+- `active_ms`: time spent actively typing: sum of gaps between consecutive manual key events where gap <= `PAUSE_MS` (2000). A gap > `PAUSE_MS` is a long pause: not added to `active_ms`, `long_pauses += 1`.
+- `long_pauses`.
+- `swipe_chars`, `paste_chars`, `voice_chars`: inserted clusters from swipe, paste, dictation; never mixed into `typed_chars`/`active_ms`.
+- `rewrites`: "delete then retype in the same segment": a delete run (>=1 backspace) followed by manual typing within `REWRITE_MS` (3000) of the last delete, before any caret jump or long pause. A run counts once. Count-based only: never reads text around the cursor in a host app.
+- `rewrites_same_word` and `rewrites_same_word_known`: exact "same word rewritten" is decided only when the field is a Mirza-controlled editor (the keyboard's own editor surfaces), in device memory, comparing the word before delete and after retype. In a host app both stay 0 and `rewrites_same_word_known = false`. Never present a guess as certain.
+- Swipe (full keyboard only; the voice keyboard has no swipe: all 0, `swipe_supported:false`):
+  `swipe_attempts` (a gesture that became a swipe: the finger left the first key; a tap is not counted), `swipe_inserted` (a word was written), `swipe_accepted` (inserted and kept: not corrected within the window and not deleted within the window), `swipe_corrected` (user picked another suggestion within `IMMEDIATE_FIX_MS`), `swipe_deleted` (first backspace within window removed the swiped word), `swipe_unknown` (outcome not observable: field changed / keyboard closed / window not elapsed at flush). A newer swipe inserted while an older one is still open settles the older one as `swipe_accepted` (it can no longer be corrected in its window), and the newer one stays open.
+  Window constants (documented, unit-tested): `IMMEDIATE_FIX_MS = 5000` AND at most 3 key events after the insert (matches `MirzaTypingDaily` "3 keys"), whichever ends first.
+  `swipe_accept_rate = swipe_accepted / (swipe_accepted + swipe_corrected + swipe_deleted)` is computed by the consumer, never sent. `swipe_coverage = (accepted+corrected+deleted) / swipe_inserted` is also computed by the consumer and shown with the rate.
+- `speed_cpm` is computed by the consumer: `typed_chars / (active_ms/60000)` only when `active_ms >= 5000` and `typed_chars >= 10`.
+
+### kind = "voice"  (one per dictation turn; `turn` = random id)
+- `turn:str` random UUID per turn (used by the backend as the temporary anonymous id for the funnel; never reused, not stable).
+- `stages: [str]` ordered, subset of: `start`, `result`, `edit_enter`, `back_to_typing`, `insert`, `insert_edited`, `cancel`, `end_unknown`.
+  A stage is never repeated within a turn: the first occurrence is kept (a second edit round after back_to_typing adds nothing). Swipe: a newer swipe inside the window settles the older one as accepted (it can no longer be corrected).
+  * `start`: mic started. `result`: final text received.
+  * `edit_enter` / `back_to_typing`: only where Mirza has its own editing surface (full keyboard "AI edit"/review). Elsewhere never emitted.
+  * `insert`: text inserted into the host field. In a host app it is "insert", never "send". `insert_edited` = inserted after an edit.
+  * `cancel`: explicit user cancel only. A turn that ends with no insert and no explicit cancel (keyboard closed, field change, process end) is `end_unknown`, never `cancel`.
+- `change_pct_bucket`: only when `insert_edited` in a Mirza editor: local edit distance between the dictated text and the inserted text, as a percent of dictated length, bucketed to `"0"`, `"1-10"`, `"11-30"`, `"31-60"`, `"61-100"`. Computed in device memory, text discarded. Absent otherwise.
+- `result_ms`: ms between `start` and `result` (monotonic), optional.
+
+Allowed top-level fields are exactly the ones above. Anything else is rejected by the backend (HTTP 422) and the client unit test fails if the serialiser emits a key outside the allow-list.
+
+## Device side
+- `QualityClock` interface (`nowMs()` monotonic, `System.nanoTime()/1e6`); tests inject a fake.
+- `QualityAccumulator`: pure Kotlin, no Android types, fed by Mirza's own operations (no global listener, no per-keystroke log: counters only; the swipe window keeps only the last insert's timestamp and key count).
+- `QualityOutbox`: bounded (max 50 summaries, drop oldest), persisted in app-private storage, batch of up to 20 per POST `{"items":[...]}`, background thread, exponential backoff retry (30 s .. 1 h cap), never blocks the UI thread, never throws into the typing path; offline or failed send = keep in outbox. Dedupe `id` is stable across retries.
+- Flush triggers: keyboard input view closed, input field changed, 60 s idle (typing), dictation turn ended.
+
+## Backend (ai-toolkit, `apps/dictation`)
+- `POST /api/ai/v1/dictation/quality`, auth required (USSO Bearer; 401 otherwise), body `{"items": [<=20 summaries]}`, pydantic models with `extra="forbid"` and range/enum validation. Body never logged, never in error reports (validation errors must not echo the input).
+- User identity is used only for auth and rate limiting; never stored on, nor sent with, the telemetry.
+- Dedupe by `id` (TTL cache >= 24 h).
+- Config in settings: `RYBBIT_URL`, `RYBBIT_API_KEY` (server only), `RYBBIT_QUALITY_SITE_ID`, `QUALITY_TELEMETRY_ENABLED` (default false => endpoint answers 204 and drops).
+- Rybbit forwarding with the official API (`POST {RYBBIT_URL}/api/track`, `Authorization: Bearer <key>`): `type="custom_event"`, `event_name` = `voice_<stage>` for voice stages, `typing_summary` for typing; `anonymous_id` = voice `turn` (typing: the summary `id`); fixed `hostname="keyboard.mirza"`, `pathname`, fixed `user_agent="mirza-keyboard"`; no `user_id`, no `ip_address`; `properties` JSON string with platform, app_version, keyboard, schema (+ numeric fields for typing, `change_pct_bucket`).
+- Prometheus metrics (labels: `platform`, `app_version`, `keyboard`) for the numeric charts: typed_chars, active_ms, deleted_chars, swipe_* counters, voice stage counters, change bucket counter.
+- Rybbit failure never fails the request after validation; use a bounded background task.
+
+## Platform limits (to report)
+Android only (no iOS code in the repo). Voice keyboard has no swipe and no own editor: its voice funnel is `start -> result -> insert|cancel|end_unknown`. Typing hooks in the voice keyboard cover only what it itself commits (space, emoji, text lists, delete). Host-app fields are never read.
