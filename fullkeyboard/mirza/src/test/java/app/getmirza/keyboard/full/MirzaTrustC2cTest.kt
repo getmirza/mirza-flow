@@ -149,11 +149,12 @@ class MirzaTrustC2cTest {
         kb.service.voicePanel.startListening()
         kb.waitFor("an ordinary dictation writes its audio to the disk") { keptAudio().isNotEmpty() }
         kb.service.privateMode(true)
-        assertEquals(emptyList<File>(), keptAudio())
-        Thread.sleep(300) // the microphone goes on
-        assertTrue(micRuns())
+        // Waits for the state instead of sleeping a fixed time: on a slow two-core runner a fixed sleep let this test
+        // fail now and then (Blacksmith runs of 6 and 7 Dec); on a fast machine the waits end at once.
+        kb.waitFor("private mode removes the audio it kept") { keptAudio().isEmpty() }
+        kb.waitFor("the microphone goes on") { micRuns() }
         kb.service.privateMode(false) // the dictation stays protected
-        Thread.sleep(300)
+        Thread.sleep(300) // a negative check: nothing may appear, so a slow machine only checks less
         assertEquals(emptyList<File>(), keptAudio())
         closeKeyboard()
         assertEquals(emptyList<File>(), keptAudio())
