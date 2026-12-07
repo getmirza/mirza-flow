@@ -98,6 +98,15 @@ class ProximityKeyDetector extends KeyDetector {
     if (primaryIndex == AnyKeyboardViewBase.NOT_A_KEY) {
       primaryIndex = closestKey;
     }
+    if (!mirzaInsideAnyKey(keys, touchX, touchY)) {
+      final int edgeKey = mirzaBottomRowKey(keys, touchX, touchY);
+      if (edgeKey != AnyKeyboardViewBase.NOT_A_KEY) {
+        primaryIndex = edgeKey;
+        if (allKeys != null && keys[edgeKey].getCodesCount() > 0 && keys[edgeKey].getPrimaryCode() >= KeyCodes.SPACE) {
+          allKeys[0] = keys[edgeKey].getCodeAtIndex(0, keyboard.isShifted());
+        }
+      }
+    }
     final MirzaTouchAreas.Bias bias = MirzaTouchAreas.sBias;
     final int state =
         bias == null || primaryIndex == AnyKeyboardViewBase.NOT_A_KEY
@@ -180,6 +189,45 @@ class ProximityKeyDetector extends KeyDetector {
       }
     }
     return bestIndex;
+  }
+
+  /** On a drawn key itself (the edge keys' reach past the keyboard does not count). */
+  private static boolean mirzaInsideAnyKey(Keyboard.Key[] keys, int x, int y) {
+    for (Keyboard.Key key : keys) {
+      if (x >= key.x && x < key.x + key.width && y >= key.y && y < key.y + key.height) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Mirza (owner, 7 Dec 2026): the bottom row's touch areas reach the bottom edge of the view (the strip below the last
+   * row and the padding under it) and the left and right screen edges; the drawn keys do not change. For a touch
+   * outside every drawn key and at or below the top of the bottom row: the bottom-row key nearest in x. Returns
+   * NOT_A_KEY for any other touch.
+   */
+  private static int mirzaBottomRowKey(Keyboard.Key[] keys, int x, int y) {
+    int bottom = Integer.MIN_VALUE;
+    for (Keyboard.Key key : keys) {
+      bottom = Math.max(bottom, key.y + key.height);
+    }
+    int rowTop = Integer.MAX_VALUE;
+    for (Keyboard.Key key : keys) {
+      if (key.y + key.height != bottom) continue;
+      rowTop = Math.min(rowTop, key.y);
+    }
+    if (y < rowTop) return AnyKeyboardViewBase.NOT_A_KEY;
+    int best = AnyKeyboardViewBase.NOT_A_KEY;
+    int bestDistance = Integer.MAX_VALUE;
+    for (int i = 0; i < keys.length; i++) {
+      final Keyboard.Key key = keys[i];
+      if (key.y + key.height != bottom) continue;
+      final int distance = x < key.x ? key.x - x : Math.max(0, x - (key.x + key.width - 1));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = i;
+      }
+    }
+    return best;
   }
 
   /** How far (x, y) is inside the key from its nearest side, negative outside; keyboard edges do not count. */

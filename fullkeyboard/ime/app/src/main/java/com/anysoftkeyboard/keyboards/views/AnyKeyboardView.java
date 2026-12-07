@@ -594,7 +594,9 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
     if (action == MotionEvent.ACTION_MOVE
         && !mDismissTriggeredByCurrentTouch
         && me.getY() > mDismissYValue
-        && mFirstTouchPoint.y <= mDismissYValue) {
+        && mFirstTouchPoint.y <= mDismissYValue
+        // Mirza (owner, 7 Dec): a tap that rolls a few dp past the bottom edge is still a tap, not a swipe down.
+        && me.getY() - mFirstTouchPoint.y >= mSpaceSlideStartPx) {
       mDismissTriggeredByCurrentTouch = true;
       MotionEvent cancel =
           MotionEvent.obtain(
