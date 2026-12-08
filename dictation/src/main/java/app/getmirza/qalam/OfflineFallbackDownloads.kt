@@ -19,6 +19,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.TimeUnit
 
@@ -39,10 +41,14 @@ object OfflineFallbackDownloads {
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_MODEL_ID = "model_id"
     private const val KEY_ERROR = "error"
+    internal const val REQUEST_ID = "request_id"
 
     /** Replaced in unit tests so Activity/Robolectric checks run without starting Android WorkManager. */
-    @androidx.annotation.VisibleForTesting @Volatile var scheduleWork: (Context, Boolean) -> Unit = ::enqueueWorkManager
+    @androidx.annotation.VisibleForTesting @Volatile var scheduleWork: (Context, Boolean, String) -> Unit = ::enqueueWorkManager
     @androidx.annotation.VisibleForTesting @Volatile var cancelWork: (Context) -> Unit = ::cancelWorkManager
+
+    @androidx.annotation.VisibleForTesting @Volatile
+    var checkLiveWork: (Context, String?, (Boolean) -> Unit) -> Unit = ::findLiveWork
 
     private val listeners = CopyOnWriteArraySet<(OfflineModelSpec?) -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -115,10 +121,13 @@ object OfflineFallbackDownloads {
         OfflineFallback.decide(readInput(context, prefs, api))
 
     /** Starts downloading the fallback model immediately on the current network, backed by WorkManager. */
+    @Synchronized
     fun startNow(context: Context, surface: String) {
         val app = context.applicationContext
         val model = targetModel(app)
+        val requestId = UUID.randomUUID().toString()
         prefs(app).edit()
+            .putString(REQUEST_ID, requestId)
             .putBoolean(KEY_DISMISSED, false)
             .putBoolean(KEY_QUEUED, true)
             .putBoolean(KEY_WIFI_ONLY, false)
@@ -126,15 +135,18 @@ object OfflineFallbackDownloads {
             .remove(KEY_ERROR)
             .commit()
         Monitoring.event("offline_fallback_download_started", mapOf("model" to model.id, "surface" to surface))
-        scheduleWork(app, false)
+        scheduleWork(app, false, requestId)
         notifyChanged(null)
     }
 
     /** Queues the fallback model for background download once network constraints (Wi-Fi by default) are met. */
+    @Synchronized
     fun enqueue(context: Context, wifiOnly: Boolean = true, surface: String) {
         val app = context.applicationContext
         val model = targetModel(app)
+        val requestId = UUID.randomUUID().toString()
         prefs(app).edit()
+            .putString(REQUEST_ID, requestId)
             .putBoolean(KEY_DISMISSED, false)
             .putBoolean(KEY_QUEUED, true)
             .putBoolean(KEY_WIFI_ONLY, wifiOnly)
@@ -145,11 +157,30 @@ object OfflineFallbackDownloads {
             "offline_fallback_queued",
             mapOf("model" to model.id, "wifi_only" to wifiOnly, "surface" to surface),
         )
-        scheduleWork(app, wifiOnly)
+        scheduleWork(app, wifiOnly, requestId)
         notifyChanged(null)
     }
 
+    /** Restore a durable request if WorkManager has no unfinished worker for it. */
+    fun recoverQueued(context: Context) {
+        val app = context.applicationContext
+        if (!isQueued(app)) return
+        val requestId = prefs(app).getString(REQUEST_ID, null)
+        checkLiveWork(app, requestId) { live ->
+            if (!live) restoreMissingWork(app, requestId)
+        }
+    }
+
+    @Synchronized
+    private fun restoreMissingWork(app: Context, previousId: String?) {
+        if (!ownsQueue(app, previousId)) return
+        val requestId = previousId ?: UUID.randomUUID().toString()
+        prefs(app).edit().putString(REQUEST_ID, requestId).commit()
+        scheduleWork(app, isWifiOnly(app), requestId)
+    }
+
     /** Stops an active download while preserving partial bytes on disk for later resumption. */
+    @Synchronized
     fun stop(context: Context) {
         val app = context.applicationContext
         cancelWork(app)
@@ -166,6 +197,7 @@ object OfflineFallbackDownloads {
     }
 
     /** Cancels a pending queued download without dismissing future eligibility if requested again. */
+    @Synchronized
     fun cancelQueue(context: Context) {
         val app = context.applicationContext
         cancelWork(app)
@@ -189,6 +221,7 @@ object OfflineFallbackDownloads {
     }
 
     /** Clears fallback queue/dismissal state when signing out so nothing downloads or lingers without an account. */
+    @Synchronized
     fun onSignOut(context: Context) {
         val app = context.applicationContext
         cancelWork(app)
@@ -204,28 +237,30 @@ object OfflineFallbackDownloads {
         notifyChanged(null)
     }
 
-    internal fun markReady(context: Context, model: OfflineModelSpec?) {
+    internal fun ownsQueue(context: Context, requestId: String?): Boolean =
+        isQueued(context) && prefs(context).getString(REQUEST_ID, null) == requestId
+
+    @Synchronized
+    internal fun finish(context: Context, requestId: String?, model: OfflineModelSpec? = null): Boolean {
+        if (!ownsQueue(context, requestId)) return false
         prefs(context).edit()
             .putBoolean(KEY_QUEUED, false)
             .remove(KEY_ERROR)
             .commit()
         notifyChanged(model)
+        return true
     }
 
-    internal fun clearQueue(context: Context) {
-        prefs(context).edit()
-            .putBoolean(KEY_QUEUED, false)
-            .commit()
-        notifyChanged(null)
-    }
-
-    internal fun recordFailure(context: Context, error: String) {
-        if (!isQueued(context)) return
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
+    @Synchronized
+    fun recordFailure(context: Context, requestId: String?, error: String): Boolean {
+        if (!ownsQueue(context, requestId)) return false
         prefs(context).edit()
             .putBoolean(KEY_QUEUED, false)
             .putString(KEY_ERROR, error)
             .commit()
         notifyChanged(null)
+        return true
     }
 
     internal fun notifyChanged(finished: OfflineModelSpec?) {
@@ -257,12 +292,27 @@ object OfflineFallbackDownloads {
         }
     }
 
-    private fun enqueueWorkManager(context: Context, wifiOnly: Boolean) {
+    private fun findLiveWork(context: Context, requestId: String?, done: (Boolean) -> Unit) {
+        val future = runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK) }
+            .getOrNull() ?: return
+        future.addListener({
+            val work = runCatching { future.get() }.getOrNull() ?: return@addListener
+            done(work.any { info ->
+                !info.state.isFinished && (requestId == null || requestTag(requestId) in info.tags)
+            })
+        }, { main.post(it) })
+    }
+
+    private fun requestTag(requestId: String) = "$WORK:$requestId"
+
+    private fun enqueueWorkManager(context: Context, wifiOnly: Boolean, requestId: String) {
         val app = context.applicationContext
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
         val request = OneTimeWorkRequestBuilder<OfflineFallbackWorker>()
+            .setInputData(workDataOf(REQUEST_ID to requestId))
+            .addTag(requestTag(requestId))
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
@@ -282,6 +332,7 @@ object OfflineFallbackDownloads {
         prefs(context).edit().clear().commit()
         scheduleWork = ::enqueueWorkManager
         cancelWork = ::cancelWorkManager
+        checkLiveWork = ::findLiveWork
     }
 }
 
@@ -289,28 +340,30 @@ object OfflineFallbackDownloads {
 class OfflineFallbackWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val app = applicationContext
-        if (!OfflineFallbackDownloads.isQueued(app)) return Result.success()
+        val requestId = inputData.getString(OfflineFallbackDownloads.REQUEST_ID)
+        fun ownsQueue() = OfflineFallbackDownloads.ownsQueue(app, requestId)
+        if (!ownsQueue()) return Result.success()
         val prefs = Prefs(app)
         val signedIn = prefs.refreshToken.isNotEmpty() || prefs.accessToken.isNotEmpty()
         if (!signedIn || prefs.useOfflineModel) {
-            OfflineFallbackDownloads.clearQueue(app)
+            OfflineFallbackDownloads.finish(app, requestId)
             return Result.success()
         }
         if (OfflineSetup.isReady(app)) {
-            OfflineFallbackDownloads.markReady(app, null)
+            OfflineFallbackDownloads.finish(app, requestId)
             return Result.success()
         }
         val model = OfflineFallbackDownloads.targetModel(app)
-        return when (val outcome = ModelDownloads.runForWorker(app, model, isCancelled = { isStopped }, onProgress = {})) {
+        return when (val outcome = ModelDownloads.runForWorker(app, model, isCancelled = { isStopped || !ownsQueue() }, onProgress = {})) {
             ModelDownloads.WorkerOutcome.BUSY -> Result.retry()
             ModelDownloads.WorkerOutcome.READY -> {
+                if (!OfflineFallbackDownloads.finish(app, requestId, model)) return Result.success()
                 Monitoring.event("offline_fallback_download_done", mapOf("model" to model.id))
-                OfflineFallbackDownloads.markReady(app, model)
                 OfflineFallbackDownloads.notifyCompleted(app)
                 Result.success()
             }
             is ModelDownloads.WorkerOutcome.STOPPED -> {
-                if (outcome.byUser || !OfflineFallbackDownloads.isQueued(app)) {
+                if (outcome.byUser || !ownsQueue()) {
                     // The stop action owns queue state. A newer request may already be queued.
                     Result.success()
                 } else {
@@ -326,9 +379,9 @@ class OfflineFallbackWorker(context: Context, params: WorkerParameters) : Worker
                     Result.retry()
                 } else {
                     val msg = UserErrors.text(e, tr("دانلود نشد", "Download failed"))
+                    if (!OfflineFallbackDownloads.recordFailure(app, requestId, msg)) return Result.success()
                     Report.problem("offline_fallback_download_failed", "model=${model.id}: ${e.message ?: e::class.java.simpleName}", e)
                     Monitoring.event("offline_fallback_download_failed", mapOf("model" to model.id))
-                    OfflineFallbackDownloads.recordFailure(app, msg)
                     Result.failure()
                 }
             }

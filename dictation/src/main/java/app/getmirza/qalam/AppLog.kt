@@ -3,6 +3,8 @@ package app.getmirza.qalam
 import android.content.Context
 import android.util.Log
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,6 +21,27 @@ class LogFile(private val file: File, private val maxBytes: Long = 512 * 1024) {
             file.renameTo(old)
         }
         file.appendText(line + "\n")
+    }
+
+    @Synchronized
+    internal fun removeLegacyVoiceScores() {
+        for (target in listOf(File(file.path + ".1"), file).filter { it.isFile }) {
+            val lines = target.readLines()
+            val cleaned = lines.filterNot { " D/own-voice: phrase of " in it }
+            if (cleaned.size == lines.size) continue
+            val replacement = File.createTempFile("log-redaction-", ".tmp", target.parentFile)
+            try {
+                replacement.bufferedWriter().use { writer ->
+                    cleaned.forEach { line ->
+                        writer.write(line)
+                        writer.newLine()
+                    }
+                }
+                Files.move(replacement.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                replacement.delete()
+            }
+        }
     }
 
     /** Both files, oldest first, as one text. */
@@ -55,8 +78,11 @@ object AppLog {
 
     fun init(context: Context, enabled: Boolean) {
         val dir = context.getExternalFilesDir("logs") ?: File(context.filesDir, "logs")
-        path = File(dir, FILE_NAME)
-        log = LogFile(path!!)
+        val file = File(dir, FILE_NAME)
+        val candidate = LogFile(file)
+        val clean = runCatching { candidate.removeLegacyVoiceScores() }.isSuccess
+        path = file.takeIf { clean }
+        log = candidate.takeIf { clean }
         fileEnabled = enabled
         isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }

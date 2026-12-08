@@ -364,10 +364,6 @@ object OwnVoiceStore {
     /** The gate for an offline dictation: null (nothing changes) unless the model and an enrollment are on the phone. */
     fun gate(context: Context): VoiceGate? {
         val enrolled = enrolled(context) ?: return null
-        return OwnVoice.gate(enrolled, embedder(context)) { score, ms, dropped ->
-            // Numbers only, never the text or the audio.
-            AppLog.d("own-voice", "phrase of $ms ms scored $score: ${if (dropped) "dropped" else "kept"}")
-            if (dropped) Monitoring.event("own_voice_dropped", mapOf("score" to score, "ms" to ms))
-        }
+        return OwnVoice.gate(enrolled, embedder(context))
     }
 }

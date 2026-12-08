@@ -55,6 +55,7 @@ class MirzaOfflineFallbackTest {
     private var prevLang = Lang.FA
     private val scheduledCalls = mutableListOf<Boolean>()
     private var cancelledCount = 0
+    private var requestId = ""
 
     @Before
     fun setUp() {
@@ -75,8 +76,12 @@ class MirzaOfflineFallbackTest {
         OfflineFallbackDownloads.resetForTest(context)
         scheduledCalls.clear()
         cancelledCount = 0
-        OfflineFallbackDownloads.scheduleWork = { _, wifiOnly -> scheduledCalls += wifiOnly }
+        OfflineFallbackDownloads.scheduleWork = { _, wifiOnly, id ->
+            scheduledCalls += wifiOnly
+            requestId = id
+        }
         OfflineFallbackDownloads.cancelWork = { _ -> cancelledCount++ }
+        OfflineFallbackDownloads.checkLiveWork = { _, _, done -> done(false) }
         setNetwork(online = true, metered = false)
     }
 
@@ -143,6 +148,43 @@ class MirzaOfflineFallbackTest {
 
     private fun texts(v: View) = views(v).filter { it.visibility == View.VISIBLE }.mapNotNull { (it as? TextView)?.text?.toString() }
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    @Test
+    fun recoveryLeavesAnExistingWorkerAndItsRetriesAlone() {
+        OfflineFallbackDownloads.enqueue(context, surface = "test")
+        scheduledCalls.clear()
+        OfflineFallbackDownloads.checkLiveWork = { _, _, done -> done(true) }
+        OfflineFallbackDownloads.recoverQueued(context)
+        assertTrue(scheduledCalls.isEmpty())
+    }
+
+    @Test
+    fun queuedRequestIsRescheduledWithItsOriginalIdAndNetworkConstraint() {
+        OfflineFallbackDownloads.enqueue(context, surface = "test")
+        val originalId = requestId
+        scheduledCalls.clear()
+
+        OfflineFallbackDownloads.recoverQueued(context)
+
+        assertEquals(listOf(true), scheduledCalls)
+        assertEquals(originalId, requestId)
+    }
+
+    @Test
+    fun replacementDownloadIgnoresFailureFromPreviousRequest() {
+        OfflineFallbackDownloads.enqueue(context, surface = "test")
+        val previous = requestId
+        OfflineFallbackDownloads.enqueue(context, surface = "test")
+        val current = requestId
+
+        assertFalse(OfflineFallbackDownloads.recordFailure(context, previous, "old"))
+        assertTrue(OfflineFallbackDownloads.isQueued(context))
+        assertEquals(null, OfflineFallbackDownloads.savedError(context))
+
+        assertTrue(OfflineFallbackDownloads.recordFailure(context, current, "current"))
+        assertFalse(OfflineFallbackDownloads.isQueued(context))
+        assertEquals("current", OfflineFallbackDownloads.savedError(context))
+    }
 
     @Test
     fun `account screen hides fallback card before first dictation, when offline mode chosen, or when signed out`() {

@@ -37,6 +37,17 @@ class AppLogTest {
         assertTrue(all.length < 600)
     }
 
+    @Test fun `legacy voice scores are removed from both log files`() {
+        val current = tmp.newFile("current.log")
+        val rotated = tmp.newFile("current.log.1")
+        val score = "2026-12-07 10:00:00.000 D/own-voice: phrase of 450 ms scored 0.9: kept"
+        current.writeText("$score\ncurrent line\n")
+        rotated.writeText("rotated line\n$score\n")
+        LogFile(current).removeLegacyVoiceScores()
+        assertEquals("current line\n", current.readText())
+        assertEquals("rotated line\n", rotated.readText())
+    }
+
     @Test fun `clearing removes both files`() {
         val log = LogFile(tmp.newFile("b.log"), maxBytes = 50)
         repeat(10) { log.append("some line $it") }

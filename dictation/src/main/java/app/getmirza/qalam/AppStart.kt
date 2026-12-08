@@ -86,6 +86,7 @@ object AppStart {
         prefs.userId.takeIf { it.isNotBlank() }?.let { Monitoring.setUser(it) }
         Monitoring.event("app_open")
         recoverInterruptedDictations(app, prefs)
+        OfflineFallbackDownloads.recoverQueued(app)
         return prefs
     }
 
