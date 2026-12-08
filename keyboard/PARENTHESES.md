@@ -19,9 +19,11 @@ bidirectional algorithm, UAX #9). Two facts matter:
 2. The line itself has a direction. An ordinary Android field takes it from the first letter of the line. Some
    fields fix it left to right whatever is typed (many web forms, apps not made for Persian).
 
-How the tests see it: `java.text.Bidi` (the same algorithm, with paired brackets, as Android 7 and later; the app's
-minimum is Android 8) orders the text; `BidiReading.fromRight` gives the line as a Persian reader's eye meets it.
-When the layout is right, that equals the sentence as it was meant.
+`MirzaParenthesesVisualTest` types through the keyboard service and compares the stored characters, the
+left-to-right screen order, and the caret. For each paragraph, `BidiReading.visualOrder` uses `java.text.Bidi`
+with first-strong direction and the field's locale direction as fallback. It mirrors parentheses in right-to-left
+runs and keeps spaces visible in the comparison. A final key press checks where the next character lands.
+[Android text direction](https://developer.android.com/reference/android/view/View#attr_android:textDirection)
 
 ## What was measured (27 Nov, before the change)
 
@@ -85,11 +87,11 @@ cases 9–10 (the app's field, every keyboard).
    The engine decides the space swap («word )» → «word) ») and the sentence end by the key's meaning
    (`mirzaBracketKeyMeaning`), not by the stored character, so the opening key after a space still opens after the space.
 1b. **One exception: the opening key closes an open bracket after a word** (case 14b, owner, 7 Dec 2026). On right-to-left
-   letters, in ordinary text, when a bracket opened earlier in the same line is still open (more of the opening key's
-   character than of the closing key's in the line, looked for 200 characters back) and the cursor is right after a
-   word (a letter, digit or mark), the first press of the opening key writes the closing bracket. If the person then
-   presses Backspace (taking that bracket away) and the opening key again, it writes an opening bracket: the undo means
-   «I meant to open». A space, a new line or another character after the word cancels it: the opening key opens. The
+   letters, in ordinary text, when a bracket opened earlier in the same line is still open (checked up to 200
+   characters back) and the cursor is right after a word (a letter, digit or mark), the first press of the opening
+   key writes the closing bracket. An earlier unmatched closing bracket cannot cancel a later opening bracket. If the
+   person then presses Backspace (taking that bracket away) and the opening key again, it writes an opening bracket.
+   The undo means «I meant to open». A space, a new line or another character after the word cancels it: the opening key opens. The
    closing key is never changed. The keyboard remembers one place (`autoClosedAt`, `undoOpenAt`), checked against the
    cursor when the key is pressed, and reads the field once, only for the opening key. It holds with the setting on and
    off, on every road of the opening key except a text key. Not in password, address, e-mail, phone, number, card or
@@ -163,8 +165,9 @@ backspace reads it), and once per backspace only while the field holds a mark th
   10 there, but the keyboard cannot see which kind of field it is in, and in every other field that mark would be
   stray. Only the app can turn its line. The same holds for a Persian line that starts with «(» in such a field (emulator, 4 Dec, a Chrome
   `<textarea>`): «(سلام) خوب» is stored right but shown with «خوب» at the right.
-- **A parenthesis and digits with no letter before them** on the Persian keys («(۰۲۱)» alone in an empty field): the
-  line has no direction yet, so it is drawn left to right until a Persian letter is typed. Phone and number fields are not touched (rule 2).
+- **Parentheses and digits in a paragraph with no strong character** follow the editor's locale fallback. With a
+  left-to-right fallback, the stored Persian keys' parentheses draw unmirrored until a strong RTL character sets
+  the paragraph direction. Phone and number fields follow rule 2.
 - **While typing** in a field fixed left to right, an opening parenthesis after a Persian word sits at the far right
   until the next Persian letter is typed. It heals by itself.
 - **A mark that stops being needed** (the Latin word is deleted and a Persian one typed in its place) stays; the line
@@ -203,3 +206,56 @@ backspace reads it), and once per backspace only while the field holds a mark th
   (`MirzaParenthesesPathsTest`, `MirzaParenthesesMatrixTest`, `MirzaParenthesesTouchTest`), the cases through the real
   service (`MirzaParenthesesTest`, `MirzaParenthesesCloseTest`), the rules alone (`ParenthesesTest`). Not checked on a
   phone or the emulator yet.
+
+## Screen order before and after the auto-close fix
+
+The Robolectric baseline at `cb5f62e6` already kept the opening bracket after the typed space in the reported
+sequence. The failure reproduced here was in rule 1b. An unmatched closing bracket earlier in the line hid a
+later unfinished pair, so the opening key opened again. The fixed run passed 106 targeted parentheses tests,
+including all 36 scenarios below. Each row also checked the stored text, caret, and insertion point of the next
+character. The physical-phone report remains unverified.
+
+The visual columns run from the left edge of the field to the right. To keep this table itself from reordering
+Persian runs, `S L A M B D` represent `س ل ا م ب د`. Superscript digits represent Persian digits and the comma and
+question mark stand for `،` and `؟`. `·` is a space, `↵` is Enter or a new line, `⇄` switches language, `←` moves the
+caret one stored character back, and `⌫` is Backspace. `‹` and `›` select the opening and closing shapes from a popup.
+Rows start on Persian keys except those that explicitly begin in English. The last four rows have the shape setting off.
+
+| Scenario | Typed keys | Expected visual | Before | After |
+|---|---|---|---|---|
+| opening at line start | `(` | `(` | `(` | `(` |
+| closing at line start | `)` | `)` | `)` | `)` |
+| opening right after word | `SLAM(` | `(MALS` | `(MALS` | `(MALS` |
+| opening after typed space | `SLAM·(` | `(·MALS` | `(·MALS` | `(·MALS` |
+| opening after space inside text | `SLAM·B←(` | `B(·MALS` | `B(·MALS` | `B(·MALS` |
+| closing right after word | `SLAM)` | `)MALS` | `)MALS` | `)MALS` |
+| closing after typed space | `SLAM·)` | `·)MALS` | `·)MALS` | `·)MALS` |
+| opening after Enter | `SLAM↵(` | `MALS↵(` | `MALS↵(` | `MALS↵(` |
+| closing after Enter | `SLAM↵)` | `MALS↵)` | `MALS↵)` | `MALS↵)` |
+| consecutive openings | `SLAM·((` | `((·MALS` | `((·MALS` | `((·MALS` |
+| consecutive closing keys | `SLAM·))` | `)·)MALS` | `)·)MALS` | `)·)MALS` |
+| opening and closing together | `SLAM·()` | `)(·MALS` | `)(·MALS` | `)(·MALS` |
+| opening, word, closing | `SLAM·(B)` | `)B(·MALS` | `)B(·MALS` | `)B(·MALS` |
+| nested brackets | `SLAM·(B·(D))` | `))D(·B(·MALS` | `))D(·B(·MALS` | `))D(·B(·MALS` |
+| Persian digits | `SLAM·(¹²)` | `)¹²(·MALS` | `)¹²(·MALS` | `)¹²(·MALS` |
+| Latin digits | `SLAM·(⇄12⇄)` | `)12(·MALS` | `)12(·MALS` | `)12(·MALS` |
+| comma after space, then a pair and a question mark | `SLAM·,(B)?` | `?)B(·,MALS` | `?)B(·,MALS` | `?)B(·,MALS` |
+| opening from a popup after space | `SLAM·‹` | `(·MALS` | `(·MALS` | `(·MALS` |
+| closing from a popup after a word | `SLAM·(B›` | `)B(·MALS` | `)B(·MALS` | `)B(·MALS` |
+| English pair | `hi·(go)` | `hi·(go)` | `hi·(go)` | `hi·(go)` |
+| Persian word in Latin-started field | `hi·⇄SLAM` | `hi·MALS` | `hi·MALS` | `hi·MALS` |
+| Persian word in English parentheses | `hi·(⇄SLAM⇄)·go` | `hi·(MALS)·go` | `hi·(MALS)·go` | `hi·(MALS)·go` |
+| English field after Enter, opening on English keys | `hi↵(` | `hi↵(` | `hi↵(` | `hi↵(` |
+| English word in Persian parentheses | `SLAM·(⇄hi⇄)·B` | `B·)hi(·MALS` | `B·)hi(·MALS` | `B·)hi(·MALS` |
+| Latin first word after opening on Persian keys | `(⇄hi⇄)` | `)hi(` | `)hi(` | `)hi(` |
+| opening key closes an unfinished pair | `SLAM·(B(` | `)B(·MALS` | `)B(·MALS` | `)B(·MALS` |
+| Backspace removes the auto-close | `SLAM·(B(⌫` | `B(·MALS` | `B(·MALS` | `B(·MALS` |
+| opening again after Backspace opens | `SLAM·(B(⌫(` | `(B(·MALS` | `(B(·MALS` | `(B(·MALS` |
+| space cancels auto-close | `SLAM·(B·(` | `(·B(·MALS` | `(·B(·MALS` | `(·B(·MALS` |
+| an earlier unmatched closing does not cancel a later opening | `)·SLAM·(B(` | `)B(·MALS·)` | `(B(·MALS·)` | `)B(·MALS·)` |
+| auto-close after moving off the last typed space | `SLAM·(B·D·←←←(` | `·D·)B(·MALS` | `·D·)B(·MALS` | `·D·)B(·MALS` |
+| closing after moving off the last typed space | `SLAM·B·←←←)` | `·B·)MALS` | `·B·)MALS` | `·B·)MALS` |
+| opening after space | `SLAM·(` | `)·MALS` | `)·MALS` | `)·MALS` |
+| finished pair | `SLAM·(B)` | `(B)·MALS` | `(B)·MALS` | `(B)·MALS` |
+| exception still closes | `SLAM·(B(` | `(B)·MALS` | `(B)·MALS` | `(B)·MALS` |
+| undo still opens | `SLAM·(B(⌫(` | `)B)·MALS` | `)B)·MALS` | `)B)·MALS` |

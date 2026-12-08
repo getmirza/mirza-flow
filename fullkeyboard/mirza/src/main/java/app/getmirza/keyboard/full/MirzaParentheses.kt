@@ -41,19 +41,23 @@ object MirzaParentheses {
      * line is still open, writes the closing bracket (once). [before] is the text before the cursor; [opened] and
      * [closed] are the characters the opening and the closing key write now (they depend on [written]). A line starts
      * after a paragraph end. True only when the cursor is right after a letter, digit or mark (a space, a bracket or
-     * any other sign after the word cancels it) and [opened] is counted more often than [closed] in the line.
+     * any other sign after the word cancels it) and there is an unmatched [opened] in the line.
      */
     fun closesInstead(before: CharSequence, opened: Char, closed: Char): Boolean {
         if (before.isEmpty()) return false
         val last = before.last()
         if (!(Character.isLetterOrDigit(last) || Character.getType(last).toByte() == Character.NON_SPACING_MARK)) return false
-        var balance = 0
+        var pendingClosings = 0
         for (i in before.length - 1 downTo 0) {
             val c = before[i]
             if (Character.getDirectionality(c) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) break
-            if (c == opened) balance++ else if (c == closed) balance--
+            if (c == closed) pendingClosings++
+            if (c == opened) {
+                if (pendingClosings == 0) return true
+                pendingClosings--
+            }
         }
-        return balance > 0
+        return false
     }
 
     /** [text] of a text key with each parenthesis swapped (the same rule, [written], for the brackets in it). */
