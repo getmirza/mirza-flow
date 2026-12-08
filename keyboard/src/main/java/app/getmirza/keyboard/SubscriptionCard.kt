@@ -103,9 +103,9 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
     }
 
     /**
-     * «پرداخت به اندازه‌ی مصرف»: coin packs, bought where the build sells: the site's payment page, or the Myket screen
-     * (which lists the packs with Myket's own prices). The Bazaar build shows none: its coin purchase is not built yet
-     * (Bazaar's consumable check is not confirmed).
+     * «پرداخت به اندازه‌ی مصرف»: coin packs, bought on the site's payment page.
+     * The store builds show none: Myket's review (11 Dec) found no
+     * coin pack in its panel, and the shop verifies the plans only.
      */
     private fun addCoinPacks() {
         when (BuildConfig.STORE) {
@@ -121,10 +121,6 @@ class SubscriptionCard(private val activity: Activity, private val api: MirzaApi
                     )
                 }
             }
-            "myket" -> body.addView(
-                activity.secondaryButton(tr("خرید سکه", "Buy coins")) { openStoreScreen() },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) },
-            )
         }
     }
 
