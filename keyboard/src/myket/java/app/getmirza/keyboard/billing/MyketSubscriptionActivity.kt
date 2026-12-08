@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import app.getmirza.keyboard.BuildConfig
-import app.getmirza.keyboard.CoinPacks
 import app.getmirza.keyboard.MyketPurchaseDecision
 import app.getmirza.keyboard.StorePurchaseFlow
 import app.getmirza.keyboard.myketCountable
@@ -116,15 +115,11 @@ class MyketSubscriptionActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** Dictation packs, then coin packs; prices are Myket's own, as Myket shows them. */
+    /** The dictation plans only: the shop checks no coin pack from Myket, and the panel has none (Myket review, 11 Dec). */
     private fun drawPlans() {
         plans.removeAllViews()
         for (plan in SubscriptionPlans.all) {
             plans.addView(primaryButton(plan.label(prices[plan.sku])) { tap(plan.sku) },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        }
-        for (pack in CoinPacks.all) {
-            plans.addView(primaryButton(pack.label(prices[pack.sku])) { tap(pack.sku) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
     }
@@ -168,7 +163,7 @@ class MyketSubscriptionActivity : ComponentActivity() {
         flow.tap(sku)
     }
 
-    private val sellableSkus: List<String> get() = SubscriptionPlans.all.map { it.sku } + CoinPacks.all.map { it.sku }
+    private val sellableSkus: List<String> get() = SubscriptionPlans.all.map { it.sku }
 
     /** Myket's billing client for [StorePurchaseFlow]: owned packs of ours, its payment screen, the shop's check. */
     private inner class MyketBilling : StorePurchaseFlow.Billing<Purchase> {

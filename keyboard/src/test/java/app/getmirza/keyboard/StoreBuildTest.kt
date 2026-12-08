@@ -73,6 +73,14 @@ class StoreBuildTest {
     }
 
     @Test
+    fun `the Myket purchase screen sells the dictation plans only, no coin pack`() {
+        // Myket's review (11 Dec) bought a coin pack that is not in the panel and failed; the shop verifies plans only.
+        val source = File("src/myket/java/app/getmirza/keyboard/billing/MyketSubscriptionActivity.kt").readText()
+        assertFalse(source.contains("CoinPacks"))
+        assertTrue(source.contains("SubscriptionPlans.all"))
+    }
+
+    @Test
     fun `the Myket purchase screen survives rotation and theme changes`() {
         val screen = manifest("src/myket/AndroidManifest.xml").getElementsByTagName("activity").item(0) as org.w3c.dom.Element
         val changes = screen.getAttributeNS(ns, "configChanges").split('|').toSet()

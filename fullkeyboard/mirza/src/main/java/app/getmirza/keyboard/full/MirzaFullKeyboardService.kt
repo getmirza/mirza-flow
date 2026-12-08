@@ -764,7 +764,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
         countKey(primaryCode)
-        clip?.onTyping()
+        // Enter is not typing: a fresh copy stays offered after it (owner, 8 Dec).
+        if (primaryCode != KeyCodes.ENTER) clip?.onTyping()
         shots?.shots?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
