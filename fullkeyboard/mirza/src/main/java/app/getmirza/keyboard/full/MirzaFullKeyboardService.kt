@@ -1444,6 +1444,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ownWordsEditAtCursor()
         val typed = currentComposedWord.typedWord.toString()
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
+        // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
+        // 9 Dec 2026: picks_from_model was always 0).
+        val fromModel = suggestion.toString() in modelOnly
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
         if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
@@ -1455,7 +1458,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (handlingKey || ic == null) return lastWord.clear()
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
-            if (countsTyping()) typingDaily().picked(index, fromModel = suggestion.toString() in modelOnly,
+            if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
                 savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
