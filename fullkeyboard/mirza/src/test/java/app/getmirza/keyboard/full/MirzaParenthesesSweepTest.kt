@@ -159,17 +159,23 @@ class MirzaParenthesesSweepTest {
         val caret = kb.field.selection
         val at = stored.indexOfLast { it == '(' || it == ')' }
         val typedKeys = prior + (if (gap == Gap.PICKED) "↑" else gap.keys) + label
-        val dir = fieldDirection(stored, at.coerceAtLeast(0), kind, lang)
-        val own = visual(stored, dir)
+        // Review of b4cc47af: a bracket is judged with the text that follows it, typed on the same keys (one letter), not
+        // only as the line's last character. Without a letter before it the line has no direction yet; then the
+        // keyboard's own mark (rule 3) decides what a following Latin letter does, so it is judged as typed.
+        val next = if (prior.any { Character.isLetter(it) }) (if (lang == "fa") "ب" else "x") else ""
+        val judged = stored + next
+        val dir = fieldDirection(judged, at.coerceAtLeast(0), kind, lang)
+        val own = visual(judged, dir)
         val text = "shape=${if (byShape) "on " else "off"} $kind $lang $road $gap composing=$composing | " +
-            "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | " +
+            "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | next=${show(next)} | " +
             "RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
-        val failure = check(kind, label, gap, byShape, before, stored, caret, at, dir)
+        val failure = check(kind, label, gap, byShape, before, stored, caret, at, dir, judged)
         return Row(text, failure)
     }
 
     private fun check(
         kind: Kind, label: Char, gap: Gap, byShape: Boolean, before: String, stored: String, caret: Pair<Int, Int>, at: Int, rtl: Boolean,
+        judged: String,
     ): String? {
         if (at < 0) return "no bracket written"
         val picked = gap == Gap.PICKED
@@ -182,8 +188,8 @@ class MirzaParenthesesSweepTest {
         if (at != expectedAt) return "bracket at $at, expected $expectedAt"
         if (caret != (stored.length to stored.length)) return "caret $caret, expected ${stored.length}"
         if (!byShape) return if (stored[at] == label) null else "setting off: stored ${stored[at]} for the key «$label»"
-        val drawn = drawnShape(stored, at, rtl)
-        return if (drawn == label) null else "the key labelled «$label» draws «$drawn» (stored ${stored[at]}, ${if (rtl) "rtl" else "ltr"} line, $kind)"
+        val drawn = drawnShape(judged, at, rtl)
+        return if (drawn == label) null else "the key labelled «$label» draws «$drawn» in ${show(judged)} (stored ${stored[at]}, ${if (rtl) "rtl" else "ltr"} line, $kind)"
     }
 
     /**

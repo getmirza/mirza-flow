@@ -76,7 +76,16 @@ cases 9–10 (the app's field, every keyboard).
    writes U+0029 and the key labelled «)» writes U+0028**, on the Persian, Arabic and English keys alike; in a
    left-to-right line each key writes what it shows. With no such letter in the line yet, an ordinary text field
    follows the letters in use (Persian keys: right to left) and an address or e-mail field stays left to right. The
-   code page does not read the line: it follows the letters in use. Every road follows the key's identity: a tap, the
+   code page does not read the line: it follows the letters in use.
+   **Inside a stretch of the other direction** (review of b4cc47af, 9 Dec 2026): the line decides only when the letter
+   nearest the cursor has the line's direction; there a bracket is drawn the same whatever follows. After a letter of
+   the other direction (an English stretch in a Persian line, a Persian stretch in an English line) the shape depends
+   on what follows, so the letters in use decide, as before 9 Dec («تابع print(x) را» stays `print(x)`; «ok سلام (خوبی)»
+   on the Persian keys stores U+0029/U+0028). One exception: the closing key, when a bracket opened that stretch
+   (the bracket nearest the stretch, between the line's last letter of its own direction and the stretch; no bracket
+   inside the stretch), writes that bracket's partner, so «سلام (hello) خوبی» with the English closing key stores `سلام )hello( خوبی`. In an address or
+   e-mail field too, inside such a stretch the letters in use decide. `MirzaParentheses.swapped`; one read of the field
+   per bracket key, shared with case 14b. Every road follows the key's identity: a tap, the
    «۱۲۳» slide, a long press, the popups, the number row's long press, a text key (each bracket in its text). So the
    key's shape is the shape drawn where it lands, also for the English keys in a Persian line («سلام (hello) خوبی»
    with the English closing key) and for the Persian keys in an English line. The setting «پرانتز مطابق شکل کلید»
@@ -87,7 +96,8 @@ cases 9–10 (the app's field, every keyboard).
    2026; the setting exists to go back.
    **A typed space stays where it is** (owner, 9 Dec 2026, report A). The engine's swap of punctuation and space
    («word )» → «word) ») no longer moves a bracket in front of a space typed with the space key; it still moves a
-   closing bracket in front of the space the suggestion bar adds after a picked word («word) »). The engine decides
+   closing bracket in front of the space the suggestion bar adds after a picked word («word) »). The same holds for every
+   closing bracket `) ] } »` (`]` is a sentence separator too). The engine decides
    the sentence end and that swap by the key's meaning (`mirzaBracketKeyMeaning`), not by the stored character.
 
 1b. **One exception: the opening key closes an open bracket after a word** (case 14b, owner, 7 Dec 2026). On right-to-left
@@ -289,3 +299,10 @@ With the setting off (Persian or English keys), and on the English keys with it 
 space in a Persian line gave `سلام)·`: the shape «(» against the word, in front of the space. That is what report A
 describes; whether the owner pressed that key is not known (hypothesis). The opening key after a typed
 space stayed after the space in every row. After the change: 0 of 1384 wrong. Not checked on a phone.
+
+Review of b4cc47af (9 Dec 2026): the sweep judged each bracket only as the line's last character, so it did not see
+that the line rule broke brackets inside a stretch of the other direction («تابع print(x) را» stored `print)x(`; «ok
+سلام (خوبی)» on the Persian keys drew each key's other shape). Now each row is judged with one more letter typed on
+the same keys after the bracket (when the line already has a letter), and `MirzaParenthesesVisualTest` (`midLine…`)
+types brackets in the middle of lines with text after them and checks the stored text and the screen order of the
+whole line.

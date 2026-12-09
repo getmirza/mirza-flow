@@ -24,23 +24,48 @@ object ParenModel {
         return null
     }
 
+    /** The direction of a letter: true right to left (U+200F too), false left to right, null for anything else. */
+    private fun dir(c: Char): Boolean? = when {
+        c == RLM -> true
+        latinLetter(c) -> false
+        strong(c) -> true
+        else -> null
+    }
+
     /**
-     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D): the character the key that shows
-     * [shown] («(» or «)») writes, with [before] the text before the cursor. A right-to-left line draws U+0029 as «(»,
-     * so there the key labelled «(» writes U+0029 and the key labelled «)» writes U+0028, on every letters page; a
-     * left-to-right line gets what the key shows. With no letter with a direction in the line yet, an ordinary text
-     * field ([textField]) follows the keys in use ([rtlKeys]) and an [address] or e-mail field stays left to right. The
-     * code page does not read the line: it follows the keys. Password, phone, number and code fields, and the setting
-     * off: the key writes what it shows.
+     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D; review of b4cc47af): the character
+     * the key that shows [shown] («(» or «)») writes, with [before] the text before the cursor. It must draw its label's
+     * shape where it lands, with the text after it typed on the same keys. A right-to-left line draws U+0029 as «(».
+     * - The letter nearest the cursor has the direction of the line's first letter: the line decides (right to left:
+     *   the key labelled «(» writes U+0029, «)» writes U+0028; left to right: what the key shows).
+     * - It has the other direction (an English stretch in a Persian line, or the reverse): the keys in use decide
+     *   ([rtlKeys]), as before 9 Dec. The closing key, when a bracket stands between the line's last letter of its
+     *   own direction and the stretch (and none inside the stretch), writes the partner of the one nearest the stretch.
+     * With no letter with a direction in the line yet, an ordinary text field ([textField]) follows the keys in use and
+     * an [address] or e-mail field stays left to right. The code page does not read the
+     * line: it follows the keys. Password, phone, number and code fields, and the setting off: what the key shows.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
         settingOn: Boolean = true, codePage: Boolean = false,
     ): Char {
         if (!settingOn || !(textField || address)) return shown
-        val fallback = rtlKeys && !address
-        val rtl = if (codePage) fallback else lineRtl(before) ?: fallback
+        val keys = rtlKeys && !address
+        val rtl = if (codePage) keys else byLine(shown, before.substringAfterLast('\n'), rtlKeys) ?: keys
         return if (rtl) when (shown) { '(' -> ')'; ')' -> '('; else -> shown } else shown
+    }
+
+    private fun byLine(shown: Char, line: String, rtlKeys: Boolean): Boolean? {
+        val lineRtl = line.firstNotNullOfOrNull(::dir) ?: return null
+        val near = line.reversed().firstNotNullOf(::dir)
+        if (near == lineRtl) return lineRtl
+        if (shown == ')') {
+            val stretch = line.substring(line.indexOfLast { dir(it) == lineRtl } + 1)
+            val firstLetter = stretch.indexOfFirst { dir(it) != null }
+            val opener = stretch.substring(0, firstLetter).lastOrNull { it == '(' || it == ')' }
+            if (opener != null && stretch.substring(firstLetter).none { it == '(' || it == ')' }) return opener == ')'
+        }
+        return rtlKeys
     }
 
     /** Where the cursor stands when the opening parenthesis key is pressed: the text before it. */

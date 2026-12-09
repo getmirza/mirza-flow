@@ -96,6 +96,37 @@ class MirzaParenthesesVisualTest {
         Case("Latin first word after opening on Persian keys", "(⇄hi⇄)", "\u200F)hi(", ")hi("),
     )
 
+    // Review of b4cc47af (9 Dec 2026): a bracket in the middle of a line with text after it, not only as the line's last
+    // character. Each case checks the stored text and the screen order of the whole line (java.text.Bidi): every key
+    // draws its label's shape. Reports A–D as read from keyboard/PARENTHESES.md, «Sweep of 9 Dec 2026»: A a typed space
+    // stays, B English keys in a Persian line, C Persian keys in an English line, D Persian keys in an address field.
+    @Test
+    fun midLineInAPersianLine() = checkCases(
+        Case("1: an English call in a Persian line stays print(x)", "تابع ⇄print(x)⇄ را", "تابع print(x) را", "ار print(x) عبات"),
+        Case("1: English brackets after an English word in a Persian line", "سلام ⇄check (this) out", "سلام check (this) out", "check (this) out مالس"),
+        Case("the English closing key pairs with the bracket that opened the English stretch", "سلام (⇄hello)⇄ خوبی", "سلام )hello( خوبی", "یبوخ )hello( مالس"),
+        Case("the same with the English opening key", "سلام ⇄(hello)⇄ خوبی", "سلام )hello( خوبی", "یبوخ )hello( مالس"),
+        Case("report A: the closing key after a typed space, a word after it", "سلام )ب", "سلام (ب", "ب) مالس"),
+        Case("report A on the English closing key", "سلام ⇄)⇄ب", "سلام (ب", "ب) مالس"),
+        Case("report B: the English closing key right after a Persian word", "سلام⇄)⇄ ب", "سلام( ب", "ب )مالس"),
+    )
+
+    @Test
+    fun midLineInAnEnglishLine() = checkCases(
+        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی) ب", "ok سلام )خوبی( ب", "ok ب )یبوخ( مالس"),
+        Case("report C: Persian brackets after a Latin word", "hi ⇄(ب) د", "hi (ب) د", "hi (ب) د"),
+        startLanguage = "en",
+        field = FIRST_LETTER,
+    )
+
+    @Test
+    fun midLineInAnAddressField() = checkCases(
+        Case("report D: Persian keys after a Persian word", "سلام (ب) د", "سلام )ب( د", "د )ب( مالس"),
+        Case("Persian keys after a Persian word that follows a Latin one", "⇄hi ⇄سلام (ب) د", "hi سلام )ب( د", "hi د )ب( مالس"),
+        field = FIRST_LETTER,
+        editor = ParenRig.Field.URI,
+    )
+
     @Test
     fun legacySetting() = checkCases(
         Case("opening after space", "سلام (", "سلام (", ") مالس"),
@@ -110,12 +141,13 @@ class MirzaParenthesesVisualTest {
         startLanguage: String = "fa",
         field: BidiReading.Field = FIRST_LETTER_RTL,
         byShape: Boolean = true,
+        editor: ParenRig.Field = ParenRig.Field.MULTILINE,
     ) {
         MirzaParenByKey.set(context, byShape)
         val failures = mutableListOf<String>()
         for (case in cases) {
             kb.field.appReplace("")
-            kb.open(ParenRig.Field.MULTILINE.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION })
+            kb.open(editor.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION })
             var lang = startLanguage
             rig.letters(lang)
             for (key in case.keys) {

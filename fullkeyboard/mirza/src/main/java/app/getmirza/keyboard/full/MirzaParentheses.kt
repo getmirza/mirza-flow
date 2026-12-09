@@ -36,21 +36,66 @@ object MirzaParentheses {
         else -> shown
     }
 
-    /** The direction of the paragraph [before] ends in, by its first strong character; null when it has none. */
-    fun paragraphIsRtl(before: CharSequence): Boolean? {
-        var rtl: Boolean? = null
+    /** A character's own direction: true right to left (U+200F too), false left to right, null for a neutral or weak one. */
+    private fun strongRtl(code: Int): Boolean? = when (Character.getDirectionality(code)) {
+        Character.DIRECTIONALITY_LEFT_TO_RIGHT -> false
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
+        else -> null
+    }
+
+    /**
+     * Case 14 by the line (owner, 9 Dec 2026, reports B–D; review of b4cc47af): whether the bracket key labelled [shown]
+     * («(» or «)») writes the other bracket ([written]), so that it draws its label's shape where it lands. [before] is
+     * the text before the cursor. Null when its line has no letter with a direction yet: the caller falls back.
+     * - The nearest letter before the cursor has the line's direction (its first letter's): the line decides. A
+     *   right-to-left line draws a bracket after such a letter mirrored, whatever follows.
+     * - The nearest letter has the other direction (an English run in a Persian line, a Persian run in an English line):
+     *   the bracket's shape depends on what follows, most likely typed on the same keys, so the keys decide
+     *   ([rtlKeys]), as before 9 Dec: «تابع print(x) را» stays `print(x)`.
+     * - Except the closing key when a bracket opened that run (the bracket nearest the run, between the line's last
+     *   letter of its own direction and the run; none inside the run): it writes that bracket's partner, so
+     *   «سلام (hello» + «)» closes the pair on any keys.
+     */
+    fun swapped(before: CharSequence, shown: Int, rtlKeys: Boolean): Boolean? {
+        var line: Boolean? = null
+        var near: Boolean? = null
+        var start = 0
         var end = before.length
         while (end > 0) {
             val code = Character.codePointBefore(before, end)
-            when (Character.getDirectionality(code)) {
-                Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR -> return rtl
-                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> rtl = false
-                Character.DIRECTIONALITY_RIGHT_TO_LEFT,
-                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> rtl = true
+            if (Character.getDirectionality(code) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) { start = end; break }
+            strongRtl(code)?.let { if (near == null) near = it; line = it }
+            end -= Character.charCount(code)
+        }
+        val lineRtl = line ?: return null
+        if (near == lineRtl) return lineRtl
+        if (shown == ')'.code) runOpening(before, start, lineRtl)?.let { return it == ')' }
+        return rtlKeys
+    }
+
+    /**
+     * The bracket that opened the run of the other direction before the cursor: the one nearest the run, between it and
+     * the last letter of direction [lineRtl]. Null when there is none, or when a bracket stands inside or after the run.
+     */
+    private fun runOpening(before: CharSequence, start: Int, lineRtl: Boolean): Char? {
+        var inRun = false
+        var opening: Char? = null
+        var end = before.length
+        while (end > start) {
+            val code = Character.codePointBefore(before, end)
+            val rtl = strongRtl(code)
+            if (rtl == lineRtl) return opening
+            if (code == '('.code || code == ')'.code) {
+                if (!inRun) return null // after the run's last letter: the run's own bracket
+                if (opening == null) opening = code.toChar()
+            } else if (rtl != null) {
+                if (opening != null) return null // a letter of the run before it: the bracket is inside the run
+                inRun = true
             }
             end -= Character.charCount(code)
         }
-        return rtl
+        return opening
     }
 
     /**

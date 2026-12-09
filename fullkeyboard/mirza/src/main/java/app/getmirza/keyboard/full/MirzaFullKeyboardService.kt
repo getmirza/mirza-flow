@@ -780,11 +780,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // پ۱۴ case 14: the key's identity is the label it shows; the character written follows the key's shape.
         // Case 14b (owner, 7 Dec): the opening key right after a word, with a bracket still open in the line, closes (once).
-        val identity = if (code0 == '('.code && closesInsteadOfOpening()) ')'.code else code0
+        // One read of the field for a bracket key, shared by case 14b and case 14 (only made when one of them needs it).
+        val parenLook = if (code0 == '('.code || code0 == ')'.code) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
+        val identity = if (code0 == '('.code && closesInsteadOfOpening(parenLook!!)) ')'.code else code0
         if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         if (primaryCode != '('.code && primaryCode > 0) { autoClosedAt = -1; undoOpenAt = -1 } // any other typed key cancels 14b
-        val code = if (identity == '('.code || identity == ')'.code) MirzaParentheses.written(identity, parenSwapped()) else identity
+        val code = if (identity == '('.code || identity == ')'.code) MirzaParentheses.written(identity, parenSwapped(identity, parenLook)) else identity
         if (primaryCode == '('.code || primaryCode == ')'.code) { pressedBracket = primaryCode; writtenBracket = code }
         if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
@@ -1189,7 +1191,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0; autoClosedAt = -1; undoOpenAt = -1
         // پ۱۴ case 14: a text key (not an emoji or a pasted text, which come with no key) follows its brackets' shape too.
-        val written = if (key != null && text != null && text.any { it == '(' || it == ')' } && parenSwapped()) MirzaParentheses.writtenText(text) else text
+        val written = if (key != null && text != null && text.any { it == '(' || it == ')' } && parenSwapped('('.code, lazy { snapshot(PAREN_LOOK) })) MirzaParentheses.writtenText(text) else text
         super.onText(key, written)
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
@@ -1601,16 +1603,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * brackets after names: `f(g(`). One read of the field, only when the opening key is pressed. A Backspace that
      * took away the bracket this wrote ([undoOpenAt]) means «I meant to open»: the next press at that place opens.
      */
-    private fun closesInsteadOfOpening(): Boolean {
+    private fun closesInsteadOfOpening(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
         val here = undoOpenAt
         undoOpenAt = -1
         autoClosedAt = -1
         if (!parenSwapped0() || codeOn) return false
-        val now = snapshot(PAREN_LOOK) ?: return false
+        val now = look.value ?: return false
         if (now.selStart != now.selEnd || now.selStart == here) return false
-        val swapped = parenSwapped()
-        val opened = MirzaParentheses.written('('.code, swapped).toChar()
-        val closed = MirzaParentheses.written(')'.code, swapped).toChar()
+        val opened = MirzaParentheses.written('('.code, parenSwapped('('.code, look)).toChar()
+        val closed = MirzaParentheses.written(')'.code, parenSwapped(')'.code, look)).toChar()
         if (!MirzaParentheses.closesInstead(now.before, opened, closed)) return false
         autoClosedAt = now.selStart + 1
         return true
@@ -1635,26 +1636,29 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /**
      * Owner, 9 Dec 2026 (report A): a bracket typed after a typed space stays after it. The engine's swap («word )» →
-     * «word) ») is kept only after the space the bar adds to a picked word.
+     * «word) ») is kept only after the space the bar adds to a picked word. Every closing bracket (`]` is a sentence
+     * separator too; review of b4cc47af): [KEPT_AFTER_TYPED_SPACE].
      */
     override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
-        !(spaceTyped && (primaryCode == '('.code || primaryCode == ')'.code)) && super.isSpaceSwapCharacter(primaryCode)
+        !(spaceTyped && primaryCode in KEPT_AFTER_TYPED_SPACE) && super.isSpaceSwapCharacter(primaryCode)
 
     /**
      * پ۱۴ case 14, by the line (owner, 9 Dec 2026, reports B–D): the key labelled «(» draws «(» and the key labelled «)»
-     * draws «)» where it lands, on every letters page. The line's direction is Android's default: its first letter with
-     * a direction, read before the cursor. A right-to-left line stores U+0029 for «(» and U+0028 for «)»; a
-     * left-to-right line stores what the label shows. With no such letter yet, an ordinary text field follows the
-     * letters in use and an address or e-mail field stays left to right (rule 2, case 11). Password, phone, number,
+     * draws «)» where it lands, on every letters page ([MirzaParentheses.swapped]: the line's direction where the
+     * nearest letter before the cursor agrees with it, the letters in use inside a run of the other direction, and the
+     * partner of the bracket that opened such a run for the closing key). [shown] is the key's label, [look] the field
+     * read once for the key. With no letter yet, an ordinary text field follows the letters in use and an address or
+     * e-mail field stays left to right (rule 2, case 11). Password, phone, number,
      * card, code fields and code mode write what the key shows. Off by the setting: each key writes what its label means.
      */
-    private fun parenSwapped(): Boolean {
+    private fun parenSwapped(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?): Boolean {
         if (!MirzaParenByKey.on || codeChoice) return false
         val address = fieldDigits.field.kind == FieldKind.URL || fieldDigits.field.kind == FieldKind.EMAIL
         if (fieldDigits.field.kind != FieldKind.TEXT && !address) return false
-        val fallback = !address && currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        val rtlKeys = currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        val fallback = !address && rtlKeys
         if (codePageOpen) return fallback
-        return snapshot(PAREN_LOOK)?.before?.let(MirzaParentheses::paragraphIsRtl) ?: fallback
+        return look?.value?.before?.let { MirzaParentheses.swapped(it, shown, rtlKeys) } ?: fallback
     }
 
     /** Right-to-left letters, ordinary text, not in code mode: where case 14b applies, whatever the setting says. */
@@ -3281,6 +3285,9 @@ private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 /** How far back the digit shape looks for the last letter or number (ع۱). */
 /** Case 14b: how far before the cursor an open bracket is looked for (the line is counted inside it). */
 private const val PAREN_LOOK = 200
+
+/** Closing brackets (and the bracket keys' other character) that stay after a space typed with the space key (report A). */
+private val KEPT_AFTER_TYPED_SPACE = setOf('('.code, ')'.code, ']'.code, '}'.code, '»'.code)
 
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
