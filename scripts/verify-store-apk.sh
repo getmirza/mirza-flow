@@ -35,8 +35,8 @@ want_signer=43293f45988cbcce30349cd0cae1b09069ecd4d9bd4cceb51a67e4f31523663f
 pkg=app.getmirza.keyboard
 plan_skus=(dictation_1h_monthly dictation_5h_monthly dictation_10h_monthly)
 
-sdk=${ANDROID_HOME:-}
-for props in "$repo/local.properties" "$repo/fullkeyboard/local.properties"; do
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+for props in "$repo/fullkeyboard/local.properties" "$repo/local.properties"; do
   [ -n "$sdk" ] && break
   [ -f "$props" ] && sdk=$(sed -n 's/^sdk\.dir=//p' "$props")
 done

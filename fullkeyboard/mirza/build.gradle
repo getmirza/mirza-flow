@@ -294,7 +294,7 @@ def checkStoreApk = tasks.register('checkStoreApk', Exec) {
     commandLine rootProject.file('../scripts/verify-store-apk.sh'),
             layout.buildDirectory.file('outputs/apk/release/mirza-release.apk').get().asFile, store,
             android.defaultConfig.versionName, android.defaultConfig.versionCode
-    environment 'ANDROID_HOME', android.sdkDirectory.absolutePath
+    // The script finds the SDK itself (ANDROID_HOME, ANDROID_SDK_ROOT, then local.properties' sdk.dir).
 }
 afterEvaluate {
     if (store && !lmTest) tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkStoreApk }
