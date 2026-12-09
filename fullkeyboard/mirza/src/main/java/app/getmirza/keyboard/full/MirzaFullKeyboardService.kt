@@ -798,6 +798,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
             // half-space or a vowel mark is part of the word: the fence goes on.
             if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
+            if (primaryCode > 0 || primaryCode in DELETE_KEYS) spaceTyped = primaryCode == KeyCodes.SPACE
         }
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
@@ -1188,7 +1189,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0; autoClosedAt = -1; undoOpenAt = -1
         // پ۱۴ case 14: a text key (not an emoji or a pasted text, which come with no key) follows its brackets' shape too.
-        val written = if (key != null && text != null && parenSwapped()) MirzaParentheses.writtenText(text) else text
+        val written = if (key != null && text != null && text.any { it == '(' || it == ')' } && parenSwapped()) MirzaParentheses.writtenText(text) else text
         super.onText(key, written)
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
@@ -1442,6 +1443,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val typed = currentComposedWord.typedWord.toString()
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
         if (!handlingKey && swiped && suggestion.toString() != typed) quality?.swipePickedOther()
         // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
@@ -1628,16 +1630,35 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
     private var bracketKey = 0
 
-    /**
-     * پ۱۴ case 14 (owner, 7 Dec): on right-to-left letters and their pages, in ordinary text, the key labelled «(» writes
-     * U+0029 and the key labelled «)» writes U+0028, so the line draws the shape on the key. Password, address, e-mail,
-     * phone, number, card and code fields write what the key shows (rule 2). Off by the setting: each key writes what
-     * its label means (case 13).
-     */
-    private fun parenSwapped(): Boolean = MirzaParenByKey.on && parenSwapped0()
+    /** The last key was the space key (not a space the suggestion bar added). */
+    private var spaceTyped = false
 
-    /** Right-to-left letters, ordinary text, not in code mode: where case 14 and 14b apply, whatever the setting says. */
-    private fun parenSwapped0(): Boolean = !codeChoice && currentAlphabetKeyboard?.isLeftToRightLanguage == false && fieldDigits.field.kind == FieldKind.TEXT
+    /**
+     * Owner, 9 Dec 2026 (report A): a bracket typed after a typed space stays after it. The engine's swap («word )» →
+     * «word) ») is kept only after the space the bar adds to a picked word.
+     */
+    override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
+        !(spaceTyped && (primaryCode == '('.code || primaryCode == ')'.code)) && super.isSpaceSwapCharacter(primaryCode)
+
+    /**
+     * پ۱۴ case 14, by the line (owner, 9 Dec 2026, reports B–D): the key labelled «(» draws «(» and the key labelled «)»
+     * draws «)» where it lands, on every letters page. The line's direction is Android's default: its first letter with
+     * a direction, read before the cursor. A right-to-left line stores U+0029 for «(» and U+0028 for «)»; a
+     * left-to-right line stores what the label shows. With no such letter yet, an ordinary text field follows the
+     * letters in use and an address or e-mail field stays left to right (rule 2, case 11). Password, phone, number,
+     * card, code fields and code mode write what the key shows. Off by the setting: each key writes what its label means.
+     */
+    private fun parenSwapped(): Boolean {
+        if (!MirzaParenByKey.on || codeChoice) return false
+        val address = fieldDigits.field.kind == FieldKind.URL || fieldDigits.field.kind == FieldKind.EMAIL
+        if (fieldDigits.field.kind != FieldKind.TEXT && !address) return false
+        val fallback = !address && currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        if (codePageOpen) return fallback
+        return snapshot(PAREN_LOOK)?.before?.let(MirzaParentheses::paragraphIsRtl) ?: fallback
+    }
+
+    /** Right-to-left letters, ordinary text, not in code mode: where case 14b applies, whatever the setting says. */
+    private fun parenSwapped0(): Boolean = !codeChoice && fieldDigits.field.kind == FieldKind.TEXT && currentAlphabetKeyboard?.isLeftToRightLanguage == false
 
     override fun getRevertCursorPosition(): Int = revertEnd
 

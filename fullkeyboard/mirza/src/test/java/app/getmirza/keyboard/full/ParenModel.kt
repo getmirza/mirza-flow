@@ -14,15 +14,34 @@ object ParenModel {
 
     fun latinLetter(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z'
 
+    /** The direction of the line [before] ends in: its first letter with a direction (U+200F counts as right to left). */
+    fun lineRtl(before: String): Boolean? {
+        for (c in before.substringAfterLast('\n')) {
+            if (c == RLM) return true
+            if (latinLetter(c)) return false
+            if (strong(c)) return true
+        }
+        return null
+    }
+
     /**
-     * Case 14 (owner, 7 Dec 2026): the character the key that shows [shown] («(» or «)») writes. On right-to-left letter
-     * pages (Persian, Arabic) and their symbols pages, the code page included, in an ordinary text field ([textField]:
-     * not a password, address, e-mail, phone, number, card or code field), with the setting on, a right-to-left line
-     * draws U+0029 as «(», so the key labelled «(» writes U+0029 and the key labelled «)» writes U+0028. Nothing here
-     * looks at the text before the cursor. Everywhere else the key writes what it shows.
+     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D): the character the key that shows
+     * [shown] («(» or «)») writes, with [before] the text before the cursor. A right-to-left line draws U+0029 as «(»,
+     * so there the key labelled «(» writes U+0029 and the key labelled «)» writes U+0028, on every letters page; a
+     * left-to-right line gets what the key shows. With no letter with a direction in the line yet, an ordinary text
+     * field ([textField]) follows the keys in use ([rtlKeys]) and an [address] or e-mail field stays left to right. The
+     * code page does not read the line: it follows the keys. Password, phone, number and code fields, and the setting
+     * off: the key writes what it shows.
      */
-    fun written(shown: Char, rtlKeys: Boolean, textField: Boolean, settingOn: Boolean = true): Char =
-        if (rtlKeys && textField && settingOn) when (shown) { '(' -> ')'; ')' -> '('; else -> shown } else shown
+    fun written(
+        shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
+        settingOn: Boolean = true, codePage: Boolean = false,
+    ): Char {
+        if (!settingOn || !(textField || address)) return shown
+        val fallback = rtlKeys && !address
+        val rtl = if (codePage) fallback else lineRtl(before) ?: fallback
+        return if (rtl) when (shown) { '(' -> ')'; ')' -> '('; else -> shown } else shown
+    }
 
     /** Where the cursor stands when the opening parenthesis key is pressed: the text before it. */
     enum class Place(val prefix: String) {

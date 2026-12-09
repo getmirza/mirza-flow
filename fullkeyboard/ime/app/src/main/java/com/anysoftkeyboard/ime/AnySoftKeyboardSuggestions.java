@@ -1100,7 +1100,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return last == ' ' && !Character.isWhitespace(prev) && !isMirzaAutoAttachPunctuation(prev);
   }
 
-  private boolean isSpaceSwapCharacter(int primaryCode) {
+  protected boolean isSpaceSwapCharacter(int primaryCode) {
     if (isSentenceSeparator(primaryCode)) {
       if (mFrenchSpacePunctuationBehavior) {
         return switch (primaryCode) {

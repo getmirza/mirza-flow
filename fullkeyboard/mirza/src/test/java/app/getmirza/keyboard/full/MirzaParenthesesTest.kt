@@ -240,8 +240,15 @@ class MirzaParenthesesTest {
     /** A picked word leaves a space after it; the closing key puts its bracket against the word. */
     @Test
     fun `پ۱۴ the closing key after a space closes against the word`() {
-        persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
+        persian("سلام"); kb.space(); symbol('('); kb.type("خوب"); kb.pick("خوبی"); symbol(')')
         assertEquals("سلام ${po}خوبی$pc ", kb.field.value)
+    }
+
+    /** Owner, 9 Dec 2026 (report A): a space the person typed stays before the bracket, the closing one too. */
+    @Test
+    fun `پ۱۴ a typed space stays before the closing key`() {
+        persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
+        assertEquals("سلام ${po}خوبی $pc", kb.field.value)
     }
 
     @Test
@@ -265,8 +272,10 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ the closing parenthesis after a latin word may also come from the english symbols page`() {
         persian("سلام"); kb.space(); open(); english("hello"); close(); kb.space(); persian("خوبی")
-        // The opening key is Persian (U+0029), the closing key English (U+0029): a mixed pair is two of the same, by the rule.
-        assertEquals("سلام ${po}hello) خوبی", kb.field.value)
+        // Owner, 9 Dec 2026 (report D): the English closing key in a right-to-left line draws «)» too, so it writes U+0028.
+        val text = kb.field.value
+        assertEquals("سلام ${po}hello$pc خوبی", text)
+        assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
     }
 
     @Test
@@ -441,8 +450,8 @@ class MirzaParenthesesTest {
     }
 
     // Owner, 2 Dec, reproduced on the emulator in Chrome's address bar (an address field that is mostly a search box):
-    // «سلام (خوبی)» came out «سلام) خوبی(». Since 4 Dec the keys write what their labels mean there too; no mark is
-    // written in an address bar.
+    // «سلام (خوبی)» came out «سلام) خوبی(». Since 9 Dec (case 14 by the line) a right-to-left line there gets the shape
+    // on the key too, as in ordinary text; an address with no Persian letter before it stays plain. No mark is written.
     @Test
     fun `پ۱۴ in an address bar persian text in parentheses reads as written`() {
         kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI))
@@ -452,8 +461,9 @@ class MirzaParenthesesTest {
         persian("خوبی")
         close()
         val text = kb.field.value
-        assertEquals("سلام (خوبی)", text)
-        assertEquals("سلام (خوبی)", BidiReading.fromRight(text, BidiReading.Field.FIRST_LETTER))
+        assertEquals("سلام ${po}خوبی$pc", text)
+        assertEquals(text, BidiReading.fromRight(text, BidiReading.Field.FIRST_LETTER))
+        assertEquals("the keys' shapes, as on the Persian keys in a message", ")یبوخ( مالس", BidiReading.visualOrder(text, BidiReading.Field.FIRST_LETTER))
         assertFalse(text.any { it == rlm })
     }
 

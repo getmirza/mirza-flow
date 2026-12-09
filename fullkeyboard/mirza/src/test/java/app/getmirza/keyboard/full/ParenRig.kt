@@ -261,6 +261,9 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
 
         /** Case 14: an ordinary text field (the keys follow the shape on right-to-left letters), not a password, address, e-mail, phone or number field. */
         val textKind get() = this == TEXT || this == MULTILINE || this == NO_SUGGESTIONS
+
+        /** An address or e-mail field: the keys follow the shape only once the line is right to left (case 11). */
+        val address get() = this == URI || this == EMAIL
     }
 }
 

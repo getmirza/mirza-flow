@@ -12,6 +12,8 @@ object BidiReading {
     enum class Field(val flag: Int) {
         /** Android's default text field: the first letter with a direction decides; none: left to right. */
         FIRST_LETTER(Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT),
+        /** The same heuristic with a right-to-left locale as the fallback. */
+        FIRST_LETTER_RTL(Bidi.DIRECTION_DEFAULT_RIGHT_TO_LEFT),
         /** The app fixed the line left to right (many web forms and apps not made for Persian). */
         LEFT_TO_RIGHT(Bidi.DIRECTION_LEFT_TO_RIGHT),
         /** The app fixed the line right to left (an app made for Persian). */
@@ -42,6 +44,29 @@ object BidiReading {
     fun fromLeft(text: String, field: Field): String {
         val (bidi, order) = runs(text, field)
         return visible(order.joinToString("") { text.substring(bidi.getRunStart(it), bidi.getRunLimit(it)) })
+    }
+
+    /** Screen order, left to right on each line, including mirrored parentheses and spaces. */
+    fun visualOrder(text: String, field: Field): String = text.split('\n').joinToString("\n") { line ->
+        if (line.isEmpty()) return@joinToString ""
+        val bidi = Bidi(line, field.flag)
+        val offsets = ArrayList<Int>()
+        var offset = 0
+        while (offset < line.length) {
+            offsets.add(offset)
+            offset += Character.charCount(line.codePointAt(offset))
+        }
+        val levels = ByteArray(offsets.size) { bidi.getLevelAt(offsets[it]).toByte() }
+        val glyphs = Array<Any>(offsets.size) { index ->
+            val code = line.codePointAt(offsets[index])
+            if (levels[index] % 2 == 0) code else when (code) {
+                '('.code -> ')'.code
+                ')'.code -> '('.code
+                else -> code
+            }
+        }
+        Bidi.reorderVisually(levels, 0, glyphs, 0, glyphs.size)
+        visible(buildString { glyphs.forEach { appendCodePoint(it as Int) } })
     }
 
     /** The shape drawn for the parenthesis at [index]: in a right-to-left stretch the mirrored one. */
