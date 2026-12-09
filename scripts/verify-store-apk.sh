@@ -83,7 +83,7 @@ not() { ! "$@"; }
 echo "== $apk ($store, want $want_name / $want_code)"
 
 # (a) The offline Persian engine (tinyasr, Shenava Rizeh 1.5) is inside the app; phones are arm64.
-lib_size=$(unzip -Z -l "$apk" lib/arm64-v8a/libqalam_tinyasr.so 2>/dev/null | awk 'NR==1{print $4}')
+lib_size=$({ unzip -Z -l "$apk" lib/arm64-v8a/libqalam_tinyasr.so 2>/dev/null || true; } | awk 'NR==1{print $4}')
 check a "lib/arm64-v8a/libqalam_tinyasr.so present (${lib_size:-0} bytes)" test "${lib_size:-0}" -gt 100000
 
 # (b) The Persian offline list offers Rizeh 1.5 as its default and labels it «پیشنهادی».
