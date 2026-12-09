@@ -104,7 +104,7 @@ class MirzaParenthesesPathsTest {
         // The bracket already open before the road: the one the page's own opening key stores (case 14).
         val rtlPage = page.lang != "en"
         val ordinary = page.field === message
-        val opened = ParenModel.written('(', rtlPage, ordinary, MirzaParenByKey.on)
+        val opened = ParenModel.written('(', "", rtlPage, ordinary, settingOn = MirzaParenByKey.on)
         kb.field.appReplace(if (closes) opened.toString() else "")
         kb.idle()
         letters(page.lang)
@@ -119,7 +119,12 @@ class MirzaParenthesesPathsTest {
         // Case 14b (owner, 7 Dec): inside an open bracket, right after the word «سل», the opening key writes the closing
         // bracket; this holds on the Persian pages of ordinary text, not on the code page and not for a text key.
         val closesInstead = closes && road.shown == '(' && rtlPage && ordinary && !page.name.endsWith("code page") && !road.name.contains("text key")
-        val expected = ParenModel.written(if (closesInstead) ')' else road.shown, rtlKeys = rtlPage, textField = ordinary, settingOn = MirzaParenByKey.on)
+        val before = (if (closes) opened.toString() else "") +
+            (if (page.field === message) (if (page.lang == "fa") "سل" else "ab") + (if (closes) "" else " ") else "")
+        val expected = ParenModel.written(
+            if (closesInstead) ')' else road.shown, before, rtlKeys = rtlPage, textField = ordinary,
+            settingOn = MirzaParenByKey.on, codePage = page.name.endsWith("code page"),
+        )
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }

@@ -148,7 +148,10 @@ class MirzaParenthesesMatrixTest {
                     openField(field)
                     kb.field.appReplace(place.prefix); kb.idle()
                     rig.show(lang, page)
-                    val want = place.prefix + ParenModel.written(road.ch, rtlKeys = lang != "en", textField = field.textKind, settingOn = rig.parenByKey)
+                    val want = place.prefix + ParenModel.written(
+                        road.ch, place.prefix, rtlKeys = lang != "en", textField = field.textKind, address = field.address,
+                        settingOn = rig.parenByKey, codePage = page == Page.CODE,
+                    )
                     try { road.type() } catch (gone: ParenRig.RoadGone) { f.check(false) { "${cfg.name} | ${road.name} | $field | $place | ${gone.message}" }; continue }
                     val text = kb.field.value
                     f.check(text == want) { "${cfg.name} | ${road.name} | $field | $place | expected «${show(want)}» actual «${show(text)}»" }
@@ -201,10 +204,11 @@ class MirzaParenthesesMatrixTest {
         if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
         try { pressRoad(set, ')') } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val textKind = field.textKind
-        var (want, markAt) = ParenModel.typed(
-            place.prefix, marked, word.text,
-            ParenModel.written('(', rtlKeys, textKind, rig.parenByKey), ParenModel.written(')', rtlKeys, textKind, rig.parenByKey),
-        )
+        val code = set.page == Page.CODE
+        val openCh = ParenModel.written('(', place.prefix, rtlKeys, textKind, field.address, rig.parenByKey, code)
+        val closeBefore = place.prefix + (if (marked) ParenModel.RLM.toString() else "") + openCh + word.text
+        val closeCh = ParenModel.written(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code)
+        var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text, openCh, closeCh)
         // The swipe engine may leave one space after a swiped word that a closing key then writes behind the bracket
         // («(they) »). That is the swipe's auto-space, not the parentheses rule: it is accepted, noted, and followed.
         if (word == ParenModel.Word.SWIPED && kb.field.value == want + " ") { println("NOTE swipe-space | $tag"); want += " " }
@@ -262,8 +266,11 @@ class MirzaParenthesesMatrixTest {
                         rig.letters("fa"); kb.space(); kb.type("خوبی")
                         val line = kb.field.value.substringAfterLast('\n')
                         val read = BidiReading.fromRight(line, FIRST_LETTER)
-                        val openCh = ParenModel.written('(', true, true, rig.parenByKey)
-                        val closeCh = ParenModel.written(')', true, true, rig.parenByKey)
+                        // The line is right to left at both keys: empty (Persian keys) at the opening one, and a Persian
+                        // word or the mark of rule 3 before a Latin or swiped word at the closing one.
+                        val openCh = ParenModel.written('(', "", rtlKeys = true, textField = true, settingOn = rig.parenByKey)
+                        val closeBefore = (if (word == ParenModel.Word.PERSIAN) "" else ParenModel.RLM.toString()) + openCh + word.text
+                        val closeCh = ParenModel.written(')', closeBefore, rtlKeys = true, textField = true, settingOn = rig.parenByKey)
                         val want = "$openCh${word.text}$closeCh خوبی"
                         f.check(read == want) { "${cfg.name} | ${set.name} | $field | $place | $word | read from the right «${show(read)}» expected «$want» (stored «${show(line)}»)" }
                     }

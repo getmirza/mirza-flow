@@ -36,6 +36,23 @@ object MirzaParentheses {
         else -> shown
     }
 
+    /** The direction of the paragraph [before] ends in, by its first strong character; null when it has none. */
+    fun paragraphIsRtl(before: CharSequence): Boolean? {
+        var rtl: Boolean? = null
+        var end = before.length
+        while (end > 0) {
+            val code = Character.codePointBefore(before, end)
+            when (Character.getDirectionality(code)) {
+                Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR -> return rtl
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> rtl = false
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> rtl = true
+            }
+            end -= Character.charCount(code)
+        }
+        return rtl
+    }
+
     /**
      * Case 14b (owner, 7 Dec): the opening key, pressed right after a word while a bracket opened earlier in the same
      * line is still open, writes the closing bracket (once). [before] is the text before the cursor; [opened] and

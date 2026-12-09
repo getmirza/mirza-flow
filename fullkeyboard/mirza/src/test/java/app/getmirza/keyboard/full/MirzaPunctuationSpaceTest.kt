@@ -81,12 +81,13 @@ class MirzaPunctuationSpaceTest {
         kb.press(':'.code)
         assertEquals("hello :", kb.field.value)
 
-        // Opening parenthesis stays separated by a space.
+        // Opening parenthesis stays separated by a space. The line is right to left, so the key labelled «(» stores
+        // U+0029 there, on the English keys too (پ۱۴ case 14 by the line, owner, 9 Dec 2026).
         clearField()
         kb.type("سلام")
         kb.space()
         kb.press('('.code)
-        assertEquals("سلام (", kb.field.value)
+        assertEquals("سلام )", kb.field.value)
     }
 
     @Test
