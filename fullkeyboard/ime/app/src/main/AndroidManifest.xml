@@ -16,8 +16,11 @@
     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
     <!-- REQUIRED FOR THE CONTACTS DICTIONARY -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- currently, only support touch and fake-touch devices -->
-    <uses-feature android:name="android.hardware.faketouch" />
+    <!-- Touch and fake-touch are both optional: a required faketouch made Cafe Bazaar restrict the app to
+         devices that declare android.hardware.faketouch (owner, 9 Dec 2026). -->
+    <uses-feature
+        android:name="android.hardware.faketouch"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
