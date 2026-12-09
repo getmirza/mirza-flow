@@ -264,9 +264,11 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a latin word in parentheses inside a persian sentence`() {
         persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
         val text = kb.field.value
-        assertEquals("سلام ${po}hello$pc خوبی", text)
-        assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
-        assertEquals(text, BidiReading.fromRight(text, RIGHT_TO_LEFT))
+        // Review 3 of ae70ac73: the closing bracket after the Latin word takes U+200F, so a word of either script after it
+        // leaves the pair around «hello». The reading leaves the invisible mark out.
+        assertEquals("سلام ${po}hello$pc$rlm خوبی", text)
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, FIRST_LETTER))
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
 
     @Test
@@ -274,8 +276,8 @@ class MirzaParenthesesTest {
         persian("سلام"); kb.space(); open(); english("hello"); close(); kb.space(); persian("خوبی")
         // Owner, 9 Dec 2026 (report D): the English closing key in a right-to-left line draws «)» too, so it writes U+0028.
         val text = kb.field.value
-        assertEquals("سلام ${po}hello$pc خوبی", text)
-        assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
+        assertEquals("سلام ${po}hello$pc$rlm خوبی", text)
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, FIRST_LETTER))
     }
 
     @Test
@@ -310,7 +312,8 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a persian line that starts with a latin word in parentheses keeps the word at the right`() {
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("سلام")
         val text = kb.field.value
-        assertEquals("one mark, before the parenthesis", "$rlm${po}hello$pc سلام", text)
+        // Rule 3's mark before the opening bracket, and since review 3 the closing bracket's mark after the Latin word.
+        assertEquals("$rlm${po}hello$pc$rlm سلام", text)
         assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, FIRST_LETTER))
         assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
@@ -320,7 +323,7 @@ class MirzaParenthesesTest {
         kb.open(message())
         persian("سلام"); kb.press(KeyCodes.ENTER)
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
-        assertEquals("سلام\n$rlm${po}hello$pc خوبی", kb.field.value)
+        assertEquals("سلام\n$rlm${po}hello$pc$rlm خوبی", kb.field.value)
     }
 
     @Test
@@ -438,8 +441,12 @@ class MirzaParenthesesTest {
         kb.type("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.press(KeyCodes.ENTER) // Latin after Persian
         letters("en"); open(); kb.type("hello"); close(); kb.space(); kb.type("they") // an English line from the English keys
         val text = kb.field.value
-        assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc\n(hello) they", text)
-        assertFalse("what is copied out carries no mark", text.any { it == rlm || it == '‎' })
+        // Review 3 of ae70ac73: the Latin word in parentheses in a Persian line (the second line) does not read right
+        // without a mark before English («سلام (hello) world»): its closing bracket takes U+200F. The other two lines
+        // read right without one and carry none.
+        assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc$rlm\n(hello) they", text)
+        val lines = text.split('\n')
+        assertFalse("what is copied out carries no mark", (lines[0] + lines[2]).any { it == rlm || it == '‎' })
     }
 
     @Test

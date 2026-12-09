@@ -85,7 +85,18 @@ cases 9–10 (the app's field, every keyboard).
    with a letter of the line's own script after it** (review 2): when the letters' choice does not, by the
    bidirectional algorithm (`java.text.Bidi`, paired brackets included), the other bracket is written («سلام (نسخه beta»
    + the English «)» stores `سلام )نسخه beta(`; «hi سلام» + the Persian «)» stores U+0029). A text key holding brackets
-   writes each as its own key would. Case 14b looks for the open partner of what the closing key writes now. In an
+   writes each as its own key would. Case 14b looks for the open partner of what the closing key writes now.
+   **A mark after the closing bracket** (review 3 of ae70ac73, 1.0.41): in ordinary text the closing key after a letter
+   of the other direction must be right whatever comes next: at the line's end, before a letter of either script, and
+   after a full stop («Google سرویس (جیمیل) را معرفی کرد», «سلام (hello) world», «. بله»). Right means it is drawn «)»,
+   in the direction of the bracket it closes (the nearest one before it drawn «(» that is not closed yet; with none,
+   the line's direction), and that bracket is still drawn «(», so the pair stays around its words. When no bracket
+   alone is right, the bracket is followed by a direction mark (U+200F or U+200E, the one that is right): between two
+   characters of one direction the bracket keeps that direction whatever follows. «Google سرویس (جیمیل)» stores
+   `Google سرویس )جیمیل(` + U+200F; «سلام (hello)» stores `سلام )hello(` + U+200F; «hi سلام)» stores U+0029 + U+200E.
+   No mark where a bracket alone is right («تابع print(x)», a Persian pair, an English pair). The mark is the
+   keyboard's own, as rule 3's: one backspace takes it with its bracket (`deleteMarkedParenthesis`). Never in an
+   address or e-mail field (rule 2) or on the code page. `MirzaParentheses.choice`. In an
    address or e-mail field too, inside such a stretch the letters in use decide. `MirzaParentheses.swapped`; one read of
    the field per bracket key, shared with case 14b. Every road follows the key's identity: a tap, the
    «۱۲۳» slide, a long press, the popups, the number row's long press, a text key (each bracket in its text). So the
@@ -156,26 +167,25 @@ Cost on the key path: one flag check per key and per cursor report. The field is
 follows such a parenthesis (64 characters on Android 12+; the extracted text on Android 8–11, as the whole-word
 backspace reads it), and once per backspace only while the field holds a mark the keyboard wrote in this session.
 
-## Not mended (review 2 of b4cc47af, 9 Dec 2026)
+## Not mended (reviews 2 and 3, 9 Dec 2026)
 
 A bracket is a neutral character: its shape and place on the screen depend on the letters on both sides, and the
-keyboard writes it before the letters after it exist. The closing key is made right at the line's end and with the
-line's own script after it. These cases stay wrong, because no stored bracket draws «)» both there and in them:
+keyboard writes it before the letters after it exist. Since 1.0.41 the closing key writes a direction mark where no
+bracket alone is right (rule 1, «A mark after the closing bracket»), so the cases listed here in 1.0.40 are mended:
+«سلام (hello) world», «ok سلام (خوبی) ب», «سلام (a) (b) خوبی», and «hi سلام (ب) x» (the opening bracket is drawn
+around «ب» now, not between the Persian words). These stay:
 
-- More text of the stretch's own script right after the closing bracket: «سلام (hello) world» on the English keys
-  stores `سلام )hello( world`; the closing bracket draws «(» once «world» follows (right at the line's end and before
-  Persian). The mirror: «ok سلام (خوبی) ب» on the Persian keys in an English line stores `ok سلام )خوبی) ب`; the
-  closing bracket draws «(» once «ب» follows (right at the line's end and before English; before 1.0.40 it was the other
-  way round).
-- A second English pair right after the first in a Persian line: «سلام (a) (b) خوبی» on the English keys; once «(b»
-  follows, the first closing bracket stands between two English letters and draws «(».
-- In an English line, a Persian stretch in brackets followed by English («hi سلام (ب) x»): each key draws its own
-  shape, but the opening bracket is drawn inside the Persian stretch, between its words (`hi ب( مالس) x`).
-- A second opening bracket inside a bracketed stretch of the other script: «hi (سلام (» on the Persian keys in an
+- **An address or e-mail field, Persian keys in a left-to-right line.** No mark is ever written there (rule 2), and no
+  bracket alone is right both before English and before Persian. «hi سلام (ب)» stores `hi سلام )ب)`: right at the
+  line's end and before English («hi سلام (ب) x»); before Persian («hi سلام (ب) د») the closing bracket draws «(».
+  Pinned by `MirzaParenthesesVisualTest.anAddressFieldKeepsNoMarkAndThePersianEndingIsNotMended`.
+- **A second opening bracket inside a bracketed stretch of the other script**: «hi (سلام (» on the Persian keys in an
   English line. The new bracket pairs with the first one (the bidirectional algorithm pairs brackets, paired brackets
-  rule N0), and neither stored bracket draws «(» there; the keyboard keeps its usual choice. The sweep
-  (MirzaParenthesesSweepTest) prints such rows as `NOT MENDED`: a row is counted so only when no stored bracket draws
-  the key's label before every follower it is judged with; any other wrong shape fails the sweep.
+  rule N0), and no stored bracket draws «(» there, alone or with a mark after it; the keyboard keeps its usual choice.
+  The sweep (MirzaParenthesesSweepTest) prints such rows as `NOT MENDED` and asserts their exact number in each of
+  its three tests: a row counts so only when no form (either bracket, alone or with either mark after it) draws the
+  key's label before every follower it is judged with, and only for an opening key inside an open bracket. Any other
+  wrong shape, or a change of the number, fails the sweep.
 
 ## Limits (not done, and why)
 

@@ -10,6 +10,8 @@ package app.getmirza.keyboard.full
 object MirzaParentheses {
     /** U+200F, the invisible right-to-left mark. */
     const val RLM = '‏'
+    /** U+200E, the invisible left-to-right mark. */
+    const val LRM = '\u200E'
     /** How far before the cursor the start of the line is looked for. */
     const val LOOK_BEHIND = 64
 
@@ -56,11 +58,22 @@ object MirzaParentheses {
      * - The key must draw its label where it lands (review 2), by the bidirectional algorithm ([java.text.Bidi], paired
      *   brackets included): the closing key at the line's end and with a letter of the line's own script after it, the
      *   opening key with its content (on the same keys) after it. When the choice above does not and the other bracket
-     *   does, the other bracket is written. So «سلام (نسخه beta» + «)» on the English keys stores U+0028. Not mended:
-     *   more text of the stretch's own script after the closing bracket («سلام (hello) world») draws the other shape,
-     *   and when neither bracket draws the label the choice above stays (PARENTHESES.md).
+     *   does, the other bracket is written. When neither bracket draws the label the choice above stays (PARENTHESES.md).
+     * - [Choice.mark] (review 3 of ae70ac73, with [marks]: ordinary text only): the closing key after a letter of the
+     *   other direction must be right whatever comes next: at the line's end, before a letter of either script and after
+     *   a full stop («Google سرویس (جیمیل) را», «سلام (hello) world», «. بله»). Right means it draws «)», it reads at the
+     *   direction of the bracket it closes (so the two stay around their content), and that bracket still draws «(».
+     *   When no bracket alone is right, a direction mark after it (U+200F or U+200E) keeps its direction whatever
+     *   comes next. The bracket it closes: the nearest one before it that draws «(» and is not closed by one that
+     *   draws «)»; with none, the line's own direction.
      */
-    fun swapped(before: CharSequence, shown: Int, rtlKeys: Boolean): Boolean? {
+    fun swapped(before: CharSequence, shown: Int, rtlKeys: Boolean): Boolean? = choice(before, shown, rtlKeys, marks = false)?.swapped
+
+    /** What a bracket key writes: the other bracket when [swapped] ([written]), then [mark] (U+200F, U+200E or none). */
+    class Choice(val swapped: Boolean, val mark: Char?)
+
+    /** [swapped], with the mark of a closing bracket after a stretch of the other direction when [marks]. */
+    fun choice(before: CharSequence, shown: Int, rtlKeys: Boolean, marks: Boolean): Choice? {
         var line: Boolean? = null
         var near: Boolean? = null
         var start = 0
@@ -72,8 +85,15 @@ object MirzaParentheses {
             end -= Character.charCount(code)
         }
         val lineRtl = line ?: return null
-        val chosen = if (near == lineRtl) lineRtl else rtlKeys
+        val nearRtl = near ?: lineRtl
+        val chosen = if (nearRtl == lineRtl) lineRtl else rtlKeys
         val text = before.subSequence(start, before.length).toString()
+        if (marks && shown == ')'.code && nearRtl != lineRtl) {
+            val opener = openBracket(text)
+            for (mark in listOf(null, RLM, LRM)) for (s in listOf(chosen, !chosen)) {
+                if (closesRight(text, opener, written(shown, s).toChar() + (mark?.toString() ?: ""))) return Choice(s, mark)
+            }
+        }
         // What may follow the bracket: after the opening key its content, on the same keys (and the line's end when
         // the keys write the line's script); after the closing key the line's end and a letter of the line's script.
         val keysLetter = if (rtlKeys) "ب" else "x"
@@ -82,11 +102,47 @@ object MirzaParentheses {
             rtlKeys == lineRtl -> listOf("", keysLetter)
             else -> listOf(keysLetter)
         }
-        return when {
-            draws(text, shown, chosen, followers) -> chosen
-            draws(text, shown, !chosen, followers) -> !chosen
-            else -> chosen
+        return Choice(
+            when {
+                draws(text, shown, chosen, followers) -> chosen
+                draws(text, shown, !chosen, followers) -> !chosen
+                else -> chosen
+            },
+            null,
+        )
+    }
+
+    /** What may follow a closing bracket: the line's end, a letter of either script, a full stop before either. */
+    private val EVERYWHERE = listOf("", " ب", " x", ". ب", ". x")
+
+    /**
+     * [closing] (a bracket and maybe its mark) written after [line] is right before each of [EVERYWHERE]: it draws «)»,
+     * at the direction of [opener] (the place of the bracket it closes, or -1: the line's direction), and [opener]
+     * still draws «(».
+     */
+    private fun closesRight(line: String, opener: Int, closing: String): Boolean = EVERYWHERE.all { after ->
+        val text = line + closing + after
+        val bidi = java.text.Bidi(text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val at = line.length
+        val rtl = bidi.getLevelAt(at) % 2 == 1
+        val wanted = if (opener >= 0) bidi.getLevelAt(opener) % 2 == 1 else !bidi.baseIsLeftToRight()
+        shape(text[at], rtl) == ')' && rtl == wanted && (opener < 0 || shape(text[opener], bidi.getLevelAt(opener) % 2 == 1) == '(')
+    }
+
+    /** The shape a bracket [c] is drawn with: mirrored at a right-to-left level. */
+    private fun shape(c: Char, rtl: Boolean): Char = if (!rtl) c else if (c == '(') ')' else if (c == ')') '(' else c
+
+    /** The nearest bracket in [line] that draws «(» and is not closed by a later one that draws «)»; -1 when none. */
+    private fun openBracket(line: String): Int {
+        val bidi = java.text.Bidi(line, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        var closed = 0
+        for (i in line.indices.reversed()) {
+            val c = line[i]
+            if (c != '(' && c != ')') continue
+            if (shape(c, bidi.getLevelAt(i) % 2 == 1) == ')') closed++
+            else if (closed == 0) return i else closed--
         }
+        return -1
     }
 
     /** The key labelled [shown], writing with [swapped] after [line], draws its label before each of [followers]. */
@@ -149,6 +205,11 @@ object MirzaParentheses {
         }
         return before.length < LOOK_BEHIND
     }
+
+    /** [before] ends with a closing bracket and the direction mark after it ([Choice.mark]): one backspace takes both. */
+    fun endsWithClosingMark(before: CharSequence): Boolean =
+        before.length >= 2 && (before[before.length - 1] == RLM || before[before.length - 1] == LRM) &&
+            (before[before.length - 2] == '(' || before[before.length - 2] == ')')
 
     /** [before] ends with a mark and its opening parenthesis: one backspace takes both. */
     fun endsWithMarked(before: CharSequence): Boolean =

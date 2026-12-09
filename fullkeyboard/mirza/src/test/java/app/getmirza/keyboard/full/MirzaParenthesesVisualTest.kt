@@ -93,8 +93,10 @@ class MirzaParenthesesVisualTest {
 
     @Test
     fun latinInsidePersian() = checkCases(
-        Case("English word in Persian parentheses", "سلام (⇄hi⇄) ب", "سلام )hi( ب", "ب )hi( مالس"),
-        Case("Latin first word after opening on Persian keys", "(⇄hi⇄)", "\u200F)hi(", ")hi("),
+        // Review 3 of ae70ac73: the closing bracket after the English word takes U+200F, so a word of either script
+        // after it leaves it where it is.
+        Case("English word in Persian parentheses", "سلام (⇄hi⇄) ب", "سلام )hi(\u200F ب", "ب )hi( مالس"),
+        Case("Latin first word after opening on Persian keys", "(⇄hi⇄)", "\u200F)hi(\u200F", ")hi("),
     )
 
     // Review of b4cc47af (9 Dec 2026): a bracket in the middle of a line with text after it, not only as the line's last
@@ -105,28 +107,38 @@ class MirzaParenthesesVisualTest {
     fun midLineInAPersianLine() = checkCases(
         Case("1: an English call in a Persian line stays print(x)", "تابع ⇄print(x)⇄ را", "تابع print(x) را", "ار print(x) عبات"),
         Case("1: English brackets after an English word in a Persian line", "سلام ⇄check (this) out", "سلام check (this) out", "check (this) out مالس"),
-        Case("the English closing key pairs with the bracket that opened the English stretch", "سلام (⇄hello)⇄ خوبی", "سلام )hello( خوبی", "یبوخ )hello( مالس"),
-        Case("the same with the English opening key", "سلام ⇄(hello)⇄ خوبی", "سلام )hello( خوبی", "یبوخ )hello( مالس"),
+        Case("the English closing key pairs with the bracket that opened the English stretch", "سلام (⇄hello)⇄ خوبی", "سلام )hello(\u200F خوبی", "یبوخ )hello( مالس"),
+        Case("the same with the English opening key", "سلام ⇄(hello)⇄ خوبی", "سلام )hello(\u200F خوبی", "یبوخ )hello( مالس"),
         Case("report A: the closing key after a typed space, a word after it", "سلام )ب", "سلام (ب", "ب) مالس"),
         Case("report A on the English closing key", "سلام ⇄)⇄ب", "سلام (ب", "ب) مالس"),
         Case("report B: the English closing key right after a Persian word", "سلام⇄)⇄ ب", "سلام( ب", "ب )مالس"),
         // Review 2 (9 Dec 2026), finding 1: the closing key draws «)» at the line's end and with Persian after it.
-        Case("review 2-1: an English closing key after a Persian bracket and words in both scripts", "سلام (نسخه ⇄beta)", "سلام )نسخه beta(", ")beta هخسن( مالس"),
-        Case("review 2-1: the same with Persian after it", "سلام (نسخه ⇄beta)⇄ خوبی", "سلام )نسخه beta( خوبی", "یبوخ )beta هخسن( مالس"),
-        Case("review 2-1: an English closing key after an English word, no bracket open", "سلام ⇄hi)", "سلام hi(", ")hi مالس"),
-        Case("review 2-1: the same with Persian after it", "سلام ⇄hi)⇄ ب", "سلام hi( ب", "ب )hi مالس"),
+        Case("review 2-1: an English closing key after a Persian bracket and words in both scripts", "سلام (نسخه ⇄beta)", "سلام )نسخه beta(\u200F", ")beta هخسن( مالس"),
+        Case("review 2-1: the same with Persian after it", "سلام (نسخه ⇄beta)⇄ خوبی", "سلام )نسخه beta(\u200F خوبی", "یبوخ )beta هخسن( مالس"),
+        Case("review 2-1: an English closing key after an English word, no bracket open", "سلام ⇄hi)", "سلام hi(\u200F", ")hi مالس"),
+        Case("review 2-1: the same with Persian after it", "سلام ⇄hi)⇄ ب", "سلام hi(\u200F ب", "ب )hi مالس"),
         // Review 2, finding 2: all on the English keys; right at the line's end (and with Persian after it, above).
-        Case("review 2-2: an English pair after a Persian word, at the line's end", "سلام ⇄(hello)", "سلام )hello(", ")hello( مالس"),
+        Case("review 2-2: an English pair after a Persian word, at the line's end", "سلام ⇄(hello)", "سلام )hello(\u200F", ")hello( مالس"),
+        // Review 3 of ae70ac73: the cases «Not mended» in 1.0.40, now right.
+        Case("review 3: an English pair after a Persian word, then English", "سلام ⇄(hello) world", "سلام )hello(\u200F world", "world )hello( مالس"),
+        Case("review 3: two English pairs after a Persian word, then Persian", "سلام ⇄(a) (b)⇄ خوبی", "سلام )a(\u200F )b(\u200F خوبی", "یبوخ )b( )a( مالس"),
     )
 
     @Test
     fun midLineInAnEnglishLine() = checkCases(
-        // Review 2: the closing key draws «)» at the line's end and with English after it. With Persian after it, it draws
-        // «(»: «Not mended» in keyboard/PARENTHESES.md.
-        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی)⇄ x", "ok سلام )خوبی) x", "ok یبوخ( مالس) x"),
+        // Review 3 of ae70ac73: the closing bracket takes U+200F, so it is right before English (review 2) and before
+        // Persian (the case as it was first written, restored).
+        Case("2: Persian keys in a line that starts with a Latin word, then English", "ok ⇄سلام (خوبی)⇄ x", "ok سلام )خوبی(\u200F x", "ok )یبوخ( مالس x"),
+        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی) ب", "ok سلام )خوبی(\u200F ب", "ok ب )یبوخ( مالس"),
+        // Review 3, finding 1: a Persian sentence that starts with a Latin name («Google» where the field capitalises; this
+        // test field does not, and a capital letter has the same direction).
+        Case("review 3-1: a Persian sentence after a Latin name, at the line's end", "google ⇄سرویس (جیمیل)", "google سرویس )جیمیل(\u200F", "google )لیمیج( سیورس"),
+        Case("review 3-1: the same with Persian after it", "google ⇄سرویس (جیمیل) را معرفی کرد", "google سرویس )جیمیل(\u200F را معرفی کرد", "google درک یفرعم ار )لیمیج( سیورس"),
+        Case("review 3-2: the Persian opening key after the word closes the bracket open there", "google ⇄سرویس (جیمیل(", "google سرویس )جیمیل(\u200F", "google )لیمیج( سیورس"),
         Case("report C: Persian brackets after a Latin word", "hi ⇄(ب) د", "hi (ب) د", "hi (ب) د"),
-        Case("review 2-1 mirror: a Persian closing key after a Persian word", "hi ⇄سلام)", "hi سلام)", "hi مالس)"),
-        Case("review 2-1 mirror: the same with English after it", "hi ⇄سلام)⇄ x", "hi سلام) x", "hi مالس) x"),
+        Case("review 2-1 mirror: a Persian closing key after a Persian word", "hi ⇄سلام)", "hi سلام)\u200E", "hi مالس)"),
+        Case("review 2-1 mirror: the same with English after it", "hi ⇄سلام)⇄ x", "hi سلام)\u200E x", "hi مالس) x"),
+        Case("review 3: the same with Persian after it", "hi ⇄سلام) ب", "hi سلام)\u200E ب", "hi مالس) ب"),
         Case("review 2-6: the Persian opening key after a Persian letter closes the bracket open in an English line", "x⇄(ب(", "x(ب)", "x(ب)"),
         startLanguage = "en",
         field = FIRST_LETTER,
@@ -140,6 +152,41 @@ class MirzaParenthesesVisualTest {
         editor = ParenRig.Field.URI,
     )
 
+    // Review 3 of ae70ac73, finding 4: the address-field case as first written, with Persian after the bracket. No mark
+    // is ever written in an address field (rule 2), and no bracket alone is right both before English (above) and
+    // before Persian: «Not mended» in keyboard/PARENTHESES.md. This pins what the field holds, so a change is seen.
+    @Test
+    fun anAddressFieldKeepsNoMarkAndThePersianEndingIsNotMended() = checkCases(
+        Case("not mended: Persian after the bracket in an address field", "⇄hi ⇄سلام (ب) د", "hi سلام )ب) د", "hi د (ب( مالس"),
+        field = FIRST_LETTER,
+        editor = ParenRig.Field.URI,
+    )
+
+    // Review 3 of ae70ac73, finding 1: a Persian sentence that starts with a Latin name. The stored text, and the shape of
+    // each bracket by the bidirectional algorithm at the line's end, before Persian and before «. بله». One backspace
+    // takes the closing bracket with its mark.
+    @Test
+    fun aPersianSentenceAfterALatinNameKeepsItsParenthesesShape() {
+        kb.field.appReplace("")
+        kb.open(ParenRig.Field.MULTILINE.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION })
+        rig.letters("en"); "google".forEach { kb.press(it.code) }
+        kb.space()
+        rig.letters("fa"); "سرویس".forEach { kb.press(it.code) }
+        kb.space()
+        rig.show("fa", ParenRig.Page.SYMBOLS_1); kb.press(rig.keys().first { it.label?.toString() == "(" }.primaryCode)
+        rig.letters("fa"); "جیمیل".forEach { kb.press(it.code) }
+        rig.show("fa", ParenRig.Page.SYMBOLS_1); kb.press(rig.keys().first { it.label?.toString() == ")" }.primaryCode)
+        val stored = kb.field.value
+        assertEquals("google سرویس )جیمیل(\u200F", stored)
+        for (after in listOf("", " را معرفی کرد", ". بله", " world")) {
+            val line = stored + after
+            assertEquals("opening bracket in «$line»", '(', BidiReading.shape(line, line.indexOf(')'), FIRST_LETTER))
+            assertEquals("closing bracket in «$line»", ')', BidiReading.shape(line, line.indexOf('('), FIRST_LETTER))
+        }
+        kb.backspace()
+        assertEquals("one backspace takes the bracket with its mark", "google سرویس )جیمیل", kb.field.value)
+    }
+
     // Review 2, finding 5: a text key holding «)» writes what the closing key writes there.
     @Test
     fun aTextKeyHoldingTheClosingBracketWritesWhatTheClosingKeyWrites() {
@@ -150,8 +197,10 @@ class MirzaParenthesesVisualTest {
         rig.letters("en"); "hi".forEach { kb.press(it.code) }
         kb.service.onText(rig.keys().first { it.primaryCode == 'h'.code }, ")")
         kb.idle()
-        assertEquals("سلام hi(", kb.field.value)
+        assertEquals("سلام hi(\u200F", kb.field.value)
         assertEquals(")hi مالس", BidiReading.visualOrder(kb.field.value, FIRST_LETTER_RTL))
+        kb.backspace()
+        assertEquals("one backspace takes the bracket with its mark", "سلام hi", kb.field.value)
     }
 
     @Test
@@ -230,5 +279,5 @@ class MirzaParenthesesVisualTest {
     }
 
     private fun report(text: String): String =
-        text.replace(" ", "·").replace("\n", "↵").replace("\u200F", "<RLM>")
+        text.replace(" ", "·").replace("\n", "↵").replace("\u200F", "<RLM>").replace("\u200E", "<LRM>")
 }

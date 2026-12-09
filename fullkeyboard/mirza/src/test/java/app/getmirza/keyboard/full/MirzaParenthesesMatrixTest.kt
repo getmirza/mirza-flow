@@ -148,7 +148,7 @@ class MirzaParenthesesMatrixTest {
                     openField(field)
                     kb.field.appReplace(place.prefix); kb.idle()
                     rig.show(lang, page)
-                    val want = place.prefix + ParenModel.written(
+                    val want = place.prefix + ParenModel.typedBy(
                         road.ch, place.prefix, rtlKeys = lang != "en", textField = field.textKind, address = field.address,
                         settingOn = rig.parenByKey, codePage = page == Page.CODE,
                     )
@@ -207,7 +207,7 @@ class MirzaParenthesesMatrixTest {
         val code = set.page == Page.CODE
         val openCh = ParenModel.written('(', place.prefix, rtlKeys, textKind, field.address, rig.parenByKey, code)
         val closeBefore = place.prefix + (if (marked) ParenModel.RLM.toString() else "") + openCh + word.text
-        val closeCh = ParenModel.written(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code)
+        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code)
         var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text, openCh, closeCh)
         // The swipe engine may leave one space after a swiped word that a closing key then writes behind the bracket
         // («(they) »). That is the swipe's auto-space, not the parentheses rule: it is accepted, noted, and followed.
@@ -270,7 +270,9 @@ class MirzaParenthesesMatrixTest {
                         // word or the mark of rule 3 before a Latin or swiped word at the closing one.
                         val openCh = ParenModel.written('(', "", rtlKeys = true, textField = true, settingOn = rig.parenByKey)
                         val closeBefore = (if (word == ParenModel.Word.PERSIAN) "" else ParenModel.RLM.toString()) + openCh + word.text
-                        val closeCh = ParenModel.written(')', closeBefore, rtlKeys = true, textField = true, settingOn = rig.parenByKey)
+                        // The reading drops the invisible marks: the closing bracket as written, without its mark.
+                        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys = true, textField = true, settingOn = rig.parenByKey)
+                            .filterNot { it == ParenModel.RLM || it == ParenModel.LRM }
                         val want = "$openCh${word.text}$closeCh خوبی"
                         f.check(read == want) { "${cfg.name} | ${set.name} | $field | $place | $word | read from the right «${show(read)}» expected «$want» (stored «${show(line)}»)" }
                     }

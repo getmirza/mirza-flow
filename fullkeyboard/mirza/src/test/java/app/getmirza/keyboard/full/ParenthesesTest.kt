@@ -6,6 +6,7 @@ import app.getmirza.keyboard.full.BidiReading.Field.RIGHT_TO_LEFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -187,5 +188,26 @@ class ParenthesesTest {
         for (c in "([{«“‘‹\uFD3F") assertTrue("«$c» opens", MirzaParentheses.opens(c.code))
         // A closing bracket, and what stands before a word in ordinary text.
         for (c in ")]}»”’›\uFD3E،,.:؛!؟-'\" aا۱1\n\u200C\u200F") assertFalse("«$c» does not open", MirzaParentheses.opens(c.code))
+    }
+
+    /**
+     * Review 3 of ae70ac73, finding 1: the closing key after a stretch of the other direction writes the bracket and a
+     * direction mark when no bracket alone is right at the line's end, before either script and after a full stop.
+     * Where a bracket alone is right, or marks are not allowed (an address field), no mark.
+     */
+    @Test
+    fun `پ۱۴ a closing bracket after a stretch of the other direction takes the mark that keeps the pair together`() {
+        fun choice(before: String, rtlKeys: Boolean, marks: Boolean = true) = MirzaParentheses.choice(before, ')'.code, rtlKeys, marks)!!
+        fun closing(c: MirzaParentheses.Choice) = "${MirzaParentheses.written(')'.code, c.swapped).toChar()}${c.mark ?: ""}"
+        assertEquals("Google سرویس (جیمیل)", "(\u200F", closing(choice("Google سرویس )جیمیل", rtlKeys = true)))
+        assertEquals("سلام (hello)", "(\u200F", closing(choice("سلام )hello", rtlKeys = false)))
+        assertEquals("hi سلام)", ")\u200E", closing(choice("hi سلام", rtlKeys = true)))
+        assertNull("print(x): the pair is right alone", choice("تابع print(x", rtlKeys = false).mark)
+        assertNull("a Persian pair: no stretch of the other direction", choice("سلام )خوبی", rtlKeys = true).mark)
+        assertNull("no mark where marks are not written", choice("Google سرویس )جیمیل", rtlKeys = true, marks = false).mark)
+        assertTrue(MirzaParentheses.endsWithClosingMark("x(\u200F"))
+        assertTrue(MirzaParentheses.endsWithClosingMark("x)\u200E"))
+        assertFalse(MirzaParentheses.endsWithClosingMark("\u200F("))
+        assertFalse(MirzaParentheses.endsWithClosingMark("x\u200F"))
     }
 }
