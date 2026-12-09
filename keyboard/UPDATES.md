@@ -409,6 +409,7 @@ PASS or FAIL for every check and exits 1 when any check fails. It never prints a
 | f | no `REQUEST_INSTALL_PACKAGES` or `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, no update or install receiver of the app |
 | g | the three plan SKUs; no «خرید سکه» string; the store's purchase screen never uses `CoinPacks`; only its own store's billing (Myket: `IabHelper`, its screen and permission; Bazaar: Poolakey and its screen) |
 | h | no `getmirza.ir/dashboard/billing` link |
+| i | `android.hardware.faketouch` is not a required feature (`aapt2 dump badging`; a required faketouch made Cafe Bazaar restrict 1.0.38 to faketouch devices). Every other required `uses-feature`, also one implied by a permission (microphone from `RECORD_AUDIO`), is printed as a `WARN (i)` line and does not fail the gate |
 
 How it runs: a store build (`-Pstore=bazaar|myket :mirza:assembleRelease`) is finalized by `:mirza:checkStoreApk`, so
 a failed check fails the build. The store build job copies an APK to `~/store-builds/keyboard-full/` only after the

@@ -149,5 +149,17 @@ fi
 # (h) A store build never sends the person to the site's payment page (Cafe Bazaar ticket 3518329).
 check h "no getmirza.ir/dashboard/billing link" not dex_has getmirza.ir/dashboard/billing
 
+# (i) No hardware feature narrows the store's device list by mistake (Cafe Bazaar, 9 Dec 2026: a required
+# android.hardware.faketouch limited 1.0.38 to faketouch devices). Read from aapt2 badging, the features a store sees,
+# including those implied by a permission. Other required features are printed as WARN, they do not fail the gate.
+sed -n "s/^ *uses-feature: name='\([^']*\)'.*/\1/p" "$work/badging" | sort -u > "$work/features-required"
+check i "android.hardware.faketouch is not a required feature" \
+  bash -c "grep -q '^package: ' \"\$1\" && ! grep -Fxq android.hardware.faketouch \"\$2\"" _ "$work/badging" "$work/features-required"
+while read -r feature; do
+  [ "$feature" = android.hardware.faketouch ] && continue
+  reason=$(sed -n "s/^ *uses-implied-feature: name='$feature' reason='\(.*\)'$/, implied: \1/p" "$work/badging" | head -1)
+  echo "WARN (i) required uses-feature $feature$reason"
+done < "$work/features-required"
+
 if [ "$failed" -ne 0 ]; then echo "RESULT: FAIL ($apk is not a releasable $store build)"; exit 1; fi
 echo "RESULT: PASS ($store $want_name / $want_code)"
