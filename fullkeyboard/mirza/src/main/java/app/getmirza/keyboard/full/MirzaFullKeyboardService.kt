@@ -1817,6 +1817,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection ?: return false
         // A pending auto-correction undo goes first: the engine takes the word, its bracket and the mark back together.
         if (mWordRevertLength > 0 && lastWord.origin == MirzaLastWord.Origin.CORRECTED && lastWord.end >= 0) return false
+        // One short read per Backspace (two characters, never the whole field where the app has no Android 12 read);
+        // the place of the cursor is read only when a bracket and a mark end the text.
+        val tail = runCatching { ic.getTextBeforeCursor(2, 0) }.getOrNull() ?: return false
+        if (!MirzaParentheses.endsWithClosingMark(tail) && (!ownMarks.any(inputSession) || !MirzaParentheses.endsWithMarked(tail))) return false
         val now = snapshot(2) ?: return false
         if (now.selStart != now.selEnd) return false
         // A bracket with a direction mark right after it (review of 0f179489): one unit, whoever wrote it and whatever

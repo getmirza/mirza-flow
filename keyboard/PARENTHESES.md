@@ -173,7 +173,8 @@ page.
 
 Cost on the key path: one flag check per key and per cursor report. The field is read once when a Latin letter
 follows such a parenthesis (64 characters on Android 12+; the extracted text on Android 8–11, as the whole-word
-backspace reads it), and once per backspace only while the field holds a mark the keyboard wrote in this session.
+backspace reads it). Each backspace reads the two characters before the cursor; the place of the cursor is read
+only when they are a bracket with a mark.
 
 ## Not mended (reviews 2 and 3, 9 Dec 2026)
 
