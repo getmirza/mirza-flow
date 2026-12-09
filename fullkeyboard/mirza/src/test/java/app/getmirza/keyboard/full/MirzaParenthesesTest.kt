@@ -366,6 +366,19 @@ class MirzaParenthesesTest {
         assertEquals("$rlm${po}they", kb.field.value)
     }
 
+    // Review 2 of deccaed6, finding 6: in an English line the opening key after a Persian letter, with a bracket open,
+    // writes the closing bracket (case 14b) and counts as the closing key. In this line both keys store U+0029, so the
+    // text is the same either way; the key's identity is what decides a swiped word's space (isGestureJoinedTo) and the
+    // separator's meaning. It is read from the service, because a swipe right after «ب)» is refused in this test rig
+    // whichever key wrote the bracket (seen 9 Dec; also with the closing key and in «ب)» alone).
+    @Test
+    fun `پ۱۴ the opening key that closes in an english line is the closing key`() {
+        english("hi"); kb.space(); open(); persian("ب"); open()
+        assertEquals("hi (ب)", kb.field.value)
+        val bracketKey = MirzaFullKeyboardService::class.java.getDeclaredField("bracketKey").apply { isAccessible = true }
+        assertEquals("the key counts as the closing key", ')'.code, bracketKey.getInt(kb.service))
+    }
+
     @Test
     fun `پ۱۴ no space before a swiped word after the other opening brackets and quotes`() {
         letters("en"); kb.settle(); kb.swipeReady()

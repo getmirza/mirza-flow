@@ -108,9 +108,12 @@ class ParenthesesTest {
 
     @Test
     fun `پ۱۴ the brackets of a text key are swapped one by one and nothing else changes`() {
-        assertEquals("a)b(c", MirzaParentheses.writtenText("a(b)c").toString())
-        assertEquals(")(", MirzaParentheses.writtenText("()").toString())
-        assertEquals("no bracket: the same text", "سلام [x]", MirzaParentheses.writtenText("سلام [x]").toString())
+        assertEquals("a)b(c", MirzaParentheses.writtenText("a(b)c", opening = true, closing = true).toString())
+        assertEquals(")(", MirzaParentheses.writtenText("()", opening = true, closing = true).toString())
+        assertEquals("no bracket: the same text", "سلام [x]", MirzaParentheses.writtenText("سلام [x]", opening = true, closing = true).toString())
+        // Review 2 of 9 Dec 2026: «(» and «)» in a text key each follow their own key's rule.
+        assertEquals("a(b(c", MirzaParentheses.writtenText("a(b)c", opening = false, closing = true).toString())
+        assertEquals("a)b)c", MirzaParentheses.writtenText("a(b)c", opening = true, closing = false).toString())
     }
 
     @Test

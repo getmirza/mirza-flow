@@ -45,17 +45,20 @@ object MirzaParentheses {
     }
 
     /**
-     * Case 14 by the line (owner, 9 Dec 2026, reports B–D; review of b4cc47af): whether the bracket key labelled [shown]
-     * («(» or «)») writes the other bracket ([written]), so that it draws its label's shape where it lands. [before] is
-     * the text before the cursor. Null when its line has no letter with a direction yet: the caller falls back.
+     * Case 14 by the line (owner, 9 Dec 2026, reports B–D; two reviews of b4cc47af): whether the bracket key labelled
+     * [shown] («(» or «)») writes the other bracket ([written]), so that it draws its label's shape where it lands.
+     * [before] is the text before the cursor. Null when its line has no letter with a direction yet: the caller falls back.
      * - The nearest letter before the cursor has the line's direction (its first letter's): the line decides. A
-     *   right-to-left line draws a bracket after such a letter mirrored, whatever follows.
-     * - The nearest letter has the other direction (an English run in a Persian line, a Persian run in an English line):
-     *   the bracket's shape depends on what follows, most likely typed on the same keys, so the keys decide
-     *   ([rtlKeys]), as before 9 Dec: «تابع print(x) را» stays `print(x)`.
-     * - Except the closing key when a bracket opened that run (the bracket nearest the run, between the line's last
-     *   letter of its own direction and the run; none inside the run): it writes that bracket's partner, so
-     *   «سلام (hello» + «)» closes the pair on any keys.
+     *   right-to-left line draws a bracket after such a letter mirrored.
+     * - It has the other direction (an English stretch in a Persian line, a Persian stretch in an English line): what
+     *   follows decides the shape. After the opening key comes its content, typed on the same keys, so the keys decide
+     *   ([rtlKeys]): «تابع print(x) را» stays `print(x)`.
+     * - The key must draw its label where it lands (review 2), by the bidirectional algorithm ([java.text.Bidi], paired
+     *   brackets included): the closing key at the line's end and with a letter of the line's own script after it, the
+     *   opening key with its content (on the same keys) after it. When the choice above does not and the other bracket
+     *   does, the other bracket is written. So «سلام (نسخه beta» + «)» on the English keys stores U+0028. Not mended:
+     *   more text of the stretch's own script after the closing bracket («سلام (hello) world») draws the other shape,
+     *   and when neither bracket draws the label the choice above stays (PARENTHESES.md).
      */
     fun swapped(before: CharSequence, shown: Int, rtlKeys: Boolean): Boolean? {
         var line: Boolean? = null
@@ -69,33 +72,31 @@ object MirzaParentheses {
             end -= Character.charCount(code)
         }
         val lineRtl = line ?: return null
-        if (near == lineRtl) return lineRtl
-        if (shown == ')'.code) runOpening(before, start, lineRtl)?.let { return it == ')' }
-        return rtlKeys
+        val chosen = if (near == lineRtl) lineRtl else rtlKeys
+        val text = before.subSequence(start, before.length).toString()
+        // What may follow the bracket: after the opening key its content, on the same keys (and the line's end when
+        // the keys write the line's script); after the closing key the line's end and a letter of the line's script.
+        val keysLetter = if (rtlKeys) "ب" else "x"
+        val followers = when {
+            shown == ')'.code -> listOf("", if (lineRtl) " ب" else " x")
+            rtlKeys == lineRtl -> listOf("", keysLetter)
+            else -> listOf(keysLetter)
+        }
+        return when {
+            draws(text, shown, chosen, followers) -> chosen
+            draws(text, shown, !chosen, followers) -> !chosen
+            else -> chosen
+        }
     }
 
-    /**
-     * The bracket that opened the run of the other direction before the cursor: the one nearest the run, between it and
-     * the last letter of direction [lineRtl]. Null when there is none, or when a bracket stands inside or after the run.
-     */
-    private fun runOpening(before: CharSequence, start: Int, lineRtl: Boolean): Char? {
-        var inRun = false
-        var opening: Char? = null
-        var end = before.length
-        while (end > start) {
-            val code = Character.codePointBefore(before, end)
-            val rtl = strongRtl(code)
-            if (rtl == lineRtl) return opening
-            if (code == '('.code || code == ')'.code) {
-                if (!inRun) return null // after the run's last letter: the run's own bracket
-                if (opening == null) opening = code.toChar()
-            } else if (rtl != null) {
-                if (opening != null) return null // a letter of the run before it: the bracket is inside the run
-                inRun = true
-            }
-            end -= Character.charCount(code)
+    /** The key labelled [shown], writing with [swapped] after [line], draws its label before each of [followers]. */
+    private fun draws(line: String, shown: Int, swapped: Boolean, followers: List<String>): Boolean {
+        val text = line + written(shown, swapped).toChar()
+        return followers.all { after ->
+            val all = text + after
+            val mirrored = java.text.Bidi(all, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).getLevelAt(line.length) % 2 == 1
+            (all[line.length].code == shown) != mirrored
         }
-        return opening
     }
 
     /**
@@ -122,10 +123,10 @@ object MirzaParentheses {
         return false
     }
 
-    /** [text] of a text key with each parenthesis swapped (the same rule, [written], for the brackets in it). */
-    fun writtenText(text: CharSequence): CharSequence =
+    /** [text] of a text key with each parenthesis as its key would write it: «(» swapped by [opening], «)» by [closing]. */
+    fun writtenText(text: CharSequence, opening: Boolean, closing: Boolean): CharSequence =
         if (text.none { it == '(' || it == ')' }) text
-        else String(CharArray(text.length) { i -> written(text[i].code, true).toChar() })
+        else String(CharArray(text.length) { i -> written(text[i].code, if (text[i] == '(') opening else closing).toChar() })
 
     /**
      * [before] (the text before the cursor) ends with an opening parenthesis that has no letter before it in its

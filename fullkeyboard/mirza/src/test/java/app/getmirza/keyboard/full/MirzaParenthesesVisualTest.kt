@@ -9,6 +9,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -109,12 +110,24 @@ class MirzaParenthesesVisualTest {
         Case("report A: the closing key after a typed space, a word after it", "سلام )ب", "سلام (ب", "ب) مالس"),
         Case("report A on the English closing key", "سلام ⇄)⇄ب", "سلام (ب", "ب) مالس"),
         Case("report B: the English closing key right after a Persian word", "سلام⇄)⇄ ب", "سلام( ب", "ب )مالس"),
+        // Review 2 (9 Dec 2026), finding 1: the closing key draws «)» at the line's end and with Persian after it.
+        Case("review 2-1: an English closing key after a Persian bracket and words in both scripts", "سلام (نسخه ⇄beta)", "سلام )نسخه beta(", ")beta هخسن( مالس"),
+        Case("review 2-1: the same with Persian after it", "سلام (نسخه ⇄beta)⇄ خوبی", "سلام )نسخه beta( خوبی", "یبوخ )beta هخسن( مالس"),
+        Case("review 2-1: an English closing key after an English word, no bracket open", "سلام ⇄hi)", "سلام hi(", ")hi مالس"),
+        Case("review 2-1: the same with Persian after it", "سلام ⇄hi)⇄ ب", "سلام hi( ب", "ب )hi مالس"),
+        // Review 2, finding 2: all on the English keys; right at the line's end (and with Persian after it, above).
+        Case("review 2-2: an English pair after a Persian word, at the line's end", "سلام ⇄(hello)", "سلام )hello(", ")hello( مالس"),
     )
 
     @Test
     fun midLineInAnEnglishLine() = checkCases(
-        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی) ب", "ok سلام )خوبی( ب", "ok ب )یبوخ( مالس"),
+        // Review 2: the closing key draws «)» at the line's end and with English after it. With Persian after it, it draws
+        // «(»: «Not mended» in keyboard/PARENTHESES.md.
+        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی)⇄ x", "ok سلام )خوبی) x", "ok یبوخ( مالس) x"),
         Case("report C: Persian brackets after a Latin word", "hi ⇄(ب) د", "hi (ب) د", "hi (ب) د"),
+        Case("review 2-1 mirror: a Persian closing key after a Persian word", "hi ⇄سلام)", "hi سلام)", "hi مالس)"),
+        Case("review 2-1 mirror: the same with English after it", "hi ⇄سلام)⇄ x", "hi سلام) x", "hi مالس) x"),
+        Case("review 2-6: the Persian opening key after a Persian letter closes the bracket open in an English line", "x⇄(ب(", "x(ب)", "x(ب)"),
         startLanguage = "en",
         field = FIRST_LETTER,
     )
@@ -122,10 +135,24 @@ class MirzaParenthesesVisualTest {
     @Test
     fun midLineInAnAddressField() = checkCases(
         Case("report D: Persian keys after a Persian word", "سلام (ب) د", "سلام )ب( د", "د )ب( مالس"),
-        Case("Persian keys after a Persian word that follows a Latin one", "⇄hi ⇄سلام (ب) د", "hi سلام )ب( د", "hi د )ب( مالس"),
+        Case("Persian keys after a Persian word that follows a Latin one", "⇄hi ⇄سلام (ب)⇄ x", "hi سلام )ب) x", "hi ب( مالس) x"),
         field = FIRST_LETTER,
         editor = ParenRig.Field.URI,
     )
+
+    // Review 2, finding 5: a text key holding «)» writes what the closing key writes there.
+    @Test
+    fun aTextKeyHoldingTheClosingBracketWritesWhatTheClosingKeyWrites() {
+        kb.field.appReplace("")
+        kb.open(ParenRig.Field.MULTILINE.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION })
+        rig.letters("fa"); "سلام".forEach { kb.press(it.code) }
+        kb.space()
+        rig.letters("en"); "hi".forEach { kb.press(it.code) }
+        kb.service.onText(rig.keys().first { it.primaryCode == 'h'.code }, ")")
+        kb.idle()
+        assertEquals("سلام hi(", kb.field.value)
+        assertEquals(")hi مالس", BidiReading.visualOrder(kb.field.value, FIRST_LETTER_RTL))
+    }
 
     @Test
     fun legacySetting() = checkCases(

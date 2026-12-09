@@ -1191,7 +1191,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0; autoClosedAt = -1; undoOpenAt = -1
         // پ۱۴ case 14: a text key (not an emoji or a pasted text, which come with no key) follows its brackets' shape too.
-        val written = if (key != null && text != null && text.any { it == '(' || it == ')' } && parenSwapped('('.code, lazy { snapshot(PAREN_LOOK) })) MirzaParentheses.writtenText(text) else text
+        // Each bracket in the text as its own key would write it (review 2 of 9 Dec 2026: «)» is a closing key).
+        val written = if (key != null && text != null && text.any { it == '(' || it == ')' }) {
+            val look = lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) }
+            MirzaParentheses.writtenText(text, parenSwapped('('.code, look), parenSwapped(')'.code, look))
+        } else text
         super.onText(key, written)
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
@@ -1613,8 +1617,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!parenSwapped0() || codeOn) return false
         val now = look.value ?: return false
         if (now.selStart != now.selEnd || now.selStart == here) return false
-        val opened = MirzaParentheses.written('('.code, parenSwapped('('.code, look)).toChar()
+        // The bracket the closing key would write now, and its partner as the open one to look for (review 2: in a mixed
+        // line both keys can write U+0029, and then nothing was ever found open).
         val closed = MirzaParentheses.written(')'.code, parenSwapped(')'.code, look)).toChar()
+        val opened = if (closed == ')') '(' else ')'
         if (!MirzaParentheses.closesInstead(now.before, opened, closed)) return false
         autoClosedAt = now.selStart + 1
         return true
@@ -1648,8 +1654,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /**
      * پ۱۴ case 14, by the line (owner, 9 Dec 2026, reports B–D): the key labelled «(» draws «(» and the key labelled «)»
      * draws «)» where it lands, on every letters page ([MirzaParentheses.swapped]: the line's direction where the
-     * nearest letter before the cursor agrees with it, the letters in use inside a run of the other direction, and the
-     * partner of the bracket that opened such a run for the closing key). [shown] is the key's label, [look] the field
+     * nearest letter before the cursor agrees with it, the letters in use inside a run of the other direction, and for
+     * the closing key the bracket that draws «)» at the line's end). [shown] is the key's label, [look] the field
      * read once for the key. With no letter yet, an ordinary text field follows the letters in use and an address or
      * e-mail field stays left to right (rule 2, case 11). Password, phone, number,
      * card, code fields and code mode write what the key shows. Off by the setting: each key writes what its label means.

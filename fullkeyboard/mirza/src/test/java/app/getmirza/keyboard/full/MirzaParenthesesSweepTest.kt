@@ -76,7 +76,9 @@ class MirzaParenthesesSweepTest {
     /** How the bracket is typed: the key on the symbols page, or the long-press popup of a letter key. */
     private enum class Road { SYMBOLS_KEY, POPUP }
 
-    private val priors = listOf("", "سلام", "hi", "سلام hi", "hi سلام")
+    // Review 2 (9 Dec 2026, finding 3): also an open bracket followed by a stretch of the other script, so the closing
+    // key is swept where its stretch was opened by a bracket, and in Persian before an English stretch.
+    private val priors = listOf("", "سلام", "hi", "سلام hi", "hi سلام", "سلام (hi", "hi (سلام", "سلام (نسخه beta", "سلام (a) (b")
 
     @Test
     fun everyOrdinaryAndAddressField() = sweep(
@@ -97,6 +99,7 @@ class MirzaParenthesesSweepTest {
         prefs.edit().putBoolean(SWAP_PREF, swapPref).apply()
         val failures = ArrayList<String>()
         var rows = 0
+        var notMended = 0
         for (byShape in listOf(true, false)) {
             MirzaParenByKey.set(context, byShape)
             for (kind in kinds) for (lang in listOf("fa", "en")) for (prior in priors) for (gap in gaps) for (road in roads) {
@@ -104,12 +107,13 @@ class MirzaParenthesesSweepTest {
                 for (label in listOf('(', ')')) {
                     val row = one(kind, lang, prior, gap, road, label, byShape) ?: continue
                     rows++
+                    if (row.text.endsWith("NOT MENDED")) notMended++
                     println("SWEEP swapPref=$swapPref ${row.text} | ${row.failure?.let { "FAIL $it" } ?: "ok"}")
                     row.failure?.let { failures += "${row.text}\n    -> $it" }
                 }
             }
         }
-        println("SWEEP rows=$rows failed=${failures.size}")
+        println("SWEEP rows=$rows failed=${failures.size} notMended=$notMended")
         assertTrue("${failures.size} of $rows failed:\n${failures.take(40).joinToString("\n")}", failures.isEmpty())
     }
 
@@ -126,7 +130,7 @@ class MirzaParenthesesSweepTest {
             rig.letters(script)
             if (last && gap == Gap.PICKED) {
                 kb.press(c.code)
-                kb.pick(prior.substringAfterLast(' '))
+                kb.pick(prior.takeLastWhile { it.isLetter() })
             } else kb.press(c.code)
         }
         if (gap == Gap.PICKED && prior.isNotEmpty() && !kb.field.value.endsWith(" ")) return Row("$kind skip: no auto space after pick", null)
@@ -159,23 +163,40 @@ class MirzaParenthesesSweepTest {
         val caret = kb.field.selection
         val at = stored.indexOfLast { it == '(' || it == ')' }
         val typedKeys = prior + (if (gap == Gap.PICKED) "↑" else gap.keys) + label
-        // Review of b4cc47af: a bracket is judged with the text that follows it, typed on the same keys (one letter), not
-        // only as the line's last character. Without a letter before it the line has no direction yet; then the
-        // keyboard's own mark (rule 3) decides what a following Latin letter does, so it is judged as typed.
-        val next = if (prior.any { Character.isLetter(it) }) (if (lang == "fa") "ب" else "x") else ""
-        val judged = stored + next
-        val dir = fieldDirection(judged, at.coerceAtLeast(0), kind, lang)
-        val own = visual(judged, dir)
+        val dir = fieldDirection(stored, at.coerceAtLeast(0), kind, lang)
+        // What the bracket is judged with (reviews of b4cc47af). The closing key: at the line's end AND with a letter of
+        // the line's own script after it (review 2, finding 3: both, not one instead of the other). The opening key: with
+        // its content after it, a letter on the same keys; also at the line's end when those keys write the line's
+        // direction (in a stretch of the other script the end of the line is only a moment while typing). Without a
+        // letter before the bracket the line has no direction yet; the keyboard's own mark (rule 3) decides what a
+        // following Latin letter does, so it is judged as typed.
+        val letter = { rtl: Boolean -> if (rtl) "ب" else "x" }
+        // Case 14b (owner, 7 Dec): the opening key right after a word on the Persian letters of an ordinary field, with a
+        // bracket still open in the line, writes the closing bracket; it is judged as the closing key.
+        val closing14b = label == '(' && gap == Gap.NONE && lang == "fa" && !kind.address &&
+            prior.lastOrNull()?.isLetter() == true && prior.count { it == '(' } > prior.count { it == ')' }
+        val judged = if (closing14b) ')' else label
+        val follows = when {
+            prior.none { Character.isLetter(it) } -> listOf("")
+            judged == ')' -> listOf("", " " + letter(dir))
+            (lang == "fa") == dir -> listOf("", letter(lang == "fa"))
+            else -> listOf(letter(lang == "fa"))
+        }
+        val own = visual(stored + follows.last(), dir)
         val text = "shape=${if (byShape) "on " else "off"} $kind $lang $road $gap composing=$composing | " +
-            "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | next=${show(next)} | " +
-            "RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
-        val failure = check(kind, label, gap, byShape, before, stored, caret, at, dir, judged)
+            "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | " +
+            "after=${follows.joinToString("/") { show(it).ifEmpty { "end" } }} | RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
+        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, dir, follows)
+        // Not mended (PARENTHESES.md): neither bracket draws the label before every follower, so no key choice can.
+        if (failure?.startsWith("the key labelled") == true &&
+            listOf('(', ')').none { c -> follows.all { drawnShape(stored.substring(0, at) + c + stored.substring(at + 1) + it, at, dir) == judged } }
+        ) return Row("$text | NOT MENDED", null)
         return Row(text, failure)
     }
 
     private fun check(
         kind: Kind, label: Char, gap: Gap, byShape: Boolean, before: String, stored: String, caret: Pair<Int, Int>, at: Int, rtl: Boolean,
-        judged: String,
+        follows: List<String>,
     ): String? {
         if (at < 0) return "no bracket written"
         val picked = gap == Gap.PICKED
@@ -188,8 +209,11 @@ class MirzaParenthesesSweepTest {
         if (at != expectedAt) return "bracket at $at, expected $expectedAt"
         if (caret != (stored.length to stored.length)) return "caret $caret, expected ${stored.length}"
         if (!byShape) return if (stored[at] == label) null else "setting off: stored ${stored[at]} for the key «$label»"
-        val drawn = drawnShape(judged, at, rtl)
-        return if (drawn == label) null else "the key labelled «$label» draws «$drawn» in ${show(judged)} (stored ${stored[at]}, ${if (rtl) "rtl" else "ltr"} line, $kind)"
+        for (after in follows) {
+            val drawn = drawnShape(stored + after, at, rtl)
+            if (drawn != label) return "the key labelled «$label» draws «$drawn» in ${show(stored + after)} (stored ${stored[at]}, ${if (rtl) "rtl" else "ltr"} line, $kind)"
+        }
+        return null
     }
 
     /**

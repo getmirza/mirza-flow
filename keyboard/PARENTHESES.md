@@ -77,15 +77,17 @@ cases 9–10 (the app's field, every keyboard).
    left-to-right line each key writes what it shows. With no such letter in the line yet, an ordinary text field
    follows the letters in use (Persian keys: right to left) and an address or e-mail field stays left to right. The
    code page does not read the line: it follows the letters in use.
-   **Inside a stretch of the other direction** (review of b4cc47af, 9 Dec 2026): the line decides only when the letter
-   nearest the cursor has the line's direction; there a bracket is drawn the same whatever follows. After a letter of
-   the other direction (an English stretch in a Persian line, a Persian stretch in an English line) the shape depends
-   on what follows, so the letters in use decide, as before 9 Dec («تابع print(x) را» stays `print(x)`; «ok سلام (خوبی)»
-   on the Persian keys stores U+0029/U+0028). One exception: the closing key, when a bracket opened that stretch
-   (the bracket nearest the stretch, between the line's last letter of its own direction and the stretch; no bracket
-   inside the stretch), writes that bracket's partner, so «سلام (hello) خوبی» with the English closing key stores `سلام )hello( خوبی`. In an address or
-   e-mail field too, inside such a stretch the letters in use decide. `MirzaParentheses.swapped`; one read of the field
-   per bracket key, shared with case 14b. Every road follows the key's identity: a tap, the
+   **Inside a stretch of the other direction** (two reviews of b4cc47af, 9 Dec 2026): the line decides only when the
+   letter nearest the cursor has the line's direction; there a bracket is drawn the same whatever follows. After a
+   letter of the other direction (an English stretch in a Persian line, a Persian stretch in an English line) the
+   shape depends on what follows. The opening key is followed by its content, typed on the same keys, so the letters in
+   use decide, as before 9 Dec («تابع print(x) را» stays `print(x)`). **The closing key draws «)» at the line's end and
+   with a letter of the line's own script after it** (review 2): when the letters' choice does not, by the
+   bidirectional algorithm (`java.text.Bidi`, paired brackets included), the other bracket is written («سلام (نسخه beta»
+   + the English «)» stores `سلام )نسخه beta(`; «hi سلام» + the Persian «)» stores U+0029). A text key holding brackets
+   writes each as its own key would. Case 14b looks for the open partner of what the closing key writes now. In an
+   address or e-mail field too, inside such a stretch the letters in use decide. `MirzaParentheses.swapped`; one read of
+   the field per bracket key, shared with case 14b. Every road follows the key's identity: a tap, the
    «۱۲۳» slide, a long press, the popups, the number row's long press, a text key (each bracket in its text). So the
    key's shape is the shape drawn where it lands, also for the English keys in a Persian line («سلام (hello) خوبی»
    with the English closing key) and for the Persian keys in an English line. The setting «پرانتز مطابق شکل کلید»
@@ -153,6 +155,27 @@ rule 3 is the only one a test showed to be needed and mendable.
 Cost on the key path: one flag check per key and per cursor report. The field is read once when a Latin letter
 follows such a parenthesis (64 characters on Android 12+; the extracted text on Android 8–11, as the whole-word
 backspace reads it), and once per backspace only while the field holds a mark the keyboard wrote in this session.
+
+## Not mended (review 2 of b4cc47af, 9 Dec 2026)
+
+A bracket is a neutral character: its shape and place on the screen depend on the letters on both sides, and the
+keyboard writes it before the letters after it exist. The closing key is made right at the line's end and with the
+line's own script after it. These cases stay wrong, because no stored bracket draws «)» both there and in them:
+
+- More text of the stretch's own script right after the closing bracket: «سلام (hello) world» on the English keys
+  stores `سلام )hello( world`; the closing bracket draws «(» once «world» follows (right at the line's end and before
+  Persian). The mirror: «ok سلام (خوبی) ب» on the Persian keys in an English line stores `ok سلام )خوبی) ب`; the
+  closing bracket draws «(» once «ب» follows (right at the line's end and before English; before 1.0.40 it was the other
+  way round).
+- A second English pair right after the first in a Persian line: «سلام (a) (b) خوبی» on the English keys; once «(b»
+  follows, the first closing bracket stands between two English letters and draws «(».
+- In an English line, a Persian stretch in brackets followed by English («hi سلام (ب) x»): each key draws its own
+  shape, but the opening bracket is drawn inside the Persian stretch, between its words (`hi ب( مالس) x`).
+- A second opening bracket inside a bracketed stretch of the other script: «hi (سلام (» on the Persian keys in an
+  English line. The new bracket pairs with the first one (the bidirectional algorithm pairs brackets, paired brackets
+  rule N0), and neither stored bracket draws «(» there; the keyboard keeps its usual choice. The sweep
+  (MirzaParenthesesSweepTest) prints such rows as `NOT MENDED`: a row is counted so only when no stored bracket draws
+  the key's label before every follower it is judged with; any other wrong shape fails the sweep.
 
 ## Limits (not done, and why)
 
@@ -306,3 +329,8 @@ that the line rule broke brackets inside a stretch of the other direction («ت�
 the same keys after the bracket (when the line already has a letter), and `MirzaParenthesesVisualTest` (`midLine…`)
 types brackets in the middle of lines with text after them and checks the stored text and the screen order of the
 whole line.
+Review 2 (9 Dec 2026): the closing key is now judged at the line's end and with a letter of the line's script after
+it (both); the opening key with a letter on the same keys after it, and also at the line's end when those keys write
+the line's direction. Priors with an open bracket before a stretch of the other script («سلام (hi», «hi (سلام»,
+«سلام (نسخه beta», «سلام (a) (b») are swept too. `ParenModel` states the rule by the drawn result (java.text.Bidi),
+not by the keyboard's steps.

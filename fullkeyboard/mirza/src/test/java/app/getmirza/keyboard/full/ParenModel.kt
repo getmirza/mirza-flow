@@ -33,39 +33,52 @@ object ParenModel {
     }
 
     /**
-     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D; review of b4cc47af): the character
-     * the key that shows [shown] («(» or «)») writes, with [before] the text before the cursor. It must draw its label's
-     * shape where it lands, with the text after it typed on the same keys. A right-to-left line draws U+0029 as «(».
-     * - The letter nearest the cursor has the direction of the line's first letter: the line decides (right to left:
-     *   the key labelled «(» writes U+0029, «)» writes U+0028; left to right: what the key shows).
-     * - It has the other direction (an English stretch in a Persian line, or the reverse): the keys in use decide
-     *   ([rtlKeys]), as before 9 Dec. The closing key, when a bracket stands between the line's last letter of its
-     *   own direction and the stretch (and none inside the stretch), writes the partner of the one nearest the stretch.
+     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D; two reviews of b4cc47af): the
+     * character the key that shows [shown] («(» or «)») writes, with [before] the text before the cursor. Stated by what
+     * the reader sees, through java.text.Bidi (paired brackets included), not by the keyboard's steps (review 2,
+     * finding 4): of U+0028 and U+0029, the one that draws the key's label
+     * - for the opening key, with a letter typed on the same keys after it (its content);
+     * - for the closing key, at the line's end and with a letter of the line's own script after it.
+     * When both draw it, the one that stays at the level of the letter before it (it belongs to that stretch,
+     * «تابع print(x) را»); when neither does, what the keys in use write in a right-to-left or left-to-right line.
      * With no letter with a direction in the line yet, an ordinary text field ([textField]) follows the keys in use and
-     * an [address] or e-mail field stays left to right. The code page does not read the
-     * line: it follows the keys. Password, phone, number and code fields, and the setting off: what the key shows.
+     * an [address] or e-mail field stays left to right. The code page does not read the line: it follows the keys.
+     * Password, phone, number and code fields, and the setting off: what the key shows.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
         settingOn: Boolean = true, codePage: Boolean = false,
     ): Char {
         if (!settingOn || !(textField || address)) return shown
+        val other = when (shown) { '(' -> ')'; ')' -> '('; else -> return shown }
         val keys = rtlKeys && !address
-        val rtl = if (codePage) keys else byLine(shown, before.substringAfterLast('\n'), rtlKeys) ?: keys
-        return if (rtl) when (shown) { '(' -> ')'; ')' -> '('; else -> shown } else shown
+        val line = before.substringAfterLast('\n')
+        val lineRtl = if (codePage) null else lineRtl(before)
+        if (lineRtl == null) return if (keys) other else shown
+        val at = line.length
+        val after = if (shown == '(') listOf(letter(rtlKeys)) else listOf("", " " + letter(lineRtl))
+        val fits = listOf(shown, other).filter { c -> after.all { drawn(line + c + it, at) == shown } }
+        return when (fits.size) {
+            1 -> fits[0]
+            2 -> fits.firstOrNull { c -> sameLevelAsLetterBefore(line + c + after.last(), at) } ?: fits[0]
+            else -> if (rtlKeys) other else shown
+        }
     }
 
-    private fun byLine(shown: Char, line: String, rtlKeys: Boolean): Boolean? {
-        val lineRtl = line.firstNotNullOfOrNull(::dir) ?: return null
-        val near = line.reversed().firstNotNullOf(::dir)
-        if (near == lineRtl) return lineRtl
-        if (shown == ')') {
-            val stretch = line.substring(line.indexOfLast { dir(it) == lineRtl } + 1)
-            val firstLetter = stretch.indexOfFirst { dir(it) != null }
-            val opener = stretch.substring(0, firstLetter).lastOrNull { it == '(' || it == ')' }
-            if (opener != null && stretch.substring(firstLetter).none { it == '(' || it == ')' }) return opener == ')'
-        }
-        return rtlKeys
+    private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"
+
+    private fun level(text: String, at: Int) =
+        java.text.Bidi(text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).getLevelAt(at)
+
+    /** The shape drawn for the bracket at [at]: mirrored at an odd (right-to-left) level. */
+    fun drawn(text: String, at: Int): Char {
+        val c = text[at]
+        return if (level(text, at) % 2 == 0) c else when (c) { '(' -> ')'; ')' -> '('; else -> c }
+    }
+
+    private fun sameLevelAsLetterBefore(text: String, at: Int): Boolean {
+        val letter = (at - 1 downTo 0).firstOrNull { dir(text[it]) != null } ?: return true
+        return level(text, at) == level(text, letter)
     }
 
     /** Where the cursor stands when the opening parenthesis key is pressed: the text before it. */
