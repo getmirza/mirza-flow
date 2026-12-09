@@ -76,14 +76,15 @@ object ParenModel {
      * («Google سرویس (جیمیل) را», «سلام (hello) world»): it is drawn «)», on the same side (the same direction) as the
      * bracket it closes, which is still drawn «(», so the pair stays around its words. The bracket it closes is the
      * last one before it drawn «(» that no later one drawn «)» closes; with none, it goes with the line. First a
-     * bracket alone ([written], then the other), then each with U+200F after it, then each with U+200E.
+     * bracket alone ([written], then the other), then each with U+200F after it, then each with U+200E. No mark where
+     * the app asked for no [suggestions] (a search or user-name box; review of 0f179489): the bracket alone.
      */
     fun typedBy(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        settingOn: Boolean = true, codePage: Boolean = false,
+        settingOn: Boolean = true, codePage: Boolean = false, suggestions: Boolean = true,
     ): String {
         val plain = written(shown, before, rtlKeys, textField, address, settingOn, codePage)
-        if (shown != ')' || !settingOn || !textField || address || codePage) return plain.toString()
+        if (shown != ')' || !settingOn || !textField || address || codePage || !suggestions) return plain.toString()
         val line = before.substringAfterLast('\n')
         val lineRtl = lineRtl(before) ?: return plain.toString()
         val letterRtl = line.lastOrNull { dir(it) != null }?.let { dir(it) } ?: return plain.toString()

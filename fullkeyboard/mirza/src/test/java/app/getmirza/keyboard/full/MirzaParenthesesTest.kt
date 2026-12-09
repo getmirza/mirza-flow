@@ -435,7 +435,7 @@ class MirzaParenthesesTest {
     // ---- no mark where none is needed ----
 
     @Test
-    fun `پ۱۴ no mark is written where the text reads right without one`() {
+    fun `پ۱۴ a mark is written only in the line that does not read right without one`() {
         kb.open(message())
         open(); kb.type("سلام"); close(); kb.space(); kb.type("خوبی"); kb.press(KeyCodes.ENTER) // a line that opens with a Persian word
         kb.type("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.press(KeyCodes.ENTER) // Latin after Persian
@@ -445,8 +445,8 @@ class MirzaParenthesesTest {
         // without a mark before English («سلام (hello) world»): its closing bracket takes U+200F. The other two lines
         // read right without one and carry none.
         assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc$rlm\n(hello) they", text)
-        val lines = text.split('\n')
-        assertFalse("what is copied out carries no mark", (lines[0] + lines[2]).any { it == rlm || it == '‎' })
+        val marks = text.split('\n').map { line -> line.count { it == rlm || it == '‎' } }
+        assertEquals("marks per line: none in the lines that read right, one after the closing bracket of the second", listOf(0, 1, 0), marks)
     }
 
     @Test
@@ -612,6 +612,38 @@ class MirzaParenthesesTest {
         kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
         letters("fa"); open(); english("hello")
         assertEquals("(hello", kb.field.value)
+    }
+
+    /** Review of 0f179489, item 1: a search or user-name box (ordinary text, no suggestions) gets the plain bracket. */
+    @Test
+    fun `پ۱۴ no mark after the closing bracket in a text field that asks for no suggestions`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close()
+        assertEquals("سلام ${po}hello$pc", kb.field.value)
+    }
+
+    // ---- the closing bracket and its mark go together (review of 0f179489, item 3) ----
+
+    private fun closedWithMark() {
+        persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close()
+        assertEquals("سلام ${po}hello$pc$rlm", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ after the keyboard is hidden and shown again one Backspace takes the closing bracket and its mark`() {
+        closedWithMark()
+        kb.reopen()
+        kb.backspace()
+        assertEquals("سلام ${po}hello", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ after text was put in earlier in the line one Backspace takes the closing bracket and its mark`() {
+        closedWithMark()
+        kb.field.appReplace("ای " + kb.field.value)
+        kb.idle()
+        kb.backspace()
+        assertEquals("ای سلام ${po}hello", kb.field.value)
     }
 
     @Test

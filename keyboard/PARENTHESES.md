@@ -95,8 +95,11 @@ cases 9–10 (the app's field, every keyboard).
    characters of one direction the bracket keeps that direction whatever follows. «Google سرویس (جیمیل)» stores
    `Google سرویس )جیمیل(` + U+200F; «سلام (hello)» stores `سلام )hello(` + U+200F; «hi سلام)» stores U+0029 + U+200E.
    No mark where a bracket alone is right («تابع print(x)», a Persian pair, an English pair). The mark is the
-   keyboard's own, as rule 3's: one backspace takes it with its bracket (`deleteMarkedParenthesis`). Never in an
-   address or e-mail field (rule 2) or on the code page. `MirzaParentheses.choice`. In an
+   keyboard's own, as rule 3's. One backspace takes a bracket and the mark right after it together, whoever wrote
+   them and whatever happened since (the keyboard hidden and shown again, text put in earlier in the line), so the
+   mark is never left alone (`deleteMarkedParenthesis`; review of 0f179489). Never in an address or e-mail field
+   (rule 2), on the code page, or in a field without suggestions (the app asked for none, or the person turned them
+   off: a search or user-name box), as for rule 3: the bracket alone there. `MirzaParentheses.choice`. In an
    address or e-mail field too, inside such a stretch the letters in use decide. `MirzaParentheses.swapped`; one read of
    the field per bracket key, shared with case 14b. Every road follows the key's identity: a tap, the
    «۱۲۳» slide, a long press, the popups, the number row's long press, a text key (each bracket in its text). So the
@@ -119,15 +122,16 @@ cases 9–10 (the app's field, every keyboard).
    key writes the closing bracket. An earlier unmatched closing bracket cannot cancel a later opening bracket. If the
    person then presses Backspace (taking that bracket away) and the opening key again, it writes an opening bracket.
    The undo means «I meant to open». A space, a new line or another character after the word cancels it: the opening key opens. The
-   closing key is never changed. The keyboard remembers one place (`autoClosedAt`, `undoOpenAt`), checked against the
+   closing key is never changed. Where that bracket takes a direction mark (rule 1), the Backspace takes both and the
+   undo holds the same (review of 0f179489). The keyboard remembers one place (`autoClosedFrom`, `autoClosedAt`, `undoOpenAt`), checked against the
    cursor when the key is pressed, and reads the field once, only for the opening key. It holds with the setting on and
    off, on every road of the opening key except a text key. Not in password, address, e-mail, phone, number, card or
    code fields (rule 2), not on the English keys, not on the code page (code opens a bracket after a name: `f(g(`).
 2. **Outside ordinary text the key writes what it shows.** Password, phone, number, card and one-time-code fields and
    code mode hold no Persian sentence; nothing is swapped there. An address or e-mail field is the same until its line
    is right to left (a Persian search in an address bar, case 11): then rule 1 holds there too. No mark is ever
-   written in any of these fields.
-3. **One mark, in one place.** When the opening key of the Persian keys (its identity, the key labelled «(»; the character
+   written in any of these fields, nor in a text field without suggestions (rules 1 and 3).
+3. **The mark before an opening bracket at a line's start.** When the opening key of the Persian keys (its identity, the key labelled «(»; the character
    it stored is U+0029 now) is the first thing with a direction
    in its line, and the next character is a Latin letter (typed or swiped), a right-to-left mark (U+200F) is written
    before that parenthesis. Without it the Latin letter is the line's first letter and the whole line turns left to
@@ -143,10 +147,12 @@ cases 9–10 (the app's field, every keyboard).
      often holds a code, a user name or a search word, and a hidden character there does harm.
    - Not where the app does not tell the place of the cursor: the mark could not be known again for rule 4.
 4. **Backspace takes the keyboard's own mark with its parenthesis** in one press, so no invisible character is left
-   behind. The keyboard remembers the place of each mark it wrote, for the input session it wrote it in
-   (`MirzaParentheses.OwnMarks`). A mark the person, a paste or the app wrote is never deleted with its
-   parenthesis: it goes as an ordinary character, one press each.
-5. No left-to-right mark (U+200E) is ever written.
+   behind. For rule 3's mark (before an opening bracket) the keyboard remembers the place of each mark it wrote, for
+   the input session it wrote it in (`MirzaParentheses.OwnMarks`); a mark the person, a paste or the app wrote there
+   is never deleted with its parenthesis: it goes as an ordinary character, one press each. A bracket followed by a
+   mark (rule 1's mark after a closing bracket) is always one unit for Backspace, whoever wrote it.
+5. Two marks exist: U+200F before an opening bracket at a line's start (rule 3), and U+200F or U+200E right after a
+   closing bracket where no bracket alone is right (rule 1). No other mark is written.
 6. The edit that writes or deletes the mark is announced to the engine first (`markExpectingSelectionUpdate`), and
    goes through the edit connection, so the app's late cursor reports of it are taken for the keyboard's own and
    the Latin word that follows stays composed (tests with late reports; see "Checked" below for the emulator).
@@ -159,9 +165,11 @@ cases 9–10 (the app's field, every keyboard).
    bar after an opening bracket never had a space before it; a test now guards that. The mark of rule 3 is still
    written for a swiped Latin word (`MirzaParentheses.opens`, hook `isGestureJoinedTo` in the swipe engine).
 
-Why this and not more: with paired brackets in the layout algorithm, every other case in the table is already right
-without a mark, and a mark that is not needed is a stray character in what the person copies or sends. The mark of
-rule 3 is the only one a test showed to be needed and mendable.
+Why this and not more: with paired brackets in the layout algorithm, most cases in the table are already right
+without a mark, and a mark that is not needed is a stray character in what the person copies or sends. A mark is
+written only where a test showed no bracket alone to be right: rule 3's before an opening bracket, and rule 1's after
+a closing bracket (1.0.41). Neither is written in password, address, e-mail or no-suggestion fields, or on the code
+page.
 
 Cost on the key path: one flag check per key and per cursor report. The field is read once when a Latin letter
 follows such a parenthesis (64 characters on Android 12+; the extracted text on Android 8–11, as the whole-word

@@ -186,7 +186,8 @@ class MirzaParenthesesSweepTest {
         val judged = if (closing14b) ')' else label
         // Review 3 of ae70ac73: in ordinary text the closing key is also judged before a letter of either script and
         // after a full stop («Google سرویس (جیمیل) را», «. بله»): it may write a direction mark after the bracket for that.
-        val marks = byShape && !kind.address
+        // No mark where the app asked for no suggestions (review of 0f179489), as for rule 3.
+        val marks = byShape && !kind.address && kind != Kind.NO_SUGGESTIONS
         val follows = when {
             prior.none { Character.isLetter(it) } -> listOf("")
             judged == ')' && marks -> listOf("", " ب", " x", ". ب", ". x")

@@ -150,7 +150,7 @@ class MirzaParenthesesMatrixTest {
                     rig.show(lang, page)
                     val want = place.prefix + ParenModel.typedBy(
                         road.ch, place.prefix, rtlKeys = lang != "en", textField = field.textKind, address = field.address,
-                        settingOn = rig.parenByKey, codePage = page == Page.CODE,
+                        settingOn = rig.parenByKey, codePage = page == Page.CODE, suggestions = field != ParenRig.Field.NO_SUGGESTIONS,
                     )
                     try { road.type() } catch (gone: ParenRig.RoadGone) { f.check(false) { "${cfg.name} | ${road.name} | $field | $place | ${gone.message}" }; continue }
                     val text = kb.field.value
@@ -207,7 +207,7 @@ class MirzaParenthesesMatrixTest {
         val code = set.page == Page.CODE
         val openCh = ParenModel.written('(', place.prefix, rtlKeys, textKind, field.address, rig.parenByKey, code)
         val closeBefore = place.prefix + (if (marked) ParenModel.RLM.toString() else "") + openCh + word.text
-        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code)
+        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code, suggestions = field != ParenRig.Field.NO_SUGGESTIONS)
         var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text, openCh, closeCh)
         // The swipe engine may leave one space after a swiped word that a closing key then writes behind the bracket
         // («(they) »). That is the swipe's auto-space, not the parentheses rule: it is accepted, noted, and followed.
