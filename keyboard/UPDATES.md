@@ -391,3 +391,29 @@ Emulator test (debug builds): serve a folder holding `packs/manifest.json`, the 
 `adb shell run-as app.getmirza.keyboard.full sh -c 'echo http://10.0.2.2:8765/ > files/packs_test_url'` and force-stop
 the app. Open the keyboard (the look), wait for the download on Wi-Fi, force-stop again: the pack is used from that
 next start. Remove the file after the test.
+
+## 10. Store release gate (U3, owner 9 Dec 2026)
+
+Owner's order: every store release is tested and checked before it goes to Cafe Bazaar or Myket. The check is
+`scripts/verify-store-apk.sh <apk> <bazaar|myket> [versionName versionCode]` (without the version it reads
+`fullkeyboard/mirza/build.gradle`). It reads only the finished, signed APK (`dexdump`, `aapt2`, `apksigner`), prints
+PASS or FAIL for every check and exits 1 when any check fails. It never prints a key.
+
+| Check | The APK must have |
+|---|---|
+| a | `lib/arm64-v8a/libqalam_tinyasr.so` (the offline Persian engine) |
+| b | `rizeh-v15` and `models/shenava-rizeh-v15` in `OfflineModels`, named twice (catalog entry and Persian default), the label «پیشنهادی», `ModelRuntime.TINYASR` |
+| c | package `app.getmirza.keyboard`, the expected versionName and versionCode (badging and BuildConfig) |
+| d | a valid signature by the one release certificate (SHA-256 `43293f45…3663f`) |
+| e | BuildConfig `IN_APP_UPDATE=false`, `STORE` = the store, `UPDATE_CHANNEL="stable"`, `DEBUG=false`; Myket: `MYKET_RSA_KEY` set |
+| f | no `REQUEST_INSTALL_PACKAGES` or `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, no update or install receiver of the app |
+| g | the three plan SKUs; no «خرید سکه» string; the store's purchase screen never uses `CoinPacks`; only its own store's billing (Myket: `IabHelper`, its screen and permission; Bazaar: Poolakey and its screen) |
+| h | no `getmirza.ir/dashboard/billing` link |
+
+How it runs: a store build (`-Pstore=bazaar|myket :mirza:assembleRelease`) is finalized by `:mirza:checkStoreApk`, so
+a failed check fails the build. The store build job copies an APK to `~/store-builds/keyboard-full/` only after the
+gate passed. `OfflineModelChoiceTest` (`release gate - Rizeh 1_5 is the Persian default and first choice on arm64`)
+fails before a build when Rizeh 1.5 stops being the Persian default on arm64.
+
+What the gate cannot see: that Rizeh really transcribes on a phone, and what the store's reviewers accept.
+`CoinPacks` itself stays in the code (the site build sells coin packs; old Myket coin purchases are still restored).

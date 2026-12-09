@@ -284,3 +284,18 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
 afterEvaluate {
     tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic }
 }
+
+// Store release gate (owner, 9 Dec: every release is tested and checked before it goes to a store): the signed store
+// APK is checked by ../scripts/verify-store-apk.sh as soon as it is assembled, and a failed check fails the build
+// (keyboard/UPDATES.md, "Store release gate").
+def checkStoreApk = tasks.register('checkStoreApk', Exec) {
+    group = 'verification'
+    description = 'Run the store release gate on the signed store APK.'
+    commandLine rootProject.file('../scripts/verify-store-apk.sh'),
+            layout.buildDirectory.file('outputs/apk/release/mirza-release.apk').get().asFile, store,
+            android.defaultConfig.versionName, android.defaultConfig.versionCode
+    environment 'ANDROID_HOME', android.sdkDirectory.absolutePath
+}
+afterEvaluate {
+    if (store && !lmTest) tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkStoreApk }
+}
