@@ -547,6 +547,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
+        viewField = attribute.packageName to attribute.fieldId
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
         if (builtLook != null && builtLook != MirzaLook.key(this)) {
@@ -614,6 +615,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         lifecycle.startInput(restarting, SystemClock.elapsedRealtime())
+        startedInfo = attribute
         discardRewrite()
         if (attribute?.packageName != fieldDigits.field.packageName) toneFlush() // K3: the typing belongs to the app it was typed in
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
@@ -1641,7 +1643,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // line both keys can write U+0029, and then nothing was ever found open).
         val closing = parenChoice(')'.code, look)
         // Which bracket is open is read by the line's own direction, its first letter's (report B, 10 Dec 2026: in a
-        // browser field the closing key may write the other bracket so that it draws right under both layouts).
+        // web page's multi-line box the closing key may write the other bracket so that it draws right under both layouts).
         val own = parenChoice(')'.code, look, web = false)
         val closed = MirzaParentheses.written(')'.code, own.swapped).toChar()
         val opened = if (closed == ')') '(' else ')'
@@ -1704,7 +1706,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val fallback = MirzaParentheses.Choice(!address && rtlKeys, null)
         if (codePageOpen) return fallback
         val marks = !address && isPredictionOn() && !appAskedNoSuggestions
-        val ltrBox = web && marks && MirzaParentheses.mayDrawLeftToRight(fieldDigits.field.packageName, currentInputEditorInfo?.inputType ?: 0)
+        val ltrBox = web && marks && MirzaParentheses.mayDrawLeftToRight(currentInputEditorInfo?.inputType ?: 0)
         return look?.value?.before?.let { MirzaParentheses.choice(it, shown, rtlKeys, marks, ltrBox) } ?: fallback
     }
 
@@ -3270,15 +3272,27 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * password, a field whose app asked for no suggestions (where that is honoured), a sensitive field, a field that is
      * not plain text, in code mode or with suggestions turned off in the settings.
      */
+    /** The field of the last onStartInput, shown or not, for [healPredictions]. */
+    private var startedInfo: EditorInfo? = null
+    /** The field (package, field id) of the last onStartInputView, for [healPredictions]. */
+    private var viewField: Pair<String?, Int>? = null
+    /** The input session that sent the last self-heal event: one event per session at most. */
+    private var healEventSession = -1
+
     private fun healPredictions(trigger: String) {
         if (super.isPredictionOn() || codeOn || !isShowSuggestionsEnabled() || !currentInputStarted) return
-        val info = currentInputEditorInfo ?: return
+        // Review of 18a7f8cb: only with the keys on the screen (not hardware keys with the view hidden), and only in the
+        // field the view last started in (hypothesis 1 restarts the same field; another field waits for its own start).
+        if (!isInputViewShown()) return
+        val info = startedInfo ?: return
+        if (viewField != (info.packageName to info.fieldId)) return
         val field = fieldDigits.field
         if (field.kind != FieldKind.TEXT || field.sensitive || !predictionsBelongIn(info)) return
         mirzaRestorePredictionOn()
         if (!super.isPredictionOn()) return
         MirzaTouchBias.shared.fieldAllows = MirzaTouchBias.allows(field.kind, isPredictionOn())
-        if (keepsNothing()) return
+        if (keepsNothing() || healEventSession == inputSession) return
+        healEventSession = inputSession
         val now = SystemClock.elapsedRealtime()
         app.getmirza.qalam.AppLog.d("predictions", "restored trigger=$trigger inputType=0x${Integer.toHexString(info.inputType)} lifecycle=${lifecycle.order()}")
         Monitoring.event(MirzaPredictionHeal.EVENT, MirzaPredictionHeal.props(trigger, field.kind, info.inputType, lifecycle.props(now)))

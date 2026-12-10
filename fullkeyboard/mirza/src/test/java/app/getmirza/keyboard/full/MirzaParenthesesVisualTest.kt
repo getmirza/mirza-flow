@@ -1,6 +1,7 @@
 package app.getmirza.keyboard.full
 
 import android.content.Context
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.full.BidiReading.Field.FIRST_LETTER
@@ -129,14 +130,15 @@ class MirzaParenthesesVisualTest {
     @Test
     fun midLineInAnEnglishLine() = checkCases(
         // Review 3 of ae70ac73: the closing bracket takes U+200F, so it is right before English (review 2) and before
-        // Persian (the case as it was first written, restored).
-        Case("2: Persian keys in a line that starts with a Latin word, then English", "ok ⇄سلام (خوبی)⇄ x", "ok سلام )خوبی(\u200F x", "ok )یبوخ( مالس x"),
-        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی) ب", "ok سلام )خوبی(\u200F ب", "ok ب )یبوخ( مالس"),
+        // Persian (the case as it was first written, restored). Report B (10 Dec): the opening one takes it too, so it
+        // draws «(» before its content is typed.
+        Case("2: Persian keys in a line that starts with a Latin word, then English", "ok ⇄سلام (خوبی)⇄ x", "ok سلام )\u200Fخوبی(\u200F x", "ok )یبوخ( مالس x"),
+        Case("2: Persian keys in a line that starts with a Latin word", "ok ⇄سلام (خوبی) ب", "ok سلام )\u200Fخوبی(\u200F ب", "ok ب )یبوخ( مالس"),
         // Review 3, finding 1: a Persian sentence that starts with a Latin name («Google» where the field capitalises; this
         // test field does not, and a capital letter has the same direction).
-        Case("review 3-1: a Persian sentence after a Latin name, at the line's end", "google ⇄سرویس (جیمیل)", "google سرویس )جیمیل(\u200F", "google )لیمیج( سیورس"),
-        Case("review 3-1: the same with Persian after it", "google ⇄سرویس (جیمیل) را معرفی کرد", "google سرویس )جیمیل(\u200F را معرفی کرد", "google درک یفرعم ار )لیمیج( سیورس"),
-        Case("review 3-2: the Persian opening key after the word closes the bracket open there", "google ⇄سرویس (جیمیل(", "google سرویس )جیمیل(\u200F", "google )لیمیج( سیورس"),
+        Case("review 3-1: a Persian sentence after a Latin name, at the line's end", "google ⇄سرویس (جیمیل)", "google سرویس )\u200Fجیمیل(\u200F", "google )لیمیج( سیورس"),
+        Case("review 3-1: the same with Persian after it", "google ⇄سرویس (جیمیل) را معرفی کرد", "google سرویس )\u200Fجیمیل(\u200F را معرفی کرد", "google درک یفرعم ار )لیمیج( سیورس"),
+        Case("review 3-2: the Persian opening key after the word closes the bracket open there", "google ⇄سرویس (جیمیل(", "google سرویس )\u200Fجیمیل(\u200F", "google )لیمیج( سیورس"),
         Case("report C: Persian brackets after a Latin word", "hi ⇄(ب) د", "hi (ب) د", "hi (ب) د"),
         Case("review 2-1 mirror: a Persian closing key after a Persian word", "hi ⇄سلام)", "hi سلام)\u200E", "hi مالس)"),
         Case("review 2-1 mirror: the same with English after it", "hi ⇄سلام)⇄ x", "hi سلام)\u200E x", "hi مالس) x"),
@@ -179,14 +181,14 @@ class MirzaParenthesesVisualTest {
         rig.letters("fa"); "جیمیل".forEach { kb.press(it.code) }
         rig.show("fa", ParenRig.Page.SYMBOLS_1); kb.press(rig.keys().first { it.label?.toString() == ")" }.primaryCode)
         val stored = kb.field.value
-        assertEquals("google سرویس )جیمیل(\u200F", stored)
+        assertEquals("google سرویس )\u200Fجیمیل(\u200F", stored)
         for (after in listOf("", " را معرفی کرد", ". بله", " world")) {
             val line = stored + after
             assertEquals("opening bracket in «$line»", '(', BidiReading.shape(line, line.indexOf(')'), FIRST_LETTER))
             assertEquals("closing bracket in «$line»", ')', BidiReading.shape(line, line.indexOf('('), FIRST_LETTER))
         }
         kb.backspace()
-        assertEquals("one backspace takes the bracket with its mark", "google سرویس )جیمیل", kb.field.value)
+        assertEquals("one backspace takes the bracket with its mark", "google سرویس )\u200Fجیمیل", kb.field.value)
     }
 
     // Review 2, finding 5: a text key holding «)» writes what the closing key writes there.
@@ -205,58 +207,88 @@ class MirzaParenthesesVisualTest {
         assertEquals("one backspace takes the bracket with its mark", "سلام hi", kb.field.value)
     }
 
-    // Owner, 10 Dec 2026 (report B on 1.0.41): in T3 Code, a web chat editor laid out left to right (no `dir`), the key
-    // labelled «(» after «سلام » drew «)» until the next word. In a browser field the line may be drawn left to right
-    // (no `dir`) or by its first letter (`dir=auto`); the keyboard cannot see which, so the bracket must draw its label
-    // under both. No bare bracket does at the line's end: the bracket takes U+200F after it (one Backspace takes both).
+    // Owner, 10 Dec 2026 (report B on 1.0.41): in a web page's multi-line box laid out left to right (no `dir`), the key
+    // labelled «(» after «سلام » drew «)» until the next word. Such a box may draw a line left to right (no `dir`) or by
+    // its first letter (`dir=auto`); the keyboard cannot see which, so the bracket must draw its label under both. No bare
+    // bracket does at the line's end: the bracket takes U+200F after it (one Backspace takes both).
     private val webLtr = listOf(
         Case("web: opening after a word and a space", "سلام (", "سلام )\u200F", "( مالس"),
         Case("web: a pair after a word", "سلام (خوبی)", "سلام )\u200Fخوبی(\u200F", ")یبوخ( مالس"),
         Case("web: the opening key closes the open bracket (case 14b)", "سلام (خوبی(", "سلام )\u200Fخوبی(\u200F", ")یبوخ( مالس"),
         // After a Latin word the first letter's layout decides (PARENTHESES.md, «Limits»): the bracket of any field.
+        // These two rows are drawn differently by the two layouts (the space, the Latin word), so only their stored text is
+        // checked here; the other rows are drawn the same by both.
         Case("web: 14b after a Latin word in the brackets", "سلام (⇄hi⇄(", "سلام )\u200Fhi(\u200F", "?"),
         Case("web: Backspace takes the opening bracket with its mark", "سلام (⌫", "سلام ", "?"),
         Case("web: Backspace takes the closing bracket with its mark", "سلام (خوبی)⌫", "سلام )\u200Fخوبی", "یبوخ( مالس"),
     )
 
-    @Test
-    fun webBoxLaidOutLeftToRight() = checkCases(*webLtr.toTypedArray(), field = BidiReading.Field.LEFT_TO_RIGHT, pkg = "com.android.chrome")
+    private val webBox = InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
 
     @Test
-    fun webBoxLaidOutByItsFirstLetter() = checkCases(*webLtr.toTypedArray(), field = FIRST_LETTER, pkg = "com.android.chrome")
+    fun webBoxLaidOutLeftToRight() = checkCases(*webLtr.toTypedArray(), field = BidiReading.Field.LEFT_TO_RIGHT, pkg = "com.android.chrome", extra = webBox)
 
-    // An app field (not a browser) follows Android's default, the line's first letter: no mark, as before.
     @Test
-    fun appFieldKeepsTheBareBracket() = checkCases(
-        Case("app: opening after a word and a space", "سلام (", "سلام )", "( مالس"),
-        Case("app: a pair after a word", "سلام (خوبی)", "سلام )خوبی(", ")یبوخ( مالس"),
+    fun webBoxLaidOutByItsFirstLetter() = checkCases(*webLtr.toTypedArray(), field = FIRST_LETTER, pkg = "com.android.chrome", extra = webBox)
+
+    // Review of 18a7f8cb: the Android System WebView gives the same field kind in any app.
+    @Test
+    fun webViewBoxInAnotherAppTakesTheMark() = checkCases(*webLtr.take(2).toTypedArray(), field = BidiReading.Field.LEFT_TO_RIGHT, pkg = "org.telegram.messenger", extra = webBox)
+
+    // A native field follows Android's default, the line's first letter: no mark, also in a browser's own native field
+    // (Chrome's address bar is one) and in a web page's one-line field.
+    @Test
+    fun appFieldKeepsTheBareBracket() {
+        val app = arrayOf(
+            Case("app: opening after a word and a space", "سلام (", "سلام )", "( مالس"),
+            Case("app: a pair after a word", "سلام (خوبی)", "سلام )خوبی(", ")یبوخ( مالس"),
+        )
+        checkCases(*app, field = FIRST_LETTER)
+        checkCases(*app, field = FIRST_LETTER, pkg = "com.android.chrome")
+        checkCases(*app, field = FIRST_LETTER, pkg = "com.android.chrome", editor = ParenRig.Field.TEXT, extra = webBox)
+    }
+
+    // Owner, 10 Dec 2026 (report B, seen on the emulator in a copy of T3 Code's composer: a native EditText, text,
+    // multi-line, laid out by its first letter). A line that starts with a Latin word (a file chip «@AGENTS.md», an English
+    // word) is drawn left to right; the opening key after «سلام» drew «)» until its content was typed. Now it takes
+    // U+200F and draws «(» at once.
+    @Test
+    fun theOpeningKeyAfterAStretchOfTheOtherScriptDrawsItsShapeAtOnce() = checkCases(
+        Case("T3: opening after a Persian word in a line that starts with a chip", "سلام (", "@AGENTS.md سلام )\u200F", "@AGENTS.md ( مالس", before = "@AGENTS.md "),
+        Case("T3: a pair there", "سلام (خوبی)", "@AGENTS.md سلام )\u200Fخوبی(\u200F", "@AGENTS.md )یبوخ( مالس", before = "@AGENTS.md "),
+        Case("T3: Backspace takes the opening bracket with its mark", "سلام (⌫", "@AGENTS.md سلام ", "@AGENTS.md مالس ", before = "@AGENTS.md "),
+        // The English keys after a Latin word in a Persian line keep the bare bracket («print(x)», review of b4cc47af).
+        Case("English keys after a Latin word in a Persian line", "سلام ⇄hi (x)", "سلام hi (x)", "hi (x) مالس"),
         field = FIRST_LETTER,
+        pkg = "com.t3tools.t3code",
     )
 
-    // No mark where rule 2 and rule 3 write none, in a browser too: password, address, e-mail, a field that asked for no
-    // suggestions (where the engine honours it).
+    // No mark where rule 2 and rule 3 write none: password, address, e-mail, a field that asked for no suggestions
+    // (where the engine honours it), in a web box and after a stretch of the other script too.
     @Test
-    fun webAddressFieldTakesNoMark() = checkCases(
-        Case("web address: opening after a Persian word", "سلام (", "سلام )", "?"),
-        field = FIRST_LETTER,
-        editor = ParenRig.Field.URI,
-        pkg = "com.android.chrome",
-    )
+    fun webAddressFieldTakesNoMark() {
+        checkCases(Case("web address: opening after a Persian word", "سلام (", "سلام )", "( مالس"), field = FIRST_LETTER, editor = ParenRig.Field.URI, pkg = "com.android.chrome", extra = webBox)
+        checkCases(Case("e-mail: opening after a Persian word", "سلام (", "سلام )", "( مالس"), field = FIRST_LETTER, editor = ParenRig.Field.EMAIL, pkg = "com.android.chrome")
+        checkCases(Case("no suggestions: after a chip, no mark, so «)» until the content is typed", "سلام (", "@a سلام )", "@a مالس )", before = "@a "), field = FIRST_LETTER, editor = ParenRig.Field.NO_SUGGESTIONS, pkg = "com.t3tools.t3code")
+    }
 
     // Owner, 10 Dec 2026 (fix 2): case 14b looks for a bracket still open in the line. A bracket typed on the English keys
     // inside a Latin stretch, a list number («1)») and a smiley («:)») are not open brackets of a Persian sentence.
     @Test
     fun theOpeningKeyIsNotFooledByBracketsThatOpenNothing() = checkCases(
-        Case("a Latin call earlier in the line", "سلام ⇄f(x)⇄ خوبی(", "سلام f(x) خوبی)", "?"),
-        Case("English words in brackets on the English keys", "سلام ⇄see (this) now⇄ خوبی(", "سلام see (this) now خوبی)", "?"),
-        Case("a smiley", "(", "سلام :) خوبی)", "?", before = "سلام :) خوبی"),
-        Case("a smiley with a nose", "(", "سلام :-) خوبی)", "?", before = "سلام :-) خوبی"),
-        Case("a list number, Latin digit", "(", "1) سلام)", "?", before = "1) سلام"),
-        Case("a list number, Persian digit", "(", "۱) سلام)", "?", before = "۱) سلام"),
-        Case("a Latin stretch in brackets that the app wrote", "(", "سلام (see this) خوبی)", "?", before = "سلام (see this) خوبی"),
+        Case("a Latin call earlier in the line", "سلام ⇄f(x)⇄ خوبی(", "سلام f(x) خوبی)", "(یبوخ f(x) مالس"),
+        Case("English words in brackets on the English keys", "سلام ⇄see (this) now⇄ خوبی(", "سلام see (this) now خوبی)", "(یبوخ see (this) now مالس"),
+        Case("a smiley", "(", "سلام :) خوبی)", "(یبوخ (: مالس", before = "سلام :) خوبی"),
+        Case("a smiley with a nose", "(", "سلام :-) خوبی)", "(یبوخ (-: مالس", before = "سلام :-) خوبی"),
+        Case("a list number, Latin digit", "(", "1) سلام)", "(مالس (1", before = "1) سلام"),
+        Case("a list number, Persian digit", "(", "۱) سلام)", "(مالس (۱", before = "۱) سلام"),
+        Case("a second list number after a space", "(", "۱) سلام ۲) خوب)", "(بوخ (۲ مالس (۱", before = "۱) سلام ۲) خوب"),
+        Case("a Latin stretch in brackets that the app wrote", "(", "سلام (see this) خوبی)", "(یبوخ (see this) مالس", before = "سلام (see this) خوبی"),
         // The rule itself still holds after such brackets.
-        Case("a real bracket after a Latin call still closes", "سلام ⇄f(x)⇄ (ب(", "سلام f(x) )ب(", "?"),
-        Case("a real bracket after a smiley still closes", "(ب(", "سلام :) )ب(", "?", before = "سلام :) "),
+        Case("a real bracket after a Latin call still closes", "سلام ⇄f(x)⇄ (ب(", "سلام f(x) )ب(", ")ب( f(x) مالس"),
+        Case("a real bracket after a smiley still closes", "(ب(", "سلام :) )ب(", ")ب( (: مالس", before = "سلام :) "),
+        // Review of 18a7f8cb: digits followed at once by a bracket and a word are not a list number: the bracket is open.
+        Case("a year and an open bracket", "(", "در ۱۴۰۳)شمسی(", ")یسمش(۱۴۰۳ رد", before = "در ۱۴۰۳)شمسی"),
     )
 
     @Test
@@ -275,12 +307,17 @@ class MirzaParenthesesVisualTest {
         byShape: Boolean = true,
         editor: ParenRig.Field = ParenRig.Field.MULTILINE,
         pkg: String? = null,
+        extra: Int = 0,
     ) {
         MirzaParenByKey.set(context, byShape)
         val failures = mutableListOf<String>()
         for (case in cases) {
             kb.field.appReplace(case.before)
-            kb.open(editor.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION; if (pkg != null) packageName = pkg })
+            kb.open(editor.info().apply {
+                imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
+                inputType = inputType or extra
+                if (pkg != null) packageName = pkg
+            })
             var lang = startLanguage
             rig.letters(lang)
             for (key in case.keys) {

@@ -59,7 +59,8 @@ class MirzaParenthesesSweepTest {
         TEXT(EditorInfo.TYPE_CLASS_TEXT),
         MULTILINE(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES),
         SHORT_MESSAGE(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_SHORT_MESSAGE),
-        WEB_EDIT_TEXT(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT),
+        // A web page's multi-line box (a textarea or a contenteditable), as Chromium describes it.
+        WEB_EDIT_TEXT(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE),
         NO_SUGGESTIONS(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS),
         URL(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI, address = true),
         EMAIL(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, address = true),
@@ -197,23 +198,32 @@ class MirzaParenthesesSweepTest {
         // first letter alone, as in any field.
         val nearRtl = prior.lastOrNull { Character.isLetter(it) }?.let { Character.getDirectionality(it) != Character.DIRECTIONALITY_LEFT_TO_RIGHT }
         val layouts = if (web && dir && nearRtl == true) listOf(true, false) else listOf(dir)
+        // Report B in T3 Code (10 Dec): the opening key after a letter of the other direction draws its label at once, at
+        // the line's end too, with a mark after it where no bare bracket does (rule 3's fields).
+        // Only the Persian keys after a Persian word in a line drawn left to right; the English keys after a Latin word in a
+        // Persian line keep the bare bracket («print(x)»). Inside a bracket still open no form with U+200F mends it.
+        val mixedOpen = marks && judged == '(' && lang == "fa" && nearRtl == true && !dir
         val follows = when {
             prior.none { Character.isLetter(it) } -> listOf("")
             judged == ')' && marks -> listOf("", " ب", " x", ". ب", ". x")
             judged == ')' -> listOf("", " " + letter(dir))
-            (lang == "fa") == dir -> listOf("", letter(lang == "fa"))
+            (lang == "fa") == dir || mixedOpen -> listOf("", letter(lang == "fa"))
             else -> listOf(letter(lang == "fa"))
         }
         val own = visual(stored + follows.last(), dir)
         val text = "shape=${if (byShape) "on " else "off"} $kind $lang $road $gap composing=$composing | " +
             "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | " +
             "after=${follows.joinToString("/") { show(it).ifEmpty { "end" } }} | RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
-        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, layouts, follows, marks, web)
+        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, layouts, follows, marks, web || mixedOpen)
         // Not mended (PARENTHESES.md): no bracket, alone or with a direction mark after it, draws the label before every
         // follower, so no key choice can. Only the documented case may be so: an opening key inside an open bracket.
         val rest = stored.substring(at + 1).let { if (it.firstOrNull() == RLM || it.firstOrNull() == LRM) it.drop(1) else it }
         // The forms the key can write: either bracket; the closing key also with either mark after it.
-        val forms = if (judged == ')' || layouts.size > 1) listOf("(", ")", "($RLM", ")$RLM", "($LRM", ")$LRM") else listOf("(", ")")
+        val forms = when {
+            judged == ')' || layouts.size > 1 -> listOf("(", ")", "($RLM", ")$RLM", "($LRM", ")$LRM")
+            mixedOpen -> listOf("(", ")", "($RLM", ")$RLM")
+            else -> listOf("(", ")")
+        }
         if (failure?.startsWith("the key labelled") == true &&
             forms.none { form -> layouts.all { rtl -> follows.all { drawnShape(stored.substring(0, at) + form + rest + it, at, rtl) == judged } } }
         ) {

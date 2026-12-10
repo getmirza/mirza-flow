@@ -162,6 +162,80 @@ class MirzaPredictionSelfHealTest {
         assertEquals(events.toString(), 0, events.count { it.startsWith(MirzaPredictionHeal.EVENT) })
     }
 
+    private fun healEvents() = events.count { it.startsWith(MirzaPredictionHeal.EVENT) }
+
+    @Test
+    fun `an incognito field gets predictions back but sends no event`() {
+        val incognito = chat().apply { imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+        kb.open(incognito)
+        val atStart = kb.service.isPredictionOnForTests()
+        finishViewThenRestartWithoutView(incognito)
+        kb.type("سل")
+        assertEquals("as at the start of the field", atStart, kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `an e-mail field never gets predictions back`() {
+        val email = EditorInfo().apply { packageName = "com.android.chrome"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        kb.open(email)
+        finishViewThenRestartWithoutView(email)
+        kb.type("ab")
+        assertFalse(kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `suggestions turned off in the settings stay off`() {
+        SharedPrefsHelper.setPrefsValue(R.string.settings_key_show_suggestions, false)
+        kb.idle()
+        kb.open(chat())
+        finishViewThenRestartWithoutView(chat())
+        kb.type("سل")
+        assertFalse(kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `a restart into another field waits for that field's own start`() {
+        kb.open(chat().apply { fieldId = 1 })
+        kb.service.onFinishInputView(true)
+        kb.service.onFinishInput()
+        kb.service.onStartInput(chat().apply { fieldId = 2 }, false)
+        kb.idle()
+        kb.type("سل")
+        assertFalse("another field: no self-heal", kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `hardware keys with the keyboard hidden do not turn predictions on`() {
+        kb.open(chat())
+        finishViewThenRestartWithoutView(chat())
+        kb.service.hideWindow()
+        kb.idle()
+        assertFalse("the keys are hidden", kb.service.isInputViewShown())
+        kb.type("سل")
+        assertFalse(kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `one event per input session, however often the state goes stale in it`() {
+        kb.open(chat())
+        finishViewThenRestartWithoutView(chat())
+        kb.type("سل")
+        assertTrue(kb.service.isPredictionOnForTests())
+        // The same session goes stale again (the input finishes and restarts; the view does not).
+        kb.service.onFinishInput()
+        kb.service.onStartInput(chat(), true)
+        kb.idle()
+        assertFalse(kb.service.isPredictionOnForTests())
+        kb.type("ام")
+        assertTrue("healed again", kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 1, healEvents())
+    }
+
     @Test
     fun `the swipe-unavailable event carries the order of the last start and finish calls and the time since the start`() {
         val url = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
