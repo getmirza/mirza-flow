@@ -81,7 +81,7 @@ class MirzaLmPredictorTest {
         assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", lm != null)
         val times = lm!!.benchmark()
         assertEquals(100, times.size)
-        println("next-word LM speed on this machine: ${MirzaNextWordLm.speed(times)}")
+        println("next-word LM speed on this machine (the keyboard's question while typing): ${MirzaNextWordLm.speed(times)}")
     }
     @Test
     fun wholeWordScoresPreferTheWordThatFitsTheWordsBefore() {
