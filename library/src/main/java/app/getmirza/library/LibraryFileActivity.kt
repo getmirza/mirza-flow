@@ -234,6 +234,17 @@ class LibraryFileActivity : Activity() {
         val panel = AskPanel(this, host!!.api(), askScope(), onCitation = { c -> openCitation(c) }, onChanged = {
             if (selectedTab == 2) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         })
+        // Says what the answers come from; ✕ asks every file instead.
+        askBox.addView(chip(tr("فقط همین پرونده ✕", "This file only ✕"), Tone.ACTIVE).apply {
+            isClickable = true
+            minHeight = dp(32)
+            gravity = Gravity.CENTER
+            contentDescription = tr("پرسیدن از همه‌ی پرونده‌ها", "Ask all files instead")
+            setOnClickListener {
+                Monitoring.event("ask_scope_widened")
+                startActivity(AskActivity.intent(this@LibraryFileActivity).putExtra("new", true))
+            }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(8) })
         askBox.addView(panel.messagesView, LinearLayout.LayoutParams(MATCH, WRAP))
         askInputBox.addView(panel.inputView, LinearLayout.LayoutParams(MATCH, WRAP))
         askPanel = panel
@@ -309,7 +320,7 @@ class LibraryFileActivity : Activity() {
         val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگهٔ «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
         tabsBox.addView(tab(tr("متن", "Text"), selectedTab == 0, false) { selectTab(0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { if (summaryHere) selectTab(1) else noSummary() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("پرسش", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("بپرس", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
     private fun selectTab(n: Int) {

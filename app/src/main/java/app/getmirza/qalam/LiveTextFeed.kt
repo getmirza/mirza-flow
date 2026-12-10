@@ -1,5 +1,6 @@
 package app.getmirza.qalam
 
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -9,12 +10,16 @@ import java.util.concurrent.TimeUnit
  *
  * It is a draft and nothing more. Whatever goes wrong here (no network, no credit, the server
  * closing the connection) only stops the draft. The recording is written to disk by another
- * path and is never touched by this class. That is why every call is guarded and why the audio
- * is dropped, not queued, when the network is slow.
+ * path and is never touched by this class. That is why every call is guarded and why a link that
+ * cannot keep up is left behind.
+ *
+ * The server may make the final text from these links (owner, 15 Nov). So each socket is one
+ * unbroken stretch of the recording with its own id, and [onLink] is told where it began. Whatever
+ * falls between two links is transcribed from the uploaded file.
  */
 class LiveTextFeed internal constructor(
-    /** Opens one live link: the listener, the recording's attempt id and its mode. */
-    private val open: (RealtimeListener, String?, String?) -> RealtimeSession,
+    /** Opens one live link: the listener, the recording's attempt id, its mode and the link's id. */
+    private val open: (RealtimeListener, String?, String?, String?) -> RealtimeSession,
     /**
      * The recording's attempt id (owner, 13 Nov): sent on every live link, also after a reconnect, and on the file
      * transcription, so the server charges the recording once. A reconnect sends only new audio, so the links are
@@ -22,6 +27,8 @@ class LiveTextFeed internal constructor(
      */
     private val attemptId: String?,
     private val backoff: (Int) -> Long = ::backoffMs,
+    /** A link opened and has audio: its id and where in the recording that audio begins. */
+    private val onLink: (linkId: String, startMs: Long) -> Unit = { _, _ -> },
     /** Called from a background thread: the draft so far, and a short note when the draft cannot continue (else null). */
     private val onUpdate: (text: String, note: String?) -> Unit,
 ) {
@@ -29,17 +36,42 @@ class LiveTextFeed internal constructor(
         api: MirzaApi,
         languageHints: List<String>,
         attemptId: String?,
+        onLink: (linkId: String, startMs: Long) -> Unit,
         onUpdate: (text: String, note: String?) -> Unit,
     ) : this(
-        open = { listener, id, mode -> api.openRealtime(MicRecorder.SAMPLE_RATE, listener, languageHints, id, mode) },
+        open = { listener, id, mode, linkId -> api.openRealtime(MicRecorder.SAMPLE_RATE, listener, languageHints, id, mode, linkId = linkId) },
         attemptId = attemptId,
+        onLink = onLink,
         onUpdate = onUpdate,
     )
 
     private val words = TranscriptAccumulator()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-live-text").apply { isDaemon = true } }
 
-    @Volatile private var session: RealtimeSession? = null
+    /** One socket. [startMs] is set by its first audio; it is journaled once the socket has also opened. */
+    private inner class Link(val number: Int) {
+        val id: String? = attemptId?.let { UUID.randomUUID().toString() }
+        @Volatile var session: RealtimeSession? = null
+        private var opened = false
+        private var startMs: Long? = null
+        private var told = false
+
+        @Synchronized fun opened() { opened = true; tell() }
+
+        @Synchronized fun sent(atMs: Long) { if (startMs == null) { startMs = atMs; tell() } }
+
+        @Synchronized fun hasOpened() = opened
+
+        private fun tell() {
+            val at = startMs ?: return
+            val linkId = id ?: return
+            if (!opened || told) return
+            told = true
+            runCatching { onLink(linkId, at) }
+        }
+    }
+
+    @Volatile private var link: Link? = null
     @Volatile private var stopped = false
     @Volatile private var gaveUp = false
 
@@ -50,20 +82,24 @@ class LiveTextFeed internal constructor(
 
     fun start() = connect()
 
-    /** Called for every block of microphone audio. Never blocks and never throws. */
-    fun feed(pcm: ByteArray, size: Int) {
-        val current = session ?: return
+    /** Called for every block of microphone audio, [startMs] into the recording. Never blocks and never throws. */
+    fun feed(pcm: ByteArray, size: Int, startMs: Long) {
+        val current = link ?: return
+        val session = current.session ?: return
         runCatching {
-            if (current.queuedBytes() <= MAX_QUEUED_BYTES) current.sendAudio(pcm, size)
+            // A block that is skipped would move everything after it, so a slow link ends and a new one begins.
+            if (session.queuedBytes() > MAX_QUEUED_BYTES) return retire(current)
+            session.sendAudio(pcm, size)
+            current.sent(startMs)
         }
     }
 
     /** Ends the draft: asks the server for the last words, then closes. */
     fun stop() {
         stopped = true
-        val current = session
+        val current = link?.session
         if (current == null) {
-            timer.shutdownNow()
+            timer.shutdown()
             return
         }
         runCatching { current.end() }
@@ -75,28 +111,30 @@ class LiveTextFeed internal constructor(
 
     private fun connect() {
         if (stopped || gaveUp) return
-        val mine = synchronized(this) { ++connection }
+        val mine = Link(synchronized(this) { ++connection })
         val listener = object : RealtimeListener {
             override fun onOpen() {
-                if (!isCurrent(mine)) return
+                mine.opened()
+                if (!isCurrent(mine.number)) return
                 synchronized(this@LiveTextFeed) { failures = 0 }
                 publish(null)
             }
 
             override fun onMessage(message: ServerMessage) {
-                if (!isCurrent(mine)) return
-                if (message is ServerMessage.Error) return lost(mine, ApiException(0, message.detail))
+                if (!isCurrent(mine.number)) return
+                if (message is ServerMessage.Error) return lost(mine.number, ApiException(if (message.noCredit) 402 else 0, message.detail))
                 synchronized(words) { words.apply(message) }
                 publish(null)
             }
 
-            override fun onFailure(error: Throwable) = lost(mine, error)
+            override fun onFailure(error: Throwable) = lost(mine.number, error)
 
-            override fun onClosed() = lost(mine, java.io.IOException("connection closed"))
+            override fun onClosed() = lost(mine.number, java.io.IOException("connection closed"))
         }
-        session = open(listener, attemptId, attemptId?.let { ATTEMPT_SEGMENTS })
+        mine.session = open(listener, attemptId, attemptId?.let { ATTEMPT_SEGMENTS }, mine.id)
+        link = mine
         // stop() may have run while the connection was being opened; then this one must not stay open.
-        if (stopped) { runCatching { session?.cancel() }; session = null }
+        if (stopped) { runCatching { mine.session?.cancel() }; link = null }
     }
 
     @Synchronized private fun isCurrent(id: Int) = id == connection
@@ -107,14 +145,35 @@ class LiveTextFeed internal constructor(
             connection++ // from now on, anything the old connection still reports is ignored
             ++failures
         }
-        runCatching { session?.cancel() }
-        session = null
+        runCatching { link?.session?.cancel() }
+        link = null
         val fatal = giveUpNote(error)
-        if (fatal != null || attempt > MAX_RETRIES) {
+        if (fatal != null) {
             gaveUp = true
-            publish(fatal ?: tr("متن زنده قطع شد؛ ضبط ادامه دارد.", "Live text stopped; the recording continues."))
+            publish(fatal)
             return
         }
+        reconnect(attempt)
+    }
+
+    /** The network cannot keep up: let this link send what it has, and carry on with a new one. */
+    private fun retire(old: Link) {
+        synchronized(this) {
+            if (stopped || gaveUp || old.number != connection) return
+            connection++
+        }
+        link = null
+        val session = old.session ?: return
+        if (old.hasOpened()) {
+            runCatching { session.end() }
+            runCatching { timer.schedule({ runCatching { session.cancel() } }, RETIRE_CLOSE_MS, TimeUnit.MILLISECONDS) }
+        } else {
+            runCatching { session.cancel() }
+        }
+        reconnect(1)
+    }
+
+    private fun reconnect(attempt: Int) {
         // A space marks the gap, so the words before and after the break do not run together.
         synchronized(words) { words.apply(ServerMessage.Final(" ")) }
         publish(tr("در حال اتصال دوباره…", "Reconnecting…"))
@@ -127,8 +186,8 @@ class LiveTextFeed internal constructor(
     }
 
     companion object {
-        private const val MAX_QUEUED_BYTES = 1_000_000L
-        private const val MAX_RETRIES = 6
+        internal const val MAX_QUEUED_BYTES = 4_000_000L
+        private const val RETIRE_CLOSE_MS = 60_000L
         private const val CLOSE_AFTER_MS = 2_000L
         private const val TAIL_CHARS = 1_200
 

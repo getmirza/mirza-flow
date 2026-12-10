@@ -25,7 +25,9 @@ import app.getmirza.qalam.SheetItem
 import app.getmirza.qalam.Snack
 import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.appLayoutDirection
+import app.getmirza.qalam.Tone
 import app.getmirza.qalam.card
+import app.getmirza.qalam.chip
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.iconButton
 import app.getmirza.qalam.primaryButton
@@ -62,15 +64,24 @@ class AskActivity : Activity() {
         val h = LibraryHost.get() ?: return finish()
         host = h
         AskSyncRunner.start(this, h.api())
-        val threadRef = intent.getStringExtra(EXTRA_THREAD)
+        // Rebuilt by the system: the conversation that was open, not a new empty one.
+        val threadRef = savedInstanceState?.getString(EXTRA_THREAD) ?: intent.getStringExtra(EXTRA_THREAD)
         val wantsNew = intent.getBooleanExtra(EXTRA_NEW, false)
         val hasSaved = AskSyncRunner.store?.threads(null)?.isNotEmpty() == true
-        if (threadRef != null || wantsNew || !hasSaved) showConversation(threadRef) else showList()
+        val wantsList = intent.getBooleanExtra(EXTRA_LIST, false)
+        if (!wantsList && (threadRef != null || wantsNew || !hasSaved)) showConversation(threadRef) else showList()
+        // Typed on the library page: asked once, not again when the screen is rebuilt.
+        if (savedInstanceState == null) intent.getStringExtra(EXTRA_QUESTION)?.let { panel?.ask(it) }
         // After the refresh (same queue), so messages asked on another phone are already known when the end is read.
         AskSyncRunner.refresh()
         loadOlder()
         Monitoring.screen("library_ask")
         Monitoring.event("ask_open", mapOf("scope" to "library", "view" to if (panel != null) "conversation" else "list"))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(EXTRA_THREAD, panel?.threadRef)
     }
 
     override fun onDestroy() {
@@ -154,11 +165,12 @@ class AskActivity : Activity() {
 
     private fun showConversation(threadRef: String?) {
         val h = host ?: return
-        val p = AskPanel(this, h.api(), AskScope.Library(), onCitation = { c -> openCitation(c) }, onChanged = {
+        val libraryId = if (threadRef != null) AskSyncRunner.store?.thread(threadRef)?.libraryId else intent.getStringExtra(EXTRA_LIBRARY)
+        val p = AskPanel(this, h.api(), AskScope.Library(libraryId), onCitation = { c -> openCitation(c) }, onChanged = {
             if (::scroll.isInitialized && !loadingOlder) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }, threadRef = threadRef)
         panel = p
-        val title = threadRef?.let { AskSyncRunner.store?.thread(it)?.title }?.ifBlank { null } ?: tr("بپرس از کتابخانه", "Ask the library")
+        val title = threadRef?.let { AskSyncRunner.store?.thread(it)?.title }?.ifBlank { null } ?: tr("بپرس", "Ask")
         scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(LinearLayout(this@AskActivity).apply {
@@ -170,7 +182,23 @@ class AskActivity : Activity() {
             setOnScrollChangeListener { _, _, y, _, _ -> if (y < dp(80)) loadOlder() }
         }
         val newButton = iconButton(Icon.PLUS, tr("گفت‌وگوی تازه", "New conversation")) { openConversation(null); if (p.threadRef != null) finish() }
-        setContentView(page(bar(title, newButton), scroll, p.inputView))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(iconButton(Icon.HISTORY, tr("گفت‌وگوهای قبلی", "Earlier conversations")) { startActivity(Intent(this@AskActivity, AskActivity::class.java).putExtra(EXTRA_LIST, true)) })
+            addView(newButton)
+        }
+        val name = intent.getStringExtra(EXTRA_LIBRARY_NAME)
+        val scopeText = when {
+            libraryId == null -> tr("همه‌ی پرونده‌ها", "All files")
+            name != null -> tr("همه‌ی «$name»", "All of “$name”")
+            else -> tr("یک کتابخانه", "One library")
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar(title, actions), LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(chip(scopeText, Tone.MUTED), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(16); marginEnd = dp(16) })
+        }
+        setContentView(page(head, scroll, p.inputView))
     }
 
     private fun loadOlder() {
@@ -239,7 +267,16 @@ class AskActivity : Activity() {
     companion object {
         private const val EXTRA_THREAD = "thread"
         private const val EXTRA_NEW = "new"
+        private const val EXTRA_LIST = "list"
+        private const val EXTRA_QUESTION = "question"
+        private const val EXTRA_LIBRARY = "library"
+        private const val EXTRA_LIBRARY_NAME = "library_name"
 
         fun intent(context: Context): Intent = Intent(context, AskActivity::class.java)
+
+        /** A new conversation that starts with [question], over one library or (null) every file. */
+        fun intent(context: Context, question: String, libraryId: String?, libraryName: String?): Intent =
+            intent(context).putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, question)
+                .putExtra(EXTRA_LIBRARY, libraryId).putExtra(EXTRA_LIBRARY_NAME, libraryName)
     }
 }

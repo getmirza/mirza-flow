@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A clock, drawn as filled shapes like the Solar set: earlier conversations. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,2.25a9.75,9.75 0,1 0,0 19.5a9.75,9.75 0,1 0,0 -19.5zM12,3.75a8.25,8.25 0,1 1,0 16.5a8.25,8.25 0,1 1,0 -16.5z" android:fillColor="#FF000000"/>
+    <path android:pathData="M12,7.25c0.41,0 0.75,0.34 0.75,0.75v3.69l2.28,2.28c0.29,0.29 0.29,0.77 0,1.06s-0.77,0.29 -1.06,0l-2.5,-2.5c-0.14,-0.14 -0.22,-0.33 -0.22,-0.53V8c0,-0.41 0.34,-0.75 0.75,-0.75z" android:fillColor="#FF000000"/>
+</vector>

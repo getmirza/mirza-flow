@@ -45,6 +45,11 @@ class LibraryTranscriber private constructor(context: Context) {
     /** The attempt id of a new recording, for its live text; its file transcription sends the same one. */
     fun attemptFor(item: LibraryItem): String = jobs.attempt(item.id)
 
+    fun addLiveLink(item: LibraryItem, linkId: String, startMs: Long) = jobs.addLink(item.id, linkId, startMs)
+
+    /** The recording's file was edited: where the live links began is no longer true. */
+    fun forgetLiveLinks(id: Long) = jobs.forgetLinks(id)
+
     /** A recording that was too short to keep is gone: its job (only an attempt id) goes too. */
     fun discardEmpty(item: LibraryItem) {
         if (library.get(item.id) == null && !jobs.load(item.id).done) jobs.delete(item.id)
@@ -198,7 +203,8 @@ class LibraryTranscriber private constructor(context: Context) {
                         // The library's fixed id for this recording goes with the task, so the server joins the text to the same entry.
                         val ref = LibraryDb.get(app).refForTask(key, "recording", FileMeta.baseName(item.name), FileMeta.madeSec(item.name, item.createdSec) * 1000)
                         // The recording's attempt id (if its live text ran): the live text and this task are charged once.
-                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 }, ref, LibrarySyncing.isProcessOnly(app, key), attemptId = job.attemptId)
+                        val uid = api.createTranscribe(job.mediaUrl!!, seconds.takeIf { it > 0 }, ref, LibrarySyncing.isProcessOnly(app, key), attemptId = job.attemptId,
+                            compose = job.attemptId?.let { MediaNames.compose(library.durationMs(item), jobs.links(item.id)) })
                         job = job.copy(taskUid = uid).also { jobs.save(item.id, it) }
                         Monitoring.event("text_task_created", mapOf("minutes" to (seconds / 60).toInt()))
                         notifyChanged()
@@ -209,7 +215,7 @@ class LibraryTranscriber private constructor(context: Context) {
                         when (status.state) {
                             TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
                             // The uploaded file stays; a retry creates a fresh task from it.
-                            TranscribeStatus.State.FAILED -> return stop(item, UserErrors.serverText(status.error) ?: tr("متن ساخته نشد؛ دوباره امتحان کنید.", "The text wasn't made; try again."), job.copy(taskUid = null), "server_failed")
+                            TranscribeStatus.State.FAILED -> return jobs.forgetLinks(item.id).let { stop(item, UserErrors.serverText(status.error) ?: tr("متن ساخته نشد؛ دوباره امتحان کنید.", "The text wasn't made; try again."), job.copy(taskUid = null), "server_failed") }
                             TranscribeStatus.State.RUNNING -> {
                                 if (System.currentTimeMillis() > deadline) return Outcome.LATER
                                 Thread.sleep(POLL_MS)
@@ -274,6 +280,7 @@ class LibraryTranscriber private constructor(context: Context) {
     }
 
     private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi): Outcome {
+        if (transcript.isBlank()) jobs.forgetLinks(item.id)
         if (transcript.isBlank()) return stop(item, tr("در این صدا گفتاری پیدا نشد.", "No speech was found in this audio."), job.copy(taskUid = null), "no_speech")
         val baseName = FileMeta.baseName(item.name)
         // A title from the content, only when nobody chose a real one (§4.3). This one is made on the phone at

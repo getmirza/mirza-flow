@@ -13,7 +13,6 @@ import android.widget.TextView
  * 2. the update: offer, a progress bar while it downloads, «نصب» when it is ready, «دوباره» when it failed;
  * 3. one line about the library and the account (what is only on the phone, what is waiting);
  * 4. for who had Qalam's keyboard or bubble: one row saying they moved to the keyboard app, until closed ([KeyboardMove]).
- * The credit chip (or «ورود») is the page header's end; [creditHost] is handed to the header.
  *
  * It only draws. The Activity hands it the state with the show… functions and decides what a tap does.
  */
@@ -25,8 +24,6 @@ class LibraryTop(
         fun openRecording()
         fun stopRecording()
         fun signIn()
-        /** The credit chip: the billing page (owner, 18 Nov). */
-        fun openBilling()
         /** The moved notice: the keyboard app, or its download. */
         fun openKeyboardApp()
         fun closeMovedNotice()
@@ -36,9 +33,6 @@ class LibraryTop(
         /** «لغو» while the update downloads. */
         fun cancelUpdate()
     }
-
-    /** The header's end: the credit when signed in, a sign-in link otherwise. */
-    val creditHost = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
 
     private val recordingBar: LinearLayout
     private val recordingTitle: TextView
@@ -121,21 +115,6 @@ class LibraryTop(
     fun showSummary(line: String?) {
         summaryLine.text = line.orEmpty()
         summaryLine.visibility = if (line == null) View.GONE else View.VISIBLE
-    }
-
-    /** The header's other side: the credit when signed in, a sign-in link otherwise. */
-    fun showAccount(signedIn: Boolean, credit: String?) {
-        creditHost.removeAllViews()
-        if (signedIn) {
-            if (credit != null) creditHost.addView(context.chip(credit, Tone.MUTED).apply {
-                startIcon(Icon.CREDIT, MirzaTokens.textSecondary, 14)
-                isClickable = true
-                contentDescription = tr("$credit؛ خرید اعتبار", "$credit; buy credit")
-                setOnClickListener { actions.openBilling() }
-            })
-        } else {
-            creditHost.addView(context.textButton(tr("ورود", "Sign in")) { actions.signIn() })
-        }
     }
 
     /** The newer version, or null to hide the card. */
