@@ -320,30 +320,135 @@ class MirzaNextWordLmServiceTest {
         assertFalse(MirzaNextWordLm.personalFile(context).exists())
     }
 
-    // Re-review F1: a store that could not be read (an error, out of memory, an unknown header) is never written over.
+    // Re-review F1, focused review finding 1: a read that threw is kept and read again at a later close; a store with
+    // an unknown first line is put aside once as «.bad», and a new one starts.
     @Test
-    fun `a store that failed to read is kept, not written over at the next close`() {
+    fun `a store whose read threw is kept and read again at a later close`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs() }
+        val oldRead = MirzaNextWordLm.readPersonal
+        val oldClock = MirzaNextWordLm.clock
+        var now = 5_000_000L
+        MirzaNextWordLm.clock = { now }
+        try {
+            val text = MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }.encode()
+            file.writeText(text)
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.readPersonal = { throw OutOfMemoryError("test") }
+            MirzaNextWordLm.loadPersonal(context)
+            repeat(200) { MirzaNextWordLm.personal!!.learn(listOf("کتاب"), "دفتر$it", null) }
+            now += MirzaNextWordLm.SAVE_GAP_MS
+            MirzaNextWordLm.savePersonal(context)
+            assertEquals("kept while it cannot be read", text, file.readText())
+            MirzaNextWordLm.readPersonal = oldRead
+            MirzaNextWordLm.savePersonal(context)
+            assertEquals("read again at the next close", 3, MirzaNextWordLm.personal!!.words)
+            assertEquals(text, file.readText())
+        } finally {
+            MirzaNextWordLm.readPersonal = oldRead
+            MirzaNextWordLm.clock = oldClock
+        }
+    }
+
+    @Test
+    fun `a store with an unknown first line is put aside once and a new one starts`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs() }
+        val bad = java.io.File(file.path + ".bad")
+        bad.delete()
+        file.writeText("mirza-personal-lm 9\nt\t3\n")
+        MirzaNextWordLm.personal = null
+        MirzaNextWordLm.loadPersonal(context)
+        assertEquals("mirza-personal-lm 9\nt\t3\n", bad.readText())
+        assertFalse(file.exists())
+        val layer = MirzaNextWordLm.personal!!
+        repeat(MirzaNextWordLm.SAVE_WORDS) { layer.learn(listOf("کتاب"), "دفتر", null) }
+        MirzaNextWordLm.savePersonal(context)
+        assertEquals(MirzaNextWordLm.SAVE_WORDS, MirzaPersonalLm.decode(file.readText())!!.words)
+    }
+
+    // Focused review: the cap holds while the store is not written (the prune comes first).
+    @Test
+    fun `the layer is pruned at a close even when its store is not written`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
         val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs() }
         val oldRead = MirzaNextWordLm.readPersonal
         try {
-            for ((what, text, read) in listOf(
-                Triple("a read that throws", MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }.encode(),
-                    { _: java.io.File -> throw OutOfMemoryError("test") }),
-                Triple("an unknown header", "mirza-personal-lm 9\nt\t3\n", oldRead),
-            )) {
-                MirzaNextWordLm.personal = null
-                file.writeText(text)
-                MirzaNextWordLm.readPersonal = read
-                MirzaNextWordLm.loadPersonal(context)
-                val layer = MirzaNextWordLm.personal!!
-                repeat(200) { layer.learn(listOf("کتاب"), "دفتر$it", null) }
-                MirzaNextWordLm.savePersonal(context)
-                assertEquals(what, text, file.readText())
-            }
+            file.writeText(MirzaPersonalLm().apply { learn(emptyList(), "من", null) }.encode())
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.readPersonal = { throw java.io.IOException("test") }
+            MirzaNextWordLm.loadPersonal(context)
+            MirzaNextWordLm.readPersonal = { throw java.io.IOException("test") } // still unreadable at the close
+            val layer = MirzaNextWordLm.personal!!
+            for (i in 0 until MirzaPersonalLm.MAX_ENTRIES + 10) layer.learn(emptyList(), "w$i", null)
+            MirzaNextWordLm.savePersonal(context)
+            assertTrue("entries ${layer.entries}", layer.entries <= 3 * MirzaPersonalLm.MAX_ENTRIES)
+            assertTrue(layer.prob(emptyList()).first.size <= MirzaPersonalLm.MAX_ENTRIES)
         } finally {
             MirzaNextWordLm.readPersonal = oldRead
+        }
+    }
+
+    // Focused review finding 2: a clear removes the files before the person sees «پاک شد», whatever waits on the
+    // model's thread; the layer in memory is cleared there, after it.
+    @Test
+    fun `a clear removes the files at once, before the model's thread runs`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { waiting += it }
+        val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs(); writeText("mirza-personal-lm 2\n") }
+        val tmp = java.io.File(file.path + ".tmp").apply { writeText("half") }
+        val old = java.io.File(context.filesDir, "mirza_personal_lm.txt").apply { writeText("old") }
+        val layer = MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }
+        MirzaNextWordLm.personal = layer
+        MirzaNextWordLm.clearPersonal(context)
+        assertFalse(file.exists()); assertFalse(tmp.exists()); assertFalse(old.exists())
+        assertEquals("in memory: on the model's thread", 3, layer.words)
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertEquals(0, layer.words)
+        assertFalse("a save that waited before the clear wrote nothing back", file.exists())
+    }
+
+    // Focused review finding 3: a file that cannot be deleted is written over with an empty store.
+    @Test
+    fun `a store that cannot be deleted is written over with an empty one`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs() }
+        file.writeText(MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }.encode())
+        val dir = file.parentFile!!
+        dir.setWritable(false)
+        try {
+            org.junit.Assume.assumeFalse("the folder is still writable (root?)", dir.canWrite())
+            MirzaNextWordLm.personal = MirzaPersonalLm()
+            MirzaNextWordLm.clearPersonal(context)
+            assertTrue(file.exists())
+            assertEquals(0, MirzaPersonalLm.decode(file.readText())!!.words)
+        } finally {
+            dir.setWritable(true)
+        }
+    }
+
+    // Focused review nit: nothing learned, nothing written.
+    @Test
+    fun `no store is written when nothing has been learned`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val oldClock = MirzaNextWordLm.clock
+        var now = 7_000_000L
+        MirzaNextWordLm.clock = { now }
+        try {
+            val file = MirzaNextWordLm.personalFile(context)
+            file.delete()
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.loadPersonal(context)
+            now += 2 * MirzaNextWordLm.SAVE_GAP_MS
+            MirzaNextWordLm.savePersonal(context)
+            assertFalse(file.exists())
+        } finally {
+            MirzaNextWordLm.clock = oldClock
         }
     }
 

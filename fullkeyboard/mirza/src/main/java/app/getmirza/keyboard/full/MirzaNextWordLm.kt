@@ -136,57 +136,93 @@ object MirzaNextWordLm {
     /** The branch's version 1 store (filesDir, backed up; never released): deleted, not read. */
     private fun oldPersonalFile(app: Context) = File(app.applicationContext.filesDir, PERSONAL_FILE)
 
+    private fun personalBad(app: Context) = File(personalFile(app).path + ".bad")
+
+    /** The read of the store threw in this process (out of memory, a read error): read again at a later close. */
+    private var personalRetry = false
+
     /**
-     * Reads the layer from the phone (missing: a new one; damaged lines are skipped). A store that cannot be read (an
-     * error, out of memory, an unknown first line) is kept and not written in this process. Load, save and clear all
-     * run on [worker], one after another, so any order of them is safe.
+     * Reads the store: the layer, or null when there is no store. A store with an unknown first line is put aside as
+     * «.bad» (once: it replaces an older one) and a new layer starts. A read that throws keeps the store as it is: it
+     * is not written over, and is read again at a later close ([savePersonal]).
+     */
+    private fun readStore(dir: Context): MirzaPersonalLm? {
+        val file = personalFile(dir)
+        if (!file.isFile) return null
+        val read = try {
+            readPersonal(file)
+        } catch (t: Throwable) {
+            personalBlocked = true
+            personalRetry = true
+            android.util.Log.w(TAG, "personal layer: the store could not be read (${++personalReadFailures} in this process, ${t.javaClass.simpleName}); kept, read again later")
+            return null
+        }
+        personalRetry = false
+        if (read == null) {
+            personalBad(dir).delete()
+            val aside = file.renameTo(personalBad(dir))
+            android.util.Log.w(TAG, "personal layer: unknown store format, ${if (aside) "put aside as .bad" else "could not be put aside"}; a new one starts")
+            personalBlocked = !aside
+            return null
+        }
+        personalBlocked = false
+        if (read.skipped > 0) android.util.Log.w(TAG, "personal layer: ${read.skipped} damaged lines skipped")
+        return read
+    }
+
+    /** The write records for [layer], as read from the store ([read]) or new. */
+    private fun adopt(layer: MirzaPersonalLm, read: Boolean) {
+        personalSaved = if (read) layer.version else -1L
+        personalSavedWords = layer.words
+        personalSavedAt = clock()
+        personalFor = layer
+        personal = layer
+    }
+
+    /**
+     * Reads the layer from the phone ([readStore]; missing or put aside: a new one; damaged lines are skipped). Load,
+     * save and clear all run on [worker], one after another, so any order of them is safe.
      */
     internal fun loadPersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
             if (personal != null) return@execute
-            oldPersonalFile(dir).delete()
-            val file = personalFile(dir)
-            var failed = false
-            val read = if (!file.isFile) null else try {
-                readPersonal(file).also { if (it == null) failed = true }
-            } catch (t: Throwable) {
-                failed = true
-                null
-            }
-            if (failed) android.util.Log.w(TAG, "personal layer: the store could not be read (${++personalReadFailures} in this process); kept, not written over")
-            if (read != null && read.skipped > 0) android.util.Log.w(TAG, "personal layer: ${read.skipped} damaged lines skipped")
-            val layer = read ?: MirzaPersonalLm()
-            personalBlocked = failed
-            personalSaved = if (read != null) layer.version else -1L
-            personalSavedWords = layer.words
-            personalSavedAt = clock()
-            personalFor = layer
-            personal = layer
+            forget(oldPersonalFile(dir))
+            personalBlocked = false
+            personalRetry = false
+            val read = readStore(dir)
+            adopt(read ?: MirzaPersonalLm(), read != null)
         }
     }
 
     /**
-     * Keeps the layer on the phone, on [worker] (the keyboard closed): when it changed, after [SAVE_WORDS] new words or
-     * [SAVE_GAP_MS] since the last write. Written as it goes to a file beside it, synced, then renamed over it.
+     * Keeps the layer on the phone, on [worker] (the keyboard closed): pruned to its cap first; written when it learned
+     * something, after [SAVE_WORDS] new words or [SAVE_GAP_MS] since the last write. Written as it goes to a file beside
+     * it, synced, then renamed over it. A store whose read threw is read again here; once read it is the layer (what
+     * was learned meanwhile in this process is dropped), and until then it is not written over.
      */
     fun savePersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
-            val p = personal ?: return@execute
+            var p = personal ?: return@execute
+            p.prune()
             if (p !== personalFor) {
                 personalFor = p
                 personalBlocked = false
+                personalRetry = false
                 personalSaved = -1L
                 personalSavedWords = 0
                 personalSavedAt = clock()
             }
-            if (personalBlocked) return@execute
-            p.prune()
-            if (p.version == personalSaved) return@execute
+            if (personalBlocked && personalRetry) {
+                val read = readStore(dir)
+                if (personalBlocked) return@execute
+                if (read != null) { adopt(read, true); p = read }
+            }
+            if (personalBlocked || p.words == 0 || p.version == personalSaved) return@execute
             if (p.words - personalSavedWords < SAVE_WORDS && clock() - personalSavedAt < SAVE_GAP_MS) return@execute
+            val tmp = personalTmp(dir)
             runCatching {
-                val tmp = personalTmp(dir)
                 tmp.parentFile?.mkdirs()
                 java.io.FileOutputStream(tmp).use { out ->
                     val w = out.bufferedWriter(Charsets.UTF_8)
@@ -198,23 +234,43 @@ object MirzaNextWordLm {
                 personalSaved = p.version
                 personalSavedWords = p.words
                 personalSavedAt = clock()
-            }.onFailure { android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}") }
+            }.onFailure {
+                tmp.delete()
+                android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}")
+            }
         }
     }
 
-    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone at once (its file, a half-written one, the old one). On [worker]. */
+    /** Deletes [file]; one that cannot be deleted is written over with an empty store (nothing learned is left in it). */
+    private fun forget(file: File) {
+        if (!file.exists() || file.delete()) return
+        android.util.Log.w(TAG, "personal layer: ${file.name} could not be deleted; written over with an empty store")
+        runCatching { file.bufferedWriter(Charsets.UTF_8).use { MirzaPersonalLm().write(it) } }
+            .onFailure { android.util.Log.w(TAG, "personal layer: ${file.name} could not be written over: ${it.javaClass.simpleName}") }
+    }
+
+    private fun forgetFiles(dir: Context) {
+        forget(personalFile(dir))
+        forget(personalTmp(dir))
+        forget(oldPersonalFile(dir))
+    }
+
+    /**
+     * «پاک کردن یادگیری»: the files go at once, on the calling thread, before «پاک شد» shows; the layer in memory is
+     * cleared on [worker], after whatever waits there (and its files once more, in case a save that waited wrote one).
+     */
     fun clearPersonal(app: Context) {
         val dir = app.applicationContext
+        forgetFiles(dir)
         worker.execute {
             personal?.clear()
             personalWords = emptySet()
             personalBlocked = false
+            personalRetry = false
             personalSaved = personal?.version ?: -1L
             personalSavedWords = 0
             personalSavedAt = clock()
-            personalFile(dir).delete()
-            personalTmp(dir).delete()
-            oldPersonalFile(dir).delete()
+            forgetFiles(dir)
         }
     }
 
