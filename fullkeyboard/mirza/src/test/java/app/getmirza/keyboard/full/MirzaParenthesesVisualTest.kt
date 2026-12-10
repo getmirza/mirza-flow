@@ -45,7 +45,9 @@ class MirzaParenthesesVisualTest {
     // Keys start on Persian unless marked otherwise. ⇄ changes language, ‹ and › choose the same
     // bracket shapes from long-press popups, ← moves the editor cursor, and ⌫ is Backspace.
     // Only the stored expectation uses | to mark a cursor that is inside the field.
-    private data class Case(val name: String, val keys: String, val stored: String, val visual: String)
+    // [before]: text the field already holds (pasted or written by the app), the cursor at its end. A [visual] of "?"
+    // is not checked (the stored text is the point of the case).
+    private data class Case(val name: String, val keys: String, val stored: String, val visual: String, val before: String = "")
 
     @Test
     fun persian() = checkCases(
@@ -203,6 +205,60 @@ class MirzaParenthesesVisualTest {
         assertEquals("one backspace takes the bracket with its mark", "سلام hi", kb.field.value)
     }
 
+    // Owner, 10 Dec 2026 (report B on 1.0.41): in T3 Code, a web chat editor laid out left to right (no `dir`), the key
+    // labelled «(» after «سلام » drew «)» until the next word. In a browser field the line may be drawn left to right
+    // (no `dir`) or by its first letter (`dir=auto`); the keyboard cannot see which, so the bracket must draw its label
+    // under both. No bare bracket does at the line's end: the bracket takes U+200F after it (one Backspace takes both).
+    private val webLtr = listOf(
+        Case("web: opening after a word and a space", "سلام (", "سلام )\u200F", "( مالس"),
+        Case("web: a pair after a word", "سلام (خوبی)", "سلام )\u200Fخوبی(\u200F", ")یبوخ( مالس"),
+        Case("web: the opening key closes the open bracket (case 14b)", "سلام (خوبی(", "سلام )\u200Fخوبی(\u200F", ")یبوخ( مالس"),
+        // After a Latin word the first letter's layout decides (PARENTHESES.md, «Limits»): the bracket of any field.
+        Case("web: 14b after a Latin word in the brackets", "سلام (⇄hi⇄(", "سلام )\u200Fhi(\u200F", "?"),
+        Case("web: Backspace takes the opening bracket with its mark", "سلام (⌫", "سلام ", "?"),
+        Case("web: Backspace takes the closing bracket with its mark", "سلام (خوبی)⌫", "سلام )\u200Fخوبی", "یبوخ( مالس"),
+    )
+
+    @Test
+    fun webBoxLaidOutLeftToRight() = checkCases(*webLtr.toTypedArray(), field = BidiReading.Field.LEFT_TO_RIGHT, pkg = "com.android.chrome")
+
+    @Test
+    fun webBoxLaidOutByItsFirstLetter() = checkCases(*webLtr.toTypedArray(), field = FIRST_LETTER, pkg = "com.android.chrome")
+
+    // An app field (not a browser) follows Android's default, the line's first letter: no mark, as before.
+    @Test
+    fun appFieldKeepsTheBareBracket() = checkCases(
+        Case("app: opening after a word and a space", "سلام (", "سلام )", "( مالس"),
+        Case("app: a pair after a word", "سلام (خوبی)", "سلام )خوبی(", ")یبوخ( مالس"),
+        field = FIRST_LETTER,
+    )
+
+    // No mark where rule 2 and rule 3 write none, in a browser too: password, address, e-mail, a field that asked for no
+    // suggestions (where the engine honours it).
+    @Test
+    fun webAddressFieldTakesNoMark() = checkCases(
+        Case("web address: opening after a Persian word", "سلام (", "سلام )", "?"),
+        field = FIRST_LETTER,
+        editor = ParenRig.Field.URI,
+        pkg = "com.android.chrome",
+    )
+
+    // Owner, 10 Dec 2026 (fix 2): case 14b looks for a bracket still open in the line. A bracket typed on the English keys
+    // inside a Latin stretch, a list number («1)») and a smiley («:)») are not open brackets of a Persian sentence.
+    @Test
+    fun theOpeningKeyIsNotFooledByBracketsThatOpenNothing() = checkCases(
+        Case("a Latin call earlier in the line", "سلام ⇄f(x)⇄ خوبی(", "سلام f(x) خوبی)", "?"),
+        Case("English words in brackets on the English keys", "سلام ⇄see (this) now⇄ خوبی(", "سلام see (this) now خوبی)", "?"),
+        Case("a smiley", "(", "سلام :) خوبی)", "?", before = "سلام :) خوبی"),
+        Case("a smiley with a nose", "(", "سلام :-) خوبی)", "?", before = "سلام :-) خوبی"),
+        Case("a list number, Latin digit", "(", "1) سلام)", "?", before = "1) سلام"),
+        Case("a list number, Persian digit", "(", "۱) سلام)", "?", before = "۱) سلام"),
+        Case("a Latin stretch in brackets that the app wrote", "(", "سلام (see this) خوبی)", "?", before = "سلام (see this) خوبی"),
+        // The rule itself still holds after such brackets.
+        Case("a real bracket after a Latin call still closes", "سلام ⇄f(x)⇄ (ب(", "سلام f(x) )ب(", "?"),
+        Case("a real bracket after a smiley still closes", "(ب(", "سلام :) )ب(", "?", before = "سلام :) "),
+    )
+
     @Test
     fun legacySetting() = checkCases(
         Case("opening after space", "سلام (", "سلام (", ") مالس"),
@@ -218,12 +274,13 @@ class MirzaParenthesesVisualTest {
         field: BidiReading.Field = FIRST_LETTER_RTL,
         byShape: Boolean = true,
         editor: ParenRig.Field = ParenRig.Field.MULTILINE,
+        pkg: String? = null,
     ) {
         MirzaParenByKey.set(context, byShape)
         val failures = mutableListOf<String>()
         for (case in cases) {
-            kb.field.appReplace("")
-            kb.open(editor.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION })
+            kb.field.appReplace(case.before)
+            kb.open(editor.info().apply { imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION; if (pkg != null) packageName = pkg })
             var lang = startLanguage
             rig.letters(lang)
             for (key in case.keys) {
@@ -267,7 +324,7 @@ class MirzaParenthesesVisualTest {
             kb.press(probe.code)
             val expectedWithProbe = stored.substring(0, cursor) + probe + stored.substring(cursor)
             println("PAREN ${case.name} | ${report(case.keys)} | ${report(case.visual)} | ${report(visual)} | ${report(actual)} | $selection")
-            if (actual != stored || visual != case.visual || selection != (cursor to cursor) ||
+            if (actual != stored || (case.visual != "?" && visual != case.visual) || selection != (cursor to cursor) ||
                 kb.field.value != expectedWithProbe || kb.field.selection != (cursor + 1 to cursor + 1)
             ) {
                 failures += "${case.name}: stored ${report(actual)} vs ${report(stored)}, " +

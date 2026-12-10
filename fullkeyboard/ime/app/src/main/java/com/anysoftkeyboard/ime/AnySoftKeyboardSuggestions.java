@@ -1573,6 +1573,21 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   /**
+   * Mirza (owner, 10 Dec 2026, report A): predictions were turned off by a finished input view, and the field went on
+   * (the input restarted) without a new start of the input view. Turns them on again for the current field, as {@link
+   * #onStartInputView} does: the strip shows, and the dictionaries that {@link #onFinishInput} was about to close stay.
+   * The caller decides that the field is one where predictions belong.
+   */
+  protected void mirzaRestorePredictionOn() {
+    if (mPredictionOn) return;
+    mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_CLOSE_DICTIONARIES);
+    mPredictionOn = true;
+    final KeyboardViewContainerView inputViewContainer = getInputViewContainer();
+    if (inputViewContainer != null) inputViewContainer.setActionsStripVisibility(true);
+    setDictionariesForCurrentKeyboard();
+  }
+
+  /**
    * Checks if the current keyboard declares radical input support. This does not depend on whether
    * radical dictionaries are actually loaded yet.
    */

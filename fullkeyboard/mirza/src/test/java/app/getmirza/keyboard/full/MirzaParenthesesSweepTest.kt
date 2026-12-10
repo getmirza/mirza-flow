@@ -188,6 +188,15 @@ class MirzaParenthesesSweepTest {
         // after a full stop («Google سرویس (جیمیل) را», «. بله»): it may write a direction mark after the bracket for that.
         // No mark where the app asked for no suggestions (review of 0f179489), as for rule 3.
         val marks = byShape && !kind.address && kind != Kind.NO_SUGGESTIONS
+        // Owner, 10 Dec 2026 (report B): a web page's text box may draw a line left to right whatever its first letter
+        // (no `dir`) or by it (`dir=auto`). In a right-to-left line there the key must draw its label under both, and
+        // either key may write a direction mark after its bracket for that (PARENTHESES.md, «Web text boxes»).
+        val web = marks && kind == Kind.WEB_EDIT_TEXT
+        // With no letter in the line yet its direction is not known, and after a Latin word in a Persian line no bracket
+        // keeps its pair around the word in a line drawn left to right (PARENTHESES.md, «Limits»): there the layout by the
+        // first letter alone, as in any field.
+        val nearRtl = prior.lastOrNull { Character.isLetter(it) }?.let { Character.getDirectionality(it) != Character.DIRECTIONALITY_LEFT_TO_RIGHT }
+        val layouts = if (web && dir && nearRtl == true) listOf(true, false) else listOf(dir)
         val follows = when {
             prior.none { Character.isLetter(it) } -> listOf("")
             judged == ')' && marks -> listOf("", " ب", " x", ". ب", ". x")
@@ -199,14 +208,14 @@ class MirzaParenthesesSweepTest {
         val text = "shape=${if (byShape) "on " else "off"} $kind $lang $road $gap composing=$composing | " +
             "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | " +
             "after=${follows.joinToString("/") { show(it).ifEmpty { "end" } }} | RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
-        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, dir, follows, marks)
+        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, layouts, follows, marks, web)
         // Not mended (PARENTHESES.md): no bracket, alone or with a direction mark after it, draws the label before every
         // follower, so no key choice can. Only the documented case may be so: an opening key inside an open bracket.
         val rest = stored.substring(at + 1).let { if (it.firstOrNull() == RLM || it.firstOrNull() == LRM) it.drop(1) else it }
         // The forms the key can write: either bracket; the closing key also with either mark after it.
-        val forms = if (judged == ')') listOf("(", ")", "($RLM", ")$RLM", "($LRM", ")$LRM") else listOf("(", ")")
+        val forms = if (judged == ')' || layouts.size > 1) listOf("(", ")", "($RLM", ")$RLM", "($LRM", ")$LRM") else listOf("(", ")")
         if (failure?.startsWith("the key labelled") == true &&
-            forms.none { form -> follows.all { drawnShape(stored.substring(0, at) + form + rest + it, at, dir) == judged } }
+            forms.none { form -> layouts.all { rtl -> follows.all { drawnShape(stored.substring(0, at) + form + rest + it, at, rtl) == judged } } }
         ) {
             val documented = judged == '(' && prior.count { it == '(' } > prior.count { it == ')' }
             return if (documented) Row("$text | NOT MENDED", null) else Row(text, "$failure; no form can mend it, and it is not the documented case")
@@ -215,14 +224,14 @@ class MirzaParenthesesSweepTest {
     }
 
     private fun check(
-        kind: Kind, label: Char, gap: Gap, byShape: Boolean, before: String, stored: String, caret: Pair<Int, Int>, at: Int, rtl: Boolean,
-        follows: List<String>, marks: Boolean,
+        kind: Kind, label: Char, gap: Gap, byShape: Boolean, before: String, stored: String, caret: Pair<Int, Int>, at: Int, layouts: List<Boolean>,
+        follows: List<String>, marks: Boolean, web: Boolean,
     ): String? {
         if (at < 0) return "no bracket written"
         val picked = gap == Gap.PICKED
         // The direction mark the closing key may write right after its bracket (review 3), only where marks are written.
         val mark = stored.getOrNull(at + 1)?.takeIf { it == RLM || it == LRM }?.toString() ?: ""
-        if (mark.isNotEmpty() && (!marks || label != ')')) return "a mark after the bracket where none belongs: ${show(stored)}"
+        if (mark.isNotEmpty() && (!marks || (label != ')' && !web))) return "a mark after the bracket where none belongs: ${show(stored)}"
         // A typed space stays before the bracket (report A). After a word picked from the bar, the space the keyboard added
         // itself still moves behind a closing bracket («word) »); an opening bracket stays after it.
         val swapped = picked && label == ')'
@@ -232,7 +241,7 @@ class MirzaParenthesesSweepTest {
         if (at != expectedAt) return "bracket at $at, expected $expectedAt"
         if (caret != (stored.length to stored.length)) return "caret $caret, expected ${stored.length}"
         if (!byShape) return if (stored[at] == label) null else "setting off: stored ${stored[at]} for the key «$label»"
-        for (after in follows) {
+        for (rtl in layouts) for (after in follows) {
             val drawn = drawnShape(stored + after, at, rtl)
             if (drawn != label) return "the key labelled «$label» draws «$drawn» in ${show(stored + after)} (stored ${stored[at]}, ${if (rtl) "rtl" else "ltr"} line, $kind)"
         }
