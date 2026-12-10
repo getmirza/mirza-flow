@@ -1470,6 +1470,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
         // 9 Dec 2026: picks_from_model was always 0).
         val fromModel = suggestion.toString() in modelOnly
+        // A next word (nothing typed): the pairs it came from (card 31JOTgnz), read before the engine asks for the next ones.
+        val pairs = if (typed.isNotEmpty()) null else when (suggestion.toString()) {
+            in com.anysoftkeyboard.dictionaries.SuggestionsProvider.sMirzaLearnedNextWords -> MirzaTypingDaily.Pairs.LEARNED
+            in com.anysoftkeyboard.dictionaries.SuggestionsProvider.sMirzaTableNextWords -> MirzaTypingDaily.Pairs.TABLE
+            else -> null
+        }
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
         if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
@@ -1482,7 +1488,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
             if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
-                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
+                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0, pairs = pairs)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
         // Owner, 7 Dec 2026: backspace after a picked suggestion edits the word letter by letter («انضباطی» -> «انضباط»),
@@ -2005,6 +2011,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val scores = if (toRank.size == own.size) null else runCatching {
                 lm.score(context, toRank.map { MirzaNextWordLm.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
             }.getOrNull()
+            if (toRank.size != own.size) {
+                // full_typing_daily (card 31JOTgnz): a completion question the model did not answer by its deadline.
+                val late = scores == null && System.nanoTime() >= started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong()
+                mainHandler.post { if (countsTyping()) typingDaily().lmAsked(swipe = false, late = late) }
+            }
             val words = MirzaNextWordLm.ranked(toRank, scores, own.size).filter(::offered)
             if (words.isEmpty()) return@execute
             mainHandler.post {
@@ -2041,6 +2052,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         MirzaNextWordLm.worker.execute(task)
         val scores = runCatching { task.get(maxOf(0L, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS) }.getOrNull()
+        // full_typing_daily (card 31JOTgnz): no answer and the deadline passed (not a field where nothing was asked).
+        val late = scores == null && System.nanoTime() >= deadline
+        if ((scores != null || late) && countsTyping()) typingDaily().lmAsked(swipe = true, late = late)
         val ranked = MirzaSwipeLm.rerank(candidates, weights, scores)
         if (ranked !== candidates) {
             candidates.clear()
