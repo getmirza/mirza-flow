@@ -18,6 +18,8 @@ class RecordingEditor(context: Context, private val library: RecordingLibrary) {
 
     fun apply(plan: EditPlan, clip: LibraryItem): LibraryItem {
         val target = library.get(plan.targetId) ?: throw IOException("the recording to edit no longer exists")
+        // The live links of the first take no longer say where their words are in the file.
+        LibraryTranscriber.get(app).forgetLiveLinks(target.id)
         val originalBytes = read(target)
         val original = OggOpusReader.parse(originalBytes) ?: throw IOException("the recording to edit is not readable")
         val clipStream = OggOpusReader.parse(read(clip)) ?: throw IOException("the new clip is not readable")

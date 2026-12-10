@@ -82,7 +82,7 @@ class RecordingAttemptTest {
         val listeners = CopyOnWriteArrayList<RealtimeListener>()
         val second = CountDownLatch(2)
         val feed = LiveTextFeed(
-            open = { listener, attemptId, attemptMode ->
+            open = { listener, attemptId, attemptMode, _ ->
                 opened.add(attemptId to attemptMode)
                 listeners.add(listener)
                 second.countDown()
@@ -98,5 +98,106 @@ class RecordingAttemptTest {
         feed.stop()
 
         assertEquals(listOf("rec-1" to ATTEMPT_SEGMENTS, "rec-1" to ATTEMPT_SEGMENTS), opened.toList())
+    }
+
+    /** A feed on fake sockets: what was opened, and what the journal was told. */
+    private class Links(attemptId: String? = "rec-1") {
+        val listeners = CopyOnWriteArrayList<RealtimeListener>()
+        val ids = CopyOnWriteArrayList<String?>()
+        val sessions = CopyOnWriteArrayList<RealtimeSession>()
+        val journal = CopyOnWriteArrayList<Pair<String, Long>>()
+        val feed = LiveTextFeed(
+            open = { listener, _, _, linkId -> RealtimeSession().also { listeners.add(listener); ids.add(linkId); sessions.add(it) } },
+            attemptId = attemptId,
+            backoff = { 1L },
+            onLink = { id, startMs -> journal.add(id to startMs) },
+        ) { _, _ -> }
+
+        fun awaitLinks(n: Int) {
+            val until = System.currentTimeMillis() + 5_000
+            while (sessions.size < n && System.currentTimeMillis() < until) Thread.sleep(5)
+            Thread.sleep(20) // the feed takes the new link just after it is opened
+        }
+    }
+
+    @Test
+    fun `each link is journaled once, where its own audio began`() {
+        val links = Links()
+        links.feed.start()
+        // Audio before the socket opens is held and sent first, so the link begins there.
+        links.feed.feed(ByteArray(10), 10, 0)
+        assertEquals(emptyList<Pair<String, Long>>(), links.journal.toList()) // not opened yet: the server has nothing
+        links.listeners[0].onOpen()
+        links.feed.feed(ByteArray(10), 10, 100)
+        links.listeners[0].onFailure(IOException("connection reset"))
+        links.feed.feed(ByteArray(10), 10, 200) // no link: this stretch is a gap
+        links.awaitLinks(2)
+        links.listeners[1].onOpen()
+        links.feed.feed(ByteArray(10), 10, 5_000)
+        links.feed.stop()
+
+        assertNotEquals(links.ids[0], links.ids[1])
+        assertEquals(listOf(links.ids[0] to 0L, links.ids[1] to 5_000L), links.journal.toList())
+    }
+
+    @Test
+    fun `a link that falls behind ends and a new one begins, so no link has a hole`() {
+        val links = Links()
+        links.feed.start()
+        links.listeners[0].onOpen()
+        val big = ByteArray(LiveTextFeed.MAX_QUEUED_BYTES.toInt() + 1)
+        links.feed.feed(big, big.size, 0)
+        links.feed.feed(ByteArray(10), 10, 100) // over the limit: this block starts nothing on the old link
+        links.awaitLinks(2)
+        links.listeners[1].onOpen()
+        links.feed.feed(ByteArray(10), 10, 300)
+        links.feed.stop()
+
+        assertEquals(listOf(links.ids[0] to 0L, links.ids[1] to 300L), links.journal.toList())
+    }
+
+    @Test
+    fun `a long outage does not end the live text, no credit does`() {
+        val links = Links()
+        links.feed.start()
+        for (n in 1..8) { links.listeners.last().onFailure(IOException("no network")); links.awaitLinks(n + 1) }
+        assertEquals(9, links.sessions.size)
+        links.listeners.last().onMessage(ServerMessage.Error("no coins", "insufficient_quota"))
+        Thread.sleep(50)
+        assertEquals(9, links.sessions.size)
+        links.feed.stop()
+    }
+
+    @Test
+    fun `a meeting link asks for no server audio, other live text is unchanged`() {
+        val meeting = JSONObject(realtimeConfigJson(16_000, attemptId = "a", attemptMode = ATTEMPT_SEGMENTS, linkId = "l-1"))
+        assertEquals("l-1", meeting.getString("link_id"))
+        assertEquals(false, meeting.getBoolean("save_audio"))
+        val other = JSONObject(realtimeConfigJson(16_000, attemptId = "a"))
+        assertNull(other.opt("link_id"))
+        assertNull(other.opt("save_audio"))
+    }
+
+    @Test
+    fun `the journal survives a restart and goes with its recording`() {
+        val dir = tmp.newFolder("jobs")
+        TextJobStore(dir).apply { attempt(4); addLink(4, "l-1", 0); addLink(4, "l-2", 61_000) }
+        val again = TextJobStore(dir)
+        again.save(4, TextJob(queued = true))
+        assertEquals(listOf("l-1" to 0L, "l-2" to 61_000L), again.links(4))
+        assertEquals(listOf(4L), again.unfinished())
+
+        val compose = MediaNames.compose(120_000, again.links(4))!!
+        assertEquals(120_000L, compose.getLong("duration_ms"))
+        assertEquals("l-2", compose.getJSONArray("links").getJSONObject(1).getString("id"))
+        assertEquals(61_000L, compose.getJSONArray("links").getJSONObject(1).getLong("start_ms"))
+        assertNull(MediaNames.compose(0, again.links(4)))
+        assertNull(MediaNames.compose(120_000, emptyList()))
+
+        again.forgetLinks(4)
+        assertEquals(emptyList<Pair<String, Long>>(), again.links(4))
+        again.addLink(4, "l-3", 0)
+        again.delete(4)
+        assertEquals(emptyList<Pair<String, Long>>(), again.links(4))
     }
 }

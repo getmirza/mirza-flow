@@ -19,7 +19,7 @@ class RecorderSession(
 ) {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-recorder-io") }
     /** Called with every block of microphone audio (a copy), e.g. to feed a live draft. Must be quick; failures are ignored. */
-    @Volatile var onAudio: ((ByteArray, Int) -> Unit)? = null
+    @Volatile var onAudio: ((ByteArray, Int, startMs: Long) -> Unit)? = null
     /** The meeting's sound (online meetings); mixed into every microphone block when set. */
     @Volatile var system: OnlineSource? = null
     /** Called with the loudness of the microphone and of the meeting's sound for every block. */
@@ -151,7 +151,7 @@ class RecorderSession(
                     fail(tr("نوشتن فایل ناموفق بود؛ ضبط تا همین‌جا ذخیره شد.", "Writing the file failed; the recording is saved up to here."))
                 }
             }
-            onAudio?.let { send -> runCatching { send(copy, size) } }
+            onAudio?.let { send -> runCatching { send(copy, size, blockStartMs) } }
             onSources?.let { report -> runCatching { report(peak(micCopy), source?.systemPeak ?: 0f) } }
             onLevels?.let { report -> runCatching { report(blockStartMs, Loudness.slices(copy, size)) } }
             runCatching { silenceWatch.frame(micCopy, size) }

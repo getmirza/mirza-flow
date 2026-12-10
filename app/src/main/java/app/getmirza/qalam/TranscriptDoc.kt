@@ -271,7 +271,32 @@ class TextJobStore(private val dir: File) {
     @Synchronized
     fun delete(id: Long) {
         file(id).delete()
+        linksFile(id).delete()
     }
+
+    /**
+     * The live links of recording [id]: link id and where in the recording its audio begins. Its own file, added to
+     * line by line, so a writer of the job cannot drop it and it survives the app being killed mid-meeting.
+     */
+    @Synchronized
+    fun addLink(id: Long, linkId: String, startMs: Long) {
+        dir.mkdirs()
+        linksFile(id).appendText("$linkId $startMs\n")
+    }
+
+    fun links(id: Long): List<Pair<String, Long>> =
+        runCatching { linksFile(id).readLines() }.getOrDefault(emptyList()).mapNotNull { line ->
+            val start = line.substringAfter(' ', "").toLongOrNull() ?: return@mapNotNull null
+            line.substringBefore(' ') to start
+        }
+
+    /** The recording changed, or its composed text was no good: the next task transcribes the whole file. */
+    @Synchronized
+    fun forgetLinks(id: Long) {
+        linksFile(id).delete()
+    }
+
+    private fun linksFile(id: Long) = File(dir, "$id.links")
 
     /** Recording ids whose work is not finished: no text file yet, or the title and summary still to come. */
     fun unfinished(): List<Long> =

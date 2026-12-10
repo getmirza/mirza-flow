@@ -177,7 +177,9 @@ class RecorderService : Service() {
         }
         // One recording is one attempt (owner, 13 Nov): its live text and its file transcription are charged once.
         val attemptId = runCatching { LibraryTranscriber.get(this).attemptFor(item) }.getOrNull()
-        val feed = LiveTextFeed(api, detectDeviceLanguageHints(this), attemptId) { text, note ->
+        val links = LibraryTranscriber.get(this)
+        val journal = { linkId: String, startMs: Long -> links.addLiveLink(item, linkId, startMs) }
+        val feed = LiveTextFeed(api, detectDeviceLanguageHints(this), attemptId, journal) { text, note ->
             // A late message after the recording ended must not touch the next one.
             if (RecorderHub.session === session) RecorderHub.publish { it.copy(liveText = text, liveNote = note) }
         }
