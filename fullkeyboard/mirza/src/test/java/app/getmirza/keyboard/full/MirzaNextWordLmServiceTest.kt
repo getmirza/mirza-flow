@@ -78,6 +78,27 @@ class MirzaNextWordLmServiceTest {
         assertTrue("once", bubble() == null)
     }
 
+    // Field data (9 Dec 2026): picks_from_model was always 0 (picks_total about 450, shown_from_model about 43,000). A
+    // word that only the model gave, picked from the strip, is one pick from the model.
+    @Test
+    fun `a picked word that only the model gave counts as a pick from the model`() {
+        MirzaTypingDaily.resetForTests()
+        try {
+            start { _, _ -> listOf("زمردین", "دوست") }
+            kb.type("سلام")
+            kb.space()
+            answer()
+            assertTrue("the model's word is on the strip: ${kb.service.strip()}", "زمردین" in kb.service.strip())
+            kb.pick("زمردین")
+            val counts = MirzaTypingDaily.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()).props()
+            assertEquals(counts.toString(), 1L, counts["picks_total"])
+            assertEquals(counts.toString(), 1L, counts["picks_from_model"])
+            assertEquals(counts.toString(), 0L, counts["picks_from_tables"])
+        } finally {
+            MirzaTypingDaily.resetForTests()
+        }
+    }
+
     @Test
     fun `after a word and space the model's words take the first places`() {
         start { _, _ -> listOf("خوبی", "دوست", "عزیزم") }

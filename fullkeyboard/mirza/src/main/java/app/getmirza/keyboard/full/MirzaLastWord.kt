@@ -89,10 +89,11 @@ class MirzaLastWord {
      * The key that corrected finished: the engine can undo [length] characters before the cursor (the word and its
      * separator). Binds the correction to what is really in the field now, or drops it.
      */
-    fun bindCorrection(length: Int, session: Int, snap: Snapshot?) {
+    fun bindCorrection(length: Int, session: Int, snap: Snapshot?, marked: Boolean = false) {
         if (origin != Origin.CORRECTED || end >= 0) return
         val before = snap?.before
-        if (before == null || length != correction.length + 1 || before.length < length) return clear()
+        // [marked]: a closing bracket with the keyboard's direction mark after it ends the word (two characters).
+        if (before == null || length != correction.length + (if (marked) 2 else 1) || before.length < length) return clear()
         val written = before.subSequence(before.length - length, before.length).toString()
         if (!written.startsWith(correction)) return clear()
         val t = typed

@@ -1,3 +1,3 @@
-/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/anysoftkey_jni.dir
-/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/edit_cache.dir
-/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/rebuild_cache.dir
+/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/anysoftkey_jni.dir
+/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/edit_cache.dir
+/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/x86_64/CMakeFiles/rebuild_cache.dir

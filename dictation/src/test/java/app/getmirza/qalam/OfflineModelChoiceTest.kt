@@ -27,6 +27,22 @@ class OfflineModelChoiceTest {
         assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa", listOf("arm64-v8a")).map { it.id })
     }
 
+    // Store release gate (owner, 9 Dec): every release offers Rizeh 1.5 to Persian speakers on a 64-bit ARM phone, as
+    // the default and the first choice. scripts/verify-store-apk.sh checks the same id and label in the finished APK.
+    @Test fun `release gate - Rizeh 1_5 is the Persian default and first choice on arm64`() {
+        val arm64 = listOf("arm64-v8a")
+        assertEquals("rizeh-v15", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = arm64).id)
+        assertEquals("rizeh-v15", OfflineModels.forLanguage("fa", arm64).first().id)
+        assertEquals("rizeh-v15", OfflineModels.listed("fa", OfflineModels.resolve("fa", null, false, arm64), arm64).first().id)
+        val rizeh = OfflineModels.byId("rizeh-v15")!!
+        assertTrue(rizeh.offered)
+        assertFalse(rizeh.fallbackOnly)
+        assertTrue(rizeh.runsOn(arm64))
+        assertEquals(ModelRuntime.TINYASR, rizeh.runtime)
+        assertEquals("models/shenava-rizeh-v15", rizeh.dir)
+        assertEquals("پیشنهادی", rizeh.label())
+    }
+
     @Test fun `a 64-bit phone that kept an earlier model keeps using it`() {
         assertEquals("koochik", OfflineModels.resolve("fa", saved = "koochik", legacyReady = false, abis = listOf("arm64-v8a")).id)
     }

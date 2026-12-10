@@ -101,7 +101,7 @@ class MirzaParenthesesTouchTest {
             if (bracketKeys.isEmpty()) { rows += "$profile | $fieldName $lang/$page [$pageId] | no bracket key on the page"; continue }
             for (key in bracketKeys) {
                 // Case 14: on Persian and Arabic pages in an ordinary text field the key writes the other character.
-                val want = ParenModel.written(key.primaryCode.toChar(), lang != "en", fieldName == "text").toString()
+                val want = ParenModel.written(key.primaryCode.toChar(), "", lang != "en", fieldName == "text", codePage = page == Page.CODE).toString()
                 val cx = Keyboard.Key.getCenterX(key); val cy = Keyboard.Key.getCenterY(key)
                 margins += "$profile $fieldName $lang/$page key «$want» ${key.width}x${key.height}px at (${key.x},${key.y}); the 75% point is ${key.width / 2 - (key.width / 2 * 3 / 4)}px (x) / ${key.height / 2 - (key.height / 2 * 3 / 4)}px (y) from the edge"
                 // How close to an edge a touch can be before the largest drift toward that edge changes the key (numbers for the report).

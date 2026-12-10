@@ -98,6 +98,34 @@ class MirzaParenthesesCloseTest {
         assertEquals("only that press: the next one opens as well, after a bracket", "سلام ${po}خوبی$po$po", kb.field.value)
     }
 
+    /**
+     * Review of 0f179489, item 2: where the closing bracket takes a direction mark, the Backspace takes both and the
+     * opening key then opens (one character, no mark).
+     */
+    @Test fun `پ۱۴ undo after a closing bracket that took a mark - a persian word in a line that starts in english`() {
+        letters("en"); kb.type("google"); kb.space(); persian("سرویس"); kb.space(); open(); persian("جیمیل")
+        undoWithMark()
+    }
+
+    @Test fun `پ۱۴ undo after a closing bracket that took a mark - a latin word in a persian line`() {
+        persian("سلام"); kb.space(); open(); letters("en"); kb.type("hello"); letters("fa")
+        undoWithMark()
+    }
+
+    private fun undoWithMark() {
+        val before = kb.field.value
+        open()
+        val closed = kb.field.value
+        assertEquals("the opening key closed, with a mark: «$closed»", before.length + 2, closed.length)
+        assertEquals(true, closed.last() == MirzaParentheses.RLM || closed.last() == MirzaParentheses.LRM)
+        kb.backspace()
+        assertEquals("one Backspace takes the bracket and its mark", before, kb.field.value)
+        open()
+        val opened = kb.field.value
+        assertEquals("the undo means «I meant to open»: one opening bracket, no mark: «$opened»", before.length + 1, opened.length)
+        assertEquals(true, opened.startsWith(before) && opened.last() != closed[closed.length - 2])
+    }
+
     @Test fun `پ۱۴ the exception is first press only - after it the next opening key opens`() {
         persian("سلام"); kb.space(); open(); persian("خوبی")
         open(); open()

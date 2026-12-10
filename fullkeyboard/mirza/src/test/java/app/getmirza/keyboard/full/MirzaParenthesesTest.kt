@@ -240,8 +240,15 @@ class MirzaParenthesesTest {
     /** A picked word leaves a space after it; the closing key puts its bracket against the word. */
     @Test
     fun `پ۱۴ the closing key after a space closes against the word`() {
-        persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
+        persian("سلام"); kb.space(); symbol('('); kb.type("خوب"); kb.pick("خوبی"); symbol(')')
         assertEquals("سلام ${po}خوبی$pc ", kb.field.value)
+    }
+
+    /** Owner, 9 Dec 2026 (report A): a space the person typed stays before the bracket, the closing one too. */
+    @Test
+    fun `پ۱۴ a typed space stays before the closing key`() {
+        persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
+        assertEquals("سلام ${po}خوبی $pc", kb.field.value)
     }
 
     @Test
@@ -257,16 +264,20 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a latin word in parentheses inside a persian sentence`() {
         persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
         val text = kb.field.value
-        assertEquals("سلام ${po}hello$pc خوبی", text)
-        assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
-        assertEquals(text, BidiReading.fromRight(text, RIGHT_TO_LEFT))
+        // Review 3 of ae70ac73: the closing bracket after the Latin word takes U+200F, so a word of either script after it
+        // leaves the pair around «hello». The reading leaves the invisible mark out.
+        assertEquals("سلام ${po}hello$pc$rlm خوبی", text)
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, FIRST_LETTER))
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
 
     @Test
     fun `پ۱۴ the closing parenthesis after a latin word may also come from the english symbols page`() {
         persian("سلام"); kb.space(); open(); english("hello"); close(); kb.space(); persian("خوبی")
-        // The opening key is Persian (U+0029), the closing key English (U+0029): a mixed pair is two of the same, by the rule.
-        assertEquals("سلام ${po}hello) خوبی", kb.field.value)
+        // Owner, 9 Dec 2026 (report D): the English closing key in a right-to-left line draws «)» too, so it writes U+0028.
+        val text = kb.field.value
+        assertEquals("سلام ${po}hello$pc$rlm خوبی", text)
+        assertEquals("سلام ${po}hello$pc خوبی", BidiReading.fromRight(text, FIRST_LETTER))
     }
 
     @Test
@@ -301,7 +312,8 @@ class MirzaParenthesesTest {
     fun `پ۱۴ a persian line that starts with a latin word in parentheses keeps the word at the right`() {
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("سلام")
         val text = kb.field.value
-        assertEquals("one mark, before the parenthesis", "$rlm${po}hello$pc سلام", text)
+        // Rule 3's mark before the opening bracket, and since review 3 the closing bracket's mark after the Latin word.
+        assertEquals("$rlm${po}hello$pc$rlm سلام", text)
         assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, FIRST_LETTER))
         assertEquals("${po}hello$pc سلام", BidiReading.fromRight(text, RIGHT_TO_LEFT))
     }
@@ -311,7 +323,7 @@ class MirzaParenthesesTest {
         kb.open(message())
         persian("سلام"); kb.press(KeyCodes.ENTER)
         open(); english("hello"); letters("fa"); close(); kb.space(); persian("خوبی")
-        assertEquals("سلام\n$rlm${po}hello$pc خوبی", kb.field.value)
+        assertEquals("سلام\n$rlm${po}hello$pc$rlm خوبی", kb.field.value)
     }
 
     @Test
@@ -355,6 +367,19 @@ class MirzaParenthesesTest {
         open(); letters("en"); kb.settle(); kb.swipeReady()
         kb.swipe("they")
         assertEquals("$rlm${po}they", kb.field.value)
+    }
+
+    // Review 2 of deccaed6, finding 6: in an English line the opening key after a Persian letter, with a bracket open,
+    // writes the closing bracket (case 14b) and counts as the closing key. In this line both keys store U+0029, so the
+    // text is the same either way; the key's identity is what decides a swiped word's space (isGestureJoinedTo) and the
+    // separator's meaning. It is read from the service, because a swipe right after «ب)» is refused in this test rig
+    // whichever key wrote the bracket (seen 9 Dec; also with the closing key and in «ب)» alone).
+    @Test
+    fun `پ۱۴ the opening key that closes in an english line is the closing key`() {
+        english("hi"); kb.space(); open(); persian("ب"); open()
+        assertEquals("hi (ب)", kb.field.value)
+        val bracketKey = MirzaFullKeyboardService::class.java.getDeclaredField("bracketKey").apply { isAccessible = true }
+        assertEquals("the key counts as the closing key", ')'.code, bracketKey.getInt(kb.service))
     }
 
     @Test
@@ -410,14 +435,18 @@ class MirzaParenthesesTest {
     // ---- no mark where none is needed ----
 
     @Test
-    fun `پ۱۴ no mark is written where the text reads right without one`() {
+    fun `پ۱۴ a mark is written only in the line that does not read right without one`() {
         kb.open(message())
         open(); kb.type("سلام"); close(); kb.space(); kb.type("خوبی"); kb.press(KeyCodes.ENTER) // a line that opens with a Persian word
         kb.type("سلام"); kb.space(); open(); english("hello"); letters("fa"); close(); kb.press(KeyCodes.ENTER) // Latin after Persian
         letters("en"); open(); kb.type("hello"); close(); kb.space(); kb.type("they") // an English line from the English keys
         val text = kb.field.value
-        assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc\n(hello) they", text)
-        assertFalse("what is copied out carries no mark", text.any { it == rlm || it == '‎' })
+        // Review 3 of ae70ac73: the Latin word in parentheses in a Persian line (the second line) does not read right
+        // without a mark before English («سلام (hello) world»): its closing bracket takes U+200F. The other two lines
+        // read right without one and carry none.
+        assertEquals("${po}سلام$pc خوبی\nسلام ${po}hello$pc$rlm\n(hello) they", text)
+        val marks = text.split('\n').map { line -> line.count { it == rlm || it == '‎' } }
+        assertEquals("marks per line: none in the lines that read right, one after the closing bracket of the second", listOf(0, 1, 0), marks)
     }
 
     @Test
@@ -441,8 +470,8 @@ class MirzaParenthesesTest {
     }
 
     // Owner, 2 Dec, reproduced on the emulator in Chrome's address bar (an address field that is mostly a search box):
-    // «سلام (خوبی)» came out «سلام) خوبی(». Since 4 Dec the keys write what their labels mean there too; no mark is
-    // written in an address bar.
+    // «سلام (خوبی)» came out «سلام) خوبی(». Since 9 Dec (case 14 by the line) a right-to-left line there gets the shape
+    // on the key too, as in ordinary text; an address with no Persian letter before it stays plain. No mark is written.
     @Test
     fun `پ۱۴ in an address bar persian text in parentheses reads as written`() {
         kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI))
@@ -452,8 +481,9 @@ class MirzaParenthesesTest {
         persian("خوبی")
         close()
         val text = kb.field.value
-        assertEquals("سلام (خوبی)", text)
-        assertEquals("سلام (خوبی)", BidiReading.fromRight(text, BidiReading.Field.FIRST_LETTER))
+        assertEquals("سلام ${po}خوبی$pc", text)
+        assertEquals(text, BidiReading.fromRight(text, BidiReading.Field.FIRST_LETTER))
+        assertEquals("the keys' shapes, as on the Persian keys in a message", ")یبوخ( مالس", BidiReading.visualOrder(text, BidiReading.Field.FIRST_LETTER))
         assertFalse(text.any { it == rlm })
     }
 
@@ -582,6 +612,38 @@ class MirzaParenthesesTest {
         kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
         letters("fa"); open(); english("hello")
         assertEquals("(hello", kb.field.value)
+    }
+
+    /** Review of 0f179489, item 1: a search or user-name box (ordinary text, no suggestions) gets the plain bracket. */
+    @Test
+    fun `پ۱۴ no mark after the closing bracket in a text field that asks for no suggestions`() {
+        kb.open(field(EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close()
+        assertEquals("سلام ${po}hello$pc", kb.field.value)
+    }
+
+    // ---- the closing bracket and its mark go together (review of 0f179489, item 3) ----
+
+    private fun closedWithMark() {
+        persian("سلام"); kb.space(); open(); english("hello"); letters("fa"); close()
+        assertEquals("سلام ${po}hello$pc$rlm", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ after the keyboard is hidden and shown again one Backspace takes the closing bracket and its mark`() {
+        closedWithMark()
+        kb.reopen()
+        kb.backspace()
+        assertEquals("سلام ${po}hello", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ after text was put in earlier in the line one Backspace takes the closing bracket and its mark`() {
+        closedWithMark()
+        kb.field.appReplace("ای " + kb.field.value)
+        kb.idle()
+        kb.backspace()
+        assertEquals("ای سلام ${po}hello", kb.field.value)
     }
 
     @Test

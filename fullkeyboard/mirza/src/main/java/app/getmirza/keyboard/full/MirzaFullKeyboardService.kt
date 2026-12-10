@@ -764,7 +764,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
         countKey(primaryCode)
-        clip?.onTyping()
+        // Enter is not typing: a fresh copy stays offered after it (owner, 8 Dec).
+        if (primaryCode != KeyCodes.ENTER) clip?.onTyping()
         shots?.shots?.onTyping()
         // The Persian number row types the digit it shows (ع۱); its long press is the person's choice (ع۲).
         val letters = if (isInAlphabetKeyboardMode) currentKeyboard else null
@@ -779,11 +780,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // پ۱۴ case 14: the key's identity is the label it shows; the character written follows the key's shape.
         // Case 14b (owner, 7 Dec): the opening key right after a word, with a bracket still open in the line, closes (once).
-        val identity = if (code0 == '('.code && closesInsteadOfOpening()) ')'.code else code0
+        // One read of the field for a bracket key, shared by case 14b and case 14 (only made when one of them needs it).
+        val parenLook = if (code0 == '('.code || code0 == ')'.code) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
+        val identity = if (code0 == '('.code && closesInsteadOfOpening(parenLook!!)) ')'.code else code0
         if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         if (primaryCode != '('.code && primaryCode > 0) { autoClosedAt = -1; undoOpenAt = -1 } // any other typed key cancels 14b
-        val code = if (identity == '('.code || identity == ')'.code) MirzaParentheses.written(identity, parenSwapped()) else identity
+        val parenChoice = if (identity == '('.code || identity == ')'.code) parenChoice(identity, parenLook) else null
+        val code = if (parenChoice != null) MirzaParentheses.written(identity, parenChoice.swapped) else identity
         if (primaryCode == '('.code || primaryCode == ')'.code) { pressedBracket = primaryCode; writtenBracket = code }
         if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
@@ -797,7 +801,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
             // half-space or a vowel mark is part of the word: the fence goes on.
             if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
+            if (primaryCode > 0 || primaryCode in DELETE_KEYS) spaceTyped = primaryCode == KeyCodes.SPACE
         }
+        // The mark right after the bracket of an auto-corrected word: the engine's undo of the correction takes it too.
+        val markedAfterWord = parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
+        if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
         // and the number pads stay.
@@ -817,7 +825,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (primaryCode == KeyCodes.DELETE) lastWord.clear()
         // A correction made by this key is bound to what is in the field now, or dropped (B1).
         else if (lastWord.origin == MirzaLastWord.Origin.CORRECTED) {
-            if (mWordRevertLength > 0) lastWord.bindCorrection(mWordRevertLength, inputSession, snapshot(mWordRevertLength))
+            if (mWordRevertLength > 0) lastWord.bindCorrection(mWordRevertLength, inputSession, snapshot(mWordRevertLength), marked = markedAfterWord)
             else lastWord.clear()
             recordOwnWord()
         }
@@ -909,7 +917,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A correction bound to the field ([MirzaLastWord.bindCorrection]): its word and place, outside private mode. */
     private fun recordOwnWord() {
         if (lastWord.origin != MirzaLastWord.Origin.CORRECTED || lastWord.end < 0 || privateNow()) return
-        val written = lastWord.text.dropLast(1) // the separator after the word
+        // The separator after the word, and the direction mark after a closing bracket (review of 0f179489).
+        val written = lastWord.text.trimEnd(MirzaParentheses.RLM, MirzaParentheses.LRM).dropLast(1)
         ownWords.record(lastWord.typed, written, lastWord.end - lastWord.text.length, inputSession, lastWord.typedFromKeys)
         // The field up to the cursor as the keyboard knows it now: every later report is compared with it (R1).
         ownWords.measured(ownWordsTextBefore())
@@ -1187,8 +1196,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0; autoClosedAt = -1; undoOpenAt = -1
         // پ۱۴ case 14: a text key (not an emoji or a pasted text, which come with no key) follows its brackets' shape too.
-        val written = if (key != null && text != null && parenSwapped()) MirzaParentheses.writtenText(text) else text
+        // Each bracket in the text as its own key would write it (review 2 of 9 Dec 2026: «)» is a closing key).
+        // A text that ends with «)» takes the closing key's mark too (review 3 of ae70ac73).
+        var closingMark: Char? = null
+        val written = if (key != null && text != null && text.any { it == '(' || it == ')' }) {
+            val look = lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) }
+            val closing = parenChoice(')'.code, look)
+            if (text.endsWith(")")) closingMark = closing.mark
+            val brackets = MirzaParentheses.writtenText(text, parenSwapped('('.code, look), closing.swapped)
+            if (closingMark != null) "$brackets$closingMark" else brackets
+        } else text
         super.onText(key, written)
+        if (closingMark != null) noteClosingMark()
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
         pushTouchContext()
@@ -1440,7 +1459,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ownWordsEditAtCursor()
         val typed = currentComposedWord.typedWord.toString()
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
+        // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
+        // 9 Dec 2026: picks_from_model was always 0).
+        val fromModel = suggestion.toString() in modelOnly
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
         if (!handlingKey && swiped && suggestion.toString() != typed) quality?.swipePickedOther()
         // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
@@ -1450,7 +1473,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (handlingKey || ic == null) return lastWord.clear()
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
-            if (countsTyping()) typingDaily().picked(index, fromModel = suggestion.toString() in modelOnly,
+            if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
                 savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
@@ -1590,6 +1613,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Case 14b: the cursor after the closing bracket the opening key wrote instead (-1: none). */
     private var autoClosedAt = -1
 
+    /** Case 14b: the cursor before that bracket. */
+    private var autoClosedFrom = -1
+
     /** Case 14b: the cursor where a Backspace took that bracket away again; the opening key there opens (-1: none). */
     private var undoOpenAt = -1
 
@@ -1598,18 +1624,22 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * brackets after names: `f(g(`). One read of the field, only when the opening key is pressed. A Backspace that
      * took away the bracket this wrote ([undoOpenAt]) means «I meant to open»: the next press at that place opens.
      */
-    private fun closesInsteadOfOpening(): Boolean {
+    private fun closesInsteadOfOpening(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
         val here = undoOpenAt
         undoOpenAt = -1
         autoClosedAt = -1
         if (!parenSwapped0() || codeOn) return false
-        val now = snapshot(PAREN_LOOK) ?: return false
+        val now = look.value ?: return false
         if (now.selStart != now.selEnd || now.selStart == here) return false
-        val swapped = parenSwapped()
-        val opened = MirzaParentheses.written('('.code, swapped).toChar()
-        val closed = MirzaParentheses.written(')'.code, swapped).toChar()
+        // The bracket the closing key would write now, and its partner as the open one to look for (review 2: in a mixed
+        // line both keys can write U+0029, and then nothing was ever found open).
+        val closing = parenChoice(')'.code, look)
+        val closed = MirzaParentheses.written(')'.code, closing.swapped).toChar()
+        val opened = if (closed == ')') '(' else ')'
         if (!MirzaParentheses.closesInstead(now.before, opened, closed)) return false
-        autoClosedAt = now.selStart + 1
+        // The cursor after the bracket, and after its mark when it takes one (review of 0f179489).
+        autoClosedFrom = now.selStart
+        autoClosedAt = now.selStart + 1 + (if (closing.mark != null) 1 else 0)
         return true
     }
 
@@ -1617,7 +1647,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun noteUndoOfAutoClose() {
         if (autoClosedAt < 0) return
         val sel = selectionNow()
-        undoOpenAt = if (sel != null && sel.first == autoClosedAt && sel.last == autoClosedAt) autoClosedAt - 1 else -1
+        // Right after the bracket (or after its mark): the Backspace takes it (with its mark), and the place before it is
+        // where the opening key opens next.
+        undoOpenAt = if (sel != null && sel.first == sel.last && sel.first in autoClosedFrom + 1..autoClosedAt) autoClosedFrom else -1
         autoClosedAt = -1
     }
 
@@ -1627,16 +1659,78 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
     private var bracketKey = 0
 
-    /**
-     * پ۱۴ case 14 (owner, 7 Dec): on right-to-left letters and their pages, in ordinary text, the key labelled «(» writes
-     * U+0029 and the key labelled «)» writes U+0028, so the line draws the shape on the key. Password, address, e-mail,
-     * phone, number, card and code fields write what the key shows (rule 2). Off by the setting: each key writes what
-     * its label means (case 13).
-     */
-    private fun parenSwapped(): Boolean = MirzaParenByKey.on && parenSwapped0()
+    /** The last key was the space key (not a space the suggestion bar added). */
+    private var spaceTyped = false
 
-    /** Right-to-left letters, ordinary text, not in code mode: where case 14 and 14b apply, whatever the setting says. */
-    private fun parenSwapped0(): Boolean = !codeChoice && currentAlphabetKeyboard?.isLeftToRightLanguage == false && fieldDigits.field.kind == FieldKind.TEXT
+    /**
+     * Owner, 9 Dec 2026 (report A): a bracket typed after a typed space stays after it. The engine's swap («word )» →
+     * «word) ») is kept only after the space the bar adds to a picked word. Every closing bracket (`]` is a sentence
+     * separator too; review of b4cc47af): [KEPT_AFTER_TYPED_SPACE].
+     */
+    override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
+        !(spaceTyped && primaryCode in KEPT_AFTER_TYPED_SPACE) && super.isSpaceSwapCharacter(primaryCode)
+
+    /**
+     * پ۱۴ case 14, by the line (owner, 9 Dec 2026, reports B–D): the key labelled «(» draws «(» and the key labelled «)»
+     * draws «)» where it lands, on every letters page ([MirzaParentheses.swapped]: the line's direction where the
+     * nearest letter before the cursor agrees with it, the letters in use inside a run of the other direction, and for
+     * the closing key the bracket that draws «)» at the line's end). [shown] is the key's label, [look] the field
+     * read once for the key. With no letter yet, an ordinary text field follows the letters in use and an address or
+     * e-mail field stays left to right (rule 2, case 11). Password, phone, number,
+     * card, code fields and code mode write what the key shows. Off by the setting: each key writes what its label means.
+     */
+    private fun parenSwapped(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?): Boolean = parenChoice(shown, look).swapped
+
+    /**
+     * [parenSwapped], and the direction mark a closing bracket takes after a stretch of the other direction
+     * ([MirzaParentheses.Choice.mark], review 3 of ae70ac73): only in ordinary text, never in an address or e-mail field
+     * (no hidden character there, as for rule 3) or on the code page, and, as for rule 3, only where suggestions are on
+     * and the app did not ask for none (a search or user-name box; review of 0f179489): there the plain bracket.
+     */
+    private fun parenChoice(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?): MirzaParentheses.Choice {
+        if (!MirzaParenByKey.on || codeChoice) return PLAIN
+        val address = fieldDigits.field.kind == FieldKind.URL || fieldDigits.field.kind == FieldKind.EMAIL
+        if (fieldDigits.field.kind != FieldKind.TEXT && !address) return PLAIN
+        val rtlKeys = currentAlphabetKeyboard?.isLeftToRightLanguage == false
+        val fallback = MirzaParentheses.Choice(!address && rtlKeys, null)
+        if (codePageOpen) return fallback
+        val marks = !address && isPredictionOn() && !appAskedNoSuggestions
+        return look?.value?.before?.let { MirzaParentheses.choice(it, shown, rtlKeys, marks) } ?: fallback
+    }
+
+    /**
+     * Review 3 of ae70ac73: [mark] right after the closing bracket [bracket] the key just wrote (before the space the
+     * engine may have moved behind it after a picked word). It is the keyboard's own: one backspace takes it with the
+     * bracket ([deleteMarkedParenthesis]).
+     */
+    /** Returns true when the mark went right after the bracket at the cursor (not behind a space). */
+    private fun markClosedStretch(bracket: Char, mark: Char): Boolean {
+        val ic = editConnection ?: return false
+        val now = snapshot(2) ?: return false
+        if (now.selStart != now.selEnd) return false
+        val before = now.before
+        val behindSpace = before.length >= 2 && before[before.length - 2] == bracket && before.last() == ' '
+        if (!before.endsWith(bracket.toString()) && !behindSpace) return false
+        markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
+        ic.beginBatchEdit()
+        var atCursor = false
+        if (!behindSpace) {
+            if (ic.commitText(mark.toString(), 1)) { ownMarks.wrote(now.selStart, inputSession); atCursor = true }
+        } else if (ic.deleteSurroundingText(1, 0)) {
+            if (ic.commitText("$mark ", 1)) ownMarks.wrote(now.selStart - 1, inputSession)
+        }
+        ic.endBatchEdit()
+        return atCursor
+    }
+
+    /** A text key wrote a closing bracket with its mark: the mark is the keyboard's own, as [markClosedStretch]'s. */
+    private fun noteClosingMark() {
+        val now = snapshot(2) ?: return
+        if (now.selStart == now.selEnd && MirzaParentheses.endsWithClosingMark(now.before)) ownMarks.wrote(now.selStart - 1, inputSession)
+    }
+
+    /** Right-to-left letters, ordinary text, not in code mode: where case 14b applies, whatever the setting says. */
+    private fun parenSwapped0(): Boolean = !codeChoice && fieldDigits.field.kind == FieldKind.TEXT && currentAlphabetKeyboard?.isLeftToRightLanguage == false
 
     override fun getRevertCursorPosition(): Int = revertEnd
 
@@ -1720,10 +1814,25 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** A backspace on a parenthesis with a mark the keyboard wrote takes both, so no invisible character is left behind. */
     private fun deleteMarkedParenthesis(): Boolean {
-        if (!ownMarks.any(inputSession)) return false
         val ic = editConnection ?: return false
+        // A pending auto-correction undo goes first: the engine takes the word, its bracket and the mark back together.
+        if (mWordRevertLength > 0 && lastWord.origin == MirzaLastWord.Origin.CORRECTED && lastWord.end >= 0) return false
+        // One short read per Backspace (two characters, never the whole field where the app has no Android 12 read);
+        // the place of the cursor is read only when a bracket and a mark end the text.
+        val tail = runCatching { ic.getTextBeforeCursor(2, 0) }.getOrNull() ?: return false
+        if (!MirzaParentheses.endsWithClosingMark(tail) && (!ownMarks.any(inputSession) || !MirzaParentheses.endsWithMarked(tail))) return false
         val now = snapshot(2) ?: return false
-        if (now.selStart != now.selEnd || !MirzaParentheses.endsWithMarked(now.before)) return false
+        if (now.selStart != now.selEnd) return false
+        // A bracket with a direction mark right after it (review of 0f179489): one unit, whoever wrote it and whatever
+        // happened to the field since (the keyboard hidden and shown again, text put in earlier in the line). An invisible
+        // mark is never left behind alone.
+        if (MirzaParentheses.endsWithClosingMark(now.before)) {
+            ownMarks.take(now.selStart - 1, inputSession)
+            markExpectingSelectionUpdate()
+            return ic.deleteSurroundingText(2, 0).also { if (it) quality?.deleted(2) }
+        }
+        // Rule 3's mark before an opening bracket: only the keyboard's own (a mark someone else wrote stays theirs).
+        if (!ownMarks.any(inputSession) || !MirzaParentheses.endsWithMarked(now.before)) return false
         if (!ownMarks.take(now.selStart - 2, inputSession)) return false
         markExpectingSelectionUpdate()
         return ic.deleteSurroundingText(2, 0).also { if (it) quality?.deleted(2) }
@@ -3259,6 +3368,10 @@ private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 /** How far back the digit shape looks for the last letter or number (ع۱). */
 /** Case 14b: how far before the cursor an open bracket is looked for (the line is counted inside it). */
 private const val PAREN_LOOK = 200
+private val PLAIN = MirzaParentheses.Choice(false, null)
+
+/** Closing brackets (and the bracket keys' other character) that stay after a space typed with the space key (report A). */
+private val KEPT_AFTER_TYPED_SPACE = setOf('('.code, ')'.code, ']'.code, '}'.code, '»'.code)
 
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
