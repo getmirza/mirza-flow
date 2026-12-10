@@ -7,6 +7,11 @@ plugins {
 // The on-device speech engine is NOT part of the APK: it is downloaded on demand (see EnginePack.kt and
 // scripts/build-engine-pack.sh), so the app stays small.
 
+// Two things stay on test builds (-PupdateChannel=beta) until they may go to everyone:
+// the offline engine tinyasr is GPL-3.0, so a public APK with it means offering this app's source (owner's decision);
+// Telegram's in-app sign-in has not yet been seen to finish with a real account.
+val testBuild = providers.gradleProperty("updateChannel").getOrNull() == "beta"
+
 android {
     namespace = "app.getmirza.qalam"
     compileSdk = 36
@@ -15,8 +20,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 137
-        versionName = "0.24.91"
+        versionCode = 138
+        versionName = "0.25.0"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -31,7 +36,8 @@ android {
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
         // Telegram sign-in returns to this App Link host, the one BotFather gave this app (Native Login, bound to the release
         // signing key). -PtelegramLoginHost= (empty) falls back to the browser sign-in.
-        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("app1565839419-login.tg.dev")
+        buildConfigField("boolean", "TINY_ASR", testBuild.toString())
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse(if (testBuild) "app1565839419-login.tg.dev" else "")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -41,7 +47,12 @@ android {
     }
 
     // Keep native code compressed inside the APK: a smaller download, unpacked once at install.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            if (!testBuild) excludes += "**/libqalam_tinyasr.so"
+        }
+    }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
     // (storeFile, storePassword, keyAlias, keyPassword), or the file named by

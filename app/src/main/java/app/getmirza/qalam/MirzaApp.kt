@@ -10,6 +10,7 @@ import android.app.Application
 class MirzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        OfflineModels.tinyAsrBundled = BuildConfig.TINY_ASR
         val prefs = AppStart.begin(this, AppStart.Config(
             appId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,
