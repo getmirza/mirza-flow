@@ -33,6 +33,9 @@ class Deadline(private val timeoutMs: Long, private val nowMs: () -> Long = { Sy
     }
 }
 
+/** The server answers `"title": null` when it has none; `optString` alone reads that as the word "null". */
+fun serverTitle(o: JSONObject): String? = if (o.isNull("title")) null else o.optString("title").trim().ifEmpty { null }
+
 /** Thin client for the ai-toolkit dictation endpoints, authenticated with the user's USSO session. */
 class MirzaApi(private val prefs: Prefs) {
     private val http = OkHttpClient.Builder()
@@ -152,7 +155,7 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
-            return JSONObject(raw).optString("title").trim().ifEmpty { null }
+            return serverTitle(JSONObject(raw))
         }
     }
 
@@ -536,7 +539,7 @@ class MirzaApi(private val prefs: Prefs) {
                 if (o.isNull("result")) null else o.optString("result"),
                 o.optString("failure_detail").ifEmpty { o.optString("error").ifEmpty { null } },
             )
-            val title = o.optJSONObject("provider_meta")?.optString("title")?.trim()?.ifEmpty { null }
+            val title = o.optJSONObject("provider_meta")?.let { serverTitle(it) }
             return SourceTask(status, title)
         }
     }

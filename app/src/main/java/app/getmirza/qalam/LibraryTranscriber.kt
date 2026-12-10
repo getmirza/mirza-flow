@@ -94,6 +94,7 @@ class LibraryTranscriber private constructor(context: Context) {
 
     /** Work an older version left half done (it had no job scheduler) continues. */
     fun resumeUnfinished() {
+        askTitleAgain()
         jobs.unfinished().forEach { id ->
             val job = jobs.load(id)
             when {
@@ -105,6 +106,22 @@ class LibraryTranscriber private constructor(context: Context) {
     }
 
     /** Starts (or retries) the text for [item]; nothing happens when it is already waiting, running or done. */
+    /**
+     * Recordings left with the name «null» get their title now: the text is there, only the name is wrong. Once
+     * per recording, so a rename that cannot land (or a title that does not come) is not asked and paid for at
+     * every start.
+     */
+    private fun askTitleAgain() {
+        if (!MirzaApi(Prefs(app)).auth.isSignedIn) return
+        val prefs = app.getSharedPreferences("title_asked_again", Context.MODE_PRIVATE)
+        library.list().filter { FileNames.isNoTitle(it.name) && !prefs.contains(it.id.toString()) }.forEach { item ->
+            val job = jobs.load(item.id)
+            if (!job.done) return@forEach
+            prefs.edit().putBoolean(item.id.toString(), true).apply()
+            jobs.save(item.id, job.copy(extrasPending = true))
+        }
+    }
+
     fun start(item: LibraryItem) {
         val job = jobs.load(item.id)
         if (job.done) return
