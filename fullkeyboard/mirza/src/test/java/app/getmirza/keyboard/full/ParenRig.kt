@@ -51,7 +51,7 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
 
     fun clearProfilePrefs() {
         val ed = DirectBootAwareSharedPreferences.create(context).edit()
-        ed.remove("mirza_paren_by_key_shape")
+        ed.remove("mirza_paren_by_key_shape_2")
         prefKeys.forEach { ed.remove(it) }
         ed.apply()
     }

@@ -239,18 +239,23 @@ object MirzaKeyBorders {
 }
 
 /**
- * «پرانتز مطابق شکل کلید» (owner, 7 Dec 2026, spec پ۱۴ case 14). On (the default): on right-to-left letter pages the key
- * labelled «(» writes U+0029 and the key labelled «)» writes U+0028, so the shape on the key is the shape drawn in the
- * line. Off: the old rule, each key writes what its label means (U+0028 for «(»).
+ * «پرانتز مطابق شکل کلید» (owner, 7 Dec 2026, spec پ۱۴ case 14). On: on right-to-left letter pages the key labelled «(»
+ * writes U+0029 and the key labelled «)» writes U+0028, so the shape on the key is the shape drawn in the line.
+ * Off (the default since 10 Dec 2026): each key writes what its label means, U+0028 for «(», the opening bracket.
+ * Owner's reports after 7 Dec (9 Dec «قبل اسپیس پرانتز باز کردم)», «بعد از کلمه( … پرانتز بسته زدم پرانتز باز شد»; 9 Dec
+ * «پرانتز باز گذاشتم ) ولی پرانتز بسته نوشت»; 10 Dec «هنوز پرانتز کار نمی‌کنه»): each one is the shape rule working as
+ * built. The «(» it drew after a Persian word curves back toward that word, and a Persian reader reads it as a
+ * closing bracket. The owner judges a bracket by what it does, open or close. A new key, so everyone moves to the rule
+ * by meaning; the switch is still in settings.
  */
 object MirzaParenByKey {
-    private const val PREF = "mirza_paren_by_key_shape"
+    private const val PREF = "mirza_paren_by_key_shape_2"
 
     @Volatile
-    var on = true
+    var on = false
         private set
 
-    fun isOn(context: Context) = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, true)
+    fun isOn(context: Context) = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, false)
 
     fun load(context: Context) {
         on = isOn(context)
