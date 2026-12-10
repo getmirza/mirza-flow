@@ -214,6 +214,18 @@ class MirzaPersonalLmTest {
         assertTrue(u.version != v)
     }
 
+    // Re-review F2: the store is read line by line from a reader and written to a writer (no whole-file string).
+    @Test
+    fun `the store is read from a reader and written to a writer`() {
+        val u = taught()
+        val out = java.io.StringWriter()
+        u.write(out)
+        assertEquals(u.encode(), out.toString())
+        val back = MirzaPersonalLm.read(java.io.BufferedReader(java.io.StringReader(out.toString())))!!
+        assertEquals(u.encode(), back.encode())
+        assertNull(MirzaPersonalLm.read(java.io.BufferedReader(java.io.StringReader(""))))
+    }
+
     @Test
     fun `the store stays bounded`() {
         val u = MirzaPersonalLm(maxEntries = 100)

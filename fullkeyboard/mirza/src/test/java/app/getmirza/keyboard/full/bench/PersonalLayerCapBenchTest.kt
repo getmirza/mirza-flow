@@ -31,6 +31,9 @@ class PersonalLayerCapBenchTest {
     fun theLayerAtItsCap() {
         val random = Random(20261210)
         val vocab = vocabulary(150_000, random)
+        val runtime = Runtime.getRuntime()
+        fun used(): Long { repeat(3) { System.gc(); Thread.sleep(50) }; return runtime.totalMemory() - runtime.freeMemory() }
+        val heapBefore = used()
         val layer = MirzaPersonalLm()
         val ctx = ArrayList<String>()
         var learned = 0
@@ -40,12 +43,14 @@ class PersonalLayerCapBenchTest {
             ctx += w
             if (ctx.size > 30) ctx.subList(0, 10).clear()
             learned++
-            if (learned % 50_000 == 0) {
+            if (learned % 10_000 == 0) {
+                val full = layer.entries >= 3 * MirzaPersonalLm.MAX_ENTRIES
+                if (full) break
                 layer.prune()
-                if (layer.entries >= 3 * MirzaPersonalLm.MAX_ENTRIES * 0.99) break
             }
             if (learned > 3_000_000) break
         }
+        val heap = used() - heapBefore
         val cpu = ManagementFactory.getThreadMXBean()
         val times = ArrayList<Long>()
         val learnTimes = ArrayList<Long>()
@@ -67,15 +72,19 @@ class PersonalLayerCapBenchTest {
             learnTimes += cpu.currentThreadCpuTime - c1
             ctx += target
         }
+        val file = File(moduleDir, "build/typing-bench/personal-cap-store.txt").apply { parentFile.mkdirs() }
         val t0 = System.nanoTime()
-        val text = layer.encode()
+        java.io.FileOutputStream(file).use { out -> val w = out.bufferedWriter(Charsets.UTF_8); layer.write(w); w.flush(); out.fd.sync() }
         val encodeMs = (System.nanoTime() - t0) / 1e6
         val t1 = System.nanoTime()
-        val back = MirzaPersonalLm.decode(text)!!
+        val back = file.bufferedReader(Charsets.UTF_8).use { MirzaPersonalLm.read(it) }!!
         val decodeMs = (System.nanoTime() - t1) / 1e6
+        repeat(5000) { back.learn(listOf(vocab[it]), vocab[it + 1], null) }
         val t2 = System.nanoTime()
         back.prune()
         val pruneMs = (System.nanoTime() - t2) / 1e6
+        val size = file.length()
+        file.delete()
         val q = MirzaNextWordLm.speed(times.toLongArray())
         val l = MirzaNextWordLm.speed(learnTimes.toLongArray())
         val report = String.format(
@@ -83,9 +92,9 @@ class PersonalLayerCapBenchTest {
             "Personal layer at its cap (%d counts per level; %d counts kept after %d words learned)\n" +
                 "  added CPU per question (keep answers, mix 40, score 8): p50 %.3f ms, p95 %.3f ms, max %.3f ms (%d questions)\n" +
                 "  learning a written word: p50 %.3f ms, p95 %.3f ms, max %.3f ms\n" +
-                "  store: %.1f MB of text, write %.0f ms, read %.0f ms, prune %.0f ms (on the model's thread when the keyboard closes or starts)\n",
+                "  heap: %.1f MB; store: %.1f MB of text, write (synced) %.0f ms, read %.0f ms, prune of a level over its cap %.0f ms (on the model's thread)\n",
             MirzaPersonalLm.MAX_ENTRIES, layer.entries, learned, q.p50Ms, q.p95Ms, q.maxMs, q.runs, l.p50Ms, l.p95Ms, l.maxMs,
-            text.toByteArray().size / 1e6, encodeMs, decodeMs, pruneMs,
+            heap / 1e6, size / 1e6, encodeMs, decodeMs, pruneMs,
         )
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()

@@ -24,23 +24,27 @@ before, as the engine's next-word context is cut). A word only the person knows 
 
 Cost: U is computed only for the words asked about, from running totals per history; the person's words offered come
 from best-8 lists per history and per first letter. Load, save and clear run on the model's one thread. Stored in
-`noBackupFilesDir/mirza_personal_lm.txt` (moved once from `filesDir`), written with fsync and a rename only when it
-changed, damaged lines skipped and counted, at most 60,000 counts per level. «پاک کردن یادگیری» in the keys settings
+`noBackupFilesDir/mirza_personal_lm.txt` (the branch's unreleased version 1 file in `filesDir` is deleted), read and
+written line by line, written with fsync and a rename at a close after 100 new words or 5 minutes since the last write
+(a clear goes at once), damaged lines skipped and counted. A store that cannot be read (an error, out of memory, an
+unknown first line) is kept and never written over in that process. At most 20,000 counts per level for this release;
+a level over it is pruned to 90%, so the sort runs now and then, not at every close. A word followed directly by
+punctuation («…می‌روم.») is learned. «پاک کردن یادگیری» in the keys settings
 erases it. Daily event: `picks_from_personal`.
 
 `fullkeyboard/scripts/typing_bench_lm.sh` (uln, JVM). The layer learns each set in its order, as one person writing it.
 
 | | Test set (300 unrelated sentences) | One writer (205 paragraphs, 10k words; not in git) |
 |---|---:|---:|
-| Keystrokes saved, ranked completions → + layer | 42.7% → 42.8% | 37.3% → 41.0% |
+| Keystrokes saved, ranked completions → + layer | 42.7% → 42.8% | 37.2% → 41.0% |
 | Swipe top 1, odd, exact path → + layer | 87.9% → 87.8% | 85.1% → 85.5% |
 | Swipe top 1, odd, moved 0.25 key → + layer | 80.5% → 80.3% | 77.5% → 78.0% |
-| Layer's added CPU per key, p95, last tenth | 0.0 ms | 0.1 ms (1.6 ms before the review's fixes) |
+| Layer's added CPU per key, p95, last tenth | 0.1 ms | 0.1 ms (1.6 ms before the review's fixes) |
 
 Typo fixes do not use the model: space writes another wrong word 6.6% with and without the layer.
-At its cap (`PersonalLayerCapBenchTest`: 60,000 counts per level, 185,000 in all): added CPU per question p95
-0.05 ms, learning a word p95 0.01 ms; the store is 9.2 MB of text, written in about 0.25 s and read in about 0.65 s
-on uln, on the model's thread when the keyboard closes or starts.
+At its cap (`PersonalLayerCapBenchTest`, uln JVM, measured with about 74,000 counts, a little over 3 × 20,000):
+added CPU per question p95 0.05 ms, learning a word p95 0.01 ms; heap 19.6 MB; the store 3.6 MB of text, written
+(synced) in 0.3 s and read in 0.6 s; pruning a level over its cap 0.3 s. All on the model's thread at a close or start.
 
 ## Next-word model in every build (1 Dec 2026, full keyboard 1.0.36)
 

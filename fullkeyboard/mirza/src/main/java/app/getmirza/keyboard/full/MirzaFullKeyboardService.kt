@@ -2013,9 +2013,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (wrote == null && (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen))) return@execute
             val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull()
             val context = before?.let { MirzaNextWordLm.context(it, typed, cut = it.length >= asked) }?.let { if (cut) emptyList() else it }
-            if (wrote != null && context != null && context.isNotEmpty() &&
-                MirzaPersonalLm.key(context.last()) == MirzaPersonalLm.key(MirzaNextWordLm.clean(wrote).trim())) {
-                runCatching { lm.wrote(context.dropLast(1), context.last()) }
+            // The word may have punctuation right after it («…می‌روم.»): the words up to it are read without that.
+            val done = if (wrote == null || before == null || cut) null else MirzaNextWordLm.written(before, typed, cut = before.length >= asked)
+            if (wrote != null && done != null && done.isNotEmpty() &&
+                MirzaPersonalLm.key(done.last()) == MirzaPersonalLm.key(MirzaNextWordLm.clean(wrote).trim())) {
+                runCatching { lm.wrote(done.dropLast(1), done.last()) }
             }
             // More keys came while this waited: only the last strip is answered; a model switched off since is not asked.
             if (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen) || context == null) return@execute

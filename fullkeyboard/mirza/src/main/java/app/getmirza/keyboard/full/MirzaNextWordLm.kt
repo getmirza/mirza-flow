@@ -110,61 +110,108 @@ object MirzaNextWordLm {
     /** The last strip answer's words that the personal layer brought in (not in the model's own first three). On [worker]. */
     @Volatile var personalWords: Set<String> = emptySet()
     private const val PERSONAL_FILE = "mirza_personal_lm.txt"
-    /** The layer's [MirzaPersonalLm.version] last written; on [worker] only. */
+    /** The layer the write records below are for (another one, as tests put: never written yet). On [worker] only. */
+    private var personalFor: MirzaPersonalLm? = null
+    /** The layer's [MirzaPersonalLm.version] last written, its words then and the time (on [worker] only). */
     private var personalSaved = -1L
+    private var personalSavedWords = 0
+    private var personalSavedAt = 0L
+    /** The store on the phone could not be read in this process: it is kept as it is, never written over (re-review F1). */
+    private var personalBlocked = false
+    private var personalReadFailures = 0
+
+    /** The store is written at a close after this many new words, or after [SAVE_GAP_MS] since the last write (re-review F3). */
+    const val SAVE_WORDS = 100
+    const val SAVE_GAP_MS = 5 * 60_000L
+
+    /** Reads the store, line by line; null: not this format. Tests put their own here. */
+    @Volatile internal var readPersonal: (File) -> MirzaPersonalLm? = { f -> f.bufferedReader(Charsets.UTF_8).use { MirzaPersonalLm.read(it) } }
+
+    /** The clock of the writes (ms); tests put their own here. */
+    @Volatile internal var clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
     /** Kept out of backups (review of 38796346): the person's writing stays on this phone. */
     fun personalFile(app: Context) = File(app.applicationContext.noBackupFilesDir, PERSONAL_FILE)
     private fun personalTmp(app: Context) = File(personalFile(app).path + ".tmp")
-    /** Where the build before kept it (backed up): moved once. */
+    /** The branch's version 1 store (filesDir, backed up; never released): deleted, not read. */
     private fun oldPersonalFile(app: Context) = File(app.applicationContext.filesDir, PERSONAL_FILE)
 
     /**
-     * Reads the layer from the phone (missing or not this format: a new one; damaged lines are skipped). Load, save
-     * and clear all run on [worker], one after another, so any order of them is safe.
+     * Reads the layer from the phone (missing: a new one; damaged lines are skipped). A store that cannot be read (an
+     * error, out of memory, an unknown first line) is kept and not written in this process. Load, save and clear all
+     * run on [worker], one after another, so any order of them is safe.
      */
     internal fun loadPersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
             if (personal != null) return@execute
+            oldPersonalFile(dir).delete()
             val file = personalFile(dir)
-            val old = oldPersonalFile(dir)
-            if (old.isFile) { if (!file.isFile) old.renameTo(file); old.delete() }
-            val read = runCatching { file.takeIf { it.isFile }?.readText()?.let { MirzaPersonalLm.decode(it) } }.getOrNull()
+            var failed = false
+            val read = if (!file.isFile) null else try {
+                readPersonal(file).also { if (it == null) failed = true }
+            } catch (t: Throwable) {
+                failed = true
+                null
+            }
+            if (failed) android.util.Log.w(TAG, "personal layer: the store could not be read (${++personalReadFailures} in this process); kept, not written over")
             if (read != null && read.skipped > 0) android.util.Log.w(TAG, "personal layer: ${read.skipped} damaged lines skipped")
             val layer = read ?: MirzaPersonalLm()
+            personalBlocked = failed
             personalSaved = if (read != null) layer.version else -1L
+            personalSavedWords = layer.words
+            personalSavedAt = clock()
+            personalFor = layer
             personal = layer
         }
     }
 
-    /** Keeps the layer on the phone, on [worker] (the keyboard closed): only when it changed since the last write. */
+    /**
+     * Keeps the layer on the phone, on [worker] (the keyboard closed): when it changed, after [SAVE_WORDS] new words or
+     * [SAVE_GAP_MS] since the last write. Written as it goes to a file beside it, synced, then renamed over it.
+     */
     fun savePersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
             val p = personal ?: return@execute
+            if (p !== personalFor) {
+                personalFor = p
+                personalBlocked = false
+                personalSaved = -1L
+                personalSavedWords = 0
+                personalSavedAt = clock()
+            }
+            if (personalBlocked) return@execute
             p.prune()
             if (p.version == personalSaved) return@execute
+            if (p.words - personalSavedWords < SAVE_WORDS && clock() - personalSavedAt < SAVE_GAP_MS) return@execute
             runCatching {
                 val tmp = personalTmp(dir)
                 tmp.parentFile?.mkdirs()
                 java.io.FileOutputStream(tmp).use { out ->
-                    out.write(p.encode().toByteArray(Charsets.UTF_8))
+                    val w = out.bufferedWriter(Charsets.UTF_8)
+                    p.write(w)
+                    w.flush()
                     out.fd.sync()
                 }
                 if (!tmp.renameTo(personalFile(dir))) { tmp.delete(); return@runCatching }
                 personalSaved = p.version
+                personalSavedWords = p.words
+                personalSavedAt = clock()
             }.onFailure { android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}") }
         }
     }
 
-    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone (its file, a half-written one, the old one). On [worker]. */
+    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone at once (its file, a half-written one, the old one). On [worker]. */
     fun clearPersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
             personal?.clear()
             personalWords = emptySet()
+            personalBlocked = false
             personalSaved = personal?.version ?: -1L
+            personalSavedWords = 0
+            personalSavedAt = clock()
             personalFile(dir).delete()
             personalTmp(dir).delete()
             oldPersonalFile(dir).delete()
@@ -524,6 +571,16 @@ object MirzaNextWordLm {
      * digit end a run; other characters (Latin letters) are skipped, as in the model's training text. [cut]: [before]
      * may start inside a word. Null: the field does not show this state (another key came since), nobody is asked.
      */
+    /**
+     * The words before the cursor up to the last word written, with the spaces and punctuation after it left out
+     * («…می‌روم.» ends with «می‌روم»; re-review F4): where the personal layer finds the word the person just wrote.
+     */
+    fun written(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
+        if (!before.endsWith(typed)) return null
+        val text = before.subSequence(0, before.length - typed.length).trimEnd { it.isWhitespace() || it in PUNCTUATION }
+        return context("$text ", "", cut)
+    }
+
     fun context(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
         if (!before.endsWith(typed)) return null
         var text = before.subSequence(0, before.length - typed.length)

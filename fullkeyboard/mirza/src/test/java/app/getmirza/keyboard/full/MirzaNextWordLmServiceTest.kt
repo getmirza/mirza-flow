@@ -243,6 +243,7 @@ class MirzaNextWordLmServiceTest {
         val layer = startPersonal()
         repeat(3) { kb.type("سلام"); kb.space(); answer(); kb.type("قندعسلم"); kb.space(); answer() }
         assertTrue(layer.words > 0)
+        repeat(MirzaNextWordLm.SAVE_WORDS) { layer.learn(listOf("کتاب"), "دفتر", null) }
         MirzaNextWordLm.savePersonal(context)
         answer()
         assertTrue("kept on the phone", MirzaNextWordLm.personalFile(context).isFile)
@@ -302,20 +303,92 @@ class MirzaNextWordLmServiceTest {
         }
     }
 
-    // Review of 38796346, finding 7: kept out of backups; the file of the build before moves over once.
+    // Review of 38796346, finding 7; re-review F6: kept out of backups. The only older file is the branch's version 1
+    // in filesDir (never released, not this format): it is deleted, not read.
     @Test
-    fun `the layer is kept outside backups and the old file moves over once`() {
+    fun `the layer is kept outside backups and the old version 1 file is deleted`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
         MirzaNextWordLm.personal = null
         assertTrue(MirzaNextWordLm.personalFile(context).path.startsWith(context.noBackupFilesDir.path))
         val old = java.io.File(context.filesDir, "mirza_personal_lm.txt")
         MirzaNextWordLm.personalFile(context).delete()
-        old.writeText(MirzaPersonalLm().apply { repeat(2) { learn(listOf("سلام"), "خوبی", null) } }.encode())
+        old.writeText("mirza-personal-lm 1\nt\t2\na\t0.2,0.2,0.2,0.2,0.2\n2\t\tخوبی\tخوبی\t2.0\t2\n")
         MirzaNextWordLm.loadPersonal(context)
-        assertEquals(2, MirzaNextWordLm.personal?.words)
-        assertFalse("moved", old.exists())
-        assertTrue(MirzaNextWordLm.personalFile(context).isFile)
+        assertEquals(0, MirzaNextWordLm.personal?.words)
+        assertFalse("deleted", old.exists())
+        assertFalse(MirzaNextWordLm.personalFile(context).exists())
+    }
+
+    // Re-review F1: a store that could not be read (an error, out of memory, an unknown header) is never written over.
+    @Test
+    fun `a store that failed to read is kept, not written over at the next close`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val file = MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs() }
+        val oldRead = MirzaNextWordLm.readPersonal
+        try {
+            for ((what, text, read) in listOf(
+                Triple("a read that throws", MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }.encode(),
+                    { _: java.io.File -> throw OutOfMemoryError("test") }),
+                Triple("an unknown header", "mirza-personal-lm 9\nt\t3\n", oldRead),
+            )) {
+                MirzaNextWordLm.personal = null
+                file.writeText(text)
+                MirzaNextWordLm.readPersonal = read
+                MirzaNextWordLm.loadPersonal(context)
+                val layer = MirzaNextWordLm.personal!!
+                repeat(200) { layer.learn(listOf("کتاب"), "دفتر$it", null) }
+                MirzaNextWordLm.savePersonal(context)
+                assertEquals(what, text, file.readText())
+            }
+        } finally {
+            MirzaNextWordLm.readPersonal = oldRead
+        }
+    }
+
+    // Re-review F3: the store is written after enough new words or a long gap, not at every close; a clear goes at once.
+    @Test
+    fun `the store is written after enough new words or a long gap, and a clear at once`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        val oldClock = MirzaNextWordLm.clock
+        var now = 1_000_000L
+        MirzaNextWordLm.clock = { now }
+        try {
+            val file = MirzaNextWordLm.personalFile(context)
+            file.delete()
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.loadPersonal(context)
+            val layer = MirzaNextWordLm.personal!!
+            repeat(3) { layer.learn(listOf("سلام"), "خوبی", null) }
+            MirzaNextWordLm.savePersonal(context)
+            assertFalse("3 words and no gap: not yet", file.exists())
+            repeat(MirzaNextWordLm.SAVE_WORDS) { layer.learn(listOf("سلام"), "خوبی", null) }
+            MirzaNextWordLm.savePersonal(context)
+            assertTrue("enough new words", file.isFile)
+            layer.learn(listOf("سلام"), "جان", null)
+            file.setLastModified(0)
+            MirzaNextWordLm.savePersonal(context)
+            assertEquals("one more word, no gap: not written", 0L, file.lastModified())
+            now += MirzaNextWordLm.SAVE_GAP_MS
+            MirzaNextWordLm.savePersonal(context)
+            assertTrue("after a long gap", MirzaPersonalLm.decode(file.readText())!!.prob(listOf("سلام")).first.containsKey("جان"))
+            MirzaNextWordLm.clearPersonal(context)
+            assertFalse("a clear goes to the phone at once", file.exists())
+        } finally {
+            MirzaNextWordLm.clock = oldClock
+        }
+    }
+
+    // Re-review F4: a word with punctuation right after it («…می‌روم.») is still learned.
+    @Test
+    fun `a word followed directly by punctuation is learned`() {
+        val layer = startPersonal()
+        kb.type("من"); kb.space(); answer()
+        kb.type("میروم"); kb.press('.'.code); kb.space(); answer()
+        kb.type("ب"); answer()
+        assertTrue("learned: ${layer.prob(listOf("من")).first}", layer.prob(listOf("من")).first.containsKey("میروم"))
     }
 
     // Review of 38796346, finding 8: an answer that came after its deadline is late, even when it came.

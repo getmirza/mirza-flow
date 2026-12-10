@@ -32,6 +32,8 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
     private var t = 0L
     /** Level 0: after the last two words; 1: after the last word («<s>»: at a run's start); 2: alone (history ""). */
     private val levels = Array(3) { LinkedHashMap<String, Node>() }
+    /** Counts kept per level, as they change (no count over all histories on a close). */
+    private val sizes = IntArray(3)
     /** The best single words per first letter: the person's words for the letters typed. */
     private val byLetter = HashMap<Char, ArrayList<String>>()
     private val a = DoubleArray(BUCKETS.size) { START_WEIGHT }
@@ -49,7 +51,7 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
     val words: Int @Synchronized get() = t.toInt()
 
     /** Counts kept, all levels. */
-    val entries: Int @Synchronized get() = levels.sumOf { l -> l.values.sumOf { it.words.size } }
+    val entries: Int @Synchronized get() = sizes.sum()
 
     /** Spellings kept (one per single word). */
     val spellings: Int @Synchronized get() = levels[2][""]?.words?.size ?: 0
@@ -128,7 +130,7 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
             node.total = n(node) + 1
             node.totalTime = t
             val c = node.words[k]
-            if (c == null) node.words[k] = Count(1.0, t, word, 1).also { it.rank = -lnG * t }
+            if (c == null) { node.words[k] = Count(1.0, t, word, 1).also { it.rank = -lnG * t }; sizes[lvl]++ }
             else { c.value = value(c) + 1; c.time = t; c.word = word; c.hits++; c.rank = Math.log(c.value) - lnG * t }
             place(node.top, node.words, k)
             if (lvl == 2) place(byLetter.getOrPut(k[0]) { ArrayList(TOP + 1) }, node.words, k)
@@ -203,6 +205,7 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
     @Synchronized fun clear() {
         t = 0
         levels.forEach { it.clear() }
+        sizes.fill(0)
         byLetter.clear()
         a.fill(START_WEIGHT)
         seenFor = null
@@ -210,17 +213,21 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
         version++
     }
 
-    /** Keeps at most [maxEntries] counts per level, the largest after fading; the dropped words' spellings go with them. */
+    /**
+     * Keeps at most [maxEntries] counts per level: a level over it goes down to [KEEP] of it, the largest after fading,
+     * so the sort runs only now and then; the dropped words' spellings go with them.
+     */
     @Synchronized fun prune() {
         var dropped = false
         for ((lvl, level) in levels.withIndex()) {
-            val size = level.values.sumOf { it.words.size }
-            if (size <= maxEntries) continue
-            val all = ArrayList<Triple<Node, String, Double>>(size)
+            if (sizes[lvl] <= maxEntries) continue
+            val all = ArrayList<Triple<Node, String, Double>>(sizes[lvl])
             for (node in level.values) for ((k, c) in node.words) all += Triple(node, k, value(c))
             all.sortByDescending { it.third }
+            val keep = (maxEntries * KEEP).toInt()
             val touched = HashSet<Node>()
-            for ((node, k, _) in all.subList(maxEntries, all.size)) { node.words.remove(k); touched += node }
+            for ((node, k, _) in all.subList(keep, all.size)) { node.words.remove(k); touched += node }
+            sizes[lvl] = keep
             level.values.removeAll { it.words.isEmpty() }
             touched.forEach(::rebuild)
             if (lvl == 2) rebuildLetters()
@@ -247,20 +254,28 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
     }
 
     /** The layer as text for the phone's own storage: counts and weights, never sent anywhere. */
-    @Synchronized fun encode(): String = buildString {
-        append(HEADER).append('\n')
-        append("h\t").append(halfLife).append('\n')
-        append("t\t").append(t).append('\n')
-        append("a\t").append(a.joinToString(",")).append('\n')
+    fun encode(): String = StringBuilder().also(::write).toString()
+
+    /** [encode]'s text written to [out] as it goes (no whole-file string in memory). */
+    @Synchronized fun write(out: Appendable) {
+        out.append(HEADER).append('\n')
+        out.append("h\t").append(halfLife.toString()).append('\n')
+        out.append("t\t").append(t.toString()).append('\n')
+        out.append("a\t").append(a.joinToString(",")).append('\n')
         for ((lvl, level) in levels.withIndex()) for ((h, node) in level) for ((k, c) in node.words)
-            append(lvl).append('\t').append(h).append('\t').append(k).append('\t').append(c.word).append('\t')
-                .append(c.value).append('\t').append(c.time).append('\t').append(c.hits).append('\n')
+            out.append(lvl.toString()).append('\t').append(h).append('\t').append(k).append('\t').append(c.word).append('\t')
+                .append(c.value.toString()).append('\t').append(c.time.toString()).append('\t').append(c.hits.toString()).append('\n')
     }
 
     companion object {
         const val HALF_LIFE = 20_000.0
-        /** Counts kept per level (three levels). The layer's added time per question at this size: keyboard/TYPING_BENCH.md. */
-        const val MAX_ENTRIES = 60_000
+        /**
+         * Counts kept per level (three levels); 20,000 for this release (re-review of 225fc151: memory and the store's
+         * size). Its heap, file, read and write at this size: keyboard/TYPING_BENCH.md.
+         */
+        const val MAX_ENTRIES = 20_000
+        /** A level over [MAX_ENTRIES] is pruned to this share of it. */
+        const val KEEP = 0.9
         val BUCKETS = doubleArrayOf(0.0, 1.0, 3.0, 10.0, 50.0)
         const val START_WEIGHT = 0.2
         const val STEP = 0.02
@@ -278,36 +293,48 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
         /** A word as the model's letters are typed: no half-space. */
         fun key(word: String) = word.replace("‌", "")
 
+        /** The layer from [encode]'s text; null: not this format. See [read]. */
+        fun decode(text: String, halfLife: Double = HALF_LIFE, maxEntries: Int = MAX_ENTRIES): MirzaPersonalLm? =
+            read(java.io.BufferedReader(java.io.StringReader(text)), halfLife, maxEntries)
+
         /**
-         * The layer from [encode]'s text; null: not this format. A damaged line is skipped and counted ([skipped]);
-         * values out of range are clamped (weights) or the count is dropped (a count that is not a positive number).
+         * The layer read line by line from [reader]; null: not this format (the first line is not [HEADER]). A damaged
+         * line is skipped and counted ([skipped]); values out of range are clamped (weights, times) or the count is
+         * dropped (a count that is not a positive number).
          */
-        fun decode(text: String, halfLife: Double = HALF_LIFE, maxEntries: Int = MAX_ENTRIES): MirzaPersonalLm? {
-            val lines = text.split('\n')
-            if (lines.firstOrNull() != HEADER) return null
-            val h = lines.firstOrNull { it.startsWith("h\t") }?.substringAfter('\t')?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: halfLife
-            val u = MirzaPersonalLm(h, maxEntries)
-            u.t = lines.firstOrNull { it.startsWith("t\t") }?.substringAfter('\t')?.toLongOrNull()?.coerceAtLeast(0) ?: 0
+        fun read(reader: java.io.BufferedReader, halfLife: Double = HALF_LIFE, maxEntries: Int = MAX_ENTRIES): MirzaPersonalLm? {
+            if (reader.readLine() != HEADER) return null
+            var h = halfLife
+            var t = 0L
+            var made: MirzaPersonalLm? = null
+            fun layer() = made ?: MirzaPersonalLm(h, maxEntries).also { it.t = t; made = it }
             var bad = 0
-            for (line in lines.drop(1)) {
+            while (true) {
+                val line = reader.readLine() ?: break
                 if (line.isEmpty()) continue
-                val f = line.split('\t')
                 val ok = runCatching {
-                    when (f[0]) {
-                        "h", "t" -> true
-                        "a" -> {
-                            val v = f[1].split(',').map { it.toDouble() }
+                    when {
+                        line.startsWith("h\t") -> {
+                            if (made == null) line.substring(2).toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { h = it }
+                            true
+                        }
+                        line.startsWith("t\t") -> { t = line.substring(2).toLong().coerceAtLeast(0); made?.t = t; true }
+                        line.startsWith("a\t") -> {
+                            val u = layer()
+                            val v = line.substring(2).split(',').map { it.toDouble() }
                             if (v.size != u.a.size) false
                             else { v.forEachIndexed { i, x -> u.a[i] = if (x.isNaN()) START_WEIGHT else x.coerceIn(MIN_WEIGHT, MAX_WEIGHT) }; true }
                         }
                         else -> {
+                            val u = layer()
+                            val f = line.split('\t')
                             val lvl = f[0].toInt()
                             val value = f[4].toDouble()
                             if (f.size != 7 || lvl !in 0..2 || f[2].isEmpty() || !value.isFinite() || value <= 0) false
                             else {
                                 val c = Count(value, f[5].toLong().coerceIn(0, u.t), f[3], f[6].toInt().coerceAtLeast(1))
                                 c.rank = Math.log(c.value) - u.lnG * c.time
-                                u.levels[lvl].getOrPut(f[1]) { Node() }.words[f[2]] = c
+                                if (u.levels[lvl].getOrPut(f[1]) { Node() }.words.put(f[2], c) == null) u.sizes[lvl]++
                                 true
                             }
                         }
@@ -315,6 +342,7 @@ class MirzaPersonalLm(private val halfLife: Double = HALF_LIFE, private val maxE
                 }.getOrDefault(false)
                 if (!ok) bad++
             }
+            val u = layer()
             u.levels.forEach { level -> level.values.forEach(u::rebuild) }
             u.rebuildLetters()
             u.skipped = bad
