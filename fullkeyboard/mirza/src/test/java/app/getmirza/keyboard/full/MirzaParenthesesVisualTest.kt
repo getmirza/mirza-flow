@@ -257,6 +257,10 @@ class MirzaParenthesesVisualTest {
         Case("T3: opening after a Persian word in a line that starts with a chip", "سلام (", "@AGENTS.md سلام )\u200F", "@AGENTS.md ( مالس", before = "@AGENTS.md "),
         Case("T3: a pair there", "سلام (خوبی)", "@AGENTS.md سلام )\u200Fخوبی(\u200F", "@AGENTS.md )یبوخ( مالس", before = "@AGENTS.md "),
         Case("T3: Backspace takes the opening bracket with its mark", "سلام (⌫", "@AGENTS.md سلام ", "@AGENTS.md مالس ", before = "@AGENTS.md "),
+        // Re-review of a357e345, finding 2: the text after the cursor counts. A Persian word there already makes the bare
+        // bracket right (no mark); a Latin word there does not (the mark stays).
+        Case("T3: opening before a Persian word already there", "سلام خوبی←←←←(", "@AGENTS.md سلام )|خوبی", "?", before = "@AGENTS.md "),
+        Case("T3: opening before a Latin word already there", "سلام ⇄x⇄←(", "@AGENTS.md سلام )\u200F|x", "?", before = "@AGENTS.md "),
         // The English keys after a Latin word in a Persian line keep the bare bracket («print(x)», review of b4cc47af).
         Case("English keys after a Latin word in a Persian line", "سلام ⇄hi (x)", "سلام hi (x)", "hi (x) مالس"),
         field = FIRST_LETTER,

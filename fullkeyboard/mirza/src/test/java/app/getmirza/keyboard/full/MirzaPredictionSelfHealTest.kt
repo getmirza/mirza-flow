@@ -208,6 +208,27 @@ class MirzaPredictionSelfHealTest {
         assertEquals(events.toString(), 0, healEvents())
     }
 
+    // Re-review of a357e345, finding 3: Android may give a new field the id of the last one. The field's own kind decides.
+    @Test
+    fun `a restart into a password field with the same field id never turns predictions on`() {
+        kb.open(chat())
+        val password = EditorInfo().apply { packageName = "com.android.chrome"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD }
+        finishViewThenRestartWithoutView(password)
+        kb.type("ab")
+        assertFalse(kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
+    @Test
+    fun `a restart into an e-mail field with the same field id never turns predictions on`() {
+        kb.open(chat())
+        val email = EditorInfo().apply { packageName = "com.android.chrome"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        finishViewThenRestartWithoutView(email)
+        kb.type("ab")
+        assertFalse(kb.service.isPredictionOnForTests())
+        assertEquals(events.toString(), 0, healEvents())
+    }
+
     @Test
     fun `hardware keys with the keyboard hidden do not turn predictions on`() {
         kb.open(chat())

@@ -152,7 +152,10 @@ cases 9–10 (the app's field, every keyboard).
    of T3 Code's composer, a native `EditText`, text and multi-line, laid out by its first letter; the composer sets no
    direction and adds no hidden character). A line that starts with a Latin word or a file chip («@AGENTS.md سلام») is
    drawn left to right. The Persian opening key after a Persian word wrote U+0029, which drew «)» at the line's end
-   until its content was typed. It now takes U+200F after it and draws «(» at once; one Backspace takes both. Only
+   until its content was typed. It now takes U+200F after it and draws «(» at once; one Backspace takes both, and a
+   swiped word after it gets no space (rule K2 looks past the mark). When the keyboard would write a mark after an
+   opening bracket (here or by rule 1c), it reads the rest of the line after the cursor once; a Persian word there
+   already makes the bare bracket right, so no mark is written (re-review of a357e345). Only
    where rule 3 writes marks; in a no-suggestion field it still draws «)» until its content is typed. The English keys
    after a Latin word in a Persian line keep the bare bracket («تابع print(x) را» stays `print(x)`). Tests:
    `MirzaParenthesesVisualTest.theOpeningKeyAfterAStretchOfTheOtherScriptDrawsItsShapeAtOnce`, `midLineInAnEnglishLine`.

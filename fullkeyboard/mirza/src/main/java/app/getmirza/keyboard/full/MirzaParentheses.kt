@@ -73,7 +73,9 @@ object MirzaParentheses {
     class Choice(val swapped: Boolean, val mark: Char?)
 
     /** [swapped], with the mark of a closing bracket after a stretch of the other direction when [marks]. */
-    fun choice(before: CharSequence, shown: Int, rtlKeys: Boolean, marks: Boolean, ltrBox: Boolean = false): Choice? {
+    fun choice(
+        before: CharSequence, shown: Int, rtlKeys: Boolean, marks: Boolean, ltrBox: Boolean = false, after: CharSequence = "",
+    ): Choice? {
         var line: Boolean? = null
         var near: Boolean? = null
         var start = 0
@@ -114,16 +116,20 @@ object MirzaParentheses {
             rtlKeys == lineRtl -> listOf("", keysLetter)
             else -> listOf(keysLetter)
         }
+        // Re-review of a357e345: the rest of the line after the cursor, when known, follows the opening bracket and its content.
+        val rest = after.toString().let { a -> a.indexOfFirst { Character.getDirectionality(it) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR }.let { if (it < 0) a else a.substring(0, it) } }
+        val opening = { base: List<String> -> if (rest.isEmpty()) base else base.map { it + rest } }
         if (opensMixed) {
             // The bracket belongs to the Persian content the same keys type next: the letters' choice, bare or with U+200F.
             for (mark in listOf(null, RLM)) {
-                if (draws(text, shown, chosen, listOf("", keysLetter), flags, mark)) return Choice(chosen, mark)
+                if (draws(text, shown, chosen, opening(listOf("", keysLetter)), flags, mark)) return Choice(chosen, mark)
             }
         }
         if (flags.size > 1) {
             // Report B: a bare bracket right under both layouts, else one with a mark after it (one Backspace takes both).
+            val next = if (shown == '('.code) opening(followers) else followers
             for (mark in listOf(null, RLM, LRM)) for (s in listOf(chosen, !chosen)) {
-                if (draws(text, shown, s, followers, flags, mark)) return Choice(s, mark)
+                if (draws(text, shown, s, next, flags, mark)) return Choice(s, mark)
             }
         }
         return Choice(

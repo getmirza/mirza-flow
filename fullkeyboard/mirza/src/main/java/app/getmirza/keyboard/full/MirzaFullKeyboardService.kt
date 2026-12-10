@@ -790,7 +790,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // One read of the field for a bracket key, shared by case 14b and case 14 (only made when one of them needs it).
         val parenLook = if (code0 == '('.code || code0 == ')'.code) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
         val identity = if (code0 == '('.code && closesInsteadOfOpening(parenLook!!)) ')'.code else code0
-        if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1 }
+        if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         if (primaryCode != '('.code && primaryCode > 0) { autoClosedAt = -1; undoOpenAt = -1 } // any other typed key cancels 14b
         val parenChoice = if (identity == '('.code || identity == ')'.code) parenChoice(identity, parenLook) else null
@@ -1598,10 +1598,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** پ۱۴ (K2): a swiped word right after an opening bracket gets no space before it («(they», not «( they»). */
     override fun isGestureJoinedTo(codePointBefore: Int): Boolean {
+        var code = codePointBefore
+        // Re-review of a357e345: a bracket may carry the keyboard's mark after it (rules 1c, 1d, 3); the engine passes
+        // only the last character, so look past the mark to the bracket (one Backspace takes both, so they are one).
+        if (code == MirzaParentheses.RLM.code || code == MirzaParentheses.LRM.code) {
+            val tail = runCatching { editConnection?.getTextBeforeCursor(2, 0) }.getOrNull() ?: return false
+            if (!MirzaParentheses.endsWithClosingMark(tail)) return false
+            code = tail[tail.length - 2].code
+        }
         // Case 14: «(» and «)» are stored swapped on right-to-left keys, so right after a bracket key its identity (the
         // opening key or the closing key) decides, not the stored character.
-        if (bracketKey != 0 && (codePointBefore == '('.code || codePointBefore == ')'.code)) return bracketKey == '('.code
-        return MirzaParentheses.opens(codePointBefore)
+        if (bracketKey != 0 && (code == '('.code || code == ')'.code)) return bracketKey == '('.code
+        return MirzaParentheses.opens(code)
     }
 
     /** Where the app reported the cursor after the bracket key (-1: not reported yet). */
@@ -1611,8 +1619,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun bracketReport(selStart: Int, selEnd: Int) {
         if (selStart == selEnd && bracketAt < 0) { bracketAt = selEnd; return } // the report of the bracket's own edit
         if (isOwnSelectionReport) return
-        if (selStart != selEnd || selEnd != bracketAt) bracketKey = 0
+        if (selStart != selEnd || (selEnd != bracketAt && selEnd != bracketMarkAt)) bracketKey = 0
     }
+
+    /** The cursor after the keyboard's mark right after the bracket key's bracket (-1: none): the key still decides there. */
+    private var bracketMarkAt = -1
 
     /** The bracket key pressed last and the character handled for it (for [onRelease]); 0: none. */
     private var pressedBracket = 0
@@ -1707,7 +1718,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (codePageOpen) return fallback
         val marks = !address && isPredictionOn() && !appAskedNoSuggestions
         val ltrBox = web && marks && MirzaParentheses.mayDrawLeftToRight(currentInputEditorInfo?.inputType ?: 0)
-        return look?.value?.before?.let { MirzaParentheses.choice(it, shown, rtlKeys, marks, ltrBox) } ?: fallback
+        val before = look?.value?.before ?: return fallback
+        val choice = MirzaParentheses.choice(before, shown, rtlKeys, marks, ltrBox) ?: return fallback
+        if (choice.mark == null || shown != '('.code) return choice
+        // Re-review of a357e345: the text after the cursor may already make the bare opening bracket right (a Persian word
+        // there); read it only now, when a mark would be written (one more read, for this key only).
+        val after = runCatching { editConnection?.getTextAfterCursor(PAREN_LOOK, 0) }.getOrNull()
+        if (after.isNullOrEmpty()) return choice
+        return MirzaParentheses.choice(before, shown, rtlKeys, marks, ltrBox, after) ?: choice
     }
 
     /**
@@ -1727,7 +1745,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.beginBatchEdit()
         var atCursor = false
         if (!behindSpace) {
-            if (ic.commitText(mark.toString(), 1)) { ownMarks.wrote(now.selStart, inputSession); atCursor = true }
+            if (ic.commitText(mark.toString(), 1)) {
+                ownMarks.wrote(now.selStart, inputSession); atCursor = true
+                bracketMarkAt = now.selStart + 1 // re-review of a357e345: a swiped word there still follows the key (K2)
+            }
         } else if (ic.deleteSurroundingText(1, 0)) {
             if (ic.commitText("$mark ", 1)) ownMarks.wrote(now.selStart - 1, inputSession)
         }
@@ -3281,8 +3302,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun healPredictions(trigger: String) {
         if (super.isPredictionOn() || codeOn || !isShowSuggestionsEnabled() || !currentInputStarted) return
-        // Review of 18a7f8cb: only with the keys on the screen (not hardware keys with the view hidden), and only in the
-        // field the view last started in (hypothesis 1 restarts the same field; another field waits for its own start).
+        // Review of 18a7f8cb: only with the keys on the screen (not hardware keys with the view hidden), and only when the
+        // last onStartInput has the package and field id of the last onStartInputView (hypothesis 1 restarts the same
+        // field; another field waits for its own start). An app may reuse a field id for another kind of field, so this is
+        // not proof of the same field: the kind and flags of the field now are checked below, from the restart's EditorInfo.
         if (!isInputViewShown()) return
         val info = startedInfo ?: return
         if (viewField != (info.packageName to info.fieldId)) return
@@ -3298,7 +3321,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         Monitoring.event(MirzaPredictionHeal.EVENT, MirzaPredictionHeal.props(trigger, field.kind, info.inputType, lifecycle.props(now)))
     }
 
-    /** What the engine's start of the input view decides for [info]: a text field, not a password, no honoured «no suggestions». */
+    /**
+     * The checks the engine's onStartInputView makes before it turns predictions on, on [info]: the text class, not a
+     * password variation (password, visible password, web password), and no «no suggestions» flag that Mirza honours
+     * there ([mirzaHonorNoSuggestionsFlag]). The e-mail, address and one-time-code kinds and sensitive fields are ruled
+     * out before this, by [fieldDigits].
+     */
     private fun predictionsBelongIn(info: EditorInfo): Boolean {
         if (info.inputType and EditorInfo.TYPE_MASK_CLASS != EditorInfo.TYPE_CLASS_TEXT) return false
         when (info.inputType and EditorInfo.TYPE_MASK_VARIATION) {
