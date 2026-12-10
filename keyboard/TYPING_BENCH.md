@@ -7,6 +7,45 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Personal layer of the next-word model (card 133dcxZR, ن۳۳, 10 Dec 2026)
+
+`MirzaPersonalLm`, a port of the bench's reference (`lab/small-fa-bench/nextword/personal.py`, class `User`): the
+words this person writes after the last two words, the last word and alone, counted on the phone only (half-life
+20,000 words, Witten-Bell), mixed as P = a·U + (1−a)·M with one weight per amount of history (0.2 at first, one EM
+step of 0.02 per learned word, kept in [0.02, 0.95]; a written word outside the model's answers gets M = 1e-4, as the
+reference scores M for every word). It is mixed into all three uses of the model through `MirzaNextWordLm.wrap`: the
+strip's words, the swipe's ranking (`MirzaSwipeLm`) and the touch areas (`MirzaTouchBias`). The user dictionary stays
+(state 4).
+
+What it learns (review of 38796346): only words the person typed from the keys or picked, taught with the next
+question when that word is the last one before the cursor. Never text the cursor walks over, never in private mode,
+incognito or a sensitive field, and nothing after a private stretch in the same field (the model then gets no words
+before, as the engine's next-word context is cut). A word only the person knows is offered from its second time.
+
+Cost: U is computed only for the words asked about, from running totals per history; the person's words offered come
+from best-8 lists per history and per first letter. Load, save and clear run on the model's one thread. Stored in
+`noBackupFilesDir/mirza_personal_lm.txt` (the branch's unreleased version 1 file in `filesDir` is deleted), read and
+written line by line, written with fsync and a rename at a close after 100 new words or 5 minutes since the last write
+(a clear goes at once), damaged lines skipped and counted. A store that cannot be read (an error, out of memory, an
+unknown first line) is kept and never written over in that process. At most 20,000 counts per level for this release;
+a level over it is pruned to 90%, so the sort runs now and then, not at every close. A word followed directly by
+punctuation («…می‌روم.») is learned. «پاک کردن یادگیری» in the keys settings
+erases it. Daily event: `picks_from_personal`.
+
+`fullkeyboard/scripts/typing_bench_lm.sh` (uln, JVM). The layer learns each set in its order, as one person writing it.
+
+| | Test set (300 unrelated sentences) | One writer (205 paragraphs, 10k words; not in git) |
+|---|---:|---:|
+| Keystrokes saved, ranked completions → + layer | 42.7% → 42.8% | 37.2% → 41.0% |
+| Swipe top 1, odd, exact path → + layer | 87.9% → 87.8% | 85.1% → 85.5% |
+| Swipe top 1, odd, moved 0.25 key → + layer | 80.5% → 80.3% | 77.5% → 78.0% |
+| Layer's added CPU per key, p95, last tenth | 0.1 ms | 0.1 ms (1.6 ms before the review's fixes) |
+
+Typo fixes do not use the model: space writes another wrong word 6.6% with and without the layer.
+At its cap (`PersonalLayerCapBenchTest`, uln JVM, measured with about 74,000 counts, a little over 3 × 20,000):
+added CPU per question p95 0.05 ms, learning a word p95 0.01 ms; heap 19.6 MB; the store 3.6 MB of text, written
+(synced) in 0.3 s and read in 0.6 s; pruning a level over its cap 0.3 s. All on the model's thread at a close or start.
+
 ## Next-word model in every build (1 Dec 2026, full keyboard 1.0.36)
 
 The owner asked (1 Dec) that the small next-word model (g1, 8.8M parameters, int8, 13 MB; MIRZA_FORK.md) ship in every

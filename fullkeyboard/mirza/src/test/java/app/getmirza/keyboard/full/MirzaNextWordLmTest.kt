@@ -2,6 +2,7 @@ package app.getmirza.keyboard.full
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the next-word model is asked ([MirzaNextWordLm.context], [MirzaNextWordLm.prefix]) and where its words go ([MirzaNextWordLm.merge]). */
@@ -16,6 +17,49 @@ class MirzaNextWordLmTest {
         assertEquals(emptyList<String>(), context("سلام، "))
         assertEquals(emptyList<String>(), context("سلام\n"))
         assertEquals(emptyList<String>(), context("ساعت ۵ "))
+    }
+
+    @Test
+    fun theSpeedGateAsksTheKeyboardsOwnQuestionsWhileItTypesItsText() {
+        // Card 31JOTgnz: the gate measured single model runs (3 to 10 ms on phones) while the phones' real answers
+        // (full_lm_speed, the time of Engine.predict) took about 27 ms. The gate now times that same call.
+        val asked = ArrayList<Pair<List<String>, String>>()
+        val lm = object : MirzaNextWordLm.Engine {
+            override fun benchmark() = LongArray(0)
+            override fun predict(context: List<String>, prefix: String): List<String> { asked += context to prefix; return emptyList() }
+            override fun close() {}
+        }
+        val times = MirzaNextWordLm.replay(lm)
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, times.size)
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, asked.size)
+        // After each letter, and after each space (the next word): what the service asks at those keys.
+        assertEquals(listOf(emptyList<String>() to "", emptyList<String>() to "س", emptyList<String>() to "سل",
+            emptyList<String>() to "سلا", emptyList<String>() to "سلام", listOf("سلام") to "", listOf("سلام") to "و"), asked.take(7))
+        // The words before grow as the text goes on, as they do in a message.
+        assertEquals(listOf("سلام", "وقت", "بخیر", "امروز"), asked.first { it.first.size == 4 }.first)
+        assertTrue("the gate reaches long contexts: ${asked.maxOf { it.first.size }}", asked.maxOf { it.first.size } >= 15)
+        // The telemetry's measure (full_lm_speed) is this replay, with nothing else in between.
+        val n = asked.size
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, MirzaNextWordLm.lookups(lm).runs)
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, asked.size - n)
+    }
+
+    @Test
+    fun theOnOffGateKeepsItsPerRunMeasureAndItsLimit() {
+        // Owner's decision (10 Dec 2026): the release keeps what turns the model on or off; no phone loses the model.
+        var asked = 0
+        val lm = object : MirzaNextWordLm.Engine {
+            override fun benchmark() = LongArray(100) { (it % 10 + 1) * 1_000_000L } // 1 to 10 ms a run
+            override fun predict(context: List<String>, prefix: String): List<String> { asked++; return emptyList() }
+            override fun close() {}
+        }
+        val speed = MirzaNextWordLm.gate(lm)
+        assertEquals("the gate times the engine's single runs, not its answers", 0, asked)
+        assertEquals(10.0, speed.p95Ms, 1e-9)
+        assertEquals(20.0, MirzaNextWordLm.MAX_P95_MS, 0.0)
+        assertTrue(MirzaNextWordLm.on(speed))
+        assertTrue(MirzaNextWordLm.on(MirzaNextWordLm.Speed(100, 15.0, 15.0, 20.0, 30.0)))
+        assertTrue(!MirzaNextWordLm.on(MirzaNextWordLm.Speed(100, 15.0, 15.0, 20.01, 30.0)))
     }
 
     @Test

@@ -60,11 +60,14 @@ object MirzaNextWordLm {
 
         /** [Engine.search]: the model's words after [context] starting with [prefix], with their log-probabilities. Runs on [worker]. */
         fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
+
+        /** The person typed or picked [word] after [context] (the personal layer learns it). Runs on [worker]. */
+        fun wrote(context: List<String>, word: String) {}
     }
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
     interface Engine : AutoCloseable {
-        /** The run times (nanoseconds) of the speed gate, after a warm-up. */
+        /** The run times (nanoseconds) of the speed gate, after a warm-up: single model runs (it turns the model on or off). */
         fun benchmark(): LongArray
         fun predict(context: List<String>, prefix: String): List<String>
 
@@ -97,6 +100,180 @@ object MirzaNextWordLm {
     /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
     @Volatile var words: Words? = null
 
+    /**
+     * The personal layer ([MirzaPersonalLm], card 133dcxZR): mixed into every answer of the model (the strip, the swipe's
+     * ranking, the touch areas), on with the model, kept in this app's own files only. Taught only by the strip's
+     * questions, which are asked only where the model may read the text. Tests put their own here.
+     */
+    @Volatile var personal: MirzaPersonalLm? = null
+
+    /** The last strip answer's words that the personal layer brought in (not in the model's own first three). On [worker]. */
+    @Volatile var personalWords: Set<String> = emptySet()
+    private const val PERSONAL_FILE = "mirza_personal_lm.txt"
+    /** The layer the write records below are for (another one, as tests put: never written yet). On [worker] only. */
+    private var personalFor: MirzaPersonalLm? = null
+    /** The layer's [MirzaPersonalLm.version] last written, its words then and the time (on [worker] only). */
+    private var personalSaved = -1L
+    private var personalSavedWords = 0
+    private var personalSavedAt = 0L
+    /** The store on the phone could not be read in this process: it is kept as it is, never written over (re-review F1). */
+    private var personalBlocked = false
+    private var personalReadFailures = 0
+
+    /** The store is written at a close after this many new words, or after [SAVE_GAP_MS] since the last write (re-review F3). */
+    const val SAVE_WORDS = 100
+    const val SAVE_GAP_MS = 5 * 60_000L
+
+    /** Reads the store, line by line; null: not this format. Tests put their own here. */
+    @Volatile internal var readPersonal: (File) -> MirzaPersonalLm? = { f -> f.bufferedReader(Charsets.UTF_8).use { MirzaPersonalLm.read(it) } }
+
+    /** The clock of the writes (ms); tests put their own here. */
+    @Volatile internal var clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+
+    /** Kept out of backups (review of 38796346): the person's writing stays on this phone. */
+    fun personalFile(app: Context) = File(app.applicationContext.noBackupFilesDir, PERSONAL_FILE)
+    private fun personalTmp(app: Context) = File(personalFile(app).path + ".tmp")
+    /** The branch's version 1 store (filesDir, backed up; never released): deleted, not read. */
+    private fun oldPersonalFile(app: Context) = File(app.applicationContext.filesDir, PERSONAL_FILE)
+
+    private fun personalBad(app: Context) = File(personalFile(app).path + ".bad")
+
+    /** The read of the store threw in this process (out of memory, a read error): read again at a later close. */
+    private var personalRetry = false
+
+    /**
+     * Reads the store: the layer, or null when there is no store. A store with an unknown first line is put aside as
+     * «.bad» (once: it replaces an older one) and a new layer starts. A read that throws keeps the store as it is: it
+     * is not written over, and is read again at a later close ([savePersonal]).
+     */
+    private fun readStore(dir: Context): MirzaPersonalLm? {
+        val file = personalFile(dir)
+        if (!file.isFile) return null
+        val read = try {
+            readPersonal(file)
+        } catch (t: Throwable) {
+            personalBlocked = true
+            personalRetry = true
+            android.util.Log.w(TAG, "personal layer: the store could not be read (${++personalReadFailures} in this process, ${t.javaClass.simpleName}); kept, read again later")
+            return null
+        }
+        personalRetry = false
+        if (read == null) {
+            personalBad(dir).delete()
+            val aside = file.renameTo(personalBad(dir))
+            android.util.Log.w(TAG, "personal layer: unknown store format, ${if (aside) "put aside as .bad" else "could not be put aside"}; a new one starts")
+            personalBlocked = !aside
+            return null
+        }
+        personalBlocked = false
+        if (read.skipped > 0) android.util.Log.w(TAG, "personal layer: ${read.skipped} damaged lines skipped")
+        return read
+    }
+
+    /** The write records for [layer], as read from the store ([read]) or new. */
+    private fun adopt(layer: MirzaPersonalLm, read: Boolean) {
+        personalSaved = if (read) layer.version else -1L
+        personalSavedWords = layer.words
+        personalSavedAt = clock()
+        personalFor = layer
+        personal = layer
+    }
+
+    /**
+     * Reads the layer from the phone ([readStore]; missing or put aside: a new one; damaged lines are skipped). Load,
+     * save and clear all run on [worker], one after another, so any order of them is safe.
+     */
+    internal fun loadPersonal(app: Context) {
+        val dir = app.applicationContext
+        worker.execute {
+            if (personal != null) return@execute
+            forget(oldPersonalFile(dir))
+            personalBlocked = false
+            personalRetry = false
+            val read = readStore(dir)
+            adopt(read ?: MirzaPersonalLm(), read != null)
+        }
+    }
+
+    /**
+     * Keeps the layer on the phone, on [worker] (the keyboard closed): pruned to its cap first; written when it learned
+     * something, after [SAVE_WORDS] new words or [SAVE_GAP_MS] since the last write. Written as it goes to a file beside
+     * it, synced, then renamed over it. A store whose read threw is read again here; once read it is the layer (what
+     * was learned meanwhile in this process is dropped), and until then it is not written over.
+     */
+    fun savePersonal(app: Context) {
+        val dir = app.applicationContext
+        worker.execute {
+            var p = personal ?: return@execute
+            p.prune()
+            if (p !== personalFor) {
+                personalFor = p
+                personalBlocked = false
+                personalRetry = false
+                personalSaved = -1L
+                personalSavedWords = 0
+                personalSavedAt = clock()
+            }
+            if (personalBlocked && personalRetry) {
+                val read = readStore(dir)
+                if (personalBlocked) return@execute
+                if (read != null) { adopt(read, true); p = read }
+            }
+            if (personalBlocked || p.words == 0 || p.version == personalSaved) return@execute
+            if (p.words - personalSavedWords < SAVE_WORDS && clock() - personalSavedAt < SAVE_GAP_MS) return@execute
+            val tmp = personalTmp(dir)
+            runCatching {
+                tmp.parentFile?.mkdirs()
+                java.io.FileOutputStream(tmp).use { out ->
+                    val w = out.bufferedWriter(Charsets.UTF_8)
+                    p.write(w)
+                    w.flush()
+                    out.fd.sync()
+                }
+                if (!tmp.renameTo(personalFile(dir))) { tmp.delete(); return@runCatching }
+                personalSaved = p.version
+                personalSavedWords = p.words
+                personalSavedAt = clock()
+            }.onFailure {
+                tmp.delete()
+                android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Deletes [file]; one that cannot be deleted is written over with an empty store (nothing learned is left in it). */
+    private fun forget(file: File) {
+        if (!file.exists() || file.delete()) return
+        android.util.Log.w(TAG, "personal layer: ${file.name} could not be deleted; written over with an empty store")
+        runCatching { file.bufferedWriter(Charsets.UTF_8).use { MirzaPersonalLm().write(it) } }
+            .onFailure { android.util.Log.w(TAG, "personal layer: ${file.name} could not be written over: ${it.javaClass.simpleName}") }
+    }
+
+    private fun forgetFiles(dir: Context) {
+        forget(personalFile(dir))
+        forget(personalTmp(dir))
+        forget(oldPersonalFile(dir))
+    }
+
+    /**
+     * «پاک کردن یادگیری»: the files go at once, on the calling thread, before «پاک شد» shows; the layer in memory is
+     * cleared on [worker], after whatever waits there (and its files once more, in case a save that waited wrote one).
+     */
+    fun clearPersonal(app: Context) {
+        val dir = app.applicationContext
+        forgetFiles(dir)
+        worker.execute {
+            personal?.clear()
+            personalWords = emptySet()
+            personalBlocked = false
+            personalRetry = false
+            personalSaved = personal?.version ?: -1L
+            personalSavedWords = 0
+            personalSavedAt = clock()
+            forgetFiles(dir)
+        }
+    }
+
     /** Set by the app ([MirzaFullKeyboardApp]): the keyboard's tests run under another app and keep the tables alone. */
     @Volatile var allowed = false
 
@@ -107,6 +284,15 @@ object MirzaNextWordLm {
 
     /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
     @Volatile var gate: (Engine) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
+
+    /** The gate's decision: the model stays on when the slowest 5% of single runs take at most [MAX_P95_MS]. */
+    fun on(speed: Speed) = speed.p95Ms <= MAX_P95_MS
+
+    /**
+     * Telemetry only (owner, 10 Dec 2026): the keyboard's whole answer timed at the gate ([replay]), sent beside the
+     * real answers' times in [SPEED_EVENT]. It does not turn the model on or off. Tests put their own here.
+     */
+    @Volatile var lookups: (Engine) -> Speed = { lm -> speed(replay(lm)) }
 
     /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
     @Volatile var gateDelayMs = GATE_DELAY_MS
@@ -258,7 +444,7 @@ object MirzaNextWordLm {
             // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
             Thread.sleep(gateDelayMs)
             val speed = gate(lm)
-            val fast = speed.p95Ms <= MAX_P95_MS
+            val fast = on(speed)
             val count = if (fast) 0 else slow + 1
             prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
                 .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
@@ -266,6 +452,10 @@ object MirzaNextWordLm {
             report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
                 "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
                 "slow_count" to count, "abi" to abi()))
+            if (fast) runCatching { lookups(lm) }.getOrNull()?.let { l ->
+                prefs.edit().putFloat("lookup_p50_ms", l.p50Ms.toFloat()).putFloat("lookup_p95_ms", l.p95Ms.toFloat()).putFloat("lookup_max_ms", l.maxMs.toFloat()).apply()
+                android.util.Log.i(TAG, "whole answers at the gate (telemetry only): $l")
+            }
             if (!fast) {
                 lm.close()
                 // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
@@ -281,7 +471,10 @@ object MirzaNextWordLm {
                 android.util.Log.i(TAG, "switched off while loading: not used")
                 return
             }
-            words = timed(lm)
+            val lookup = if (prefs.contains("lookup_p95_ms")) mapOf("gate_lookup_p50_ms" to round2(prefs.getFloat("lookup_p50_ms", 0f).toDouble()),
+                "gate_lookup_p95_ms" to round2(prefs.getFloat("lookup_p95_ms", 0f).toDouble()), "gate_lookup_max_ms" to round2(prefs.getFloat("lookup_max_ms", 0f).toDouble())) else emptyMap()
+            loadPersonal(app)
+            words = wrap(lm, lookup)
             state = State.Ready(gen)
         }
         android.util.Log.i(TAG, "ready")
@@ -296,32 +489,95 @@ object MirzaNextWordLm {
     private fun round2(ms: Double) = Math.round(ms * 100) / 100.0
 
     /**
-     * The model's words, with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
+     * The model's words (with the [personal] layer mixed in), with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
      * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
      * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
      */
-    private fun timed(lm: Engine): Words {
+    internal fun wrap(lm: Engine, lookup: Map<String, Any?> = emptyMap()): Words {
         val times = LongArray(SPEED_RUNS)
         var n = 0
         return object : Words {
             override fun words(context: List<String>, prefix: String): List<String> {
                 val t0 = System.nanoTime()
-                val out = lm.predict(context, prefix)
+                val p = personal
+                val out = if (p == null) lm.predict(context, prefix) else mixed(lm, p, context, prefix)
                 if (n < SPEED_RUNS) {
                     times[n++] = System.nanoTime() - t0
                     if (n == SPEED_RUNS) {
                         val s = speed(times)
                         report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
-                            "max_ms" to round2(s.maxMs), "abi" to abi()))
+                            "max_ms" to round2(s.maxMs), "abi" to abi()) + lookup)
                     }
                 }
                 return out
             }
 
-            override fun score(context: List<String>, words: List<String>, deadline: Long) = lm.score(context, words, deadline)
+            override fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? {
+                val s = lm.score(context, words, deadline)
+                // Past the deadline the model's answer goes as it is: the layer adds nothing late.
+                if (s == null || System.nanoTime() >= deadline) return s
+                return personal?.mixScores(context, words, s) ?: s
+            }
 
-            override fun completions(context: List<String>, prefix: String) = lm.search(context, prefix)
+            override fun wrote(context: List<String>, word: String) { personal?.wrote(context, word) }
+
+            override fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> {
+                val s = lm.search(context, prefix)
+                return personal?.mix(context, prefix, s) ?: s
+            }
         }
+    }
+
+    /**
+     * The strip's words with the personal layer: the model's words ranked with the person's (P = a·U + (1−a)·M); the
+     * answers are kept for the EM step when the word is written ([MirzaPersonalLm.seen]).
+     */
+    private fun mixed(lm: Engine, p: MirzaPersonalLm, context: List<String>, prefix: String): List<String> {
+        val model = lm.search(context, prefix)
+        if (model.isEmpty()) return lm.predict(context, prefix).also { personalWords = emptySet() }
+        p.seen(context, model)
+        val out = p.mix(context, prefix, model).take(3).map { it.first }
+        val own = model.take(3).mapTo(HashSet()) { it.first }
+        personalWords = out.filterTo(HashSet()) { it !in own }
+        return out
+    }
+
+    /**
+     * The whole-answer measure's text: everyday Persian written for the gate (no person's text), typed letter by letter. Long
+     * enough for [SPEED_RUNS] questions, so the words before grow from none to as many as the keyboard reads.
+     */
+    internal const val GATE_TEXT = "سلام وقت بخیر امروز صبح با دوستم به کتابخانه رفتیم و چند کتاب خوب پیدا کردیم " +
+        "فردا اگر وقت داشتی با هم برویم بیرون و یک چای بخوریم ممنون که همیشه به من کمک می‌کنی " +
+        "راستی شماره تلفن جدید خودت را هم برایم بفرست تا بعدا با هم صحبت کنیم"
+
+    /**
+     * The whole-answer measure ([lookups], telemetry only; keyboard/SPEED.md): [GATE_TEXT] typed letter by letter,
+     * and after each letter and each space the question the keyboard asks there ([Engine.predict] with the words
+     * before the cursor and the letters typed, read as the service reads them: [context], [prefix]). This is the
+     * call that [SPEED_EVENT] times on real typing. Returns the first [runs] times (ns).
+     */
+    fun replay(lm: Engine, runs: Int = SPEED_RUNS): LongArray {
+        val times = LongArray(runs)
+        var n = 0
+        val text = StringBuilder()
+        while (n < runs) {
+            for (word in GATE_TEXT.split(' ')) {
+                for (k in 0..word.length) {
+                    if (k > 0) text.append(word[k - 1])
+                    val typed = word.substring(0, k)
+                    val asked = LOOK_BEHIND + typed.length
+                    val before = text.substring(maxOf(0, text.length - asked))
+                    val context = context(before, typed, cut = before.length >= asked) ?: continue
+                    val letters = prefix(typed) ?: continue
+                    val t0 = System.nanoTime()
+                    lm.predict(context, letters)
+                    times[n++] = System.nanoTime() - t0
+                    if (n == runs) return times
+                }
+                text.append(' ')
+            }
+        }
+        return times
     }
 
     data class Speed(val runs: Int, val meanMs: Double, val p50Ms: Double, val p95Ms: Double, val maxMs: Double) {
@@ -371,6 +627,16 @@ object MirzaNextWordLm {
      * digit end a run; other characters (Latin letters) are skipped, as in the model's training text. [cut]: [before]
      * may start inside a word. Null: the field does not show this state (another key came since), nobody is asked.
      */
+    /**
+     * The words before the cursor up to the last word written, with the spaces and punctuation after it left out
+     * («…می‌روم.» ends with «می‌روم»; re-review F4): where the personal layer finds the word the person just wrote.
+     */
+    fun written(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
+        if (!before.endsWith(typed)) return null
+        val text = before.subSequence(0, before.length - typed.length).trimEnd { it.isWhitespace() || it in PUNCTUATION }
+        return context("$text ", "", cut)
+    }
+
     fun context(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
         if (!before.endsWith(typed)) return null
         var text = before.subSequence(0, before.length - typed.length)
