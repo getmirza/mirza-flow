@@ -2,6 +2,7 @@ package app.getmirza.keyboard.full
 
 import android.view.inputmethod.EditorInfo
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import com.anysoftkeyboard.api.KeyCodes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -494,6 +495,44 @@ class MirzaNextWordLmServiceTest {
         kb.type("میروم"); kb.press('.'.code); kb.space(); answer()
         kb.type("ب"); answer()
         assertTrue("learned: ${layer.prob(listOf("من")).first}", layer.prob(listOf("من")).first.containsKey("میروم"))
+    }
+
+    /** The words [layer] learned right after the one word [after] (its one-word-context lines, keys without the half-space). */
+    private fun learnedAfter(layer: MirzaPersonalLm, after: String) =
+        layer.encode().lines().map { it.split('\t') }.filter { it.size > 2 && it[0] == "1" && it[1] == after }.map { it[2] }.toSet()
+
+    // Emulator check of 364d670a (10 Dec 2026): at about 0.35 s a key only half the words were learned. The worker
+    // reads the field late, after the next keys; every word must be learned whatever the speed (here: no idle at all).
+    @Test
+    fun `fast typing with no idle time teaches every word`() {
+        val layer = startPersonal()
+        val words = listOf("من", "هر", "روز", "صبح", "سیب", "بنفش", "میخرم", "و", "با", "دوستم", "نان", "تازه", "میخورم")
+        for (word in words) { word.forEach { kb.press(it.code, waitForApp = false) }; kb.press(KeyCodes.SPACE, waitForApp = false) }
+        answer()
+        for ((before, word) in words.zipWithNext()) assertTrue("«$word» after «$before»: ${learnedAfter(layer, before)}", word in learnedAfter(layer, before))
+    }
+
+    // Emulator check of 364d670a: «می‌خرم» typed with the half-space key was stored as «می». The half-space stays inside
+    // the word, as in the model's words.
+    @Test
+    fun `a word typed with the half-space key is learned whole`() {
+        val layer = startPersonal()
+        kb.type("سیب"); kb.space(); answer()
+        kb.type("می"); kb.press(0x200C); kb.type("خرم"); kb.space(); answer()
+        kb.type("و"); kb.space(); answer()
+        assertEquals(setOf("میخرم"), learnedAfter(layer, "سیب"))
+        assertEquals(setOf("و"), learnedAfter(layer, "میخرم"))
+        assertTrue("written with its half-space", "\tمی\u200cخرم\t" in layer.encode())
+    }
+
+    // Emulator check of 364d670a: «می‌روم.» was learned in no app; the F4 test typed «میروم» without the half-space.
+    @Test
+    fun `a half-space word at a sentence end is learned`() {
+        val layer = startPersonal()
+        kb.type("بازار"); kb.space(); answer()
+        kb.type("می"); kb.press(0x200C); kb.type("روم"); kb.press('.'.code); kb.space(); answer()
+        kb.type("ب"); answer()
+        assertEquals(setOf("میروم"), learnedAfter(layer, "بازار"))
     }
 
     // Review of 38796346, finding 8: an answer that came after its deadline is late, even when it came.
