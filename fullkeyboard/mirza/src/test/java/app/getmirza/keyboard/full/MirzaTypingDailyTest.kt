@@ -100,6 +100,15 @@ class MirzaTypingDailyTest {
     }
 
     @Test
+    fun `counts saved with 18 fields, before the personal layer's count, are read`() {
+        val line = (1L..18L).joinToString(",") + ",0,20000"
+        val d = MirzaTypingDaily.Counter.decode(line)
+        assertEquals(1L, d.props()["chars_typed"])
+        assertEquals(18L, d.props()["completion_lm_late"])
+        assertEquals(0L, d.props()["picks_from_personal"])
+    }
+
+    @Test
     fun `a pick deleted or changed within the next 3 keys counts once, a later delete does not`() {
         val d = MirzaTypingDaily.Counter()
         d.picked(0, fromModel = true, savedKeys = 3)

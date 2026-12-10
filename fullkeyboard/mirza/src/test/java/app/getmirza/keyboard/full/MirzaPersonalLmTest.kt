@@ -105,26 +105,56 @@ class MirzaPersonalLmTest {
     }
 
     @Test
-    fun `a new word after the last question's words is learned once, a repeated question or a jump is not`() {
-        val u = MirzaPersonalLm()
-        u.observe(emptyList())
-        u.observe(listOf("من")) // the word «من» was written
-        u.observe(listOf("من")) // the same question again (the strip and the touch areas)
-        u.observe(listOf("من", "امروز"))
-        u.observe(listOf("کتاب", "دفتر", "قلم")) // the cursor went elsewhere: nothing learned
-        assertEquals(2, u.words)
-        assertTrue(u.prob(listOf("من")).first.containsKey("امروز"))
-        assertFalse(u.prob(emptyList()).first.containsKey("قلم"))
-        // A window that dropped its first word (300 letters read) still learns the new last word.
-        u.observe(listOf("الف", "ب", "پ"))
-        u.observe(listOf("ب", "پ", "ت"))
-        assertEquals(3, u.words)
-        // The model's probability of the learned word comes from the answers seen for its context.
+    fun `a written word is learned with the model's probability from the answers seen for its words before`() {
         val v = MirzaPersonalLm()
-        v.observe(listOf("سلام"))
         v.seen(listOf("سلام"), listOf("خوبی" to Math.log(0.9)))
-        v.observe(listOf("سلام", "خوبی"))
+        v.wrote(listOf("سلام"), "خوبی")
+        assertEquals(1, v.words)
         assertTrue("the model knew it well: a goes down", v.weight(0.0) < 0.2)
+        // No answers seen for these words before: counted, the weight is left alone.
+        val n = MirzaPersonalLm()
+        n.wrote(listOf("کتاب"), "دفتر")
+        assertEquals(0.2, n.weight(0.0), 0.0)
+    }
+
+    // Review of 38796346, finding 3: the reference (personal.py) scores M for every written word. A word outside the
+    // model's answers has a small M, not none: the EM step still runs, and the person's weight goes up.
+    @Test
+    fun `a written word outside the model's answers gets a small floor for M in the EM step`() {
+        val u = MirzaPersonalLm()
+        u.learn(listOf("سلام"), "قندعسلم", null)
+        val (p, n) = u.prob(listOf("سلام"))
+        assertTrue(p.getValue("قندعسلم") > 0)
+        val before = u.weight(n)
+        u.seen(listOf("سلام"), listOf("خوبی" to Math.log(0.3), "دوست" to Math.log(0.2)))
+        u.wrote(listOf("سلام"), "قندعسلم")
+        val pm = MirzaPersonalLm.PM_FLOOR
+        val pu = p.getValue("قندعسلم")
+        val post = before * pu / (before * pu + (1 - before) * pm)
+        assertEquals(before + MirzaPersonalLm.STEP * (post - before), u.weight(n), 1e-12)
+    }
+
+    // Review of 38796346, finding 5: a word only the person wrote comes onto the strip from its second time.
+    @Test
+    fun `a word only the person knows is offered from its second time`() {
+        val u = MirzaPersonalLm()
+        val model = listOf("خوبی" to Math.log(0.001))
+        u.learn(listOf("سلام"), "قندعسلم", null)
+        assertFalse(u.mix(listOf("سلام"), "", model).any { it.first == "قندعسلم" })
+        u.learn(listOf("سلام"), "قندعسلم", null)
+        assertTrue(u.mix(listOf("سلام"), "", model).any { it.first == "قندعسلم" })
+    }
+
+    // Review of 38796346, finding 2: the strip's own words come from short best-first lists, not a scan of all words.
+    @Test
+    fun `the person's words offered are the best of the words before, and of the letters typed`() {
+        val u = MirzaPersonalLm()
+        for (i in 0 until 500) repeat(2) { u.learn(listOf("w${i % 7}"), "x$i", null) }
+        repeat(40) { u.learn(listOf("سلام"), "عزیزدلم", null) }
+        repeat(3) { u.learn(listOf("کتاب"), "ززز", null) }
+        assertEquals("عزیزدلم", u.mix(listOf("سلام"), "", emptyList()).first().first)
+        // A word written often enough, typed by its first letters after other words, is still found.
+        assertTrue(u.mix(listOf("هوا"), "زز", emptyList()).any { it.first == "ززز" })
     }
 
     @Test
@@ -141,6 +171,49 @@ class MirzaPersonalLmTest {
         assertNull("a damaged store is not read", MirzaPersonalLm.decode("garbage\tline"))
     }
 
+    // Review of 38796346, finding 6: a damaged line is skipped (and counted), not the whole file.
+    @Test
+    fun `a damaged line is skipped, the rest of the store is read`() {
+        val u = taught()
+        val lines = u.encode().split('\n').toMutableList()
+        lines.add(3, "1\tمن\tbroken")
+        lines.add(4, "9\tx\ty\ty\t1.0\t1\t1")
+        val back = MirzaPersonalLm.decode(lines.joinToString("\n"))!!
+        assertEquals(2, back.skipped)
+        assertEquals(u.encode(), back.encode())
+    }
+
+    @Test
+    fun `NaN and out-of-range values are clamped or dropped on load`() {
+        val text = listOf(
+            "mirza-personal-lm 2", "h\tNaN", "t\t5",
+            "a\tNaN,7.0,-1.0,0.5,0.2",
+            "2\t\tمن\tمن\tNaN\t1\t1",
+            "2\t\tتو\tتو\t-3.0\t1\t1",
+            "2\t\tاو\tاو\t2.0\t99\t0",
+        ).joinToString("\n")
+        val u = MirzaPersonalLm.decode(text)!!
+        assertEquals(2, u.skipped)
+        assertEquals(0.2, u.weight(0.0), 0.0)
+        assertEquals(MirzaPersonalLm.MAX_WEIGHT, u.weight(1.0), 0.0)
+        assertEquals(MirzaPersonalLm.MIN_WEIGHT, u.weight(3.0), 0.0)
+        val (p, _) = u.prob(emptyList())
+        assertEquals(setOf("او"), p.keys)
+        assertTrue(p.values.all { it.isFinite() && it in 0.0..1.0 })
+        assertEquals(5, u.words)
+    }
+
+    @Test
+    fun `nothing learned since the last save leaves the version alone`() {
+        val u = taught()
+        val v = u.version
+        u.prune()
+        u.mix(listOf("من"), "", emptyList())
+        assertEquals(v, u.version)
+        u.learn(listOf("من"), "تو", null)
+        assertTrue(u.version != v)
+    }
+
     @Test
     fun `the store stays bounded`() {
         val u = MirzaPersonalLm(maxEntries = 100)
@@ -148,5 +221,6 @@ class MirzaPersonalLmTest {
         u.prune()
         assertTrue(u.entries <= 3 * 100)
         assertTrue("the newest words stay", u.prob(emptyList()).first.containsKey("x999"))
+        assertTrue("the spellings of dropped words go too", u.spellings <= u.entries)
     }
 }

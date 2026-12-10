@@ -95,7 +95,7 @@ class ModelTypingBenchTest {
         val timeAfter = ArrayList<Long>()
         // Card 133dcxZR: the personal layer, learning from the test set in its order as one person writing it, through
         // the keyboard's own path (MirzaNextWordLm.wrap). Its added time per key is thread CPU time (the model's search
-        // is the predictor's cached answer there, so only the layer's work is in it).
+        // is the predictor's cached answer there, so only the layer's work is in it). Each word is learned once written.
         val layer = MirzaPersonalLm()
         val oldReport = MirzaNextWordLm.report
         MirzaNextWordLm.report = {}
@@ -103,6 +103,7 @@ class ModelTypingBenchTest {
         val layerWords = MirzaNextWordLm.wrap(lm)
         val cpu = java.lang.management.ManagementFactory.getThreadMXBean()
         val layerCpu = ArrayList<Long>()
+        val learnCpu = ArrayList<Long>()
         try {
         val zw = PersianTypingBench.ZWNJ.toString()
         for (s in sentences) for (run in s.words) {
@@ -174,6 +175,10 @@ class ModelTypingBenchTest {
                     }
                 }
                 for ((score, t) in listOf(before to tapsBefore, after to tapsAfter, withLayer to tapsLayer)) { score.byHand += byHand; score.withKeyboard += t }
+                // The person wrote the word (typed or picked): the layer learns it, as the keyboard teaches it.
+                val c0 = cpu.currentThreadCpuTime
+                layerWords.wrote(context, MirzaNextWordLm.clean(target))
+                learnCpu += cpu.currentThreadCpuTime - c0
                 previous = target
             }
         }
@@ -194,6 +199,7 @@ class ModelTypingBenchTest {
         out.appendLine("  model time per key, ranked: ${ms(timeAfter)}")
         val tenth = layerCpu.size / 10
         out.appendLine("  personal layer's added CPU per key, first tenth (little learned): ${ms(layerCpu.take(tenth))}")
+        out.appendLine("  personal layer learning a written word: ${ms(learnCpu)}")
         out.appendLine("  personal layer's added CPU per key, last tenth (${layer.words} words learned, ${layer.entries} counts): ${ms(layerCpu.takeLast(tenth))}")
     }
 

@@ -12,27 +12,35 @@ The bench fails only on its regression floors (the swipe numbers, in `TypingQual
 `MirzaPersonalLm`, a port of the bench's reference (`lab/small-fa-bench/nextword/personal.py`, class `User`): the
 words this person writes after the last two words, the last word and alone, counted on the phone only (half-life
 20,000 words, Witten-Bell), mixed as P = a·U + (1−a)·M with one weight per amount of history (0.2 at first, one EM
-step of 0.02 per learned word, kept in [0.02, 0.95]). It is mixed into all three uses of the model through
-`MirzaNextWordLm.wrap`: the strip's words, the swipe's ranking (`MirzaSwipeLm`) and the touch areas
-(`MirzaTouchBias`). It learns only from the strip's questions, which are asked only where the model may read the text
-(not private mode, incognito or a sensitive field). The user dictionary stays (state 4). «پاک کردن یادگیری» in the
-keys settings erases it. Kept in `filesDir/mirza_personal_lm.txt`, at most 60,000 counts per level, saved when the
-keyboard closes. Daily event: `picks_from_personal` (a model pick the layer brought onto the strip).
+step of 0.02 per learned word, kept in [0.02, 0.95]; a written word outside the model's answers gets M = 1e-4, as the
+reference scores M for every word). It is mixed into all three uses of the model through `MirzaNextWordLm.wrap`: the
+strip's words, the swipe's ranking (`MirzaSwipeLm`) and the touch areas (`MirzaTouchBias`). The user dictionary stays
+(state 4).
 
-`fullkeyboard/scripts/typing_bench_lm.sh` (uln, JVM, host load about 30). The layer learns the 300 test sentences in
-their order, as one person writing them, each word after it is asked for:
+What it learns (review of 38796346): only words the person typed from the keys or picked, taught with the next
+question when that word is the last one before the cursor. Never text the cursor walks over, never in private mode,
+incognito or a sensitive field, and nothing after a private stretch in the same field (the model then gets no words
+before, as the engine's next-word context is cut). A word only the person knows is offered from its second time.
 
-| | Model (before) | + personal layer |
+Cost: U is computed only for the words asked about, from running totals per history; the person's words offered come
+from best-8 lists per history and per first letter. Load, save and clear run on the model's one thread. Stored in
+`noBackupFilesDir/mirza_personal_lm.txt` (moved once from `filesDir`), written with fsync and a rename only when it
+changed, damaged lines skipped and counted, at most 60,000 counts per level. «پاک کردن یادگیری» in the keys settings
+erases it. Daily event: `picks_from_personal`.
+
+`fullkeyboard/scripts/typing_bench_lm.sh` (uln, JVM). The layer learns each set in its order, as one person writing it.
+
+| | Test set (300 unrelated sentences) | One writer (205 paragraphs, 10k words; not in git) |
 |---|---:|---:|
-| Keystrokes saved (ranked completions) | 42.7% | 42.8% |
-| Swipe wrong first word, odd, exact path | 12.1% | 12.2% |
-| Swipe wrong first word, odd, moved 0.25 key | 19.5% | 19.7% |
-| Typo: space writes another wrong word (does not use the model) | 6.6% | 6.6% |
-| Layer's added CPU per key, p95 (first tenth / last tenth of the run) | - | 0.3 / 0.8 ms |
+| Keystrokes saved, ranked completions → + layer | 42.7% → 42.8% | 37.3% → 41.0% |
+| Swipe top 1, odd, exact path → + layer | 87.9% → 87.8% | 85.1% → 85.5% |
+| Swipe top 1, odd, moved 0.25 key → + layer | 80.5% → 80.3% | 77.5% → 78.0% |
+| Layer's added CPU per key, p95, last tenth | 0.0 ms | 0.1 ms (1.6 ms before the review's fixes) |
 
-The test set is 300 unrelated sentences, not one person's writing, so there is little to learn (the reference bench's
-gain, 36.5% to 41.6%, came from one writer's own text). The swipe rows move by 1 to 3 words of 1,254. The real gain is
-for phones to show (`picks_from_personal`).
+Typo fixes do not use the model: space writes another wrong word 6.6% with and without the layer.
+At its cap (`PersonalLayerCapBenchTest`: 60,000 counts per level, 185,000 in all): added CPU per question p95
+0.05 ms, learning a word p95 0.01 ms; the store is 9.2 MB of text, written in about 0.25 s and read in about 0.65 s
+on uln, on the model's thread when the keyboard closes or starts.
 
 ## Next-word model in every build (1 Dec 2026, full keyboard 1.0.36)
 

@@ -60,6 +60,9 @@ object MirzaNextWordLm {
 
         /** [Engine.search]: the model's words after [context] starting with [prefix], with their log-probabilities. Runs on [worker]. */
         fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> = emptyList()
+
+        /** The person typed or picked [word] after [context] (the personal layer learns it). Runs on [worker]. */
+        fun wrote(context: List<String>, word: String) {}
     }
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
@@ -104,43 +107,67 @@ object MirzaNextWordLm {
      */
     @Volatile var personal: MirzaPersonalLm? = null
 
-    /** The last strip's words that the personal layer brought in (not in the model's own first three): picks_from_personal. */
+    /** The last strip answer's words that the personal layer brought in (not in the model's own first three). On [worker]. */
     @Volatile var personalWords: Set<String> = emptySet()
     private const val PERSONAL_FILE = "mirza_personal_lm.txt"
-    private var personalSaved = -1
+    /** The layer's [MirzaPersonalLm.version] last written; on [worker] only. */
+    private var personalSaved = -1L
 
-    fun personalFile(app: Context) = File(app.filesDir, PERSONAL_FILE)
+    /** Kept out of backups (review of 38796346): the person's writing stays on this phone. */
+    fun personalFile(app: Context) = File(app.applicationContext.noBackupFilesDir, PERSONAL_FILE)
+    private fun personalTmp(app: Context) = File(personalFile(app).path + ".tmp")
+    /** Where the build before kept it (backed up): moved once. */
+    private fun oldPersonalFile(app: Context) = File(app.applicationContext.filesDir, PERSONAL_FILE)
 
-    /** Reads the layer from the phone (a damaged or missing file: a new one). On the loader's thread. */
-    private fun loadPersonal(app: Context) {
-        if (personal != null) return
-        personal = runCatching { personalFile(app).takeIf { it.isFile }?.readText()?.let { MirzaPersonalLm.decode(it) } }.getOrNull() ?: MirzaPersonalLm()
-    }
-
-    /** Keeps the layer on the phone, on [worker] (the keyboard closed): only when it learned since the last save. */
-    fun savePersonal(app: Context) {
-        val p = personal ?: return
+    /**
+     * Reads the layer from the phone (missing or not this format: a new one; damaged lines are skipped). Load, save
+     * and clear all run on [worker], one after another, so any order of them is safe.
+     */
+    internal fun loadPersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
-            if (p !== personal || p.words == personalSaved) return@execute
+            if (personal != null) return@execute
+            val file = personalFile(dir)
+            val old = oldPersonalFile(dir)
+            if (old.isFile) { if (!file.isFile) old.renameTo(file); old.delete() }
+            val read = runCatching { file.takeIf { it.isFile }?.readText()?.let { MirzaPersonalLm.decode(it) } }.getOrNull()
+            if (read != null && read.skipped > 0) android.util.Log.w(TAG, "personal layer: ${read.skipped} damaged lines skipped")
+            val layer = read ?: MirzaPersonalLm()
+            personalSaved = if (read != null) layer.version else -1L
+            personal = layer
+        }
+    }
+
+    /** Keeps the layer on the phone, on [worker] (the keyboard closed): only when it changed since the last write. */
+    fun savePersonal(app: Context) {
+        val dir = app.applicationContext
+        worker.execute {
+            val p = personal ?: return@execute
+            p.prune()
+            if (p.version == personalSaved) return@execute
             runCatching {
-                p.prune()
-                val tmp = File(dir.filesDir, "$PERSONAL_FILE.tmp")
-                tmp.writeText(p.encode())
-                if (!tmp.renameTo(personalFile(dir))) tmp.delete()
-                personalSaved = p.words
+                val tmp = personalTmp(dir)
+                tmp.parentFile?.mkdirs()
+                java.io.FileOutputStream(tmp).use { out ->
+                    out.write(p.encode().toByteArray(Charsets.UTF_8))
+                    out.fd.sync()
+                }
+                if (!tmp.renameTo(personalFile(dir))) { tmp.delete(); return@runCatching }
+                personalSaved = p.version
             }.onFailure { android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}") }
         }
     }
 
-    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone, on [worker] (after any save waiting there). */
+    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone (its file, a half-written one, the old one). On [worker]. */
     fun clearPersonal(app: Context) {
         val dir = app.applicationContext
         worker.execute {
             personal?.clear()
             personalWords = emptySet()
-            personalSaved = -1
+            personalSaved = personal?.version ?: -1L
             personalFile(dir).delete()
+            personalTmp(dir).delete()
+            oldPersonalFile(dir).delete()
         }
     }
 
@@ -384,8 +411,12 @@ object MirzaNextWordLm {
 
             override fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? {
                 val s = lm.score(context, words, deadline)
+                // Past the deadline the model's answer goes as it is: the layer adds nothing late.
+                if (s == null || System.nanoTime() >= deadline) return s
                 return personal?.mixScores(context, words, s) ?: s
             }
+
+            override fun wrote(context: List<String>, word: String) { personal?.wrote(context, word) }
 
             override fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> {
                 val s = lm.search(context, prefix)
@@ -395,11 +426,10 @@ object MirzaNextWordLm {
     }
 
     /**
-     * The strip's words with the personal layer: the question teaches it the word written since the last one
-     * ([MirzaPersonalLm.observe]), and the model's words are ranked with the person's (P = a·U + (1−a)·M).
+     * The strip's words with the personal layer: the model's words ranked with the person's (P = a·U + (1−a)·M); the
+     * answers are kept for the EM step when the word is written ([MirzaPersonalLm.seen]).
      */
     private fun mixed(lm: Engine, p: MirzaPersonalLm, context: List<String>, prefix: String): List<String> {
-        p.observe(context)
         val model = lm.search(context, prefix)
         if (model.isEmpty()) return lm.predict(context, prefix).also { personalWords = emptySet() }
         p.seen(context, model)

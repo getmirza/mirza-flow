@@ -253,6 +253,97 @@ class MirzaNextWordLmServiceTest {
         assertFalse("gone from the phone", MirzaNextWordLm.personalFile(context).isFile)
     }
 
+    // Review of 38796346, finding 1: text typed in private is never learned, also after private mode goes off in the
+    // same field (the words before are cut there, as privacyBoundary() cuts the engine's).
+    @Test
+    fun `the personal layer learns nothing after a private stretch in the same field`() {
+        val layer = startPersonal()
+        kb.service.privateMode(true)
+        kb.type("دال"); kb.space(); kb.type("عین"); kb.space(); answer()
+        kb.service.privateMode(false)
+        kb.type("خوب"); kb.space(); answer()
+        kb.type("سلام"); kb.space(); answer()
+        assertEquals(0, layer.words)
+        assertTrue("the private words are not asked about: $asked", asked.none { (c, _) -> "دال" in c || "عین" in c })
+    }
+
+    // Review of 38796346, finding 5: moving the cursor over text already in the field teaches nothing.
+    @Test
+    fun `moving the cursor across existing text teaches the personal layer nothing`() {
+        val layer = startPersonal()
+        kb.service.ownEdit("علی رضا حسن ")
+        kb.idle()
+        for (end in listOf(4, 8, 12)) {
+            kb.field.setSelection(end, end)
+            kb.idle(); answer()
+            kb.type("ب"); answer()
+            kb.backspace(); answer()
+        }
+        assertEquals(0, layer.words)
+    }
+
+    // Review of 38796346, finding 4: load and clear run on the model's one thread, so either order ends cleared.
+    @Test
+    fun `clearing while the layer loads leaves it cleared, in either order`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { waiting += it }
+        fun stored() = MirzaPersonalLm().apply { repeat(3) { learn(listOf("سلام"), "خوبی", null) } }.encode()
+        for (clearFirst in listOf(false, true)) {
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.personalFile(context).apply { parentFile?.mkdirs(); writeText(stored()) }
+            java.io.File(MirzaNextWordLm.personalFile(context).path + ".tmp").writeText("half")
+            if (clearFirst) MirzaNextWordLm.clearPersonal(context)
+            MirzaNextWordLm.loadPersonal(context)
+            if (!clearFirst) MirzaNextWordLm.clearPersonal(context)
+            while (waiting.isNotEmpty()) waiting.removeFirst().run()
+            assertEquals("clear first: $clearFirst", 0, MirzaNextWordLm.personal?.words ?: 0)
+            assertFalse(MirzaNextWordLm.personalFile(context).exists())
+            assertFalse(java.io.File(MirzaNextWordLm.personalFile(context).path + ".tmp").exists())
+        }
+    }
+
+    // Review of 38796346, finding 7: kept out of backups; the file of the build before moves over once.
+    @Test
+    fun `the layer is kept outside backups and the old file moves over once`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { it.run() }
+        MirzaNextWordLm.personal = null
+        assertTrue(MirzaNextWordLm.personalFile(context).path.startsWith(context.noBackupFilesDir.path))
+        val old = java.io.File(context.filesDir, "mirza_personal_lm.txt")
+        MirzaNextWordLm.personalFile(context).delete()
+        old.writeText(MirzaPersonalLm().apply { repeat(2) { learn(listOf("سلام"), "خوبی", null) } }.encode())
+        MirzaNextWordLm.loadPersonal(context)
+        assertEquals(2, MirzaNextWordLm.personal?.words)
+        assertFalse("moved", old.exists())
+        assertTrue(MirzaNextWordLm.personalFile(context).isFile)
+    }
+
+    // Review of 38796346, finding 8: an answer that came after its deadline is late, even when it came.
+    @Test
+    fun `a completion answer that comes after its deadline counts as late`() {
+        MirzaTypingDaily.resetForTests()
+        try {
+            MirzaNextWordLm.worker = java.util.concurrent.Executor { waiting += it }
+            MirzaNextWordLm.words = object : MirzaNextWordLm.Words {
+                override fun words(context: List<String>, prefix: String) = listOf("سفر").filter { it.startsWith(prefix) }
+                override fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray {
+                    while (System.nanoTime() < deadline + 1_000_000) Thread.yield()
+                    return DoubleArray(words.size) { -1.0 }
+                }
+            }
+            kb.start()
+            runCatching { kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) }
+            kb.reopen()
+            kb.type("من"); kb.space(); answer()
+            kb.type("س"); answer() // the tables' «سال», «سیم», «سلام» are ranked by the model
+            val counts = MirzaTypingDaily.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()).props()
+            assertTrue(counts.toString(), (counts["completion_lm_asked"] as Long) > 0)
+            assertEquals(counts.toString(), counts["completion_lm_asked"], counts["completion_lm_late"])
+        } finally {
+            MirzaTypingDaily.resetForTests()
+        }
+    }
+
     @Test
     fun `English keys ask the model nothing`() {
         start { _, _ -> listOf("خوبی") }

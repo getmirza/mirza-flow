@@ -148,6 +148,8 @@ object MirzaTypingDaily {
             )
             /** The count of fields 1.0.41 saved; a saved line with fewer or more is not read. */
             private const val FIRST_FIELDS = 12
+            /** The count of fields before picks_from_personal (card 133dcxZR). */
+            private const val BEFORE_PERSONAL_FIELDS = 18
 
             fun decode(s: String, outbox: String? = null): Counter = decodeCounts(s).apply {
                 outbox?.split('\n')?.filter { it.isNotBlank() }?.forEach { line ->
@@ -162,7 +164,7 @@ object MirzaTypingDaily {
             private fun decodeCounts(s: String): Counter = Counter().apply {
                 val parts = s.split(',').mapNotNull { it.toLongOrNull() }
                 val count = parts.size - 2
-                if (count != FIELDS.size && count != FIRST_FIELDS) return@apply
+                if (count != FIELDS.size && count != FIRST_FIELDS && count != BEFORE_PERSONAL_FIELDS) return@apply
                 for (i in 0 until count) n[i] = parts[i]
                 lm = parts[count] == 1L
                 dayStart = parts[count + 1]
