@@ -54,6 +54,8 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
         val ids = intArrayOf(MirzaLmPieces.START) + (if (context.isEmpty()) IntArray(0) else pieces.encode(context.joinToString(" ")))
         val now = ids.copyOfRange(maxOf(0, ids.size - CONTEXT), ids.size)
         if (!now.contentEquals(base) || baseK == null) {
+            // Read again from the start even when only a word was added: the model quantizes each run's input as a
+            // whole, so a read in parts gives other numbers (card 31JOTgnz: 289 of 300 golden cases instead of 298).
             base = now; baseK = null; baseV = null; rows.clear(); tails.clear()
         } else if (rows.size > KEPT_ROWS) {
             // A very long word: only what was read of the words before is kept (the same answers, read again).
@@ -154,17 +156,21 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
         var max = Double.NEGATIVE_INFINITY
         for (id in among) if (row[id] > max) max = row[id].toDouble()
         var sum = 0.0
-        for (id in among) sum += Math.exp(row[id] - max)
+        // A piece more than [NEGLIGIBLE] below the most likely one adds under e^-30 each: 16,000 of them change the
+        // sum by less than 1e-8, far below the model's own (8-bit) precision. Most pieces are that far below.
+        val floor = max - NEGLIGIBLE
+        for (id in among) { val v = row[id]; if (v > floor) sum += Math.exp(v - max) }
         return max + Math.log(sum)
     }
 
     /** Makes [rows] hold every beam of [beams]: the words before are read once, then one new piece per beam not read yet. */
     private fun read(beams: List<List<Int>>) {
         if (baseK == null) {
-            val out = run(LongArray(base.size) { base[it].toLong() }, 1, FloatArray(0), FloatArray(0), 0)
-            rows[emptyList()] = out.rows
-            baseK = out.k
-            baseV = out.v
+            run(LongArray(base.size) { base[it].toLong() }, 1, 0, { _, _ -> }) { row, k, v ->
+                rows[emptyList()] = row.floats(0, n)
+                baseK = k.floats(0, k.limit())
+                baseV = v.floats(0, v.limit())
+            }
         }
         val need = beams.filter { it !in rows }
         if (need.isEmpty()) return
@@ -172,64 +178,94 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
         val d = need[0].size // the beams of one step have the same number of pieces
         val b = need.size
         val parents = need.map { if (d == 1) null else tails.getValue(it.subList(0, d - 1)) }
-        val out = run(LongArray(b) { need[it][d - 1].toLong() }, b, stack(baseK!!, parents.map { it?.first }, t, d - 1), stack(baseV!!, parents.map { it?.second }, t, d - 1), t + d - 1)
-        for ((j, beam) in need.withIndex()) {
-            rows[beam] = out.rows.copyOfRange(j * n, (j + 1) * n)
-            tails[beam] = tail(out.k, j, b, t, d) to tail(out.v, j, b, t, d)
+        run(LongArray(b) { need[it][d - 1].toLong() }, b, t + d - 1, { k, v ->
+            stack(k, baseK!!, parents.map { it?.first }, t, d - 1)
+            stack(v, baseV!!, parents.map { it?.second }, t, d - 1)
+        }) { row, k, v ->
+            for ((j, beam) in need.withIndex()) {
+                rows[beam] = row.floats(j * n, n)
+                tails[beam] = tail(k, j, b, t, d) to tail(v, j, b, t, d)
+            }
         }
     }
 
-    /** The cache of [parents] (each: [base]'s cache then its own [own] pieces) as one model input (layers, beams, heads, t + own, [WIDTH]). */
-    private fun stack(base: FloatArray, parents: List<FloatArray?>, t: Int, own: Int): FloatArray {
-        val b = parents.size
-        val out = FloatArray(LAYERS * b * HEADS * (t + own) * WIDTH)
-        var at = 0
+    /** Writes the cache of [parents] (each: [base]'s cache then its own [own] pieces) into [out] as one model input (layers, beams, heads, t + own, [WIDTH]). */
+    private fun stack(out: FloatBuffer, base: FloatArray, parents: List<FloatArray?>, t: Int, own: Int) {
         for (l in 0 until LAYERS) for (parent in parents) for (h in 0 until HEADS) {
-            System.arraycopy(base, (l * HEADS + h) * t * WIDTH, out, at, t * WIDTH)
-            at += t * WIDTH
-            if (parent != null) System.arraycopy(parent, (l * HEADS + h) * own * WIDTH, out, at, own * WIDTH)
-            at += own * WIDTH
+            out.put(base, (l * HEADS + h) * t * WIDTH, t * WIDTH)
+            if (parent != null) out.put(parent, (l * HEADS + h) * own * WIDTH, own * WIDTH)
         }
-        return out
     }
 
     /** Beam [j]'s own [d] pieces of the model's new cache [k] (layers, [b], heads, [t] + [d], [WIDTH]). */
-    private fun tail(k: FloatArray, j: Int, b: Int, t: Int, d: Int): FloatArray {
+    private fun tail(k: FloatBuffer, j: Int, b: Int, t: Int, d: Int): FloatArray {
         val out = FloatArray(LAYERS * HEADS * d * WIDTH)
         for (l in 0 until LAYERS) for (h in 0 until HEADS) {
-            System.arraycopy(k, (((l * b + j) * HEADS + h) * (t + d) + t) * WIDTH, out, (l * HEADS + h) * d * WIDTH, d * WIDTH)
+            k.position((((l * b + j) * HEADS + h) * (t + d) + t) * WIDTH)
+            k.get(out, (l * HEADS + h) * d * WIDTH, d * WIDTH)
         }
         return out
     }
 
-    private class Out(val rows: FloatArray, val k: FloatArray, val v: FloatArray)
+    /** [size] floats of this buffer from [at], as an array of their own. */
+    private fun FloatBuffer.floats(at: Int, size: Int): FloatArray = FloatArray(size).also { position(at); get(it) }
 
-    /** One model run: [ids] are [batch] rows of new pieces after a cache of [past] pieces per row. */
-    private fun run(ids: LongArray, batch: Int, k: FloatArray, v: FloatArray, past: Int): Out {
+    /**
+     * The model's inputs (the cache) and outputs, kept from run to run in native memory and grown when a run needs
+     * more: the engine reads and writes them in place, so the caches (megabytes at each step) are not copied onto
+     * the heap and dropped at every run (card 31JOTgnz). Only [read]'s callers take what they keep.
+     */
+    private val buffers = arrayOfNulls<FloatBuffer>(5)
+
+    private fun buffer(i: Int, size: Int): FloatBuffer {
+        val old = buffers[i]
+        val b = if (old != null && old.capacity() >= size) old else direct(size).also { buffers[i] = it }
+        b.clear()
+        b.limit(size)
+        return b
+    }
+
+    /**
+     * One model run: [ids] are [batch] rows of new pieces after a cache of [past] pieces per row, which [fill] writes
+     * into the two (key, value) buffers it is given, each exactly that size. [take] reads the outputs (the next
+     * pieces' log-probabilities, (batch, pieces), and the new cache) before they are written again.
+     */
+    private fun run(ids: LongArray, batch: Int, past: Int, fill: (FloatBuffer, FloatBuffer) -> Unit, take: (FloatBuffer, FloatBuffer, FloatBuffer) -> Unit) {
         passes++
-        val shape = longArrayOf(LAYERS.toLong(), batch.toLong(), HEADS.toLong(), past.toLong(), WIDTH.toLong())
+        val size = LAYERS * batch * HEADS * past * WIDTH
+        val kIn = buffer(0, size)
+        val vIn = buffer(1, size)
+        fill(kIn, vIn)
+        check(kIn.position() == size && vIn.position() == size) { "cache input ${kIn.position()} of $size" }
+        kIn.flip(); vIn.flip()
+        val newSize = LAYERS * batch * HEADS * (past + ids.size / batch) * WIDTH
+        val rowOut = buffer(2, batch * n)
+        val kOut = buffer(3, newSize)
+        val vOut = buffer(4, newSize)
+        fun shape(pieces: Int) = longArrayOf(LAYERS.toLong(), batch.toLong(), HEADS.toLong(), pieces.toLong(), WIDTH.toLong())
         OnnxTensor.createTensor(env, LongBuffer.wrap(ids), longArrayOf(batch.toLong(), (ids.size / batch).toLong())).use { idsIn ->
-            OnnxTensor.createTensor(env, direct(k), shape).use { kIn ->
-                OnnxTensor.createTensor(env, direct(v), shape).use { vIn ->
-                    session.run(mapOf("ids" to idsIn, "pk" to kIn, "pv" to vIn)).use { result ->
-                        fun floats(name: String): FloatArray {
-                            val buffer = (result.get(name).get() as OnnxTensor).floatBuffer
-                            return FloatArray(buffer.remaining()).also { buffer.get(it) }
+            OnnxTensor.createTensor(env, kIn, shape(past)).use { k ->
+                OnnxTensor.createTensor(env, vIn, shape(past)).use { v ->
+                    OnnxTensor.createTensor(env, rowOut, longArrayOf(batch.toLong(), n.toLong())).use { row ->
+                        OnnxTensor.createTensor(env, kOut, shape(past + ids.size / batch)).use { kNew ->
+                            OnnxTensor.createTensor(env, vOut, shape(past + ids.size / batch)).use { vNew ->
+                                session.run(mapOf("ids" to idsIn, "pk" to k, "pv" to v), mapOf("row" to row, "k" to kNew, "v" to vNew)).close()
+                                take(rowOut, kOut, vOut)
+                            }
                         }
-                        return Out(floats("row"), floats("k"), floats("v"))
                     }
                 }
             }
         }
     }
 
-    private fun direct(values: FloatArray): FloatBuffer =
-        ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values); rewind() }
+    private fun direct(size: Int): FloatBuffer = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     /**
-     * The speed gate's measure: [rounds] times a read of 20 pieces, then 4 steps of 4 beams on a cache of 20 to 23
-     * pieces (what one letter costs at most), after one round that is not counted. Returns each run's time in
-     * nanoseconds. The pieces are fixed numbers: no text of the person is read.
+     * The speed gate's measure, which turns the model on or off (unchanged in 1.1.0, owner 10 Dec 2026): [rounds]
+     * times a read of 20 pieces, then 4 steps of 4 beams on a cache of 20 to 23 pieces, after one round that is not
+     * counted. Returns each run's time in nanoseconds. The pieces are fixed numbers: no text of the person is read.
+     * The whole answer's time is telemetry only ([MirzaNextWordLm.lookups]).
      */
     override fun benchmark(): LongArray = benchmark(20)
 
@@ -237,18 +273,23 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
 
     fun benchmark(rounds: Int = 20): LongArray {
         val times = ArrayList<Long>(rounds * 5)
-        fun timed(count: Boolean, block: () -> Out): Out {
-            val t = System.nanoTime()
-            return block().also { if (count) times += System.nanoTime() - t }
-        }
         val t = 20
         for (round in 0..rounds) {
             val count = round > 0
-            val read = timed(count) { run(LongArray(t) { 2L + (round * 31 + it * 7) % (n - 2) }, 1, FloatArray(0), FloatArray(0), 0) }
+            var k = FloatArray(0)
+            var v = FloatArray(0)
+            var t0 = System.nanoTime()
+            run(LongArray(t) { 2L + (round * 31 + it * 7) % (n - 2) }, 1, 0, { _, _ -> }) { _, kk, vv -> k = kk.floats(0, kk.limit()); v = vv.floats(0, vv.limit()) }
+            if (count) times += System.nanoTime() - t0
             var own: List<Pair<FloatArray, FloatArray>?> = List(BEAM) { null }
             for (d in 1..4) {
-                val out = timed(count) { run(LongArray(BEAM) { 2L + (round * 17 + d * 5 + it) % (n - 2) }, BEAM, stack(read.k, own.map { it?.first }, t, d - 1), stack(read.v, own.map { it?.second }, t, d - 1), t + d - 1) }
-                own = List(BEAM) { tail(out.k, it, BEAM, t, d) to tail(out.v, it, BEAM, t, d) }
+                t0 = System.nanoTime()
+                val parents = own
+                run(LongArray(BEAM) { 2L + (round * 17 + d * 5 + it) % (n - 2) }, BEAM, t + d - 1, { kb, vb ->
+                    stack(kb, k, parents.map { it?.first }, t, d - 1)
+                    stack(vb, v, parents.map { it?.second }, t, d - 1)
+                }) { _, kk, vv -> own = List(BEAM) { tail(kk, it, BEAM, t, d) to tail(vv, it, BEAM, t, d) } }
+                if (count) times += System.nanoTime() - t0
             }
         }
         return times.toLongArray()
@@ -266,5 +307,6 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
         private const val ZW_STRING = "‌"
         private const val KEPT_ROWS = 64
         private const val KEPT_MASKS = 64
+        private const val NEGLIGIBLE = 30.0
     }
 }

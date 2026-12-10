@@ -94,6 +94,14 @@ public class SuggestionsProvider {
 
   /** Mirza: common next words from a text collection, offered after the user's own habits. */
   public static volatile NextWordSuggestions sMirzaPrebuiltNextWords;
+
+  /**
+   * Mirza (card 31JOTgnz): the next words of the last {@link #getNextWords} call by source, for the daily count of
+   * picks: the person's learned pairs, and the general (prebuilt) table. Words only, kept in memory, never sent.
+   */
+  public static volatile java.util.Set<String> sMirzaLearnedNextWords = java.util.Collections.emptySet();
+
+  public static volatile java.util.Set<String> sMirzaTableNextWords = java.util.Collections.emptySet();
   private boolean mQuickFixesEnabled;
   // if true secondary languages will not have autotext on. For primary language is intended the
   // current keyboard layout language
@@ -665,10 +673,17 @@ public class SuggestionsProvider {
 
   public void getNextWords(
       String currentWord, Collection<CharSequence> suggestionsHolder, int maxSuggestions) {
+    sMirzaLearnedNextWords = java.util.Collections.emptySet();
+    sMirzaTableNextWords = java.util.Collections.emptySet();
     if (!mNextWordEnabled) return;
 
+    final java.util.Set<String> held = new java.util.HashSet<>();
+    for (CharSequence word : suggestionsHolder) held.add(word.toString());
     allDictionariesGetNextWord(
         mUserNextWordDictionary, currentWord, suggestionsHolder, maxSuggestions);
+    final java.util.Set<String> learned = new java.util.HashSet<>();
+    for (CharSequence word : suggestionsHolder) if (!held.contains(word.toString())) learned.add(word.toString());
+    sMirzaLearnedNextWords = learned;
     maxSuggestions = maxSuggestions - suggestionsHolder.size();
     if (maxSuggestions == 0) return;
 
@@ -682,10 +697,13 @@ public class SuggestionsProvider {
 
     final NextWordSuggestions prebuilt = sMirzaPrebuiltNextWords;
     if (prebuilt != null) {
+      final java.util.Set<String> table = new java.util.HashSet<>();
+      sMirzaTableNextWords = table;
       for (String nextWordSuggestion :
           prebuilt.getNextWords(currentWord, mMaxNextWordSuggestionsCount, 0)) {
         if (suggestionsHolder.contains(nextWordSuggestion)) continue;
         suggestionsHolder.add(nextWordSuggestion);
+        table.add(nextWordSuggestion);
         maxSuggestions--;
         if (maxSuggestions == 0) return;
       }

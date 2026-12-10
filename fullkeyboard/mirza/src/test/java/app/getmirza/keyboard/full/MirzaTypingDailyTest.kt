@@ -41,6 +41,74 @@ class MirzaTypingDailyTest {
     }
 
     @Test
+    fun `next-word picks are counted by source - the person's learned pairs, the general table, the model`() {
+        val d = MirzaTypingDaily.Counter()
+        d.picked(0, fromModel = false, savedKeys = 4, pairs = MirzaTypingDaily.Pairs.LEARNED)
+        d.picked(1, fromModel = false, savedKeys = 4, pairs = MirzaTypingDaily.Pairs.TABLE)
+        d.picked(1, fromModel = false, savedKeys = 4, pairs = MirzaTypingDaily.Pairs.TABLE)
+        d.picked(0, fromModel = true, savedKeys = 4)
+        d.picked(2, fromModel = false, savedKeys = 2) // a completion of a typed word: the word tables
+        val p = d.props()
+        assertEquals(1L, p["picks_from_learned_pairs"])
+        assertEquals(2L, p["picks_from_pairs_table"])
+        assertEquals(1L, p["picks_from_model"])
+        assertEquals("every pick not from the model is from the tables, as before", 4L, p["picks_from_tables"])
+        assertEquals(5L, p["picks_total"])
+    }
+
+    @Test
+    fun `a model pick that the personal layer brought in is also counted as a pick from the personal layer`() {
+        val d = MirzaTypingDaily.Counter()
+        d.picked(0, fromModel = true, savedKeys = 4, personal = true)
+        d.picked(1, fromModel = true, savedKeys = 4)
+        val p = d.props()
+        assertEquals(1L, p["picks_from_personal"])
+        assertEquals(2L, p["picks_from_model"])
+        assertEquals(MirzaTypingDaily.Counter.decode(d.encode()).props(), p)
+    }
+
+    @Test
+    fun `the share of swipe and completion questions the model answered too late`() {
+        val d = MirzaTypingDaily.Counter()
+        repeat(3) { d.lmAsked(swipe = true, late = false) }
+        d.lmAsked(swipe = true, late = true)
+        repeat(9) { d.lmAsked(swipe = false, late = false) }
+        d.lmAsked(swipe = false, late = true)
+        val p = d.props()
+        assertEquals(4L, p["swipe_lm_asked"])
+        assertEquals(1L, p["swipe_lm_late"])
+        assertEquals(25L, p["swipe_lm_late_x100"])
+        assertEquals(10L, p["completion_lm_asked"])
+        assertEquals(1L, p["completion_lm_late"])
+        assertEquals(10L, p["completion_lm_late_x100"])
+        // Nothing asked: a share of 0, not a division by zero.
+        assertEquals(0L, MirzaTypingDaily.Counter().props()["swipe_lm_late_x100"])
+    }
+
+    @Test
+    fun `counts saved by the version before the new fields are read, not dropped`() {
+        // 12 counts, the model flag and the day: what 1.0.41 wrote.
+        val old = (1L..12L).joinToString(",") + ",1,20000"
+        val d = MirzaTypingDaily.Counter.decode(old)
+        assertEquals(1L, d.props()["chars_typed"])
+        assertEquals(12L, d.props()["pick_position_3"])
+        assertEquals(0L, d.props()["swipe_lm_asked"])
+        assertEquals(true, d.props()["lm_active"])
+        // And the new format is read back as written.
+        d.lmAsked(swipe = true, late = true)
+        assertEquals(1L, MirzaTypingDaily.Counter.decode(d.encode()).props()["swipe_lm_late"])
+    }
+
+    @Test
+    fun `counts saved with 18 fields, before the personal layer's count, are read`() {
+        val line = (1L..18L).joinToString(",") + ",0,20000"
+        val d = MirzaTypingDaily.Counter.decode(line)
+        assertEquals(1L, d.props()["chars_typed"])
+        assertEquals(18L, d.props()["completion_lm_late"])
+        assertEquals(0L, d.props()["picks_from_personal"])
+    }
+
+    @Test
     fun `a pick deleted or changed within the next 3 keys counts once, a later delete does not`() {
         val d = MirzaTypingDaily.Counter()
         d.picked(0, fromModel = true, savedKeys = 3)

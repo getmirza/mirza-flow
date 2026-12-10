@@ -41,6 +41,7 @@ class MirzaLanguageModelPacksTest {
     }
     private val oldEngine = MirzaNextWordLm.engine
     private val oldGate = MirzaNextWordLm.gate
+    private val oldLookups = MirzaNextWordLm.lookups
     private val oldGateDelay = MirzaNextWordLm.gateDelayMs
     private val oldReport = MirzaNextWordLm.report
     private val oldHasEngine = MirzaNextWordLm.hasEngine
@@ -55,6 +56,7 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.engine = { _, _ -> fakeEngine }
         MirzaNextWordLm.gateDelayMs = 0
         MirzaNextWordLm.gate = { fast }
+        MirzaNextWordLm.lookups = { MirzaNextWordLm.Speed(100, 25.0, 24.0, 31.0, 40.0) }
         MirzaNextWordLm.report = { events += it }
         MirzaNextWordLm.hasEngine = { true }
         MirzaNextWordLm.allowed = true
@@ -66,6 +68,7 @@ class MirzaLanguageModelPacksTest {
         site.close()
         MirzaNextWordLm.engine = oldEngine
         MirzaNextWordLm.gate = oldGate
+        MirzaNextWordLm.lookups = oldLookups
         MirzaNextWordLm.gateDelayMs = oldGateDelay
         MirzaNextWordLm.report = oldReport
         MirzaNextWordLm.hasEngine = oldHasEngine
@@ -357,7 +360,34 @@ class MirzaLanguageModelPacksTest {
         repeat(120) { MirzaNextWordLm.words!!.words(listOf("سلام"), "") }
         val speed = events.filter { it.first == "full_lm_speed" }
         assertEquals("one report: $events", 1, speed.size)
-        assertEquals(setOf("runs", "p50_ms", "p95_ms", "max_ms", "abi"), speed.single().second.keys)
+        assertEquals(setOf("runs", "p50_ms", "p95_ms", "max_ms", "abi", "gate_lookup_p50_ms", "gate_lookup_p95_ms", "gate_lookup_max_ms"), speed.single().second.keys)
         assertEquals(MirzaNextWordLm.SPEED_RUNS, speed.single().second["runs"])
+    }
+
+    @Test
+    fun `slow whole answers do not switch the model off - only the per-run gate decides, and they go to full_lm_speed`() {
+        // Owner's decision (10 Dec 2026): the gate's whole-answer measure is telemetry beside the real answers' times.
+        publishModel(B + 1)
+        downloadAfterPersian()
+        oneStart(fast) // per-run p95 5 ms; whole answers p95 31 ms (setUp)
+        assertNotNull("the model stays on", MirzaNextWordLm.words)
+        val gate = events.single { it.first == "full_lm_speed_gate" }.second
+        assertEquals("on", gate["result"])
+        assertEquals("the gate event is as before", setOf("kind", "result", "p50_ms", "p95_ms", "max_ms", "slow_count", "abi"), gate.keys)
+        events.clear()
+        repeat(MirzaNextWordLm.SPEED_RUNS) { MirzaNextWordLm.words!!.words(listOf("سلام"), "") }
+        val speed = events.single { it.first == "full_lm_speed" }.second
+        assertEquals(31.0, speed["gate_lookup_p95_ms"])
+        assertEquals(24.0, speed["gate_lookup_p50_ms"])
+    }
+
+    @Test
+    fun `fast whole answers do not keep a model whose single runs are slow`() {
+        MirzaNextWordLm.lookups = { MirzaNextWordLm.Speed(100, 5.0, 5.0, 6.0, 7.0) }
+        publishModel(B + 1)
+        downloadAfterPersian()
+        oneStart(slow)
+        assertNull(MirzaNextWordLm.words)
+        assertEquals("slow", events.single { it.first == "full_lm_speed_gate" }.second["result"])
     }
 }

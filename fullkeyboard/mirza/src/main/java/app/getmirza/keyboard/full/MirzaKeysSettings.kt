@@ -438,6 +438,22 @@ object MirzaKeysSettings {
             addView(activity.text(forget, MirzaTokens.Type.body1))
             addView(activity.text(tr("کیبرد یاد می‌گیرد در هر برنامه عدد فارسی می‌زنید یا لاتین", "The keyboard learns whether you type Persian or Latin digits in each app"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
+        // Card 133dcxZR: the words the keyboard learned from this person's writing (the personal layer) can be erased here.
+        val clearLearning = tr("پاک کردن یادگیری", "Clear learning")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = clearLearning
+            setOnClickListener {
+                MirzaNextWordLm.clearPersonal(activity)
+                Toast.makeText(activity, tr("پاک شد", "Cleared"), Toast.LENGTH_SHORT).show()
+            }
+            addView(activity.text(clearLearning, MirzaTokens.Type.body1))
+            addView(activity.text(tr("کیبرد از نوشته‌های شما روی همین گوشی یاد می‌گیرد کدام کلمه را بعد از کدام می‌نویسید", "The keyboard learns on this phone which words you write after which"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        })
         val height = prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait)
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL

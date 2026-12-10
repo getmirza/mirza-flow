@@ -163,11 +163,36 @@ For the three original rows the timing tolerance is the larger of 30% or 10 ms, 
 
 The release APK carries the model's engine for arm64 phones only; the emulator is x86_64. So `checkReleaseSpeed` measures the keyboard with the word tables alone and prints «Next-word model: NOT measured» before its result (`speed_guard.model_note`). The model's time comes from phones, as two usage events (numbers and the ABI only; none from a private keyboard or without usage consent):
 
-- `full_lm_speed_gate`: the loader's 100-run gate once per model file and install: `result`, `p50_ms`, `p95_ms`, `max_ms`, `slow_count`, `abi`.
+- `full_lm_speed_gate`: the loader's gate once per model file and install: `result`, `p50_ms`, `p95_ms`, `max_ms`, `slow_count`, `abi`. Up to 1.0.41 it timed 100 single model runs; from card 31JOTgnz it times 100 whole answers (below).
 - `full_lm_speed`: the first 100 real answers of each keyboard start: `runs`, `p50_ms`, `p95_ms`, `max_ms`, `abi`.
 - `full_lm_no_engine` (once per install, 32-bit phones) and `full_lm_tries_exhausted` (once per file).
 
 Read them in Rybbit (the keyboard app's site, custom events) or in its ClickHouse `events` table by `event_name`. A phone's speed gate log line is also in `adb logcat -s MirzaNextWordLm`.
+
+### The gate times the keyboard's own question (card 31JOTgnz, 10 Dec 2026)
+
+Phones showed the gate at 3 to 10 ms p95 while `full_lm_speed` was about 27 ms p95 (46 events, 13 phones, all above 20 ms; a peer session's count, not checked again here). The gate times one model run; one answer is the whole word search (a read of the words before, then up to five beam steps). The gate now also types a fixed everyday text letter by letter (`MirzaNextWordLm.GATE_TEXT`, no person's text) and times `Engine.predict` after each letter and each space, with the words before read as the service reads them (`MirzaNextWordLm.replay`). That is the call `full_lm_speed` times.
+
+**Decision (owner via coordinator, 10 Dec 2026):** the on/off decision keeps its single-run measure and its 20 ms p95 limit (`MirzaNextWordLm.on`), so no phone loses the model in this release. The whole-answer measure is telemetry only: once per measured gate, sent beside the real answers in `full_lm_speed` as `gate_lookup_p50_ms`, `gate_lookup_p95_ms`, `gate_lookup_max_ms`. Tests: `theOnOffGateKeepsItsPerRunMeasureAndItsLimit`, and slow (fast) whole answers neither switch the model off nor keep it on.
+
+Where the time goes (JVM on `uln`, the gate's 200 questions, CPU time per answer; the host had load 50 to 70, so wall times were not usable):
+
+| Stage | Share before |
+|---|---:|
+| Model runs (ONNX Runtime) | 56% |
+| Word-end log-sum over 16,000 pieces (`logSumExp`) | 30% |
+| Copies of the cache in and out of the model, masks, beams | 14% |
+
+Inside the model runs the largest single operation is the 16,000-piece output layer (17% of kernel time); the rest is spread over about 100 small operations (cache concatenation 13%, reshaping 20%). An answer after a space (new words before) costs about 28 ms CPU on `uln`, one after a letter about 16 ms; the slowest 5% are the answers after a space.
+
+Changes, all with unchanged answers (golden cases 298/300 before and after; the gate's 200 questions give identical words and log-probabilities):
+
+- The log-sum skips pieces more than 30 below the best (each adds under e^-30).
+- The model reads its cache from and writes its outputs into native buffers kept between runs (ONNX Runtime's pinned outputs); only the rows and each beam's own cache are copied out. Before, every run copied the caches (about 1.5 MB each, 4 times) onto the heap, which Android's collector has to clear.
+
+Result on `uln` (JVM, CPU per answer, 3 runs of 200): 22.0 to 22.9 ms before, 17.7 to 21.0 ms after. On the emulator (debug APK, its x86_64 engine, 2 runs each, host load 55 to 66) the gate read p95 234 and 253 ms before, 147 and 420 ms after: the busy host dominates (the old one-run gate read 135 ms there, against 3 to 10 ms on phones). **Not shown: a p95 under 20 ms.** Phones' `full_lm_speed` after this build is the measure.
+
+Tried and dropped: reading only a new word's pieces on the kept cache. The model quantizes each run's input as a whole, so this changes the numbers (golden 289/300, under the test's 97%). Two engine threads gave identical answers but no clear gain on the busy host.
 
 ## Physical phones and comparison (س۱–س۷, پ۱۱)
 

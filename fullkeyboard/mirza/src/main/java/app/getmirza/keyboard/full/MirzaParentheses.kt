@@ -73,7 +73,9 @@ object MirzaParentheses {
     class Choice(val swapped: Boolean, val mark: Char?)
 
     /** [swapped], with the mark of a closing bracket after a stretch of the other direction when [marks]. */
-    fun choice(before: CharSequence, shown: Int, rtlKeys: Boolean, marks: Boolean): Choice? {
+    fun choice(
+        before: CharSequence, shown: Int, rtlKeys: Boolean, marks: Boolean, ltrBox: Boolean = false, after: CharSequence = "",
+    ): Choice? {
         var line: Boolean? = null
         var near: Boolean? = null
         var start = 0
@@ -88,10 +90,22 @@ object MirzaParentheses {
         val nearRtl = near ?: lineRtl
         val chosen = if (nearRtl == lineRtl) lineRtl else rtlKeys
         val text = before.subSequence(start, before.length).toString()
+        // Owner, 10 Dec 2026 (report B): a web page's multi-line box may draw a line left to right whatever its first letter
+        // (no `dir`), or by its first letter (`dir=auto`); the keyboard cannot see which. In a right-to-left line there, the
+        // bracket must be right under both (rule 3's marks allowed, so never in an address, e-mail or no-suggestion field).
+        // After a stretch of the other script (a Latin word in a Persian line) no bracket keeps its pair around the word in
+        // a line drawn left to right («Limits»): there the first letter's layout decides, as in any field.
+        val flags = if (ltrBox && lineRtl && marks && nearRtl == lineRtl) BOTH_LAYOUTS else FIRST_LETTER_LAYOUT
+        // Owner, 10 Dec 2026 (report B, seen in a copy of T3 Code's composer, a native field laid out by its first letter):
+        // in a line that starts with a Latin word or chip («@AGENTS.md سلام»), the Persian opening key after a Persian word
+        // must draw its shape at once, at the line's end, not only once its content is typed: U+200F after it does that
+        // (rule 3's fields only). The English keys after a Latin word in a Persian line keep their bare bracket
+        // («تابع print(x) را», review of b4cc47af): there the shape is right once the content is typed.
+        val opensMixed = marks && shown == '('.code && rtlKeys && nearRtl && !lineRtl
         if (marks && shown == ')'.code && nearRtl != lineRtl) {
             val opener = openBracket(text)
             for (mark in listOf(null, RLM, LRM)) for (s in listOf(chosen, !chosen)) {
-                if (closesRight(text, opener, written(shown, s).toChar() + (mark?.toString() ?: ""))) return Choice(s, mark)
+                if (closesRight(text, opener, written(shown, s).toChar() + (mark?.toString() ?: ""), lineRtl)) return Choice(s, mark)
             }
         }
         // What may follow the bracket: after the opening key its content, on the same keys (and the line's end when
@@ -101,6 +115,22 @@ object MirzaParentheses {
             shown == ')'.code -> listOf("", if (lineRtl) " ب" else " x")
             rtlKeys == lineRtl -> listOf("", keysLetter)
             else -> listOf(keysLetter)
+        }
+        // Re-review of a357e345: the rest of the line after the cursor, when known, follows the opening bracket and its content.
+        val rest = after.toString().let { a -> a.indexOfFirst { Character.getDirectionality(it) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR }.let { if (it < 0) a else a.substring(0, it) } }
+        val opening = { base: List<String> -> if (rest.isEmpty()) base else base.map { it + rest } }
+        if (opensMixed) {
+            // The bracket belongs to the Persian content the same keys type next: the letters' choice, bare or with U+200F.
+            for (mark in listOf(null, RLM)) {
+                if (draws(text, shown, chosen, opening(listOf("", keysLetter)), flags, mark)) return Choice(chosen, mark)
+            }
+        }
+        if (flags.size > 1) {
+            // Report B: a bare bracket right under both layouts, else one with a mark after it (one Backspace takes both).
+            val next = if (shown == '('.code) opening(followers) else followers
+            for (mark in listOf(null, RLM, LRM)) for (s in listOf(chosen, !chosen)) {
+                if (draws(text, shown, s, next, flags, mark)) return Choice(s, mark)
+            }
         }
         return Choice(
             when {
@@ -112,6 +142,22 @@ object MirzaParentheses {
         )
     }
 
+    /** How a field lays a line out: by its first letter (Android's default, `dir=auto`), or left to right whatever it holds. */
+    private val FIRST_LETTER_LAYOUT = listOf(java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+    private val BOTH_LAYOUTS = listOf(java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT, java.text.Bidi.DIRECTION_LEFT_TO_RIGHT)
+
+    /**
+     * Owner, 10 Dec 2026 (report B; review of 18a7f8cb): a web page's multi-line text box (a `textarea` or a
+     * `contenteditable`), where a line may be drawn left to right whatever its first letter. Chromium gives every web
+     * field the variation WEB_EDIT_TEXT and adds MULTI_LINE for these two (`ImeUtils.computeEditorInfo`), in Chrome and in
+     * the Android System WebView alike, whatever the app. A one-line web field and a native field are not such boxes.
+     * Firefox (GeckoView) was not checked.
+     */
+    fun mayDrawLeftToRight(inputType: Int): Boolean =
+        inputType and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT &&
+            inputType and android.text.InputType.TYPE_MASK_VARIATION == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT &&
+            inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+
     /** What may follow a closing bracket: the line's end, a letter of either script, a full stop before either. */
     private val EVERYWHERE = listOf("", " ب", " x", ". ب", ". x")
 
@@ -120,14 +166,16 @@ object MirzaParentheses {
      * at the direction of [opener] (the place of the bracket it closes, or -1: the line's direction), and [opener]
      * still draws «(».
      */
-    private fun closesRight(line: String, opener: Int, closing: String): Boolean = EVERYWHERE.all { after ->
-        val text = line + closing + after
-        val bidi = java.text.Bidi(text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
-        val at = line.length
-        val rtl = bidi.getLevelAt(at) % 2 == 1
-        val wanted = if (opener >= 0) bidi.getLevelAt(opener) % 2 == 1 else !bidi.baseIsLeftToRight()
-        shape(text[at], rtl) == ')' && rtl == wanted && (opener < 0 || shape(text[opener], bidi.getLevelAt(opener) % 2 == 1) == '(')
-    }
+    private fun closesRight(line: String, opener: Int, closing: String, lineRtl: Boolean): Boolean =
+        EVERYWHERE.all { after ->
+            val text = line + closing + after
+            val bidi = java.text.Bidi(text, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+            val at = line.length
+            val rtl = bidi.getLevelAt(at) % 2 == 1
+            // With no bracket to close, the line's own direction: its first letter's (the layout by the first letter).
+            val wanted = if (opener >= 0) bidi.getLevelAt(opener) % 2 == 1 else lineRtl
+            shape(text[at], rtl) == ')' && rtl == wanted && (opener < 0 || shape(text[opener], bidi.getLevelAt(opener) % 2 == 1) == '(')
+        }
 
     /** The shape a bracket [c] is drawn with: mirrored at a right-to-left level. */
     private fun shape(c: Char, rtl: Boolean): Char = if (!rtl) c else if (c == '(') ')' else if (c == ')') '(' else c
@@ -146,12 +194,17 @@ object MirzaParentheses {
     }
 
     /** The key labelled [shown], writing with [swapped] after [line], draws its label before each of [followers]. */
-    private fun draws(line: String, shown: Int, swapped: Boolean, followers: List<String>): Boolean {
-        val text = line + written(shown, swapped).toChar()
-        return followers.all { after ->
-            val all = text + after
-            val mirrored = java.text.Bidi(all, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).getLevelAt(line.length) % 2 == 1
-            (all[line.length].code == shown) != mirrored
+    private fun draws(
+        line: String, shown: Int, swapped: Boolean, followers: List<String>,
+        flags: List<Int> = FIRST_LETTER_LAYOUT, mark: Char? = null,
+    ): Boolean {
+        val text = line + written(shown, swapped).toChar() + (mark?.toString() ?: "")
+        return flags.all { flag ->
+            followers.all { after ->
+                val all = text + after
+                val mirrored = java.text.Bidi(all, flag).getLevelAt(line.length) % 2 == 1
+                (all[line.length].code == shown) != mirrored
+            }
         }
     }
 
@@ -166,17 +219,75 @@ object MirzaParentheses {
         if (before.isEmpty()) return false
         val last = before.last()
         if (!(Character.isLetterOrDigit(last) || Character.getType(last).toByte() == Character.NON_SPACING_MARK)) return false
+        var start = before.length
+        while (start > 0 && Character.getDirectionality(before[start - 1]) != Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) start--
+        val line = before.subSequence(start, before.length).toString()
+        val latinPair = latinPairs(line)
         var pendingClosings = 0
-        for (i in before.length - 1 downTo 0) {
-            val c = before[i]
-            if (Character.getDirectionality(c) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) break
+        for (i in line.length - 1 downTo 0) {
+            val c = line[i]
+            if (latinPair[i]) continue
             if (c == closed) pendingClosings++
-            if (c == opened) {
+            if (c == opened && !opensNothing(line, i)) {
                 if (pendingClosings == 0) return true
                 pendingClosings--
             }
         }
         return false
+    }
+
+    /**
+     * Owner, 10 Dec 2026 (fix 2): the brackets of a pair «(…)» in the order of English text with no right-to-left letter
+     * inside («f(x)», «(see this)», «(12)»): typed on the English keys in a Latin stretch, or written so by the app. In a
+     * right-to-left line the Persian keys write the pair as «)…(», so such a pair never holds a Persian bracket.
+     */
+    private fun latinPairs(line: String): BooleanArray {
+        val out = BooleanArray(line.length)
+        var open = -1
+        for (i in line.indices) {
+            when (line[i]) {
+                '(' -> open = i
+                ')' -> if (open >= 0) {
+                    if ((open + 1 until i).none { strongRtl(line[it].code) == true }) { out[open] = true; out[i] = true }
+                    open = -1
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Owner, 10 Dec 2026 (fix 2): the bracket at [i] of [line] looks like an opening one but opens nothing: U+0029 right
+     * after the number of a list item («1) », «۱)», see [listNumber]) or a smiley's eyes («:)», «;-)»), or a bracket right after a Latin letter that is not
+     * followed by a right-to-left letter or mark (in a Latin stretch, «f(x», «a) b»). A Persian sentence's bracket after a
+     * Latin word starts its content right after it («hello)سلام»).
+     */
+    private fun opensNothing(line: String, i: Int): Boolean {
+        val c = line[i]
+        val prev = if (i > 0) line[i - 1] else null
+        if (c == ')' && prev != null) {
+            if (Character.isDigit(prev) && listNumber(line, i)) return true
+            if (prev in SMILEY_EYES) return true
+            if (prev == '-' && i > 1 && line[i - 2] in SMILEY_EYES) return true
+        }
+        // Attached to a Latin letter («f(x», «a) b»); a bracket after a space opens what follows it («(a) (b»).
+        val afterLatin = prev != null && Character.isLetter(prev) && strongRtl(prev.code) == false
+        val next = if (i + 1 < line.length) strongRtl(line[i + 1].code) else null
+        return afterLatin && next != true
+    }
+
+    private const val SMILEY_EYES = ":;="
+
+    /**
+     * The digits before the bracket at [i] number a list item («1) سلام», «۲)»): they start the line or follow a space, and
+     * the bracket ends the line or a space follows it. «در ۱۴۰۳(شمسی» opens a bracket (review of 18a7f8cb).
+     */
+    private fun listNumber(line: String, i: Int): Boolean {
+        var start = i
+        while (start > 0 && Character.isDigit(line[start - 1])) start--
+        val before = start == 0 || line[start - 1].isWhitespace()
+        val after = i + 1 == line.length || line[i + 1].isWhitespace()
+        return before && after
     }
 
     /** [text] of a text key with each parenthesis as its key would write it: «(» swapped by [opening], «)» by [closing]. */
