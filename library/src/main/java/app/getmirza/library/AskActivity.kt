@@ -64,7 +64,8 @@ class AskActivity : Activity() {
         val h = LibraryHost.get() ?: return finish()
         host = h
         AskSyncRunner.start(this, h.api())
-        val threadRef = intent.getStringExtra(EXTRA_THREAD)
+        // Rebuilt by the system: the conversation that was open, not a new empty one.
+        val threadRef = savedInstanceState?.getString(EXTRA_THREAD) ?: intent.getStringExtra(EXTRA_THREAD)
         val wantsNew = intent.getBooleanExtra(EXTRA_NEW, false)
         val hasSaved = AskSyncRunner.store?.threads(null)?.isNotEmpty() == true
         val wantsList = intent.getBooleanExtra(EXTRA_LIST, false)
@@ -76,6 +77,11 @@ class AskActivity : Activity() {
         loadOlder()
         Monitoring.screen("library_ask")
         Monitoring.event("ask_open", mapOf("scope" to "library", "view" to if (panel != null) "conversation" else "list"))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(EXTRA_THREAD, panel?.threadRef)
     }
 
     override fun onDestroy() {

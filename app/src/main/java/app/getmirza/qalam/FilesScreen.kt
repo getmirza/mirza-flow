@@ -110,6 +110,8 @@ class FilesScreen(
     private val onNewLibrary: () -> Unit = {},
     /** «از قلم بپرس»: the question, and the shown library's id and name (null = every file). */
     private val onAsk: (String, String?, String?) -> Unit = { _, _, _ -> },
+    /** «گفت‌وگوهای قبلی»: the saved conversations, without asking anything. */
+    private val onHistory: () -> Unit = {},
     /** The account circle: settings. */
     private val onAccount: () -> Unit = {},
     private val signedIn: () -> Boolean = { false },
@@ -208,7 +210,18 @@ class FilesScreen(
         visibility = View.GONE
         background = UiStyle.rect(MirzaTokens.soft(Tone.ACTIVE).background, context.dp(MirzaTokens.Radius.CARD))
         setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(12))
-        setOnClickListener { onAsk(query.trim(), askedLibrary()?.id, askedLibrary()?.name) }
+        setOnClickListener {
+            val question = query.trim()
+            if (question.isEmpty()) return@setOnClickListener onHistory()
+            val asked = askedLibrary()
+            // Cleared before asking, so a second tap or coming back cannot ask (and charge) the same thing again.
+            // Signed out the words stay, to be asked after signing in.
+            if (signedIn()) {
+                searchField.setText("")
+                searchField.clearFocus()
+            }
+            onAsk(question, asked?.id, asked?.name)
+        }
         addView(app.getmirza.qalam.IconView(context, Icon.CHAT, MirzaTokens.soft(Tone.ACTIVE).text).apply { isClickable = false },
             LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
         addView(askText, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -307,7 +320,7 @@ class FilesScreen(
         account.removeAllViews()
         val size = android.widget.FrameLayout.LayoutParams(context.dp(32), context.dp(32), Gravity.CENTER)
         val photo = if (signedIn()) ProfilePhotoRow.kept(context) else null
-        val letter = if (signedIn()) Prefs(context).userDisplayName.trim().take(1) else ""
+        val letter = if (signedIn()) Prefs(context).userDisplayName.trim().take(1).ifEmpty { tr("م", "M") } else ""
         val face: View = when {
             photo != null -> android.widget.ImageView(context).apply {
                 setImageBitmap(photo)
@@ -330,6 +343,18 @@ class FilesScreen(
         account.addView(face, size)
     }
 
+    /** Under the bar: earlier conversations while it is empty and in use; asking once there are words, matches or not. */
+    private fun drawAskRow() {
+        val typed = query.isNotBlank()
+        val history = !typed && searchField.hasFocus() && signedIn()
+        askRow.visibility = if (typed || history) View.VISIBLE else View.GONE
+        askText.text = when {
+            history -> tr("گفت‌وگوهای قبلی", "Earlier conversations")
+            signedIn() -> tr("از قلم بپرس", "Ask Qalam")
+            else -> tr("برای پرسیدن وارد شوید", "Sign in to ask")
+        }
+    }
+
     private fun drawList() {
         list.removeAllViews()
         val scoped = inLibrary()
@@ -338,9 +363,7 @@ class FilesScreen(
         searchField.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         chips.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         listCard.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
-        // The ask row stays even when no file matches the words.
-        askRow.visibility = if (all.isEmpty() || query.isBlank()) View.GONE else View.VISIBLE
-        askText.text = if (signedIn()) tr("از قلم بپرس", "Ask Qalam") else tr("برای پرسیدن وارد شوید", "Sign in to ask")
+        drawAskRow()
         val shown = FileEntries.filter(scoped, kind, query).take(MAX_ROWS)
         if (shown.isEmpty()) {
             list.addView(context.text(if (scoped.isEmpty()) tr("این کتابخانه هنوز پرونده‌ای ندارد. از صفحهٔ هر پرونده می‌توانید آن را به اینجا منتقل کنید.", "This library has no files yet. Open a file and move it here.") else NO_MATCH, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
@@ -381,6 +404,8 @@ class FilesScreen(
         styleOutlined()
         isSingleLine = true
         startIcon(Icon.SEARCH, MirzaTokens.textSecondary)
+        // Posted: the row that listens for this is made after the field.
+        setOnFocusChangeListener { v, _ -> v.post { drawAskRow() } }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit

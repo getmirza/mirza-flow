@@ -82,6 +82,7 @@ class MainActivity : Activity() {
             onNewLibrary = { newLibrary() },
             onAsk = { question, libraryId, name -> openAsk("search", question, libraryId, name) },
             onAccount = { show(Page.ACCOUNT) },
+            onHistory = { startActivity(AskActivity.intent(this)) },
             signedIn = { api.auth.isSignedIn },
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
@@ -145,7 +146,7 @@ class MainActivity : Activity() {
         if (signInView == null) Monitoring.screen(target.screen)
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
-            Page.FILES -> loadFiles()
+            Page.FILES -> { filesPage.showAccount(); loadFiles() }
             Page.ACCOUNT -> accountPage.refresh {}
         }
     }
