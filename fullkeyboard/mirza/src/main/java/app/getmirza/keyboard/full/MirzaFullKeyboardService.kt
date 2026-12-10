@@ -819,8 +819,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
-        // and the number pads stay.
-        if (primaryCode == KeyCodes.ENTER && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+        // and the number pads stay. The colon too (owner, 10 Dec, Hamidi's «۲۲:۵۲»): the next digits come from the
+        // letters' number row, in the letters' shape, while the symbols page keeps its Latin digits.
+        if ((primaryCode == KeyCodes.ENTER || primaryCode == ':'.code) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
         if (afterSlide) lettersAfterSlide(primaryCode)

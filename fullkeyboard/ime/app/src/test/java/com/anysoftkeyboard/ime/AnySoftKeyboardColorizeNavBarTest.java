@@ -346,6 +346,19 @@ public class AnySoftKeyboardColorizeNavBarTest extends AnySoftKeyboardBaseTest {
         mAnySoftKeyboardUnderTest.getInputViewContainer());
   }
 
+  /** Mirza, owner 10 Dec 2026: a hidden navigation bar (bottom inset 0) leaves no empty row under the keys. */
+  @Test
+  public void testHiddenNavigationBarLeavesNoGap() {
+    Assert.assertEquals(0, AnySoftKeyboardColorizeNavBar.bottomPaddingFor(0, 64));
+  }
+
+  /** A shown navigation or gesture bar keeps the old rule: the inset, but at least the minimum. */
+  @Test
+  public void testShownNavigationBarKeepsTheMinimum() {
+    Assert.assertEquals(64, AnySoftKeyboardColorizeNavBar.bottomPaddingFor(16, 64));
+    Assert.assertEquals(120, AnySoftKeyboardColorizeNavBar.bottomPaddingFor(120, 64));
+  }
+
   @Implements(Resources.class)
   public static class TestShadowResources extends ShadowResources {
     // This constant is used by tests to verify expected padding values

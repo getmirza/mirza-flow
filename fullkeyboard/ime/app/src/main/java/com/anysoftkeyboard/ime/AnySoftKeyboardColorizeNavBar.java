@@ -68,6 +68,11 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
                 GenericOnError.onError("settings_key_bottom_extra_padding_in_portrait")));
   }
 
+  /** The space under the keys for a system bottom inset; none when the phone reports no bar. */
+  static int bottomPaddingFor(int systemBottomInset, int minimum) {
+    return systemBottomInset == 0 ? 0 : Math.max(systemBottomInset, minimum);
+  }
+
   private int getMinimumBottomPadding() {
     return (getCurrentOrientation() == Configuration.ORIENTATION_PORTRAIT ? mExtraBottomPadding : 0)
         + mNavigationBarMinHeight;
@@ -135,7 +140,10 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
                           | WindowInsetsCompat.Type.displayCutout());
 
               // Calculate the bottom padding, respecting minimum and user preferences
-              final int bottomPadding = Math.max(navBarInsets.bottom, getMinimumBottomPadding());
+              // Mirza (owner, 10 Dec 2026): a phone whose navigation bar is hidden reports 0 here, and the minimum
+              // left an empty row under the keyboard (a tester's phone; Gboard shows none). No bar, no gap.
+              final int bottomPadding =
+                  bottomPaddingFor(navBarInsets.bottom, getMinimumBottomPadding());
 
               Logger.d(
                   TAG,
