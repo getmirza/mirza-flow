@@ -7,6 +7,33 @@ Rerun (from `fullkeyboard/`, on uln; the monkeytype part needs `scripts/typing_b
 `mirza/build/typing-bench/report.txt`). It also runs inside `./gradlew :mirza:testDebugUnitTest`.
 The bench fails only on its regression floors (the swipe numbers, in `TypingQualityBenchTest`: Persian 200 list, and the monkeytype floors when the lists are fetched). Every other number is compared against the baseline by hand. The six-factor swipe sweep runs only with `scripts/typing_bench.sh --sweep`.
 
+## Personal layer of the next-word model (card 133dcxZR, ن۳۳, 10 Dec 2026)
+
+`MirzaPersonalLm`, a port of the bench's reference (`lab/small-fa-bench/nextword/personal.py`, class `User`): the
+words this person writes after the last two words, the last word and alone, counted on the phone only (half-life
+20,000 words, Witten-Bell), mixed as P = a·U + (1−a)·M with one weight per amount of history (0.2 at first, one EM
+step of 0.02 per learned word, kept in [0.02, 0.95]). It is mixed into all three uses of the model through
+`MirzaNextWordLm.wrap`: the strip's words, the swipe's ranking (`MirzaSwipeLm`) and the touch areas
+(`MirzaTouchBias`). It learns only from the strip's questions, which are asked only where the model may read the text
+(not private mode, incognito or a sensitive field). The user dictionary stays (state 4). «پاک کردن یادگیری» in the
+keys settings erases it. Kept in `filesDir/mirza_personal_lm.txt`, at most 60,000 counts per level, saved when the
+keyboard closes. Daily event: `picks_from_personal` (a model pick the layer brought onto the strip).
+
+`fullkeyboard/scripts/typing_bench_lm.sh` (uln, JVM, host load about 30). The layer learns the 300 test sentences in
+their order, as one person writing them, each word after it is asked for:
+
+| | Model (before) | + personal layer |
+|---|---:|---:|
+| Keystrokes saved (ranked completions) | 42.7% | 42.8% |
+| Swipe wrong first word, odd, exact path | 12.1% | 12.2% |
+| Swipe wrong first word, odd, moved 0.25 key | 19.5% | 19.7% |
+| Typo: space writes another wrong word (does not use the model) | 6.6% | 6.6% |
+| Layer's added CPU per key, p95 (first tenth / last tenth of the run) | - | 0.3 / 0.8 ms |
+
+The test set is 300 unrelated sentences, not one person's writing, so there is little to learn (the reference bench's
+gain, 36.5% to 41.6%, came from one writer's own text). The swipe rows move by 1 to 3 words of 1,254. The real gain is
+for phones to show (`picks_from_personal`).
+
 ## Next-word model in every build (1 Dec 2026, full keyboard 1.0.36)
 
 The owner asked (1 Dec) that the small next-word model (g1, 8.8M parameters, int8, 13 MB; MIRZA_FORK.md) ship in every

@@ -57,6 +57,17 @@ class MirzaTypingDailyTest {
     }
 
     @Test
+    fun `a model pick that the personal layer brought in is also counted as a pick from the personal layer`() {
+        val d = MirzaTypingDaily.Counter()
+        d.picked(0, fromModel = true, savedKeys = 4, personal = true)
+        d.picked(1, fromModel = true, savedKeys = 4)
+        val p = d.props()
+        assertEquals(1L, p["picks_from_personal"])
+        assertEquals(2L, p["picks_from_model"])
+        assertEquals(MirzaTypingDaily.Counter.decode(d.encode()).props(), p)
+    }
+
+    @Test
     fun `the share of swipe and completion questions the model answered too late`() {
         val d = MirzaTypingDaily.Counter()
         repeat(3) { d.lmAsked(swipe = true, late = false) }

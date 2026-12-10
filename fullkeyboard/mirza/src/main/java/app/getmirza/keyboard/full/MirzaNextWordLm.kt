@@ -97,6 +97,53 @@ object MirzaNextWordLm {
     /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
     @Volatile var words: Words? = null
 
+    /**
+     * The personal layer ([MirzaPersonalLm], card 133dcxZR): mixed into every answer of the model (the strip, the swipe's
+     * ranking, the touch areas), on with the model, kept in this app's own files only. Taught only by the strip's
+     * questions, which are asked only where the model may read the text. Tests put their own here.
+     */
+    @Volatile var personal: MirzaPersonalLm? = null
+
+    /** The last strip's words that the personal layer brought in (not in the model's own first three): picks_from_personal. */
+    @Volatile var personalWords: Set<String> = emptySet()
+    private const val PERSONAL_FILE = "mirza_personal_lm.txt"
+    private var personalSaved = -1
+
+    fun personalFile(app: Context) = File(app.filesDir, PERSONAL_FILE)
+
+    /** Reads the layer from the phone (a damaged or missing file: a new one). On the loader's thread. */
+    private fun loadPersonal(app: Context) {
+        if (personal != null) return
+        personal = runCatching { personalFile(app).takeIf { it.isFile }?.readText()?.let { MirzaPersonalLm.decode(it) } }.getOrNull() ?: MirzaPersonalLm()
+    }
+
+    /** Keeps the layer on the phone, on [worker] (the keyboard closed): only when it learned since the last save. */
+    fun savePersonal(app: Context) {
+        val p = personal ?: return
+        val dir = app.applicationContext
+        worker.execute {
+            if (p !== personal || p.words == personalSaved) return@execute
+            runCatching {
+                p.prune()
+                val tmp = File(dir.filesDir, "$PERSONAL_FILE.tmp")
+                tmp.writeText(p.encode())
+                if (!tmp.renameTo(personalFile(dir))) tmp.delete()
+                personalSaved = p.words
+            }.onFailure { android.util.Log.w(TAG, "personal layer not saved: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    /** «پاک کردن یادگیری»: forgets the layer, in memory and on the phone, on [worker] (after any save waiting there). */
+    fun clearPersonal(app: Context) {
+        val dir = app.applicationContext
+        worker.execute {
+            personal?.clear()
+            personalWords = emptySet()
+            personalSaved = -1
+            personalFile(dir).delete()
+        }
+    }
+
     /** Set by the app ([MirzaFullKeyboardApp]): the keyboard's tests run under another app and keep the tables alone. */
     @Volatile var allowed = false
 
@@ -296,7 +343,8 @@ object MirzaNextWordLm {
             }
             val lookup = if (prefs.contains("lookup_p95_ms")) mapOf("gate_lookup_p50_ms" to round2(prefs.getFloat("lookup_p50_ms", 0f).toDouble()),
                 "gate_lookup_p95_ms" to round2(prefs.getFloat("lookup_p95_ms", 0f).toDouble()), "gate_lookup_max_ms" to round2(prefs.getFloat("lookup_max_ms", 0f).toDouble())) else emptyMap()
-            words = timed(lm, lookup)
+            loadPersonal(app)
+            words = wrap(lm, lookup)
             state = State.Ready(gen)
         }
         android.util.Log.i(TAG, "ready")
@@ -311,17 +359,18 @@ object MirzaNextWordLm {
     private fun round2(ms: Double) = Math.round(ms * 100) / 100.0
 
     /**
-     * The model's words, with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
+     * The model's words (with the [personal] layer mixed in), with the first [SPEED_RUNS] answers of this start timed and reported once as [SPEED_EVENT]
      * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
      * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
      */
-    private fun timed(lm: Engine, lookup: Map<String, Any?>): Words {
+    internal fun wrap(lm: Engine, lookup: Map<String, Any?> = emptyMap()): Words {
         val times = LongArray(SPEED_RUNS)
         var n = 0
         return object : Words {
             override fun words(context: List<String>, prefix: String): List<String> {
                 val t0 = System.nanoTime()
-                val out = lm.predict(context, prefix)
+                val p = personal
+                val out = if (p == null) lm.predict(context, prefix) else mixed(lm, p, context, prefix)
                 if (n < SPEED_RUNS) {
                     times[n++] = System.nanoTime() - t0
                     if (n == SPEED_RUNS) {
@@ -333,10 +382,31 @@ object MirzaNextWordLm {
                 return out
             }
 
-            override fun score(context: List<String>, words: List<String>, deadline: Long) = lm.score(context, words, deadline)
+            override fun score(context: List<String>, words: List<String>, deadline: Long): DoubleArray? {
+                val s = lm.score(context, words, deadline)
+                return personal?.mixScores(context, words, s) ?: s
+            }
 
-            override fun completions(context: List<String>, prefix: String) = lm.search(context, prefix)
+            override fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> {
+                val s = lm.search(context, prefix)
+                return personal?.mix(context, prefix, s) ?: s
+            }
         }
+    }
+
+    /**
+     * The strip's words with the personal layer: the question teaches it the word written since the last one
+     * ([MirzaPersonalLm.observe]), and the model's words are ranked with the person's (P = a·U + (1−a)·M).
+     */
+    private fun mixed(lm: Engine, p: MirzaPersonalLm, context: List<String>, prefix: String): List<String> {
+        p.observe(context)
+        val model = lm.search(context, prefix)
+        if (model.isEmpty()) return lm.predict(context, prefix).also { personalWords = emptySet() }
+        p.seen(context, model)
+        val out = p.mix(context, prefix, model).take(3).map { it.first }
+        val own = model.take(3).mapTo(HashSet()) { it.first }
+        personalWords = out.filterTo(HashSet()) { it !in own }
+        return out
     }
 
     /**

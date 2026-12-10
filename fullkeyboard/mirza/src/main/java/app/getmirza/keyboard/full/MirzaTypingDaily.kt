@@ -41,10 +41,14 @@ object MirzaTypingDaily {
             add("shown_from_model", model.toLong())
             add("shown_from_tables", tables.toLong())
         }
-        /** [position] in the strip, from 0. [pairs]: a next word not from the model, by the pairs it came from. */
-        fun picked(position: Int, fromModel: Boolean, savedKeys: Int, pairs: Pairs? = null) {
+        /**
+         * [position] in the strip, from 0. [pairs]: a next word not from the model, by the pairs it came from.
+         * [personal]: a model word that the personal layer brought onto the strip (card 133dcxZR).
+         */
+        fun picked(position: Int, fromModel: Boolean, savedKeys: Int, pairs: Pairs? = null, personal: Boolean = false) {
             add("picks_total")
             add(if (fromModel) "picks_from_model" else "picks_from_tables")
+            if (fromModel && personal) add("picks_from_personal")
             if (!fromModel) when (pairs) { Pairs.LEARNED -> add("picks_from_learned_pairs"); Pairs.TABLE -> add("picks_from_pairs_table"); null -> {} }
             when (position) { 0 -> add("pick_position_1"); 1 -> add("pick_position_2"); 2 -> add("pick_position_3") }
             add("keys_saved_suggestion", savedKeys.coerceAtLeast(0).toLong())
@@ -140,6 +144,7 @@ object MirzaTypingDaily {
                 // Card 31JOTgnz: appended, so counts saved by an older version are read (missing ones are 0).
                 "picks_from_learned_pairs", "picks_from_pairs_table",
                 "swipe_lm_asked", "swipe_lm_late", "completion_lm_asked", "completion_lm_late",
+                "picks_from_personal", // card 133dcxZR
             )
             /** The count of fields 1.0.41 saved; a saved line with fewer or more is not read. */
             private const val FIRST_FIELDS = 12

@@ -32,6 +32,7 @@ class MirzaNextWordLmServiceTest {
     @After
     fun tearDown() {
         MirzaNextWordLm.words = null
+        MirzaNextWordLm.personal = null
         MirzaNextWordLm.worker = oldWorker
         kb.stop()
     }
@@ -178,6 +179,78 @@ class MirzaNextWordLmServiceTest {
         answer()
         assertTrue("asked: $asked", asked.isEmpty())
         assertTrue("shown: ${kb.service.strip()}", "خوبی" !in kb.service.strip())
+    }
+
+    /** A model stand-in with whole-word log-probabilities, wrapped as the loader wraps the real one (with the personal layer). */
+    private fun startPersonal(): MirzaPersonalLm {
+        val model = listOf("خوبی" to Math.log(0.3), "دوست" to Math.log(0.2), "عزیزم" to Math.log(0.1), "جان" to Math.log(0.05))
+        val engine = object : MirzaNextWordLm.Engine {
+            override fun benchmark() = LongArray(0)
+            override fun predict(context: List<String>, prefix: String) = search(context, prefix).take(3).map { it.first }
+            override fun search(context: List<String>, prefix: String): List<Pair<String, Double>> {
+                asked += context to prefix
+                return model.filter { it.first.startsWith(prefix) }
+            }
+            override fun close() {}
+        }
+        val layer = MirzaPersonalLm()
+        MirzaNextWordLm.personal = layer
+        MirzaNextWordLm.worker = java.util.concurrent.Executor { waiting += it }
+        MirzaNextWordLm.words = MirzaNextWordLm.wrap(engine)
+        kb.start()
+        runCatching { kb.tap(kb.voiceView, app.getmirza.qalam.tr("صفحه‌کلید", "Keyboard")) }
+        kb.reopen()
+        return layer
+    }
+
+    // Card 133dcxZR (ن۳۳): the words this person writes after a word come onto the strip, and a pick of one is counted.
+    @Test
+    fun `the personal layer learns the words written after a word and brings them onto the strip`() {
+        MirzaTypingDaily.resetForTests()
+        try {
+            val layer = startPersonal()
+            repeat(6) {
+                kb.type("سلام"); kb.space(); answer()
+                kb.type("قندعسلم"); kb.space(); answer()
+            }
+            assertTrue("learned: ${layer.words}", layer.words >= 6)
+            kb.type("سلام"); kb.space(); answer()
+            assertTrue("the person's word is on the strip: ${kb.service.strip()}", "قندعسلم" in kb.service.strip())
+            kb.pick("قندعسلم")
+            val counts = MirzaTypingDaily.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()).props()
+            assertEquals(counts.toString(), 1L, counts["picks_from_personal"])
+        } finally {
+            MirzaTypingDaily.resetForTests()
+        }
+    }
+
+    @Test
+    fun `the personal layer learns nothing in private mode or a password field`() {
+        val layer = startPersonal()
+        kb.service.privateMode(true)
+        repeat(3) { kb.type("سلام"); kb.space(); answer(); kb.type("قندعسلم"); kb.space(); answer() }
+        kb.service.privateMode(false)
+        kb.open(kb.textField().apply { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
+        repeat(3) { kb.type("سلام"); kb.space(); answer(); kb.type("قندعسلم"); kb.space(); answer() }
+        assertEquals(0, layer.words)
+        assertTrue("asked: $asked", asked.isEmpty())
+    }
+
+    // «پاک کردن یادگیری» (card 133dcxZR): the settings row erases the layer, in memory and on the phone.
+    @Test
+    fun `clearing learning in the settings erases the personal layer`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val layer = startPersonal()
+        repeat(3) { kb.type("سلام"); kb.space(); answer(); kb.type("قندعسلم"); kb.space(); answer() }
+        assertTrue(layer.words > 0)
+        MirzaNextWordLm.savePersonal(context)
+        answer()
+        assertTrue("kept on the phone", MirzaNextWordLm.personalFile(context).isFile)
+        val page = MirzaKeysSettings.sections(org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get())[2].view!!
+        kb.views(page).first { it.contentDescription == app.getmirza.qalam.tr("پاک کردن یادگیری", "Clear learning") }.performClick()
+        answer()
+        assertEquals(0, layer.words)
+        assertFalse("gone from the phone", MirzaNextWordLm.personalFile(context).isFile)
     }
 
     @Test

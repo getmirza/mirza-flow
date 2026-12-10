@@ -171,9 +171,9 @@ Read them in Rybbit (the keyboard app's site, custom events) or in its ClickHous
 
 ### The gate times the keyboard's own question (card 31JOTgnz, 10 Dec 2026)
 
-Phones showed the gate at 3 to 10 ms p95 while `full_lm_speed` was about 27 ms p95 (46 events, 13 phones, all above 20 ms; a peer session's count, not checked again here). The old gate timed one model run; one answer is the whole word search (a read of the words before, then up to five beam steps). The gate now types a fixed everyday text letter by letter (`MirzaNextWordLm.GATE_TEXT`, no person's text) and times `Engine.predict` after each letter and each space, with the words before read as the service reads them (`MirzaNextWordLm.replay`). That is the call `full_lm_speed` times, so the two events measure the same work.
+Phones showed the gate at 3 to 10 ms p95 while `full_lm_speed` was about 27 ms p95 (46 events, 13 phones, all above 20 ms; a peer session's count, not checked again here). The gate times one model run; one answer is the whole word search (a read of the words before, then up to five beam steps). The gate now also types a fixed everyday text letter by letter (`MirzaNextWordLm.GATE_TEXT`, no person's text) and times `Engine.predict` after each letter and each space, with the words before read as the service reads them (`MirzaNextWordLm.replay`). That is the call `full_lm_speed` times.
 
-**Consequence before any release:** the gate's limit is still 20 ms p95 (`MAX_P95_MS`). Measured this way, the phones above are all slower than that, so this build would switch the model off on them after three slow gates. The limit, or the speed, has to change first; the limit is the owner's decision.
+**Decision (owner via coordinator, 10 Dec 2026):** the on/off decision keeps its single-run measure and its 20 ms p95 limit (`MirzaNextWordLm.on`), so no phone loses the model in this release. The whole-answer measure is telemetry only: once per measured gate, sent beside the real answers in `full_lm_speed` as `gate_lookup_p50_ms`, `gate_lookup_p95_ms`, `gate_lookup_max_ms`. Tests: `theOnOffGateKeepsItsPerRunMeasureAndItsLimit`, and slow (fast) whole answers neither switch the model off nor keep it on.
 
 Where the time goes (JVM on `uln`, the gate's 200 questions, CPU time per answer; the host had load 50 to 70, so wall times were not usable):
 

@@ -656,6 +656,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaSymbolStore.save()
         MirzaStats.flush(this) // م۹: the counts go to disk when the keyboard closes, never on a key
         MirzaTypingDaily.flush(this)
+        MirzaNextWordLm.savePersonal(this) // card 133dcxZR: the personal layer, on the model's thread
         toneFlush() // K3: the same for «لحن‌یاد»
         digitHandler.removeCallbacks(digitRefresh)
         fieldDigits.finish()
@@ -1470,6 +1471,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
         // 9 Dec 2026: picks_from_model was always 0).
         val fromModel = suggestion.toString() in modelOnly
+        val fromPersonal = fromModel && suggestion.toString() in MirzaNextWordLm.personalWords
         // A next word (nothing typed): the pairs it came from (card 31JOTgnz), read before the engine asks for the next ones.
         val pairs = if (typed.isNotEmpty()) null else when (suggestion.toString()) {
             in com.anysoftkeyboard.dictionaries.SuggestionsProvider.sMirzaLearnedNextWords -> MirzaTypingDaily.Pairs.LEARNED
@@ -1488,7 +1490,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
             if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
-                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0, pairs = pairs)
+                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0, pairs = pairs, personal = fromPersonal)
         }
         if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
         // Owner, 7 Dec 2026: backspace after a picked suggestion edits the word letter by letter («انضباطی» -> «انضباط»),

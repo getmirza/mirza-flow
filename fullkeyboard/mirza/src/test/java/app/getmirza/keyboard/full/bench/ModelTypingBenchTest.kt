@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.full.MirzaLmPieces
 import app.getmirza.keyboard.full.MirzaLmPredictor
 import app.getmirza.keyboard.full.MirzaNextWordLm
+import app.getmirza.keyboard.full.MirzaPersonalLm
 import app.getmirza.keyboard.full.MirzaSuggestionsPolicy
 import app.getmirza.keyboard.full.MirzaSwipeLm
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
@@ -89,8 +90,20 @@ class ModelTypingBenchTest {
         class Score { val shown = IntArray(k + 1); val hit = IntArray(k + 1); var byHand = 0; var withKeyboard = 0 }
         val before = Score()
         val after = Score()
+        val withLayer = Score()
         val timeBefore = ArrayList<Long>()
         val timeAfter = ArrayList<Long>()
+        // Card 133dcxZR: the personal layer, learning from the test set in its order as one person writing it, through
+        // the keyboard's own path (MirzaNextWordLm.wrap). Its added time per key is thread CPU time (the model's search
+        // is the predictor's cached answer there, so only the layer's work is in it).
+        val layer = MirzaPersonalLm()
+        val oldReport = MirzaNextWordLm.report
+        MirzaNextWordLm.report = {}
+        MirzaNextWordLm.personal = layer
+        val layerWords = MirzaNextWordLm.wrap(lm)
+        val cpu = java.lang.management.ManagementFactory.getThreadMXBean()
+        val layerCpu = ArrayList<Long>()
+        try {
         val zw = PersianTypingBench.ZWNJ.toString()
         for (s in sentences) for (run in s.words) {
             engine.suggest.resetNextWordSentence()
@@ -101,6 +114,7 @@ class ModelTypingBenchTest {
                 val byHand = target.sumOf { engine.taps(it) } + 1
                 var tapsBefore = byHand
                 var tapsAfter = byHand
+                var tapsLayer = byHand
                 fun record(score: Score, at: Int, hit: Boolean) { if (at <= k) { score.shown[at]++; if (hit) score.hit[at]++ } }
                 if (previous != null) {
                     val list: List<CharSequence> = ArrayList(engine.suggest.getNextSuggestions(previous, false))
@@ -108,6 +122,12 @@ class ModelTypingBenchTest {
                     val strip = MirzaSuggestionsPolicy.trim(MirzaNextWordLm.merge(list, -1, "", own), -1).suggestions.map { it.toString() }
                     record(before, 0, target in strip); record(after, 0, target in strip)
                     if (target in strip) { tapsBefore = 1; tapsAfter = 1 }
+                    val c0 = cpu.currentThreadCpuTime
+                    val mine = layerWords.words(context, "")
+                    layerCpu += cpu.currentThreadCpuTime - c0
+                    val stripLayer = MirzaSuggestionsPolicy.trim(MirzaNextWordLm.merge(list, -1, "", mine), -1).suggestions.map { it.toString() }
+                    record(withLayer, 0, target in stripLayer)
+                    if (target in stripLayer) tapsLayer = 1
                 }
                 val word = com.anysoftkeyboard.dictionaries.WordComposer()
                 var taps = 0
@@ -137,21 +157,44 @@ class ModelTypingBenchTest {
                     record(after, i + 1, target in stripAfter)
                     if (target in stripBefore) tapsBefore = minOf(tapsBefore, taps + 1)
                     if (target in stripAfter) tapsAfter = minOf(tapsAfter, taps + 1)
+                    if (prefix != null) {
+                        val c0 = cpu.currentThreadCpuTime
+                        val mine = layerWords.words(context, prefix).filter { it != typedNow }
+                        var spent = cpu.currentThreadCpuTime - c0
+                        val toRankL = MirzaNextWordLm.toRank(list, highlighted, typedNow, mine)
+                        val cleanL = toRankL.map { MirzaNextWordLm.clean(it) }
+                        val modelL = if (toRankL.size == mine.size) null else lm.score(context, cleanL, Long.MAX_VALUE)
+                        val c1 = cpu.currentThreadCpuTime
+                        val scoresL = layer.mixScores(context, cleanL, modelL)
+                        spent += cpu.currentThreadCpuTime - c1
+                        layerCpu += spent
+                        val stripLayer = shown(MirzaNextWordLm.ranked(toRankL, scoresL, mine.size))
+                        record(withLayer, i + 1, target in stripLayer)
+                        if (target in stripLayer) tapsLayer = minOf(tapsLayer, taps + 1)
+                    }
                 }
-                for ((score, t) in listOf(before to tapsBefore, after to tapsAfter)) { score.byHand += byHand; score.withKeyboard += t }
+                for ((score, t) in listOf(before to tapsBefore, after to tapsAfter, withLayer to tapsLayer)) { score.byHand += byHand; score.withKeyboard += t }
                 previous = target
             }
         }
+        } finally {
+            MirzaNextWordLm.personal = null
+            MirzaNextWordLm.report = oldReport
+        }
         out.appendLine()
-        out.appendLine("Suggestions with the model, all ${sentences.size} sentences (correct word among the 3 shown)   app before   ranked completions")
+        out.appendLine("Suggestions with the model, all ${sentences.size} sentences (correct word among the 3 shown)   app before   ranked completions   + personal layer")
         for (at in 0..k) {
             val label = if (at == 0) "  before typing (word after a word)" else "  after $at letter" + if (at > 1) "s" else ""
-            out.appendLine(label.padEnd(70) + pct(before.hit[at], before.shown[at]).padStart(10) + pct(after.hit[at], after.shown[at]).padStart(12))
+            out.appendLine(label.padEnd(70) + pct(before.hit[at], before.shown[at]).padStart(10) + pct(after.hit[at], after.shown[at]).padStart(12) +
+                pct(withLayer.hit[at], withLayer.shown[at]).padStart(18))
         }
         out.appendLine("  keystrokes saved".padEnd(70) + pct(before.byHand - before.withKeyboard, before.byHand).padStart(10) +
-            pct(after.byHand - after.withKeyboard, after.byHand).padStart(12))
+            pct(after.byHand - after.withKeyboard, after.byHand).padStart(12) + pct(withLayer.byHand - withLayer.withKeyboard, withLayer.byHand).padStart(18))
         out.appendLine("  model time per key, before: ${ms(timeBefore)}")
         out.appendLine("  model time per key, ranked: ${ms(timeAfter)}")
+        val tenth = layerCpu.size / 10
+        out.appendLine("  personal layer's added CPU per key, first tenth (little learned): ${ms(layerCpu.take(tenth))}")
+        out.appendLine("  personal layer's added CPU per key, last tenth (${layer.words} words learned, ${layer.entries} counts): ${ms(layerCpu.takeLast(tenth))}")
     }
 
     // ---------------------------------------------------------------- touch areas
@@ -212,6 +255,7 @@ class ModelTypingBenchTest {
         class Swipe(val sentence: Int, val word: String, val candidates: List<String>, val weights: List<Double>, val logp: DoubleArray?)
         val times = ArrayList<Long>()
         val swipes = ArrayList<Pair<String, Swipe>>()
+        val swipeWords = java.util.IdentityHashMap<Swipe, InContext>()
         for ((pathName, jitter) in listOf("exact path" to 0.0, "moved 0.25 key width" to 0.25)) {
             for ((i, w) in words(sentences).withIndex()) {
                 if (w.word.replace(PersianTypingBench.ZWNJ.toString(), "").length < 2) continue
@@ -225,7 +269,9 @@ class ModelTypingBenchTest {
                 val t0 = System.nanoTime()
                 val logp = if (candidates.size < 2) null else lm.score(w.context, top, Long.MAX_VALUE)
                 if (logp != null) times += System.nanoTime() - t0
-                swipes += pathName to Swipe(w.sentence, w.word, candidates, weights, logp)
+                val swipe = Swipe(w.sentence, w.word, candidates, weights, logp)
+                swipeWords[swipe] = w
+                swipes += pathName to swipe
             }
         }
         out.appendLine()
@@ -249,5 +295,27 @@ class ModelTypingBenchTest {
             }
         }
         out.appendLine("  shipped factor ${MirzaSwipeLm.FACTOR} (f0 = the decoder alone); scoring the first ${MirzaSwipeLm.TOP} candidates: ${ms(times)}")
+        // Card 133dcxZR: the same swipes at the shipped factor with the personal layer, which learns each word after it
+        // is ranked (the test set in its order, one person writing it). Wrong first word = the swipe's wrong corrections.
+        for (path in listOf("exact path", "moved 0.25 key width")) {
+            val layer = MirzaPersonalLm()
+            val top1 = IntArray(2); val wrong = IntArray(2); val n = IntArray(2); val top1Model = IntArray(2)
+            for ((p, s) in swipes) {
+                if (p != path) continue
+                val w = swipeWords[s]!!
+                val top = s.candidates.take(MirzaSwipeLm.TOP).map { MirzaNextWordLm.clean(it) }
+                val mixed = layer.mixScores(w.context, top, s.logp)
+                val ranked = MirzaSwipeLm.rerank(s.candidates, s.weights, mixed)
+                val plain = MirzaSwipeLm.rerank(s.candidates, s.weights, s.logp)
+                val odd = s.sentence % 2
+                n[odd]++
+                if (ranked.firstOrNull() == s.word) top1[odd]++ else wrong[odd]++
+                if (plain.firstOrNull() == s.word) top1Model[odd]++
+                val target = MirzaNextWordLm.clean(s.word)
+                val pm = s.logp?.let { lp -> top.indexOf(target).takeIf { it >= 0 }?.let { Math.exp(lp[it]) }?.takeIf { !it.isNaN() } }
+                layer.learn(w.context, target, pm)
+            }
+            for (odd in 0..1) out.appendLine("  ${if (odd == 1) "odd " else "even"} $path, shipped factor, model ${pct(top1Model[odd], n[odd])} -> + personal layer ${pct(top1[odd], n[odd])} top 1 (wrong first word ${pct(n[odd] - top1Model[odd], n[odd])} -> ${pct(wrong[odd], n[odd])})")
+        }
     }
 }
