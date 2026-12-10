@@ -64,8 +64,8 @@ object MirzaNextWordLm {
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
     interface Engine : AutoCloseable {
-        /** The run times (nanoseconds) of the speed gate, after a warm-up. */
-        fun benchmark(): LongArray
+        /** The speed gate's run times (nanoseconds): by default the keyboard's own question while a fixed text is typed ([replay]). */
+        fun benchmark(): LongArray = replay(this)
         fun predict(context: List<String>, prefix: String): List<String>
 
         /** Log-probabilities of [words] as the next whole word after [context] (NaN: not scored); null: past [deadline] (nanoTime). */
@@ -322,6 +322,44 @@ object MirzaNextWordLm {
 
             override fun completions(context: List<String>, prefix: String) = lm.search(context, prefix)
         }
+    }
+
+    /**
+     * The speed gate's text: everyday Persian written for the gate (no person's text), typed letter by letter. Long
+     * enough for [SPEED_RUNS] questions, so the words before grow from none to as many as the keyboard reads.
+     */
+    internal const val GATE_TEXT = "سلام وقت بخیر امروز صبح با دوستم به کتابخانه رفتیم و چند کتاب خوب پیدا کردیم " +
+        "فردا اگر وقت داشتی با هم برویم بیرون و یک چای بخوریم ممنون که همیشه به من کمک می‌کنی " +
+        "راستی شماره تلفن جدید خودت را هم برایم بفرست تا بعدا با هم صحبت کنیم"
+
+    /**
+     * The speed gate's measure (keyboard/SPEED.md): [GATE_TEXT] typed letter by letter, and after each letter and
+     * each space the question the keyboard asks there ([Engine.predict] with the words before the cursor and the
+     * letters typed, read as the service reads them: [context], [prefix]). This is the call that [SPEED_EVENT] times
+     * on the phone, so the gate and the phones' numbers are of the same work. Returns the first [runs] times (ns).
+     */
+    fun replay(lm: Engine, runs: Int = SPEED_RUNS): LongArray {
+        val times = LongArray(runs)
+        var n = 0
+        val text = StringBuilder()
+        while (n < runs) {
+            for (word in GATE_TEXT.split(' ')) {
+                for (k in 0..word.length) {
+                    if (k > 0) text.append(word[k - 1])
+                    val typed = word.substring(0, k)
+                    val asked = LOOK_BEHIND + typed.length
+                    val before = text.substring(maxOf(0, text.length - asked))
+                    val context = context(before, typed, cut = before.length >= asked) ?: continue
+                    val letters = prefix(typed) ?: continue
+                    val t0 = System.nanoTime()
+                    lm.predict(context, letters)
+                    times[n++] = System.nanoTime() - t0
+                    if (n == runs) return times
+                }
+                text.append(' ')
+            }
+        }
+        return times
     }
 
     data class Speed(val runs: Int, val meanMs: Double, val p50Ms: Double, val p95Ms: Double, val maxMs: Double) {

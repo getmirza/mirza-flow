@@ -226,33 +226,10 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
     private fun direct(values: FloatArray): FloatBuffer =
         ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values); rewind() }
 
-    /**
-     * The speed gate's measure: [rounds] times a read of 20 pieces, then 4 steps of 4 beams on a cache of 20 to 23
-     * pieces (what one letter costs at most), after one round that is not counted. Returns each run's time in
-     * nanoseconds. The pieces are fixed numbers: no text of the person is read.
-     */
-    override fun benchmark(): LongArray = benchmark(20)
+    /** The speed gate's measure: the keyboard's own question while a fixed text is typed ([MirzaNextWordLm.replay]). */
+    override fun benchmark(): LongArray = MirzaNextWordLm.replay(this)
 
     override fun close() = session.close()
-
-    fun benchmark(rounds: Int = 20): LongArray {
-        val times = ArrayList<Long>(rounds * 5)
-        fun timed(count: Boolean, block: () -> Out): Out {
-            val t = System.nanoTime()
-            return block().also { if (count) times += System.nanoTime() - t }
-        }
-        val t = 20
-        for (round in 0..rounds) {
-            val count = round > 0
-            val read = timed(count) { run(LongArray(t) { 2L + (round * 31 + it * 7) % (n - 2) }, 1, FloatArray(0), FloatArray(0), 0) }
-            var own: List<Pair<FloatArray, FloatArray>?> = List(BEAM) { null }
-            for (d in 1..4) {
-                val out = timed(count) { run(LongArray(BEAM) { 2L + (round * 17 + d * 5 + it) % (n - 2) }, BEAM, stack(read.k, own.map { it?.first }, t, d - 1), stack(read.v, own.map { it?.second }, t, d - 1), t + d - 1) }
-                own = List(BEAM) { tail(out.k, it, BEAM, t, d) to tail(out.v, it, BEAM, t, d) }
-            }
-        }
-        return times.toLongArray()
-    }
 
     companion object {
         const val BEAM = 4
