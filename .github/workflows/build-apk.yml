@@ -1,15 +1,8 @@
 name: Build APK
 
-# Build Mirza Qalam, run unit tests (Qalam, the shared module and the voice keyboard; lint for Qalam),
-# then send Qalam's APK to the admin chat through mirza-bot (POST /api/bot/v1/releases/artifact) when
-# this push changed it. The voice keyboard is tested but no longer built or sent (owner, 5 Dec: its
-# unchanged debug build kept coming with every full-keyboard beta; the full keyboard replaces it).
-#
-# Required repository secret:
-#   RELEASE_NOTIFY_API_KEY  same value as RELEASE_NOTIFY_API_KEY in mirza-bot/.env
-# Optional repository variables:
-#   MIRZA_BOT_URL           default https://getmirza.ir/api/bot/v1
-#   APK_NOTIFY_PLATFORM     telegram (default) or bale
+# Build Mirza Qalam and run the unit tests (Qalam, the shared module, the voice keyboard; lint for Qalam).
+# The debug APK is kept as a workflow artifact only and is never sent to a chat: it is signed with another key and
+# does not install over the app people have (owner, 10 Dec). scripts/publish-release.sh sends the signed one.
 
 on:
   push:
@@ -39,22 +32,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Whether this push changed Qalam (owner, 15 Nov: a keyboard change came as «میرزا قلم»). The shared module
-      # (dictation/) and the build files count; a manual run always sends it.
-      - name: Which apps changed
-        id: changed
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          qalam=true
-          if [ "${{ github.event_name }}" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
-            shared=$(printf '%s\n' "$files" | grep -Eq '^(dictation/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)' && echo true || echo false)
-            qalam=$(printf '%s\n' "$files" | grep -q '^app/' && echo true || echo "$shared")
-          fi
-          echo "qalam=$qalam" >> "$GITHUB_OUTPUT"
-          echo "qalam=$qalam"
-
       - name: Test, lint, build
         run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest
 
@@ -72,29 +49,3 @@ jobs:
           path: |
             ${{ steps.apk.outputs.qalam }}
           retention-days: 14
-
-      - name: Send Qalam's APK via Mirza bot
-        env:
-          RELEASE_NOTIFY_API_KEY: ${{ secrets.RELEASE_NOTIFY_API_KEY }}
-          BOT_URL: ${{ vars.MIRZA_BOT_URL || 'https://getmirza.ir/api/bot/v1' }}
-          PLATFORM: ${{ vars.APK_NOTIFY_PLATFORM || 'telegram' }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          if [ -z "$RELEASE_NOTIFY_API_KEY" ]; then
-            echo "::warning::RELEASE_NOTIFY_API_KEY is not set; APKs uploaded as a workflow artifact only."
-            exit 0
-          fi
-          subject=$(printf '%s' "${COMMIT_MSG:-manual run}" | head -n1 | cut -c1-200)
-          enc() { jq -rn --arg v "$1" '$v|@uri'; }
-          send() { # file, app name, version
-            caption=$(printf '%s %s (ساخت آزمایشی %s)\n%s\n%s' "$2" "$3" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$subject")
-            query="file_name=$(enc "$1")&caption=$(enc "$caption")&platform=$(enc "$PLATFORM")"
-            curl --fail-with-body -sS --max-time 180 --retry 2 --retry-all-errors \
-              -X POST "$BOT_URL/releases/artifact?$query" \
-              -H "x-api-key: $RELEASE_NOTIFY_API_KEY" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary "@$1"
-          }
-          if [ "${{ steps.changed.outputs.qalam }}" = true ]; then
-            send "${{ steps.apk.outputs.qalam }}" "میرزا قلم" "${{ steps.apk.outputs.qalam_version }}"
-          fi

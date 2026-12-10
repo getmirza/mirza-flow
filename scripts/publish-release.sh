@@ -113,3 +113,18 @@ if [ "$channel" = stable ] && [ "$module" = app ]; then
   post=scripts/site-release-post.py; [ -f "$post" ] || post="$repo/scripts/site-release-post.py"
   python3 -I "$post" "$notes_file" || echo "WARNING: the site page was not published; run scripts/site-release-post.py $notes_file" >&2
 fi
+
+# The owner gets the very file that was published (signed, plain name) in the admin chat. A failure only warns:
+# the release is already out.
+if [ "${prefix}" = mirza-qalam ]; then
+  key=$(sed -n 's/^RELEASE_NOTIFY_API_KEY=//p' "${BOT_ENV:-/home/mahdi/Projects/mirza/mirza-bot/.env}" 2>/dev/null | tr -d "\"'\r") || true
+  caption="میرزا قلم $version"
+  [ "$channel" = beta ] && caption="$caption (آزمایشی)"
+  if [ -n "$key" ] && printf 'x-api-key: %s\n' "$key" | curl -sS --fail-with-body --max-time 180 -o /dev/null -X POST -H @- \
+      -H "Content-Type: application/octet-stream" --data-binary "@$DEST/$name" \
+      "https://getmirza.ir/api/bot/v1/releases/artifact?file_name=$name&caption=$(jq -rn --arg v "$caption" '$v|@uri')&platform=telegram"; then
+    echo "sent $name to the admin chat"
+  else
+    echo "warning: $name was not sent to the admin chat" >&2
+  fi
+fi
