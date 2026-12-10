@@ -46,11 +46,31 @@ class MirzaColonBackToLettersTest {
         kb.press('۲'.code)
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertFalse("on the symbols page", letters())
+        assertTrue("the symbols page has a colon key", ':'.code in codes())
         kb.press(':'.code)
         assertTrue("the letters are back after the colon: ${kb.service.keys().keyboardId}", letters())
         kb.press('۵'.code)
         kb.press('۲'.code)
         assertEquals("۲۲:۵۲", kb.field.value.trim())
+    }
+
+    @Test
+    fun `a colon after a word keeps the symbols page, for a smiley or a list`() {
+        kb.type("نکته")
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        kb.press(':'.code)
+        assertFalse("still on the symbols page", letters())
+    }
+
+    @Test
+    fun `without the number row a colon keeps the symbols page and its digits`() {
+        kb.stop()
+        Keyboard.sMirzaNumberRowShown = false
+        kb.start()
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        kb.press('2'.code)
+        kb.press(':'.code)
+        assertFalse("still on the symbols page", letters())
     }
 
     @Test

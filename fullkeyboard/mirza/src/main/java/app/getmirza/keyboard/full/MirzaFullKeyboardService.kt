@@ -819,9 +819,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
-        // and the number pads stay. The colon too (owner, 10 Dec, Hamidi's «۲۲:۵۲»): the next digits come from the
-        // letters' number row, in the letters' shape, while the symbols page keeps its Latin digits.
-        if ((primaryCode == KeyCodes.ENTER || primaryCode == ':'.code) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+        // and the number pads stay. A colon after a digit too (owner, 10 Dec, Hamidi's «۲۲:۵۲»), when the letters have
+        // a Persian number row: the next digits come from it, while the symbols page keeps its Latin digits.
+        if ((primaryCode == KeyCodes.ENTER || (primaryCode == ':'.code && colonEndsHour())) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
         if (afterSlide) lettersAfterSlide(primaryCode)
@@ -1243,6 +1243,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * After the key a slide from «۱۲۳» lifted on: a character (digit, sign, space) brings the letters back; a function
      * key (backspace, shift, the page keys) leaves the page as it is. Either way the slide is over.
      */
+    /** The colon just typed follows a digit, and the letters show Persian digits to go on with (review, 10 Dec). */
+    private fun colonEndsHour(): Boolean {
+        if (MirzaFieldDigits.rowKeys(getCurrentAlphabetKeyboard()).isEmpty()) return false
+        val before = currentInputConnection?.getTextBeforeCursor(2, 0) ?: return false
+        return before.length == 2 && before[1] == ':' && Digits.isDigit(before[0])
+    }
+
     private fun lettersAfterSlide(primaryCode: Int) {
         if (primaryCode > 0 && !isInAlphabetKeyboardMode) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
