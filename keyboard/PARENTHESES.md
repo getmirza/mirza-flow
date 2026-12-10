@@ -127,6 +127,38 @@ cases 9–10 (the app's field, every keyboard).
    cursor when the key is pressed, and reads the field once, only for the opening key. It holds with the setting on and
    off, on every road of the opening key except a text key. Not in password, address, e-mail, phone, number, card or
    code fields (rule 2), not on the English keys, not on the code page (code opens a bracket after a name: `f(g(`).
+   Brackets that open nothing are not counted (owner, 10 Dec 2026, fix 2): a pair in English order with no
+   right-to-left letter inside («f(x)», «(see this)», «(12)»: the Persian keys write a pair as «)…(» in a
+   right-to-left line), a U+0029 after the number of a list item (digits at the line's start or after a space, the
+   bracket at the line's end or before a space: «1) », «۱)»; review of 18a7f8cb: «در ۱۴۰۳(شمسی» opens a bracket), a
+   smiley («:)», «:-)», «;)», «=)»), and a bracket right after a Latin letter with no right-to-left letter or mark
+   after it («f(x», «a) b»). Tests:
+   `MirzaParenthesesVisualTest.theOpeningKeyIsNotFooledByBracketsThatOpenNothing`.
+1c. **Web text boxes** (owner, 10 Dec 2026, report B on 1.0.41). A web page's multi-line box (a `textarea` or a
+   `contenteditable`) draws a line left to right when the page sets no `dir`, and by its first letter with `dir=auto`;
+   the keyboard cannot see which. Such a box is known by its kind alone: Chromium gives every web field the variation
+   web edit-text and adds the multi-line flag for these two (`ImeUtils.computeEditorInfo`), in Chrome and in the
+   Android System WebView alike, so a WebView inside any app counts and a browser's own native field (an address bar)
+   does not (review of 18a7f8cb). Firefox (GeckoView) was not checked. In such a box, in a line whose first letter is
+   right to left, each bracket key writes a bracket that draws its label under both layouts; where no bare bracket
+   does (at the line's end), the bracket takes U+200F after it, and one Backspace takes both. Only where rule 3 writes
+   marks (never in an address, e-mail, password or no-suggestion field), and only after a letter of the line's own
+   direction: after a Latin word in a Persian line no bracket keeps its pair around the word in a line drawn left to
+   right (below, «A field fixed left to right»), so there the first letter decides, as in any field. Case 14b reads
+   which bracket is open by the first letter too. A one-line web field and an app's own field follow Android's default
+   (the first letter) and keep the bare bracket. Tests: `MirzaParenthesesVisualTest.webBox…`, `webViewBox…`,
+   `appFieldKeepsTheBareBracket`, and the sweep's web edit-text field under both layouts.
+1d. **A Persian stretch in a line that starts in English** (owner, 10 Dec 2026, report B; seen on the emulator in a copy
+   of T3 Code's composer, a native `EditText`, text and multi-line, laid out by its first letter; the composer sets no
+   direction and adds no hidden character). A line that starts with a Latin word or a file chip («@AGENTS.md سلام») is
+   drawn left to right. The Persian opening key after a Persian word wrote U+0029, which drew «)» at the line's end
+   until its content was typed. It now takes U+200F after it and draws «(» at once; one Backspace takes both, and a
+   swiped word after it gets no space (rule K2 looks past the mark). When the keyboard would write a mark after an
+   opening bracket (here or by rule 1c), it reads the rest of the line after the cursor once; a Persian word there
+   already makes the bare bracket right, so no mark is written (re-review of a357e345). Only
+   where rule 3 writes marks; in a no-suggestion field it still draws «)» until its content is typed. The English keys
+   after a Latin word in a Persian line keep the bare bracket («تابع print(x) را» stays `print(x)`). Tests:
+   `MirzaParenthesesVisualTest.theOpeningKeyAfterAStretchOfTheOtherScriptDrawsItsShapeAtOnce`, `midLineInAnEnglishLine`.
 2. **Outside ordinary text the key writes what it shows.** Password, phone, number, card and one-time-code fields and
    code mode hold no Persian sentence; nothing is swapped there. An address or e-mail field is the same until its line
    is right to left (a Persian search in an address bar, case 11): then rule 1 holds there too. No mark is ever
@@ -229,8 +261,8 @@ around «ب» now, not between the Persian words). These stay:
 - **Parentheses and digits in a paragraph with no strong character** follow the editor's locale fallback. With a
   left-to-right fallback, the stored Persian keys' parentheses draw unmirrored until a strong RTL character sets
   the paragraph direction. Phone and number fields follow rule 2.
-- **While typing** in a field fixed left to right, an opening parenthesis after a Persian word sits at the far right
-  until the next Persian letter is typed. It heals by itself.
+- **While typing** in an app's field fixed left to right, an opening parenthesis after a Persian word sits at the far
+  right until the next Persian letter is typed. It heals by itself. In a web page's multi-line box rule 1c mends it.
 - **A mark that stops being needed** (the Latin word is deleted and a Persian one typed in its place) stays; the line
   is right to left either way.
 - **Brackets «[ ] { } < >» and «« »»** were never swapped on the Persian keys; each key writes what it shows (only

@@ -100,19 +100,20 @@ class MirzaParenthesesCloseTest {
 
     /**
      * Review of 0f179489, item 2: where the closing bracket takes a direction mark, the Backspace takes both and the
-     * opening key then opens (one character, no mark).
+     * opening key then opens (one character, no mark; in a line that starts in English, with U+200F after it so it draws
+     * «(» at once: report B, 10 Dec 2026).
      */
     @Test fun `پ۱۴ undo after a closing bracket that took a mark - a persian word in a line that starts in english`() {
         letters("en"); kb.type("google"); kb.space(); persian("سرویس"); kb.space(); open(); persian("جیمیل")
-        undoWithMark()
+        undoWithMark(openMark = true)
     }
 
     @Test fun `پ۱۴ undo after a closing bracket that took a mark - a latin word in a persian line`() {
         persian("سلام"); kb.space(); open(); letters("en"); kb.type("hello"); letters("fa")
-        undoWithMark()
+        undoWithMark(openMark = false)
     }
 
-    private fun undoWithMark() {
+    private fun undoWithMark(openMark: Boolean) {
         val before = kb.field.value
         open()
         val closed = kb.field.value
@@ -122,8 +123,9 @@ class MirzaParenthesesCloseTest {
         assertEquals("one Backspace takes the bracket and its mark", before, kb.field.value)
         open()
         val opened = kb.field.value
-        assertEquals("the undo means «I meant to open»: one opening bracket, no mark: «$opened»", before.length + 1, opened.length)
-        assertEquals(true, opened.startsWith(before) && opened.last() != closed[closed.length - 2])
+        val mark = if (openMark) MirzaParentheses.RLM.toString() else ""
+        assertEquals("the undo means «I meant to open»: one opening bracket${if (openMark) " and its mark" else ", no mark"}: «$opened»", before.length + 1 + mark.length, opened.length)
+        assertEquals(true, opened.startsWith(before) && opened.endsWith(mark) && opened[before.length] != closed[closed.length - 2])
     }
 
     @Test fun `پ۱۴ the exception is first press only - after it the next opening key opens`() {

@@ -382,6 +382,43 @@ class MirzaParenthesesTest {
         assertEquals("the key counts as the closing key", ')'.code, bracketKey.getInt(kb.service))
     }
 
+    // Re-review of a357e345, finding 1: the opening bracket may take the keyboard's U+200F after it (rule 1c in a web
+    // page's multi-line box, rule 1d in a line that starts in English). The engine reads only the last character before a
+    // swiped word; it must look past that mark to the bracket, or the word gets a space («( خوبی»).
+    @Test
+    fun `پ۱۴ a swiped word after an opening bracket with its mark in a web box has no space before it`() {
+        kb.field.appReplace("")
+        kb.open(EditorInfo().apply {
+            packageName = "com.android.chrome"
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
+        })
+        persian("سلام"); kb.space(); open()
+        assertEquals("the bracket took its mark", "سلام $po$rlm", kb.field.value)
+        kb.settle(); kb.swipeReady()
+        kb.swipe("خوبی")
+        assertEquals("سلام $po${rlm}خوبی", kb.field.value)
+    }
+
+    @Test
+    fun `پ۱۴ a swiped word after an opening bracket with its mark in a line that starts in english has no space before it`() {
+        kb.field.appReplace("@AGENTS.md ")
+        kb.open(EditorInfo().apply {
+            packageName = "com.t3tools.t3code"
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES
+        })
+        persian("سلام"); kb.space(); open()
+        assertEquals("the bracket took its mark", "@AGENTS.md سلام $po$rlm", kb.field.value)
+        kb.settle(); kb.swipeReady()
+        kb.swipe("خوبی")
+        assertEquals("@AGENTS.md سلام $po${rlm}خوبی", kb.field.value)
+        // A closing bracket with its mark still gets the space before the next swiped word.
+        close()
+        assertEquals("@AGENTS.md سلام $po${rlm}خوبی$pc$rlm", kb.field.value)
+        kb.settle(); kb.swipeReady()
+        kb.swipe("سلام")
+        assertEquals("@AGENTS.md سلام $po${rlm}خوبی$pc$rlm سلام", kb.field.value)
+    }
+
     @Test
     fun `پ۱۴ no space before a swiped word after the other opening brackets and quotes`() {
         letters("en"); kb.settle(); kb.swipeReady()
