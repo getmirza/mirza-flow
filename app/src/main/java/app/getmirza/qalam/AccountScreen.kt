@@ -15,9 +15,8 @@ import app.getmirza.qalam.UiStyle.styleOutlined
 import java.util.concurrent.Executors
 
 /**
- * The account page (last in the menu, named like the Mirza panel):
- * the profile and credit (or signing in), the everyday choices (look, calendar, live text),
- * and under tr("پیشرفته", "Advanced"): the offline engine, reporting a problem, and the version.
+ * «تنظیمات», opened from the account circle on the library: the profile and credit (or signing in), the dictation
+ * mode (online or offline), the choices that need an account, the everyday choices, reporting a problem, and the version.
  * The keyboard and the bubble are not in Qalam any more (owner, 24 Nov); the cleanup of dictated text, which the
  * editor's microphone uses, is among the everyday choices.
  */
@@ -33,6 +32,8 @@ class AccountScreen(
         fun signedOut()
         /** The look or the calendar changed: the screens are drawn again. */
         fun redraw()
+        /** The header's back arrow: the library. */
+        fun back()
         /** «بررسی به‌روزرسانی»: look for a newer version now and say so when there is none; [done] when the answer came. */
         fun checkUpdate(done: () -> Unit)
         /** The newer-version card's buttons, the same as on the library page's card. */
@@ -45,7 +46,9 @@ class AccountScreen(
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-account-page") }
     private val profile = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val advanced = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    private val problem = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    /** The choices that need an account; hidden while signed out. */
+    private val accountChoices = accountCard()
     /** The three ways to sign in, shown while signed out (the same view as the first screen's). */
     private var signInPanel: SignInPanel? = null
     /** Shared with the keyboard app. */
@@ -65,18 +68,25 @@ class AccountScreen(
         cancel = { actions.cancelUpdate() }, kept = Triple("فایل‌هایتان", "your files", "are"))
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader(tr("تنظیمات", "Settings")))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(MirzaTokens.Size.HEADER)
+            addView(context.iconButton(Icon.ARROW_START, tr("بازگشت", "Back")) { actions.back() })
+            addView(context.text(tr("تنظیمات", "Settings"), MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(4) })
+        })
         addView(updateCard.view, context.cardParams())
         addView(context.card { addView(profile) })
+        addView(offline.view)
+        addView(accountChoices)
         addView(choicesCard())
-        addView(advancedToggle())
-        addView(advanced)
+        addView(problemToggle())
+        addView(problem)
+        addView(activity.versionBlock(BuildConfig.VERSION_NAME) { actions.checkUpdate(it) })
     }
 
     init {
-        advanced.addView(offline.view)
-        advanced.addView(problemCard())
-        advanced.addView(context.versionBlock(BuildConfig.VERSION_NAME) { actions.checkUpdate(it) })
+        problem.addView(problemCard())
     }
 
     /** The newer version (null hides the card) and its download, told to both cards at once by the app. */
@@ -116,9 +126,15 @@ class AccountScreen(
 
     private fun drawProfile() {
         profile.removeAllViews()
+        accountChoices.visibility = if (api.auth.isSignedIn) View.VISIBLE else View.GONE
         if (!api.auth.isSignedIn) {
-            profile.addView(context.text(tr("وارد حساب میرزا نشده‌اید", "You are not signed in to Mirza"), MirzaTokens.Type.h6))
-            profile.addView(context.text(tr("ضبط روی گوشی بدون ورود هم کار می‌کند. برای متن، خلاصه و دیکته وارد شوید؛ همان حساب ربات و سایت میرزا.", "Recording on the phone works without signing in. Sign in for text, summaries and dictation; it's the same account as Mirza's bot and website."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+            profile.addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(context.text(tr("آنلاین", "Online"), MirzaTokens.Type.h6))
+                addView(context.chip(tr("بهترین کیفیت", "Best quality"), Tone.ACTIVE), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(8) })
+            })
+            profile.addView(context.text(tr("متن دقیق، خلاصه و پرسیدن از متن. با ورود. ضبط روی گوشی بدون ورود هم کار می‌کند.", "Accurate text, summaries and questions, once signed in. Recording on the phone works without it."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(12) })
             // Kept while the page is only drawn again, so a phone number typed in it stays.
             val panel = signInPanel ?: SignInPanel(activity, prefs, api, onSignedIn = { actions.signedIn() }).also { signInPanel = it }
@@ -189,7 +205,9 @@ class AccountScreen(
         addView(choiceRow(tr("تقویم", "Calendar"), listOf(tr("خودکار", "Auto"), tr("شمسی", "Solar Hijri"), tr("میلادی", "Gregorian")), calendars.indexOf(prefs.calendar)) { i ->
             if (calendars[i] != prefs.calendar) { prefs.calendar = calendars[i]; actions.redraw() }
         })
-        addView(rowDivider(context))
+    }
+
+    private fun accountCard() = context.card(padV = 4) {
         // Was on the keyboard page; the editor's microphone uses it (owner, 24 Nov: the keyboard page left Qalam).
         // On or off only, as on the keyboard's settings card: cleanup always runs in the fast mode (owner, 4 Dec).
         addView(choiceRow(tr("مرتب‌سازی متن دیکته", "Dictation cleanup"), listOf(tr("خاموش", "Off"), tr("روشن", "On")), if (prefs.cleanupEnabled) 1 else 0) { i ->
@@ -215,9 +233,9 @@ class AccountScreen(
         addView(segmented(activity, options, selected, onPick))
     }
 
-    // ---- Advanced ------------------------------------------------------------------------------------
+    // ---- Reporting a problem -------------------------------------------------------------------------
 
-    private fun advancedToggle(): View {
+    private fun problemToggle(): View {
         val chevron = IconView(activity, Icon.CHEVRON_DOWN, MirzaTokens.textSecondary).apply { isClickable = false }
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -226,11 +244,11 @@ class AccountScreen(
             isClickable = true
             background = pressable(activity)
             setPadding(activity.dp(4), 0, activity.dp(4), 0)
-            addView(activity.text(tr("پیشرفته", "Advanced"), MirzaTokens.Type.subtitle2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(activity.text(tr("گزارش مشکل", "Report a problem"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(chevron, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
             setOnClickListener {
-                val open = advanced.visibility != View.VISIBLE
-                advanced.visibility = if (open) View.VISIBLE else View.GONE
+                val open = problem.visibility != View.VISIBLE
+                problem.visibility = if (open) View.VISIBLE else View.GONE
                 chevron.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
             }
         }
@@ -238,7 +256,6 @@ class AccountScreen(
 
     /** Reporting a problem: a message to the team, the diagnostic log, and other ways to reach us. */
     private fun problemCard() = context.card {
-        addView(context.cardTitle(tr("گزارش مشکل", "Report a problem")))
         addView(SupportForm(activity, api, io).view)
         addView(rowDivider(context), LinearLayout.LayoutParams(MATCH, context.dp(1)).apply { topMargin = context.dp(12) })
         DiagnosticLogRows.addTo(this, activity, prefs, "${activity.packageName}.recordings", tr("میرزا قلم ${BuildConfig.VERSION_NAME}", "Mirza Qalam ${BuildConfig.VERSION_NAME}"))

@@ -108,14 +108,16 @@ class FilesScreen(
     private val onOlder: (Boolean) -> Unit = {},
     /** «+ تازه» next to the library chips: ask for a name and make the library. */
     private val onNewLibrary: () -> Unit = {},
-    /** «از کتابخانه بپرس»: opens the conversation with the whole library. */
-    private val onAsk: () -> Unit = {},
+    /** «از قلم بپرس»: the question, and the shown library's id and name (null = every file). */
+    private val onAsk: (String, String?, String?) -> Unit = { _, _, _ -> },
+    /** The account circle: settings. */
+    private val onAccount: () -> Unit = {},
+    private val signedIn: () -> Boolean = { false },
     /** «شروع با یک ضبط» in the first-run explanation. */
     private val onFirstRecord: () -> Unit = {},
     /** True when the phone will send files (signed in, sync on): not yet sent = «منتظر ارسال». */
-    /** The bars above the list (recording, update, setup; [LibraryTop]) and the credit chip at the header's end. */
+    /** The bars above the list (recording, update, setup; [LibraryTop]). */
     private val bars: View? = null,
-    private val credit: View? = null,
     private val waiting: () -> Boolean = { false },
 ) {
     /**
@@ -150,9 +152,17 @@ class FilesScreen(
 
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-    private val libraryChips = android.widget.HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; tag = "row" })
+    /** «کتابخانه‌ی من ▾»: a tap lists the libraries. */
+    private val title = context.text("", MirzaTokens.Type.h6).singleLine().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = context.dp(48)
+        isClickable = true
+        setOnClickListener { openLibraries() }
+    }
+    private val account = android.widget.FrameLayout(context).apply {
+        isClickable = true
+        contentDescription = tr("حساب و تنظیمات", "Account and settings")
+        setOnClickListener { onAccount() }
     }
 
     private val searchField: EditText = searchBox()
@@ -189,40 +199,48 @@ class FilesScreen(
         addView(context.primaryButton(tr("شروع با یک ضبط", "Start with a recording"), Icon.MIC) { onFirstRecord() })
     }
 
-    /** «از کتابخانه بپرس»: the conversation with the whole library (stage C). */
-    private val askCard: View = context.card {
+    /** Under the search bar while it has text: the same words, asked instead of searched. */
+    private val askText = context.text("", MirzaTokens.Type.subtitle2, MirzaTokens.soft(Tone.ACTIVE).text)
+    private val askRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
-        setOnClickListener { onAsk() }
-        addView(app.getmirza.qalam.IconView(context, Icon.CHAT, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(context.text(tr("از کتابخانه بپرس", "Ask the library"), MirzaTokens.Type.subtitle2))
-            addView(context.text(tr("از میان پرونده‌هایتان جواب بگیرید", "Get answers from your files"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-        }, LinearLayout.LayoutParams(0, WRAP, 1f))
         visibility = View.GONE
+        background = UiStyle.rect(MirzaTokens.soft(Tone.ACTIVE).background, context.dp(MirzaTokens.Radius.CARD))
+        setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(12))
+        setOnClickListener { onAsk(query.trim(), askedLibrary()?.id, askedLibrary()?.name) }
+        addView(app.getmirza.qalam.IconView(context, Icon.CHAT, MirzaTokens.soft(Tone.ACTIVE).text).apply { isClickable = false },
+            LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
+        addView(askText, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
+    /** With one library the question goes to every file; with more, to the shown one. */
+    private fun askedLibrary(): LibraryInfo? =
+        if (libraries.size < 2) null else libraries.firstOrNull { it.id == (libraryId ?: defaultLibraryId()) }
+
     val view: View = context.scrollPage {
-        addView(context.pageHeader(tr("کتابخانه", "Library"), LinearLayout(context).apply {
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            credit?.let { addView(it) }
-            addView(context.textButton(tr("+ افزودن فایل", "+ Add file")) { onAdd() }.apply { contentDescription = tr("افزودن: اسکن سند، لینک یا فایل", "Add: scan a document, a link or a file") })
-        }))
+            minimumHeight = context.dp(MirzaTokens.Size.HEADER)
+            addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(context.iconButton(Icon.PLUS, tr("افزودن: لینک یا فایل", "Add: a link or a file")) { onAdd() })
+            addView(account, LinearLayout.LayoutParams(context.dp(40), context.dp(40)).apply { marginStart = context.dp(8) })
+        })
         bars?.let { addView(it) }
-        addView(libraryChips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(firstRunBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
-        addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(searchField, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(askRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(listCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
-        addView(askCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(View(context), LinearLayout.LayoutParams(MATCH, context.dp(CaptureDock.ROOM_DP)))
     }
 
     init {
         drawChips()
-        drawLibraryChips()
+        drawTitle()
+        showAccount()
     }
 
     /** Gives the page everything it can show; the page filters it itself. */
@@ -231,7 +249,7 @@ class FilesScreen(
         this.jalali = jalali
         drawChips()
         drawList()
-        drawLibraryChips()
+        drawTitle()
     }
 
     /** Opens the page on one kind (Home's tr("همه", "All") for dictations, for example). */
@@ -245,7 +263,7 @@ class FilesScreen(
     fun showLibraries(found: List<LibraryInfo>) {
         libraries = found
         if (libraryId != null && found.none { it.id == libraryId }) libraryId = null
-        drawLibraryChips()
+        drawTitle()
         drawChips()
         drawList()
     }
@@ -260,23 +278,56 @@ class FilesScreen(
         return all.filter { (it.libraryId?.takeIf { id -> id.isNotBlank() } ?: main) == wanted }
     }
 
-    private fun drawLibraryChips() {
-        val row = libraryChips.findViewWithTag<LinearLayout>("row") ?: return
-        row.removeAllViews()
+    private fun shownLibraries() = libraries.ifEmpty { listOf(LibraryInfo("", library.name, true, false)) }
+
+    private fun drawTitle() {
+        val shown = shownLibraries()
+        val current = shown.firstOrNull { it.id == libraryId } ?: shown.firstOrNull { it.isDefault } ?: shown.first()
+        title.text = "${current.name} ▾"
+        title.contentDescription = tr("${current.name}؛ تغییر کتابخانه", "${current.name}; change library")
+    }
+
+    /** The libraries, with how many files each holds, and a new one at the end. */
+    fun openLibraries() {
         val main = defaultLibraryId()
         fun count(id: String?) = if (libraries.isEmpty()) all.size else all.count { (it.libraryId?.takeIf { l -> l.isNotBlank() } ?: main) == id }
-        val shown = libraries.ifEmpty { listOf(LibraryInfo("", library.name, true, false)) }
-        val selected = libraryId ?: shown.firstOrNull { it.isDefault }?.id
-        shown.forEach { lib ->
-            row.addView(
-                context.choiceChip("${lib.name}${Dates.SEPARATOR}${Dates.persianDigits(count(lib.id.ifEmpty { null }).toString())}", selected = lib.id == selected) {
-                    libraryId = lib.id.ifEmpty { null }
-                    drawLibraryChips(); drawChips(); drawList()
-                },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = context.dp(8) },
-            )
+        val selected = libraryId ?: shownLibraries().firstOrNull { it.isDefault }?.id
+        val rows = shownLibraries().map { lib ->
+            val files = Dates.persianDigits(count(lib.id.ifEmpty { null }).toString())
+            SheetItem(if (lib.id == selected) Icon.CHECK else Icon.FILES, lib.name, tr("$files پرونده", "$files files")) {
+                libraryId = lib.id.ifEmpty { null }
+                drawTitle(); drawChips(); drawList()
+            }
         }
-        row.addView(context.choiceChip(tr("+ تازه", "+ New"), selected = false) { onNewLibrary() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = context.dp(8) })
+        MirzaSheet.show(context, tr("کتابخانه‌ها", "Libraries"), rows + SheetItem(Icon.PLUS, tr("کتابخانه‌ی تازه", "New library")) { onNewLibrary() })
+    }
+
+    /** The account circle: the photo, else the name's first letter, else a person (signed out). */
+    fun showAccount() {
+        account.removeAllViews()
+        val size = android.widget.FrameLayout.LayoutParams(context.dp(32), context.dp(32), Gravity.CENTER)
+        val photo = if (signedIn()) ProfilePhotoRow.kept(context) else null
+        val letter = if (signedIn()) Prefs(context).userDisplayName.trim().take(1) else ""
+        val face: View = when {
+            photo != null -> android.widget.ImageView(context).apply {
+                setImageBitmap(photo)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setOval(0, 0, view.width, view.height)
+                }
+                clipToOutline = true
+            }
+            letter.isNotEmpty() -> context.text(letter, MirzaTokens.Type.subtitle2, MirzaTokens.soft(Tone.ACTIVE).text).apply {
+                gravity = Gravity.CENTER
+                background = UiStyle.oval(MirzaTokens.soft(Tone.ACTIVE).background)
+            }
+            else -> app.getmirza.qalam.IconView(context, Icon.USER, MirzaTokens.textSecondary).apply {
+                isClickable = false
+                setPadding(context.dp(6), context.dp(6), context.dp(6), context.dp(6))
+                background = UiStyle.oval(MirzaTokens.neutral)
+            }
+        }
+        account.addView(face, size)
     }
 
     private fun drawList() {
@@ -287,7 +338,9 @@ class FilesScreen(
         searchField.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         chips.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         listCard.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
-        askCard.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+        // The ask row stays even when no file matches the words.
+        askRow.visibility = if (all.isEmpty() || query.isBlank()) View.GONE else View.VISIBLE
+        askText.text = if (signedIn()) tr("از قلم بپرس", "Ask Qalam") else tr("برای پرسیدن وارد شوید", "Sign in to ask")
         val shown = FileEntries.filter(scoped, kind, query).take(MAX_ROWS)
         if (shown.isEmpty()) {
             list.addView(context.text(if (scoped.isEmpty()) tr("این کتابخانه هنوز پرونده‌ای ندارد. از صفحهٔ هر پرونده می‌توانید آن را به اینجا منتقل کنید.", "This library has no files yet. Open a file and move it here.") else NO_MATCH, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
@@ -324,7 +377,7 @@ class FilesScreen(
     }
 
     private fun searchBox() = EditText(context).apply {
-        hint = tr("جست‌وجو: هر کلمه، ماه، سال یا «پارسال»", "Search: any word, a month or a year")
+        hint = tr("بپرس یا جست‌وجو کن…", "Ask or search…")
         styleOutlined()
         isSingleLine = true
         startIcon(Icon.SEARCH, MirzaTokens.textSecondary)

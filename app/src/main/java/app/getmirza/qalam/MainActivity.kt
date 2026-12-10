@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var files: FileRepository
     private lateinit var starter: RecordStarter
 
-    private lateinit var navBar: NavBar
+    private lateinit var dock: CaptureDock
     private lateinit var top: LibraryTop
     private lateinit var filesPage: FilesScreen
     private lateinit var accountPage: AccountScreen
@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Appearance.styleBars(window, appliedDark)
         window.statusBarColor = MirzaTokens.background
-        window.navigationBarColor = MirzaTokens.paper
+        window.navigationBarColor = MirzaTokens.background
         prefs = Prefs(this)
         api = MirzaApi(prefs)
         files = FileRepository(this, api)
@@ -80,23 +80,25 @@ class MainActivity : Activity() {
         top = LibraryTop(this, topActions)
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
-            onAsk = { openAsk("card") },
+            onAsk = { question, libraryId, name -> openAsk("search", question, libraryId, name) },
+            onAccount = { show(Page.ACCOUNT) },
+            signedIn = { api.auth.isSignedIn },
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
-            bars = top.view, credit = top.creditHost)
+            bars = top.view)
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { openAsk("menu") })
+        dock = CaptureDock(this, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("dock") })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         val root = FrameLayout(this).apply {
             layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
-            // The pages end at the menu's top line; the record button rises over the last bit of the page.
-            addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = dp(MirzaTokens.Size.NAV_BAR) })
-            addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
+            // The library scrolls under the record and scan buttons.
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(dock, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted) {
             // The first run: welcome and sign in, or the offline download. No keyboard step: it left Qalam (owner, 24 Nov).
@@ -114,19 +116,23 @@ class MainActivity : Activity() {
                 root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
             }
         }
-        // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the menu while typing.
+        // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the buttons while typing.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val typing = insets.isVisible(WindowInsetsCompat.Type.ime())
+            typing = insets.isVisible(WindowInsetsCompat.Type.ime())
             val pad = Insets.max(bars, Insets.of(0, 0, 0, ime.bottom))
             v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
-            navBar.visibility = if (typing) View.GONE else View.VISIBLE
-            (content.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (typing) 0 else dp(MirzaTokens.Size.NAV_BAR)
-            content.requestLayout()
+            showDock()
             WindowInsetsCompat.CONSUMED
         }
         return root
+    }
+
+    private var typing = false
+
+    private fun showDock() {
+        dock.visibility = if (typing || page != Page.FILES) View.GONE else View.VISIBLE
     }
 
     // ---- Pages ---------------------------------------------------------------------------------------
@@ -134,13 +140,13 @@ class MainActivity : Activity() {
     private fun show(target: Page) {
         page = target
         pages.forEach { (p, v) -> v.visibility = if (p == target) View.VISIBLE else View.GONE }
-        navBar.select(target)
+        showDock()
         updateBack()
         if (signInView == null) Monitoring.screen(target.screen)
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
             Page.FILES -> loadFiles()
-            Page.ACCOUNT -> accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
+            Page.ACCOUNT -> accountPage.refresh {}
         }
     }
 
@@ -182,7 +188,12 @@ class MainActivity : Activity() {
                 main.post {
                     if (isDestroyed) return@post
                     if (made == null) Snack.show(this, tr("کتابخانه ساخته نشد؛ اتصال و نام را بررسی کنید.", "The library could not be made; check the connection and the name."), long = true)
-                    else { Snack.show(this, tr("کتابخانهٔ «${made.name}» ساخته شد.", "Library “${made.name}” was made.")); loadLibraries() }
+                    else {
+                        Snack.show(this, tr("کتابخانه‌ی «${made.name}» ساخته شد.", "Library “${made.name}” was made."))
+                        loadLibraries()
+                        // The second one: show where one moves between them.
+                        if (LibraryDirectory(this).cached().size == 2) filesPage.openLibraries()
+                    }
                 }
             }
         }
@@ -195,14 +206,14 @@ class MainActivity : Activity() {
         filesPage.show(all, jalali)
     }
 
-    /** «بپرس» (the menu) or «از کتابخانه بپرس» (the card above the list): a conversation with the whole library. */
-    private fun openAsk(from: String) {
+    /** «از قلم بپرس» under the search bar: a new conversation that starts with what was typed. */
+    private fun openAsk(from: String, question: String, libraryId: String?, libraryName: String?) {
         Monitoring.event("ask_entry", mapOf("from" to from))
         if (!api.auth.isSignedIn) {
             Snack.show(this, tr("برای پرسیدن از کتابخانه وارد حساب میرزا شوید.", "Sign in to Mirza to ask your library."))
             return signIn()
         }
-        startActivity(AskActivity.intent(this))
+        startActivity(AskActivity.intent(this, question, libraryId, libraryName))
     }
 
     private fun openFile(entry: FileEntry) {
@@ -462,7 +473,6 @@ class MainActivity : Activity() {
             RecorderService.stop(this@MainActivity)
         }
         override fun signIn() = this@MainActivity.signIn()
-        override fun openBilling() = accountPage.openBilling()
         override fun openKeyboardApp() = KeyboardMove.open(this@MainActivity)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
@@ -477,9 +487,10 @@ class MainActivity : Activity() {
         override fun signedIn() = afterSignIn(null)
         override fun signedOut() {
             showFiles()
-            top.showAccount(false, null)
+            filesPage.showAccount()
         }
         override fun redraw() = recreate()
+        override fun back() = show(Page.FILES)
         override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
@@ -503,7 +514,7 @@ class MainActivity : Activity() {
     private fun showRecorder() {
         if (isDestroyed) return
         val state = RecorderHub.state
-        navBar.showRecorder(state)
+        dock.showRecorder(state)
         top.showRecorder(state)
         // A recording just ended or started: the lists change (the new file appears, or the running one leaves them).
         if ((state.phase == RecorderHub.Phase.IDLE) != (lastPhase == RecorderHub.Phase.IDLE)) loadFiles()
@@ -591,7 +602,7 @@ class MainActivity : Activity() {
             Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
         SignedInTasks.run(this)
-        accountPage.refresh { top.showAccount(true, it) }
+        accountPage.refresh { filesPage.showAccount() }
         loadFiles()
     }
 
@@ -669,7 +680,8 @@ class MainActivity : Activity() {
         refreshMovedNotice()
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         onboarding?.refresh()
-        accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
+        accountPage.refresh { filesPage.showAccount() }
+        filesPage.showAccount()
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
         // again when the last look is old.
