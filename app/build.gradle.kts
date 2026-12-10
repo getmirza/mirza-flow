@@ -15,8 +15,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 135
-        versionName = "0.24.2"
+        versionCode = 136
+        versionName = "0.24.90"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -29,9 +29,9 @@ android {
         // which also sees getmirza.ir/app/beta/. See AppUpdater.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
-        // Telegram sign-in returns to this App Link host (owner: register the apps in BotFather first). Empty until then:
-        // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
-        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
+        // Telegram sign-in returns to this App Link host, the one BotFather gave this app (Native Login, bound to the release
+        // signing key). -PtelegramLoginHost= (empty) falls back to the browser sign-in.
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("app1565839419-login.tg.dev")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
