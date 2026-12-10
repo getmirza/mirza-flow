@@ -31,6 +31,10 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-main") }
+    /** Reads the list from the phone itself, on its own queue: it never waits behind a call to the server on [io]. */
+    private val lists = Executors.newSingleThreadExecutor { Thread(it, "mirza-lists") }
+    /** Only [lists] touches it: the rows of this screen were put up once. */
+    private var listed = false
     private var appliedDark = false
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
@@ -157,10 +161,11 @@ class MainActivity : Activity() {
         LibrarySyncing.kick(this)
         val jalali = prefs.usesJalali()
         loadLibraries()
-        io.execute {
-            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
+        lists.execute {
+            // Just opened: the rows go up first; reading every text (for search) takes longer and comes after.
+            if (!listed) readFiles(jalali, withText = false)
+            listed = true
+            readFiles(jalali, withText = true)
         }
         // Texts the app lost (a reinstall) come back from the account by themselves; the lists redraw when they do.
         TextRecovery.runInBackground(this) { outcome ->
@@ -546,11 +551,14 @@ class MainActivity : Activity() {
 
     private fun loadRecordings() {
         val jalali = prefs.usesJalali()
-        io.execute {
-            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
-        }
+        lists.execute { readFiles(jalali, withText = true) }
+    }
+
+    /** On [lists]. */
+    private fun readFiles(jalali: Boolean, withText: Boolean) {
+        val found = runCatching { files.recordings(jalali, withText) }.getOrDefault(emptyList())
+        val added = runCatching { files.sources(withText) + files.remoteOnly() }.getOrDefault(emptyList())
+        main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
     }
 
     // ---- What Android sends ----------------------------------------------------------------------------
@@ -738,6 +746,7 @@ class MainActivity : Activity() {
         starter.destroy()
         main.removeCallbacksAndMessages(null)
         io.shutdownNow()
+        lists.shutdownNow()
         super.onDestroy()
     }
 

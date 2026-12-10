@@ -16,15 +16,17 @@ class FileRepository(context: Context, private val api: MirzaApi) {
     private val durations = app.getSharedPreferences("file_durations", Context.MODE_PRIVATE)
 
     /** Recordings on this phone, with the words of their text when it is ready (for search). */
-    fun recordings(jalali: Boolean): List<FileEntry> {
+    fun recordings(jalali: Boolean, withText: Boolean = true): List<FileEntry> {
         // The recording being made is not a file yet: it shows on Home's recording card, not in the lists.
         val recordingNow = RecorderHub.state.takeIf { it.phase != RecorderHub.Phase.IDLE }?.item?.id
         val reader = RecordingTexts.get(app)
         val rows = syncRowsByKey()
         return library.list().filter { it.id != recordingNow }.map { item ->
             val job = texts.job(item)
-            val read = if (job.done) reader.read(item) else RecordingTexts.Result.None
-            val status = FileStates.recording(read, texts.isRunning(item), job.error)
+            val read = if (withText && job.done) reader.read(item) else RecordingTexts.Result.None
+            val running = texts.isRunning(item)
+            // Without reading the text, the job's own record says whether there is one.
+            val status = if (withText) FileStates.recording(read, running, job.error) else FileStates.recordingForAccount(job.done, running, job.error)
             FileEntry(
                 kind = FileKind.RECORDING,
                 title = FileMeta.title(item.name, jalali, madeSec = item.createdSec),
@@ -42,7 +44,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
     }
 
     /** Links and files the user added, with the words of their text when it is ready (for search). */
-    fun sources(): List<FileEntry> {
+    fun sources(withText: Boolean = true): List<FileEntry> {
         val sources = Sources.get(app)
         val rows = syncRowsByKey()
         return sources.all().map { item ->
@@ -52,7 +54,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                 title = item.title,
                 whenSec = item.createdSec,
                 status = status,
-                text = if (item.done) readTranscript(item.mdUri) else "",
+                text = if (withText && item.done) readTranscript(item.mdUri) else "",
                 source = item,
                 sync = SyncRules.display(rows["source:${item.id}"], status, uploading = false, fileHere = true),
                 libraryId = rows["source:${item.id}"]?.libraryId,

@@ -146,6 +146,8 @@ class FilesScreen(
     }
 
     private var all: List<FileEntry> = emptyList()
+    /** False until the first [show]: an unread list is not an empty library. */
+    private var loaded = false
     private var kind: FileKind? = null
     private var query = ""
     private var jalali = true
@@ -259,6 +261,7 @@ class FilesScreen(
     /** Gives the page everything it can show; the page filters it itself. */
     fun show(entries: List<FileEntry>, jalali: Boolean) {
         all = FileEntries.newestFirst(entries)
+        loaded = true
         this.jalali = jalali
         drawChips()
         drawList()
@@ -359,7 +362,7 @@ class FilesScreen(
         list.removeAllViews()
         val scoped = inLibrary()
         // A library with nothing in it yet: the explanation (only when the whole library is empty), else a short line.
-        firstRunBox.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+        firstRunBox.visibility = if (loaded && all.isEmpty()) View.VISIBLE else View.GONE
         searchField.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         chips.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         listCard.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
