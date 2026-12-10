@@ -1738,7 +1738,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * and the app did not ask for none (a search or user-name box; review of 0f179489): there the plain bracket.
      */
     private fun parenChoice(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?, web: Boolean = true): MirzaParentheses.Choice {
-        if (!MirzaParenByKey.on || codeChoice) return PLAIN
+        if (codeChoice) return PLAIN
+        if (!MirzaParenByKey.on) return meaningChoice(shown, look, web)
         val address = fieldDigits.field.kind == FieldKind.URL || fieldDigits.field.kind == FieldKind.EMAIL
         if (fieldDigits.field.kind != FieldKind.TEXT && !address) return PLAIN
         val rtlKeys = currentAlphabetKeyboard?.isLeftToRightLanguage == false
@@ -1754,6 +1755,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val after = runCatching { editConnection?.getTextAfterCursor(PAREN_LOOK, 0) }.getOrNull()
         if (after.isNullOrEmpty()) return choice
         return MirzaParentheses.choice(before, shown, rtlKeys, marks, ltrBox, after) ?: choice
+    }
+
+    /**
+     * The rule by meaning (the setting off, the default since 10 Dec 2026): each key writes what its label means; the
+     * opening key takes U+200F after it where it would otherwise be drawn against the word before it
+     * ([MirzaParentheses.opensNeedsMark]). As for the other marks: ordinary text with suggestions on, the Persian keys, not
+     * the code page.
+     */
+    private fun meaningChoice(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?, web: Boolean): MirzaParentheses.Choice {
+        if (shown != '('.code || fieldDigits.field.kind != FieldKind.TEXT || codePageOpen) return PLAIN
+        if (currentAlphabetKeyboard?.isLeftToRightLanguage != false) return PLAIN
+        if (!isPredictionOn() || appAskedNoSuggestions) return PLAIN
+        val before = look?.value?.before ?: return PLAIN
+        val ltrBox = web && MirzaParentheses.mayDrawLeftToRight(currentInputEditorInfo?.inputType ?: 0)
+        if (!MirzaParentheses.opensNeedsMark(before, "", ltrBox)) return PLAIN
+        val after = runCatching { editConnection?.getTextAfterCursor(PAREN_LOOK, 0) }.getOrNull() ?: ""
+        return if (MirzaParentheses.opensNeedsMark(before, after, ltrBox)) MirzaParentheses.Choice(false, MirzaParentheses.RLM) else PLAIN
     }
 
     /**

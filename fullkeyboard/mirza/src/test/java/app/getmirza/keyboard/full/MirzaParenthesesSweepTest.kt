@@ -214,7 +214,7 @@ class MirzaParenthesesSweepTest {
         val text = "shape=${if (byShape) "on " else "off"} $kind $lang $road $gap composing=$composing | " +
             "${show(typedKeys)} | ${show(stored)} | caret=${caret.first} | ${if (dir) "rtl" else "ltr"}: ${show(own)} | " +
             "after=${follows.joinToString("/") { show(it).ifEmpty { "end" } }} | RTL: ${show(visual(stored, true))} | LTR: ${show(visual(stored, false))}"
-        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, layouts, follows, marks, web || mixedOpen)
+        val failure = check(kind, judged, gap, byShape, before, stored, caret, at, layouts, follows, marks, web || mixedOpen, plainMarks = !kind.address && kind != Kind.NO_SUGGESTIONS)
         // Not mended (PARENTHESES.md): no bracket, alone or with a direction mark after it, draws the label before every
         // follower, so no key choice can. Only the documented case may be so: an opening key inside an open bracket.
         val rest = stored.substring(at + 1).let { if (it.firstOrNull() == RLM || it.firstOrNull() == LRM) it.drop(1) else it }
@@ -235,13 +235,17 @@ class MirzaParenthesesSweepTest {
 
     private fun check(
         kind: Kind, label: Char, gap: Gap, byShape: Boolean, before: String, stored: String, caret: Pair<Int, Int>, at: Int, layouts: List<Boolean>,
-        follows: List<String>, marks: Boolean, web: Boolean,
+        follows: List<String>, marks: Boolean, web: Boolean, plainMarks: Boolean = false,
     ): String? {
         if (at < 0) return "no bracket written"
         val picked = gap == Gap.PICKED
         // The direction mark the closing key may write right after its bracket (review 3), only where marks are written.
         val mark = stored.getOrNull(at + 1)?.takeIf { it == RLM || it == LRM }?.toString() ?: ""
-        if (mark.isNotEmpty() && (!marks || (label != ')' && !web))) return "a mark after the bracket where none belongs: ${show(stored)}"
+        // Case 15 (setting off, by meaning): the opening key may take U+200F after it, so it is drawn opening (mirrored) at once
+        // in a line drawn left to right ([MirzaParentheses.opensNeedsMark]).
+        val meaningMark = !byShape && plainMarks && label == '(' && mark == RLM.toString()
+        if (meaningMark && drawnShape(stored, at, rtl = false) != ')') return "the mark did not make the opening bracket draw opening: ${show(stored)}"
+        if (mark.isNotEmpty() && !meaningMark && (!marks || (label != ')' && !web) || !byShape)) return "a mark after the bracket where none belongs: ${show(stored)}"
         // A typed space stays before the bracket (report A). After a word picked from the bar, the space the keyboard added
         // itself still moves behind a closing bracket («word) »); an opening bracket stays after it.
         val swapped = picked && label == ')'

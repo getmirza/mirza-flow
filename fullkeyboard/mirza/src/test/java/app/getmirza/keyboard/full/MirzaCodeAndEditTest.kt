@@ -42,6 +42,7 @@ class MirzaCodeAndEditTest {
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = true
         AppLanguage.current = Lang.FA
+        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         kb.start(corrections)
         if (kb.voiceView.visibility == View.VISIBLE) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))

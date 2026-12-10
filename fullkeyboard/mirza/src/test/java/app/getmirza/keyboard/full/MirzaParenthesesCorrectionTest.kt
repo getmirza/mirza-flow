@@ -29,6 +29,7 @@ class MirzaParenthesesCorrectionTest {
     @Before
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = true
+        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         kb.start(mapOf("جیم" to "جیمیل"))
     }

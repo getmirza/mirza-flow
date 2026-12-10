@@ -153,6 +153,32 @@ object MirzaParentheses {
      * the Android System WebView alike, whatever the app. A one-line web field and a native field are not such boxes.
      * Firefox (GeckoView) was not checked.
      */
+    /**
+     * The rule by meaning (owner, 10 Dec 2026: «پرانتز در زبان‌های راست به چپ با چپ به راست فرق دارد»): the opening key
+     * writes U+0028 and the phone mirrors it in right-to-left text. At the end of a line drawn left to right (a line
+     * that starts with a Latin word or link, or a web page's box, [ltrBox]) the bare bracket after a Persian word is
+     * drawn unmirrored, «(» against that word, until the next Persian letter (owner, 7 Dec: «بعد از اسپیس پرانتز باز
+     * میذارم پرانتز بسته می‌اندازه»). True when U+200F after it is needed: the nearest letter before the cursor is right to
+     * left, the line may be drawn left to right, and no right-to-left letter follows on the line ([after]).
+     */
+    fun opensNeedsMark(before: CharSequence, after: CharSequence, ltrBox: Boolean): Boolean {
+        var line: Boolean? = null
+        var near: Boolean? = null
+        var end = before.length
+        while (end > 0) {
+            val code = Character.codePointBefore(before, end)
+            if (Character.getDirectionality(code) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) break
+            strongRtl(code)?.let { if (near == null) near = it; line = it }
+            end -= Character.charCount(code)
+        }
+        if (near != true || (line != false && !ltrBox)) return false
+        for (ch in after) {
+            if (Character.getDirectionality(ch) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) break
+            if (strongRtl(ch.code) == true) return false
+        }
+        return true
+    }
+
     fun mayDrawLeftToRight(inputType: Int): Boolean =
         inputType and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT &&
             inputType and android.text.InputType.TYPE_MASK_VARIATION == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT &&

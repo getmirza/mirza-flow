@@ -81,4 +81,25 @@ class MirzaParenByMeaningTest {
         assertEquals("سلام (کتاب) دنیا", kb.field.value.filterNot { it == '‏' || it == '‎' })
         assertEquals("the brackets themselves", "()", kb.field.value.filter { it == '(' || it == ')' })
     }
+
+    private fun english(text: String) { repeat(4) { if (language() != "en") kb.press(KeyCodes.MODE_ALPHABET) }; kb.type(text) }
+
+    @Test fun `a persian line takes no hidden mark`() {
+        persian("سلام"); kb.space(); symbol('(')
+        assertEquals("سلام (", kb.field.value)
+    }
+
+    /** Owner, 7 Dec, under this rule: «بعد از اسپیس پرانتز باز میذارم پرانتز بسته می‌اندازه», in a line that starts in English. */
+    @Test fun `in a line that starts in english the opening bracket after a persian word is drawn opening at once`() {
+        english("hello"); kb.space(); persian("سلام"); kb.space(); symbol('(')
+        assertEquals("hello سلام (\u200F", kb.field.value)
+        persian("کتاب"); symbol(')'); kb.space(); persian("دنیا")
+        assertEquals("hello سلام (\u200Fکتاب) دنیا", kb.field.value)
+    }
+
+    @Test fun `one backspace takes the opening bracket with its mark`() {
+        english("hello"); kb.space(); persian("سلام"); kb.space(); symbol('(')
+        kb.backspace()
+        assertEquals("hello سلام ", kb.field.value)
+    }
 }

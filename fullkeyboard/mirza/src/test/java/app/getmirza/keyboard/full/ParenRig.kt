@@ -63,7 +63,7 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
      */
     private var started = false
 
-    /** The «پرانتز مطابق شکل کلید» setting for the next [apply] (default on, the rule of case 14). */
+    /** The «پرانتز مطابق شکل کلید» setting for the next [apply] (on here: the matrix checks the rule of case 14; the app's default is off since 10 Dec, case 15). */
     var parenByKey = true
 
     fun apply(cfg: Cfg, fresh: Boolean = false) {
