@@ -261,10 +261,39 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
 
     private fun direct(size: Int): FloatBuffer = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
-    /** The speed gate's measure: the keyboard's own question while a fixed text is typed ([MirzaNextWordLm.replay]). */
-    override fun benchmark(): LongArray = MirzaNextWordLm.replay(this)
+    /**
+     * The speed gate's measure, which turns the model on or off (unchanged in 1.1.0, owner 10 Dec 2026): [rounds]
+     * times a read of 20 pieces, then 4 steps of 4 beams on a cache of 20 to 23 pieces, after one round that is not
+     * counted. Returns each run's time in nanoseconds. The pieces are fixed numbers: no text of the person is read.
+     * The whole answer's time is telemetry only ([MirzaNextWordLm.lookups]).
+     */
+    override fun benchmark(): LongArray = benchmark(20)
 
     override fun close() = session.close()
+
+    fun benchmark(rounds: Int = 20): LongArray {
+        val times = ArrayList<Long>(rounds * 5)
+        val t = 20
+        for (round in 0..rounds) {
+            val count = round > 0
+            var k = FloatArray(0)
+            var v = FloatArray(0)
+            var t0 = System.nanoTime()
+            run(LongArray(t) { 2L + (round * 31 + it * 7) % (n - 2) }, 1, 0, { _, _ -> }) { _, kk, vv -> k = kk.floats(0, kk.limit()); v = vv.floats(0, vv.limit()) }
+            if (count) times += System.nanoTime() - t0
+            var own: List<Pair<FloatArray, FloatArray>?> = List(BEAM) { null }
+            for (d in 1..4) {
+                t0 = System.nanoTime()
+                val parents = own
+                run(LongArray(BEAM) { 2L + (round * 17 + d * 5 + it) % (n - 2) }, BEAM, t + d - 1, { kb, vb ->
+                    stack(kb, k, parents.map { it?.first }, t, d - 1)
+                    stack(vb, v, parents.map { it?.second }, t, d - 1)
+                }) { _, kk, vv -> own = List(BEAM) { tail(kk, it, BEAM, t, d) to tail(vv, it, BEAM, t, d) } }
+                if (count) times += System.nanoTime() - t0
+            }
+        }
+        return times.toLongArray()
+    }
 
     companion object {
         const val BEAM = 4

@@ -38,8 +38,28 @@ class MirzaNextWordLmTest {
         // The words before grow as the text goes on, as they do in a message.
         assertEquals(listOf("سلام", "وقت", "بخیر", "امروز"), asked.first { it.first.size == 4 }.first)
         assertTrue("the gate reaches long contexts: ${asked.maxOf { it.first.size }}", asked.maxOf { it.first.size } >= 15)
-        // The default gate is this replay, with nothing else in between.
-        assertEquals(MirzaNextWordLm.SPEED_RUNS, lm.let { val n = asked.size; MirzaNextWordLm.replay(it); asked.size - n })
+        // The telemetry's measure (full_lm_speed) is this replay, with nothing else in between.
+        val n = asked.size
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, MirzaNextWordLm.lookups(lm).runs)
+        assertEquals(MirzaNextWordLm.SPEED_RUNS, asked.size - n)
+    }
+
+    @Test
+    fun theOnOffGateKeepsItsPerRunMeasureAndItsLimit() {
+        // Owner's decision (10 Dec 2026): the release keeps what turns the model on or off; no phone loses the model.
+        var asked = 0
+        val lm = object : MirzaNextWordLm.Engine {
+            override fun benchmark() = LongArray(100) { (it % 10 + 1) * 1_000_000L } // 1 to 10 ms a run
+            override fun predict(context: List<String>, prefix: String): List<String> { asked++; return emptyList() }
+            override fun close() {}
+        }
+        val speed = MirzaNextWordLm.gate(lm)
+        assertEquals("the gate times the engine's single runs, not its answers", 0, asked)
+        assertEquals(10.0, speed.p95Ms, 1e-9)
+        assertEquals(20.0, MirzaNextWordLm.MAX_P95_MS, 0.0)
+        assertTrue(MirzaNextWordLm.on(speed))
+        assertTrue(MirzaNextWordLm.on(MirzaNextWordLm.Speed(100, 15.0, 15.0, 20.0, 30.0)))
+        assertTrue(!MirzaNextWordLm.on(MirzaNextWordLm.Speed(100, 15.0, 15.0, 20.01, 30.0)))
     }
 
     @Test

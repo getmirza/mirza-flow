@@ -64,8 +64,8 @@ object MirzaNextWordLm {
 
     /** What the loader runs: the speed gate's runs and the word search. [MirzaLmPredictor] is the model; tests put a fake. */
     interface Engine : AutoCloseable {
-        /** The speed gate's run times (nanoseconds): by default the keyboard's own question while a fixed text is typed ([replay]). */
-        fun benchmark(): LongArray = replay(this)
+        /** The run times (nanoseconds) of the speed gate, after a warm-up: single model runs (it turns the model on or off). */
+        fun benchmark(): LongArray
         fun predict(context: List<String>, prefix: String): List<String>
 
         /** Log-probabilities of [words] as the next whole word after [context] (NaN: not scored); null: past [deadline] (nanoTime). */
@@ -107,6 +107,15 @@ object MirzaNextWordLm {
 
     /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
     @Volatile var gate: (Engine) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
+
+    /** The gate's decision: the model stays on when the slowest 5% of single runs take at most [MAX_P95_MS]. */
+    fun on(speed: Speed) = speed.p95Ms <= MAX_P95_MS
+
+    /**
+     * Telemetry only (owner, 10 Dec 2026): the keyboard's whole answer timed at the gate ([replay]), sent beside the
+     * real answers' times in [SPEED_EVENT]. It does not turn the model on or off. Tests put their own here.
+     */
+    @Volatile var lookups: (Engine) -> Speed = { lm -> speed(replay(lm)) }
 
     /** The wait before the gate, so that a busy start is not measured (tests set it to 0). */
     @Volatile var gateDelayMs = GATE_DELAY_MS
@@ -258,7 +267,7 @@ object MirzaNextWordLm {
             // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
             Thread.sleep(gateDelayMs)
             val speed = gate(lm)
-            val fast = speed.p95Ms <= MAX_P95_MS
+            val fast = on(speed)
             val count = if (fast) 0 else slow + 1
             prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
                 .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
@@ -266,6 +275,10 @@ object MirzaNextWordLm {
             report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
                 "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
                 "slow_count" to count, "abi" to abi()))
+            if (fast) runCatching { lookups(lm) }.getOrNull()?.let { l ->
+                prefs.edit().putFloat("lookup_p50_ms", l.p50Ms.toFloat()).putFloat("lookup_p95_ms", l.p95Ms.toFloat()).putFloat("lookup_max_ms", l.maxMs.toFloat()).apply()
+                android.util.Log.i(TAG, "whole answers at the gate (telemetry only): $l")
+            }
             if (!fast) {
                 lm.close()
                 // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
@@ -281,7 +294,9 @@ object MirzaNextWordLm {
                 android.util.Log.i(TAG, "switched off while loading: not used")
                 return
             }
-            words = timed(lm)
+            val lookup = if (prefs.contains("lookup_p95_ms")) mapOf("gate_lookup_p50_ms" to round2(prefs.getFloat("lookup_p50_ms", 0f).toDouble()),
+                "gate_lookup_p95_ms" to round2(prefs.getFloat("lookup_p95_ms", 0f).toDouble()), "gate_lookup_max_ms" to round2(prefs.getFloat("lookup_max_ms", 0f).toDouble())) else emptyMap()
+            words = timed(lm, lookup)
             state = State.Ready(gen)
         }
         android.util.Log.i(TAG, "ready")
@@ -300,7 +315,7 @@ object MirzaNextWordLm {
      * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
      * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
      */
-    private fun timed(lm: Engine): Words {
+    private fun timed(lm: Engine, lookup: Map<String, Any?>): Words {
         val times = LongArray(SPEED_RUNS)
         var n = 0
         return object : Words {
@@ -312,7 +327,7 @@ object MirzaNextWordLm {
                     if (n == SPEED_RUNS) {
                         val s = speed(times)
                         report(SPEED_EVENT to mapOf("runs" to SPEED_RUNS, "p50_ms" to round2(s.p50Ms), "p95_ms" to round2(s.p95Ms),
-                            "max_ms" to round2(s.maxMs), "abi" to abi()))
+                            "max_ms" to round2(s.maxMs), "abi" to abi()) + lookup)
                     }
                 }
                 return out
@@ -325,7 +340,7 @@ object MirzaNextWordLm {
     }
 
     /**
-     * The speed gate's text: everyday Persian written for the gate (no person's text), typed letter by letter. Long
+     * The whole-answer measure's text: everyday Persian written for the gate (no person's text), typed letter by letter. Long
      * enough for [SPEED_RUNS] questions, so the words before grow from none to as many as the keyboard reads.
      */
     internal const val GATE_TEXT = "سلام وقت بخیر امروز صبح با دوستم به کتابخانه رفتیم و چند کتاب خوب پیدا کردیم " +
@@ -333,10 +348,10 @@ object MirzaNextWordLm {
         "راستی شماره تلفن جدید خودت را هم برایم بفرست تا بعدا با هم صحبت کنیم"
 
     /**
-     * The speed gate's measure (keyboard/SPEED.md): [GATE_TEXT] typed letter by letter, and after each letter and
-     * each space the question the keyboard asks there ([Engine.predict] with the words before the cursor and the
-     * letters typed, read as the service reads them: [context], [prefix]). This is the call that [SPEED_EVENT] times
-     * on the phone, so the gate and the phones' numbers are of the same work. Returns the first [runs] times (ns).
+     * The whole-answer measure ([lookups], telemetry only; keyboard/SPEED.md): [GATE_TEXT] typed letter by letter,
+     * and after each letter and each space the question the keyboard asks there ([Engine.predict] with the words
+     * before the cursor and the letters typed, read as the service reads them: [context], [prefix]). This is the
+     * call that [SPEED_EVENT] times on real typing. Returns the first [runs] times (ns).
      */
     fun replay(lm: Engine, runs: Int = SPEED_RUNS): LongArray {
         val times = LongArray(runs)
