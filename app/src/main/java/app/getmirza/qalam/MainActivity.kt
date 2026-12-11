@@ -355,7 +355,11 @@ class MainActivity : Activity() {
         io.execute {
             val body = source.mdUri?.let { TextFiles.read(this, Uri.parse(it)) }?.let(TranscriptDoc::body).orEmpty()
             main.post {
-                if (!isDestroyed) TextExport(this).sheet(source.title, body.ifBlank { source.url.orEmpty() }, OriginalFile.sourceItems(this, source))
+                if (isDestroyed) return@post
+                val text = body.ifBlank { source.url.orEmpty() }
+                val originals = OriginalFile.sourceItems(this, source)
+                if (text.isBlank() && originals.isEmpty()) Snack.show(this, tr("هنوز چیزی برای اشتراک نیست", "Nothing to share yet"))
+                else TextExport(this).sheet(source.title, text, originals)
             }
         }
     }

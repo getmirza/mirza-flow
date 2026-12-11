@@ -60,7 +60,9 @@ class ScanCornersActivity : Activity() {
     private fun done() {
         if (page == null) return finish()
         val full = editor.corners().map { PagePoint(it.x / toSmall, it.y / toSmall) }
-        runCatching { session.setCorners(pageName, PageCorners.order(full), editor.bend().scaled(1 / toSmall)) }.onFailure {
+        val ordered = PageCorners.order(full)
+        val bend = if (ordered == full) editor.bend().scaled(1 / toSmall) else PageCorners.Bend.NONE
+        runCatching { session.setCorners(pageName, ordered, bend) }.onFailure {
             AppLog.e("scan", "corners not saved", it)
             return Snack.show(this, tr("ذخیره نشد؛ دوباره بزنید.", "Not saved; tap again."))
         }
