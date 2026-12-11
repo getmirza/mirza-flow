@@ -210,16 +210,13 @@ class Sources private constructor(context: Context) {
         if (item.done) return
         // A retry after a stop starts a fresh server task (the user asked); waiting or running ones keep theirs.
         store.save(item.copy(queued = true, error = null, taskUid = if (item.error != null) null else item.taskUid))
-        SourceWorker.enqueue(app, id, anyNetwork = mayReadOnPhone(id))
+        SourceWorker.enqueue(app, id, anyNetwork = store.get(id)?.let { shouldReadOnPhone(it) } == true)
         notifyChanged()
     }
 
     /** A picture or PDF the phone could read itself: no server task exists for it (a paid one is waited for). */
     fun isPhoneReadable(item: SourceItem): Boolean =
         item.kind == SourceKind.DOCUMENT && item.taskUid == null && !item.done && OcrPages.canRead(item.mime)
-
-    /** With the model on the phone such a file does not wait for internet: [read] decides who reads it when it runs. */
-    private fun mayReadOnPhone(id: Long) = store.get(id)?.let { isPhoneReadable(it) && OcrModel.isReady(app) } == true
 
     /** The server reads when it can (it is more accurate); the phone when signed out or offline. */
     private fun shouldReadOnPhone(item: SourceItem): Boolean =
@@ -423,6 +420,8 @@ class Sources private constructor(context: Context) {
     private fun finish(old: SourceItem, text: String, serverTitle: String?, api: MirzaApi, readOnPhone: Boolean = false): LibraryTranscriber.Outcome {
         // The record as it is now: the user may have renamed it (their name stays) or deleted it meanwhile.
         val item = store.get(old.id) ?: return LibraryTranscriber.Outcome.STOPPED
+        // A phone read left over from a stopped job never replaces what the server has done or is doing.
+        if (readOnPhone && (item.done || item.taskUid != null)) return LibraryTranscriber.Outcome.STOPPED
         val title = when {
             item.userTitle -> item.title
             serverTitle != null -> TranscriptDoc.safeName(serverTitle).take(80)

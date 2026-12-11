@@ -59,6 +59,14 @@ object OcrPages {
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
         var bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: throw java.io.IOException("not a readable picture")
+        // Sampling halves only: bring what is left down to the limit, or a large scan runs out of memory every time.
+        val longest = max(bitmap.width, bitmap.height)
+        if (longest > MAX_SIDE) {
+            val k = MAX_SIDE.toFloat() / longest
+            val smaller = Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * k).toInt()), max(1, (bitmap.height * k).toInt()), true)
+            if (smaller !== bitmap) bitmap.recycle()
+            bitmap = smaller
+        }
         // A camera photo is often stored sideways with a note of how to turn it.
         val degrees = runCatching {
             when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
