@@ -336,7 +336,9 @@ class LibraryFileActivity : Activity() {
     }
 
     private fun selectTab(n: Int) {
+        val before = selectedTab
         selectedTab = n
+        val entering = listOf(body, outputsBox, summaryBox, askBox, askInputBox).filter { it.visibility != View.VISIBLE }
         drawTabs()
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
@@ -351,6 +353,20 @@ class LibraryFileActivity : Activity() {
         metaBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         editBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         if (n == 2) Monitoring.event("ask_open", mapOf("scope" to "file"))
+        slideIn(entering.filter { it.visibility == View.VISIBLE }, n - before)
+    }
+
+    /** The tab's content comes in from the side its tab is on, as the swipe moves it. */
+    private fun slideIn(views: List<View>, step: Int) {
+        if (step == 0 || scroll.width == 0) return
+        val rtl = appLayoutDirection == View.LAYOUT_DIRECTION_RTL
+        val from = (if (rtl) -1 else 1) * Integer.signum(step) * scroll.width * 0.35f
+        views.forEach { v ->
+            v.animate().cancel()
+            v.translationX = from
+            v.alpha = 0f
+            v.animate().translationX(0f).alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
     }
 
     /** The «خلاصه» tab: the summary, or that there is none yet with the button that makes it. */
