@@ -16,6 +16,24 @@ object MirzaParentheses {
     const val LOOK_BEHIND = 64
 
     /**
+     * The brackets the rules cover (Ali and the owner, 11 Dec 2026: «علاوه بر پرانتز باید »« و ][ >< رو هم درست کنی»):
+     * each opening one and, at the same place, its closing one.
+     */
+    private const val OPENING = "([{<\u00AB"
+    private const val CLOSING = ")]}>\u00BB"
+
+    fun isBracket(code: Int): Boolean = isOpening(code) || isClosing(code)
+    fun isOpening(code: Int): Boolean = code in 0..0xFFFF && code.toChar() in OPENING
+    fun isClosing(code: Int): Boolean = code in 0..0xFFFF && code.toChar() in CLOSING
+    /**
+     * A closing bracket that only ever closes: it joins the word before a space, and on the Persian keys it opens at
+     * the start of a line. Not «>»: it is also "greater than", an arrow head and the Markdown quote mark.
+     */
+    fun onlyCloses(code: Int): Boolean = isClosing(code) && code != '>'.code
+    /** The opening bracket of the closing bracket [closing]. */
+    fun openingOf(closing: Int): Int = OPENING[CLOSING.indexOf(closing.toChar())].code
+
+    /**
      * An opening bracket or opening quote, by the character's own Unicode class (open punctuation, initial quote):
      * «( [ {», the guillemet U+00AB, the curly quotes, the Arabic ornate U+FD3F. Not by its drawn shape: the key
      * labelled «(» stores U+0028 on every keyboard (owner, 4 Dec), drawn «)» in a right-to-left line. A word swiped right
@@ -112,11 +130,11 @@ object MirzaParentheses {
     /** [before] ends with a closing bracket and the direction mark after it ([Choice.mark]): one backspace takes both. */
     fun endsWithClosingMark(before: CharSequence): Boolean =
         before.length >= 2 && (before[before.length - 1] == RLM || before[before.length - 1] == LRM) &&
-            (before[before.length - 2] == '(' || before[before.length - 2] == ')')
+            isBracket(before[before.length - 2].code)
 
-    /** [before] ends with a mark and its opening parenthesis: one backspace takes both. */
+    /** [before] ends with a mark and its opening bracket: one backspace takes both. */
     fun endsWithMarked(before: CharSequence): Boolean =
-        before.length >= 2 && (before[before.length - 1] == '(' || before[before.length - 1] == ')') && before[before.length - 2] == RLM
+        before.length >= 2 && isBracket(before[before.length - 1].code) && before[before.length - 2] == RLM
 
     /** A letter that is written left to right (Latin, Greek, Cyrillic). */
     fun isLeftToRightLetter(code: Int): Boolean =

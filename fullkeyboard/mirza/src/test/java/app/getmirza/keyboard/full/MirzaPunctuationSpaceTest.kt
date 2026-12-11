@@ -120,27 +120,6 @@ class MirzaPunctuationSpaceTest {
     }
 
     @Test
-    fun `a closing bracket typed after a typed space stays after it`() {
-        // Report A (owner, 9 Dec 2026), for every closing bracket: «]» is a sentence separator too (review of b4cc47af).
-        switchTo("fa")
-        for (p in listOf(']', '}', '»')) {
-            clearField()
-            kb.type("سلام")
-            kb.space()
-            kb.press(p.code)
-            assertEquals("Persian keys $p", "سلام $p", kb.field.value)
-        }
-        switchTo("en")
-        for (p in listOf(']', '}', '»')) {
-            clearField()
-            kb.type("hello")
-            kb.space()
-            kb.press(p.code)
-            assertEquals("English keys $p", "hello $p", kb.field.value)
-        }
-    }
-
-    @Test
     fun `space then period then space keeps only one trailing space`() {
         switchTo("fa")
         kb.type("سلام")

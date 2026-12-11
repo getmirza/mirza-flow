@@ -985,8 +985,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       } else {
         mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
         // Mirza (owner, 11 Dec 2026): a closing parenthesis joins the word before a space, as a comma does, also when
-        // the last key was not the space key. It may follow punctuation («(why? )»).
-        final boolean closingParen = separatorKey == ')';
+        // the last key was not the space key. It may follow punctuation («(why? )»). The other closing brackets too.
+        final boolean closingParen = mirzaClosingBracketJoins(separatorKey);
         final boolean autoAttachPunct = closingParen || isMirzaAutoAttachPunctuation(separatorKey);
         if (!mirzaPlainSeparators()
             && ((mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
@@ -1070,6 +1070,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return primaryCode;
   }
 
+  /** Mirza: a closing bracket that joins the word before a space, as a comma does. */
+  protected boolean mirzaClosingBracketJoins(int separatorKey) {
+    return separatorKey == ')';
+  }
+
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {
     return false;
@@ -1088,11 +1093,14 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   private static boolean isSwappedPunctSpaceBeforeCursor(@NonNull InputConnection ic) {
-    final CharSequence before = ic.getTextBeforeCursor(2, 0);
-    return before != null
-        && before.length() >= 2
-        && before.charAt(1) == ' '
-        && (before.charAt(0) == ')' || isMirzaAutoAttachPunctuation(before.charAt(0)));
+    final CharSequence before = ic.getTextBeforeCursor(3, 0);
+    if (before == null) return false;
+    int at = before.length() - 1;
+    if (at < 1 || before.charAt(at) != ' ') return false;
+    char joined = before.charAt(--at);
+    // The direction mark the full keyboard writes after a bracket («word)\u200F »): the bracket is before it.
+    if ((joined == '\u200F' || joined == '\u200E') && at > 0) joined = before.charAt(--at);
+    return ")]}\u00BB".indexOf(joined) >= 0 || isMirzaAutoAttachPunctuation(joined);
   }
 
   /** [hasSwappableSpaceBeforeCursor]; for a closing parenthesis the punctuation before the space does not matter. */

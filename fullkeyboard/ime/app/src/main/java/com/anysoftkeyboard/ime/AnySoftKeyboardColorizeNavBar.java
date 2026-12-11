@@ -1,6 +1,5 @@
 package com.anysoftkeyboard.ime;
 
-import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.view.Window;
@@ -20,15 +19,9 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
 
   private boolean mPrefsToShow;
 
-  private int mNavigationBarMinHeight;
-  private int mExtraBottomPadding = 0;
-
   @Override
   public void onCreate() {
     super.onCreate();
-    mNavigationBarMinHeight =
-        getResources().getDimensionPixelOffset(R.dimen.navigation_bar_min_height);
-
     Logger.d(TAG, "Colorized nav-bar using WindowInsets (modern approach)");
 
     if (Build.VERSION.SDK_INT >= 35) {
@@ -54,37 +47,14 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
                   },
                   GenericOnError.onError("settings_key_colorize_nav_bar")));
     }
-
-    addDisposable(
-        prefs()
-            .getInteger(
-                R.string.settings_key_bottom_extra_padding_in_portrait,
-                R.integer.settings_default_bottom_extra_padding_in_portrait)
-            .asObservable()
-            .subscribe(
-                val ->
-                    mExtraBottomPadding =
-                        Math.max(0, (int) getResources().getDisplayMetrics().density * val),
-                GenericOnError.onError("settings_key_bottom_extra_padding_in_portrait")));
   }
 
-  /** The space under the keys for a system bottom inset; none when the phone reports no bar. */
-  static int bottomPaddingFor(int systemBottomInset, int minimum) {
-    return systemBottomInset == 0 ? 0 : Math.max(systemBottomInset, minimum);
-  }
-
-  private int getMinimumBottomPadding() {
-    return (getCurrentOrientation() == Configuration.ORIENTATION_PORTRAIT ? mExtraBottomPadding : 0)
-        + mNavigationBarMinHeight;
-  }
-
-  @Override
-  public void onConfigurationChanged(Configuration newConfig) {
-    super.onConfigurationChanged(newConfig);
-    mNavigationBarMinHeight =
-        getResources().getDimensionPixelOffset(R.dimen.navigation_bar_min_height);
-    // WindowInsets will automatically be re-dispatched on configuration changes,
-    // so no need to manually recalculate navigation bar height
+  /**
+   * The space under the keys: exactly the system's bottom inset, with no minimum and no extra (Mirza, owner
+   * 11 Dec 2026). A minimum left an empty bar under the keys on a gesture-navigation phone where Gboard shows none.
+   */
+  static int bottomPaddingFor(int systemBottomInset) {
+    return Math.max(0, systemBottomInset);
   }
 
   @Override
@@ -139,17 +109,12 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
                       WindowInsetsCompat.Type.systemBars()
                           | WindowInsetsCompat.Type.displayCutout());
 
-              // Calculate the bottom padding, respecting minimum and user preferences
-              // Mirza (owner, 10 Dec 2026): a phone whose navigation bar is hidden reports 0 here, and the minimum
-              // left an empty row under the keyboard (a tester's phone; Gboard shows none). No bar, no gap.
-              final int bottomPadding =
-                  bottomPaddingFor(navBarInsets.bottom, getMinimumBottomPadding());
+              final int bottomPadding = bottomPaddingFor(navBarInsets.bottom);
 
               Logger.d(
                   TAG,
-                  "WindowInsets applied: navBar.bottom=%d, minimumPadding=%d, final padding=%d",
+                  "WindowInsets applied: navBar.bottom=%d, final padding=%d",
                   navBarInsets.bottom,
-                  getMinimumBottomPadding(),
                   bottomPadding);
 
               // Apply padding to the container
@@ -158,8 +123,8 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
               // Return insets unconsumed to allow other views to handle them if needed
               return windowInsets;
             } catch (Exception e) {
-              Logger.w(TAG, "Error processing WindowInsets, applying minimum padding", e);
-              inputContainer.setBottomPadding(getMinimumBottomPadding());
+              Logger.w(TAG, "Error processing WindowInsets, applying no padding", e);
+              inputContainer.setBottomPadding(0);
               return WindowInsetsCompat.CONSUMED;
             }
           });

@@ -17,6 +17,10 @@ writes U+0028; (2) a closing parenthesis typed after a space joins the word befo
 may be laid out left to right, either bracket after a Persian word takes U+200F after it. Alpha3 had swapped the two
 keys; the owner rejected it. Tests: `MirzaParenPersianKeysTest`, `MirzaParenthesesVisualTest`.
 
+The same holds for «[ ]», «{ }» and the guillemets (Ali and the owner, 11 Dec 2026; `MirzaBracketJoinTest`). «< >»
+take only the direction mark: «>» is also "greater than", an arrow head and the Markdown quote mark, so it does not
+join the word before a space and does not turn into «<» at the start of a line.
+
 ## Why parentheses go wrong
 
 A text holds its characters in the order they were typed. The screen decides where each one is drawn (the Unicode

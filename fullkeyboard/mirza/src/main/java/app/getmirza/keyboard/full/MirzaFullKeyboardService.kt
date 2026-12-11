@@ -790,13 +790,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // پ۱۴ (owner, 11 Dec 2026, after test build alpha3): each bracket key writes what its label means, «(» U+0028 and
         // «)» U+0029. One exception: on the Persian keys, the key «)» pressed at the start of a line opens, U+0028.
-        val parenLook = if (code0 == '('.code || code0 == ')'.code) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
-        val identity = if (code0 == ')'.code && persianBracketKeys() && atLineStart(parenLook!!)) '('.code else code0
-        if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
+        // The same for «[ ]», «{ }», «< >» and the guillemets ([MirzaParentheses.isBracket]; Ali, 11 Dec 2026).
+        val isBracketKey = MirzaParentheses.isBracket(primaryCode)
+        val parenLook = if (MirzaParentheses.isBracket(code0)) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
+        val identity = if (MirzaParentheses.onlyCloses(code0) && persianBracketKeys() && atLineStart(parenLook!!)) MirzaParentheses.openingOf(code0) else code0
+        if (isBracketKey) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
-        val parenChoice = if (identity == '('.code || identity == ')'.code) parenChoice(identity, parenLook) else null
+        val parenChoice = if (MirzaParentheses.isBracket(identity)) parenChoice(identity, parenLook) else null
         val code = if (parenChoice != null) MirzaParentheses.written(identity, parenChoice.swapped) else identity
-        if (primaryCode == '('.code || primaryCode == ')'.code) { pressedBracket = primaryCode; writtenBracket = code }
+        if (isBracketKey) { pressedBracket = primaryCode; writtenBracket = code }
         if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
@@ -1621,7 +1623,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Case 14: «(» and «)» are stored swapped on right-to-left keys, so right after a bracket key its identity (the
         // opening key or the closing key) decides, not the stored character.
-        if (bracketKey != 0 && (code == '('.code || code == ')'.code)) return bracketKey == '('.code
+        if (bracketKey != 0 && MirzaParentheses.isBracket(code)) return MirzaParentheses.isOpening(bracketKey)
         return MirzaParentheses.opens(code)
     }
 
@@ -1643,7 +1645,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var writtenBracket = 0
 
     override fun mirzaBracketKeyMeaning(primaryCode: Int): Int =
-        if ((primaryCode == '('.code || primaryCode == ')'.code) && bracketKey != 0) bracketKey else primaryCode
+        if (MirzaParentheses.isBracket(primaryCode) && bracketKey != 0) bracketKey else primaryCode
+
+    /** Ali and the owner, 11 Dec 2026: the other closing brackets join the word before a space, as «)» does. */
+    override fun mirzaClosingBracketJoins(separatorKey: Int): Boolean = MirzaParentheses.onlyCloses(separatorKey)
 
     /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
     private var bracketKey = 0
@@ -1652,8 +1657,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var spaceTyped = false
 
     /**
-     * Owner, 11 Dec 2026: a closing parenthesis typed after a space joins the word before it, as a comma does
-     * («سلام )» → «سلام) »). The other brackets of [KEPT_AFTER_TYPED_SPACE] stay after a typed space.
+     * Owner, 11 Dec 2026: a closing bracket typed after a space joins the word before it, as a comma does
+     * («سلام )» → «سلام) »; [mirzaClosingBracketJoins]). An opening parenthesis stays after a typed space.
      */
     override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
         !(spaceTyped && primaryCode in KEPT_AFTER_TYPED_SPACE) && super.isSpaceSwapCharacter(primaryCode)
@@ -1737,7 +1742,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun handleSeparator(primaryCode: Int) {
         // The key's identity: what its label shows. [primaryCode] is what is written (swapped on right-to-left keys).
-        val opening = if (bracketKey != 0) bracketKey == '('.code else primaryCode == '('.code
+        val opening = MirzaParentheses.isOpening(if (bracketKey != 0) bracketKey else primaryCode)
         // پ۱۴ (owner, 4 Dec): each parenthesis key writes what its label means, everywhere: «(» the opening U+0028,
         // «)» the closing U+0029. Nothing is mirrored here or in the engine; a right-to-left line draws U+0028 as «)»
         // at the right of the words it encloses, which is the Persian shape.
@@ -1745,7 +1750,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         inSeparator = true
         try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
         parenOpenedChar = primaryCode.toChar()
-        parenOpened = rtl && opening && (primaryCode == '('.code || primaryCode == ')'.code) && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
+        parenOpened = rtl && opening && MirzaParentheses.isBracket(primaryCode) && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
         parenOpenedAt = -1
     }
 
@@ -3468,7 +3473,7 @@ private const val PAREN_LOOK = 200
 private val PLAIN = MirzaParentheses.Choice(false, null)
 
 /** Closing brackets (and the bracket keys' other character) that stay after a space typed with the space key (report A). */
-private val KEPT_AFTER_TYPED_SPACE = setOf('('.code, ']'.code, '}'.code, '»'.code)
+private val KEPT_AFTER_TYPED_SPACE = setOf('('.code)
 
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
