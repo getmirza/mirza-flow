@@ -112,6 +112,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             clientRef = row.clientRef,
             libraryId = row.libraryId.orEmpty(),
             canRemove = true,
+            summary = RemoteDocs.read(app, RemoteDocs.id(uid))?.let { TranscriptDoc.summary(it) },
         )
     }
 
@@ -132,9 +133,9 @@ class AppLibraryHost(context: Context) : LibraryHost {
         }
     }
 
-    /** Recordings and links/documents on this phone have outputs; an entry only in the account has no text file here. */
+    /** Every file has outputs; one only in the account gets its text file from the page ([RemoteDocs]). */
     override fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? =
-        localId(key)?.let { id -> AppOutputsRow(activity, id, changed) }
+        (if (key.startsWith("remote:")) RemoteDocs.id(key.removePrefix("remote:")) else localId(key))?.let { id -> AppOutputsRow(activity, id, changed) }
 
     /** The file on this phone when there is one (its own page, with the sound here), else the account-only entry. */
     override fun keyForServerId(serverId: String): String? =
@@ -149,6 +150,9 @@ class AppLibraryHost(context: Context) : LibraryHost {
         // Only entries that are in the account alone can leave the library without deleting a file; a file on the phone is listed by the phone.
         if (!key.startsWith("remote:")) return
         db.tombstoneRow(key.removePrefix("remote:"))
+        val id = RemoteDocs.id(key.removePrefix("remote:"))
+        FileOutputs.get(app).forget(id)
+        RemoteDocs.delete(app, id)
         LibrarySyncing.kick(app)
     }
 

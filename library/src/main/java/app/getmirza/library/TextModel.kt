@@ -25,6 +25,18 @@ class SourceText(
     /** The whole text, one paragraph per segment: what «کپی» and «اشتراک» hand over. */
     val plain: String get() = segments.joinToString("\n") { it.text }
 
+    /** [plain], with a «who  when» line at each change of voice: what a summary or the minutes are made from. */
+    val spoken: String get() {
+        val order = speakers
+        if (order.size < 2) return plain
+        var last: String? = null
+        return segments.joinToString("\n") { s ->
+            val who = s.speaker?.takeIf { it != last } ?: return@joinToString s.text
+            last = who
+            TextLogic.speakerName(who, order) + s.startMs?.let { "  ${TextLogic.clock(it)}" }.orEmpty() + ":\n" + s.text
+        }
+    }
+
     /** True when at least one sentence has a time, so tapping a sentence can play from there. */
     val timed: Boolean get() = segments.any { it.startMs != null }
 
