@@ -34,14 +34,14 @@ class TextExport(private val activity: Activity) {
     private val io get() = worker
 
     fun sheet(title: String, markdown: String, extra: List<SheetItem> = emptyList(), withAudio: Boolean = true) {
-        val items = ArrayList<SheetItem>()
+        // The raw file first: it is ready the moment it is recorded or scanned.
+        val items = ArrayList<SheetItem>(extra)
         if (markdown.isNotBlank()) {
             items += SheetItem(Icon.TEXT, tr("متن", "Text")) { shareText(title, markdown) }
             items += SheetItem(Icon.DOWNLOAD, tr("فایل PDF", "PDF file")) { make("pdf", title, pdf(title, markdown)) }
             items += SheetItem(Icon.GALLERY, tr("عکس", "Picture"), tr("هر صفحه یک عکس", "One picture per page")) { make("image", title, images(title, markdown)) }
             if (withAudio) items += SheetItem(Icon.AUDIO_FILE, tr("فایل صوتی", "Audio file"), tr("متن خوانده می‌شود؛ از اعتبارتان کم می‌شود", "The text is read aloud; it uses your credit")) { askAudio(title, markdown) }
         }
-        items += extra
         if (items.isEmpty()) return
         MirzaSheet.show(activity, tr("اشتراک", "Share"), items)
     }

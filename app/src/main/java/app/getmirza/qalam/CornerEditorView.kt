@@ -19,6 +19,7 @@ class CornerEditorView(context: Context) : View(context) {
     private var photo: Bitmap? = null
     private val corners = ArrayList<PagePoint>(4)
     private var active = -1
+    private var bend = PageCorners.Bend.NONE
 
     private val margin = context.dp(24).toFloat()
     private val grab = context.dp(40).toFloat()
@@ -34,7 +35,8 @@ class CornerEditorView(context: Context) : View(context) {
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
 
-    fun show(photo: Bitmap, corners: List<PagePoint>) {
+    fun show(photo: Bitmap, corners: List<PagePoint>, bend: PageCorners.Bend = PageCorners.Bend.NONE) {
+        this.bend = bend
         this.photo = photo
         this.corners.clear()
         this.corners.addAll(corners)
@@ -42,6 +44,34 @@ class CornerEditorView(context: Context) : View(context) {
     }
 
     fun corners(): List<PagePoint> = corners.toList()
+
+    fun bend(): PageCorners.Bend = bend
+
+    // Handles 0..3 are the corners; 4 and 5 sit on the middle of the top and the bottom edge.
+    private fun edgeMiddle(top: Boolean): PagePoint {
+        val a = corners[if (top) 0 else 3]
+        val b = corners[if (top) 1 else 2]
+        return PagePoint((a.x + b.x) / 2, (a.y + b.y) / 2)
+    }
+
+    private fun handles(): List<PagePoint> {
+        if (corners.size != 4) return corners
+        val top = edgeMiddle(true)
+        val bottom = edgeMiddle(false)
+        return corners + PagePoint(top.x + bend.top.x, top.y + bend.top.y) + PagePoint(bottom.x + bend.bottom.x, bottom.y + bend.bottom.y)
+    }
+
+    /** The page's outline: straight sides, and the top and bottom as curves through their middle handles. */
+    private fun outline(points: List<PagePoint>) {
+        path.reset()
+        path.moveTo(points[0].x, points[0].y)
+        fun curve(through: PagePoint, from: PagePoint, to: PagePoint) =
+            path.quadTo(2 * through.x - (from.x + to.x) / 2, 2 * through.y - (from.y + to.y) / 2, to.x, to.y)
+        curve(points[4], points[0], points[1])
+        path.lineTo(points[2].x, points[2].y)
+        curve(points[5], points[2], points[3])
+        path.close()
+    }
 
     // photo pixel <-> view pixel: the photo fits inside the view with a margin, centred.
     private fun scale(p: Bitmap) = min((width - 2 * margin) / p.width, (height - 2 * margin) / p.height)
@@ -62,14 +92,13 @@ class CornerEditorView(context: Context) : View(context) {
         canvas.drawBitmap(p, 0f, 0f, bitmapPaint)
         canvas.restore()
         if (corners.size != 4) return
-        val onView = corners.map { toView(p, it) }
-        path.reset()
-        onView.forEachIndexed { i, c -> if (i == 0) path.moveTo(c.x, c.y) else path.lineTo(c.x, c.y) }
-        path.close()
+        val onView = handles().map { toView(p, it) }
+        outline(onView)
         canvas.drawPath(path, line)
         onView.forEachIndexed { i, c ->
-            if (i == active) canvas.drawCircle(c.x, c.y, handle * 1.3f, filled)
-            else { canvas.drawCircle(c.x, c.y, handle, white); canvas.drawCircle(c.x, c.y, handle, line) }
+            val size = if (i < 4) handle else handle * 0.75f
+            if (i == active) canvas.drawCircle(c.x, c.y, size * 1.3f, filled)
+            else { canvas.drawCircle(c.x, c.y, size, white); canvas.drawCircle(c.x, c.y, size, line) }
         }
         if (active >= 0) drawLens(canvas, p, onView[active])
     }
@@ -79,7 +108,8 @@ class CornerEditorView(context: Context) : View(context) {
         val cx = if (finger.x > width / 2f) margin + lensRadius else width - margin - lensRadius
         val cy = margin + lensRadius
         val zoom = 3f * scale(p)
-        val at = corners[active]
+        val points = handles()
+        val at = points[active]
         canvas.save()
         path.reset()
         path.addCircle(cx, cy, lensRadius, Path.Direction.CW)
@@ -89,9 +119,7 @@ class CornerEditorView(context: Context) : View(context) {
         canvas.scale(zoom, zoom)
         canvas.drawBitmap(p, 0f, 0f, bitmapPaint)
         // the page's edges near this corner, so you see where the line runs
-        path.reset()
-        corners.forEachIndexed { i, c -> if (i == 0) path.moveTo(c.x, c.y) else path.lineTo(c.x, c.y) }
-        path.close()
+        outline(points)
         thin.strokeWidth = context.dp(1) / zoom
         canvas.drawPath(path, thin)
         canvas.restore()
@@ -104,13 +132,21 @@ class CornerEditorView(context: Context) : View(context) {
         val p = photo ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val onView = corners.map { toView(p, it) }
+                val onView = handles().map { toView(p, it) }
                 val nearest = onView.indices.minByOrNull { PageCorners.distance(onView[it], PagePoint(event.x, event.y)) } ?: return false
                 if (PageCorners.distance(onView[nearest], PagePoint(event.x, event.y)) > grab) return false
                 active = nearest
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
-            MotionEvent.ACTION_MOVE -> if (active >= 0) corners[active] = toPhoto(p, event.x, event.y)
+            MotionEvent.ACTION_MOVE -> if (active >= 0) {
+                val to = toPhoto(p, event.x, event.y)
+                if (active < 4) corners[active] = to
+                else {
+                    val middle = edgeMiddle(active == 4)
+                    val bow = PagePoint(to.x - middle.x, to.y - middle.y)
+                    bend = if (active == 4) bend.copy(top = bow) else bend.copy(bottom = bow)
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> active = -1
         }
         invalidate()

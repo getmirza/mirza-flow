@@ -133,7 +133,7 @@ class ScanEditActivity : Activity() {
         val upright = ScanPhotos.loadUpright(page.photo, side) ?: return null
         val scale = upright.bitmap.width.toFloat() / upright.fullWidth
         val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
-        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners) else upright.bitmap
+        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale)) else upright.bitmap
         if (page.rotation == 0) return cut
         return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
     }
@@ -215,6 +215,8 @@ class ScanEditActivity : Activity() {
                 result.onSuccess {
                     android.widget.Toast.makeText(this, tr("«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", "“${it.title}” was saved in the library; its text will arrive by itself."), android.widget.Toast.LENGTH_LONG).show()
                     setResult(RESULT_OK)
+                    // To the document itself: its PDF and photos can be shared now, before any text.
+                    startActivity(SourceActivity.intent(this, it.id))
                     finish()
                 }.onFailure {
                     AppLog.e("scan", "save failed", it)

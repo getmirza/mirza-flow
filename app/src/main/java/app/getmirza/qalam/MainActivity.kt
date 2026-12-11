@@ -90,7 +90,8 @@ class MainActivity : Activity() {
             signedIn = { api.auth.isSignedIn },
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
-            bars = top.view)
+            bars = top.view,
+            swipes = { swipes(it) })
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
         pages[Page.ACCOUNT] = accountPage.view
@@ -337,6 +338,31 @@ class MainActivity : Activity() {
 
     private val recordingActions by lazy { RecordingActions(this, io) }
 
+    /** Swipe on a row: left deletes (after asking), right shares; the same actions as the held menu. */
+    private fun swipes(entry: FileEntry): Pair<(() -> Unit)?, (() -> Unit)?> {
+        fun swiped(side: String, run: () -> Unit): () -> Unit = { Monitoring.event("file_swipe", mapOf("side" to side)); run() }
+        entry.recording?.let { item ->
+            return swiped("delete") { recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) } } to
+                swiped("share") { recordingActions.share(item) }
+        }
+        entry.remote?.let { row -> return swiped("delete") { confirmRemoveRemote(row) } to null }
+        entry.source?.let { source -> return swiped("delete") { confirmDeleteSource(source) } to swiped("share") { shareSource(source) } }
+        val text = entry.dictation?.text ?: return null to null
+        return null to swiped("share") { shareDictation(text) }
+    }
+
+    private fun shareSource(source: SourceItem) {
+        io.execute {
+            val body = source.mdUri?.let { TextFiles.read(this, Uri.parse(it)) }?.let(TranscriptDoc::body).orEmpty()
+            main.post {
+                if (!isDestroyed) TextExport(this).sheet(source.title, body.ifBlank { source.url.orEmpty() }, OriginalFile.sourceItems(this, source))
+            }
+        }
+    }
+
+    private fun shareDictation(text: String) =
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("اشتراک", "Share")))
+
     /** The menu of a held row: what can be done to a file without opening it. */
     private fun fileMenu(entry: FileEntry) {
         Monitoring.event("file_menu", mapOf("kind" to entry.kind.name.lowercase()))
@@ -365,6 +391,7 @@ class MainActivity : Activity() {
             items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) {
                 MirzaDialog.askText(this, tr("تغییر نام", "Rename"), source.title, tr("ذخیره", "Save")) { name -> io.execute { Sources.get(this).rename(source.id, name) } }
             }
+            items += SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { shareSource(source) }
             source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, tr("باز کردن لینک", "Open link")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
             if (source.error != null) items += SheetItem(Icon.REFRESH, tr("دوباره امتحان کنید", "Try again")) { io.execute { Sources.get(this).start(source.id) } }
             items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDeleteSource(source) }
@@ -377,9 +404,7 @@ class MainActivity : Activity() {
                 getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
                 Snack.show(this, tr("کپی شد", "Copied"))
             },
-            SheetItem(Icon.SHARE, tr("اشتراک", "Share")) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("اشتراک", "Share")))
-            },
+            SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { shareDictation(text) },
         ))
     }
 

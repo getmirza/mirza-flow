@@ -117,6 +117,7 @@ class SourceActivity : Activity() {
         column.addView(stateBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
         panel = OutputsPanel(this)
+        panel.onNewTitle = { name -> source?.let { io.execute { sources.rename(it.id, name) } } }
         column.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
         bodyView = text("", MirzaTokens.Type.body1).apply {

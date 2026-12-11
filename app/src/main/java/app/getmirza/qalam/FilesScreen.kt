@@ -121,6 +121,8 @@ class FilesScreen(
     /** The bars above the list (recording, update, setup; [LibraryTop]). */
     private val bars: View? = null,
     private val waiting: () -> Boolean = { false },
+    /** What a swipe on this row does: delete (left) and share (right); null = that side does not move. */
+    private val swipes: (FileEntry) -> Pair<(() -> Unit)?, (() -> Unit)?> = { null to null },
 ) {
     /**
      * Shown until answered, while the app cannot see recordings it no longer owns: after a reinstall they are still
@@ -382,7 +384,9 @@ class FilesScreen(
                 lastDay = day
                 list.addView(context.text(day, MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { setPadding(0, context.dp(12), 0, context.dp(4)) })
             }
-            list.addView(fileRow(context, entry, jalali, withTile = true, onHold = { onHold(entry) }, onGetText = { onGetText(entry) }, waiting = waiting(), showReady = true) { onOpen(entry) })
+            val row = fileRow(context, entry, jalali, withTile = true, onHold = { onHold(entry) }, onGetText = { onGetText(entry) }, waiting = waiting(), showReady = true) { onOpen(entry) }
+            val (delete, share) = swipes(entry)
+            list.addView(SwipeRow(context, row, delete, share))
         }
     }
 

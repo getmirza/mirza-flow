@@ -28,6 +28,7 @@ class MirzaApp : Application() {
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
         SignIn.signedInTasks = { SignedInTasks.run(it) }
+        ProcessCatalogStore.start(this)
         LegacyRecordings.moveInBackground(this)
         val libraryHost = AppLibraryHost(this)
         app.getmirza.library.LibraryHost.install(libraryHost)

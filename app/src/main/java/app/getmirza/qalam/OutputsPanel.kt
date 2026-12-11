@@ -27,6 +27,9 @@ class OutputsPanel(
     private val api = MirzaApi(Prefs(activity))
 
     private var id: Long? = null
+
+    /** Set by the page: renames its file to the title the server made. Without it «عنوان تازه» is not offered. */
+    var onNewTitle: ((String) -> Unit)? = null
     private var saved: List<TranscriptDoc.Output> = emptyList()
     private var summary: String? = null
     private var body = ""
@@ -93,10 +96,10 @@ class OutputsPanel(
     /** Opens the «پردازش» sheet (also from a page's «⋯» menu). */
     fun showProcess() {
         if (body.isBlank() || !hasTextFile) return Snack.show(activity, tr("اول باید متن این فایل بیاید", "This file's text has to arrive first"))
+        ProcessCatalogStore.refresh(activity) // a newer list shows the next time
         val items = ArrayList<SheetItem>()
-        if (summary == null) items += requestItem(OutputRequest(OutputKind.SUMMARY), tr("چند جملهٔ اصلی", "The main points in a few sentences"))
-        items += requestItem(OutputRequest(OutputKind.MINUTES), tr("تصمیم‌ها، کارها و مسئول هرکدام", "Decisions, tasks and who owns each"))
-        items += requestItem(OutputRequest(OutputKind.BOOKLET), tr("مرتب و درس‌وار، با تیتر و فهرست", "Tidy and lesson-like, with headings and lists"))
+        OutputKind.actions.filter { it != OutputKind.SUMMARY || summary == null }.forEach { items += requestItem(OutputRequest(it), it.hint) }
+        onNewTitle?.let { items += SheetItem(Icon.RENAME, tr("عنوان تازه", "New title"), tr("از روی متن همین فایل", "From this file's text")) { newTitle(it) } }
         items += SheetItem(Icon.TRANSLATE, tr("ترجمه", "Translation"), tr("زبانش را انتخاب می‌کنید", "You choose the language")) { askTranslate() }
         MirzaSheet.show(activity, tr("پردازش", "Process"), items, subtitle = creditNote(withText = true))
     }
@@ -224,6 +227,22 @@ class OutputsPanel(
     }
 
     // ---- Making ---------------------------------------------------------------------------------------
+
+    /** A title from the content, asked for by the user; [apply] renames the file (this page knows only its text). */
+    private fun newTitle(apply: (String) -> Unit) {
+        if (!api.auth.isSignedIn) return Snack.show(activity, tr("برای عنوان تازه وارد حساب میرزا شوید.", "Sign in to Mirza for a new title."))
+        Snack.show(activity, tr("در حال ساختن عنوان…", "Making a title…"))
+        val text = body
+        Thread {
+            val title = runCatching { api.title(text) }.getOrNull()?.trim()
+            Monitoring.event("title_asked", mapOf("ok" to !title.isNullOrBlank()))
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                if (title.isNullOrBlank()) Snack.show(activity, tr("عنوان ساخته نشد؛ کمی بعد دوباره بزنید.", "No title was made; try again a little later."))
+                else apply(title)
+            }
+        }.start()
+    }
 
     private fun askTranslate() {
         val items = TargetLanguage.offeredFor(body).map { target -> requestItem(OutputRequest(OutputKind.TRANSLATE, target), null, Icon.TRANSLATE) }

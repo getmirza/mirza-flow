@@ -39,7 +39,7 @@ class ScanCornersActivity : Activity() {
             runOnUiThread {
                 page = p
                 shown = upright
-                editor.show(upright.bitmap, start)
+                editor.show(upright.bitmap, start, p.bend.scaled(toSmall))
             }
         }
     }
@@ -60,11 +60,11 @@ class ScanCornersActivity : Activity() {
     private fun done() {
         if (page == null) return finish()
         val full = editor.corners().map { PagePoint(it.x / toSmall, it.y / toSmall) }
-        runCatching { session.setCorners(pageName, PageCorners.order(full)) }.onFailure {
+        runCatching { session.setCorners(pageName, PageCorners.order(full), editor.bend().scaled(1 / toSmall)) }.onFailure {
             AppLog.e("scan", "corners not saved", it)
             return Snack.show(this, tr("ذخیره نشد؛ دوباره بزنید.", "Not saved; tap again."))
         }
-        Monitoring.event("scan_corners_moved", emptyMap())
+        Monitoring.event("scan_corners_moved", mapOf("bent" to !editor.bend().isFlat))
         setResult(RESULT_OK)
         finish()
     }
@@ -90,7 +90,7 @@ class ScanCornersActivity : Activity() {
                 setOnClickListener { finish() }
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
             addView(TextView(this@ScanCornersActivity).apply {
-                text = tr("گوشه‌ها", "Corners")
+                text = tr("گوشه‌ها و خمیدگی", "Corners and bend")
                 applyType(MirzaTokens.Type.subtitle2)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
