@@ -51,6 +51,8 @@ android {
         jniLibs {
             useLegacyPackaging = true
             if (!testBuild) excludes += "**/libqalam_tinyasr.so"
+            // Photo reading without internet (ONNX Runtime) is for 64-bit phones only, to keep the download small.
+            excludes += "lib/armeabi-v7a/libonnxruntime*.so"
         }
     }
 
@@ -112,11 +114,15 @@ dependencies {
     implementation("io.noties.markwon:ext-tables:4.6.2")
     // Document scanner: runs the page-corner model on the phone (Google's small on-device engine).
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // Reads the text of photos and PDFs on the phone (BinaOcr), for the free offline mode.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
     // The scanner's camera (preview, live frames, photo); handles the many phone-specific camera quirks.
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
     testImplementation("junit:junit:4.13.2")
+    // The same engine for the desktop, so the OCR can be checked against the reference code (OcrParityTest).
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.29.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.

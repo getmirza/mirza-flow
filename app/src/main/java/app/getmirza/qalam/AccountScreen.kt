@@ -53,6 +53,7 @@ class AccountScreen(
     private var signInPanel: SignInPanel? = null
     /** Shared with the keyboard app. */
     private val offline = OfflineCard(activity, prefs)
+    private val offlineOcr = OcrCard(activity)
     /** The profile photo and «افزودن عکس», shared with the keyboard app; MainActivity forwards the picker's answer. */
     private val photo = ProfilePhotoRow(activity, api, io)
 
@@ -78,6 +79,7 @@ class AccountScreen(
         addView(updateCard.view, context.cardParams())
         addView(context.card { addView(profile) })
         addView(offline.view)
+        addView(offlineOcr.view)
         addView(accountChoices)
         addView(choicesCard())
         addView(problemToggle())
@@ -98,6 +100,7 @@ class AccountScreen(
     fun refresh(onCredit: (String?) -> Unit) {
         drawProfile()
         offline.refresh()
+        offlineOcr.refresh()
         if (!api.auth.isSignedIn) { credit = null; onCredit(null); return }
         io.execute {
             val line = runCatching { creditLine(api.getWallet()) }.getOrNull()
@@ -117,6 +120,7 @@ class AccountScreen(
 
     fun destroy() {
         offline.destroy()
+        offlineOcr.destroy()
         signInPanel?.destroy()
         signInPanel = null
         io.shutdownNow()

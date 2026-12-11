@@ -494,7 +494,7 @@ class MainActivity : Activity() {
                 if (isDestroyed) return@post
                 if (tooLarge > 0) Snack.show(this, tr("فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.", "The file is larger than 50 MB and wasn't added."), long = true)
                 else if (failed > 0) Snack.show(this, tr("${Dates.persianDigits(failed.toString())} فایل خوانده نشد", "${Dates.persianDigits(failed.toString())} file(s) couldn't be read"), long = true)
-                else if (!api.auth.isSignedIn) Snack.show(this, tr("برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", "Sign in to Mirza to read the file; the file has been kept."), long = true)
+                else if (!api.auth.isSignedIn && !OcrModel.isReady(this)) Snack.show(this, tr("برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", "Sign in to Mirza to read the file; the file has been kept."), long = true)
                 show(Page.FILES)
                 loadFiles()
             }

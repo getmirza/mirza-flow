@@ -38,6 +38,7 @@ class SourceActivity : Activity() {
     private lateinit var stateText: TextView
     private lateinit var stateProgress: ProgressBar
     private lateinit var stateAction: TextView
+    private lateinit var stateOffer: TextView
     private lateinit var panel: OutputsPanel
     private lateinit var bodyView: TextView
 
@@ -54,6 +55,7 @@ class SourceActivity : Activity() {
         window.navigationBarColor = MirzaTokens.background
         setContentView(buildUi())
         sources.addListener(changed)
+        OcrModel.listen(changed)
         FileOutputs.get(this).addListener(changed)
         load()
         Monitoring.screen("source")
@@ -61,6 +63,7 @@ class SourceActivity : Activity() {
 
     override fun onDestroy() {
         sources.removeListener(changed)
+        OcrModel.unlisten(changed)
         FileOutputs.get(this).removeListener(changed)
         io.shutdown()
         super.onDestroy()
@@ -102,9 +105,11 @@ class SourceActivity : Activity() {
         stateText = text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary)
         stateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; styleMirza() }
         stateAction = textButton(tr("دوباره امتحان کنید", "Try again")) { retry() }
+        stateOffer = textButton("") { OcrModel.download(this) }
         stateBox.addView(stateText)
         stateBox.addView(stateProgress, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         stateBox.addView(stateAction, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        stateBox.addView(stateOffer, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         column.addView(stateBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
         panel = OutputsPanel(this)
@@ -170,15 +175,19 @@ class SourceActivity : Activity() {
                 stateText.setTextColor(MirzaTokens.Accent.error)
                 stateProgress.visibility = View.GONE
                 stateAction.visibility = View.VISIBLE
-                stateAction.text = if (FileStates.isSignInError(item.error)) tr("ورود", "Sign in") else tr("دوباره امتحان کنید", "Try again")
+                stateAction.text = if (needsSignIn(item)) tr("ورود", "Sign in") else tr("دوباره امتحان کنید", "Try again")
             }
             else -> {
-                stateText.text = if (working) tr("در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Reading… You can close this page; the text will arrive by itself.") else tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. The text will arrive once you are connected.")
+                val page = sources.phoneReading(item.id)
+                stateText.text = if (page != null) Dates.persianDigits(tr("در حال خواندن روی همین گوشی، صفحه‌ی ${page.first} از ${page.second}", "Reading on this phone, page ${page.first} of ${page.second}"))
+                else if (working) tr("در حال خواندن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Reading… You can close this page; the text will arrive by itself.") else tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. The text will arrive once you are connected.")
                 stateText.setTextColor(MirzaTokens.textSecondary)
                 stateProgress.visibility = View.VISIBLE
                 stateAction.visibility = View.GONE
             }
         }
+
+        offerPhoneReading(item, working)
 
         body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
         panel.update(item.id, markdown)
@@ -189,11 +198,32 @@ class SourceActivity : Activity() {
 
     private fun retry() {
         val item = source ?: return
-        if (FileStates.isSignInError(item.error) && !MirzaApi(Prefs(this)).auth.isSignedIn) {
+        if (needsSignIn(item)) {
             SignIn.start(this, MirzaApi(Prefs(this)))
             return
         }
         io.execute { sources.start(item.id) }
+    }
+
+    /** Stopped for want of an account, and the phone cannot read it by itself. */
+    private fun needsSignIn(item: SourceItem) = FileStates.isSignInError(item.error) && !MirzaApi(Prefs(this)).auth.isSignedIn &&
+        !(sources.isPhoneReadable(item) && OcrModel.isReady(this))
+
+    /** A picture or PDF that cannot go to the server now, and the model is not here yet: offer it. */
+    private fun offerPhoneReading(item: SourceItem, working: Boolean) {
+        val busy = OcrModel.state
+        val stuck = !MirzaApi(Prefs(this)).auth.isSignedIn || !OcrPages.isOnline(this)
+        val offer = !working && stuck && sources.isPhoneReadable(item) && OcrModel.isSupported() && !OcrModel.isReady(this)
+        stateOffer.visibility = if (offer) View.VISIBLE else View.GONE
+        if (!offer) return
+        stateOffer.isEnabled = busy == null
+        stateOffer.text = Dates.persianDigits(
+            if (busy != null) tr("در حال دانلود: ${(busy.fraction * 100).toInt()}٪", "Downloading: ${(busy.fraction * 100).toInt()}%")
+            else tr("خواندن روی گوشی: دانلود رایگان (${OcrModel.megabytes} مگابایت)", "Read on this phone: free download (${OcrModel.megabytes} MB)"),
+        )
+        OcrModel.error?.let { stateText.text = it }
+        // Waiting for internet only: the spinner would suggest something is moving.
+        if (busy == null && item.error == null) stateProgress.visibility = View.GONE
     }
 
     private fun askRename() {
