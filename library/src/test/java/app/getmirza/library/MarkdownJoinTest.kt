@@ -12,4 +12,9 @@ class MarkdownJoinTest {
             TextLogic.markdown(TextLogic.fromPlain(text)),
         )
     }
+
+    @Test
+    fun `Persian numbers and bars that make no table keep a line each`() {
+        assertEquals("۱. الف\n\n۲. ب\n\n| ج\n\n| د", TextLogic.markdown(TextLogic.fromPlain("۱. الف\n۲. ب\n| ج\n| د")))
+    }
 }

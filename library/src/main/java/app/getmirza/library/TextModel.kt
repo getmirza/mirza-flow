@@ -162,7 +162,7 @@ object TextLogic {
      * (text read from a page often has a short first row).
      */
     fun markdown(segments: List<TextSegment>): String {
-        val list = Regex("^(?:[-*+]|[0-9۰-۹]+[.)]) .*")
+        val list = Regex("^(?:[-*+]|[0-9]+[.)]) .*")
         val blocks = ArrayList<ArrayList<String>>()
         var lastKind = 0
         segments.forEach { s ->
@@ -170,8 +170,17 @@ object TextLogic {
             if (kind != 0 && kind == lastKind) blocks.last() += s.text else blocks += arrayListOf(s.text)
             lastKind = kind
         }
-        return blocks.joinToString("\n\n") { block -> (if (block[0].startsWith("|")) evenTable(block) else block).joinToString("\n") }
+        return blocks.joinToString("\n\n") { block ->
+            when {
+                !block[0].startsWith("|") -> block.joinToString("\n")
+                // Lines with bars but no rule row are not a table: one line each.
+                block.none(::isRule) -> block.joinToString("\n\n")
+                else -> evenTable(block).joinToString("\n")
+            }
+        }
     }
+
+    private fun isRule(row: String) = row.removePrefix("|").removeSuffix("|").split("|").all { it.trim().matches(Regex(":?-+:?")) }
 
     private fun evenTable(rows: List<String>): List<String> {
         val cells = rows.map { it.removePrefix("|").removeSuffix("|").split(Regex("(?<!\\\\)\\|")) }
