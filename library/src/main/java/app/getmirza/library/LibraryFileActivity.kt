@@ -18,6 +18,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
+import kotlin.math.abs
+import android.view.MotionEvent
+import android.view.GestureDetector
+import android.graphics.Rect
 import android.widget.TextView
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.Dates
@@ -87,6 +91,9 @@ class LibraryFileActivity : Activity() {
     private var selectedTab = 0
     private lateinit var summaryBox: LinearLayout
     private lateinit var summaryText: TextView
+    private lateinit var summaryAskText: TextView
+    private lateinit var summaryAskButton: TextView
+    private lateinit var summaryAskNote: TextView
     /** The app's outputs row (minutes, study notes, «+ پردازش»), in a box of its own so the «متن» tab alone shows it. */
     private var outputsRow: OutputsRow? = null
     private lateinit var outputsBox: LinearLayout
@@ -185,7 +192,15 @@ class LibraryFileActivity : Activity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
         summaryText = text("", MirzaTokens.Type.body1).apply { setLineSpacing(dp(3).toFloat(), 1f); setTextIsSelectable(true) }
-        summaryBox = card(padV = 16) { addView(summaryText) }.apply { visibility = View.GONE }
+        summaryAskText = text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
+        summaryAskButton = textButton("") { outputsRow?.makeSummary(); drawSummary() }
+        summaryAskNote = text(tr("متن به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.", "The text is sent to Mirza's server and uses your credit."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
+        summaryBox = card(padV = 16) {
+            addView(summaryText)
+            addView(summaryAskText, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(summaryAskButton, LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(12) })
+            addView(summaryAskNote, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }.apply { visibility = View.GONE }
         column.addView(summaryBox, LinearLayout.LayoutParams(MATCH, WRAP))
         askBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         column.addView(askBox, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -302,7 +317,6 @@ class LibraryFileActivity : Activity() {
 
     private fun drawTabs() {
         tabsBox.removeAllViews()
-        val summaryHere = !info?.summary.isNullOrBlank()
         fun tab(label: String, on: Boolean, soon: Boolean, onTap: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -316,10 +330,8 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { onTap() }
             contentDescription = if (soon) "$label — ${tr("به‌زودی", "soon")}" else label
         }
-        // No summary yet: it is made from «+ پردازش» (the outputs row) or comes by itself after the text.
-        val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگه‌ی «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
         tabsBox.addView(tab(tr("متن", "Text"), selectedTab == 0, false) { selectTab(0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { if (summaryHere) selectTab(1) else noSummary() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { selectTab(1) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         tabsBox.addView(tab(tr("بپرس", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
@@ -329,7 +341,7 @@ class LibraryFileActivity : Activity() {
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
         summaryBox.visibility = if (n == 1) View.VISIBLE else View.GONE
-        if (n == 1) showMarkdown(summaryText, info?.summary.orEmpty())
+        if (n == 1) drawSummary()
         // «پرسش»: the conversation in the page, the box to ask in where the action bar was.
         if (n == 2) ensureAskPanel().update(askScope())
         askBox.visibility = if (n == 2) View.VISIBLE else View.GONE
@@ -339,6 +351,56 @@ class LibraryFileActivity : Activity() {
         metaBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         editBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         if (n == 2) Monitoring.event("ask_open", mapOf("scope" to "file"))
+    }
+
+    /** The «خلاصه» tab: the summary, or that there is none yet with the button that makes it. */
+    private fun drawSummary() {
+        val summary = info?.summary?.takeIf { it.isNotBlank() }
+        summaryText.visibility = if (summary != null) View.VISIBLE else View.GONE
+        if (summary != null) showMarkdown(summaryText, summary)
+        val ask = outputsRow?.summaryAsk() ?: SummaryAsk()
+        val offer = summary == null && outputsRow != null && !ask.making
+        summaryAskText.visibility = if (summary == null) View.VISIBLE else View.GONE
+        summaryAskText.text = when {
+            ask.making -> tr("خلاصه در حال ساختن است؛ می‌توانید صفحه را ببندید.", "The summary is being made; you can close this page.")
+            ask.error != null -> tr("خلاصه ساخته نشد: ", "The summary was not made: ") + ask.error
+            else -> tr("خلاصه هنوز آماده نیست.", "There is no summary yet.")
+        }
+        summaryAskButton.visibility = if (offer) View.VISIBLE else View.GONE
+        summaryAskButton.text = if (ask.error != null) tr("دوباره بساز", "Try again") else tr("ساختن خلاصه", "Make the summary")
+        summaryAskNote.visibility = summaryAskButton.visibility
+    }
+
+    /** A sideways swipe over the page moves between the tabs, in the direction they are laid out. */
+    private val swipes by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val from = e1 ?: return false
+                val dx = e2.rawX - from.rawX
+                if (abs(dx) < dp(72) || abs(dx) < 2 * abs(e2.rawY - from.rawY)) return false
+                // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe.
+                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox)) return false
+                val forward = if (appLayoutDirection == View.LAYOUT_DIRECTION_RTL) dx > 0 else dx < 0
+                val next = selectedTab + if (forward) 1 else -1
+                if (next !in 0..2) return false
+                selectTab(next)
+                return true
+            }
+        })
+    }
+
+    private fun MotionEvent.isOn(view: View): Boolean {
+        val area = Rect()
+        return view.isShown && view.getGlobalVisibleRect(area) && area.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!swipes.onTouchEvent(event)) return super.dispatchTouchEvent(event)
+        // The swipe was ours: what is under the finger must not take it for a tap.
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        return true
     }
 
     /** Share, copy, export, move: acting on the whole text / the file. */
@@ -374,6 +436,7 @@ class LibraryFileActivity : Activity() {
                 info = file
                 drawTabs()
                 outputsRow?.refresh()
+                if (selectedTab == 1) drawSummary()
                 askPanel?.update(askScope())
                 showHeader(file)
                 loadText(file)

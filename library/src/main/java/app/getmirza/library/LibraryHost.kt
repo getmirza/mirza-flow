@@ -99,6 +99,9 @@ interface LibraryHost {
     }
 }
 
+/** Where a file's summary stands when there is none yet. */
+data class SummaryAsk(val making: Boolean = false, val error: String? = null)
+
 /** A row of outputs that the app draws on the library page (see [LibraryHost.outputsRow]). */
 interface OutputsRow {
     val view: android.view.View
@@ -108,6 +111,12 @@ interface OutputsRow {
 
     /** The page has the file's text: a row for a file that is only in the account keeps it to work on. */
     fun text(title: String, text: String) {}
+
+    /** Whether a summary is being made now, or why the last ask failed; for the «خلاصه» tab. */
+    fun summaryAsk(): SummaryAsk = SummaryAsk()
+
+    /** The «خلاصه» tab's button. */
+    fun makeSummary() {}
 
     /** The page is closing: stop listening for outputs. */
     fun release()

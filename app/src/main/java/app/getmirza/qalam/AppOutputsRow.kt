@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import app.getmirza.library.OutputsRow
+import app.getmirza.library.SummaryAsk
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -59,6 +60,13 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
             main.post { if (!activity.isDestroyed) refresh() }
         }
     }
+
+    override fun summaryAsk(): SummaryAsk {
+        val job = panel.summaryJob() ?: return SummaryAsk()
+        return SummaryAsk(making = job.error == null, error = job.error)
+    }
+
+    override fun makeSummary() = panel.makeSummary()
 
     override fun release() {
         outputs.removeListener(listener)
