@@ -524,9 +524,10 @@ class VoicePanel(
     }
 
     /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
-    fun insertDictation(text: String, recent: Boolean = true): Boolean {
+    fun insertDictation(dictated: String, recent: Boolean = true): Boolean {
         if (voiceCommands) commands.textWritten()
-        if (recent) keepInRecent(text)
+        if (recent) keepInRecent(dictated)
+        val text = currentInputEditorInfo?.let { forSearchField(dictated, it.inputType, it.imeOptions) } ?: dictated
         // The app took the live text, or the input session changed: the result stays in Recent Dictations only ([dropLive]).
         if (liveDropped) return false
         val ic = currentInputConnection
