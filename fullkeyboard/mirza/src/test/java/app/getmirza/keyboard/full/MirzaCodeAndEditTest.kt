@@ -42,7 +42,6 @@ class MirzaCodeAndEditTest {
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = true
         AppLanguage.current = Lang.FA
-        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         kb.start(corrections)
         if (kb.voiceView.visibility == View.VISIBLE) kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
@@ -180,9 +179,9 @@ class MirzaCodeAndEditTest {
         assertEquals("same keyboard height as the letters (owner's rule)", height, keyboardHeight())
         assertEquals("the key back to the Persian letters is named as on the symbols pages", "اب", label(KeyCodes.KEYBOARD_MODE_CHANGE))
         assertEquals("each row as tall as the same row of the letters", letterRows, rowHeights())
-        // On the Persian letters' code page (code mode off), {}[]<> stay as typed and parentheses follow Case 14 (keyboard/PARENTHESES.md).
+        // The code page writes every key exactly as labelled.
         kb.type("({[<>]})")
-        assertEquals("){[<>]}(", kb.field.value)
+        assertEquals("({[<>]})", kb.field.value)
         kb.press(KeyCodes.MODE_SYMBOLS)
         assertTrue("the page key goes back to the first symbols page", '٪'.code in keys().map { it.primaryCode })
         kb.tap(bar(), tr("بیشتر", "More")); kb.tap(bar(), tr("صفحه‌ی کد", "Code page")) // in «⋯» since 28 Nov

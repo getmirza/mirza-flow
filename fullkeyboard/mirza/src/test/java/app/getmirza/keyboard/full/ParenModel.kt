@@ -34,36 +34,15 @@ object ParenModel {
     }
 
     /**
-     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D; two reviews of b4cc47af): the
-     * character the key that shows [shown] («(» or «)») writes, with [before] the text before the cursor. Stated by what
-     * the reader sees, through java.text.Bidi (paired brackets included), not by the keyboard's steps (review 2,
-     * finding 4): of U+0028 and U+0029, the one that draws the key's label
-     * - for the opening key, with a letter typed on the same keys after it (its content);
-     * - for the closing key, at the line's end and with a letter of the line's own script after it.
-     * When both draw it, the one that stays at the level of the letter before it (it belongs to that stretch,
-     * «تابع print(x) را»); when neither does, what the keys in use write in a right-to-left or left-to-right line.
-     * With no letter with a direction in the line yet, an ordinary text field ([textField]) follows the keys in use and
-     * an [address] or e-mail field stays left to right. The code page does not read the line: it follows the keys.
-     * Password, phone, number and code fields, and the setting off: what the key shows.
+     * The fixed key rule: right-to-left keys in ordinary text swap the two labels, without reading [before]. English
+     * keys, address and non-text fields, the code page, and text keys write their labels unchanged.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        settingOn: Boolean = true, codePage: Boolean = false,
+        codePage: Boolean = false, textKey: Boolean = false,
     ): Char {
-        if (!settingOn || !(textField || address)) return shown
-        val other = when (shown) { '(' -> ')'; ')' -> '('; else -> return shown }
-        val keys = rtlKeys && !address
-        val line = before.substringAfterLast('\n')
-        val lineRtl = if (codePage) null else lineRtl(before)
-        if (lineRtl == null) return if (keys) other else shown
-        val at = line.length
-        val after = if (shown == '(') listOf(letter(rtlKeys)) else listOf("", " " + letter(lineRtl))
-        val fits = listOf(shown, other).filter { c -> after.all { drawn(line + c + it, at) == shown } }
-        return when (fits.size) {
-            1 -> fits[0]
-            2 -> fits.firstOrNull { c -> sameLevelAsLetterBefore(line + c + after.last(), at) } ?: fits[0]
-            else -> if (rtlKeys) other else shown
-        }
+        if (!rtlKeys || !textField || address || codePage || textKey) return shown
+        return when (shown) { '(' -> ')'; ')' -> '('; else -> shown }
     }
 
     private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"
@@ -81,10 +60,10 @@ object ParenModel {
      */
     fun typedBy(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        settingOn: Boolean = true, codePage: Boolean = false, suggestions: Boolean = true,
+        codePage: Boolean = false, suggestions: Boolean = true, textKey: Boolean = false,
     ): String {
-        val plain = written(shown, before, rtlKeys, textField, address, settingOn, codePage)
-        if (shown != ')' || !settingOn || !textField || address || codePage || !suggestions) return plain.toString()
+        val plain = written(shown, before, rtlKeys, textField, address, codePage, textKey)
+        if (plain != '(' || !rtlKeys || !textField || address || codePage || !suggestions || textKey) return plain.toString()
         val line = before.substringAfterLast('\n')
         val lineRtl = lineRtl(before) ?: return plain.toString()
         val letterRtl = line.lastOrNull { dir(it) != null }?.let { dir(it) } ?: return plain.toString()

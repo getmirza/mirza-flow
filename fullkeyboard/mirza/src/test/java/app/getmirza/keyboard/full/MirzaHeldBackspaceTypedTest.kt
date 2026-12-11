@@ -32,7 +32,6 @@ class MirzaHeldBackspaceTypedTest {
     @Before
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = true
-        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         kb.start()
     }
@@ -80,12 +79,11 @@ class MirzaHeldBackspaceTypedTest {
     }
 
     /**
-     * The opening parenthesis from the Persian symbols page: the key labelled «(» (owner, 4 Dec: each key writes what
-     * its label means; before, the key that showed «)» opened). As MirzaParenthesesTest.
+     * The opening parenthesis from the Persian symbols page: the key labelled «)» writes U+0028.
      */
     private fun open() {
         kb.press(KeyCodes.MODE_SYMBOLS)
-        val key = kb.service.keys().keys.first { it.label?.toString() == "(" }
+        val key = kb.service.keys().keys.first { it.label?.toString() == ")" }
         kb.press(key.primaryCode)
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
     }
@@ -130,7 +128,7 @@ class MirzaHeldBackspaceTypedTest {
         kb.open(message())
         letters("fa"); kb.type("سلام"); kb.press(KeyCodes.ENTER)
         open(); letters("en"); kb.type("h"); kb.backspace()
-        assertEquals("سلام\n$rlm)", kb.field.value)
+        assertEquals("سلام\n$rlm(", kb.field.value)
         kb.type(" abcdefghij")
         val seen = holdDownTo("سلام\n")
         lift()
@@ -142,10 +140,10 @@ class MirzaHeldBackspaceTypedTest {
         kb.open(message())
         letters("fa"); kb.type("سلام"); kb.press(KeyCodes.ENTER)
         open(); letters("en"); kb.type("hello abcdefghij")
-        assertEquals("سلام\n$rlm)hello abcdefghij", kb.field.value)
+        assertEquals("سلام\n$rlm(hello abcdefghij", kb.field.value)
         val seen = holdDownTo("سلام\n")
         lift()
-        assertTrue("the word went, then the parenthesis with its mark: ${seen.distinct()}", "سلام\n$rlm)" in seen)
+        assertTrue("the word went, then the parenthesis with its mark: ${seen.distinct()}", "سلام\n$rlm(" in seen)
         assertTrue("the mark never stood alone before the cursor: ${seen.distinct()}", seen.none { it.endsWith(rlm) })
     }
 }

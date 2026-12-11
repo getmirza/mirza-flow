@@ -9,6 +9,15 @@ keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a b
 `BidiReading`; `MirzaParenthesesCloseTest` (case 14b). Rule 1 was changed by the owner on 3 Dec 2026 (case 12), on
 4 Dec 2026 (case 13) and on 7 Dec 2026 (case 14, with the exception of case 14b; the rule now in force).
 
+## The rule in force (owner, 11 Dec 2026) — everything below is history where it differs
+
+On right-to-left letter keyboards, in an ordinary text field (not code mode, not the code page): the key labelled «)»
+always writes U+0028 (opening) and the key labelled «(» always writes U+0029 (closing), so in Persian text each bracket
+draws the shape on its key. Nothing is guessed from the text. The «پرانتز مطابق شکل کلید» setting and case 14b are
+removed. English keys, address, e-mail, number and password fields write their labels. The U+200F marks after (or, before
+a Latin letter at line start, in front of) an opening bracket stay. Tests: `MirzaParenPersianKeysTest`,
+`MirzaParenthesesVisualTest`. Source: the owner's video and reports of 11 Dec 2026.
+
 ## Why parentheses go wrong
 
 A text holds its characters in the order they were typed. The screen decides where each one is drawn (the Unicode

@@ -29,7 +29,6 @@ class MirzaParenthesesCorrectionTest {
     @Before
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = true
-        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         kb.start(mapOf("جیم" to "جیمیل"))
     }
@@ -51,27 +50,29 @@ class MirzaParenthesesCorrectionTest {
         kb.press(key.primaryCode)
     }
 
-    /** The same without a mark (a Persian line): the undo as after any separator, for comparison. */
+    /** Owner, 11 Dec 2026: on the Persian keys «)» opens and «(» closes. Backspace after the closing bracket undoes the correction. */
     @Test
-    fun `پ۱۴ Backspace after a closing bracket without a mark undoes the auto-correction of the word`() {
-        letters("fa"); kb.type("سلام"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+    fun `پ۱۴ Backspace after a closing bracket undoes the auto-correction of the word`() {
+        letters("fa"); kb.type("سلام"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
-        symbol(')')
-        assertTrue("corrected and closed, no mark: «${kb.field.value}»", kb.field.value.endsWith("جیمیل("))
+        symbol('(')
+        assertTrue("corrected and closed: «${kb.field.value}»", kb.field.value.endsWith("جیمیل)"))
         kb.backspace()
         assertEquals(typed, kb.field.value)
     }
 
+    /** A line that starts in English: the opening bracket carries U+200F; the closing one none, and the undo still works. */
     @Test
-    fun `پ۱۴ Backspace after a closing bracket with a mark undoes the auto-correction of the word`() {
-        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+    fun `پ۱۴ Backspace after a closing bracket in a line that starts in english undoes the auto-correction`() {
+        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
-        symbol(')')
+        assertTrue("the opening bracket carries its mark: «$typed»", typed.contains("(${MirzaParentheses.RLM}"))
+        symbol('(')
         val closed = kb.field.value
-        assertTrue("corrected, closed and marked: «$closed»", closed.contains("جیمیل") && (closed.last() == MirzaParentheses.RLM || closed.last() == MirzaParentheses.LRM))
+        assertTrue("corrected and closed: «$closed»", closed.endsWith("جیمیل)"))
         kb.backspace()
-        assertEquals("the typed word is back, without the bracket and its mark", typed, kb.field.value)
+        assertEquals("the typed word is back, without the bracket", typed, kb.field.value)
     }
 }

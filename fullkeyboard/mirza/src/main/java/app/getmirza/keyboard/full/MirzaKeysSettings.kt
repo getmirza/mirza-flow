@@ -238,35 +238,6 @@ object MirzaKeyBorders {
     }
 }
 
-/**
- * «پرانتز مطابق شکل کلید» (owner, 7 Dec 2026, spec پ۱۴ case 14). On: on right-to-left letter pages the key labelled «(»
- * writes U+0029 and the key labelled «)» writes U+0028, so the shape on the key is the shape drawn in the line.
- * Off (the default since 10 Dec 2026): each key writes what its label means, U+0028 for «(», the opening bracket.
- * Owner's reports after 7 Dec (9 Dec «قبل اسپیس پرانتز باز کردم)», «بعد از کلمه( … پرانتز بسته زدم پرانتز باز شد»; 9 Dec
- * «پرانتز باز گذاشتم ) ولی پرانتز بسته نوشت»; 10 Dec «هنوز پرانتز کار نمی‌کنه»): each one is the shape rule working as
- * built. The «(» it drew after a Persian word curves back toward that word, and a Persian reader reads it as a
- * closing bracket. The owner judges a bracket by what it does, open or close. A new key, so everyone moves to the rule
- * by meaning; the switch is still in settings.
- */
-object MirzaParenByKey {
-    private const val PREF = "mirza_paren_by_key_shape_2"
-
-    @Volatile
-    var on = false
-        private set
-
-    fun isOn(context: Context) = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, false)
-
-    fun load(context: Context) {
-        on = isOn(context)
-    }
-
-    fun set(context: Context, on: Boolean) {
-        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
-        this.on = on
-    }
-}
-
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
 object MirzaNumberRow {
     private const val PREF = "mirza_number_row"
@@ -502,10 +473,6 @@ object MirzaKeysSettings {
         val autoPick = prefs.getString(NextWordR.string.settings_key_auto_pick_suggestion_aggressiveness, NextWordR.string.settings_default_auto_pick_suggestion_aggressiveness)
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمه‌ی غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
-        })
-        // Spec پ۱۴ case 14 (owner, 7 Dec): off goes back to «each key writes what its label means».
-        addView(toggle(activity, tr("پرانتز مطابق شکل کلید", "Parenthesis follows the key shape"), tr("در نوشته‌ی فارسی، کلید «(» همان شکل «(» را روی صفحه می‌نویسد؛ با خاموش کردن، هر کلید همان کاراکتر معنایی را می‌نویسد", "In Persian text the key «(» draws «(» on screen; off, each key writes its logical character"), MirzaParenByKey.isOn(activity)) {
-            MirzaParenByKey.set(activity, it)
         })
         // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
         addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {

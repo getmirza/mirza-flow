@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 112
-        versionName '1.1.1-alpha2'
+        versionCode 113
+        versionName '1.1.1-alpha3'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -134,6 +134,9 @@ android {
             all {
                 maxHeapSize = '2048m'
                 forkEvery = 25
+                maxParallelForks = 4 // one fork took 14 minutes (owner, 11 Dec 2026)
+                // Day-to-day runs: -PskipBench leaves out the typing-quality bench (4 of 14 minutes). CI and releases run it.
+                if (project.hasProperty('skipBench')) exclude '**/bench/**'
             }
         }
     }

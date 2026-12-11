@@ -33,7 +33,6 @@ class MirzaPunctuationSpaceTest {
     fun setUp() {
         Keyboard.sMirzaNumberRowShown = false
         AppLanguage.current = Lang.FA
-        MirzaParenByKey.set(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(), true) // these cases are the shape rule (case 14); the default is by meaning since 10 Dec
         MirzaSymbolStore.resetForTests()
         MirzaCodeModeStore.resetForTests()
         kb.start(mapOf("سل" to "سلام"))
@@ -82,13 +81,19 @@ class MirzaPunctuationSpaceTest {
         kb.press(':'.code)
         assertEquals("hello :", kb.field.value)
 
-        // Opening parenthesis stays separated by a space. The line is right to left, so the key labelled «(» stores
-        // U+0029 there, on the English keys too (پ۱۴ case 14 by the line, owner, 9 Dec 2026).
+        // A bracket stays after a typed space. On Persian keys in ordinary text the key «)» opens (U+0028) and the key
+        // «(» closes (U+0029), owner 11 Dec 2026; the English keys write what they show.
         clearField()
         kb.type("سلام")
         kb.space()
         kb.press('('.code)
-        assertEquals("سلام )", kb.field.value)
+        assertEquals("English keys: the key «(» writes U+0028", "سلام (", kb.field.value)
+        switchTo("fa")
+        clearField()
+        kb.type("سلام")
+        kb.space()
+        kb.press(')'.code)
+        assertEquals("Persian keys: the key «)» opens, U+0028", "سلام (", kb.field.value)
     }
 
     @Test
