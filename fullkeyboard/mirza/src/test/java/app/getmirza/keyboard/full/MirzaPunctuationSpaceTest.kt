@@ -96,6 +96,30 @@ class MirzaPunctuationSpaceTest {
     }
 
     @Test
+    fun `a closing parenthesis joins the word whenever a space is before the cursor, as a comma does`() {
+        // Owner, 11 Dec 2026: the text decides, not whether the last key was the space key.
+        switchTo("fa")
+        kb.field.appReplace("سلام ")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("سلام) ", kb.field.value)
+        kb.space()
+        assertEquals("no second space right after the swap", "سلام) ", kb.field.value)
+        kb.press('،'.code)
+        assertEquals("a comma still joins after it", "سلام)، ", kb.field.value)
+
+        kb.field.appReplace("(واقعا؟ ")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("(واقعا؟) ", kb.field.value)
+
+        kb.field.appReplace("سلام :")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("a smiley is not touched", "سلام :)", kb.field.value)
+    }
+
+    @Test
     fun `a closing bracket typed after a typed space stays after it`() {
         // Report A (owner, 9 Dec 2026), for every closing bracket: «]» is a sentence separator too (review of b4cc47af).
         switchTo("fa")
