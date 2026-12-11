@@ -81,8 +81,7 @@ class MirzaPunctuationSpaceTest {
         kb.press(':'.code)
         assertEquals("hello :", kb.field.value)
 
-        // A bracket stays after a typed space. On Persian keys in ordinary text the key «)» opens (U+0028) and the key
-        // «(» closes (U+0029), owner 11 Dec 2026; the English keys write what they show.
+        // An opening bracket stays after a typed space; a closing one joins the word (owner, 11 Dec 2026).
         clearField()
         kb.type("سلام")
         kb.space()
@@ -93,7 +92,7 @@ class MirzaPunctuationSpaceTest {
         kb.type("سلام")
         kb.space()
         kb.press(')'.code)
-        assertEquals("Persian keys: the key «)» opens, U+0028", "سلام (", kb.field.value)
+        assertEquals("a closing bracket after a typed space joins the word", "سلام) ", kb.field.value)
     }
 
     @Test

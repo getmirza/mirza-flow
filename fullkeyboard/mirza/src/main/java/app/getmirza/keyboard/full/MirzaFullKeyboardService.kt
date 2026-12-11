@@ -788,11 +788,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (app.getmirza.keyboard.BuildConfig.DEBUG) android.util.Log.d("MirzaDigitIpc", "us=${(SystemClock.elapsedRealtimeNanos() - t) / 1000}")
             }
         }
-        // پ۱۴ (owner, 11 Dec 2026): on the Persian keys each bracket key always means the bracket whose Persian shape it
-        // shows: the key drawn «)» opens (U+0028, drawn «)» in Persian text) and the key drawn «(» closes (U+0029, drawn
-        // «(»). Nothing is guessed from the text. [identity] is the bracket the key means; it is also what is written.
+        // پ۱۴ (owner, 11 Dec 2026, after test build alpha3): each bracket key writes what its label means, «(» U+0028 and
+        // «)» U+0029. One exception: on the Persian keys, the key «)» pressed at the start of a line opens, U+0028.
         val parenLook = if (code0 == '('.code || code0 == ')'.code) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
-        val identity = if (persianBracketKeys() && (code0 == '('.code || code0 == ')'.code)) MirzaParentheses.written(code0, swapped = true) else code0
+        val identity = if (code0 == ')'.code && persianBracketKeys() && atLineStart(parenLook!!)) '('.code else code0
         if (primaryCode == '('.code || primaryCode == ')'.code) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         val parenChoice = if (identity == '('.code || identity == ')'.code) parenChoice(identity, parenLook) else null
@@ -1653,9 +1652,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var spaceTyped = false
 
     /**
-     * Owner, 9 Dec 2026 (report A): a bracket typed after a typed space stays after it. The engine's swap («word )» →
-     * «word) ») is kept only after the space the bar adds to a picked word. Every closing bracket (`]` is a sentence
-     * separator too; review of b4cc47af): [KEPT_AFTER_TYPED_SPACE].
+     * Owner, 11 Dec 2026: a closing parenthesis typed after a space joins the word before it, as a comma does
+     * («سلام )» → «سلام) »). The other brackets of [KEPT_AFTER_TYPED_SPACE] stay after a typed space.
      */
     override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
         !(spaceTyped && primaryCode in KEPT_AFTER_TYPED_SPACE) && super.isSpaceSwapCharacter(primaryCode)
@@ -1673,7 +1671,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * the code page.
      */
     private fun meaningChoice(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?, web: Boolean): MirzaParentheses.Choice {
-        if (shown != '('.code || fieldDigits.field.kind != FieldKind.TEXT || codePageOpen) return PLAIN
+        if (fieldDigits.field.kind != FieldKind.TEXT || codePageOpen) return PLAIN
         if (currentAlphabetKeyboard?.isLeftToRightLanguage != false) return PLAIN
         if (!isPredictionOn() || appAskedNoSuggestions) return PLAIN
         val before = look?.value?.before ?: return PLAIN
@@ -1711,13 +1709,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return atCursor
     }
 
-    /**
-     * Owner, 11 Dec 2026: on right-to-left keys in ordinary text (not in code mode or on the code page) the key drawn
-     * «)» opens and the key drawn «(» closes, the shapes of a Persian line. An address, e-mail, number or password field
-     * and the English keys keep the English meaning of each shape.
-     */
+    /** Right-to-left keys in ordinary text, not in code mode or on the code page. */
     private fun persianBracketKeys(): Boolean =
         !codeOn && fieldDigits.field.kind == FieldKind.TEXT && currentAlphabetKeyboard?.isLeftToRightLanguage == false
+
+    /** The cursor is known to be at the start of a line, with nothing selected. */
+    private fun atLineStart(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
+        val now = look.value ?: return false
+        return now.selStart == now.selEnd && (now.before.isEmpty() || now.before.last() == '\n')
+    }
 
     override fun getRevertCursorPosition(): Int = revertEnd
 
@@ -3468,7 +3468,7 @@ private const val PAREN_LOOK = 200
 private val PLAIN = MirzaParentheses.Choice(false, null)
 
 /** Closing brackets (and the bracket keys' other character) that stay after a space typed with the space key (report A). */
-private val KEPT_AFTER_TYPED_SPACE = setOf('('.code, ')'.code, ']'.code, '}'.code, '»'.code)
+private val KEPT_AFTER_TYPED_SPACE = setOf('('.code, ']'.code, '}'.code, '»'.code)
 
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */

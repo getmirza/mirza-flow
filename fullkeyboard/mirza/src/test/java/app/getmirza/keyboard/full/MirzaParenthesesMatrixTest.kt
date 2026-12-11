@@ -198,9 +198,8 @@ class MirzaParenthesesMatrixTest {
         val ordinary = field.ordinaryText
         val textKind = field.textKind
         val code = set.page == Page.CODE
-        val swapped = rtlKeys && textKind && !field.address && !code && set.how != How.TEXT
-        val openShown = if (swapped) ')' else '('
-        val closeShown = if (swapped) '(' else ')'
+        val openShown = '('
+        val closeShown = ')'
         try { pressRoad(set, openShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val marked = ParenModel.marked(place.prefix, rtlKeys, ordinary, set.page == Page.CODE, word.text)
         if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
@@ -260,8 +259,8 @@ class MirzaParenthesesMatrixTest {
                     for (word in ParenModel.Word.entries) {
                         openField(field); kb.field.appReplace(place.prefix); kb.idle()
                         val textKey = set.how == How.TEXT
-                        val openShown = if (textKey) '(' else ')'
-                        val closeShown = if (textKey) ')' else '('
+                        val openShown = '('
+                        val closeShown = ')'
                         pressRoad(set, openShown)
                         if (!typeWord(word)) { f.check(false) { "${cfg.name} | ${set.name} | $field | $place | $word | the swipe wrote no word" }; continue }
                         pressRoad(set, closeShown)

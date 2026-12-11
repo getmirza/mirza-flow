@@ -62,7 +62,7 @@ class MirzaParenPersianKeysTest {
     @Test
     fun `persian labels write a stored pair around a persian name`() {
         letters("fa")
-        kb.type("سلام"); kb.space(); symbol(')'); kb.type("مهدی"); symbol('(')
+        kb.type("سلام"); kb.space(); symbol('('); kb.type("مهدی"); symbol(')')
 
         val text = "سلام (مهدی)"
         assertText(text)
@@ -72,7 +72,7 @@ class MirzaParenPersianKeysTest {
     }
 
     @Test
-    fun `persian opening label at empty field and after newline writes U+0028`() {
+    fun `persian closing label at the start of a line opens`() {
         letters("fa"); symbol(')')
         assertText("(")
 
@@ -88,13 +88,13 @@ class MirzaParenPersianKeysTest {
 
     @Test
     fun `persian opening label after a word never performs deleted case 14b`() {
-        kb.field.appReplace("سلام (مهدی"); kb.idle(); letters("fa"); symbol(')')
+        kb.field.appReplace("سلام (مهدی"); kb.idle(); letters("fa"); symbol('(')
         assertText("سلام (مهدی(")
     }
 
     @Test
     fun `persian closing label right after a word writes U+0029`() {
-        letters("fa"); kb.type("سلام"); symbol('(')
+        letters("fa"); kb.type("سلام"); symbol(')')
         assertText("سلام)")
     }
 
@@ -127,10 +127,10 @@ class MirzaParenPersianKeysTest {
 
     @Test
     fun `backspace removes the persian key bracket and its own mark only`() {
-        letters("fa"); symbol('('); kb.backspace()
+        letters("fa"); symbol(')'); kb.backspace()
         assertText("")
 
-        letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol(')')
+        letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol('(')
         assertText("hello سلام (\u200F")
         kb.backspace()
         assertText("hello سلام ")

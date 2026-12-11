@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
  * Spec پ۱۴ guard (owner, 3 Dec: "again!!"): every way the keyboard can type «(» or «)» follows the same rule. Rule
  * changed by the owner on 4 Dec 2026 (an owner-driven change, not a weakening; it replaces the 3 Dec rule "either key
  * opens or closes by the text before it", which the owner found unpredictable): every key writes the bracket it
- * shows. On Persian and Arabic pages of ordinary text, non-text bracket roads write the other character. Each road is
+ * shows. Each road is
  * checked in two places, after «سل » and inside an open bracket after «(سل», proving the result does not depend on the
  * text before the cursor. The walk covers the letters and every symbols page of both languages (each key's character, its
  * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
@@ -114,10 +114,8 @@ class MirzaParenthesesPathsTest {
         road.type()
         val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
             ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        // Text keys are committed unchanged. Other roads swap only on right-to-left keys in ordinary text, off code page.
-        val textKey = road.name.contains("text key")
-        val swapped = rtlPage && ordinary && !page.name.endsWith("code page") && !textKey
-        val expected = MirzaParentheses.written(road.shown.code, swapped).toChar()
+        // Every road writes what its key shows (owner, 11 Dec 2026); neither place here is the start of a line.
+        val expected = road.shown
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }
