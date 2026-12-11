@@ -171,6 +171,7 @@ class AccountScreen(
                 api.auth.signOut()
                 OfflineDictations.clear(activity) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 OfflineFallbackDownloads.onSignOut(activity)
+                RemoteDocs.clear(activity)
                 Monitoring.event("sign_out")
                 credit = null
                 drawProfile()

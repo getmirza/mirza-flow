@@ -26,7 +26,8 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
 
     init {
         outputs.addListener(listener)
-        panel.onNewTitle = ::rename
+        // An entry only in the account has no file name here to change.
+        if (!RemoteDocs.isRemote(id)) panel.onNewTitle = ::rename
     }
 
     /** «عنوان تازه»: renames the recording or source, then the page reads its name again. */
@@ -46,6 +47,16 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
             val markdown = outputs.textUri(id)?.let { TextFiles.read(activity, it) }
             val withNotes = !reviews.load(id).isEmpty()
             main.post { if (!activity.isDestroyed) panel.update(id, markdown, withNotes = withNotes) }
+        }
+    }
+
+    override fun text(title: String, text: String) {
+        if (!RemoteDocs.isRemote(id) || io.isShutdown) return
+        io.execute {
+            runCatching { RemoteDocs.keep(activity, id, title, text) }
+                .onFailure { Report.problem("remote_text_not_kept", it.message ?: it::class.java.simpleName, it) }
+            outputs.textArrived(id)
+            main.post { if (!activity.isDestroyed) refresh() }
         }
     }
 

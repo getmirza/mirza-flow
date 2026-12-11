@@ -106,6 +106,9 @@ interface OutputsRow {
     /** Draws the row again from the file as it is now; the page calls it after every load. */
     fun refresh()
 
+    /** The page has the file's text: a row for a file that is only in the account keeps it to work on. */
+    fun text(title: String, text: String) {}
+
     /** The page is closing: stop listening for outputs. */
     fun release()
 }

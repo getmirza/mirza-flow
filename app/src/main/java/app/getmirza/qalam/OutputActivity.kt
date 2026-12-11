@@ -187,6 +187,7 @@ class OutputActivity : Activity() {
             val recording = RecordingLibrary(this).get(id)
             val name = recording?.let { FileMeta.title(it.name, Prefs(this).usesJalali(), madeSec = it.createdSec) }
                 ?: Sources.get(this).get(id)?.title
+                ?: RemoteDocs.title(this, id)
             val uri = FileOutputs.get(this).textUri(id)
             val doc = uri?.let { TextFiles.read(this, it) }
             val output = doc?.let {

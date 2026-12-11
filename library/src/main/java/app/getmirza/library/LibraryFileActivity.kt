@@ -317,7 +317,7 @@ class LibraryFileActivity : Activity() {
             contentDescription = if (soon) "$label — ${tr("به‌زودی", "soon")}" else label
         }
         // No summary yet: it is made from «+ پردازش» (the outputs row) or comes by itself after the text.
-        val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگهٔ «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
+        val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگه‌ی «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
         tabsBox.addView(tab(tr("متن", "Text"), selectedTab == 0, false) { selectTab(0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { if (summaryHere) selectTab(1) else noSummary() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         tabsBox.addView(tab(tr("بپرس", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -419,7 +419,7 @@ class LibraryFileActivity : Activity() {
         shown = null
         stateBox.visibility = View.GONE
         when (outcome) {
-            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()) }
+            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()); outputsRow?.text(file.title, outcome.text.spoken) }
             is TextOutcome.NotReady -> {
                 if (outcome.state == TextState.FAILED) state(failedWords(outcome.reason), error = true)
                 else {

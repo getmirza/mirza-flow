@@ -171,11 +171,13 @@ class FileOutputs private constructor(context: Context) {
 
     /** The text file of file [id] (a recording's or a source's), or null when it has none (yet) or is gone. */
     fun textUri(id: Long): Uri? {
+        if (RemoteDocs.isRemote(id)) return RemoteDocs.uri(app, id)
         library.get(id)?.let { return LibraryTranscriber.get(app).job(it).mdUri?.let(Uri::parse) }
         return Sources.get(app).get(id)?.mdUri?.let(Uri::parse)
     }
 
-    private fun exists(id: Long) = library.get(id) != null || Sources.get(app).get(id) != null
+    private fun exists(id: Long) =
+        if (RemoteDocs.isRemote(id)) RemoteDocs.uri(app, id) != null else library.get(id) != null || Sources.get(app).get(id) != null
 
     /** After a restart: queued outputs go back to the scheduler (asking twice is harmless). */
     fun resumeUnfinished() {
