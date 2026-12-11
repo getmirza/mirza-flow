@@ -154,6 +154,11 @@ class OutputsPanel(
     /** True while a summary for this file is being made. */
     fun summaryPending(): Boolean = id?.let { outputs.pending(it).any { p -> p.key == OutputKind.SUMMARY.id && p.error == null } } == true
 
+    /** The summary asked for and not here yet, if any. */
+    fun summaryJob(): PendingOutput? = id?.let { outputs.pending(it).firstOrNull { p -> p.key == OutputKind.SUMMARY.id } }
+
+    fun makeSummary() = make(OutputRequest(OutputKind.SUMMARY))
+
     // ---- The buttons --------------------------------------------------------------------------------
 
     private enum class Style { READY, WORKING, FAILED, ACTION, IDLE }
