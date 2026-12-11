@@ -1532,6 +1532,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             return super.revertLastWord() // with nothing to revert, the engine sends one backspace
         }
         val restoring = length > 0
+        if (restoring) revertedAtMs = SystemClock.elapsedRealtime()
         val typed = lastWord.typed
         val written = lastWord.text
         val typedFromKeys = lastWord.typedFromKeys
@@ -1646,6 +1647,29 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun mirzaBracketKeyMeaning(primaryCode: Int): Int =
         if (MirzaParentheses.isBracket(primaryCode) && bracketKey != 0) bracketKey else primaryCode
+
+    /** When the engine last undid a correction, and when [MirzaBracketDiagnostic.EVENT] was last sent (0: never). */
+    private var revertedAtMs = 0L
+    private var bracketNotJoinedAtMs = 0L
+
+    override fun mirzaBracketNotJoined(
+        before: CharSequence, wasPredicting: Boolean, lastKeyWasSpace: Boolean, autoCorrectOn: Boolean,
+        plainSeparators: Boolean, swapPunctuationAndSpace: Boolean,
+    ) {
+        if (keepsNothing()) return
+        val now = SystemClock.elapsedRealtime()
+        if (bracketNotJoinedAtMs != 0L && now - bracketNotJoinedAtMs < MirzaBracketDiagnostic.MIN_GAP_MS) return
+        bracketNotJoinedAtMs = now
+        val info = currentInputEditorInfo
+        Monitoring.event(
+            MirzaBracketDiagnostic.EVENT,
+            MirzaBracketDiagnostic.props(
+                before, wasPredicting, lastKeyWasSpace, autoCorrectOn, plainSeparators, swapPunctuationAndSpace,
+                info?.inputType ?: 0, info?.packageName,
+                revertedAtMs != 0L && now - revertedAtMs < MirzaBracketDiagnostic.REVERT_WINDOW_MS,
+            ),
+        )
+    }
 
     /** Ali and the owner, 11 Dec 2026: the other closing brackets join the word before a space, as «)» does. */
     override fun mirzaClosingBracketJoins(separatorKey: Int): Boolean = MirzaParentheses.onlyCloses(separatorKey)

@@ -1007,6 +1007,20 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
             mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
           }
           handledOutputToInputConnection = true;
+        } else if (closingParen) {
+          // Mirza (11 Dec 2026): a closing bracket after a space that stays where it is; the reason is reported.
+          final CharSequence before = ic.getTextBeforeCursor(3, 0);
+          int at = before == null ? -1 : before.length() - 1;
+          while (at >= 0 && (before.charAt(at) == '\u200F' || before.charAt(at) == '\u200E')) at--;
+          if (at >= 0 && before.charAt(at) == ' ') {
+            mirzaBracketNotJoined(
+                before,
+                wasPredicting,
+                mLastSpaceTimeStamp != NEVER_TIME_STAMP,
+                isAutoCorrect(),
+                mirzaPlainSeparators(),
+                mSwapPunctuationAndSpace);
+          }
         }
       }
     } else {
@@ -1074,6 +1088,15 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   protected boolean mirzaClosingBracketJoins(int separatorKey) {
     return separatorKey == ')';
   }
+
+  /** Mirza: a closing bracket typed after a space did not join the word before it; [before] is at most 3 chars. */
+  protected void mirzaBracketNotJoined(
+      @NonNull CharSequence before,
+      boolean wasPredicting,
+      boolean lastKeyWasSpace,
+      boolean autoCorrectOn,
+      boolean plainSeparators,
+      boolean swapPunctuationAndSpace) {}
 
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {
