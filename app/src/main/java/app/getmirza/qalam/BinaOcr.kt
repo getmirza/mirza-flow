@@ -22,7 +22,7 @@ import kotlin.math.round
 class BinaOcr(dir: File, threads: Int = 4, private val batch: Int = 8) : Closeable {
     private class Detector(val session: OrtSession, val threshold: Float, val heightFactor: Double)
 
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = OrtEnvironment.getEnvironment().apply { setTelemetry(false) } // nothing about the user leaves the phone
     private val alphabet = alphabet(File(dir, "vocab.json").readText())
     private val opened = ArrayList<OrtSession>()
     private val detectors: List<Detector>
