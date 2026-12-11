@@ -216,7 +216,7 @@ class ScanEditActivity : Activity() {
                     android.widget.Toast.makeText(this, tr("«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", "“${it.title}” was saved in the library; its text will arrive by itself."), android.widget.Toast.LENGTH_LONG).show()
                     setResult(RESULT_OK)
                     // To the document itself: its PDF and photos can be shared now, before any text.
-                    startActivity(SourceActivity.intent(this, it.id))
+                    startActivity(app.getmirza.library.LibraryFileActivity.intent(this, "source:${it.id}"))
                     finish()
                 }.onFailure {
                     AppLog.e("scan", "save failed", it)

@@ -69,6 +69,9 @@ interface LibraryHost {
     /** Opens or shares the original file ([FileInfo.original]). */
     fun showOriginal(activity: Activity, key: String) {}
 
+    /** Shows [markdown] in [view]. An app with a Markdown reader draws headings, lists and tables; else as written. */
+    fun showMarkdown(view: android.widget.TextView, markdown: String) { view.text = markdown }
+
     /** Whether dates are written in the Jalali calendar. */
     fun jalali(): Boolean
 

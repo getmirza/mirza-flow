@@ -155,6 +155,33 @@ object TextLogic {
     fun fromPlain(text: String): List<TextSegment> =
         text.split(Regex("\\r?\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.map { TextSegment(null, null, it) }
 
+    /**
+     * The paragraphs of a document back as one Markdown text. [fromPlain] dropped the empty lines, so: rows of a
+     * table and items of a list stay on neighbouring lines, everything else is a paragraph of its own. Every row of
+     * a table gets as many cells as its widest one, because a reader drops the cells the first row does not have
+     * (text read from a page often has a short first row).
+     */
+    fun markdown(segments: List<TextSegment>): String {
+        val list = Regex("^(?:[-*+]|[0-9۰-۹]+[.)]) .*")
+        val blocks = ArrayList<ArrayList<String>>()
+        var lastKind = 0
+        segments.forEach { s ->
+            val kind = when { s.text.startsWith("|") -> 1; list.matches(s.text) -> 2; else -> 0 }
+            if (kind != 0 && kind == lastKind) blocks.last() += s.text else blocks += arrayListOf(s.text)
+            lastKind = kind
+        }
+        return blocks.joinToString("\n\n") { block -> (if (block[0].startsWith("|")) evenTable(block) else block).joinToString("\n") }
+    }
+
+    private fun evenTable(rows: List<String>): List<String> {
+        val cells = rows.map { it.removePrefix("|").removeSuffix("|").split(Regex("(?<!\\\\)\\|")) }
+        val widest = cells.maxOf { it.size }
+        return cells.map { row ->
+            val rule = row.all { it.trim().matches(Regex(":?-+:?")) }
+            "|" + (row + List(widest - row.size) { if (rule) "---" else " " }).joinToString("|") + "|"
+        }
+    }
+
     /** "16:20" (or "1:05:00" from an hour on): the recording clock, as everywhere in the app. */
     fun clock(ms: Long): String = Dates.clock(ms.coerceAtLeast(0))
 

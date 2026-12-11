@@ -15,10 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
-import io.noties.markwon.core.MarkwonTheme
-import io.noties.markwon.ext.tables.TablePlugin
 import java.util.concurrent.Executors
 
 /**
@@ -45,13 +42,7 @@ class SourceActivity : Activity() {
     private lateinit var bodyView: TextView
 
     private val markwon by lazy {
-        Markwon.builder(this)
-            .usePlugin(TablePlugin.create(this))
-            .usePlugin(object : AbstractMarkwonPlugin() {
-                override fun configureTheme(builder: MarkwonTheme.Builder) {
-                    builder.headingBreakHeight(0).headingTextSizeMultipliers(floatArrayOf(1.3f, 1.18f, 1.08f, 1f, 1f, 1f))
-                }
-            }).build()
+        ReadingMarkdown.create(this)
     }
     private val changed: () -> Unit = { main.post { if (!isDestroyed) load() } }
 

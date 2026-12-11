@@ -172,6 +172,10 @@ class AppLibraryHost(context: Context) : LibraryHost {
     }
 
     /** «خروجی»: PDF, picture, audio, a text file, then the original file ([TextExport]). */
+    override fun showMarkdown(view: android.widget.TextView, markdown: String) {
+        ReadingMarkdown.show(view, markdown)
+    }
+
     override fun export(activity: Activity, key: String, title: String, text: String) {
         Thread {
             val original = originalItems(activity, key)
