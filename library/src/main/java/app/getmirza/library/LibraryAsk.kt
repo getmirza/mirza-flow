@@ -66,6 +66,24 @@ object AskJson {
     /** At most this many earlier turns go with a question (the server keeps the last few). */
     const val HISTORY_TURNS = 6
     private const val TURN_CHARS = 1500
+    private const val SENTENCE_CHARS = 6000
+
+    /** [text] in pieces of at most [SENTENCE_CHARS], cut at a space when there is one. */
+    internal fun chunks(text: String): List<String> {
+        if (text.length <= SENTENCE_CHARS) return listOf(text)
+        val out = ArrayList<String>()
+        var from = 0
+        while (from < text.length) {
+            var to = minOf(from + SENTENCE_CHARS, text.length)
+            if (to < text.length) {
+                val sp = text.lastIndexOf(' ', to)
+                if (sp > from + SENTENCE_CHARS / 2) to = sp + 1
+            }
+            out += text.substring(from, to)
+            from = to
+        }
+        return out
+    }
 
     /**
      * [thread]: the saved conversation the question belongs to, with the ids the phone made for the question and its
@@ -83,7 +101,12 @@ object AskJson {
                 if (!sentences.isNullOrEmpty()) {
                     body.put("title", scope.title)
                     body.put("sentences", JSONArray().apply {
-                        sentences.forEach { s -> put(JSONObject().put("text", s.text).apply { s.startMs?.let { put("start_ms", it) } }) }
+                        sentences.forEach { s ->
+                            // The account takes at most SENTENCE_CHARS per sentence; a long unbroken text goes in pieces.
+                            chunks(s.text).forEachIndexed { i, part ->
+                                put(JSONObject().put("text", part).apply { if (i == 0) s.startMs?.let { put("start_ms", it) } })
+                            }
+                        }
                     })
                 } else if (scope.serverId != null) {
                     body.put("source_id", scope.serverId)
