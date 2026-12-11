@@ -335,10 +335,34 @@ class LibraryFileActivity : Activity() {
         tabsBox.addView(tab(tr("بپرس", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
+    private var tabShown = 0
+    private val tabContent get() = listOf(body, outputsBox, summaryBox, askBox, askInputBox)
+
+    /** The page slides out toward the side it leaves by, then the next one slides in from the other side. */
     private fun selectTab(n: Int) {
-        val before = selectedTab
+        val step = n - selectedTab
+        tabContent.forEach { it.animate().cancel(); it.translationX = 0f; it.alpha = 1f }
+        val leaving = tabContent.filter { it.visibility == View.VISIBLE }
+        if (step == 0 || scroll.width == 0 || leaving.isEmpty()) { applyTab(n); return }
         selectedTab = n
-        val entering = listOf(body, outputsBox, summaryBox, askBox, askInputBox).filter { it.visibility != View.VISIBLE }
+        drawTabs()
+        val rtl = appLayoutDirection == View.LAYOUT_DIRECTION_RTL
+        val dir = (if (rtl) -1 else 1) * Integer.signum(step)
+        leaving.forEachIndexed { i, v ->
+            val a = v.animate().translationX(-dir * scroll.width * 0.3f).alpha(0f).setDuration(130)
+            a.withEndAction {
+                v.translationX = 0f; v.alpha = 1f
+                if (i == 0 && selectedTab == n) applyTab(n)
+            }
+            a.start()
+        }
+    }
+
+    private fun applyTab(n: Int) {
+        val before = tabShown
+        tabShown = n
+        selectedTab = n
+        val entering = tabContent.filter { it.visibility != View.VISIBLE }
         drawTabs()
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
@@ -360,12 +384,12 @@ class LibraryFileActivity : Activity() {
     private fun slideIn(views: List<View>, step: Int) {
         if (step == 0 || scroll.width == 0) return
         val rtl = appLayoutDirection == View.LAYOUT_DIRECTION_RTL
-        val from = (if (rtl) -1 else 1) * Integer.signum(step) * scroll.width * 0.35f
+        val from = (if (rtl) -1 else 1) * Integer.signum(step) * scroll.width * 0.3f
         views.forEach { v ->
             v.animate().cancel()
             v.translationX = from
             v.alpha = 0f
-            v.animate().translationX(0f).alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            v.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
     }
 
