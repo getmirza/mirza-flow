@@ -26,6 +26,18 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
 
     init {
         outputs.addListener(listener)
+        panel.onNewTitle = ::rename
+    }
+
+    /** «عنوان تازه»: renames the recording or source, then the page reads its name again. */
+    private fun rename(name: String) {
+        if (io.isShutdown) return
+        val recording = RecordingLibrary(activity).get(id)
+        if (recording != null) {
+            RecordingActions(activity, io).rename(recording, name) { if (it != null) changed() }
+        } else {
+            io.execute { Sources.get(activity).rename(id, name); listener() }
+        }
     }
 
     override fun refresh() {
