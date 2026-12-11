@@ -74,6 +74,18 @@ git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
+# Every new build has its own number (owner, 11 Dec): a published version is never given to different code.
+if [ -f "$DEST/latest.json" ]; then
+  old_version=$(jq -r .latest_version "$DEST/latest.json"); old_code=$(jq -r .version_code "$DEST/latest.json")
+  new_version=$(grep -oP 'versionName = "\K[^"]+' $module/build.gradle.kts)
+  new_code=$(grep -oP 'versionCode = \K[0-9]+' $module/build.gradle.kts)
+  published=$(git rev-parse -q --verify "$(jq -r .commit "$DEST/latest.json")^{commit}" || true)
+  if [ "$published" != "$(git rev-parse HEAD)" ] &&
+     { [ -f "$DEST/$prefix-$new_version.apk" ] || [ "$new_version" = "$old_version" ] || [ "$new_code" -le "$old_code" ]; }; then
+    echo "bump first: $new_version ($new_code) is used or not newer than the published $old_version ($old_code); raise versionName and versionCode in $module/build.gradle.kts" >&2
+    exit 1
+  fi
+fi
 # The shared module's tests (sign-in, dictation, keyboard) run for either app.
 ./gradlew --no-daemon -q -PupdateChannel="$channel" :dictation:testDebugUnitTest :$module:testDebugUnitTest :$module:assembleRelease
 
