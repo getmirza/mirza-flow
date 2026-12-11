@@ -79,9 +79,10 @@ if [ -f "$DEST/latest.json" ]; then
   old_version=$(jq -r .latest_version "$DEST/latest.json"); old_code=$(jq -r .version_code "$DEST/latest.json")
   new_version=$(grep -oP 'versionName = "\K[^"]+' $module/build.gradle.kts)
   new_code=$(grep -oP 'versionCode = \K[0-9]+' $module/build.gradle.kts)
-  if [ "$(jq -r .commit "$DEST/latest.json")" != "$(git rev-parse --short HEAD)" ] &&
-     { [ "$new_version" = "$old_version" ] || [ "$new_code" -le "$old_code" ]; }; then
-    echo "bump first: $new_version ($new_code) is not newer than the published $old_version ($old_code); raise versionName and versionCode in $module/build.gradle.kts" >&2
+  published=$(git rev-parse -q --verify "$(jq -r .commit "$DEST/latest.json")^{commit}" || true)
+  if [ "$published" != "$(git rev-parse HEAD)" ] &&
+     { [ -f "$DEST/$prefix-$new_version.apk" ] || [ "$new_version" = "$old_version" ] || [ "$new_code" -le "$old_code" ]; }; then
+    echo "bump first: $new_version ($new_code) is used or not newer than the published $old_version ($old_code); raise versionName and versionCode in $module/build.gradle.kts" >&2
     exit 1
   fi
 fi
