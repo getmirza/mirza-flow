@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import android.view.inputmethod.EditorInfo
 import app.getmirza.qalam.Monitoring
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
@@ -39,27 +40,78 @@ class MirzaBracketDiagnosticTest {
     fun tearDown() {
         kb.stop()
         Monitoring.errors = null
+        MirzaCodeModeStore.resetForTests()
     }
 
     private fun sent() = events.filter { it.startsWith(MirzaBracketDiagnostic.EVENT) }
 
+    /**
+     * «سلام », a letter typed and deleted, then «)» while the engine wrongly believes a word is being typed: the
+     * bracket is not joined. (Right after the space key it joins whatever the engine believes.)
+     */
+    private fun leaveBracketAfterSpace() {
+        kb.field.appReplace(""); kb.idle()
+        kb.type("سلام"); kb.space(); kb.type("م"); kb.backspace()
+        kb.service.forcePredicting = true
+        kb.press(')'.code)
+        kb.service.forcePredicting = false
+        assertEquals("the bracket is not joined", "سلام )", kb.field.value)
+    }
+
     @Test
-    fun `a closing bracket left after two spaces sends one event with no text in it`() {
+    fun `a closing bracket left after a word and a space sends one event with no text in it`() {
         kb.type("سلام"); kb.space()
         kb.press(')'.code)
+        assertEquals("سلام) ", kb.field.value)
         assertEquals("a joined bracket sends nothing: $events", 0, sent().size)
 
-        kb.field.appReplace("سلام  "); kb.idle()
-        kb.press(')'.code)
-        assertEquals("the bracket is not joined", "سلام  )", kb.field.value)
+        leaveBracketAfterSpace()
         val event = sent().single()
-        assertTrue(event, "letter-space-space" in event)
+        assertTrue(event, "was_predicting=true" in event)
+        assertTrue(event, "letter-letter-space" in event)
         assertTrue(event, "before_len=3" in event)
         assertFalse("no character of the text: $event", event.any { it.code > 0x7F })
+    }
 
+    @Test
+    fun `at most one event in ten seconds, and one again after that`() {
+        leaveBracketAfterSpace()
+        leaveBracketAfterSpace()
+        assertEquals(1, sent().size)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(MirzaBracketDiagnostic.MIN_GAP_MS))
+        leaveBracketAfterSpace()
+        assertEquals(2, sent().size)
+    }
+
+    @Test
+    fun `private mode sends no event`() {
+        kb.service.privateMode(true)
+        leaveBracketAfterSpace()
+        assertEquals(events.toString(), 0, sent().size)
+    }
+
+    @Test
+    fun `a bracket that is not expected to join sends no event`() {
+        // two spaces: the person put the bracket apart
         kb.field.appReplace("سلام  "); kb.idle()
         kb.press(')'.code)
-        assertEquals("at most one event in 10 s", 1, sent().size)
+        assertEquals("سلام  )", kb.field.value)
+        // an empty pair
+        kb.field.appReplace(""); kb.idle()
+        kb.press('('.code); kb.space(); kb.press(')'.code)
+        assertEquals("( )", kb.field.value)
+        // code mode: every separator stays where it is typed
+        kb.open(EditorInfo().apply { packageName = "com.example.chat"; inputType = EditorInfo.TYPE_CLASS_TEXT })
+        kb.field.appReplace(""); kb.idle()
+        kb.press(MirzaCodeKeys.CODE_PAGE)
+        kb.tap(kb.topBar.view, MirzaCodeChipView.name(false))
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        "foo(".forEach { kb.press(it.code) }; kb.space(); kb.press('a'.code); kb.space(); kb.press('b'.code); kb.backspace()
+        kb.service.forcePredicting = true
+        kb.press(')'.code)
+        kb.service.forcePredicting = false
+        assertEquals("foo( a )", kb.field.value)
+        assertEquals(events.toString(), 0, sent().size)
     }
 
     @Test

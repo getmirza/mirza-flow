@@ -1654,7 +1654,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun mirzaBracketNotJoined(
         before: CharSequence, wasPredicting: Boolean, lastKeyWasSpace: Boolean, autoCorrectOn: Boolean,
-        plainSeparators: Boolean, swapPunctuationAndSpace: Boolean,
+        swapPunctuationAndSpace: Boolean,
     ) {
         if (keepsNothing()) return
         val now = SystemClock.elapsedRealtime()
@@ -1664,15 +1664,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         Monitoring.event(
             MirzaBracketDiagnostic.EVENT,
             MirzaBracketDiagnostic.props(
-                before, wasPredicting, lastKeyWasSpace, autoCorrectOn, plainSeparators, swapPunctuationAndSpace,
+                before, wasPredicting, lastKeyWasSpace, autoCorrectOn, swapPunctuationAndSpace,
                 info?.inputType ?: 0, info?.packageName,
                 revertedAtMs != 0L && now - revertedAtMs < MirzaBracketDiagnostic.REVERT_WINDOW_MS,
             ),
         )
     }
 
-    /** Ali and the owner, 11 Dec 2026: the other closing brackets join the word before a space, as «)» does. */
-    override fun mirzaClosingBracketJoins(separatorKey: Int): Boolean = MirzaParentheses.onlyCloses(separatorKey)
+    /**
+     * Ali and the owner, 11 Dec 2026: the other closing brackets join the word before a space, as «)» does. Only in
+     * ordinary text: a password or another non-text field keeps every bracket where it is typed.
+     */
+    override fun mirzaClosingBracketJoins(separatorKey: Int): Boolean =
+        MirzaParentheses.onlyCloses(separatorKey) && fieldDigits.field.kind == FieldKind.TEXT
 
     /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
     private var bracketKey = 0
@@ -1685,7 +1689,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * («سلام )» → «سلام) »; [mirzaClosingBracketJoins]). An opening parenthesis stays after a typed space.
      */
     override fun isSpaceSwapCharacter(primaryCode: Int): Boolean =
-        !(spaceTyped && primaryCode in KEPT_AFTER_TYPED_SPACE) && super.isSpaceSwapCharacter(primaryCode)
+        !(spaceTyped && (primaryCode in KEPT_AFTER_TYPED_SPACE || (MirzaParentheses.isClosing(primaryCode) && !mirzaClosingBracketJoins(primaryCode)))) &&
+            super.isSpaceSwapCharacter(primaryCode)
 
     /**
      * The direction mark a bracket key's bracket takes ([meaningChoice]): none on the code page or in code mode.

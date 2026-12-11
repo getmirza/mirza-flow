@@ -20,6 +20,9 @@ keys; the owner rejected it. Tests: `MirzaParenPersianKeysTest`, `MirzaParenthes
 The same holds for «[ ]», «{ }» and the guillemets (Ali and the owner, 11 Dec 2026; `MirzaBracketJoinTest`). «< >»
 take only the direction mark: «>» is also "greater than", an arrow head and the Markdown quote mark, so it does not
 join the word before a space and does not turn into «<» at the start of a line.
+No closing bracket joins in a password or another non-text field, and none joins an opening bracket: an empty pair
+(«( )», «- [ ]») stays as typed. A closing bracket that should have joined and did not sends the event
+`full_bracket_not_joined` (flags and character classes only; `MirzaBracketDiagnosticTest`).
 
 ## Why parentheses go wrong
 

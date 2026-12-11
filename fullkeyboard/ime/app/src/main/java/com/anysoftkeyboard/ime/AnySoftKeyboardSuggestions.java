@@ -1007,20 +1007,16 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
             mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
           }
           handledOutputToInputConnection = true;
-        } else if (closingParen) {
-          // Mirza (11 Dec 2026): a closing bracket after a space that stays where it is; the reason is reported.
+        } else if (closingParen && !mirzaPlainSeparators() && hasSpaceToJoin(ic, true)) {
+          // Mirza (11 Dec 2026): a closing bracket that should have joined the word before the space and did not;
+          // the reason is reported.
           final CharSequence before = ic.getTextBeforeCursor(3, 0);
-          int at = before == null ? -1 : before.length() - 1;
-          while (at >= 0 && (before.charAt(at) == '\u200F' || before.charAt(at) == '\u200E')) at--;
-          if (at >= 0 && before.charAt(at) == ' ') {
-            mirzaBracketNotJoined(
-                before,
-                wasPredicting,
-                mLastSpaceTimeStamp != NEVER_TIME_STAMP,
-                isAutoCorrect(),
-                mirzaPlainSeparators(),
-                mSwapPunctuationAndSpace);
-          }
+          mirzaBracketNotJoined(
+              before == null ? "" : before,
+              wasPredicting,
+              mLastSpaceTimeStamp != NEVER_TIME_STAMP,
+              isAutoCorrect(),
+              mSwapPunctuationAndSpace);
         }
       }
     } else {
@@ -1095,7 +1091,6 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       boolean wasPredicting,
       boolean lastKeyWasSpace,
       boolean autoCorrectOn,
-      boolean plainSeparators,
       boolean swapPunctuationAndSpace) {}
 
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
@@ -1126,14 +1121,22 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return ")]}\u00BB".indexOf(joined) >= 0 || isMirzaAutoAttachPunctuation(joined);
   }
 
-  /** [hasSwappableSpaceBeforeCursor]; for a closing parenthesis the punctuation before the space does not matter. */
+  /**
+   * [hasSwappableSpaceBeforeCursor]; for a closing bracket the punctuation before the space does not matter, but an
+   * opening bracket there does: an empty pair («( )», «- [ ]») stays as typed. A direction mark between them is skipped.
+   */
   private static boolean hasSpaceToJoin(@NonNull InputConnection ic, boolean closingParen) {
     if (!closingParen) return hasSwappableSpaceBeforeCursor(ic);
-    final CharSequence before = ic.getTextBeforeCursor(2, 0);
-    return before != null
-        && before.length() >= 2
-        && before.charAt(1) == ' '
-        && !Character.isWhitespace(before.charAt(0));
+    final CharSequence before = ic.getTextBeforeCursor(3, 0);
+    if (before == null) return false;
+    int at = before.length() - 1;
+    if (at < 1 || before.charAt(at) != ' ') return false;
+    char joined = before.charAt(--at);
+    if (joined == '\u200F' || joined == '\u200E') {
+      if (at == 0) return false;
+      joined = before.charAt(--at);
+    }
+    return !Character.isWhitespace(joined) && "([{\u00AB".indexOf(joined) < 0;
   }
 
   private static boolean hasSwappableSpaceBeforeCursor(@NonNull InputConnection ic) {

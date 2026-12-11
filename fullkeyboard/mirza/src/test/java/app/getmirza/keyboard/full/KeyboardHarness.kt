@@ -51,6 +51,9 @@ class KeyboardHarness {
             super.performRestartWordSuggestion(ic)
         }
         fun privateMode(on: Boolean) = setIncognito(on, true)
+        /** The engine believes a word is still being typed (a state seen only as its effect, on a phone). */
+        var forcePredicting = false
+        override fun isCurrentlyPredicting(): Boolean = forcePredicting || super.isCurrentlyPredicting()
         /** The word being typed (the engine's composer). */
         fun typedNow(): String = currentComposedWord.typedWord.toString()
         /** Every answer the engine got when it asked whether it may learn the word just typed or picked. */

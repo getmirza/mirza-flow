@@ -44,7 +44,7 @@ class MirzaBracketJoinTest {
     }
 
     private val pairs = listOf('(' to ')', '[' to ']', '{' to '}', '«' to '»')
-    private val mark = '‏'
+    private val mark = '\u200F'
 
     private fun language() = kb.service.keys().defaultDictionaryLocale.orEmpty().take(2)
 
@@ -154,6 +154,34 @@ class MirzaBracketJoinTest {
             assertText("no second space after $close", "سلام$close$mark ")
             kb.press(close.code)
             assertText("the next $close joins too", "سلام$close$mark$close$mark ")
+        }
+    }
+
+    @Test
+    fun `in a password field no bracket joins, and a comma does as before`() {
+        fun password() {
+            kb.open(EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_PASSWORD })
+            kb.field.appReplace(""); kb.idle()
+        }
+        for (close in listOf(')', ']', '}', '»')) {
+            password()
+            "ab".forEach { kb.press(it.code) }; kb.space(); kb.press(close.code)
+            assertText("$close in a password", "ab $close")
+        }
+        password()
+        "ab".forEach { kb.press(it.code) }; kb.space(); kb.press(','.code)
+        assertText("a comma in a password, as before this change", "ab, ")
+    }
+
+    @Test
+    fun `an empty pair of brackets stays as it is typed`() {
+        field()
+        kb.press('-'.code); kb.space(); kb.press('['.code); kb.space(); kb.press(']'.code)
+        assertText("a Markdown task", "- [ ]")
+        for ((open, close) in pairs) for (web in listOf(false, true)) {
+            field(web)
+            kb.type("سلام"); kb.space(); kb.press(open.code); kb.space(); kb.press(close.code)
+            assertEquals("$open $close web=$web: ${points(kb.field.value)}", "سلام $open $close", kb.field.value.replace("$mark", ""))
         }
     }
 
