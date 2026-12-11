@@ -74,7 +74,7 @@ object ScanSaver {
         val upright = ScanPhotos.loadUpright(page.photo, MAX_SIDE) ?: return null
         val scale = upright.bitmap.width.toFloat() / upright.fullWidth
         val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
-        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners).also { upright.bitmap.recycle() } else upright.bitmap
+        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale)).also { upright.bitmap.recycle() } else upright.bitmap
         if (page.rotation == 0) return cut
         return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
             .also { if (it !== cut) cut.recycle() }

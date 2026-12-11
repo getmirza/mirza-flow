@@ -110,4 +110,16 @@ class FileOutputsTest {
         repeat(400) { review = review.addMark(it * 1000L, "یادداشتی نسبتاً بلند برای این‌که اندازه بالا برود") }
         assertTrue(ProcessNotes.format(review)!!.length <= ProcessNotes.MAX_CHARS)
     }
+
+    @Test
+    fun `the server's list adds a processing without a new app, keeping the names already in files`() {
+        assertTrue(ProcessCatalog.load("""[{"id":"meeting_minutes","label_fa":"صورت‌جلسه"},{"id":"action_items","label_fa":"کارها","uses_notes":false},{"id":"bad-id","label_fa":"x"}]"""))
+        assertEquals(listOf("minutes", "action_items"), OutputKind.actions.map { it.id })
+        assertEquals("action_items", OutputRequest.fromKey("action_items")!!.kind.template)
+        assertEquals(OutputRequest(OutputKind.BOOKLET), OutputRequest.fromKey("booklet"))
+        // an answer with nothing usable changes nothing
+        assertFalse(ProcessCatalog.load("[]"))
+        assertFalse(ProcessCatalog.load("not json"))
+        assertEquals(2, OutputKind.actions.size)
+    }
 }

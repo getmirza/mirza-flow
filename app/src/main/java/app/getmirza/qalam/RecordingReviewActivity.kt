@@ -266,6 +266,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         // The bottom section (owner, 3 Nov): what can be done with the file — its outputs and «پردازش» — then the
         // player, together under the text, so the top of the page is the title and the text only.
         panel = OutputsPanel(this)
+        panel.onNewTitle = { name -> item?.let { actions.rename(it, name) { updated -> if (updated != null) { item = updated; bindItem() } } } }
         val player = playerCard()
         bottomSection = if (landscape) {
             root.addView(textColumn, LinearLayout.LayoutParams(0, MATCH, 3f))
