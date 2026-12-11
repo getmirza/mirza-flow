@@ -329,7 +329,7 @@ class LibraryFileActivity : Activity() {
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
         summaryBox.visibility = if (n == 1) View.VISIBLE else View.GONE
-        if (n == 1) summaryText.text = info?.summary.orEmpty()
+        if (n == 1) showMarkdown(summaryText, info?.summary.orEmpty())
         // «پرسش»: the conversation in the page, the box to ask in where the action bar was.
         if (n == 2) ensureAskPanel().update(askScope())
         askBox.visibility = if (n == 2) View.VISIBLE else View.GONE
@@ -457,7 +457,24 @@ class LibraryFileActivity : Activity() {
 
     // ---------------------------------------------------------------- the text
 
+    private fun showMarkdown(view: TextView, markdown: String) {
+        LibraryHost.get()?.showMarkdown(view, markdown) ?: run { view.text = markdown }
+    }
+
     private fun drawText(text: SourceText, file: FileInfo) {
+        // A document (no times, no voices) is one Markdown page; only speech is shown sentence by sentence.
+        if (!text.timed && text.speakers.isEmpty()) {
+            val page = text("", MirzaTokens.Type.body1).apply {
+                setTextIsSelectable(true)
+                textDirection = View.TEXT_DIRECTION_ANY_RTL
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            showMarkdown(page, TextLogic.markdown(text.segments))
+            body.addView(page, LinearLayout.LayoutParams(MATCH, WRAP))
+            updatePlayer()
+            return
+        }
         val order = text.speakers
         val multiple = order.size > 1
         text.segments.forEachIndexed { i, seg ->
@@ -576,7 +593,16 @@ class LibraryFileActivity : Activity() {
         return text?.takeIf { it.isNotBlank() }
     }
 
+    /** Before there is a text, «اشتراک» and «خروجی» hand over the original file: it is ready from the start. */
+    private fun offeredOriginal(): Boolean {
+        val k = key ?: return false
+        if (!shown?.plain.isNullOrBlank() || info?.original == null) return false
+        host?.showOriginal(this, k) ?: return false
+        return true
+    }
+
     private fun share() {
+        if (offeredOriginal()) return
         val text = plainOrTell() ?: return
         Monitoring.event("library_share", emptyMap())
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, info?.title), null))
@@ -594,6 +620,7 @@ class LibraryFileActivity : Activity() {
     /** «خروجی»: what the open tab shows (the text, or the summary on its tab), in the form the user picks. */
     private fun export() {
         val summary = info?.summary?.takeIf { selectedTab == 1 && it.isNotBlank() }
+        if (summary == null && offeredOriginal()) return
         val text = summary ?: plainOrTell() ?: return
         Monitoring.event("library_export", mapOf("tab" to if (summary != null) "summary" else "text"))
         val k = key ?: return

@@ -128,6 +128,10 @@ class Sources private constructor(context: Context) {
     fun get(id: Long): SourceItem? = store.get(id)
     fun isWorking(id: Long) = id in running
 
+    /** The page a document being read on this phone is at (from 1) and its page count; null when it is not. */
+    fun phoneReading(id: Long): Pair<Int, Int>? = onPhone[id]
+    private val onPhone = ConcurrentHashMap<Long, Pair<Int, Int>>()
+
     /** A pasted or shared link. Null when there is no web address in [text]. */
     fun addLink(text: String): SourceItem? {
         val link = SourceLinks.firstUrl(text) ?: return null
@@ -206,8 +210,78 @@ class Sources private constructor(context: Context) {
         if (item.done) return
         // A retry after a stop starts a fresh server task (the user asked); waiting or running ones keep theirs.
         store.save(item.copy(queued = true, error = null, taskUid = if (item.error != null) null else item.taskUid))
-        SourceWorker.enqueue(app, id)
+        SourceWorker.enqueue(app, id, anyNetwork = store.get(id)?.let { shouldReadOnPhone(it) } == true)
         notifyChanged()
+    }
+
+    /** A picture or PDF the phone could read itself: no server task exists for it (a paid one is waited for). */
+    fun isPhoneReadable(item: SourceItem): Boolean =
+        item.kind == SourceKind.DOCUMENT && item.taskUid == null && !item.done && OcrPages.canRead(item.mime)
+
+    /** The server reads when it can (it is more accurate); the phone when signed out or offline. */
+    private fun shouldReadOnPhone(item: SourceItem): Boolean =
+        isPhoneReadable(item) && OcrModel.isReady(app) && (!MirzaApi(Prefs(app)).auth.isSignedIn || !OcrPages.isOnline(app))
+
+    /** The model just arrived: files that waited for internet or for sign-in are read now. */
+    fun readWaitingOnPhone() {
+        store.all().filter { it.id !in running && shouldReadOnPhone(it) }.forEach {
+            store.update(it.id) { s -> s.copy(queued = true, error = null) }
+            SourceWorker.enqueue(app, it.id, anyNetwork = true, policy = ExistingWorkPolicy.REPLACE)
+        }
+        notifyChanged()
+    }
+
+    /**
+     * Reads a picture or PDF with [BinaOcr] and saves the text like the server's. Each page's text is kept as it is
+     * read, so a long file goes on from where it was after Android stops the job.
+     */
+    private fun readOnPhone(item: SourceItem): LibraryTranscriber.Outcome = synchronized(phoneLock) {
+        val id = item.id
+        // Another run may have finished it while this one waited for its turn.
+        if (store.get(id)?.done != false) return LibraryTranscriber.Outcome.DONE
+        val file = File(item.file ?: return fail(id, tr("فایل پیدا نشد.", "File not found."), "no_file"))
+        val pagesDir = File(files, "$id.ocr")
+        val started = System.currentTimeMillis()
+        fun saved(i: Int) = File(pagesDir, "$i.txt")
+        var engine: BinaOcr? = null
+        var later = false
+        try {
+            pagesDir.mkdirs()
+            val count = OcrPages.forEach(file, item.mime!!, { !saved(it).exists() }) { i, count, pixels ->
+                if (later || store.get(id) == null) return@forEach
+                // Android gives one job about ten minutes: stop before that and queue the rest.
+                if (System.currentTimeMillis() - started > MAX_RUN_MS) { later = true; return@forEach }
+                onPhone[id] = i + 1 to count
+                notifyChanged()
+                val ocr = engine ?: BinaOcr(OcrModel.dir(app), Runtime.getRuntime().availableProcessors().coerceIn(1, 4)).also { engine = it }
+                val text = ocr.read(pixels())
+                val tmp = File(pagesDir, "$i.tmp")
+                tmp.writeText(text)
+                tmp.renameTo(saved(i))
+            }
+            if (store.get(id) == null) {
+                pagesDir.deleteRecursively()
+                return LibraryTranscriber.Outcome.STOPPED
+            }
+            if (later) {
+                SourceWorker.enqueue(app, id, anyNetwork = true, policy = ExistingWorkPolicy.APPEND_OR_REPLACE)
+                return LibraryTranscriber.Outcome.STOPPED
+            }
+            val text = (0 until count).joinToString("\n\n") { saved(it).readText() }.trim()
+            Monitoring.event("source_read_on_phone", mapOf("pages" to count, "ms" to (System.currentTimeMillis() - started), "chars" to text.length))
+            val outcome = if (text.isBlank()) fail(id, tr("متنی در آن پیدا نشد.", "No text was found in it."), "empty_on_phone")
+                else finish(item, text, null, MirzaApi(Prefs(app)), readOnPhone = true)
+            pagesDir.deleteRecursively()
+            outcome
+        } catch (e: Throwable) {
+            if (store.get(id) == null) return LibraryTranscriber.Outcome.STOPPED // deleted while being read
+            // Out of memory and a missing native library are errors, not exceptions: both must end in words.
+            Report.problem("ocr_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString(), "mime" to item.mime.orEmpty()))
+            fail(id, tr("روی گوشی خوانده نشد. دوباره امتحان کنید.", "The phone couldn't read it. Try again."), "ocr_failed")
+        } finally {
+            engine?.close()
+            onPhone.remove(id)
+        }
     }
 
     /** After sign-in or a restart: sources that waited for an account, or were queued, continue. */
@@ -229,6 +303,7 @@ class Sources private constructor(context: Context) {
         // Stop its reading first, so a running attempt cannot save it back.
         WorkManager.getInstance(app).cancelUniqueWork("source-$id")
         item.file?.let { File(it).delete() }
+        File(files, "$id.ocr").deleteRecursively()
         item.mdUri?.let { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         (listOfNotNull(item.pdfUri) + item.pageUris).forEach { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         runCatching { LibraryDb.get(app).forgetKey("source:$id") }
@@ -265,6 +340,7 @@ class Sources private constructor(context: Context) {
             val text = start.file?.let { File(it).readText() }.orEmpty()
             return if (text.isBlank()) fail(start.id, tr("این فایل متنی خالی است.", "This text file is empty."), "empty") else finish(start, text, null, MirzaApi(Prefs(app)))
         }
+        if (shouldReadOnPhone(start)) return readOnPhone(start)
         val api = MirzaApi(Prefs(app))
         if (!api.auth.isSignedIn) return fail(start.id, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
         var item = start
@@ -319,6 +395,12 @@ class Sources private constructor(context: Context) {
                     else -> LibraryTranscriber.Outcome.LATER
                 }
             } catch (e: IOException) {
+                // A server task is already waiting: without internet, wait for it instead of using up the tries
+                // (the job may have been queued to run without internet, for reading on the phone).
+                if (item.taskUid != null && OcrModel.isReady(app) && !OcrPages.isOnline(app)) {
+                    SourceWorker.enqueue(app, item.id, policy = ExistingWorkPolicy.APPEND_OR_REPLACE)
+                    return LibraryTranscriber.Outcome.STOPPED
+                }
                 return LibraryTranscriber.Outcome.LATER
             }
         }
@@ -335,12 +417,16 @@ class Sources private constructor(context: Context) {
     }
 
     /** Writes the text file: its title, where it came from, when it was added, then the text. A long one gets a summary. */
-    private fun finish(old: SourceItem, text: String, serverTitle: String?, api: MirzaApi): LibraryTranscriber.Outcome {
+    private fun finish(old: SourceItem, text: String, serverTitle: String?, api: MirzaApi, readOnPhone: Boolean = false): LibraryTranscriber.Outcome {
         // The record as it is now: the user may have renamed it (their name stays) or deleted it meanwhile.
         val item = store.get(old.id) ?: return LibraryTranscriber.Outcome.STOPPED
+        // A phone read left over from a stopped job never replaces what the server has done or is doing.
+        if (readOnPhone && (item.done || item.taskUid != null)) return LibraryTranscriber.Outcome.STOPPED
         val title = when {
             item.userTitle -> item.title
             serverTitle != null -> TranscriptDoc.safeName(serverTitle).take(80)
+            // Read on the phone: no server call for a name either (the file keeps its own).
+            readOnPhone -> null
             else -> runCatching { api.title(text) }.getOrNull()?.let { TranscriptDoc.safeName(it) }?.takeIf { FileNames.isMeaningful(it) }
         }?.ifBlank { null } ?: item.title
         val at = java.time.Instant.ofEpochSecond(item.createdSec).atZone(java.time.ZoneId.systemDefault())
@@ -349,7 +435,9 @@ class Sources private constructor(context: Context) {
         val markdown = buildString {
             append("# ").append(title).append("\n\n")
             if (origin.isNotBlank()) append("> منبع: ").append(origin).append('\n')
-            append("> افزوده‌شده: ").append(added).append("\n\n")
+            append("> افزوده‌شده: ").append(added).append('\n')
+            if (readOnPhone) append("> ").append(tr("متن روی همین گوشی خوانده شده است.", "The text was read on this phone.")).append('\n')
+            append('\n')
             append(text).append('\n')
         }
         val (uri, _) = TextFiles.create(app, title, markdown)
@@ -361,7 +449,8 @@ class Sources private constructor(context: Context) {
             return LibraryTranscriber.Outcome.STOPPED
         }
         Monitoring.event("source_ready", mapOf("kind" to item.kind.name.lowercase(), "chars" to text.length, "titled" to (title != item.title)))
-        if (text.length >= LibraryTranscriber.SUMMARY_MIN_CHARS && api.auth.isSignedIn) {
+        // A summary costs credit: after the free reading on the phone it waits for the user to ask.
+        if (!readOnPhone && text.length >= LibraryTranscriber.SUMMARY_MIN_CHARS && api.auth.isSignedIn) {
             FileOutputs.get(app).request(done.id, OutputRequest(OutputKind.SUMMARY))
         }
         // Outputs asked for before the text (minutes, study notes) start now.
@@ -384,6 +473,9 @@ class Sources private constructor(context: Context) {
     companion object {
         private const val POLL_MS = 3_000L
         private const val MAX_RUN_MS = 8 * 60_000L
+
+        /** One document at a time on the phone: two engines would double the memory. */
+        private val phoneLock = Any()
 
         /** A picture or document larger than this is not copied (it would fill the phone and the reader limits pages). */
         const val MAX_FILE_BYTES = 50L * 1024 * 1024
@@ -422,13 +514,13 @@ class SourceWorker(context: Context, params: WorkerParameters) : Worker(context,
         private const val KEY_ID = "source_id"
         private const val MAX_ATTEMPTS = 10
 
-        fun enqueue(context: Context, id: Long) {
+        fun enqueue(context: Context, id: Long, anyNetwork: Boolean = false, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
             val request = OneTimeWorkRequest.Builder(SourceWorker::class.java)
                 .setInputData(Data.Builder().putLong(KEY_ID, id).build())
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (anyNetwork) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("source-$id", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("source-$id", policy, request)
         }
     }
 }

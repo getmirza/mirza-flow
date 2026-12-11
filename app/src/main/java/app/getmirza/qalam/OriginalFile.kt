@@ -45,7 +45,7 @@ object OriginalFile {
         val parts = folder.trim('/').split('/').filter { it.isNotBlank() }
         val name = parts.lastOrNull() ?: return ""
         val parent = parts.dropLast(1).joinToString("/")
-        return if (parent.isEmpty()) tr("پوشهٔ «$name»", "folder “$name”") else tr("پوشهٔ «$name» در $parent", "folder “$name” in $parent")
+        return if (parent.isEmpty()) tr("پوشه‌ی «$name»", "folder “$name”") else tr("پوشه‌ی «$name» در $parent", "folder “$name” in $parent")
     }
 
     fun recordingItems(activity: Activity, item: LibraryItem, share: () -> Unit) = listOf(
