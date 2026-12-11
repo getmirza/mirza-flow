@@ -12,8 +12,11 @@ keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a b
 ## The rule in force (owner, 11 Dec 2026, after test build alpha3) — everything below is history where it differs
 
 Each bracket key writes what its label means: «(» U+0028 (opening), «)» U+0029 (closing); the phone mirrors them in
-right-to-left text. No setting, no case 14b. Two exceptions: (1) on the Persian keys the key «)» at the start of a line
-writes U+0028; (2) a closing parenthesis typed after a space joins the word before it, as a comma does. In a line that
+right-to-left text. No setting, no case 14b. Exceptions: (1) on the Persian keys the key «)» at the start of a line
+writes U+0028; (2) on the Persian keys the key «)» after a space writes U+0028 when no parenthesis is still open on
+that line (owner, 11 Dec 2026, test build alpha7: he presses it to open, and «این جا)» was wrong;
+`MirzaParentheses.opensAfterSpace`); (3) when one is open, the closing parenthesis typed after a space closes it and
+joins the word before it, as a comma does. The keyboard looks back at most 200 characters on the line. In a line that
 may be laid out left to right, either bracket after a Persian word takes U+200F after it. Alpha3 had swapped the two
 keys; the owner rejected it. Tests: `MirzaParenPersianKeysTest`, `MirzaParenthesesVisualTest`.
 

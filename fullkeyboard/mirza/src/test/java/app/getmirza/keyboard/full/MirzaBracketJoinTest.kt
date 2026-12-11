@@ -6,7 +6,6 @@ import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,16 +74,37 @@ class MirzaBracketJoinTest {
 
     @Test
     fun `every closing bracket typed after a space joins the word before it`() {
-        for ((_, close) in pairs) {
+        for ((open, close) in pairs) {
             field()
+            kb.field.appReplace("$open"); kb.idle()
             kb.type("سلام"); kb.space(); kb.press(close.code)
-            assertText("Persian keys $close", "سلام$close ")
+            assertText("Persian keys $close", "${open}سلام$close ")
             kb.type("خوبی")
-            assertText("the next word after $close", "سلام$close خوبی")
+            assertText("the next word after $close", "${open}سلام$close خوبی")
 
             field(language = "en")
             kb.type("hello"); kb.space(); kb.press(close.code)
             assertText("English keys $close", "hello$close ")
+        }
+    }
+
+    /**
+     * Owner, 11 Dec 2026, test build alpha7: «الان این جا)» — the key «)» (the Persian opening shape) pressed after a
+     * space with nothing open joined the word as a closing bracket. With nothing of its kind open it opens.
+     */
+    @Test
+    fun `on the persian keys a closing key after a space opens when nothing is open`() {
+        for ((open, close) in pairs) {
+            field()
+            kb.type("این"); kb.space(); kb.type("جا"); kb.space(); kb.press(close.code)
+            assertEquals("$close with nothing open: ${points(kb.field.value)}", "این جا $open", kb.field.value.replace("$mark", ""))
+            kb.type("مثلا"); kb.space(); kb.press(close.code)
+            assertEquals("then $close closes: ${points(kb.field.value)}", "این جا ${open}مثلا$close ", kb.field.value.replace("$mark", ""))
+
+            field()
+            kb.field.appReplace("${open}قبلی$close "); kb.idle()
+            kb.type("جا"); kb.space(); kb.press(close.code)
+            assertEquals("a closed pair before: ${points(kb.field.value)}", "${open}قبلی$close جا $open", kb.field.value.replace("$mark", ""))
         }
     }
 
@@ -144,16 +164,17 @@ class MirzaBracketJoinTest {
 
     @Test
     fun `in a web box a closing bracket joins the word and a space after it is not doubled`() {
-        for ((_, close) in pairs) {
+        for ((open, close) in pairs) {
             field(web = true)
+            kb.field.appReplace("$open$open"); kb.idle()
             kb.type("سلام"); kb.space(); kb.press(close.code)
-            assertText("$close joins", "سلام$close$mark ")
+            assertText("$close joins", "$open${open}سلام$close$mark ")
             // The space key right after the join: the space is there already. Two spaces stopped the next bracket
             // from joining («سلام)‏  )‏»).
             kb.space()
-            assertText("no second space after $close", "سلام$close$mark ")
+            assertText("no second space after $close", "$open${open}سلام$close$mark ")
             kb.press(close.code)
-            assertText("the next $close joins too", "سلام$close$mark$close$mark ")
+            assertText("the next $close joins too", "$open${open}سلام$close$mark$close$mark ")
         }
     }
 
@@ -182,34 +203,6 @@ class MirzaBracketJoinTest {
             field(web)
             kb.type("سلام"); kb.space(); kb.press(open.code); kb.space(); kb.press(close.code)
             assertEquals("$open $close web=$web: ${points(kb.field.value)}", "سلام $open $close", kb.field.value.replace("$mark", ""))
-        }
-    }
-
-    /** The owner's video of test build alpha6 (11 Dec 2026): each place where «)» was left after the space. */
-    @Test
-    fun `a closing parenthesis joins after a correction was undone and after other punctuation`() {
-        fun symbols() = kb.press(KeyCodes.MODE_SYMBOLS)
-        fun back() = kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
-        fun close() { symbols(); kb.press(')'.code) }
-        for (web in listOf(false, true)) {
-            // a word typed again after two backspaces, then a letter typed and deleted
-            field(web)
-            kb.type("سلام"); kb.space(); close(); kb.backspace(); kb.backspace(); kb.idle(400); back()
-            kb.space(); kb.type("م"); kb.backspace(); close(); back()
-            assertFalse("web=$web retyped: «${kb.field.value}»", " )" in kb.field.value)
-
-            // the correction of the word before «)» undone by backspace, then space and «)»
-            field(web)
-            kb.type("سلام"); kb.space(); symbols(); kb.press('('.code); back()
-            kb.type("این"); kb.space(); kb.type("استه"); close(); kb.backspace(); kb.idle(400)
-            kb.space(); kb.press(')'.code); back()
-            assertFalse("web=$web undone: «${kb.field.value}»", " )" in kb.field.value)
-
-            // three «)» after a question mark and a space
-            field(web)
-            kb.type("این"); kb.space(); kb.type("خوب"); symbols(); kb.press('؟'.code)
-            kb.space(); kb.press(')'.code); kb.press(')'.code); kb.press(')'.code); back()
-            assertFalse("web=$web repeated: «${kb.field.value}»", " )" in kb.field.value)
         }
     }
 }

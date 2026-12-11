@@ -3,8 +3,9 @@ package app.getmirza.keyboard.full
 import android.text.InputType
 
 /**
- * A closing bracket typed after a space that did not join the word before it (owner's phone, test build alpha6, 11 Dec
- * 2026: not reproduced elsewhere). The event carries flags and character classes only, never a character of the text.
+ * A closing bracket typed after a space that should have joined the word before it and did not. No such case is known
+ * (the owner's report of 11 Dec 2026 was another rule: [MirzaParentheses.opensAfterSpace]); the event shows one if it
+ * happens. It carries flags and character classes only, never a character of the text.
  */
 internal object MirzaBracketDiagnostic {
     const val EVENT = "full_bracket_not_joined"

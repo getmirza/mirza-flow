@@ -103,7 +103,8 @@ class MirzaParenthesesTest {
         "at the start of a line" to { },
         "after a word" to { persian("سلام") },
         "after a space" to { persian("سلام"); kb.space() },
-        "after «(»" to { persian("سلام"); kb.space(); symbol(')') },
+        "after «(»" to { persian("سلام"); kb.space(); symbol('(') },
+        "after a space inside an open bracket" to { persian("سلام"); kb.space(); symbol('('); persian("خوبی"); kb.space() },
     )
 
     private fun pressedAt(place: () -> Unit, key: Char): Pair<String, String> {
@@ -129,10 +130,11 @@ class MirzaParenthesesTest {
             place()
             val text = kb.field.value
             val before = text.filter { it == '(' || it == ')' }
-            val lineStart = text.isEmpty() || text.endsWith("\n")
+            // It opens at the start of a line, and after a space with nothing open (owner, 11 Dec 2026).
+            val opens = name == "at the start of a line" || name == "after a space"
             symbol(')')
             val after = kb.field.value.filter { it == '(' || it == ')' }
-            assertEquals("$name: «${kb.field.value}»", before + if (lineStart) "(" else ")", after)
+            assertEquals("$name: «${kb.field.value}»", before + if (opens) "(" else ")", after)
         }
     }
 
@@ -207,11 +209,12 @@ class MirzaParenthesesTest {
 
     @Test
     fun `پ۱۴ the keys pressed the other way round write the other parentheses`() {
-        // Predictable, not guessed: the closing key closes even where nothing is open.
+        // Owner, 11 Dec 2026: after a space with nothing open the closing key opens; the opening key always opens.
         val text = bracketsTyped(')', '(')
-        assertEquals(1, text.count { it == po })
-        assertEquals(1, text.count { it == pc })
-        assertTrue("«$text»", text.indexOf(pc) < text.indexOf(po))
+        assertEquals("سلام ${po}خوبی$po", text)
+        // With a bracket open before it, the closing key closes, also when pressed first.
+        kb.field.appReplace("$po", 1); kb.idle()
+        assertEquals("${po}سلام$pc خوبی$po", bracketsTyped(')', '('))
     }
 
     @Test

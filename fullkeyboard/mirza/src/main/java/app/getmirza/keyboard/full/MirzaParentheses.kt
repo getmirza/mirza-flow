@@ -34,6 +34,27 @@ object MirzaParentheses {
     fun openingOf(closing: Int): Int = OPENING[CLOSING.indexOf(closing.toChar())].code
 
     /**
+     * Owner, 11 Dec 2026 (test build alpha7: «این جا)» for an opening parenthesis): on the Persian keys the key «)»
+     * looks like the Persian opening parenthesis. After a space it opens, unless a bracket of its kind is still open
+     * on this line; then it closes and joins the word before the space.
+     */
+    fun opensAfterSpace(before: CharSequence, closing: Int): Boolean {
+        var end = before.length
+        while (end > 0 && (before[end - 1] == RLM || before[end - 1] == LRM)) end--
+        if (end == 0 || before[end - 1] != ' ') return false
+        val open = openingOf(closing).toChar()
+        val close = closing.toChar()
+        var unmatchedCloses = 0
+        for (i in end - 1 downTo 0) {
+            val c = before[i]
+            if (c == '\n' || c == '\r' || c == '\u0085' || c == ' ') break
+            if (c == close) unmatchedCloses++
+            else if (c == open) { if (unmatchedCloses == 0) return false; unmatchedCloses-- }
+        }
+        return true
+    }
+
+    /**
      * An opening bracket or opening quote, by the character's own Unicode class (open punctuation, initial quote):
      * «( [ {», the guillemet U+00AB, the curly quotes, the Arabic ornate U+FD3F. Not by its drawn shape: the key
      * labelled «(» stores U+0028 on every keyboard (owner, 4 Dec), drawn «)» in a right-to-left line. A word swiped right

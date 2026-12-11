@@ -46,23 +46,24 @@ class MirzaBracketDiagnosticTest {
     private fun sent() = events.filter { it.startsWith(MirzaBracketDiagnostic.EVENT) }
 
     /**
-     * «سلام », a letter typed and deleted, then «)» while the engine wrongly believes a word is being typed: the
+     * «(سلام », a letter typed and deleted, then «)» while the engine wrongly believes a word is being typed: the
      * bracket is not joined. (Right after the space key it joins whatever the engine believes.)
      */
     private fun leaveBracketAfterSpace() {
-        kb.field.appReplace(""); kb.idle()
+        kb.field.appReplace("("); kb.idle()
         kb.type("سلام"); kb.space(); kb.type("م"); kb.backspace()
         kb.service.forcePredicting = true
         kb.press(')'.code)
         kb.service.forcePredicting = false
-        assertEquals("the bracket is not joined", "سلام )", kb.field.value)
+        assertEquals("the bracket is not joined", "(سلام )", kb.field.value)
     }
 
     @Test
     fun `a closing bracket left after a word and a space sends one event with no text in it`() {
+        kb.field.appReplace("("); kb.idle()
         kb.type("سلام"); kb.space()
         kb.press(')'.code)
-        assertEquals("سلام) ", kb.field.value)
+        assertEquals("(سلام) ", kb.field.value)
         assertEquals("a joined bracket sends nothing: $events", 0, sent().size)
 
         leaveBracketAfterSpace()
@@ -93,9 +94,9 @@ class MirzaBracketDiagnosticTest {
     @Test
     fun `a bracket that is not expected to join sends no event`() {
         // two spaces: the person put the bracket apart
-        kb.field.appReplace("سلام  "); kb.idle()
+        kb.field.appReplace("(سلام  "); kb.idle()
         kb.press(')'.code)
-        assertEquals("سلام  )", kb.field.value)
+        assertEquals("(سلام  )", kb.field.value)
         // an empty pair
         kb.field.appReplace(""); kb.idle()
         kb.press('('.code); kb.space(); kb.press(')'.code)

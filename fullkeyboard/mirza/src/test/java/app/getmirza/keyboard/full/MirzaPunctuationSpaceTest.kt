@@ -88,25 +88,32 @@ class MirzaPunctuationSpaceTest {
         kb.press('('.code)
         assertEquals("English keys: the key «(» writes U+0028", "سلام (", kb.field.value)
         switchTo("fa")
-        clearField()
+        kb.field.appReplace("(")
+        kb.idle()
         kb.type("سلام")
         kb.space()
         kb.press(')'.code)
-        assertEquals("a closing bracket after a typed space joins the word", "سلام) ", kb.field.value)
+        assertEquals("a closing bracket after a typed space joins the word", "(سلام) ", kb.field.value)
     }
 
     @Test
     fun `a closing parenthesis joins the word whenever a space is before the cursor, as a comma does`() {
         // Owner, 11 Dec 2026: the text decides, not whether the last key was the space key.
         switchTo("fa")
+        kb.field.appReplace("(سلام ")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("(سلام) ", kb.field.value)
+        kb.space()
+        assertEquals("no second space right after the swap", "(سلام) ", kb.field.value)
+        kb.press('،'.code)
+        assertEquals("a comma still joins after it", "(سلام)، ", kb.field.value)
+
+        // Owner, 11 Dec 2026: with nothing open, the key «)» of the Persian keys opens after a space.
         kb.field.appReplace("سلام ")
         kb.idle()
         kb.press(')'.code)
-        assertEquals("سلام) ", kb.field.value)
-        kb.space()
-        assertEquals("no second space right after the swap", "سلام) ", kb.field.value)
-        kb.press('،'.code)
-        assertEquals("a comma still joins after it", "سلام)، ", kb.field.value)
+        assertEquals("سلام (", kb.field.value)
 
         kb.field.appReplace("(واقعا؟ ")
         kb.idle()
