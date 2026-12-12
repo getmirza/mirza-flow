@@ -165,10 +165,11 @@ class MirzaBracketJoinTest {
             assertText("one backspace removes $open and its mark", "سلام ")
 
             field(web = true)
+            kb.field.appReplace("$open"); kb.idle()
             kb.type("سلام"); kb.press(close.code)
-            assertText("$close", "سلام$close$mark")
+            assertText("$close", "$open" + "سلام$close$mark")
             kb.backspace()
-            assertText("one backspace removes $close and its mark", "سلام")
+            assertText("one backspace removes $close and its mark", "$open" + "سلام")
         }
     }
 

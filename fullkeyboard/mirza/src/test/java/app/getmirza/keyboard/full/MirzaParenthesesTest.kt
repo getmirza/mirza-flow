@@ -131,7 +131,7 @@ class MirzaParenthesesTest {
             val text = kb.field.value
             val before = text.filter { it == '(' || it == ')' }
             // It opens at the start of a line, and after a space with nothing open (owner, 11 Dec 2026).
-            val opens = name == "at the start of a line" || name == "after a space"
+            val opens = name == "at the start of a line" || name == "after a space" || text.count { it == '(' } <= text.count { it == ')' }
             symbol(')')
             val after = kb.field.value.filter { it == '(' || it == ')' }
             assertEquals("$name: «${kb.field.value}»", before + if (opens) "(" else ")", after)
@@ -174,8 +174,9 @@ class MirzaParenthesesTest {
         kb.press(KeyCodes.MODE_SYMBOLS)
         val at = kb.field.value.length
         kb.press(keys().first { it.label?.toString() == ")" }.primaryCode)
-        assertEquals("سلام$pc", kb.field.value)
-        assertEquals("the shape drawn: a closing bracket", '(', BidiReading.shape(kb.field.value, at, FIRST_LETTER))
+        // Nothing is open: the key opens (owner, 12 Dec 2026).
+        assertEquals("سلام$po", kb.field.value)
+        assertEquals("the shape drawn: an opening bracket", ')', BidiReading.shape(kb.field.value, at, FIRST_LETTER))
     }
 
     /** Both keys of the Persian symbols page, in the order given; the field is read as a Persian reader meets it. */
@@ -203,8 +204,9 @@ class MirzaParenthesesTest {
         persian("سلام"); kb.space(); symbol('('); symbol('(')
         assertEquals("the opening key twice", "سلام $po$po", kb.field.value)
         kb.field.appReplace("", 0); kb.idle()
+        kb.field.appReplace("$po$po", 2); kb.idle()
         persian("سلام"); kb.space(); persian("خوبی"); symbol(')'); symbol(')')
-        assertEquals("the closing key twice", "سلام خوبی$pc$pc", kb.field.value)
+        assertEquals("the closing key twice, with two open", "$po${po}سلام خوبی$pc$pc", kb.field.value)
     }
 
     @Test
@@ -306,11 +308,12 @@ class MirzaParenthesesTest {
 
     @Test
     fun `پ۱۴ a lone closing parenthesis after a persian word`() {
+        kb.field.appReplace("$po", 1); kb.idle()
         persian("من"); close()
         val text = kb.field.value
-        assertEquals("من$pc", text)
+        assertEquals("$po" + "من$pc", text)
         assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
-        assertEquals("the shape drawn: a closing bracket", '(', BidiReading.shape(text, 2, FIRST_LETTER))
+        assertEquals("the shape drawn: a closing bracket", '(', BidiReading.shape(text, 3, FIRST_LETTER))
     }
 
     @Test

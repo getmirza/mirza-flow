@@ -93,9 +93,11 @@ class MirzaParenPersianKeysTest {
     }
 
     @Test
-    fun `persian closing label right after a word writes U+0029`() {
+    fun `persian closing label right after a word opens when nothing is open, else writes U+0029`() {
         letters("fa"); kb.type("سلام"); symbol(')')
-        assertText("سلام)")
+        assertText("سلام(")
+        kb.field.appReplace("(", 1); kb.idle(); kb.type("سلام"); symbol(')')
+        assertText("(سلام)")
     }
 
     @Test

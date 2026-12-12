@@ -42,7 +42,12 @@ object ParenModel {
         codePage: Boolean = false, textKey: Boolean = false,
     ): Char {
         val lineStart = before.isEmpty() || before.last() == '\n'
-        return if (shown == ')' && lineStart && rtlKeys && textField && !address && !codePage && !textKey) '(' else shown
+        val line = before.substringAfterLast('\n')
+        val noneOpen = line.count { it == '(' } <= line.count { it == ')' }
+        val afterWord = line.isNotEmpty() && !line.last().isDigit() && line.last() !in ":;=-" && !(line.length <= 3 && ' ' !in line)
+        // Owner, 12 Dec 2026: after a space or a word it opens too when nothing is open on the line.
+        val opens = lineStart || (noneOpen && (line.last() == ' ' || afterWord))
+        return if (shown == ')' && opens && rtlKeys && textField && !address && !codePage && !textKey) '(' else shown
     }
 
     private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"

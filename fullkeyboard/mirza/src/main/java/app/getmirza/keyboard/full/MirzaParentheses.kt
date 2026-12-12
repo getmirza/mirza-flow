@@ -35,13 +35,22 @@ object MirzaParentheses {
 
     /**
      * Owner, 11 Dec 2026 (test build alpha7: «این جا)» for an opening parenthesis): on the Persian keys the key «)»
-     * looks like the Persian opening parenthesis. After a space it opens, unless a bracket of its kind is still open
-     * on this line; then it closes and joins the word before the space.
+     * looks like the Persian opening parenthesis. It opens, after a space or right after a word, unless a bracket of
+     * its kind is still open on this line; then it closes (after a space it joins the word before the space).
      */
     fun opensAfterSpace(before: CharSequence, closing: Int): Boolean {
         var end = before.length
         while (end > 0 && (before[end - 1] == RLM || before[end - 1] == LRM)) end--
-        if (end == 0 || before[end - 1] != ' ') return false
+        // Right after a word the key opens too (owner, 12 Dec 2026, test build alpha9: «سلام» + the key «)» gave a closing
+        // bracket). Not after a digit («1)», «۱)» of a list) nor a smiley's eyes («:)», «;)», «=)», «:-)»).
+        if (end > 0) {
+            val last = before[end - 1]
+            if (Character.isDigit(last) || last == ':' || last == ';' || last == '=' || last == '-') return false
+            // A list marker: a lone short word at the start of a line («الف)», «ب)», «a)»).
+            var start = end
+            while (start > 0 && before[start - 1] != '\n' && before[start - 1] != '\r' && before[start - 1] != '\u0085' && before[start - 1] != '\u2029') start--
+            if (end - start <= 3 && (start until end).none { before[it] == ' ' }) return false
+        }
         val open = openingOf(closing).toChar()
         val close = closing.toChar()
         var unmatchedCloses = 0
