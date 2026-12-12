@@ -219,6 +219,19 @@ class PhoneTextTest {
     }
 
     @Test
+    fun `a text whose file could not be saved is given again from the kept pieces, without the model`() {
+        val audio = speech(16_000 * 3 + 4000, 15_000 until 15_500)
+        val file = tmp.newFile("kept")
+        val model = Model()
+        val first = PhoneText.write(Audio(audio), progress(file), model::decode, { false }, small()) as PhoneText.Result.Done
+        val heard = model.heard.size
+        // The pieces were not cleared (saving the text file failed): the next try has the whole text at once.
+        val again = PhoneText.write(Audio(audio), progress(file), model::decode, { false }, small()) as PhoneText.Result.Done
+        assertEquals(first.text, again.text)
+        assertEquals(heard, model.heard.size)
+    }
+
+    @Test
     fun `stopped before the first piece, nothing is lost and nothing is written`() {
         val file = tmp.newFile("c")
         val model = Model()

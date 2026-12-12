@@ -142,7 +142,8 @@ class LibraryTranscriber private constructor(context: Context) {
         val prefs = app.getSharedPreferences("title_asked_again", Context.MODE_PRIVATE)
         library.list().filter { FileNames.isNoTitle(it.name) && !prefs.contains(it.id.toString()) }.forEach { item ->
             val job = jobs.load(item.id)
-            if (!job.done) return@forEach
+            // A text the phone wrote gets its title with the online text, when the user asks for that.
+            if (!job.done || job.onPhone) return@forEach
             prefs.edit().putBoolean(item.id.toString(), true).apply()
             jobs.save(item.id, job.copy(extrasPending = true))
         }
@@ -222,7 +223,9 @@ class LibraryTranscriber private constructor(context: Context) {
             jobs.delete(id)
             return Outcome.STOPPED
         }
-        running.add(id)
+        // A job that took this one's place while it was starting: the first goes on (or leaves, once it sees it
+        // was stopped), and this one comes back after it. Two at once would send and ask for the text twice.
+        if (!running.add(id)) return Outcome.LATER
         notifyChanged()
         return try {
             run(item, isStopped, onPercent)
@@ -254,13 +257,15 @@ class LibraryTranscriber private constructor(context: Context) {
         val api = MirzaApi(Prefs(app))
         var job = jobs.load(item.id)
         if (job.done && !job.redo) return if (job.extrasPending) extras(item, job, api) else Outcome.DONE
-        if (usesPhone(job)) return writeOnPhone(item, isStopped, onPercent)
+        if (usesPhone(job)) return if (job.forPhone) writeOnPhone(item, isStopped, onPercent) else toPhone(item, job, "start")
         if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR, reason = "signed_out")
         // The scheduler gives one attempt about ten minutes; leave before that and continue in the next one.
         val deadline = System.currentTimeMillis() + MAX_RUN_MS
         // The step this try is at, for the report when it does not get through.
         var stage = "start"
         while (true) {
+            // Replaced or stopped by Android: nothing more is sent or asked for in this job's name.
+            if (isStopped()) return Outcome.LATER
             try {
                 when {
                     job.mediaUrl == null -> {
@@ -310,17 +315,24 @@ class LibraryTranscriber private constructor(context: Context) {
                     else -> return later(item, stage, e)
                 }
             } catch (e: IOException) {
-                // The internet went away and the phone can write this text itself: it does, in a job that needs no internet.
-                // It starts after a short wait and asks again then, so a moment without internet changes nothing.
-                if (usesPhone(job)) {
-                    Monitoring.event("text_to_phone", mapOf("stage" to stage))
-                    jobs.save(item.id, job.copy(forPhone = true))
-                    TextWorker.enqueue(app, item.id, onPhone = true, policy = ExistingWorkPolicy.APPEND_OR_REPLACE, delaySec = PhoneText.BLIP_DELAY_SEC)
-                    return Outcome.STOPPED
-                }
+                // The internet went away and the phone can write this text itself.
+                if (usesPhone(job)) return toPhone(item, job, stage)
                 return later(item, stage, e)
             }
         }
+    }
+
+    /**
+     * This job waits for the internet, and the phone is to write the text (the internet went away, or the user
+     * signed out): the phone's kind of job takes over, which needs no internet but a battery that is not low. With
+     * an account it starts after a short wait and asks again then, so a moment without internet changes nothing.
+     */
+    private fun toPhone(item: LibraryItem, job: TextJob, stage: String): Outcome {
+        Monitoring.event("text_to_phone", mapOf("stage" to stage))
+        jobs.save(item.id, job.copy(forPhone = true))
+        val delay = if (MirzaApi(Prefs(app)).auth.isSignedIn) PhoneText.BLIP_DELAY_SEC else 0
+        TextWorker.enqueue(app, item.id, onPhone = true, policy = ExistingWorkPolicy.APPEND_OR_REPLACE, delaySec = delay)
+        return Outcome.STOPPED
     }
 
     /**
@@ -342,26 +354,34 @@ class LibraryTranscriber private constructor(context: Context) {
             TextWorker.enqueue(app, id, onPhone = true, policy = ExistingWorkPolicy.APPEND_OR_REPLACE, delaySec = PHONE_TURN_SEC)
             return Outcome.STOPPED
         }
-        var deleted = false
-        return try {
+        try {
             val job = jobs.load(id)
             // The text arrived while this one waited for its turn.
             if (job.done) return Outcome.DONE
             val started = System.currentTimeMillis()
             val totalMs = library.durationMs(item)
             val progress = PhoneText.Progress(jobs.phoneFile(id), item.sizeBytes)
-            val engine = OfflineEngine.get(app)
-            val result = PhoneText.write(
-                RecordingPcm(app, item.uri), progress,
-                decode = { PersianItn.convert(engine.decode(it).trim()) },
-                shouldPause = { isStopped() || System.currentTimeMillis() - started > MAX_RUN_MS || (library.get(id) == null).also { deleted = it } },
-            ) { ms ->
-                if (totalMs > 0) {
-                    val percent = (ms * 100 / totalMs).toInt().coerceIn(0, 100)
-                    if (phonePercent.put(id, percent) != percent) { onPercent(percent); notifyChanged() }
+            var deleted = false
+            val result = try {
+                val engine = OfflineEngine.get(app)
+                PhoneText.write(
+                    RecordingPcm(app, item.uri), progress,
+                    decode = { PersianItn.convert(engine.decode(it).trim()) },
+                    shouldPause = { isStopped() || System.currentTimeMillis() - started > MAX_RUN_MS || (library.get(id) == null).also { deleted = it } },
+                ) { ms ->
+                    if (totalMs > 0) {
+                        val percent = (ms * 100 / totalMs).toInt().coerceIn(0, 100)
+                        if (phonePercent.put(id, percent) != percent) { onPercent(percent); notifyChanged() }
+                    }
                 }
+            } catch (e: Throwable) {
+                // Out of memory and a missing native library are errors, not exceptions: both must end in words.
+                // A model deleted while it was writing is the user's doing, not a problem to report.
+                val gone = !phoneReady()
+                if (!gone) Report.problem("text_on_phone_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString(), "mime" to item.mime))
+                return phoneGaveUp(item, tr("روی گوشی نوشته نشد. صدا سالم است؛ دوباره امتحان کنید.", "The phone couldn't write it. The audio is safe; try again."), if (gone) "model_gone" else "phone_failed")
             }
-            when (result) {
+            return when (result) {
                 is PhoneText.Result.Paused -> when {
                     deleted -> { jobs.delete(id); Outcome.STOPPED }
                     // Android took the turn away (battery, time): it starts the job again itself.
@@ -370,17 +390,16 @@ class LibraryTranscriber private constructor(context: Context) {
                 }
                 is PhoneText.Result.Done -> {
                     Monitoring.event("text_written_on_phone", mapOf("seconds" to totalMs / 1000, "ms" to (System.currentTimeMillis() - started), "chars" to result.text.length))
-                    progress.clear()
-                    if (result.text.isBlank()) phoneGaveUp(item, tr("در این صدا گفتاری پیدا نشد.", "No speech was found in this audio."), "no_speech")
-                    else finish(item, job, result.text, MirzaApi(Prefs(app)), onPhone = true)
+                    if (result.text.isBlank()) {
+                        progress.clear()
+                        phoneGaveUp(item, tr("در این صدا گفتاری پیدا نشد.", "No speech was found in this audio."), "no_speech")
+                    } else {
+                        // The pieces are kept until the text file is saved: if saving fails (a full phone), the
+                        // error says so ([work]) and the next try saves them without writing the recording again.
+                        finish(item, job, result.text, MirzaApi(Prefs(app)), onPhone = true).also { progress.clear() }
+                    }
                 }
             }
-        } catch (e: Throwable) {
-            // Out of memory and a missing native library are errors, not exceptions: both must end in words.
-            // A model deleted while it was writing is the user's doing, not a problem to report.
-            val gone = !phoneReady()
-            if (!gone) Report.problem("text_on_phone_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id.toString(), "mime" to item.mime))
-            phoneGaveUp(item, tr("روی گوشی نوشته نشد. صدا سالم است؛ دوباره امتحان کنید.", "The phone couldn't write it. The audio is safe; try again."), if (gone) "model_gone" else "phone_failed")
         } finally {
             phonePercent.remove(id)
             phoneLock.unlock()
@@ -466,8 +485,6 @@ class LibraryTranscriber private constructor(context: Context) {
         // Which server text is this recording's: recovery after a reinstall never gives it to another recording.
         job.taskUid?.let { task -> runCatching { LibraryDb.get(app).let { db -> db.setServerTask(db.ensure(item).uid, task) } } }
         val saved = writeMarkdown(finalBase, markdown)
-        // The server's text for a file the phone wrote, whose own file could not be changed: the new file takes its place.
-        if (job.redo) job.mdUri?.let { old -> runCatching { app.contentResolver.delete(Uri.parse(old), null, null) } }
         // The app's own copy first: the shared file can become unreadable (a reinstall), this copy cannot.
         RecordingTexts.get(app).keep(item, markdown)
         // Save the text's location first: from here on the job is done, whatever the rename does.
@@ -478,6 +495,9 @@ class LibraryTranscriber private constructor(context: Context) {
             phoneGaveUp = false, forPhone = false,
         )
         jobs.save(item.id, done)
+        // The server's text for a file the phone wrote, whose own file could not be changed: the new file has taken
+        // its place (the job points at it now), and the old one goes.
+        if (job.redo) job.mdUri?.takeIf { it != done.mdUri }?.let { old -> runCatching { app.contentResolver.delete(Uri.parse(old), null, null) } }
         if (renamed) {
             runCatching { library.rename(item, finalBase) }
                 .onSuccess { titles.markAuto(item.id) }
