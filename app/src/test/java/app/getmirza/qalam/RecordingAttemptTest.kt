@@ -135,6 +135,9 @@ class RecordingAttemptTest {
         links.listeners[1].onOpen()
         links.feed.feed(ByteArray(10), 10, 5_000)
         links.feed.stop()
+        // The feed journals a link on its own thread: wait for it rather than for a fixed time.
+        val until = System.currentTimeMillis() + 5_000
+        while (links.journal.size < 2 && System.currentTimeMillis() < until) Thread.sleep(5)
 
         assertNotEquals(links.ids[0], links.ids[1])
         assertEquals(listOf(links.ids[0] to 0L, links.ids[1] to 5_000L), links.journal.toList())

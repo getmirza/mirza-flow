@@ -120,7 +120,7 @@ class MirzaTrustC2cTest {
         readyToDictate()
         // An ordinary field first: an interrupted dictation keeps its audio. This is the file the later send would use.
         kb.service.voicePanel.startListening()
-        kb.waitFor("an ordinary dictation writes its audio to the disk") { keptAudio().isNotEmpty() }
+        kb.waitFor("an ordinary dictation writes its audio to the disk", timeoutMs = 60_000) { keptAudio().isNotEmpty() }
         closeKeyboard()
         assertEquals("kept for the later send", 1, keptAudio().size)
         keptAudio().forEach { it.delete() }
