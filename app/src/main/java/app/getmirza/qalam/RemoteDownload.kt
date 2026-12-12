@@ -84,8 +84,9 @@ object RemoteDownload {
      * downloaded; only several failures in a row (the account is unreachable, or the phone cannot save) or a
      * signed-out account end the run. What is left is still «فقط روی سرور», so asking again goes on from there.
      */
-    fun bulk(rows: List<SyncRow>, here: Set<String>, download: (SyncRow) -> DownloadResult): BulkResult {
-        val targets = onlyInAccount(rows, here)
+    fun bulk(rows: List<SyncRow>, here: Set<String>, later: Set<String> = emptySet(), download: (SyncRow) -> DownloadResult): BulkResult {
+        // [later]: the entries that failed in the run before come last, so they cannot end this run before the others had their turn.
+        val targets = onlyInAccount(rows, here).sortedBy { it.uid in later }
         var done = 0
         var failed = 0
         var inARow = 0
@@ -137,7 +138,7 @@ class RemoteDownloads private constructor(context: Context) {
         val row = row(uid)
         val serverId = when (val plan = RemoteDownload.plan(row, ::here)) {
             RemoteDownload.Plan.Gone -> return DownloadResult.NoText
-            is RemoteDownload.Plan.Already -> return DownloadResult.Done(plan.key)
+            is RemoteDownload.Plan.Already -> return already(uid, plan.key)
             is RemoteDownload.Plan.Fetch -> plan.serverId
         }
         val found = when (val outcome = LibraryText(app, api).read(serverId)) {
@@ -154,11 +155,12 @@ class RemoteDownloads private constructor(context: Context) {
             val now = row(uid)
             when (val plan = RemoteDownload.plan(now, ::here)) {
                 RemoteDownload.Plan.Gone -> return DownloadResult.NoText
-                is RemoteDownload.Plan.Already -> return DownloadResult.Done(plan.key)
+                is RemoteDownload.Plan.Already -> return already(uid, plan.key)
                 is RemoteDownload.Plan.Fetch -> Unit
             }
             // A run that died after writing its file and before the file was listed: that file goes, this run makes the one.
-            unfinished.getString(uid, null)?.let { left -> runCatching { app.contentResolver.delete(Uri.parse(left), null, null) } }
+            unfinished.getString(uid, null)?.takeIf { left -> sources.all().none { it.mdUri == left } }
+                ?.let { left -> runCatching { app.contentResolver.delete(Uri.parse(left), null, null) } }
             // Read as late as possible: an output that arrived while the text was fetched is in it.
             val kept = RemoteDocs.read(app, remoteId)
             val markdown = RemoteDownload.markdown(title, spoken, kept) ?: return DownloadResult.NoText
@@ -171,11 +173,11 @@ class RemoteDownloads private constructor(context: Context) {
             // The entry gets its file before the file is listed: the list never shows the two as separate files.
             if (!db.attachLocal(uid, "source:${item.id}", RemoteDownload.sentSignature(now, item))) {
                 runCatching { app.contentResolver.delete(uri, null, null) }
-                unfinished.edit().remove(uid).apply()
+                unfinished.edit().remove(uid).commit()
                 return DownloadResult.NoText
             }
             sources.addDownloaded(item)
-            unfinished.edit().remove(uid).apply()
+            unfinished.edit().remove(uid).commit()
             Triple(item, uri, kept)
         }
         // What was asked for the entry and is not made yet is asked for the file; then an output that landed in the
@@ -189,6 +191,15 @@ class RemoteDownloads private constructor(context: Context) {
         DownloadResult.Done("source:${item.id}", fromCopy = found.fromCopy)
     }
 
+    /** The entry already is the file [key]: asks left under the entry's old id (a run that died before moving them) go to the file. */
+    private fun already(uid: String, key: String): DownloadResult {
+        AppLibraryHost.localId(key)?.let { FileOutputs.get(app).move(RemoteDocs.id(uid), it) }
+        return DownloadResult.Done(key)
+    }
+
+    /** The entries that could not be downloaded in the last «دانلود همه»: the next one tries them last. */
+    @Volatile private var failedLast: Set<String> = emptySet()
+
     /**
      * «دانلود همه»: in the background, one after another ([RemoteDownload.bulk]). It goes on when the page closes;
      * if the app is closed, what is left is still «فقط روی سرور» and asking again goes on. False when one is running.
@@ -199,13 +210,23 @@ class RemoteDownloads private constructor(context: Context) {
             allRunning = true
         }
         all.execute {
+            val failed = HashSet<String>()
             val result = try {
                 val here = (RecordingLibrary(app).list().map { "media:${it.id}" } + sources.all().map { "source:${it.id}" }).toHashSet()
-                RemoteDownload.bulk(db.syncRows(), here) { download(it.uid, api) }
+                RemoteDownload.bulk(db.syncRows(), here, later = failedLast) { row ->
+                    // Whatever goes wrong for one entry (a full disk while saving) is that entry's failure, not the run's.
+                    val one = runCatching { download(row.uid, api) }.getOrElse {
+                        Report.problem("remote_download_failed", it.message ?: it::class.java.simpleName, it)
+                        DownloadResult.Failed
+                    }
+                    if (one == DownloadResult.Failed || one == DownloadResult.Unreachable) failed += row.uid
+                    one
+                }
             } catch (e: Exception) {
                 Report.problem("remote_download_failed", e.message ?: e::class.java.simpleName, e)
                 RemoteDownload.BulkResult(0, 0, stop = RemoteDownload.Stop.NOT_SAVED)
             } finally {
+                failedLast = failed
                 allRunning = false
             }
             Monitoring.event("remote_download_all", mapOf("done" to result.done, "total" to result.total, "failed" to result.failed, "stop" to result.stop?.name))

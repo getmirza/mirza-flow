@@ -204,17 +204,29 @@ class LibrarySync(
                 // A text copy is never an entry of its own: without its entry (taken over, or lost) nothing is sent for it.
                 if (item.downloaded) continue
                 val found = SyncRules.match(item, pool)
+                if (found != null) pool.remove(found)
+                row = (found ?: SyncRow(uid = newRef(), clientRef = newRef(), localKey = item.key)).copy(localKey = item.key)
+                // The real file takes the entry over from its text copy: the row moves first, then the copy is told.
+                found?.localKey?.takeIf { it in copies }?.let { copy ->
+                    store.save(row)
+                    release(copy, item, released, byKey, trace)
+                }
+            } else if (!item.downloaded && row.serverId == null && !row.usedOnServer && row.pushedSig == null && !row.tombstone && !row.remoteDeleted) {
+                // The app made the file's row before this run (reading a recording does), but the account has never
+                // heard of that row: if the file is the real one of an entry held by its text copy, the row becomes
+                // that entry (its ids), instead of being sent as a second one.
+                val found = SyncRules.match(item, pool.filter { it.localKey in copies })
                 if (found != null) {
                     pool.remove(found)
-                    // The real file takes the entry over from its text copy; the copy is told before the row moves.
-                    found.localKey?.takeIf { it in copies }?.let { copy ->
-                        released += copy
-                        byKey.remove(copy)
-                        local.released(copy)
-                        log.event("library_copy_released", trace, mapOf("kind" to item.kind))
-                    }
+                    // The entry's old row goes first: one fixed id is one row.
+                    store.remove(found.uid)
+                    row = row.copy(
+                        clientRef = found.clientRef, serverId = found.serverId, remoteState = found.remoteState, mediaRef = found.mediaRef,
+                        taskRefs = found.taskRefs, origin = found.origin, libraryId = found.libraryId, pushedSig = found.pushedSig,
+                    )
+                    store.save(row)
+                    release(found.localKey!!, item, released, byKey, trace)
                 }
-                row = (found ?: SyncRow(uid = newRef(), clientRef = newRef(), localKey = item.key)).copy(localKey = item.key)
             }
             // A text copy's row keeps the account's own title and time: the entry's real file is matched by them.
             row = if (item.downloaded) row.copy(kind = item.kind) else row.copy(kind = item.kind, title = item.title, createdMs = item.createdMs, durationMs = item.durationMs ?: row.durationMs)
@@ -260,6 +272,14 @@ class LibrarySync(
         }
         sent += removals(trace)
         return sent
+    }
+
+    /** The text copy [copy] no longer holds its entry ([item], the entry's real file, does): it is not sent, now or later. */
+    private fun release(copy: String, item: LocalItem, released: MutableSet<String>, byKey: MutableMap<String, SyncRow>, trace: String) {
+        released += copy
+        byKey.remove(copy)
+        local.released(copy)
+        log.event("library_copy_released", trace, mapOf("kind" to item.kind))
     }
 
     /** Entries the user took out of the library here: the account is told once, then the row goes. */

@@ -158,6 +158,46 @@ class RemoteDownloadTest {
         assertTrue(rig.account.puts.none { it.second.kind == "text" })
     }
 
+    @Test fun `a recording the app already made a row for still takes its entry back`() {
+        // Reading a recording's text makes its row at once, before the sync runs: a row the account has never heard of.
+        val rig = Rig()
+        val remote = rig.account.seed("ref-a", "ضبط 2026-10-31 15.10", 1_700_000_100_000, durationMs = 60_000)
+        rig.sync.run()
+        rig.download(rig.onlyInAccount().single(), id = 50, title = "ضبط ۹ آبان، ۱۵:۱۰")
+        rig.sync.run()
+
+        rig.local.items += LocalItem("media:7", "recording", "ضبط 2026-10-31 15.10", 1_700_000_100_000, 60_000, FileStatus.NONE)
+        rig.store.save(SyncRow(uid = "made-by-app", clientRef = "made-by-app", localKey = "media:7"))
+        rig.sync.run()
+        rig.sync.run()
+
+        assertEquals("the account still has one entry", listOf(remote.id), rig.account.alive().map { it.id })
+        assertEquals(setOf("ref-a"), rig.account.puts.map { it.first }.toSet())
+        // The app's row is still the recording's row (its texts hang on it); it now carries the entry's ids.
+        val row = rig.store.rowByKey("media:7")!!
+        assertEquals("made-by-app", row.uid)
+        assertEquals("ref-a", row.clientRef)
+        assertEquals(remote.id, row.serverId)
+        assertEquals("one fixed id is one row", 1, rig.store.rows().count { it.clientRef == "ref-a" })
+        assertEquals(listOf("source:50"), rig.local.released)
+        assertTrue(rig.account.puts.none { it.second.kind == "text" })
+    }
+
+    @Test fun `a row the account already knows is never merged into another entry`() {
+        val rig = Rig()
+        rig.local.items += LocalItem("media:7", "recording", "ضبط 2026-10-31 15.10", 1_700_000_100_000, 60_000, FileStatus.NONE)
+        rig.sync.run()
+        val own = rig.store.rowByKey("media:7")!!
+        // The same name and time arrive as another entry (made on another phone) and its text is downloaded.
+        val other = rig.account.seed("ref-b", "ضبط 2026-10-31 15.10", 1_700_000_100_000, durationMs = 60_000)
+        rig.sync.run()
+        rig.download(rig.onlyInAccount().single(), id = 50)
+        rig.sync.run()
+        assertEquals(own.clientRef, rig.store.rowByKey("media:7")!!.clientRef)
+        assertEquals("source:50", rig.store.rows().single { it.serverId == other.id }.localKey)
+        assertTrue(rig.local.released.isEmpty())
+    }
+
     @Test fun `a text copy without its entry is never sent as an entry of its own`() {
         val rig = Rig()
         rig.sync.run()
@@ -290,6 +330,19 @@ class RemoteDownloadTest {
         val mixed = RemoteDownload.bulk(rows, emptySet()) { if (n++ % 3 == 2) DownloadResult.Done("source:$n") else DownloadResult.Unreachable }
         assertNull(mixed.stop)
         assertEquals(2, mixed.done)
+    }
+
+    @Test fun `files that failed last time are tried last, so they cannot end the next run before the others`() {
+        val rows = (1..6).map { remoteRow(uid = "u$it") }
+        val broken = setOf("u1", "u2", "u3")
+        val failed = HashSet<String>()
+        fun answer(row: SyncRow) = if (row.uid in broken) DownloadResult.Unreachable.also { failed += row.uid } else DownloadResult.Done("source:${row.uid}")
+        val first = RemoteDownload.bulk(rows, emptySet(), download = ::answer)
+        assertEquals(RemoteDownload.BulkResult(done = 0, total = 6, failed = 3, stop = RemoteDownload.Stop.UNREACHABLE), first)
+        val asked = ArrayList<String>()
+        val second = RemoteDownload.bulk(rows, emptySet(), later = failed) { asked += it.uid; answer(it) }
+        assertEquals(listOf("u4", "u5", "u6", "u1", "u2", "u3"), asked)
+        assertEquals(3, second.done)
     }
 
     @Test fun `download all ends at once when the account is signed out`() {
