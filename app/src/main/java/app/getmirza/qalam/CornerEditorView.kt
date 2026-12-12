@@ -20,6 +20,12 @@ class CornerEditorView(context: Context) : View(context) {
     private val corners = ArrayList<PagePoint>(4)
     private var active = -1
     private var bend = PageCorners.Bend.NONE
+    /** Told when the user starts to bend an edge by hand: a real drag of an edge's handle, not a touch. */
+    var onBend: (() -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var bending = false
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val margin = context.dp(24).toFloat()
     private val grab = context.dp(40).toFloat()
@@ -136,12 +142,17 @@ class CornerEditorView(context: Context) : View(context) {
                 val nearest = onView.indices.minByOrNull { PageCorners.distance(onView[it], PagePoint(event.x, event.y)) } ?: return false
                 if (PageCorners.distance(onView[nearest], PagePoint(event.x, event.y)) > grab) return false
                 active = nearest
+                downX = event.x
+                downY = event.y
+                bending = false
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (active >= 0) {
                 val to = toPhoto(p, event.x, event.y)
                 if (active < 4) corners[active] = to
-                else {
+                else if (bending || PageCorners.distance(PagePoint(event.x, event.y), PagePoint(downX, downY)) > slop) {
+                    if (!bending) onBend?.invoke()
+                    bending = true
                     val middle = edgeMiddle(active == 4)
                     val bow = PagePoint(to.x - middle.x, to.y - middle.y)
                     bend = if (active == 4) bend.copy(top = bow) else bend.copy(bottom = bow)

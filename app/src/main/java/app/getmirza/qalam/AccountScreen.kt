@@ -60,7 +60,18 @@ class AccountScreen(
     private var signInPanel: SignInPanel? = null
     /** Shared with the keyboard app. */
     private val offline = OfflineCard(activity, prefs)
-    private val offlineOcr = OcrCard(activity)
+    private val offlineOcr = PhoneModelCard(
+        activity, OcrModel, tr("خواندن متن عکس بدون اینترنت", "Read text from photos offline"),
+        tr("وقتی وارد حساب نیستید یا اینترنت ندارید، متن عکس و PDF روی همین گوشی خوانده می‌شود. رایگان است؛ دقت خواندن با اینترنت بیشتر است.", "When you are signed out or have no internet, text in photos and PDFs is read on this phone. It's free; reading online is more accurate."),
+        tr("این گوشی از خواندن عکس بدون اینترنت پشتیبانی نمی‌کند.", "This phone can't read photos without internet."),
+        OcrModel.CREDIT,
+    )
+    private val scanBend = PhoneModelCard(
+        activity, UvDocModel, tr("صاف‌کردن خودکار خمیدگی در اسکن", "Fix page bend automatically in scans"),
+        tr("صفحه‌ی خمیده یا تاخورده در «اسکن سند» خودش صاف می‌شود. روی همین گوشی انجام می‌شود و رایگان است.", "A bent or folded page in “Scan document” is flattened by itself. It runs on this phone and is free."),
+        tr("این گوشی از صاف‌کردن خودکار خمیدگی پشتیبانی نمی‌کند.", "This phone can't fix page bend automatically."),
+        UvDocModel.CREDIT,
+    )
     /** The profile photo and «افزودن عکس», shared with the keyboard app; MainActivity forwards the picker's answer. */
     private val photo = ProfilePhotoRow(activity, api, io)
 
@@ -99,6 +110,7 @@ class AccountScreen(
         problem.addView(problemCard())
         models.addView(offline.view)
         models.addView(offlineOcr.view)
+        models.addView(scanBend.view)
     }
 
     /** The newer version (null hides the card) and its download, told to both cards at once by the app. */
@@ -112,6 +124,7 @@ class AccountScreen(
         backup.refresh()
         offline.refresh()
         offlineOcr.refresh()
+        scanBend.refresh()
         if (!api.auth.isSignedIn) { credit = null; onCredit(null); return }
         io.execute {
             val line = runCatching { creditLine(api.getWallet()) }.getOrNull()
@@ -133,6 +146,7 @@ class AccountScreen(
         backup.destroy()
         offline.destroy()
         offlineOcr.destroy()
+        scanBend.destroy()
         signInPanel?.destroy()
         signInPanel = null
         io.shutdownNow()
