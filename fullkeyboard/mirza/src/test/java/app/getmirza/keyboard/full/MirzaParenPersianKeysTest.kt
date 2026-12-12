@@ -101,6 +101,44 @@ class MirzaParenPersianKeysTest {
     }
 
     @Test
+    fun `persian closing label keeps closing a smiley's mouth`() {
+        // Review of alpha13: «سلام :))» was stored «:)(», the second «)» counted as an opening.
+        for (smiley in listOf(":))", ":-)))", ";))", "=))")) {
+            kb.field.appReplace("سلام "); kb.idle(); letters("fa")
+            smiley.forEach { c -> if (c == ')') symbol(')') else kb.field.appReplace(kb.field.value + c).also { kb.idle() } }
+            assertText("سلام $smiley")
+        }
+        // A closed pair still lets the key open again (rule 2): only a smiley's mouth goes on closing.
+        kb.field.appReplace("(سلام)"); kb.idle(); letters("fa"); symbol(')')
+        assertText("(سلام)(")
+    }
+
+    @Test
+    fun `a beta build logs one line per bracket key and never the text`() {
+        MirzaBracketDiagnostic.logOn = true
+        try {
+            org.robolectric.shadows.ShadowLog.clear()
+            // The owner's phone, 12 Dec 2026 (alpha13, Telegram): the key «)», «سلام», the key «(», the key «)».
+            letters("fa"); symbol(')'); kb.type("سلام"); symbol('('); symbol(')')
+            kb.service.onText(kb.service.keys().keys.first { it.primaryCode > 0 }, "()"); kb.idle()
+            val lines = org.robolectric.shadows.ShadowLog.getLogsForTag(MirzaBracketDiagnostic.TAG).map { it.msg }
+            val end = "persian_keys=true host=com.example.notes channel=${app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL}"
+            org.junit.Assert.assertEquals(
+                listOf(
+                    "label=U+0029 wrote=U+0028 branch=line_start composing=false read=ok before=start after=U+0028 $end",
+                    "label=U+0028 wrote=U+0028 branch=else composing=true read=ok before=letter,letter,letter after=letter,letter,U+0028 $end",
+                    "label=U+0029 wrote=U+0029 branch=else composing=false read=ok before=letter,letter,U+0028 after=letter,U+0028,U+0029 $end",
+                    "label=other wrote=U+0028+U+0029 branch=text_key composing=false read=ok before=letter,U+0028,U+0029 after=U+0029,U+0028,U+0029 $end",
+                ),
+                lines,
+            )
+            assertFalse("no typed letter is logged", lines.any { line -> "سلام".any { it in line } })
+        } finally {
+            MirzaBracketDiagnostic.logOn = false
+        }
+    }
+
+    @Test
     fun `english labels write themselves`() {
         letters("en"); symbol('('); symbol(')')
         assertText("()")

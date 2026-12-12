@@ -22,6 +22,46 @@ internal object MirzaBracketDiagnostic {
         else -> "other"
     }
 
+    /** Logcat tag of [pressLine]. */
+    const val TAG = "MirzaBracket"
+    const val BRANCH_LINE_START = "line_start"
+    const val BRANCH_OPENS = "opens_after_space"
+    const val BRANCH_ELSE = "else"
+    const val BRANCH_TEXT_KEY = "text_key"
+
+    /**
+     * One logcat line per bracket key press, in a beta test build only (owner's phone, 12 Dec 2026: the key «)» after
+     * «(سلام(» did not do on the phone what the tests do). No network, no event. Tests may turn it on.
+     */
+    @JvmField
+    var logOn = app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL == "beta"
+
+    private fun hex(code: Int) = "U+%04X".format(code)
+
+    private fun bracketOrMark(c: Char) = MirzaParentheses.isBracket(c.code) || c == MirzaParentheses.RLM || c == MirzaParentheses.LRM
+
+    /** A character as the line shows it: a bracket or a direction mark by its code point, anything else by [charClass]. */
+    private fun shown(c: Char) = if (bracketOrMark(c)) hex(c.code) else charClass(c)
+
+    /** The last three characters of [text], each [shown]; "start" when empty, "unread" when the app gave nothing. */
+    private fun tail(text: CharSequence?) = text?.takeLast(3)?.map(::shown)?.joinToString(",")?.ifEmpty { "start" } ?: "unread"
+
+    /**
+     * The line: the key's label (a bracket's code point, else "other"), the brackets and marks the keyboard committed
+     * for it, the branch that chose the bracket, whether a word was being composed, what the read before the key gave
+     * ("ok", "range": something selected, "none": no answer), the last three characters before and after the key
+     * ([shown]), the Persian keys, the host app and the update channel. Never a letter or a digit of the text.
+     */
+    fun pressLine(
+        label: Int, committed: CharSequence, branch: String, composing: Boolean, read: String,
+        before: CharSequence?, after: CharSequence?, persianKeys: Boolean, hostPackage: String?, channel: String,
+    ): String {
+        val key = if (MirzaParentheses.isBracket(label)) hex(label) else "other"
+        val wrote = committed.filter(::bracketOrMark).map { hex(it.code) }.joinToString("+").ifEmpty { "none" }
+        return "label=$key wrote=$wrote branch=$branch composing=$composing read=$read before=${tail(before)} " +
+            "after=${tail(after)} persian_keys=$persianKeys host=${hostPackage.orEmpty()} channel=$channel"
+    }
+
     fun props(
         before: CharSequence,
         wasPredicting: Boolean,

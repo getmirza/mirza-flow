@@ -793,10 +793,20 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The same for «[ ]», «{ }», «< >» and the guillemets ([MirzaParentheses.isBracket]; Ali, 11 Dec 2026).
         val isBracketKey = MirzaParentheses.isBracket(primaryCode)
         val parenLook = if (MirzaParentheses.isBracket(code0)) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
-        val identity =
-            if (MirzaParentheses.onlyCloses(code0) && persianBracketKeys() && (atLineStart(parenLook!!) || opensAfterSpace(parenLook, code0))) {
-                MirzaParentheses.openingOf(code0)
-            } else code0
+        val bracketBranch = if (parenLook != null && MirzaParentheses.onlyCloses(code0) && persianBracketKeys()) {
+            when {
+                atLineStart(parenLook) -> MirzaBracketDiagnostic.BRANCH_LINE_START
+                opensAfterSpace(parenLook, code0) -> MirzaBracketDiagnostic.BRANCH_OPENS
+                else -> MirzaBracketDiagnostic.BRANCH_ELSE
+            }
+        } else MirzaBracketDiagnostic.BRANCH_ELSE
+        val identity = if (bracketBranch != MirzaBracketDiagnostic.BRANCH_ELSE) MirzaParentheses.openingOf(code0) else code0
+        // A beta test build logs what the key did (read before the key: the lazy read is the one the rules used).
+        val bracketLog = isBracketKey && MirzaBracketDiagnostic.logOn
+        val logComposing = bracketLog && currentComposedWord.typedWord.isNotEmpty()
+        val logLook = if (bracketLog) parenLook?.value ?: snapshot(PAREN_LOOK) else null
+        val logRead = when { !bracketLog -> ""; logLook == null -> "none"; logLook.selStart != logLook.selEnd -> "range"; else -> "ok" }
+        stretchMark = null
         if (isBracketKey) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         val parenChoice = if (MirzaParentheses.isBracket(identity)) parenChoice(identity, parenLook) else null
@@ -819,6 +829,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The mark right after the bracket of an auto-corrected word: the engine's undo of the correction takes it too.
         val markedAfterWord = parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
         if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
+        if (bracketLog) logBracket(key, primaryCode, "${code.toChar()}${stretchMark ?: ""}", bracketBranch, logComposing, logRead, logLook?.before)
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
         // and the number pads stay. A colon after a digit too (owner, 10 Dec, Hamidi's «۲۲:۵۲»), when the letters have
@@ -1210,7 +1221,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0
+        val textBracketLog = MirzaBracketDiagnostic.logOn && text != null && text.any { MirzaParentheses.isBracket(it.code) }
+        val textComposing = textBracketLog && currentComposedWord.typedWord.isNotEmpty()
+        val textLook = if (textBracketLog) snapshot(PAREN_LOOK) else null
         super.onText(key, text)
+        if (textBracketLog) {
+            val read = when { textLook == null -> "none"; textLook.selStart != textLook.selEnd -> "range"; else -> "ok" }
+            logBracket(key, 0, text!!, MirzaBracketDiagnostic.BRANCH_TEXT_KEY, textComposing, read, textLook?.before)
+        }
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
         pushTouchContext()
@@ -1736,14 +1754,30 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         var atCursor = false
         if (!behindSpace) {
             if (ic.commitText(mark.toString(), 1)) {
-                ownMarks.wrote(now.selStart, inputSession); atCursor = true
+                ownMarks.wrote(now.selStart, inputSession); atCursor = true; stretchMark = mark
                 bracketMarkAt = now.selStart + 1 // re-review of a357e345: a swiped word there still follows the key (K2)
             }
         } else if (ic.deleteSurroundingText(1, 0)) {
-            if (ic.commitText("$mark ", 1)) ownMarks.wrote(now.selStart - 1, inputSession)
+            if (ic.commitText("$mark ", 1)) { ownMarks.wrote(now.selStart - 1, inputSession); stretchMark = mark }
         }
         ic.endBatchEdit()
         return atCursor
+    }
+
+    /** The mark [markClosedStretch] wrote for the key being handled (null: none), for [logBracket]. */
+    private var stretchMark: Char? = null
+
+    /** [MirzaBracketDiagnostic.pressLine] to logcat, after the key; the text after the key is read once more. */
+    private fun logBracket(key: Keyboard.Key?, primaryCode: Int, committed: CharSequence, branch: String, composing: Boolean, read: String, before: CharSequence?) {
+        val label = key?.label?.takeIf { it.length == 1 }?.get(0)?.code ?: primaryCode
+        val after = runCatching { editConnection?.getTextBeforeCursor(3, 0) }.getOrNull()
+        android.util.Log.i(
+            MirzaBracketDiagnostic.TAG,
+            MirzaBracketDiagnostic.pressLine(
+                label, committed, branch, composing, read, before, after, persianBracketKeys(),
+                currentInputEditorInfo?.packageName, app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL,
+            ),
+        )
     }
 
     /** Right-to-left keys in ordinary text, not in code mode or on the code page. */

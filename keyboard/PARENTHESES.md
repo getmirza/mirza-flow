@@ -26,6 +26,12 @@ join the word before a space and does not turn into «<» at the start of a line
 No closing bracket joins in a password or another non-text field, and none joins an opening bracket: an empty pair
 («( )», «- [ ]») stays as typed. A closing bracket that should have joined and did not sends the event
 `full_bracket_not_joined` (flags and character classes only; `MirzaBracketDiagnosticTest`).
+A smiley's mouth goes on closing: «:))», «:-)))» (review of alpha13: the second «)» was stored as an opening).
+A beta test build (update channel `beta`) logs one logcat line per bracket key, tag `MirzaBracket`: the key's label,
+the brackets and marks written, the branch that chose the bracket, whether a word was being composed, and the last
+three characters before and after the key as classes (brackets and marks by code point), the host app and the channel.
+No letter or digit of the text, no network, no event (owner's phone, 12 Dec 2026: alpha13 in Telegram did not do what
+the tests do; `MirzaParenPersianKeysTest`).
 
 ## Why parentheses go wrong
 

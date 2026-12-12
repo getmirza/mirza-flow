@@ -12,6 +12,8 @@ object MirzaParentheses {
     const val RLM = '‏'
     /** U+200E, the invisible left-to-right mark. */
     const val LRM = '\u200E'
+    /** What stands before a smiley's mouth «)»: its eyes or its nose («:)», «;)», «=)», «:-)»). */
+    private const val SMILEY_EYES = ":;=-"
     /** How far before the cursor the start of the line is looked for. */
     const val LOOK_BEHIND = 64
 
@@ -41,18 +43,22 @@ object MirzaParentheses {
     fun opensAfterSpace(before: CharSequence, closing: Int): Boolean {
         var end = before.length
         while (end > 0 && (before[end - 1] == RLM || before[end - 1] == LRM)) end--
+        val open = openingOf(closing).toChar()
+        val close = closing.toChar()
+        // A smiley's mouth goes on («:))», «:-)))»; review of alpha13: the second «)» was stored as an opening).
+        var mouth = end
+        while (mouth > 0 && before[mouth - 1] == close) mouth--
+        if (mouth < end && mouth > 0 && before[mouth - 1] in SMILEY_EYES) return false
         // Right after a word the key opens too (owner, 12 Dec 2026, test build alpha9: «سلام» + the key «)» gave a closing
         // bracket). Not after a digit («1)», «۱)» of a list) nor a smiley's eyes («:)», «;)», «=)», «:-)»).
         if (end > 0) {
             val last = before[end - 1]
-            if (Character.isDigit(last) || last == ':' || last == ';' || last == '=' || last == '-') return false
+            if (Character.isDigit(last) || last in SMILEY_EYES) return false
             // A list marker: a lone short word at the start of a line («الف)», «ب)», «a)»).
             var start = end
             while (start > 0 && before[start - 1] != '\n' && before[start - 1] != '\r' && before[start - 1] != '\u0085' && before[start - 1] != '\u2029') start--
             if (end - start <= 3 && (start until end).none { before[it] == ' ' }) return false
         }
-        val open = openingOf(closing).toChar()
-        val close = closing.toChar()
         var unmatchedCloses = 0
         for (i in end - 1 downTo 0) {
             val c = before[i]
