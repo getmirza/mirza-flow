@@ -61,13 +61,28 @@ class ScanEditActivity : Activity() {
         session = ScanSession.at(File(intent.getStringExtra(EXTRA_DIR) ?: return finish()))
         setContentView(buildUi())
         Monitoring.screen("scan_edit")
+        modelReady = UvDocModel.isReady(this)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
         }
+        UvDocModel.listen(modelChanged)
         reload()
     }
 
+    /** The bend model arrived (or went) while the pages are open: they are drawn again, with it or without. */
+    private var modelReady = false
+    private val modelChanged: () -> Unit = {
+        val ready = UvDocModel.isReady(this)
+        if (ready != modelReady && !isDestroyed) {
+            modelReady = ready
+            flat.clear(); thumbs.clear(); papers.clear()
+            reload()
+        }
+    }
+
     override fun onDestroy() {
+        UvDocModel.unlisten(modelChanged)
+        io.execute { PageUnwarp.close() } // after the pages still being drawn or saved
         io.shutdown()
         super.onDestroy()
     }
@@ -133,7 +148,9 @@ class ScanEditActivity : Activity() {
         val upright = ScanPhotos.loadUpright(page.photo, side) ?: return null
         val scale = upright.bitmap.width.toFloat() / upright.fullWidth
         val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
-        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale)) else upright.bitmap
+        val cut = if (corners != null) {
+            PageUnwarp.flatten(applicationContext, page, upright.bitmap, scale) ?: PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale))
+        } else upright.bitmap
         if (page.rotation == 0) return cut
         return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
     }

@@ -20,6 +20,8 @@ class CornerEditorView(context: Context) : View(context) {
     private val corners = ArrayList<PagePoint>(4)
     private var active = -1
     private var bend = PageCorners.Bend.NONE
+    /** Told when the user starts to bend an edge by hand. */
+    var onBend: (() -> Unit)? = null
 
     private val margin = context.dp(24).toFloat()
     private val grab = context.dp(40).toFloat()
@@ -136,6 +138,7 @@ class CornerEditorView(context: Context) : View(context) {
                 val nearest = onView.indices.minByOrNull { PageCorners.distance(onView[it], PagePoint(event.x, event.y)) } ?: return false
                 if (PageCorners.distance(onView[nearest], PagePoint(event.x, event.y)) > grab) return false
                 active = nearest
+                if (active >= 4) onBend?.invoke()
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (active >= 0) {
