@@ -61,6 +61,10 @@ class AppLocalLibrary(context: Context, private val api: MirzaApi) : LocalLibrar
         return files + added
     }
 
+    override fun released(key: String) {
+        AppLibraryHost.localId(key)?.let { Sources.get(app).keepOffAccount(it) }
+    }
+
     /** Reading a length opens the file, so it is remembered per file and size (the same memory the lists use). */
     private fun durationOf(item: LibraryItem): Long? {
         val key = "${item.id}:${item.sizeBytes}"

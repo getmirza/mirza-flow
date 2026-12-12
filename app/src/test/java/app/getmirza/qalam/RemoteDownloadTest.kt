@@ -10,10 +10,23 @@ import org.junit.Test
 
 /** «دانلود روی گوشی»: what is downloaded, that it happens once, and that the account's entry stays one entry and unchanged. */
 class RemoteDownloadTest {
+    /** The phone's files; a released text copy stays as a text of its own that is not sent (what the app does). */
+    private class Local : LocalLibrary {
+        override val signedIn = true
+        override val enabled = true
+        val items = ArrayList<LocalItem>()
+        val released = ArrayList<String>()
+        override fun snapshot() = items.toList()
+        override fun released(key: String) {
+            released += key
+            items.replaceAll { if (it.key == key) it.copy(kind = "text", processOnly = true, downloaded = false) else it }
+        }
+    }
+
     private class Rig {
         val store = LibrarySyncTest.MemoryStore()
         val account = LibrarySyncTest.FakeAccount()
-        val local = LibrarySyncTest.FakeLocal()
+        val local = Local()
         private var refs = 0
         val sync = LibrarySync(store, account, local, { _, _, _ -> }, { "ref-%04d".format(++refs) }, { "trace" })
 
@@ -107,6 +120,85 @@ class RemoteDownloadTest {
         assertTrue(rig.onlyInAccount().isEmpty())
     }
 
+    @Test fun `a recording that shows up after its text was downloaded takes its entry back, and no second entry is made`() {
+        // After a reinstall the recordings are on the phone but hidden until audio access is given: their entries
+        // look «فقط روی سرور», and «دانلود همه» makes a text copy of each.
+        val rig = Rig()
+        val remote = rig.account.seed("ref-a", "ضبط 2026-10-31 15.10", 1_700_000_100_000, durationMs = 60_000, kind = "recording")
+        rig.sync.run()
+        rig.download(rig.onlyInAccount().single(), id = 50, title = "ضبط ۹ آبان، ۱۵:۱۰")
+        rig.sync.run()
+
+        // Audio access is given: the recording itself is seen.
+        rig.local.items += LocalItem("media:7", "recording", "ضبط 2026-10-31 15.10", 1_700_000_100_000, 60_000, FileStatus.NONE)
+        rig.sync.run()
+        rig.sync.run()
+
+        assertEquals("the account still has one entry", listOf(remote.id), rig.account.alive().map { it.id })
+        assertEquals(setOf("ref-a"), rig.account.puts.map { it.first }.toSet())
+        val row = rig.store.rows().single { it.serverId == remote.id }
+        assertEquals("media:7", row.localKey)
+        assertEquals("ref-a", row.clientRef)
+        // The text copy stays on the phone as a text of its own and is never sent.
+        assertEquals(listOf("source:50"), rig.local.released)
+        assertTrue(rig.account.puts.none { it.second.kind == "text" })
+        assertTrue(rig.onlyInAccount().isEmpty())
+    }
+
+    @Test fun `the same holds when the phone lists the recording before its text copy`() {
+        val rig = Rig()
+        val remote = rig.account.seed("ref-a", "ضبط 2026-10-31 15.10", 1_700_000_100_000, durationMs = 60_000)
+        rig.sync.run()
+        rig.download(rig.onlyInAccount().single(), id = 50, title = "ضبط ۹ آبان، ۱۵:۱۰")
+        rig.local.items.add(0, LocalItem("media:7", "recording", "ضبط 2026-10-31 15.10", 1_700_000_100_000, 60_000, FileStatus.NONE))
+        rig.sync.run()
+        rig.sync.run()
+        assertEquals(listOf(remote.id), rig.account.alive().map { it.id })
+        assertEquals("media:7", rig.store.rows().single { it.serverId == remote.id }.localKey)
+        assertTrue(rig.account.puts.none { it.second.kind == "text" })
+    }
+
+    @Test fun `a text copy without its entry is never sent as an entry of its own`() {
+        val rig = Rig()
+        rig.sync.run()
+        rig.local.items += SyncRules.local(RemoteDownload.source(50, remoteRow(), "جلسه", "content://t/50"))
+        rig.sync.run()
+        assertTrue(rig.account.puts.isEmpty())
+        assertTrue(rig.account.alive().isEmpty())
+    }
+
+    @Test fun `the entry of a downloaded file keeps the account's own title and time`() {
+        val rig = Rig()
+        rig.account.seed("ref-a", "ضبط 2026-10-31 15.10", 1_700_000_123_456)
+        rig.sync.run()
+        rig.download(rig.onlyInAccount().single(), id = 50, title = "ضبط ۹ آبان، ۱۵:۱۰")
+        rig.sync.run()
+        val row = rig.store.rows().single()
+        assertEquals("ضبط 2026-10-31 15.10", row.title)
+        assertEquals(1_700_000_123_456, row.createdMs)
+        // Another device renames it: the row follows the account, the file on the phone keeps its name.
+        rig.account.change(row.serverId!!) { it.copy(title = "جلسه‌ی بودجه") }
+        rig.sync.run()
+        assertEquals("جلسه‌ی بودجه", rig.store.rows().single().title)
+        assertTrue(rig.account.puts.isEmpty())
+    }
+
+    @Test fun `after another account signs in, a file downloaded from the old account is not sent to the new one`() {
+        val old = Rig()
+        old.account.seed("ref-a", "جلسه‌ی محرمانه", 1_000_000)
+        old.sync.run()
+        val item = old.download(old.onlyInAccount().single(), id = 50)
+        // The change of account: the file is kept off the account (a plain text, «فقط پردازش»), the rows forget the old account.
+        val next = Rig()
+        next.local.items += SyncRules.local(item.copy(accountKind = null), processOnly = true)
+        next.local.items += LocalItem("media:1", "recording", "ضبط خودم", 9_000_000, 60_000, FileStatus.NONE)
+        old.store.rows().forEach { next.store.save(it.copy(serverId = null, remoteState = null, pushedSig = null)) }
+        next.sync.run()
+        next.sync.run()
+        assertEquals(listOf("ضبط خودم"), next.account.puts.map { it.second.title })
+        assertEquals(listOf("ضبط خودم"), next.account.alive().map { it.title })
+    }
+
     @Test fun `another device taking the entry out of the library leaves the downloaded file on the phone`() {
         val rig = Rig()
         val remote = rig.account.seed("ref-a", "جلسه", 1_000_000)
@@ -172,32 +264,70 @@ class RemoteDownloadTest {
         val result = RemoteDownload.bulk(rows, here = setOf("media:1")) { asked += it.uid; DownloadResult.Done("source:${asked.size}") }
         assertEquals(listOf("ready1", "ready2"), asked)
         // «۲ از ۵ دانلود شد»: five are only on the server, three of them have no text yet.
-        assertEquals(RemoteDownload.BulkResult(done = 2, total = 5, stopped = false), result)
+        assertEquals(RemoteDownload.BulkResult(done = 2, total = 5), result)
     }
 
-    @Test fun `download all goes past a file with no text and stops when the account cannot be reached`() {
-        val rows = (1..4).map { remoteRow(uid = "u$it") }
-        val answers = mapOf("u1" to DownloadResult.Done("source:1"), "u2" to DownloadResult.NoText, "u3" to DownloadResult.Failed)
+    @Test fun `one file that cannot be downloaded does not keep the files after it from being downloaded`() {
+        val rows = (1..5).map { remoteRow(uid = "u$it") }
+        val answers = mapOf("u1" to DownloadResult.Failed, "u2" to DownloadResult.Done("source:2"), "u3" to DownloadResult.Unreachable, "u4" to DownloadResult.NoText)
         val asked = ArrayList<String>()
-        val result = RemoteDownload.bulk(rows, emptySet()) { asked += it.uid; answers.getValue(it.uid) }
-        assertEquals(listOf("u1", "u2", "u3"), asked)
-        assertEquals(RemoteDownload.BulkResult(done = 1, total = 4, stopped = true), result)
+        val result = RemoteDownload.bulk(rows, emptySet()) { asked += it.uid; answers[it.uid] ?: DownloadResult.Done("source:9") }
+        assertEquals(listOf("u1", "u2", "u3", "u4", "u5"), asked)
+        assertEquals(RemoteDownload.BulkResult(done = 2, total = 5, failed = 2), result)
+    }
+
+    @Test fun `download all ends after three failures in a row and says whether it was the account or the phone`() {
+        val rows = (1..8).map { remoteRow(uid = "u$it") }
+        val asked = ArrayList<String>()
+        val offline = RemoteDownload.bulk(rows, emptySet()) { asked += it.uid; if (it.uid == "u1") DownloadResult.Done("source:1") else DownloadResult.Unreachable }
+        assertEquals("the rest would fail the same way, so they are not tried", listOf("u1", "u2", "u3", "u4"), asked)
+        assertEquals(RemoteDownload.BulkResult(done = 1, total = 8, failed = 3, stop = RemoteDownload.Stop.UNREACHABLE), offline)
+
+        val full = RemoteDownload.bulk(rows, emptySet()) { DownloadResult.Failed }
+        assertEquals(RemoteDownload.BulkResult(done = 0, total = 8, failed = 3, stop = RemoteDownload.Stop.NOT_SAVED), full)
+        // Failures with a success between them are single files, not a reason to end.
+        var n = 0
+        val mixed = RemoteDownload.bulk(rows, emptySet()) { if (n++ % 3 == 2) DownloadResult.Done("source:$n") else DownloadResult.Unreachable }
+        assertNull(mixed.stop)
+        assertEquals(2, mixed.done)
+    }
+
+    @Test fun `download all ends at once when the account is signed out`() {
+        val asked = ArrayList<String>()
+        val result = RemoteDownload.bulk((1..4).map { remoteRow(uid = "u$it") }, emptySet()) { asked += it.uid; DownloadResult.SignedOut }
+        assertEquals(listOf("u1"), asked)
+        assertEquals(RemoteDownload.Stop.SIGNED_OUT, result.stop)
     }
 
     @Test fun `asking for download all again goes on with what is left`() {
         val rig = Rig()
-        (1..3).forEach { rig.account.seed("ref-$it", "جلسه $it", 1_000_000L * it) }
+        (1..5).forEach { rig.account.seed("ref-$it", "جلسه $it", 1_000_000L * it) }
         rig.sync.run()
         var online = false
         var nextId = 100L
         fun run() = RemoteDownload.bulk(rig.store.rows(), rig.here()) { row ->
-            if (!online && nextId > 100) DownloadResult.Failed else DownloadResult.Done("source:${rig.download(row, nextId++).id}")
+            if (!online && nextId > 100) DownloadResult.Unreachable else DownloadResult.Done("source:${rig.download(row, nextId++).id}")
         }
-        assertEquals(RemoteDownload.BulkResult(1, 3, stopped = true), run())
+        assertEquals(RemoteDownload.BulkResult(1, 5, failed = 3, stop = RemoteDownload.Stop.UNREACHABLE), run())
         online = true
-        assertEquals(RemoteDownload.BulkResult(2, 2, stopped = false), run())
-        assertEquals(RemoteDownload.BulkResult(0, 0, stopped = false), run())
-        assertEquals(3, rig.store.rows().mapNotNull { it.localKey }.toSet().size)
+        assertEquals(RemoteDownload.BulkResult(4, 4), run())
+        assertEquals(RemoteDownload.BulkResult(0, 0), run())
+        assertEquals(5, rig.store.rows().mapNotNull { it.localKey }.toSet().size)
+    }
+
+    // ---- asks that were waiting for the entry -----------------------------------------------------------------
+
+    @Test fun `what was asked for the entry and not made yet is asked for the downloaded file`() {
+        val store = OutputJobStore(java.io.File(java.nio.file.Files.createTempDirectory("outputs").toFile(), "outputs"))
+        store.put(900, PendingOutput("minutes", asked = 5))
+        store.put(900, PendingOutput("summary", error = "اعتبار کافی نیست", asked = 6))
+        store.put(7, PendingOutput("minutes", asked = 9))
+        val moved = store.move(900, 7)
+        assertEquals(setOf("minutes", "summary"), moved.map { it.key }.toSet())
+        assertTrue(store.load(900).isEmpty())
+        // The file's own ask stays; the stopped one keeps its reason, so the page still offers the retry.
+        assertEquals(mapOf("minutes" to 9L, "summary" to 6L), store.load(7).associate { it.key to it.asked })
+        assertEquals("اعتبار کافی نیست", store.load(7).single { it.key == "summary" }.error)
     }
 
     // ---- the word next to the file -----------------------------------------------------------------------------

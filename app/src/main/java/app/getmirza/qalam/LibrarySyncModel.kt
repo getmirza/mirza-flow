@@ -46,6 +46,11 @@ data class LocalItem(
     val uploading: Boolean = false,
     /** The user asked for the text without an entry in the library list (nothing is deleted either way). */
     val processOnly: Boolean = false,
+    /**
+     * The phone's text copy of an entry of the account ([RemoteDownload]): never an entry of its own, and the entry's
+     * real file (a recording found later, after a reinstall) takes the entry over from it.
+     */
+    val downloaded: Boolean = false,
 ) {
     val mediaId: Long? get() = key.removePrefix("media:").takeIf { key.startsWith("media:") }?.toLongOrNull()
 }
@@ -224,6 +229,7 @@ object SyncRules {
         title = item.title, createdMs = item.createdSec * 1000, durationMs = null,
         text = FileStates.source(item),
         processOnly = processOnly,
+        downloaded = item.accountKind != null,
     )
 
     /** The server's word for what a source is → the app's list kind. */

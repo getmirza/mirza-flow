@@ -297,11 +297,13 @@ class MainActivity : Activity() {
             main.post {
                 if (isDestroyed) return@post
                 Snack.show(this, when (result) {
-                    is DownloadResult.Done -> tr("روی گوشی ذخیره شد: متن و عنوان.", "Saved on the phone: the text and the title.")
+                    is DownloadResult.Done -> tr("روی گوشی ذخیره شد: متن و عنوان.", "Saved on the phone: the text and the title.") +
+                        if (result.fromCopy) " " + tr("حساب در دسترس نبود؛ آخرین متنی که روی گوشی بود ذخیره شد.", "Your account couldn't be reached; the text last read on this phone was saved.") else ""
                     DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
                     DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
-                    DownloadResult.Failed -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
-                }, long = result !is DownloadResult.Done)
+                    DownloadResult.Unreachable -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
+                    DownloadResult.Failed -> tr("روی گوشی ذخیره نشد؛ دوباره بزنید.", "It could not be saved on the phone; tap again.")
+                }, long = (result as? DownloadResult.Done)?.fromCopy != false)
                 loadFiles()
             }
         }
@@ -320,8 +322,14 @@ class MainActivity : Activity() {
                             if (isDestroyed) return@post
                             val done = Dates.persianDigits(result.done.toString())
                             val total = Dates.persianDigits(result.total.toString())
-                            Snack.show(this, tr("$done از $total دانلود شد.", "${result.done} of ${result.total} downloaded.") +
-                                if (result.stopped) " " + tr("حساب در دسترس نبود؛ برای ادامه دوباره بزنید.", "Your account couldn't be reached; tap again to go on.") else "", long = true)
+                            val failed = Dates.persianDigits(result.failed.toString())
+                            val why = when (result.stop) {
+                                RemoteDownload.Stop.SIGNED_OUT -> tr("برای ادامه وارد حساب شوید.", "Sign in to go on.")
+                                RemoteDownload.Stop.UNREACHABLE -> tr("حساب در دسترس نبود؛ برای ادامه دوباره بزنید.", "Your account couldn't be reached; tap again to go on.")
+                                RemoteDownload.Stop.NOT_SAVED -> tr("فایل‌ها روی گوشی ذخیره نشدند؛ فضای گوشی را بررسی کنید و دوباره بزنید.", "The files could not be saved on the phone; check its free space and tap again.")
+                                null -> if (result.failed > 0) tr("$failed فایل دانلود نشد؛ برای آن‌ها دوباره بزنید.", "${result.failed} could not be downloaded; tap again for them.") else ""
+                            }
+                            Snack.show(this, listOf(tr("$done از $total دانلود شد.", "${result.done} of ${result.total} downloaded."), why).filter { it.isNotEmpty() }.joinToString(" "), long = true)
                             loadFiles()
                         }
                     }

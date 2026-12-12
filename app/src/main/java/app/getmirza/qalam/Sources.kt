@@ -215,9 +215,18 @@ class Sources private constructor(context: Context) {
         notifyChanged()
     }
 
-    /** Another account signed in ([AccountData]): downloaded files stay, as plain texts of this phone. */
-    fun forgetAccount() {
-        store.all().filter { it.accountKind != null }.forEach { item -> store.update(item.id) { it.copy(accountKind = null) } }
+    /**
+     * A downloaded file stops being the phone's copy of an entry of the account: its entry got its real file
+     * ([LibrarySync]), or ([id] null: every downloaded file) another account signed in ([AccountData]). The file
+     * stays as a text of this phone, marked «فقط پردازش» first so it is never sent to an account: the new account
+     * must not get the old one's titles, and the entry must not get a second copy.
+     */
+    fun keepOffAccount(id: Long? = null) {
+        store.all().filter { it.accountKind != null && (id == null || it.id == id) }.forEach { item ->
+            LibrarySyncing.setProcessOnly(app, "source:${item.id}", true)
+            store.update(item.id) { it.copy(accountKind = null) }
+        }
+        listeners.forEach { runCatching { it() } }
     }
 
     /** Where a scan's file for reading goes: the same private folder as picked files. */

@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import android.content.Context
+import android.net.Uri
 import app.getmirza.library.DownloadResult
 import app.getmirza.library.LibraryText
 import app.getmirza.library.TextOutcome
@@ -60,26 +61,50 @@ object RemoteDownload {
      */
     fun sentSignature(row: SyncRow, item: SourceItem): String = Payload.of(SyncRules.local(item), row.remoteState).signature
 
-    /** What «دانلود همه» came to: [done] of [total] entries are on the phone; [stopped]: the account stopped answering. */
-    data class BulkResult(val done: Int, val total: Int, val stopped: Boolean)
+    /** Why «دانلود همه» ended before the last entry. */
+    enum class Stop {
+        SIGNED_OUT,
+        /** The account did not answer, [MAX_FAILURES_IN_A_ROW] entries in a row. */
+        UNREACHABLE,
+        /** The phone could not save the files, [MAX_FAILURES_IN_A_ROW] entries in a row. */
+        NOT_SAVED,
+    }
+
+    /**
+     * What «دانلود همه» came to: [done] of [total] entries are on the phone now, [failed] were tried and did not
+     * work, and [stop] says why the run ended early (null: it went through all of them).
+     */
+    data class BulkResult(val done: Int, val total: Int, val failed: Int = 0, val stop: Stop? = null)
+
+    const val MAX_FAILURES_IN_A_ROW = 3
 
     /**
      * «دانلود همه‌ی فایل‌های فقط روی سرور»: one after another. An entry whose text the account has not finished is
-     * skipped without asking. The first one the account cannot be reached for ends the run (the rest would fail the
-     * same way); what is left is still «فقط روی سرور», so asking again goes on from there.
+     * skipped without asking. One entry that fails is passed over, so it never keeps the ones after it from being
+     * downloaded; only several failures in a row (the account is unreachable, or the phone cannot save) or a
+     * signed-out account end the run. What is left is still «فقط روی سرور», so asking again goes on from there.
      */
     fun bulk(rows: List<SyncRow>, here: Set<String>, download: (SyncRow) -> DownloadResult): BulkResult {
         val targets = onlyInAccount(rows, here)
         var done = 0
+        var failed = 0
+        var inARow = 0
         for (row in targets) {
             if (row.remoteState != SyncState.TEXT_READY) continue
-            when (download(row)) {
-                is DownloadResult.Done -> done++
-                DownloadResult.NoText -> Unit
-                DownloadResult.SignedOut, DownloadResult.Failed -> return BulkResult(done, targets.size, stopped = true)
+            val result = download(row)
+            when (result) {
+                is DownloadResult.Done -> { done++; inARow = 0 }
+                DownloadResult.NoText -> inARow = 0
+                DownloadResult.SignedOut -> return BulkResult(done, targets.size, failed, Stop.SIGNED_OUT)
+                DownloadResult.Unreachable, DownloadResult.Failed -> {
+                    failed++
+                    if (++inARow >= MAX_FAILURES_IN_A_ROW) {
+                        return BulkResult(done, targets.size, failed, if (result == DownloadResult.Failed) Stop.NOT_SAVED else Stop.UNREACHABLE)
+                    }
+                }
             }
         }
-        return BulkResult(done, targets.size, stopped = false)
+        return BulkResult(done, targets.size, failed)
     }
 }
 
@@ -92,6 +117,8 @@ class RemoteDownloads private constructor(context: Context) {
     private val db get() = LibraryDb.get(app)
     private val sources get() = Sources.get(app)
     private val lock = Any()
+    /** The text file of a download that is not finished, by entry: a run that died half-way leaves no second file. */
+    private val unfinished = app.getSharedPreferences("remote_downloads", Context.MODE_PRIVATE)
     private val all = Executors.newSingleThreadExecutor()
 
     /** True while «دانلود همه» runs. */
@@ -113,42 +140,53 @@ class RemoteDownloads private constructor(context: Context) {
             is RemoteDownload.Plan.Already -> return DownloadResult.Done(plan.key)
             is RemoteDownload.Plan.Fetch -> plan.serverId
         }
-        val spoken = when (val outcome = LibraryText(app, api).read(serverId)) {
-            is TextOutcome.Found -> outcome.text.spoken
+        val found = when (val outcome = LibraryText(app, api).read(serverId)) {
+            is TextOutcome.Found -> outcome
             TextOutcome.SignedOut -> return DownloadResult.SignedOut
-            TextOutcome.Unreachable -> return DownloadResult.Failed
+            TextOutcome.Unreachable -> return DownloadResult.Unreachable
             else -> return DownloadResult.NoText
         }
+        val spoken = found.text.spoken
         val title = AppLibraryHost.remoteTitle(row!!, Prefs(app).usesJalali())
         val remoteId = RemoteDocs.id(uid)
-        val kept = RemoteDocs.read(app, remoteId)
-        val markdown = RemoteDownload.markdown(title, spoken, kept) ?: return DownloadResult.NoText
         // Under the sync's lock: a run in progress holds its own copy of the row and would write the old one back.
-        val key = synchronized(LibrarySync.LOCK) {
+        val (item, uri, kept) = synchronized(LibrarySync.LOCK) {
             val now = row(uid)
             when (val plan = RemoteDownload.plan(now, ::here)) {
                 RemoteDownload.Plan.Gone -> return DownloadResult.NoText
                 is RemoteDownload.Plan.Already -> return DownloadResult.Done(plan.key)
                 is RemoteDownload.Plan.Fetch -> Unit
             }
+            // A run that died after writing its file and before the file was listed: that file goes, this run makes the one.
+            unfinished.getString(uid, null)?.let { left -> runCatching { app.contentResolver.delete(Uri.parse(left), null, null) } }
+            // Read as late as possible: an output that arrived while the text was fetched is in it.
+            val kept = RemoteDocs.read(app, remoteId)
+            val markdown = RemoteDownload.markdown(title, spoken, kept) ?: return DownloadResult.NoText
             val uri = runCatching { TextFiles.create(app, TranscriptDoc.safeName(title).ifBlank { tr("متن", "Text") }, markdown).first }.getOrElse {
                 Report.problem("remote_download_failed", it.message ?: it::class.java.simpleName, it)
                 return DownloadResult.Failed
             }
+            unfinished.edit().putString(uid, uri.toString()).commit()
             val item = RemoteDownload.source(sources.newSourceId(), now!!, title, uri.toString())
             // The entry gets its file before the file is listed: the list never shows the two as separate files.
             if (!db.attachLocal(uid, "source:${item.id}", RemoteDownload.sentSignature(now, item))) {
                 runCatching { app.contentResolver.delete(uri, null, null) }
+                unfinished.edit().remove(uid).apply()
                 return DownloadResult.NoText
             }
             sources.addDownloaded(item)
-            "source:${item.id}"
+            unfinished.edit().remove(uid).apply()
+            Triple(item, uri, kept)
         }
-        // The text file is the user's now; the private copy (it leaves at sign-out) and asks tied to it are not needed.
-        FileOutputs.get(app).forget(remoteId)
+        // What was asked for the entry and is not made yet is asked for the file; then an output that landed in the
+        // private copy meanwhile is brought over, and the private copy (it leaves at sign-out) goes.
+        FileOutputs.get(app).move(remoteId, item.id)
+        RemoteDocs.read(app, remoteId)?.takeIf { it != kept }?.let { latest ->
+            runCatching { TextFiles.update(app, uri) { RemoteDownload.markdown(title, spoken, latest) ?: it } }
+        }
         RemoteDocs.delete(app, remoteId)
-        Monitoring.event("remote_downloaded", mapOf("kind" to row.kind, "chars" to spoken.length, "kept_outputs" to (kept != null)))
-        DownloadResult.Done(key)
+        Monitoring.event("remote_downloaded", mapOf("kind" to row.kind, "chars" to spoken.length, "kept_outputs" to (kept != null), "from_copy" to found.fromCopy))
+        DownloadResult.Done("source:${item.id}", fromCopy = found.fromCopy)
     }
 
     /**
@@ -166,11 +204,11 @@ class RemoteDownloads private constructor(context: Context) {
                 RemoteDownload.bulk(db.syncRows(), here) { download(it.uid, api) }
             } catch (e: Exception) {
                 Report.problem("remote_download_failed", e.message ?: e::class.java.simpleName, e)
-                RemoteDownload.BulkResult(0, 0, stopped = true)
+                RemoteDownload.BulkResult(0, 0, stop = RemoteDownload.Stop.NOT_SAVED)
             } finally {
                 allRunning = false
             }
-            Monitoring.event("remote_download_all", mapOf("done" to result.done, "total" to result.total, "stopped" to result.stopped))
+            Monitoring.event("remote_download_all", mapOf("done" to result.done, "total" to result.total, "failed" to result.failed, "stop" to result.stop?.name))
             done(result)
         }
         return true

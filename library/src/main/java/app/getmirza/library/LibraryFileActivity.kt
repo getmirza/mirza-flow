@@ -765,7 +765,9 @@ class LibraryFileActivity : Activity() {
                 if (isDestroyed) return@post
                 downloading = false
                 if (result is DownloadResult.Done) {
-                    startActivity(intent(this, result.key).putExtra(EXTRA_NOTICE, tr("روی گوشی ذخیره شد: متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند.", "Saved on the phone: the text and the title. The original audio or picture stays in your account.")))
+                    val saved = tr("روی گوشی ذخیره شد: متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند.", "Saved on the phone: the text and the title. The original audio or picture stays in your account.")
+                    val copy = if (result.fromCopy) " " + tr("حساب در دسترس نبود؛ آخرین متنی که روی گوشی بود ذخیره شد.", "Your account couldn't be reached; the text last read on this phone was saved.") else ""
+                    startActivity(intent(this, result.key).putExtra(EXTRA_NOTICE, saved + copy))
                     finish()
                     overridePendingTransition(0, 0)
                     return@post
@@ -775,6 +777,7 @@ class LibraryFileActivity : Activity() {
                 Snack.show(this, when (result) {
                     DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
                     DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
+                    DownloadResult.Failed -> tr("روی گوشی ذخیره نشد؛ دوباره بزنید.", "It could not be saved on the phone; tap again.")
                     else -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
                 }, long = true)
             }

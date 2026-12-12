@@ -44,12 +44,17 @@ data class FileInfo(
 
 /** What «دانلود روی گوشی» came to. */
 sealed interface DownloadResult {
-    /** The text and the title are a file of this phone now; [key] is the file's page key from here on. */
-    class Done(val key: String) : DownloadResult
+    /**
+     * The text and the title are a file of this phone now; [key] is the file's page key from here on. [fromCopy]: the
+     * account could not be asked, so the text is the one last read on this phone.
+     */
+    class Done(val key: String, val fromCopy: Boolean = false) : DownloadResult
     /** The account has no finished text for it (yet): there is nothing to download. */
     object NoText : DownloadResult
     object SignedOut : DownloadResult
-    /** The account did not answer, or the file could not be written. Nothing changed; trying again is safe. */
+    /** The account did not answer. Nothing changed; trying again is safe. */
+    object Unreachable : DownloadResult
+    /** The account answered, but the file could not be written on this phone. Nothing changed; trying again is safe. */
     object Failed : DownloadResult
 }
 

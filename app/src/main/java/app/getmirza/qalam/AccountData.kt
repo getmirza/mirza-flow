@@ -36,8 +36,9 @@ object AccountData {
                 Action.RESET -> Unit
             }
             val ok = runCatching {
+                // First, while the rows still say whose they are: files downloaded from the old account are never sent to the new one.
+                Sources.get(context).keepOffAccount()
                 LibraryDb.get(context).forgetAccount()
-                Sources.get(context).forgetAccount()
                 AskSyncRunner.forgetAccount(context)
                 prefs.activeLibrary = "main"
             }
