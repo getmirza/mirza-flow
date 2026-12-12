@@ -83,9 +83,46 @@ class PhoneTextTest {
 
     @Test
     fun `the marks survive saving the job`() {
-        val job = TextJob(mdUri = "content://x", onPhone = true, redo = true)
+        val job = TextJob(mdUri = "content://x", onPhone = true, redo = true, phoneGaveUp = true, forPhone = true)
         assertEquals(job, TextJob.fromJson(job.toJson()))
         assertEquals(TextJob(), TextJob.fromJson(TextJob().toJson()))
+    }
+
+    // ---- When the phone cannot, and which job waits -------------------------------------------------------
+
+    @Test
+    fun `signed in, a text the phone could not write waits for the server and is not given to the phone again`() {
+        val gaveUp = TextJob(queued = true, phoneGaveUp = true)
+        assertFalse(PhoneText.usesPhone(gaveUp, modelReady = true, signedIn = true, online = false))
+        assertFalse(PhoneText.usesPhone(gaveUp, modelReady = true, signedIn = true, online = true))
+        // Without an account the phone is the only way, so it may be asked again.
+        assertTrue(PhoneText.usesPhone(gaveUp, modelReady = true, signedIn = false, online = false))
+    }
+
+    @Test
+    fun `a new text is queued for whoever writes it, and the phone waits out a short loss of internet`() {
+        assertEquals(PhoneText.Queue(forPhone = false, replace = true, delaySec = 0), PhoneText.queue(TextJob(), usesPhone = false, running = false, signedIn = true))
+        assertEquals(PhoneText.Queue(forPhone = true, replace = true, delaySec = PhoneText.BLIP_DELAY_SEC), PhoneText.queue(TextJob(), usesPhone = true, running = false, signedIn = true))
+        assertTrue(PhoneText.BLIP_DELAY_SEC in 30..60)
+        // Without an account no internet is coming to wait for.
+        assertEquals(PhoneText.Queue(forPhone = true, replace = true, delaySec = 0), PhoneText.queue(TextJob(), usesPhone = true, running = false, signedIn = false))
+    }
+
+    @Test
+    fun `a waiting job changes kind when the internet comes or goes, and is left alone otherwise`() {
+        val forPhone = TextJob(queued = true, forPhone = true)
+        val forServer = TextJob(queued = true)
+        // Internet is back while the phone's job waits (for the battery, for its turn): the server's job takes its place.
+        assertEquals(PhoneText.Queue(forPhone = false, replace = true, delaySec = 0), PhoneText.queue(forPhone, usesPhone = false, running = false, signedIn = true))
+        assertEquals(PhoneText.Queue(forPhone = true, replace = true, delaySec = PhoneText.BLIP_DELAY_SEC), PhoneText.queue(forServer, usesPhone = true, running = false, signedIn = true))
+        assertEquals(PhoneText.Queue(forPhone = true, replace = false, delaySec = 0), PhoneText.queue(forPhone, usesPhone = true, running = false, signedIn = true))
+        assertEquals(PhoneText.Queue(forPhone = false, replace = false, delaySec = 0), PhoneText.queue(forServer, usesPhone = false, running = false, signedIn = true))
+    }
+
+    @Test
+    fun `a job that is running is never replaced`() {
+        assertEquals(PhoneText.Queue(forPhone = true, replace = false, delaySec = 0), PhoneText.queue(TextJob(queued = true, forPhone = true), usesPhone = false, running = true, signedIn = true))
+        assertEquals(PhoneText.Queue(forPhone = false, replace = false, delaySec = 0), PhoneText.queue(TextJob(queued = true), usesPhone = true, running = true, signedIn = true))
     }
 
     // ---- Cutting -------------------------------------------------------------------------------------------

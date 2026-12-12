@@ -46,6 +46,10 @@ object OfflineBackup {
         /** The library's offer: the server has made a text for this user at least once, and the offer was not closed. */
         val hadOnlineResult: Boolean = false,
         val dismissed: Boolean = false,
+        /** The spoken language the speech model is for ("fa", "en"): the language recordings are written in on the phone. */
+        val language: String? = null,
+        /** Dictation is set to offline: the speech model is the user's main way to dictate, not only a backup. */
+        val speechInUse: Boolean = false,
     )
 
     data class State(
@@ -61,6 +65,12 @@ object OfflineBackup {
         val error: String? = null,
         /** The library page shows it too. */
         val offered: Boolean = false,
+        val language: String? = null,
+        /**
+         * «حذف» also removes the speech model. Not when dictation is set to offline: that model is then what the
+         * user dictates with, and only the picture model goes.
+         */
+        val deletesSpeech: Boolean = false,
     )
 
     /**
@@ -102,6 +112,8 @@ object OfflineBackup {
             online = input.online,
             error = input.error,
             offered = input.hadOnlineResult && !input.dismissed && phase != Phase.HIDDEN && phase != Phase.READY,
+            language = input.language.takeIf { input.speech != Part.ABSENT },
+            deletesSpeech = input.speech == Part.READY && !input.speechInUse,
         )
     }
 
@@ -132,7 +144,7 @@ object OfflineBackup {
         val now = Button(tr("همین حالا دانلود کن", "Download right now"), Action.NOW).takeIf { state.online }
         return when (state.phase) {
             Phase.HIDDEN -> null
-            Phase.OFFER -> Look(what(state) + " " + tr("با اینترنت، مثل همیشه آنلاین و دقیق‌تر است.", "With internet it stays online and more accurate, as always."), wifi, now, notNow)
+            Phase.OFFER -> Look(what(state) + " " + tr("با اینترنت، مثل همیشه آنلاین و دقیق‌تر است.", "With internet it stays online and more accurate, as always.") + spoken(state), wifi, now, notNow)
             Phase.FAILED -> Look(state.error ?: tr("دانلود کامل نشد.", "The download didn't finish."), wifi, now, notNow, errorTone = true)
             Phase.QUEUED -> Look(
                 body = if (state.wifiOnly) tr("با وصل شدن به وای‌فای خودکار دانلود می‌شود ($size).", "It downloads by itself on Wi-Fi ($size).")
@@ -146,8 +158,9 @@ object OfflineBackup {
                 percent = state.percent ?: -1,
             )
             Phase.READY -> Look(
-                body = what(state) + " " + tr("روی گوشی است ($size).", "It is on the phone ($size)."),
-                link = Button(tr("حذف از گوشی", "Delete from the phone"), Action.DELETE),
+                body = what(state) + " " + tr("روی گوشی است ($size).", "It is on the phone ($size).") + spoken(state),
+                // Nothing of its own to delete when the only part is the speech model dictation runs on.
+                link = if (state.deletesSpeech || state.ocr) Button(tr("حذف از گوشی", "Delete from the phone"), Action.DELETE) else null,
             )
         }
     }
@@ -158,6 +171,20 @@ object OfflineBackup {
         state.speech -> tr("وقتی اینترنت نیست، متن ضبط‌ها روی خود گوشی نوشته می‌شود.", "Without internet, the text of recordings is written on the phone itself.")
         else -> tr("وقتی اینترنت نیست، متن عکس‌ها روی خود گوشی خوانده می‌شود. مدل گفتار در «انتخاب مدل‌ها» است.", "Without internet, the text of photos is read on the phone itself. The speech model is under «Choose models».")
     }
+
+    /**
+     * The language recordings are written in on the phone, said on the card: the phone has one speech model, for the
+     * spoken language chosen in Settings, and a recording in another language would come out wrong.
+     */
+    private fun spoken(state: State): String {
+        val name = when (state.language) { "fa" -> "فارسی"; "en" -> "English"; else -> return "" }
+        return " " + tr("زبان گفتار: $name (از «انتخاب مدل‌ها» عوض می‌شود).", "Spoken language: $name (change it under «Choose models»).")
+    }
+
+    /** What «حذف» says before it deletes: exactly what goes, and what stays. */
+    fun deleteWarning(state: State): String =
+        if (state.deletesSpeech) tr("مدل گفتار این پشتیبان و مدل خواندن عکس از گوشی پاک می‌شوند. مدل‌های دیگری که خودتان گرفته‌اید و «صدای من» می‌مانند.", "This backup's speech model and the photo-reading model are removed from the phone. Other models you downloaded yourself and «My voice» stay.")
+        else tr("مدل خواندن عکس از گوشی پاک می‌شود. مدل گفتار می‌ماند، چون دیکته با آن انجام می‌شود.", "The photo-reading model is removed from the phone. The speech model stays, because dictation uses it.")
 
     // ---- The phone's side ------------------------------------------------------------------------------
 
@@ -231,6 +258,8 @@ object OfflineBackup {
             error = fallback.error ?: OcrModel.error,
             hadOnlineResult = hadOnlineResult(app),
             dismissed = isDismissed(app),
+            language = model.language,
+            speechInUse = prefs.useOfflineModel,
         )
     }
 
@@ -267,13 +296,20 @@ object OfflineBackup {
         ocrSettled(app)
     }
 
-    /** Removes both models from the phone. Blocks (files, and a model in use is let go first). */
-    fun delete(context: Context) {
+    /**
+     * Removes what the card downloads: the picture model, and with [speech] the speech model of the spoken language.
+     * The engine, other speech models the user chose and «صدای من» are not touched (they go with «حذف همه‌ی فایل‌های
+     * آفلاین» on the detailed card). Blocks (files, and the model in use is let go first).
+     */
+    fun delete(context: Context, speech: Boolean) {
         val app = context.applicationContext
         stop(app)
-        OfflineSetup.delete(app)
+        if (speech) {
+            OfflineEngine.get(app).release()
+            OfflineModel.delete(app, OfflineFallbackDownloads.targetModel(app))
+        }
         OcrModel.delete(app)
-        Monitoring.event("offline_backup_deleted")
+        Monitoring.event("offline_backup_deleted", mapOf("speech" to speech))
         changed()
     }
 

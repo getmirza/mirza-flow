@@ -24,6 +24,7 @@ class BackupCard(
     }
     private val surface = if (library) "library" else "settings"
     private var drawn: OfflineBackup.Look? = null
+    private var state: OfflineBackup.State? = null
     private var bar: ProgressBar? = null
 
     private val onChange: () -> Unit = { if (!activity.isDestroyed) refresh() }
@@ -47,7 +48,7 @@ class BackupCard(
     fun refresh() {
         // The library page is drawn often: nothing is read from the disk while there is no offer to show.
         val look = if (library && (!OfflineBackup.hadOnlineResult(activity) || OfflineBackup.isDismissed(activity))) null
-            else OfflineBackup.look(OfflineBackup.state(activity, prefs, api), library)
+            else OfflineBackup.state(activity, prefs, api).let { state = it; OfflineBackup.look(it, library) }
         view.visibility = if (look == null) View.GONE else View.VISIBLE
         if (look == drawn) return
         // Only the bar moved: the buttons stay where they are, under the finger.
@@ -83,13 +84,14 @@ class BackupCard(
             OfflineBackup.Action.NOW -> OfflineBackup.download(activity, prefs, api, wifiOnly = false, surface = surface)
             OfflineBackup.Action.STOP -> OfflineBackup.stop(activity)
             OfflineBackup.Action.DISMISS -> OfflineBackup.dismiss(activity)
-            OfflineBackup.Action.DELETE -> MirzaDialog.show(
-                activity, tr("حذف پشتیبان", "Delete the backup"),
-                tr("مدل‌های گفتار و خواندن عکس از گوشی پاک می‌شوند. بدون اینترنت دیگر متنی نوشته نمی‌شود تا دوباره دانلود کنید.", "The speech and photo-reading models are removed from the phone. Without internet no text is written until you download them again."),
-                listOf(DialogButton(tr("بماند", "Keep")), DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
-                    Thread({ OfflineBackup.delete(activity.applicationContext) }, "mirza-backup-delete").start()
-                }),
-            )
+            OfflineBackup.Action.DELETE -> state?.let { now ->
+                MirzaDialog.show(
+                    activity, tr("حذف پشتیبان", "Delete the backup"), OfflineBackup.deleteWarning(now),
+                    listOf(DialogButton(tr("بماند", "Keep")), DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
+                        Thread({ OfflineBackup.delete(activity.applicationContext, speech = now.deletesSpeech) }, "mirza-backup-delete").start()
+                    }),
+                )
+            }
         }
         refresh()
     }

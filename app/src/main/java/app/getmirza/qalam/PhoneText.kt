@@ -15,10 +15,36 @@ object PhoneText {
     /**
      * The one place that decides whether a recording's text is written on the phone now. Only when the speech model
      * is on the phone, the text is not made yet, and the server cannot be asked (signed out, or no internet). A text
-     * the server is already making ([TextJob.taskUid]) is waited for: it is paid for and better.
+     * the server is already making ([TextJob.taskUid]) is waited for: it is paid for and better. With an account, a
+     * text the phone already failed at ([TextJob.phoneGaveUp]) waits for the server too.
+     *
+     * "The model" is the one of the spoken language chosen in Settings ([OfflineModels.current]): a model of
+     * another language on the phone does not count, so a recording is never written in a language nobody chose.
      */
     fun usesPhone(job: TextJob, modelReady: Boolean, signedIn: Boolean, online: Boolean): Boolean =
-        modelReady && !job.done && job.taskUid == null && (!signedIn || !online)
+        modelReady && !job.done && job.taskUid == null && (!signedIn || (!online && !job.phoneGaveUp))
+
+    /** How a text's job goes to the scheduler: which kind, whether it takes the place of the one there, and after how long. */
+    data class Queue(val forPhone: Boolean, val replace: Boolean, val delaySec: Long)
+
+    /**
+     * A short loss of internet (a handover between Wi-Fi and mobile data, a sign-in page) must not send a signed-in
+     * user's recording to the phone for good: the phone's job starts only after this wait, and asks again then.
+     */
+    const val BLIP_DELAY_SEC = 45L
+
+    /**
+     * The scheduler holds one job per recording, of one of two kinds: one that waits for internet (the server) and
+     * one that needs none (the phone, with a battery that is not low). When the way a text should go ([usesPhone])
+     * is not the kind that is waiting, the waiting job gives way to the other, in both directions: internet lost
+     * with the model on the phone, and internet back while the phone's job still waits for the battery. A job that
+     * is running is never replaced; it finds out by itself.
+     */
+    fun queue(job: TextJob, usesPhone: Boolean, running: Boolean, signedIn: Boolean): Queue {
+        val switch = !running && (!job.queued || usesPhone != job.forPhone)
+        val forPhone = if (switch) usesPhone else job.forPhone
+        return Queue(forPhone, switch, if (switch && forPhone && signedIn) BLIP_DELAY_SEC else 0)
+    }
 
     /** The row under a recording's title for a text the phone wrote: what it says, and its button when there is one. */
     data class Row(val label: String, val action: String?, val failed: Boolean = false)

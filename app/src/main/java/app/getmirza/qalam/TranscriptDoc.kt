@@ -211,6 +211,13 @@ data class TextJob(
      * until the server's replaces it.
      */
     val redo: Boolean = false,
+    /**
+     * The phone tried this text and could not write it (the model failed or went away, or it heard no words), for a
+     * signed-in user: the text waits for the server and the phone is not asked again ([PhoneText.usesPhone]).
+     */
+    val phoneGaveUp: Boolean = false,
+    /** The scheduler's job for this text is the kind that needs no internet ([PhoneText.queue] keeps the two apart). */
+    val forPhone: Boolean = false,
 ) {
     val done get() = mdUri != null
 
@@ -227,6 +234,8 @@ data class TextJob(
         attemptId?.let { put("attempt_id", it) }
         if (onPhone) put("on_phone", true)
         if (redo) put("redo", true)
+        if (phoneGaveUp) put("phone_gave_up", true)
+        if (forPhone) put("for_phone", true)
     }
 
     companion object {
@@ -243,6 +252,8 @@ data class TextJob(
             attemptId = o.optString("attempt_id").ifEmpty { null },
             onPhone = o.optBoolean("on_phone", false),
             redo = o.optBoolean("redo", false),
+            phoneGaveUp = o.optBoolean("phone_gave_up", false),
+            forPhone = o.optBoolean("for_phone", false),
         )
     }
 }

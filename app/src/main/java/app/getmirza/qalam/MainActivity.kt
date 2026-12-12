@@ -727,7 +727,7 @@ class MainActivity : Activity() {
         filesPage.showAccount()
         backupOffer.refresh()
         // Texts that wait for the internet are written on the phone when it has the speech model and there is none.
-        io.execute { runCatching { LibraryTranscriber.get(this).writeWaitingOnPhone() } }
+        io.execute { runCatching { LibraryTranscriber.get(this).recheckWaiting() } }
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
         // again when the last look is old.

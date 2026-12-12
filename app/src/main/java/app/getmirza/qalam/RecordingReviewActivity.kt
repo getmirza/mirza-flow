@@ -228,6 +228,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onDestroy() {
         texts.removeListener(textListener)
         outputs.removeListener(textListener)
+        // Why the online text did not come was on the page; it is not shown again the next time.
+        item?.let { runCatching { io.execute { texts.seenRedoError(it) } } }
         runCatching { player?.release() }
         runCatching { notePlayer?.release() }
         main.removeCallbacks(autoSave)

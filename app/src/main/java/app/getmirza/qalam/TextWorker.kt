@@ -80,12 +80,13 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val REPORT_AFTER_ATTEMPTS = 3
 
         /** Queues the text of recording [id]; a second call while it waits or runs does nothing. */
-        fun enqueue(context: Context, id: Long, onPhone: Boolean = false, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        fun enqueue(context: Context, id: Long, onPhone: Boolean = false, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP, delaySec: Long = 0) {
             val constraints = if (onPhone) Constraints.Builder().setRequiredNetworkType(NetworkType.NOT_REQUIRED).setRequiresBatteryNotLow(true)
                 else Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
             val request = OneTimeWorkRequest.Builder(TextWorker::class.java)
                 .setInputData(Data.Builder().putLong(KEY_ID, id).build())
                 .setConstraints(constraints.build())
+                .setInitialDelay(delaySec, TimeUnit.SECONDS)
                 // Waits grow by two minutes a try (2, 4, 6… up to about 40), never hours: once the connection is back,
                 // the text comes soon (1 Nov: doubling waits held a shared file back for nine hours).
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)

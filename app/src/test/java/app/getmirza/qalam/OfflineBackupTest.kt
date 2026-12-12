@@ -21,9 +21,40 @@ class OfflineBackupTest {
     @After fun tearDown() { AppLanguage.current = previousLang }
 
     private fun input(speech: Part = Part.MISSING, ocr: Part = Part.MISSING, speechFraction: Float? = null, ocrFraction: Float? = null,
-                      wifiOnly: Boolean = true, online: Boolean = true, error: String? = null, hadOnlineResult: Boolean = false, dismissed: Boolean = false) =
+                      wifiOnly: Boolean = true, online: Boolean = true, error: String? = null, hadOnlineResult: Boolean = false, dismissed: Boolean = false,
+                      language: String? = null, speechInUse: Boolean = false) =
         Input(speech, speechMb = 60, speechFraction = speechFraction, ocr = ocr, ocrMb = 15, ocrFraction = ocrFraction,
-            wifiOnly = wifiOnly, online = online, error = error, hadOnlineResult = hadOnlineResult, dismissed = dismissed)
+            wifiOnly = wifiOnly, online = online, error = error, hadOnlineResult = hadOnlineResult, dismissed = dismissed,
+            language = language, speechInUse = speechInUse)
+
+    @Test
+    fun `delete takes the speech model only when it is just a backup, and says exactly what goes`() {
+        val backup = OfflineBackup.decide(input(speech = Part.READY, ocr = Part.READY))
+        assertTrue(backup.deletesSpeech)
+        assertTrue(OfflineBackup.deleteWarning(backup).contains("مدل گفتار این پشتیبان"))
+        assertTrue(OfflineBackup.deleteWarning(backup).contains("«صدای من» می‌مانند"))
+
+        val dictating = OfflineBackup.decide(input(speech = Part.READY, ocr = Part.READY, speechInUse = true))
+        assertFalse(dictating.deletesSpeech)
+        assertTrue(OfflineBackup.deleteWarning(dictating).contains("مدل گفتار می‌ماند"))
+        assertEquals(Action.DELETE, OfflineBackup.look(dictating, library = false)!!.link!!.action)
+
+        // Only the model dictation runs on: the card has nothing of its own to delete.
+        val only = OfflineBackup.decide(input(speech = Part.READY, ocr = Part.ABSENT, speechInUse = true))
+        assertNull(OfflineBackup.look(only, library = false)!!.link)
+        // A speech model that is not on the phone yet is never said to be deleted.
+        assertFalse(OfflineBackup.decide(input(speech = Part.MISSING, ocr = Part.READY)).deletesSpeech)
+    }
+
+    @Test
+    fun `the card says which spoken language the phone writes, and nothing when it has no speech part`() {
+        val fa = OfflineBackup.look(OfflineBackup.decide(input(language = "fa")), library = false)!!
+        assertTrue(fa.body.contains("زبان گفتار: فارسی"))
+        val en = OfflineBackup.look(OfflineBackup.decide(input(speech = Part.READY, ocr = Part.READY, language = "en")), library = false)!!
+        assertTrue(en.body.contains("زبان گفتار: English"))
+        val noSpeech = OfflineBackup.look(OfflineBackup.decide(input(speech = Part.ABSENT, language = "fa")), library = false)!!
+        assertFalse(noSpeech.body.contains("زبان گفتار"))
+    }
 
     @Test
     fun `nothing on the phone, the offer is for both and the size is their sum`() {

@@ -53,7 +53,7 @@ class MirzaApp : Application() {
         LibrarySyncing.kick(this)
         // The speech model arrived (either way of downloading it): texts that waited without internet are written on the phone.
         val arrived = { model: OfflineModelSpec? ->
-            if (model != null) Thread({ runCatching { LibraryTranscriber.get(this).writeWaitingOnPhone() } }, "mirza-text-on-phone").start()
+            if (model != null) Thread({ runCatching { LibraryTranscriber.get(this).recheckWaiting() } }, "mirza-text-on-phone").start()
         }
         ModelDownloads.listen { arrived(it) }
         OfflineFallbackDownloads.listen(arrived)
