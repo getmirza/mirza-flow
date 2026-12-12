@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.getmirza.library.DownloadResult
 import app.getmirza.library.FileInfo
 import app.getmirza.library.FileState
 import app.getmirza.library.LibraryHost
@@ -78,10 +79,11 @@ class AppLibraryHost(context: Context) : LibraryHost {
         return FileInfo(
             key = key,
             title = item.title,
-            icon = if (item.kind == SourceKind.LINK) Icon.GLOBE else Icon.TEXT,
+            icon = item.accountKind?.let { SyncRules.listKind(it).icon } ?: if (item.kind == SourceKind.LINK) Icon.GLOBE else Icon.TEXT,
             whenSec = item.createdSec,
-            durationMs = 0,
-            state = LibraryStates.of(SyncRules.display(row, status, uploading = false, fileHere = true), status, false, waiting()),
+            // A downloaded meeting still says how long it is (the account's entry knows).
+            durationMs = row?.durationMs?.takeIf { item.accountKind != null } ?: 0,
+            state = LibraryStates.of(SyncRules.display(row, status, uploading = false, fileHere = true), status, false, waiting(), downloaded = item.accountKind != null),
             serverId = row?.serverId,
             clientRef = row?.clientRef,
             libraryId = row?.libraryId.orEmpty(),
@@ -103,7 +105,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         }
         return FileInfo(
             key = "remote:$uid",
-            title = if (row.kind == "recording" || row.kind == "voice") FileMeta.title(row.title, jalali(), madeSec = row.createdMs / 1000) else row.title.ifBlank { tr("بدون عنوان", "Untitled") },
+            title = remoteTitle(row, jalali()),
             icon = kind.icon,
             whenSec = row.createdMs / 1000,
             durationMs = row.durationMs ?: 0,
@@ -112,6 +114,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             clientRef = row.clientRef,
             libraryId = row.libraryId.orEmpty(),
             canRemove = true,
+            canDownload = true,
             summary = RemoteDocs.read(app, RemoteDocs.id(uid))?.let { TranscriptDoc.summary(it) },
         )
     }
@@ -145,6 +148,9 @@ class AppLibraryHost(context: Context) : LibraryHost {
         val row = if (key.startsWith("remote:")) db.syncRows().firstOrNull { it.uid == key.removePrefix("remote:") } else db.syncRowByKey(key)
         if (row != null) db.setServerLibrary(row.uid, libraryId)
     }
+
+    override fun download(key: String): DownloadResult =
+        if (key.startsWith("remote:")) RemoteDownloads.get(app).download(key.removePrefix("remote:"), api) else DownloadResult.Failed
 
     override fun removeFromLibrary(key: String) {
         // Only entries that are in the account alone can leave the library without deleting a file; a file on the phone is listed by the phone.
@@ -208,6 +214,10 @@ class AppLibraryHost(context: Context) : LibraryHost {
     companion object {
         /** The key the library page opens a file by. */
         fun key(entry: FileEntry): String? = entry.recording?.let { "media:${it.id}" } ?: entry.source?.let { "source:${it.id}" } ?: entry.remote?.let { "remote:${it.uid}" }
+
+        /** The title an entry that is only in the account is shown with; a downloaded file keeps it. */
+        fun remoteTitle(row: SyncRow, jalali: Boolean): String =
+            if (row.kind == "recording" || row.kind == "voice") FileMeta.title(row.title, jalali, madeSec = row.createdMs / 1000) else row.title.ifBlank { tr("بدون عنوان", "Untitled") }
 
         /** The phone's own id behind a page key (a recording or a link/document); null for an entry only in the account. */
         fun localId(key: String): Long? = when {

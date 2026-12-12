@@ -217,6 +217,20 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         writableDatabase.update("items", ContentValues().apply { put("server_library", libraryId); put("updated_ms", now()) }, "uid = ? AND tombstone = 0", arrayOf(uid))
     }
 
+    /**
+     * An entry that was only in the account now has a file on this phone ([RemoteDownloads]); [pushedSig] says the
+     * account already has what the file says. False when the entry is gone or was removed meanwhile.
+     */
+    @Synchronized
+    fun attachLocal(uid: String, key: String, pushedSig: String): Boolean =
+        writableDatabase.update("items", ContentValues().apply { put("local_key", key); put("pushed_sig", pushedSig); put("updated_ms", now()) }, "uid = ? AND tombstone = 0", arrayOf(uid)) > 0
+
+    /** The phone's copy of a downloaded entry was deleted: the entry stays, in the account only. */
+    @Synchronized
+    fun detachLocal(key: String) {
+        writableDatabase.update("items", ContentValues().apply { putNull("local_key"); put("updated_ms", now()) }, "local_key = ?", arrayOf(key))
+    }
+
     /** The user took an entry that is only in the account out of the library: the next sync tells the account. */
     @Synchronized
     fun tombstoneRow(uid: String) {
