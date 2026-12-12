@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import android.app.Activity
 import android.content.Intent
 import app.getmirza.library.AskActivity
+import app.getmirza.library.DownloadResult
 import app.getmirza.library.LibraryApi
 import app.getmirza.library.LibraryDirectory
 import app.getmirza.library.LibraryFileActivity
@@ -94,7 +95,8 @@ class MainActivity : Activity() {
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
             bars = top.view,
-            swipes = { swipes(it) })
+            swipes = { swipes(it) },
+            onDownloadAll = { confirmDownloadAll(it) })
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
         pages[Page.ACCOUNT] = accountPage.view
@@ -285,6 +287,49 @@ class MainActivity : Activity() {
             ))
     }
 
+    /** «دانلود روی گوشی» on a row: the entry's text and title become a file of this phone ([RemoteDownloads]). */
+    private fun downloadRemote(row: SyncRow) {
+        if (!api.auth.isSignedIn) return signIn()
+        Snack.show(this, tr("در حال دانلود متن روی گوشی…", "Downloading the text to the phone…"))
+        io.execute {
+            val result = runCatching { RemoteDownloads.get(this).download(row.uid, api) }.getOrDefault(DownloadResult.Failed)
+            Monitoring.event("remote_download", mapOf("from" to "row", "result" to result::class.java.simpleName))
+            main.post {
+                if (isDestroyed) return@post
+                Snack.show(this, when (result) {
+                    is DownloadResult.Done -> tr("روی گوشی ذخیره شد: متن و عنوان.", "Saved on the phone: the text and the title.")
+                    DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
+                    DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
+                    DownloadResult.Failed -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
+                }, long = result !is DownloadResult.Done)
+                loadFiles()
+            }
+        }
+    }
+
+    /** «دانلود همه‌ی فایل‌های فقط روی سرور»: says what comes (only the text and the title), then runs in the background. */
+    private fun confirmDownloadAll(count: Int) {
+        if (!api.auth.isSignedIn) return signIn()
+        val n = Dates.persianDigits(count.toString())
+        MirzaDialog.show(this, tr("دانلود همه‌ی فایل‌های فقط روی سرور", "Download all files that are only on the server"),
+            tr("$n فایل؛ فقط متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند و چیزی از حساب پاک نمی‌شود. فایلی که متنش هنوز آماده نیست رد می‌شود.", "$count files; only the text and the title. The original audio or picture stays in your account and nothing is deleted there. A file whose text is not ready yet is skipped."), listOf(
+                DialogButton(tr("لغو", "Cancel")),
+                DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) {
+                    val started = RemoteDownloads.get(this).downloadAll(api) { result ->
+                        main.post {
+                            if (isDestroyed) return@post
+                            val done = Dates.persianDigits(result.done.toString())
+                            val total = Dates.persianDigits(result.total.toString())
+                            Snack.show(this, tr("$done از $total دانلود شد.", "${result.done} of ${result.total} downloaded.") +
+                                if (result.stopped) " " + tr("حساب در دسترس نبود؛ برای ادامه دوباره بزنید.", "Your account couldn't be reached; tap again to go on.") else "", long = true)
+                            loadFiles()
+                        }
+                    }
+                    Snack.show(this, if (started) tr("دانلود شروع شد؛ فایل‌ها یکی‌یکی «روی گوشی» می‌شوند.", "The download started; the files turn «On phone» one by one.") else tr("دانلود در حال انجام است.", "The download is already running."))
+                },
+            ))
+    }
+
     /**
      * «گرفتن متن» or «دوباره» pressed on a row of the library: the text is asked for right there, without opening
      * the file. The tap is the user's yes to spending credit, as on the file page.
@@ -390,6 +435,7 @@ class MainActivity : Activity() {
         entry.remote?.let { row ->
             MirzaSheet.show(this, entry.title, listOf(
                 SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) },
+                SheetItem(Icon.DOWNLOAD, tr("دانلود روی گوشی", "Download to phone"), tr("فقط متن و عنوان", "Only the text and the title")) { downloadRemote(row) },
                 SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), danger = true) { confirmRemoveRemote(row) },
             ))
             return

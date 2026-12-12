@@ -38,7 +38,20 @@ data class FileInfo(
      * brought in), shown under the title; tapping it calls [LibraryHost.showOriginal]. Null when there is none here.
      */
     val original: String? = null,
+    /** True for a file that is only in the account: «دانلود روی گوشی» is offered ([LibraryHost.download]). */
+    val canDownload: Boolean = false,
 )
+
+/** What «دانلود روی گوشی» came to. */
+sealed interface DownloadResult {
+    /** The text and the title are a file of this phone now; [key] is the file's page key from here on. */
+    class Done(val key: String) : DownloadResult
+    /** The account has no finished text for it (yet): there is nothing to download. */
+    object NoText : DownloadResult
+    object SignedOut : DownloadResult
+    /** The account did not answer, or the file could not be written. Nothing changed; trying again is safe. */
+    object Failed : DownloadResult
+}
 
 /**
  * The app's side of the library page. An app installs one with [LibraryHost.install] when it starts; a second app
@@ -59,6 +72,12 @@ interface LibraryHost {
 
     /** Blocking. Takes the file out of the library list. It must not delete any file or text (definition §4, 1). */
     fun removeFromLibrary(key: String)
+
+    /**
+     * Blocking. Saves the text and the title of a file that is only in the account as a file of this phone
+     * ([FileInfo.canDownload]). The account's entry is not changed, and a second call makes no second file.
+     */
+    fun download(key: String): DownloadResult = DownloadResult.Failed
 
     /** Shares [text] as a file the user can send or save (the «خروجی» button). */
     fun exportText(activity: Activity, title: String, text: String)

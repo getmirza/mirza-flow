@@ -37,6 +37,7 @@ object AccountData {
             }
             val ok = runCatching {
                 LibraryDb.get(context).forgetAccount()
+                Sources.get(context).forgetAccount()
                 AskSyncRunner.forgetAccount(context)
                 prefs.activeLibrary = "main"
             }

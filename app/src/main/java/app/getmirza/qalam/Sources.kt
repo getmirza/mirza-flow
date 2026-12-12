@@ -47,6 +47,11 @@ data class SourceItem(
     /** A scanned document (step 10): its PDF and its flat page pictures in `Documents/میرزا قلم`. */
     val pdfUri: String? = null,
     val pageUris: List<String> = emptyList(),
+    /**
+     * Set for a file whose text and title were downloaded from the account ([RemoteDownload]): what the account calls
+     * the entry (recording, voice, document…). The sync says the same, so the account's entry is never turned into a text.
+     */
+    val accountKind: String? = null,
 ) {
     val done get() = mdUri != null
 
@@ -57,6 +62,7 @@ data class SourceItem(
         mediaUrl?.let { put("media_url", it) }; taskPath?.let { put("task_path", it) }; taskUid?.let { put("task_uid", it) }
         mdUri?.let { put("md_uri", it) }; error?.let { put("error", it) }; if (queued) put("queued", true)
         pdfUri?.let { put("pdf_uri", it) }; if (pageUris.isNotEmpty()) put("page_uris", org.json.JSONArray(pageUris))
+        accountKind?.let { put("account_kind", it) }
     }
 
     companion object {
@@ -78,6 +84,7 @@ data class SourceItem(
             queued = o.optBoolean("queued"),
             pdfUri = o.optString("pdf_uri").ifEmpty { null },
             pageUris = o.optJSONArray("page_uris")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
+            accountKind = o.optString("account_kind").ifEmpty { null },
         )
     }
 }
@@ -198,6 +205,21 @@ class Sources private constructor(context: Context) {
         return item
     }
 
+    /** The id for a file about to be added with [addDownloaded]. */
+    fun newSourceId(): Long = newId()
+
+    /** A file that was only in the account, whose text is now a file here ([RemoteDownloads]): ready at once, nothing to read. */
+    fun addDownloaded(item: SourceItem) {
+        store.save(item)
+        Monitoring.event("source_added", mapOf("kind" to "downloaded"))
+        notifyChanged()
+    }
+
+    /** Another account signed in ([AccountData]): downloaded files stay, as plain texts of this phone. */
+    fun forgetAccount() {
+        store.all().filter { it.accountKind != null }.forEach { item -> store.update(item.id) { it.copy(accountKind = null) } }
+    }
+
     /** Where a scan's file for reading goes: the same private folder as picked files. */
     fun scanReadFile(ext: String): File = File(files.apply { mkdirs() }, "${newId()}.$ext")
 
@@ -306,7 +328,9 @@ class Sources private constructor(context: Context) {
         File(files, "$id.ocr").deleteRecursively()
         item.mdUri?.let { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
         (listOfNotNull(item.pdfUri) + item.pageUris).forEach { runCatching { app.contentResolver.delete(Uri.parse(it), null, null) } }
-        runCatching { LibraryDb.get(app).forgetKey("source:$id") }
+        // A downloaded file is the phone's copy of an entry of the account: deleting it here leaves that entry in the
+        // account's library (it is «فقط روی سرور» again). Any other file leaves the library with its entry.
+        runCatching { LibraryDb.get(app).run { if (item.accountKind != null) detachLocal("source:$id") else forgetKey("source:$id") } }
         store.delete(id)
         FileOutputs.get(app).forget(id)
         Monitoring.event("source_deleted", mapOf("kind" to item.kind.name.lowercase()))

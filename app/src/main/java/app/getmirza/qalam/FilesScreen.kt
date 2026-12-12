@@ -123,6 +123,8 @@ class FilesScreen(
     private val waiting: () -> Boolean = { false },
     /** What a swipe on this row does: delete (left) and share (right); null = that side does not move. */
     private val swipes: (FileEntry) -> Pair<(() -> Unit)?, (() -> Unit)?> = { null to null },
+    /** «دانلود همه‌ی فایل‌های فقط روی سرور» in the libraries' menu, with how many there are. */
+    private val onDownloadAll: (Int) -> Unit = {},
 ) {
     /**
      * Shown until answered, while the app cannot see recordings it no longer owns: after a reinstall they are still
@@ -317,7 +319,11 @@ class FilesScreen(
                 drawTitle(); drawChips(); drawList()
             }
         }
-        MirzaSheet.show(context, tr("کتابخانه‌ها", "Libraries"), rows + SheetItem(Icon.PLUS, tr("کتابخانه‌ی تازه", "New library")) { onNewLibrary() })
+        val remote = all.count { it.remote != null }
+        val download = if (remote == 0) emptyList() else listOf(
+            SheetItem(Icon.DOWNLOAD, tr("دانلود همه‌ی فایل‌های فقط روی سرور", "Download all files that are only on the server"), tr("${Dates.persianDigits(remote.toString())} فایل؛ فقط متن و عنوان", "$remote files; only the text and the title")) { onDownloadAll(remote) },
+        )
+        MirzaSheet.show(context, tr("کتابخانه‌ها", "Libraries"), rows + SheetItem(Icon.PLUS, tr("کتابخانه‌ی تازه", "New library")) { onNewLibrary() } + download)
     }
 
     /** The account circle: the photo, else the name's first letter, else a person (signed out). */

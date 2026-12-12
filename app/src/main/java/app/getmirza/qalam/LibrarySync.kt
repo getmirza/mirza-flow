@@ -194,8 +194,9 @@ class LibrarySync(
                 row = (found ?: SyncRow(uid = newRef(), clientRef = newRef(), localKey = item.key)).copy(localKey = item.key)
             }
             row = row.copy(kind = item.kind, title = item.title, createdMs = item.createdMs, durationMs = item.durationMs ?: row.durationMs)
-            // «فقط پردازش» and «another device removed it» both mean: not listed, so nothing is sent.
-            if (item.processOnly || row.remoteDeleted || row.tombstone) {
+            // «فقط پردازش» and «another device removed it» both mean: not listed, so nothing is sent. Nor for an entry
+            // the bot made, whose text was downloaded here: it has no fixed id the account could be told by.
+            if (item.processOnly || row.remoteDeleted || row.tombstone || row.clientRef == null) {
                 store.save(row)
                 continue
             }

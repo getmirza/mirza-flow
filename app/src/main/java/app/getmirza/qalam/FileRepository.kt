@@ -50,10 +50,12 @@ class FileRepository(context: Context, private val api: MirzaApi) {
         return sources.all().map { item ->
             val status = FileStates.source(item)
             FileEntry(
-                kind = if (item.kind == SourceKind.LINK) FileKind.LINK else FileKind.DOCUMENT,
+                // A file downloaded from the account stays what it was in the list (a meeting stays a meeting).
+                kind = item.accountKind?.let(SyncRules::listKind) ?: if (item.kind == SourceKind.LINK) FileKind.LINK else FileKind.DOCUMENT,
                 title = item.title,
                 whenSec = item.createdSec,
                 status = status,
+                durationMs = rows["source:${item.id}"]?.durationMs?.takeIf { item.accountKind != null } ?: 0,
                 text = if (withText && item.done) readTranscript(item.mdUri) else "",
                 source = item,
                 sync = SyncRules.display(rows["source:${item.id}"], status, uploading = false, fileHere = true),
@@ -74,8 +76,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
     fun remoteOnly(): List<FileEntry> {
         val jalali = Prefs(app).usesJalali()
         val here = (library.list().map { "media:${it.id}" } + Sources.get(app).all().map { "source:${it.id}" }).toHashSet()
-        return LibraryDb.get(app).syncRows()
-            .filter { !it.tombstone && it.serverId != null && !it.remoteDeleted && (it.localKey == null || it.localKey !in here) }
+        return RemoteDownload.onlyInAccount(LibraryDb.get(app).syncRows(), here)
             .map { row ->
                 FileEntry(
                     kind = SyncRules.listKind(row.kind),

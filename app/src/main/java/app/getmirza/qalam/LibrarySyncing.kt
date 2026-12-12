@@ -57,16 +57,7 @@ class AppLocalLibrary(context: Context, private val api: MirzaApi) : LocalLibrar
                 processOnly = key in processOnly,
             )
         }
-        val added = Sources.get(app).all().map { item ->
-            val key = "source:${item.id}"
-            LocalItem(
-                key = key,
-                kind = when (item.kind) { SourceKind.LINK -> "link"; SourceKind.DOCUMENT -> "document"; SourceKind.TEXT -> "text" },
-                title = item.title, createdMs = item.createdSec * 1000, durationMs = null,
-                text = FileStates.source(item),
-                processOnly = key in processOnly,
-            )
-        }
+        val added = Sources.get(app).all().map { item -> SyncRules.local(item, processOnly = "source:${item.id}" in processOnly) }
         return files + added
     }
 

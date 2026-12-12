@@ -72,6 +72,7 @@ class LibraryFileActivity : Activity() {
     private var player: MediaPlayer? = null
     private var prepared = false
     private var polls = 0
+    private var downloading = false
 
     private lateinit var titleView: TextView
     private lateinit var originalView: TextView
@@ -127,6 +128,7 @@ class LibraryFileActivity : Activity() {
         startAtMs = intent.getLongExtra(EXTRA_START_MS, -1).takeIf { it >= 0 }
         setContentView(buildUi())
         if (intent.getBooleanExtra(EXTRA_ASK, false)) selectTab(2)
+        intent.getStringExtra(EXTRA_NOTICE)?.let { Snack.show(this, it, long = true) }
         load()
         Monitoring.screen("library_file")
     }
@@ -499,6 +501,7 @@ class LibraryFileActivity : Activity() {
         parts.forEach { (label, tone) -> metaBox.addView(chip(label, tone), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
         editBox.removeAllViews()
         file.editLabel?.let { label -> editBox.addView(secondaryButton(label, Icon.PENCIL) { host?.openEditor(this, file.key) }, LinearLayout.LayoutParams(MATCH, WRAP)) }
+        if (file.canDownload) editBox.addView(secondaryButton(DOWNLOAD_LABEL, Icon.DOWNLOAD) { download() }, LinearLayout.LayoutParams(MATCH, WRAP))
         if (file.audio != null) preparePlayer(file) else {
             playerBox.visibility = View.GONE
         }
@@ -740,8 +743,42 @@ class LibraryFileActivity : Activity() {
         if (selectedTab == 2 && askPanel?.hasMessages == true) items += SheetItem(Icon.REFRESH, tr("گفت‌وگوی تازه", "New conversation"), tr("پرسش‌های قبلی این پرونده پاک می‌شود", "This file's earlier questions are cleared")) { askPanel?.clear() }
         file.editLabel?.let { label -> items += SheetItem(Icon.PENCIL, label) { host?.openEditor(this, file.key) } }
         items += SheetItem(Icon.MOVE, tr("انتقال به کتابخانهٔ دیگر", "Move to another library")) { askMove() }
+        if (file.canDownload) items += SheetItem(Icon.DOWNLOAD, DOWNLOAD_LABEL, tr("فقط متن و عنوان؛ صدا یا عکس اصلی در حساب می‌ماند", "Only the text and the title; the original audio or picture stays in your account")) { download() }
         if (file.canRemove) items += SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), tr("فایل و متن پاک نمی‌شود", "No file or text is deleted"), danger = true) { confirmRemove() }
         MirzaSheet.show(this, file.title, items)
+    }
+
+    /**
+     * «دانلود روی گوشی»: the text and the title become a file of this phone. The page then opens again on that file
+     * (its key changed). A second tap while one runs does nothing; a failed one changes nothing and can be tried again.
+     */
+    private fun download() {
+        val file = info ?: return
+        val h = host ?: return
+        if (downloading) return
+        downloading = true
+        state(tr("در حال دانلود متن روی گوشی…", "Downloading the text to the phone…"), progress = true)
+        io.execute {
+            val result = runCatching { h.download(file.key) }.getOrDefault(DownloadResult.Failed)
+            Monitoring.event("remote_download", mapOf("from" to "page", "result" to result::class.java.simpleName, "trace_id" to trace))
+            main.post {
+                if (isDestroyed) return@post
+                downloading = false
+                if (result is DownloadResult.Done) {
+                    startActivity(intent(this, result.key).putExtra(EXTRA_NOTICE, tr("روی گوشی ذخیره شد: متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند.", "Saved on the phone: the text and the title. The original audio or picture stays in your account.")))
+                    finish()
+                    overridePendingTransition(0, 0)
+                    return@post
+                }
+                // The page as it was (the text read from the account, or why there is none), then why it did not work.
+                load()
+                Snack.show(this, when (result) {
+                    DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
+                    DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
+                    else -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
+                }, long = true)
+            }
+        }
     }
 
     private fun confirmRemove() {
@@ -810,6 +847,9 @@ class LibraryFileActivity : Activity() {
         const val EXTRA_KEY = "file_key"
         private const val EXTRA_START_MS = "start_ms"
         private const val EXTRA_ASK = "open_ask"
+        /** A line to say once when the page opens (the download that led here). */
+        private const val EXTRA_NOTICE = "notice"
+        private val DOWNLOAD_LABEL: String get() = tr("دانلود روی گوشی", "Download to phone")
         private const val POLL_MS = 6000L
         private const val MAX_POLLS = 20
 

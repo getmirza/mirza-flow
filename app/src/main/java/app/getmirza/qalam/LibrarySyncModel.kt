@@ -214,6 +214,18 @@ object SyncRules {
         else -> SyncState.LOCAL_ONLY
     }
 
+    /**
+     * A link, document or text of this phone, as the sync sees it. A file downloaded from the account keeps the
+     * account's own word for what it is ([SourceItem.accountKind]).
+     */
+    fun local(item: SourceItem, processOnly: Boolean = false) = LocalItem(
+        key = "source:${item.id}",
+        kind = item.accountKind ?: when (item.kind) { SourceKind.LINK -> "link"; SourceKind.DOCUMENT -> "document"; SourceKind.TEXT -> "text" },
+        title = item.title, createdMs = item.createdSec * 1000, durationMs = null,
+        text = FileStates.source(item),
+        processOnly = processOnly,
+    )
+
     /** The server's word for what a source is → the app's list kind. */
     fun listKind(serverKind: String): FileKind = when (serverKind) {
         "link" -> FileKind.LINK

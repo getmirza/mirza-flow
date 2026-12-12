@@ -30,14 +30,13 @@ object RemoteDocs {
 
     /** Saves the account's text as it is now; the summary and outputs already in the file stay. */
     fun keep(context: Context, id: Long, title: String, spoken: String) {
-        // A first line that is a quote would read as part of the file's header; an invisible mark keeps it text.
-        val text = spoken.trim().let { if (it.startsWith(">")) "\u200F$it" else it }
+        val text = RemoteDownload.body(spoken)
         if (text.isBlank()) return
         val file = file(context, id)
         val uri = uri(context, id)
         if (uri == null) {
             file.parentFile?.mkdirs()
-            file.writeText("# $title\n\n> ${tr("از حساب میرزا", "From your Mirza account")}\n\n$text\n")
+            file.writeText(RemoteDownload.fresh(title, text))
         } else {
             TextFiles.update(context, uri) { doc ->
                 if (TranscriptDoc.body(doc) == text) doc else TranscriptDoc.withBody(doc, text)
