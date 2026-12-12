@@ -815,6 +815,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (parenOpened && code > 0) markOpenedLine(MirzaParentheses.isLeftToRightLetter(code)) // پ۱۴
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
+        // Where the bracket goes (review of 2aae5827): a field that answers reads late shows the text before the key, so
+        // the read-back below trusts only a cursor one place on. With a word being typed the late text ends in a letter.
+        val bracketFrom = when {
+            !isBracketKey -> BRACKET_FROM_UNKNOWN
+            currentComposedWord.typedWord.isNotEmpty() -> BRACKET_FROM_WORD
+            parenLook?.isInitialized() == true -> parenLook.value?.selStart ?: BRACKET_FROM_UNKNOWN
+            else -> snapshot(0)?.selStart ?: BRACKET_FROM_UNKNOWN
+        }
         handlingKey = true
         mMirzaSeparatorWritten = 0
         try {
@@ -830,7 +838,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Owner's phone, 12 Dec 2026 (alpha14, Telegram and Bale): such an app mirrors a bracket right after it is committed
         // in a line that has right-to-left letters. The bracket the rules chose is read back before anything else reads
         // it (the mark below, the undo of a correction) and written once more where the app flipped it.
-        val host = if (isBracketKey && code > 0 && mMirzaSeparatorWritten == code) keepWrittenBracket(code, mMirzaSeparatorSpaceAfter)
+        val host = if (isBracketKey && code > 0 && mMirzaSeparatorWritten == code) keepWrittenBracket(code, mMirzaSeparatorSpaceAfter, bracketFrom)
             else MirzaBracketDiagnostic.Host.UNCHECKED
         // The mark right after the bracket of an auto-corrected word: the engine's undo of the correction takes it too.
         val markedAfterWord = parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
@@ -1774,27 +1782,31 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * The bracket key's bracket [stored] as the app holds it (one short read; the engine wrote it last, with a space
      * after it when it joined the word before). An app that mirrored it to the other bracket of its pair gets that other
      * bracket in its place, in one batch edit, and mirrors it again to [stored]; that is read back once. One try per key:
-     * an app that still holds another bracket keeps it. An app that does not mirror sees no edit.
+     * an app that still holds another bracket keeps it. An app that does not mirror sees no edit. [from]: the start of
+     * the selection before the key ([BRACKET_FROM_WORD]: a word was being typed; [BRACKET_FROM_UNKNOWN]: not known).
      */
-    private fun keepWrittenBracket(stored: Int, spaceAfter: Boolean): MirzaBracketDiagnostic.Host {
+    private fun keepWrittenBracket(stored: Int, spaceAfter: Boolean, from: Int): MirzaBracketDiagnostic.Host {
         val ic = editConnection ?: return MirzaBracketDiagnostic.Host.UNCHECKED
         val mirror = MirzaParentheses.mirrorOf(stored)
-        if (mirror == stored) return MirzaBracketDiagnostic.Host.UNCHECKED
+        if (mirror == stored || from == BRACKET_FROM_UNKNOWN) return MirzaBracketDiagnostic.Host.UNCHECKED
         val n = if (spaceAfter) 2 else 1
-        fun held(): Int? = runCatching { ic.getTextBeforeCursor(n, 0) }.getOrNull()
-            ?.takeIf { it.length == n && (!spaceAfter || it[1] == ' ' || it[1] == '\u00A0') }?.get(0)?.code
-        // A second read before any edit: an app that applies an edit a frame late answers the first read with the text
-        // before the key (FakeField.applyAfterRead).
-        for (read in 1..2) {
-            val now = held()
-            if (now == stored) return MirzaBracketDiagnostic.Host.KEPT
-            if (now != mirror) return MirzaBracketDiagnostic.Host.UNCHECKED
+        fun bracketIn(before: CharSequence): Int? =
+            before.takeIf { it.length == n && (!spaceAfter || it[1] == ' ' || it[1] == '\u00A0') }?.get(0)?.code
+        val first = snapshot(n) ?: return MirzaBracketDiagnostic.Host.UNCHECKED
+        // Without a word typed the key moved the cursor one place on (the bracket, or the space it took for «bracket space»).
+        if (first.selStart != first.selEnd || (from != BRACKET_FROM_WORD && first.selStart != from + 1)) return MirzaBracketDiagnostic.Host.UNCHECKED
+        when (bracketIn(first.before)) {
+            stored -> return MirzaBracketDiagnostic.Host.KEPT
+            mirror -> {}
+            else -> return MirzaBracketDiagnostic.Host.UNCHECKED
         }
         markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
         ic.beginBatchEdit()
         val wrote = ic.deleteSurroundingText(n, 0) && ic.commitText(if (spaceAfter) "${mirror.toChar()} " else mirror.toChar().toString(), 1)
         ic.endBatchEdit()
-        return if (wrote && held() == stored) MirzaBracketDiagnostic.Host.CORRECTED else MirzaBracketDiagnostic.Host.FAILED
+        val now = snapshot(n)
+        val held = wrote && now != null && now.selStart == first.selStart && now.selEnd == now.selStart && bracketIn(now.before) == stored
+        return if (held) MirzaBracketDiagnostic.Host.CORRECTED else MirzaBracketDiagnostic.Host.FAILED
     }
 
     /** The mark [markClosedStretch] wrote for the key being handled (null: none), for [logBracket]. */
@@ -3578,6 +3590,9 @@ private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 /** How far back the digit shape looks for the last letter or number (ع۱). */
 /** Case 14b: how far before the cursor an open bracket is looked for (the line is counted inside it). */
 private const val PAREN_LOOK = 200
+/** Before a bracket key: a word was being typed (its letters stand where the bracket goes), or the cursor is not known. */
+private const val BRACKET_FROM_WORD = -2
+private const val BRACKET_FROM_UNKNOWN = -1
 private val PLAIN = MirzaParentheses.Choice(false, null)
 
 /** Closing brackets (and the bracket keys' other character) that stay after a space typed with the space key (report A). */

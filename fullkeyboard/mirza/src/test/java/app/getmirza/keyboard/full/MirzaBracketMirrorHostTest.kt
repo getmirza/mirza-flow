@@ -131,6 +131,21 @@ class MirzaBracketMirrorHostTest {
     }
 
     @Test
+    fun `a field that answers late is not taken for an app that mirrors`() {
+        // Review of 2aae5827: the text before the key ends with «(» and the key stores «)»; the late answer still shows «(».
+        field(mirror = false, start = "(سلام("); kb.field.holdBracketCommits = true; symbol(')')
+        assertEquals("no edit for a late answer", 0, kb.field.deletes)
+        assertEquals(1, kb.field.bracketCommits)
+        kb.field.releaseHeldCommits(); kb.idle()
+        assertEquals("(سلام()", kb.field.value)
+        // The same with «bracket space»: the key «)» after a space joins the word before it.
+        field(mirror = false, start = "(سلام "); kb.field.holdBracketCommits = true; symbol(')')
+        assertEquals("only the engine's own delete of the space", 1, kb.field.deletes)
+        kb.field.releaseHeldCommits(); kb.idle()
+        assertEquals("(سلام) ", kb.field.value)
+    }
+
+    @Test
     fun `the other brackets are kept in an app that mirrors them`() {
         for ((open, close) in listOf('[' to ']', '{' to '}', '«' to '»')) {
             sameInBoth("$close at the line start, word, $open, $close") {

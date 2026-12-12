@@ -237,6 +237,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
         commits++
         if (isBracketCommit(text)) bracketCommits++
+        if (holdBracketCommits && isBracketCommit(text)) { heldCommits += { put(normal(mirrored(text)), false, newCursorPosition) }; return true }
         return edit {
             if (failCommit) false else { put(normal(mirrored(text)), false, newCursorPosition); true }
         }
@@ -253,6 +254,13 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     /** Every commitText call, and those whose text holds a bracket (the call counts of a field that does not mirror). */
     var commits = 0
     var bracketCommits = 0
+    /**
+     * The app takes a commit of a bracket and applies it only at [releaseHeldCommits]; every read until then answers the
+     * text before it (review of 2aae5827: a field that applies an edit on a later frame, whatever it is asked meanwhile).
+     */
+    var holdBracketCommits = false
+    private val heldCommits = mutableListOf<() -> Unit>()
+    fun releaseHeldCommits() { holdBracketCommits = false; heldCommits.toList().also { heldCommits.clear() }.forEach { it() } }
     /** Every deleteSurroundingText call. */
     var deletes = 0
 
