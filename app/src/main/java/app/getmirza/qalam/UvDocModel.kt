@@ -2,7 +2,8 @@ package app.getmirza.qalam
 
 // The only place for the model's address, size and SHA-256 (the file `tools/uvdoc/export_onnx.py` makes).
 private const val UVDOC_FILE = "uvdoc.onnx"
-private const val UVDOC_URL = "${EnginePack.BASE_URL}/models/uvdoc/$UVDOC_FILE"
+// The web server serves `models/<id>/model.onnx` (and LICENSE beside it); on the phone the file keeps its own name.
+private const val UVDOC_URL = "${EnginePack.BASE_URL}/models/uvdoc/model.onnx"
 private const val UVDOC_BYTES = 15_823_658L
 private const val UVDOC_SHA256 = "95d42c3e483f389a54e972deb77791053625d2d9dbd0f0f546fe96ae389b4f17"
 

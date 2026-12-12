@@ -9,7 +9,8 @@ The app's «صاف‌کردن خودکار خمیدگی» in Python, as the refe
 
     python reference.py page <uvdoc.onnx> <photo> "x y x y x y x y" <out.png>
         One page as the app makes it. Corners: top-left, top-right, bottom-right, bottom-left, in photo pixels.
-        Prints how bent the model finds the paper; a flat page is cut the plain way, as in the app.
+        Prints how bent the model finds the paper. A flat page, and a page where the model sees another page than
+        the corners say, is cut the plain way, as in the app.
 """
 import struct
 import sys
@@ -79,6 +80,39 @@ def plain_cut(photo: np.ndarray, c: np.ndarray) -> np.ndarray:
     return cv2.warpPerspective(photo, m, (w, h), flags=cv2.INTER_LINEAR)
 
 
+def at(unit: np.ndarray, s: float, t: float) -> np.ndarray:
+    """UnwarpMath.at: the sheet at (s, t) of the flat page; past its edge the last step goes on straight."""
+    rows, columns = unit.shape[1:]
+    gx, gy = s * (columns - 1), t * (rows - 1)
+    i, j = int(np.clip(np.floor(gx), 0, columns - 2)), int(np.clip(np.floor(gy), 0, rows - 2))
+    a, b = gx - i, gy - j
+    return (unit[:, j, i] * (1 - a) + unit[:, j, i + 1] * a) * (1 - b) + (unit[:, j + 1, i] * (1 - a) + unit[:, j + 1, i + 1] * a) * b
+
+
+def fitted(unit: np.ndarray, margin: float) -> np.ndarray | None:
+    """UnwarpMath.fitted: the sheet made to end at the user's corners; None when the model sees another page."""
+    want = np.array([(margin, margin), (1 - margin, margin), (1 - margin, 1 - margin), (margin, 1 - margin)])
+    got = np.array([unit[:, 0, 0], unit[:, 0, -1], unit[:, -1, -1], unit[:, -1, 0]])
+    if np.abs(got - want).max() > margin:
+        return None
+    found = []
+    for c in range(4):
+        p = np.array([0.0 if c in (0, 3) else 1.0, 0.0 if c < 2 else 1.0])
+        for _ in range(30):
+            p = np.clip(p + (want[c] - at(unit, p[0], p[1])) / (1 - 2 * margin), -0.5, 1.5)
+        if not np.linalg.norm(at(unit, p[0], p[1]) - want[c]) < 0.002:
+            return None
+        found.append(p)
+    left, right = (found[0][0] + found[3][0]) / 2, (found[1][0] + found[2][0]) / 2
+    top, bottom = (found[0][1] + found[1][1]) / 2, (found[3][1] + found[2][1]) / 2
+    rows, columns = unit.shape[1:]
+    out = np.zeros_like(unit)
+    for r in range(rows):
+        for c in range(columns):
+            out[:, r, c] = at(unit, left + (right - left) * c / (columns - 1), top + (bottom - top) * r / (rows - 1))
+    return out
+
+
 def page(session: ort.InferenceSession, photo: np.ndarray, corners: np.ndarray) -> tuple[np.ndarray, float]:
     """PageUnwarp.flatten: the flat page and how bent the paper was found."""
     wide = (corners.mean(0) + (corners - corners.mean(0)) * WIDEN).astype(np.float32)
@@ -90,11 +124,13 @@ def page(session: ort.InferenceSession, photo: np.ndarray, corners: np.ndarray) 
     cw, ch = cut_size(wide)
     in_cut = np.stack([unit[0] * (cw - 1), unit[1] * (ch - 1)])
     bent = bow(in_cut)
-    if bent < BENT_FROM:
+    unit = fitted(unit, (1 - 1 / WIDEN) / 2) if bent >= BENT_FROM else None
+    if unit is None:  # flat paper, or the model sees another page than the corners say
         return plain_cut(photo, corners), bent
+    in_cut = np.stack([unit[0] * (cw - 1), unit[1] * (ch - 1)])
     size = flat_size(in_cut)
     rows, columns = unit.shape[1:]
-    fine = F.interpolate(torch.from_numpy(unit)[None], size=((rows - 1) * 4 + 1, (columns - 1) * 4 + 1), mode="bilinear", align_corners=True)[0].numpy()
+    fine = F.interpolate(torch.from_numpy(unit.astype(np.float32))[None], size=((rows - 1) * 4 + 1, (columns - 1) * 4 + 1), mode="bilinear", align_corners=True)[0].numpy()
     from_unit = cv2.getPerspectiveTransform(np.float32([[0, 0], [1, 0], [1, 1], [0, 1]]), wide)
     on_photo = cv2.perspectiveTransform(fine.transpose(1, 2, 0).reshape(-1, 1, 2).astype(np.float32), from_unit)
     on_photo = on_photo.reshape(fine.shape[1], fine.shape[2], 2).transpose(2, 0, 1)
@@ -128,7 +164,7 @@ def main() -> None:
         corners = np.float32(sys.argv[4].split()).reshape(4, 2)
         flat, bent = page(session, photo, corners)
         cv2.imwrite(sys.argv[5], flat)
-        print(f"bow {bent:.4f} ({'bent: the model' if bent >= BENT_FROM else 'flat: the plain cut'}), {flat.shape[1]}x{flat.shape[0]}")
+        print(f"bow {bent:.4f}, {flat.shape[1]}x{flat.shape[0]}")
     else:
         sys.exit(__doc__)
 

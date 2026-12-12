@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 /**
  * Runs the real UVDoc model on the device, on a scan put there by hand: the model in [UvDocModel]'s folder and the
  * pages (`page-NN.jpg` + `page-NN.json`) in `files/scan/unwarp-test`. Each page is made as «ذخیره» makes it and
- * written to `cache/unwarp-test/<page>.png` (flat paper: no file), to be compared with `tools/uvdoc/reference.py page`.
+ * written to `cache/unwarp-test/<page>.png` (a page left to the plain cut: no file), to be compared with `tools/uvdoc/reference.py page`.
  * Times go to logcat under the tag "PageUnwarpTest". Skipped when the model or the pages are not there.
  */
 @RunWith(AndroidJUnit4::class)
@@ -33,7 +33,7 @@ class PageUnwarpOnDeviceTest {
                 val first = (System.nanoTime() - start) / 1_000_000
                 val again = System.nanoTime()
                 PageUnwarp.flatten(target, page, upright.bitmap, scale)?.recycle()
-                Log.i(TAG, "${page.name}: ${upright.bitmap.width}x${upright.bitmap.height} -> ${flat?.let { "${it.width}x${it.height}" } ?: "flat paper, plain cut"}, " +
+                Log.i(TAG, "${page.name}: ${upright.bitmap.width}x${upright.bitmap.height} -> ${flat?.let { "${it.width}x${it.height}" } ?: "plain cut (flat paper, or not the page the corners say)"}, " +
                     "$first ms with the model, ${(System.nanoTime() - again) / 1_000_000} ms drawing only")
                 flat?.let { File(out, "${page.name}.png").outputStream().use { stream -> it.compress(Bitmap.CompressFormat.PNG, 100, stream) } }
             }

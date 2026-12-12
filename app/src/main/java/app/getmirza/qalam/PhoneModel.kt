@@ -104,7 +104,8 @@ abstract class PhoneModel(private val tag: String, private val folder: String, v
             }
             Monitoring.event("${tag}_download_done")
             state = null
-            arrived(app)
+            // The files are here and checked; what follows them failing is not a failed download.
+            runCatching { arrived(app) }.onFailure { Report.problem("${tag}_arrived_failed", it.message ?: it::class.java.simpleName, it) }
         } catch (e: Exception) {
             if (!stopping && !isCancelled()) {
                 Report.problem("${tag}_download_failed", e.message ?: e::class.java.simpleName, e)

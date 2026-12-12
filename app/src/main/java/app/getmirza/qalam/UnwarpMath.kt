@@ -63,6 +63,9 @@ object UnwarpMath {
 
     fun isBent(k: Knots): Boolean = bow(k) >= BENT_FROM
 
+    /** The room [widened] leaves on each side, as a share of the wider picture. */
+    fun margin(times: Float): Float = (1 - 1 / times) / 2
+
     /**
      * The size of the flat page: as wide as its lines of knots are long on the picture (the average), and as tall,
      * made smaller when its long side would pass [maxSide]. [k] in pixels.
@@ -82,6 +85,69 @@ object UnwarpMath {
         height /= k.columns
         val shrink = min(1f, maxSide / max(width, height))
         return (width * shrink).roundToInt().coerceAtLeast(1) to (height * shrink).roundToInt().coerceAtLeast(1)
+    }
+
+    /** The sheet at ([s], [t]) in 0..1 of the flat page; past its edge the last step goes on straight. */
+    fun at(k: Knots, s: Float, t: Float): PagePoint {
+        val gx = s * (k.columns - 1)
+        val gy = t * (k.rows - 1)
+        val i = kotlin.math.floor(gx).toInt().coerceIn(0, k.columns - 2)
+        val j = kotlin.math.floor(gy).toInt().coerceIn(0, k.rows - 2)
+        val a = gx - i
+        val b = gy - j
+        val p = j * k.columns + i
+        val q = p + k.columns
+        return PagePoint(
+            (k.x[p] * (1 - a) + k.x[p + 1] * a) * (1 - b) + (k.x[q] * (1 - a) + k.x[q + 1] * a) * b,
+            (k.y[p] * (1 - a) + k.y[p + 1] * a) * (1 - b) + (k.y[q] * (1 - a) + k.y[q + 1] * a) * b,
+        )
+    }
+
+    /**
+     * The model's sheet made to end at the user's corners. The model saw the page with [margin] of room on every side
+     * ([k] in 0..1 of that picture, so the user's corners are at [margin] and 1 - [margin]) and chose the page's edge
+     * itself: usually the same edge, but when the user cut a strip off on purpose the model would bring it back. So
+     * the part of the sheet between the user's corners is taken; the model only says how the paper is bent.
+     *
+     * Null when the model's page is another page than the user's (its corners are farther from the user's than the
+     * room it was given: a small part of a page, or a page it could not make out). Then its sheet says nothing about
+     * the user's cut, and the plain cut is used.
+     */
+    fun fitted(k: Knots, margin: Float): Knots? {
+        val last = k.x.size - 1
+        val want = listOf(PagePoint(margin, margin), PagePoint(1 - margin, margin), PagePoint(1 - margin, 1 - margin), PagePoint(margin, 1 - margin))
+        val got = listOf(0, k.columns - 1, last, last - (k.columns - 1))
+        for (c in 0 until 4) {
+            if (max(abs(k.x[got[c]] - want[c].x), abs(k.y[got[c]] - want[c].y)) > margin) return null
+        }
+        // Where on the flat page each of the user's corners is: step towards it until the sheet lands on it.
+        val across = FloatArray(4)
+        val down = FloatArray(4)
+        for (c in 0 until 4) {
+            var s = if (c == 0 || c == 3) 0f else 1f
+            var t = if (c < 2) 0f else 1f
+            repeat(30) {
+                val p = at(k, s, t)
+                s = (s + (want[c].x - p.x) / (1 - 2 * margin)).coerceIn(-0.5f, 1.5f)
+                t = (t + (want[c].y - p.y) / (1 - 2 * margin)).coerceIn(-0.5f, 1.5f)
+            }
+            val p = at(k, s, t)
+            if (!(hypot(p.x - want[c].x, p.y - want[c].y) < 0.002f)) return null // never settled
+            across[c] = s
+            down[c] = t
+        }
+        val left = (across[0] + across[3]) / 2
+        val right = (across[1] + across[2]) / 2
+        val top = (down[0] + down[1]) / 2
+        val bottom = (down[3] + down[2]) / 2
+        val x = FloatArray(k.x.size)
+        val y = FloatArray(k.y.size)
+        for (r in 0 until k.rows) for (c in 0 until k.columns) {
+            val p = at(k, left + (right - left) * c / (k.columns - 1), top + (bottom - top) * r / (k.rows - 1))
+            x[r * k.columns + c] = p.x
+            y[r * k.columns + c] = p.y
+        }
+        return Knots(k.columns, k.rows, x, y)
     }
 
     /** The same sheet with [times] as many steps between knots; the places between the old knots do not move. */

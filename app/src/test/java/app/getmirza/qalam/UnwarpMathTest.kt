@@ -121,6 +121,45 @@ class UnwarpMathTest {
         assertEquals(listOf(PagePoint(-5f, -10f), PagePoint(105f, -10f), PagePoint(105f, 210f), PagePoint(-5f, 210f)), wide)
     }
 
+    /** The model's sheet when its page ends [inset] inside the picture on every side, bowed a little. */
+    private fun seen(inset: Float) = sheet(31, 45) { u, v -> PagePoint(inset + (1 - 2 * inset) * u, inset + (1 - 2 * inset) * v + 0.02f * 4 * u * (1 - u)) }
+
+    private fun corners(k: Knots) = listOf(0, k.columns - 1, k.x.size - 1, k.x.size - k.columns).map { PagePoint(k.x[it], k.y[it]) }
+
+    @Test
+    fun `the flat page ends at the user's corners, not where the model sees the paper end`() {
+        val margin = UnwarpMath.margin(1.1f)
+        assertEquals(0.04545f, margin, 1e-4f)
+        val want = listOf(PagePoint(margin, margin), PagePoint(1 - margin, margin), PagePoint(1 - margin, 1 - margin), PagePoint(margin, 1 - margin))
+        // The user cut a strip off all round on purpose: the model still sees the whole paper, 3% further out.
+        val fitted = UnwarpMath.fitted(seen(margin - 0.03f), margin)!!
+        corners(fitted).zip(want).forEach { (got, corner) ->
+            assertEquals(corner.x, got.x, 0.003f)
+            assertEquals(corner.y, got.y, 0.003f)
+        }
+        // The bend is still the model's: the middle of the top edge hangs below the line between its ends.
+        assertTrue(fitted.y[15] > fitted.y[0] + 0.015f)
+        // The model stopped short of the user's corners: its sheet goes on straight to reach them.
+        val reached = UnwarpMath.fitted(seen(margin + 0.02f), margin)!!
+        corners(reached).zip(want).forEach { (got, corner) ->
+            assertEquals(corner.x, got.x, 0.003f)
+            assertEquals(corner.y, got.y, 0.003f)
+        }
+    }
+
+    @Test
+    fun `a model that sees another page than the user's corners is not followed`() {
+        val margin = UnwarpMath.margin(1.1f)
+        // The user chose a small part of a page; the model made the whole picture its page.
+        assertEquals(null, UnwarpMath.fitted(seen(-0.02f), margin))
+        // Or it found a much smaller page inside.
+        assertEquals(null, UnwarpMath.fitted(seen(0.15f), margin))
+        // One corner alone far off (a page it could not make out) is enough.
+        val odd = seen(margin)
+        odd.x[0] += 0.08f
+        assertEquals(null, UnwarpMath.fitted(odd, margin))
+    }
+
     @Test
     fun `knots that sit on the photo's own corners give the photo back`() {
         val picture = photo(40, 30) { x, y -> (x * 5 + y * 3) % 256 }

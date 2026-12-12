@@ -33,14 +33,25 @@ object PageUnwarp {
     private const val IN_HEIGHT = 712
     private const val KNOT_COLUMNS = 31
     private const val KNOT_ROWS = 45
-    /** A photo smaller than this is too coarse to show the model the page; the photo is read again for it. */
+    /** The photo is read at about this size (up to twice) for the model: plenty for its 488 x 712 picture. */
     private const val LOOK_SIDE = 1200
     private const val BAND = 64
 
     private var session: OrtSession? = null
-    /** The model's answer per page (null: flat paper), so the small preview, the big one and the saved page agree. */
-    private val answers = object : LinkedHashMap<String, Knots?>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Knots?>?) = size > 64
+
+    /** What the model said about a page: [Bent] with its sheet, [Plain] (flat paper, or another page than the user's corners), or it [Failed]. */
+    private sealed interface Answer {
+        class Bent(val knots: Knots) : Answer
+        object Plain : Answer
+        object Failed : Answer
+    }
+
+    /**
+     * One answer per page and corners, asked once: the small preview, the big one and the saved page all follow it,
+     * and a page that failed is not tried (and reported) again at every drawing.
+     */
+    private val answers = object : LinkedHashMap<String, Answer>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Answer>?) = size > 512
     }
 
     /** The user's choice for this page. A bend set by hand, or a page with no corners, is the user's own shaping. */
@@ -57,24 +68,23 @@ object PageUnwarp {
         else -> Choice.OFFER
     }
 
+    /** Whether [flatten] will draw this page (the model is asked now if it was not yet). [onFailed]: it failed just now. */
+    @Synchronized fun applies(context: Context, page: ScanPage, onFailed: () -> Unit = {}): Boolean = answer(context, page, onFailed) is Answer.Bent
+
     /**
      * The page flat, drawn from [photo] (the page's photo upright, [scale] times its full size). Null when the plain
-     * cut should be used: the user switched it off, the model is not on the phone, the paper is flat, or it failed.
+     * cut should be used: the user switched it off, the model is not on the phone, the paper is flat, the model sees
+     * another page than the user's corners, or it failed ([onFailed] is told when that happened just now).
      */
-    @Synchronized fun flatten(context: Context, page: ScanPage, photo: Bitmap, scale: Float): Bitmap? {
-        val corners = page.corners ?: return null
-        if (!isWanted(page) || !UvDocModel.isReady(context)) return null
+    @Synchronized fun flatten(context: Context, page: ScanPage, photo: Bitmap, scale: Float, onFailed: () -> Unit = {}): Bitmap? {
+        val knots = (answer(context, page, onFailed) as? Answer.Bent)?.knots ?: return null
         return try {
-            val wide = UnwarpMath.widened(corners, WIDEN)
-            val key = "${page.photo.path}:${page.photo.lastModified()}:$corners"
-            val knots = if (answers.containsKey(key)) answers[key] else look(context, page, photo, scale, wide).also { answers[key] = it }
-            if (knots == null) return null
             val started = SystemClock.elapsedRealtime()
-            draw(photo, knots, wide.map { PagePoint(it.x * scale, it.y * scale) }).also {
+            draw(photo, knots, wide(page).map { PagePoint(it.x * scale, it.y * scale) }).also {
                 AppLog.d("scan", "unwarp ${page.name}: drawn ${it.width}x${it.height} in ${SystemClock.elapsedRealtime() - started} ms")
             }
         } catch (e: Throwable) { // also too little memory: the plain cut still works
-            Report.problem("scan_unwarp_failed", e.message ?: e::class.java.simpleName, e)
+            failed(page, e, onFailed)
             null
         }
     }
@@ -82,28 +92,57 @@ object PageUnwarp {
     @Synchronized fun close() {
         runCatching { session?.close() }
         session = null
-        answers.clear()
     }
 
-    /** Runs the model on the page cut along [wide] (full-photo pixels). Null: the paper is flat. */
-    private fun look(context: Context, page: ScanPage, photo: Bitmap, scale: Float, wide: List<PagePoint>): Knots? {
-        val started = SystemClock.elapsedRealtime()
-        val sharp = maxOf(photo.width, photo.height) >= LOOK_SIDE || scale >= 1f
-        val source = if (sharp) photo else ScanPhotos.loadUpright(page.photo, LOOK_SIDE)?.bitmap ?: photo
-        val sourceScale = scale * source.width / photo.width
-        val grid = try {
-            run(context, picture(source, wide.map { PagePoint(it.x * sourceScale, it.y * sourceScale) }))
-        } finally {
-            if (source !== photo) source.recycle()
+    private fun wide(page: ScanPage) = UnwarpMath.widened(page.corners!!, WIDEN)
+
+    private fun key(page: ScanPage) = "${page.photo.path}:${page.photo.lastModified()}:${page.corners}"
+
+    private fun failed(page: ScanPage, e: Throwable, onFailed: () -> Unit) {
+        answers[key(page)] = Answer.Failed
+        Report.problem("scan_unwarp_failed", e.message ?: e::class.java.simpleName, e)
+        onFailed()
+    }
+
+    private fun answer(context: Context, page: ScanPage, onFailed: () -> Unit): Answer {
+        if (!isWanted(page) || !UvDocModel.isReady(context)) return Answer.Plain
+        answers[key(page)]?.let { return it }
+        return try {
+            look(context, page).also { answers[key(page)] = it }
+        } catch (e: Throwable) {
+            failed(page, e, onFailed)
+            Answer.Failed
         }
-        val knots = UnwarpMath.knots(grid, KNOT_COLUMNS, KNOT_ROWS)
+    }
+
+    /**
+     * Runs the model on the page. Always on the photo read from its file at one size, never on the picture a screen
+     * happens to hold: the answer is the same whoever asks first, so a page near the flat-or-bent line cannot be one
+     * thing in the preview and another when saved.
+     */
+    private fun look(context: Context, page: ScanPage): Answer {
+        val started = SystemClock.elapsedRealtime()
+        val wide = wide(page)
+        val source = ScanPhotos.loadUpright(page.photo, LOOK_SIDE) ?: throw java.io.IOException("the photo could not be read")
+        val scale = source.bitmap.width.toFloat() / source.fullWidth
+        val grid = try {
+            run(context, picture(source.bitmap, wide.map { PagePoint(it.x * scale, it.y * scale) }))
+        } finally {
+            source.bitmap.recycle()
+        }
+        val seen = UnwarpMath.knots(grid, KNOT_COLUMNS, KNOT_ROWS)
         val (width, height) = PageCorners.flatSize(wide)
-        val bow = UnwarpMath.bow(knots.scaled(width - 1f, height - 1f))
-        val bent = bow >= UnwarpMath.BENT_FROM
+        val bow = UnwarpMath.bow(seen.scaled(width - 1f, height - 1f))
+        val knots = if (bow >= UnwarpMath.BENT_FROM) UnwarpMath.fitted(seen, UnwarpMath.margin(WIDEN)) else null
+        val result = when {
+            bow < UnwarpMath.BENT_FROM -> "flat"
+            knots == null -> "other_page"
+            else -> "bent"
+        }
         val ms = SystemClock.elapsedRealtime() - started
-        AppLog.d("scan", "unwarp ${page.name}: model $ms ms, bow ${(bow * 1000).toInt()}/1000, ${if (bent) "bent" else "flat"}")
-        Monitoring.event("scan_unwarp", mapOf("ms" to ms, "bent" to bent, "bow_permille" to (bow * 1000).toInt()))
-        return knots.takeIf { bent }
+        AppLog.d("scan", "unwarp ${page.name}: model $ms ms, bow ${(bow * 1000).toInt()}/1000, $result")
+        Monitoring.event("scan_unwarp", mapOf("ms" to ms, "result" to result, "bow_permille" to (bow * 1000).toInt()))
+        return if (knots != null) Answer.Bent(knots) else Answer.Plain
     }
 
     /** The model's picture: the page cut straight along [corners], first at twice the size and then halved, so fine print does not flicker. */

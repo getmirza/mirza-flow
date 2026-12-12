@@ -7,8 +7,10 @@ the app downloads and holds the Python reference the Kotlin code is checked agai
   weights `model/best_model.pkl` (sha256 `7e90861b8a516eb4bc51f84bd889cb77275743d2d1d3ca8091951ec9f2b7da23`).
 - Licence: MIT, © 2023 Tanguy Magne (`LICENSE-UVDoc`; host it beside the model file). The app shows
   «UVDoc © Tanguy Magne, MIT» beside the model.
-- The model file is not in git. The app expects it at `https://getmirza.ir/app/engine/models/uvdoc/uvdoc.onnx`;
-  its address, size and SHA-256 are the constants at the top of `UvDocModel.kt`.
+- The model file is not in git. The app downloads `uvdoc.onnx` (below) from
+  `https://getmirza.ir/app/engine/models/uvdoc/model.onnx` (the web server serves `models/<id>/model.onnx`), with
+  `LICENSE-UVDoc` beside it as `.../models/uvdoc/LICENSE`. Address, size and SHA-256 are the constants at the top of
+  `UvDocModel.kt`; on the phone the file is `no_backup/scan-uvdoc/uvdoc.onnx`.
 
 | File | Size | SHA-256 |
 |---|---|---|
@@ -45,11 +47,21 @@ is better). "Far": the page fills half of the frame.
 - Flat paper (18 made-up photos of flat scans seen at an angle): the model's page is slightly worse than the plain
   cut (2 to 3 against 0.2). So the app measures how far the model's lines stand off straight ones
   (`UnwarpMath.bow`): flat pages gave 0.002 to 0.008, bent ones 0.008 to 0.029; under 0.01 the plain cut is used.
+- The user's corners decide where the page ends (`UnwarpMath.fitted`). Left alone, the model picks the paper's edge
+  itself: with a strip of 3% cut off on purpose it brought the strip back on all six photos. So the part of its
+  sheet between the user's corners is drawn. With corners well inside the paper (8% to 50% cut off) the model
+  often no longer sees the paper's edge, and its corners are 3 to 21% of the picture away from the user's (0.5 to
+  1.5% when the corners are the page's). When they are farther than the line, the plain cut is used. The
+  line is the room the model is given (4.5%). On the six photos (far) this fit gave 12.1 against 11.6 without it and
+  15.2 for the plain cut.
 - Kotlin against `reference.py parity` on 4 photos (`UnwarpMathTest`, same model answer): mean difference 0.005 of
   255 per colour, worst 1. ONNX Runtime 1.29 on the JVM gives the same answer from the model file as Python.
-- The app on the uln emulator (x86_64, 4 cores, debug build) against `reference.py page` on 3 pages
-  (`PageUnwarpOnDeviceTest`): same page size, mean difference 0.5 to 1.0 of 255, the picture shifted by 0.2 to 0.45
-  pixel on a 2600-pixel page (the model's small picture is made by Android's drawing there, by OpenCV here).
+- The app on the uln emulator (x86_64, 4 cores, debug build) against `reference.py page` (`PageUnwarpOnDeviceTest`),
+  3 pages with the page's own corners: page size within 1 pixel, mean difference 1.2 to 1.8 of 255, the picture
+  shifted by 0.5 to 1.0 pixel on a 2600-pixel page. The app shows the model the photo read at half size (always the
+  same, whoever asks); with the reference doing the same: 0.4 to 0.9 of 255 and 0.2 to 0.6 pixel. A page with 8%
+  trimmed off: 3.8 of 255 and 2.2 pixels (the fit reaches past the model's sheet there and small differences grow).
+  The flat page and the part-of-a-page crop got the plain cut on both.
 - Emulator times: the model 170 to 500 ms a page (1.4 s for the first, which opens the file), drawing a 1863 x 2600
   page 160 to 260 ms. Memory of the app's process at its highest: 243 MB without the model, 330 MB with it (about
   90 MB more while a page is looked at, 20 MB more while the scan stays open). Not measured on a real phone.
