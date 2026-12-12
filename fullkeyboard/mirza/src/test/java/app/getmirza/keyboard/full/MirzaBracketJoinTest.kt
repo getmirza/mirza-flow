@@ -73,6 +73,16 @@ class MirzaBracketJoinTest {
         assertEquals("$what: expected ${points(expected)}; actual ${points(kb.field.value)}", expected, kb.field.value)
 
     @Test
+    fun `only the first of a run of spaces becomes a full stop`() {
+        field()
+        kb.type("سلام")
+        repeat(5) { kb.space() }
+        assertText("five space presses", "سلام.    ")
+        kb.type("خوبی"); kb.space(); kb.space()
+        assertText("a new run starts after a word", "سلام.    خوبی. ")
+    }
+
+    @Test
     fun `every closing bracket typed after a space joins the word before it`() {
         for ((open, close) in pairs) {
             field()

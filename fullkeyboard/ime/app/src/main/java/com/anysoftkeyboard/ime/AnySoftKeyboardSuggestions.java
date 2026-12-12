@@ -80,6 +80,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   private CandidateView mCandidateView;
   @NonNull private CompletionInfo[] mCompletions = EMPTY_COMPLETIONS;
   private long mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+  // Mirza (owner, 12 Dec 2026): only the first of a run of spaces becomes a full stop; the rest stay spaces.
+  private boolean mDoubleSpacePeriodDone = false;
   private long mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
   private boolean mSkipNextSpaceTimeStamp = false;
   @Nullable private Keyboard.Key mLastKey;
@@ -971,6 +973,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           mSkipNextSpaceTimeStamp = true;
           handledOutputToInputConnection = true;
         } else if (mIsDoubleSpaceChangesToPeriod
+            && !mDoubleSpacePeriodDone
             && !mirzaPlainSeparators()
             && (SystemClock.uptimeMillis() - mLastSpaceTimeStamp) < mMultiTapTimeout) {
           // current text in the input-box should be something like "word "
@@ -979,6 +982,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           // into "word "->"word. "
           ic.deleteSurroundingText(1, 0);
           ic.commitText(". ", 1);
+          mDoubleSpacePeriodDone = true;
           isEndOfSentence = true;
           handledOutputToInputConnection = true;
         }
@@ -1993,6 +1997,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       mLastSpaceTimeStamp = SystemClock.uptimeMillis();
     } else {
       mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+      mDoubleSpacePeriodDone = false;
     }
   }
 
