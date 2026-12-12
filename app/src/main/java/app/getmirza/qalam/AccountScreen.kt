@@ -47,6 +47,13 @@ class AccountScreen(
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-account-page") }
     private val profile = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val problem = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    /**
+     * «پشتیبان بدون اینترنت»: the one place to get both models (owner, 12 Dec). The two detailed cards (dictation
+     * mode and its models, the picture model) stay under «انتخاب مدل‌ها»; open from the start when dictation is set
+     * to offline, so that choice is never out of sight.
+     */
+    private val backup = BackupCard(activity, prefs, api, library = false)
+    private val models = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = if (prefs.useOfflineModel) View.VISIBLE else View.GONE }
     /** The choices that need an account; hidden while signed out. */
     private val accountChoices = accountCard()
     /** The three ways to sign in, shown while signed out (the same view as the first screen's). */
@@ -78,17 +85,20 @@ class AccountScreen(
         })
         addView(updateCard.view, context.cardParams())
         addView(context.card { addView(profile) })
-        addView(offline.view)
-        addView(offlineOcr.view)
+        addView(backup.view)
+        addView(foldToggle(tr("انتخاب مدل‌ها", "Choose models"), models))
+        addView(models)
         addView(accountChoices)
         addView(choicesCard())
-        addView(problemToggle())
+        addView(foldToggle(tr("گزارش مشکل", "Report a problem"), problem))
         addView(problem)
         addView(activity.versionBlock(BuildConfig.VERSION_NAME) { actions.checkUpdate(it) })
     }
 
     init {
         problem.addView(problemCard())
+        models.addView(offline.view)
+        models.addView(offlineOcr.view)
     }
 
     /** The newer version (null hides the card) and its download, told to both cards at once by the app. */
@@ -99,6 +109,7 @@ class AccountScreen(
     /** Re-draws the profile; reads the credit in the background. [onCredit] gets it for Home's header. */
     fun refresh(onCredit: (String?) -> Unit) {
         drawProfile()
+        backup.refresh()
         offline.refresh()
         offlineOcr.refresh()
         if (!api.auth.isSignedIn) { credit = null; onCredit(null); return }
@@ -119,6 +130,7 @@ class AccountScreen(
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = photo.onActivityResult(requestCode, resultCode, data)
 
     fun destroy() {
+        backup.destroy()
         offline.destroy()
         offlineOcr.destroy()
         signInPanel?.destroy()
@@ -240,8 +252,9 @@ class AccountScreen(
 
     // ---- Reporting a problem -------------------------------------------------------------------------
 
-    private fun problemToggle(): View {
-        val chevron = IconView(activity, Icon.CHEVRON_DOWN, MirzaTokens.textSecondary).apply { isClickable = false }
+    /** A row that opens and closes [target] under it. */
+    private fun foldToggle(title: String, target: View): View {
+        val chevron = IconView(activity, Icon.CHEVRON_DOWN, MirzaTokens.textSecondary).apply { isClickable = false; rotation = if (target.visibility == View.VISIBLE) 180f else 0f }
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -249,11 +262,11 @@ class AccountScreen(
             isClickable = true
             background = pressable(activity)
             setPadding(activity.dp(4), 0, activity.dp(4), 0)
-            addView(activity.text(tr("گزارش مشکل", "Report a problem"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(activity.text(title, MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(chevron, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
             setOnClickListener {
-                val open = problem.visibility != View.VISIBLE
-                problem.visibility = if (open) View.VISIBLE else View.GONE
+                val open = target.visibility != View.VISIBLE
+                target.visibility = if (open) View.VISIBLE else View.GONE
                 chevron.animate().rotation(if (open) 180f else 0f).setDuration(150).start()
             }
         }

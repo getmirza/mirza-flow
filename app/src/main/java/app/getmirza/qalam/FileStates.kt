@@ -25,10 +25,15 @@ object FileStates {
     /**
      * For the account: the server made the text, so it is ready there even when this phone lost its copy ([done] is
      * the job's own record, not whether the phone can read the file).
+     *
+     * A text the phone wrote itself ([onPhone]) is not in the account: the account is told «no text», never «ready»,
+     * so no other phone is promised a text it cannot bring back. While the server writes it again it is «working»;
+     * a try at that which failed changes nothing for the account.
      */
-    fun recordingForAccount(done: Boolean, running: Boolean, error: String?): FileStatus = when {
-        done -> FileStatus.READY
+    fun recordingForAccount(done: Boolean, running: Boolean, error: String?, onPhone: Boolean = false): FileStatus = when {
+        done && !onPhone -> FileStatus.READY
         running -> FileStatus.WORKING
+        onPhone -> FileStatus.NONE
         error != null -> FileStatus.FAILED
         else -> FileStatus.NONE
     }
