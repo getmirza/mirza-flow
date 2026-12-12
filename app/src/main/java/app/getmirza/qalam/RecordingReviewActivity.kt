@@ -91,6 +91,10 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private lateinit var originalRow: TextView
     private lateinit var suggestion: LinearLayout
     private lateinit var suggestionText: TextView
+    /** «روی گوشی نوشته شد» and «دوباره با مدل آنلاین», under the title of a text the phone wrote ([PhoneText.row]). */
+    private lateinit var phoneRow: LinearLayout
+    private lateinit var phoneRowText: TextView
+    private lateinit var phoneRowAction: TextView
     /** The summary saved in the text file (Markdown), or null. */
     private var summary: String? = null
     private lateinit var overview: OverviewView
@@ -261,6 +265,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         textColumn.addView(topBar())
         suggestion = suggestionRow()
         textColumn.addView(suggestion, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
+        phoneRow = phoneRow()
+        textColumn.addView(phoneRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(GAP) })
         textColumn.addView(transcriptCard(), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(GAP) })
 
         // The bottom section (owner, 3 Nov): what can be done with the file — its outputs and «پردازش» — then the
@@ -406,6 +412,40 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         }, LinearLayout.LayoutParams(WRAP, dp(40)))
         row.addView(iconButton(Icon.CLOSE, 40, MUTED, iconDp = 20, description = tr("همین عنوان بماند", "Keep this title")) { keepTitle() })
         return row
+    }
+
+    private fun phoneRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiStyle.rect(MirzaTokens.neutral, dp(MirzaTokens.Radius.SHAPE))
+            setPadding(dp(12), dp(4), dp(4), dp(4))
+            minimumHeight = dp(48)
+            visibility = View.GONE
+        }
+        phoneRowText = label("", MirzaTokens.Type.body2, MUTED).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        row.addView(phoneRowText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        phoneRowAction = label("", MirzaTokens.Type.button, MirzaTokens.Accent.primary).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            background = pressable(this@RecordingReviewActivity)
+            setOnClickListener { askRedoOnline() }
+        }
+        row.addView(phoneRowAction, LinearLayout.LayoutParams(WRAP, dp(40)))
+        return row
+    }
+
+    /** «دوباره با مدل آنلاین»: said first, because the text on the page is replaced and the account pays for it. */
+    private fun askRedoOnline() {
+        val it = item ?: return
+        MirzaDialog.show(
+            this, tr("دوباره با مدل آنلاین", "Again with the online model"),
+            tr("متن دقیق‌تر آنلاین جای متن فعلی را می‌گیرد و مثل هر متن دیگر از اعتبار حساب شما کم می‌شود. تا آماده شدنش، متن فعلی می‌ماند.", "The more accurate online text takes the place of this one, and uses your account's credit like any other text. Until it is ready, this text stays."),
+            listOf(DialogButton(tr("بماند", "Keep this")), DialogButton(tr("دوباره بنویس", "Write it again")) {
+                Monitoring.event("text_asked", mapOf("from" to "file", "redo_online" to true))
+                io.execute { texts.redoOnline(it) }
+            }),
+        )
     }
 
     private fun zoomRow(): View {
@@ -558,7 +598,8 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             setPadding(dp(20), 0, dp(20), 0)
             setOnClickListener {
                 when {
-                    !api.auth.isSignedIn -> SignIn.start(this@RecordingReviewActivity, api)
+                    // Without an account the phone writes the text itself when it has the speech model.
+                    !api.auth.isSignedIn && (textLost || !texts.phoneReady()) -> SignIn.start(this@RecordingReviewActivity, api)
                     textLost -> restoreText()
                     else -> item?.let { texts.start(it) }
                 }
@@ -994,14 +1035,17 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val percent = texts.uploadPercent(it)
         val phase = job?.let { j -> FileStates.textPhase(j, texts.isWorking(it), percent) } ?: TextPhase.NONE
         // Signed out: the button signs in; the text then comes by itself.
-        if (!busy && (job?.done != true || textLost) && !api.auth.isSignedIn) {
+        if (!busy && (job?.done != true || textLost) && !api.auth.isSignedIn && (textLost || !texts.phoneReady())) {
             transcriptEmptyText.text = LibraryTranscriber.SIGN_IN_ERROR
             transcriptAction.visibility = View.VISIBLE
             transcriptAction.text = tr("ورود", "Sign in")
             return
         }
         val writing = tr("در حال نوشتن متن… می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing the text… You can close this page; the text will come by itself.")
+        val phonePercent = texts.phonePercent(it.id)
         transcriptEmptyText.text = when {
+            phonePercent != null -> tr("در حال نوشتن روی گوشی · ${Dates.persianDigits(phonePercent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Writing on the phone · ${Dates.persianDigits(phonePercent.toString())}%\nYou can close this page; the text will come by itself.")
+            phase == TextPhase.WAITING && texts.waitsForPhone(it) -> tr("در نوبت نوشتن روی گوشی. اگر باتری کم باشد، بعد از شارژ نوشته می‌شود.", "In line to be written on the phone. If the battery is low, it is written after charging.")
             phase == TextPhase.UPLOADING && percent != null -> tr("در حال ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪\nمی‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Uploading the recording · ${Dates.persianDigits(percent.toString())}%\nYou can close this page; the text will come by itself.")
             phase == TextPhase.WRITING -> writing
             phase == TextPhase.WAITING -> tr("منتظر اینترنت. وقتی وصل شوید، متن خودش می‌آید.", "Waiting for internet. Once you're connected, the text will come by itself.")
@@ -1162,6 +1206,14 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val previous = it?.let { i -> texts.job(i).renamedFrom }
         suggestion.visibility = if (previous == null || suggestionDismissed || fullText) View.GONE else View.VISIBLE
         if (previous != null) suggestionText.text = tr("عنوان از متن گذاشته شد", "Title taken from the text")
+        val row = it?.let { i -> PhoneText.row(texts.job(i), api.auth.isSignedIn, OfflineEngine.isOnline(this)) }
+        phoneRow.visibility = if (row == null || fullText) View.GONE else View.VISIBLE
+        if (row != null) {
+            phoneRowText.text = row.label
+            phoneRowText.setTextColor(if (row.failed) MirzaTokens.Accent.error else MUTED)
+            phoneRowAction.text = row.action.orEmpty()
+            phoneRowAction.visibility = if (row.action == null) View.GONE else View.VISIBLE
+        }
     }
 
     private fun undoTitle() {

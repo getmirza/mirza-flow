@@ -10,7 +10,8 @@ import android.widget.TextView
  * What sits above the library list on the first page (owner, 9 Nov: the library is the first page, there is no
  * separate Home). From the top, each only while it has something to say:
  * 1. a short bar for the recording in progress (back to it, or end it);
- * 2. the update: offer, a progress bar while it downloads, «نصب» when it is ready, «دوباره» when it failed;
+ * 2. the update: offer, a progress bar while it downloads, «نصب» when it is ready, «دوباره» when it failed; under it
+ *    the offer of «پشتیبان بدون اینترنت», once, after the first online text ([BackupCard]);
  * 3. one line about the library and the account (what is only on the phone, what is waiting);
  * 4. for who had Qalam's keyboard or bubble: one row saying they moved to the keyboard app, until closed ([KeyboardMove]).
  *
@@ -122,6 +123,9 @@ class LibraryTop(
 
     /** The background download's state: a bar and «لغو» while it runs, «نصب» when it is ready, «دوباره» when it failed. */
     fun showUpdateProgress(state: UpdateDownloads.State) = updateCard.showProgress(state)
+
+    /** A card of the Activity's own (the offline backup's offer), under the update. It shows and hides itself. */
+    fun addCard(card: View) = view.addView(card, view.indexOfChild(updateCard.view) + 1)
 
     /** The moved notice, while [KeyboardMove] says so. */
     fun showMovedNotice(show: Boolean) {

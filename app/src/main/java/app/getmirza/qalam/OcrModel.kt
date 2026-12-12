@@ -61,46 +61,65 @@ object OcrModel {
         changed()
     }
 
-    @Synchronized fun download(context: Context) {
-        if (state != null) return
+    /** Starts the download now and returns; nothing happens while one is running. */
+    fun download(context: Context) {
         val app = context.applicationContext
+        if (!begin()) return
+        Thread({ run(app) { false } }, "mirza-ocr-download").start()
+    }
+
+    /**
+     * The same download for a job that waits for it (the Wi-Fi-queued backup, [OcrBackupWorker]): blocks until it
+     * ends and says whether the files are on the phone. [isCancelled] stops it; what came stays for the next try.
+     */
+    fun fetch(context: Context, isCancelled: () -> Boolean): Boolean {
+        val app = context.applicationContext
+        if (!begin()) return isReady(app)
+        return run(app, isCancelled)
+    }
+
+    @Synchronized private fun begin(): Boolean {
+        if (state != null) return false
         state = State(0f)
         stopping = false
         error = null
         Monitoring.event("ocr_download_start")
         changed()
-        Thread({
-            try {
-                val dir = dir(app).apply { mkdirs() }
-                var done = 0L
-                var shown = 0
-                for (f in files) {
-                    val target = File(dir, f.name)
-                    if (target.length() != f.bytes) {
-                        OfflineModel.downloadVerified(f.urls, target, f.sha256, isCancelled = { stopping }) { p ->
-                            val fraction = (done + (f.bytes * p.coerceAtLeast(0f)).toLong()).toFloat() / bytes
-                            if ((fraction * 100).toInt() != shown) {
-                                shown = (fraction * 100).toInt()
-                                state = State(fraction)
-                                changed()
-                            }
+        return true
+    }
+
+    private fun run(app: Context, isCancelled: () -> Boolean): Boolean {
+        try {
+            val dir = dir(app).apply { mkdirs() }
+            var done = 0L
+            var shown = 0
+            for (f in files) {
+                val target = File(dir, f.name)
+                if (target.length() != f.bytes) {
+                    OfflineModel.downloadVerified(f.urls, target, f.sha256, isCancelled = { stopping || isCancelled() }) { p ->
+                        val fraction = (done + (f.bytes * p.coerceAtLeast(0f)).toLong()).toFloat() / bytes
+                        if ((fraction * 100).toInt() != shown) {
+                            shown = (fraction * 100).toInt()
+                            state = State(fraction)
+                            changed()
                         }
                     }
-                    done += f.bytes
                 }
-                Monitoring.event("ocr_download_done")
-                state = null
-                // Pictures and PDFs that waited for this are read now.
-                Sources.get(app).readWaitingOnPhone()
-            } catch (e: Exception) {
-                if (!stopping) {
-                    Report.problem("ocr_download_failed", e.message ?: e::class.java.simpleName, e)
-                    error = UserErrors.text(e, tr("دانلود نشد", "Download failed"))
-                }
-            } finally {
-                state = null
-                changed()
+                done += f.bytes
             }
-        }, "mirza-ocr-download").start()
+            Monitoring.event("ocr_download_done")
+            state = null
+            // Pictures and PDFs that waited for this are read now.
+            Sources.get(app).readWaitingOnPhone()
+        } catch (e: Exception) {
+            if (!stopping && !isCancelled()) {
+                Report.problem("ocr_download_failed", e.message ?: e::class.java.simpleName, e)
+                error = UserErrors.text(e, tr("دانلود نشد", "Download failed"))
+            }
+        } finally {
+            state = null
+            changed()
+        }
+        return isReady(app)
     }
 }

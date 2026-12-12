@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private lateinit var top: LibraryTop
     private lateinit var filesPage: FilesScreen
     private lateinit var accountPage: AccountScreen
+    /** «پشتیبان بدون اینترنت» offered on the library page, once, after the first online text. */
+    private lateinit var backupOffer: BackupCard
     private var signInView: View? = null
     /** The first-run steps while they are on screen. */
     private var onboarding: OnboardingScreen? = null
@@ -82,6 +84,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         top = LibraryTop(this, topActions)
+        backupOffer = BackupCard(this, prefs, api, library = true).also { top.addCard(it.view) }
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
             onAsk = { question, libraryId, name -> openAsk("search", question, libraryId, name) },
@@ -287,7 +290,9 @@ class MainActivity : Activity() {
      * the file. The tap is the user's yes to spending credit, as on the file page.
      */
     private fun getText(entry: FileEntry) {
-        if (!api.auth.isSignedIn) return signIn()
+        // Without an account a recording's text can still be written on the phone, when the speech model is there.
+        val onPhone = entry.recording?.let { val texts = LibraryTranscriber.get(this); !texts.job(it).done && texts.phoneReady() } == true
+        if (!api.auth.isSignedIn && !onPhone) return signIn()
         entry.recording?.let { item ->
             // A text made before but unreadable now comes back from the account, at no cost; it is not made again.
             if (LibraryTranscriber.get(this).job(item).done) {
@@ -720,6 +725,9 @@ class MainActivity : Activity() {
         onboarding?.refresh()
         accountPage.refresh { filesPage.showAccount() }
         filesPage.showAccount()
+        backupOffer.refresh()
+        // Texts that wait for the internet are written on the phone when it has the speech model and there is none.
+        io.execute { runCatching { LibraryTranscriber.get(this).writeWaitingOnPhone() } }
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
         // again when the last look is old.
@@ -772,6 +780,7 @@ class MainActivity : Activity() {
         LibraryTranscriber.get(this).removeListener(textsListener)
         Sources.get(this).removeListener(textsListener)
         accountPage.destroy()
+        backupOffer.destroy()
         starter.destroy()
         main.removeCallbacksAndMessages(null)
         io.shutdownNow()

@@ -204,6 +204,13 @@ data class TextJob(
      * Null for older recordings and shared files: they are charged as before.
      */
     val attemptId: String? = null,
+    /** The text there was written on the phone, with no internet or no account ([PhoneText]); the server has not seen it. */
+    val onPhone: Boolean = false,
+    /**
+     * «دوباره با مدل آنلاین»: the server writes the text again. The phone's text stays (the job is still [done])
+     * until the server's replaces it.
+     */
+    val redo: Boolean = false,
 ) {
     val done get() = mdUri != null
 
@@ -218,6 +225,8 @@ data class TextJob(
         if (queued) put("queued", true)
         if (extrasPending) put("extras_pending", true)
         attemptId?.let { put("attempt_id", it) }
+        if (onPhone) put("on_phone", true)
+        if (redo) put("redo", true)
     }
 
     companion object {
@@ -232,6 +241,8 @@ data class TextJob(
             queued = o.optBoolean("queued", false),
             extrasPending = o.optBoolean("extras_pending", false),
             attemptId = o.optString("attempt_id").ifEmpty { null },
+            onPhone = o.optBoolean("on_phone", false),
+            redo = o.optBoolean("redo", false),
         )
     }
 }
@@ -272,7 +283,11 @@ class TextJobStore(private val dir: File) {
     fun delete(id: Long) {
         file(id).delete()
         linksFile(id).delete()
+        phoneFile(id).delete()
     }
+
+    /** What the phone has written of recording [id] so far ([PhoneText.Progress]). */
+    fun phoneFile(id: Long) = File(dir, "$id.phone")
 
     /**
      * The live links of recording [id]: link id and where in the recording its audio begins. Its own file, added to
@@ -298,10 +313,10 @@ class TextJobStore(private val dir: File) {
 
     private fun linksFile(id: Long) = File(dir, "$id.links")
 
-    /** Recording ids whose work is not finished: no text file yet, or the title and summary still to come. */
+    /** Recording ids whose work is not finished: no text file yet, the title and summary still to come, or the online text asked for again. */
     fun unfinished(): List<Long> =
         dir.listFiles { f -> f.name.endsWith(".json") }
-            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { load(it).let { j -> !j.done || j.extrasPending } } }
+            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { load(it).let { j -> !j.done || j.extrasPending || j.redo } } }
             .orEmpty()
 
     private fun file(id: Long) = File(dir, "$id.json")

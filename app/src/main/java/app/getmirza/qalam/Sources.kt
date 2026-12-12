@@ -420,6 +420,7 @@ class Sources private constructor(context: Context) {
     private fun finish(old: SourceItem, text: String, serverTitle: String?, api: MirzaApi, readOnPhone: Boolean = false): LibraryTranscriber.Outcome {
         // The record as it is now: the user may have renamed it (their name stays) or deleted it meanwhile.
         val item = store.get(old.id) ?: return LibraryTranscriber.Outcome.STOPPED
+        if (!readOnPhone) OfflineBackup.noteOnlineResult(app)
         // A phone read left over from a stopped job never replaces what the server has done or is doing.
         if (readOnPhone && (item.done || item.taskUid != null)) return LibraryTranscriber.Outcome.STOPPED
         val title = when {

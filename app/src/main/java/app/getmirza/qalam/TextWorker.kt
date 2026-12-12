@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
 /**
  * One recording's text, run by Android's job scheduler (WorkManager). The scheduler starts it only when there
  * is internet, keeps it after the app closes or the phone restarts, and tries again later with growing waits.
- * The steps themselves are in [LibraryTranscriber.work].
+ * The steps themselves are in [LibraryTranscriber.work]. A text the phone writes itself (no internet, or no account)
+ * needs no internet to start, only a battery that is not low.
  *
  * While it runs, a quiet notification shows it («آماده کردن متن · ۴۵٪»), so Android lets a long upload finish.
  */
@@ -33,9 +34,11 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
         // Android may refuse a notification for work that started while the app was in the background;
         // the work then runs anyway, only with less time.
         runCatching { setForegroundAsync(foregroundInfo(id, null)).get() }
-        val outcome = LibraryTranscriber.get(applicationContext).work(id) { percent ->
+        val outcome = LibraryTranscriber.get(applicationContext).work(id, { isStopped }) { percent ->
             runCatching { setForegroundAsync(foregroundInfo(id, percent)) }
         }
+        // Android took this turn away (battery, time): it starts the job again itself, and this is not a failed try.
+        if (isStopped) return Result.retry()
         return when (outcome) {
             LibraryTranscriber.Outcome.DONE, LibraryTranscriber.Outcome.STOPPED -> Result.success()
             LibraryTranscriber.Outcome.LATER -> {
@@ -57,7 +60,7 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
     }
 
     private fun foregroundInfo(id: Long, percent: Int?): ForegroundInfo {
-        val notification = notification(applicationContext, percent)
+        val notification = notification(applicationContext, percent, onPhone = LibraryTranscriber.get(applicationContext).phonePercent(id) != null)
         val notificationId = NOTIFICATION_BASE + (id % 1000).toInt()
         return if (Build.VERSION.SDK_INT >= 29) {
             ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -77,24 +80,26 @@ class TextWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val REPORT_AFTER_ATTEMPTS = 3
 
         /** Queues the text of recording [id]; a second call while it waits or runs does nothing. */
-        fun enqueue(context: Context, id: Long) {
+        fun enqueue(context: Context, id: Long, onPhone: Boolean = false, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val constraints = if (onPhone) Constraints.Builder().setRequiredNetworkType(NetworkType.NOT_REQUIRED).setRequiresBatteryNotLow(true)
+                else Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
             val request = OneTimeWorkRequest.Builder(TextWorker::class.java)
                 .setInputData(Data.Builder().putLong(KEY_ID, id).build())
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(constraints.build())
                 // Waits grow by two minutes a try (2, 4, 6… up to about 40), never hours: once the connection is back,
                 // the text comes soon (1 Nov: doubling waits held a shared file back for nine hours).
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("text-$id", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("text-$id", policy, request)
         }
 
-        private fun notification(context: Context, percent: Int?): Notification {
+        private fun notification(context: Context, percent: Int?, onPhone: Boolean): Notification {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, tr("آماده کردن متن", "Preparing text"), NotificationManager.IMPORTANCE_LOW))
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.sol_text)
                 .setContentTitle(tr("آماده کردن متن", "Preparing text"))
-                .setContentText(if (percent != null) tr("ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪", "Uploading recording · ${Dates.persianDigits(percent.toString())}%") else tr("متن ضبط در راه است", "The recording's text is on its way"))
+                .setContentText(if (percent != null && onPhone) tr("نوشتن روی گوشی · ${Dates.persianDigits(percent.toString())}٪", "Writing on the phone · ${Dates.persianDigits(percent.toString())}%") else if (percent != null) tr("ارسال ضبط · ${Dates.persianDigits(percent.toString())}٪", "Uploading recording · ${Dates.persianDigits(percent.toString())}%") else tr("متن ضبط در راه است", "The recording's text is on its way"))
                 .setProgress(100, percent ?: 0, percent == null)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
