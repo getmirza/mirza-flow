@@ -862,7 +862,17 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mExpectingSelectionUpdateBy = SystemClock.uptimeMillis() + MAX_TIME_TO_EXPECT_SELECTION_UPDATE;
   }
 
+  /**
+   * Mirza (owner's phone, 12 Dec 2026): the separator the last {@link #handleSeparator} wrote, as the app took it (0:
+   * none), and whether a space went after it. The Mirza service reads that bracket back: some apps mirror it.
+   */
+  protected int mMirzaSeparatorWritten = 0;
+
+  protected boolean mMirzaSeparatorSpaceAfter = false;
+
   protected void handleSeparator(int primaryCode) {
+    mMirzaSeparatorWritten = 0;
+    mMirzaSeparatorSpaceAfter = false;
     performUpdateSuggestions();
     // Mirza (spec پ۱۴): the engine no longer reverses the parenthesis on right-to-left keyboards (Issue 146); the
     // Mirza service decides which character a bracket key writes (case 14) and passes it in primaryCode.
@@ -1006,7 +1016,10 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           // input-box
           // into "word "->"word, "
           ic.deleteSurroundingText(1, 0);
-          ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1);
+          if (ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1)) {
+            mMirzaSeparatorWritten = primaryCode;
+            mMirzaSeparatorSpaceAfter = !newLine;
+          }
           if (!newLine && autoAttachPunct) {
             mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
           }
@@ -1030,7 +1043,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     if (!handledOutputToInputConnection) {
       if (ic != null) {
         // sendKeyChar's KeyEvent makes some editors re-insert the just-committed word.
-        ic.commitText(new String(Character.toChars(primaryCode)), 1);
+        if (ic.commitText(new String(Character.toChars(primaryCode)), 1)) {
+          mMirzaSeparatorWritten = primaryCode;
+        }
       } else {
         for (char c : Character.toChars(primaryCode)) {
           sendKeyChar(c);

@@ -32,6 +32,12 @@ the brackets and marks written, the branch that chose the bracket, whether a wor
 three characters before and after the key as classes (brackets and marks by code point), the host app and the channel.
 No letter or digit of the text, no network, no event (owner's phone, 12 Dec 2026: alpha13 in Telegram did not do what
 the tests do; `MirzaParenPersianKeysTest`).
+Some apps mirror a bracket right after it is committed in a line that already has right-to-left letters (owner's
+phone, 12 Dec 2026, alpha14: Telegram and Bale; not at the start of an empty line). After each bracket key the keyboard
+reads the bracket back; where the app holds the other bracket of the pair, the keyboard writes that one in its place
+(one batch edit), the app mirrors it again, and the bracket the rules chose is stored. One try per key; an app that does
+not mirror sees no extra edit. The log line adds `host_flipped=true|false|unchecked` and `corrected=true|false|failed`
+(`MirzaBracketMirrorHostTest`).
 
 ## Why parentheses go wrong
 

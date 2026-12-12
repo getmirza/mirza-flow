@@ -32,6 +32,13 @@ object MirzaParentheses {
      * the start of a line. Not «>»: it is also "greater than", an arrow head and the Markdown quote mark.
      */
     fun onlyCloses(code: Int): Boolean = isClosing(code) && code != '>'.code
+    /** The other bracket of [code]'s pair («(» for «)», «»» for «««); [code] itself when it is not a bracket. */
+    fun mirrorOf(code: Int): Int = when {
+        isOpening(code) -> CLOSING[OPENING.indexOf(code.toChar())].code
+        isClosing(code) -> OPENING[CLOSING.indexOf(code.toChar())].code
+        else -> code
+    }
+
     /** The opening bracket of the closing bracket [closing]. */
     fun openingOf(closing: Int): Int = OPENING[CLOSING.indexOf(closing.toChar())].code
 

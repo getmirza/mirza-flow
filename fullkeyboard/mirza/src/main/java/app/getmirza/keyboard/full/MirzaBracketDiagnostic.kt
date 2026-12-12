@@ -54,12 +54,25 @@ internal object MirzaBracketDiagnostic {
      */
     fun pressLine(
         label: Int, committed: CharSequence, branch: String, composing: Boolean, read: String,
-        before: CharSequence?, after: CharSequence?, persianKeys: Boolean, hostPackage: String?, channel: String,
+        before: CharSequence?, after: CharSequence?, host: Host, persianKeys: Boolean, hostPackage: String?, channel: String,
     ): String {
         val key = if (MirzaParentheses.isBracket(label)) hex(label) else "other"
         val wrote = committed.filter(::bracketOrMark).map { hex(it.code) }.joinToString("+").ifEmpty { "none" }
         return "label=$key wrote=$wrote branch=$branch composing=$composing read=$read before=${tail(before)} " +
-            "after=${tail(after)} persian_keys=$persianKeys host=${hostPackage.orEmpty()} channel=$channel"
+            "after=${tail(after)} host_flipped=${host.flipped} corrected=${host.corrected} " +
+            "persian_keys=$persianKeys host=${hostPackage.orEmpty()} channel=$channel"
+    }
+
+    /**
+     * What the app did with the bracket the key wrote (owner's phone, 12 Dec 2026: Telegram and Bale mirror a bracket
+     * committed after right-to-left letters): kept it; mirrored it and the keyboard's correction held; mirrored it and
+     * the correction did not hold (one try only); not checked (a text key, nothing written, no read).
+     */
+    enum class Host(val flipped: String, val corrected: String) {
+        KEPT("false", "false"),
+        CORRECTED("true", "true"),
+        FAILED("true", "failed"),
+        UNCHECKED("unchecked", "false"),
     }
 
     fun props(

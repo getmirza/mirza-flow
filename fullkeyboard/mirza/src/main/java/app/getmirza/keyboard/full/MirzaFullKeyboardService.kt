@@ -816,6 +816,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (code > 0) wordStartsFromKeys(code)
         else if (primaryCode == KeyCodes.DELETE && beforeWordLazy.isInitialized()) beforeWord.wordEdited()
         handlingKey = true
+        mMirzaSeparatorWritten = 0
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
@@ -826,10 +827,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (code > 0 && !MirzaOwnWords.isWordChar(code)) privacyFence = false
             if (primaryCode > 0 || primaryCode in DELETE_KEYS) spaceTyped = primaryCode == KeyCodes.SPACE
         }
+        // Owner's phone, 12 Dec 2026 (alpha14, Telegram and Bale): such an app mirrors a bracket right after it is committed
+        // in a line that has right-to-left letters. The bracket the rules chose is read back before anything else reads
+        // it (the mark below, the undo of a correction) and written once more where the app flipped it.
+        val host = if (isBracketKey && code > 0 && mMirzaSeparatorWritten == code) keepWrittenBracket(code, mMirzaSeparatorSpaceAfter)
+            else MirzaBracketDiagnostic.Host.UNCHECKED
         // The mark right after the bracket of an auto-corrected word: the engine's undo of the correction takes it too.
         val markedAfterWord = parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
         if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
-        if (bracketLog) logBracket(key, primaryCode, "${code.toChar()}${stretchMark ?: ""}", bracketBranch, logComposing, logRead, logLook?.before)
+        if (bracketLog) logBracket(key, primaryCode, "${code.toChar()}${stretchMark ?: ""}", bracketBranch, logComposing, logRead, logLook?.before, host)
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
         // and the number pads stay. A colon after a digit too (owner, 10 Dec, Hamidi's «۲۲:۵۲»), when the letters have
@@ -1227,7 +1233,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onText(key, text)
         if (textBracketLog) {
             val read = when { textLook == null -> "none"; textLook.selStart != textLook.selEnd -> "range"; else -> "ok" }
-            logBracket(key, 0, text!!, MirzaBracketDiagnostic.BRANCH_TEXT_KEY, textComposing, read, textLook?.before)
+            logBracket(key, 0, text!!, MirzaBracketDiagnostic.BRANCH_TEXT_KEY, textComposing, read, textLook?.before, MirzaBracketDiagnostic.Host.UNCHECKED)
         }
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
@@ -1764,17 +1770,47 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return atCursor
     }
 
+    /**
+     * The bracket key's bracket [stored] as the app holds it (one short read; the engine wrote it last, with a space
+     * after it when it joined the word before). An app that mirrored it to the other bracket of its pair gets that other
+     * bracket in its place, in one batch edit, and mirrors it again to [stored]; that is read back once. One try per key:
+     * an app that still holds another bracket keeps it. An app that does not mirror sees no edit.
+     */
+    private fun keepWrittenBracket(stored: Int, spaceAfter: Boolean): MirzaBracketDiagnostic.Host {
+        val ic = editConnection ?: return MirzaBracketDiagnostic.Host.UNCHECKED
+        val mirror = MirzaParentheses.mirrorOf(stored)
+        if (mirror == stored) return MirzaBracketDiagnostic.Host.UNCHECKED
+        val n = if (spaceAfter) 2 else 1
+        fun held(): Int? = runCatching { ic.getTextBeforeCursor(n, 0) }.getOrNull()
+            ?.takeIf { it.length == n && (!spaceAfter || it[1] == ' ' || it[1] == '\u00A0') }?.get(0)?.code
+        // A second read before any edit: an app that applies an edit a frame late answers the first read with the text
+        // before the key (FakeField.applyAfterRead).
+        for (read in 1..2) {
+            val now = held()
+            if (now == stored) return MirzaBracketDiagnostic.Host.KEPT
+            if (now != mirror) return MirzaBracketDiagnostic.Host.UNCHECKED
+        }
+        markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
+        ic.beginBatchEdit()
+        val wrote = ic.deleteSurroundingText(n, 0) && ic.commitText(if (spaceAfter) "${mirror.toChar()} " else mirror.toChar().toString(), 1)
+        ic.endBatchEdit()
+        return if (wrote && held() == stored) MirzaBracketDiagnostic.Host.CORRECTED else MirzaBracketDiagnostic.Host.FAILED
+    }
+
     /** The mark [markClosedStretch] wrote for the key being handled (null: none), for [logBracket]. */
     private var stretchMark: Char? = null
 
     /** [MirzaBracketDiagnostic.pressLine] to logcat, after the key; the text after the key is read once more. */
-    private fun logBracket(key: Keyboard.Key?, primaryCode: Int, committed: CharSequence, branch: String, composing: Boolean, read: String, before: CharSequence?) {
+    private fun logBracket(
+        key: Keyboard.Key?, primaryCode: Int, committed: CharSequence, branch: String, composing: Boolean, read: String,
+        before: CharSequence?, host: MirzaBracketDiagnostic.Host,
+    ) {
         val label = key?.label?.takeIf { it.length == 1 }?.get(0)?.code ?: primaryCode
         val after = runCatching { editConnection?.getTextBeforeCursor(3, 0) }.getOrNull()
         android.util.Log.i(
             MirzaBracketDiagnostic.TAG,
             MirzaBracketDiagnostic.pressLine(
-                label, committed, branch, composing, read, before, after, persianBracketKeys(),
+                label, committed, branch, composing, read, before, after, host, persianBracketKeys(),
                 currentInputEditorInfo?.packageName, app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL,
             ),
         )

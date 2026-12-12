@@ -125,10 +125,10 @@ class MirzaParenPersianKeysTest {
             val end = "persian_keys=true host=com.example.notes channel=${app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL}"
             org.junit.Assert.assertEquals(
                 listOf(
-                    "label=U+0029 wrote=U+0028 branch=line_start composing=false read=ok before=start after=U+0028 $end",
-                    "label=U+0028 wrote=U+0028 branch=else composing=true read=ok before=letter,letter,letter after=letter,letter,U+0028 $end",
-                    "label=U+0029 wrote=U+0029 branch=else composing=false read=ok before=letter,letter,U+0028 after=letter,U+0028,U+0029 $end",
-                    "label=other wrote=U+0028+U+0029 branch=text_key composing=false read=ok before=letter,U+0028,U+0029 after=U+0029,U+0028,U+0029 $end",
+                    "label=U+0029 wrote=U+0028 branch=line_start composing=false read=ok before=start after=U+0028 host_flipped=false corrected=false $end",
+                    "label=U+0028 wrote=U+0028 branch=else composing=true read=ok before=letter,letter,letter after=letter,letter,U+0028 host_flipped=false corrected=false $end",
+                    "label=U+0029 wrote=U+0029 branch=else composing=false read=ok before=letter,letter,U+0028 after=letter,U+0028,U+0029 host_flipped=false corrected=false $end",
+                    "label=other wrote=U+0028+U+0029 branch=text_key composing=false read=ok before=letter,U+0028,U+0029 after=U+0029,U+0028,U+0029 host_flipped=unchecked corrected=false $end",
                 ),
                 lines,
             )

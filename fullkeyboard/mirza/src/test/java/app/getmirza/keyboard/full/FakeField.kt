@@ -234,8 +234,47 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = edit {
         if (failComposingText) false else { put(normal(text), true, newCursorPosition); true }
     }
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = edit {
-        if (failCommit) false else { put(normal(text), false, newCursorPosition); true }
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        commits++
+        if (isBracketCommit(text)) bracketCommits++
+        return edit {
+            if (failCommit) false else { put(normal(mirrored(text)), false, newCursorPosition); true }
+        }
+    }
+
+    /**
+     * An app that mirrors a bracket right after it is committed (Telegram and Bale, owner's phone, 12 Dec 2026, test build
+     * alpha14): a commit of one bracket (or one bracket and a space) after a right-to-left letter in the same paragraph is
+     * stored as the other bracket of its pair. At the start of a line, or after only neutral characters, it is kept.
+     */
+    var mirrorBrackets = false
+    /** With [mirrorBrackets]: the app mirrors one bracket only, then no more (it does not mirror the keyboard's correction). */
+    var mirrorOnce = false
+    /** Every commitText call, and those whose text holds a bracket (the call counts of a field that does not mirror). */
+    var commits = 0
+    var bracketCommits = 0
+    /** Every deleteSurroundingText call. */
+    var deletes = 0
+
+    private fun isBracketCommit(t: CharSequence) = t.any { it in MIRROR }
+
+    private fun mirrored(t: CharSequence): CharSequence {
+        if (!mirrorBrackets || t.isEmpty() || t[0] !in MIRROR || (t.length > 1 && t.substring(1).isNotBlank())) return t
+        val at = if (selStart != selEnd) minOf(selStart, selEnd) else composed()[0]
+        var i = at
+        var rtl = false
+        while (i > 0 && text[i - 1] != '\n') {
+            val d = Character.getDirectionality(text[i - 1])
+            if (Character.isLetter(text[i - 1]) && (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC)) { rtl = true; break }
+            i--
+        }
+        if (!rtl) return t
+        if (mirrorOnce) mirrorBrackets = false
+        return "${MIRROR.getValue(t[0])}${t.substring(1)}"
+    }
+
+    private companion object {
+        val MIRROR = mapOf('(' to ')', ')' to '(', '[' to ']', ']' to '[', '{' to '}', '}' to '{', '<' to '>', '>' to '<', '\u00AB' to '\u00BB', '\u00BB' to '\u00AB')
     }
 
     /** As a text view does it: exactly [start]–[end] is replaced, wherever the selection is. */
@@ -264,7 +303,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     override fun finishComposingText(): Boolean = edit { text.removeSpan(composing); move(selStart, selEnd); true }
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = edit { doDelete(beforeLength, afterLength) }
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean { deletes++; return edit { doDelete(beforeLength, afterLength) } }
 
     private fun doDelete(beforeLength: Int, afterLength: Int): Boolean {
         if (failDeletes) return false
