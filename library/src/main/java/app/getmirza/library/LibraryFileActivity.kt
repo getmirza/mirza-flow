@@ -423,7 +423,7 @@ class LibraryFileActivity : Activity() {
                 val dx = e2.rawX - from.rawX
                 if (abs(dx) < dp(72) || abs(dx) < 2 * abs(e2.rawY - from.rawY)) return false
                 // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe, and the original's card its tap.
-                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox) || originalCard?.let { from.isOn(it) } == true) return false
+                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox)) return false
                 val forward = if (appLayoutDirection == View.LAYOUT_DIRECTION_RTL) dx > 0 else dx < 0
                 val next = selectedTab + if (forward) 1 else -1
                 if (next !in 0..2) return false

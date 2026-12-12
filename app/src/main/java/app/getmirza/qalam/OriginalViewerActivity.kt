@@ -181,7 +181,7 @@ class OriginalViewerActivity : Activity() {
             view.layoutParams = AbsListView.LayoutParams(MATCH, (width * shape).toInt())
             view.contentDescription = tr("صفحه‌ی ${Dates.persianDigits((position + 1).toString())}", "Page ${position + 1}")
             view.tag = position
-            work.execute {
+            runCatching { work.execute {
                 // Scrolled past before its turn came: not drawn at all.
                 if (closed || view.tag != position) return@execute
                 val bitmap = runCatching { pages?.render(position, width, OriginalView.MAX_SIDE) }.getOrNull() ?: return@execute
@@ -192,7 +192,7 @@ class OriginalViewerActivity : Activity() {
                     if (view.layoutParams.height != height) view.layoutParams = AbsListView.LayoutParams(MATCH, height)
                     view.setImageBitmap(bitmap)
                 }
-            }
+            } }
             return view
         }
     }
