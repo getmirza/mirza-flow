@@ -793,14 +793,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The same for «[ ]», «{ }», «< >» and the guillemets ([MirzaParentheses.isBracket]; Ali, 11 Dec 2026).
         val isBracketKey = MirzaParentheses.isBracket(primaryCode)
         val parenLook = if (MirzaParentheses.isBracket(code0)) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
-        val bracketBranch = if (parenLook != null && MirzaParentheses.onlyCloses(code0) && persianBracketKeys()) {
-            when {
-                atLineStart(parenLook) -> MirzaBracketDiagnostic.BRANCH_LINE_START
-                opensAfterSpace(parenLook, code0) -> MirzaBracketDiagnostic.BRANCH_OPENS
-                else -> MirzaBracketDiagnostic.BRANCH_ELSE
-            }
-        } else MirzaBracketDiagnostic.BRANCH_ELSE
-        val identity = if (bracketBranch != MirzaBracketDiagnostic.BRANCH_ELSE) MirzaParentheses.openingOf(code0) else code0
+        // Owner, 12 Dec 2026 (alpha15 on his phone): on the Persian keys the glyph drawn is the glyph on the key. After a
+        // right-to-left letter the bracket is drawn mirrored, so the key stores the other bracket of its pair; the
+        // guesses below (line start, opens after a space, a smiley) are for the other places only.
+        val bracketBranch = when {
+            parenLook == null || !persianBracketKeys() -> MirzaBracketDiagnostic.BRANCH_ELSE
+            drawnRightToLeft(parenLook) -> MirzaBracketDiagnostic.BRANCH_RTL_GLYPH
+            !MirzaParentheses.onlyCloses(code0) -> MirzaBracketDiagnostic.BRANCH_ELSE
+            atLineStart(parenLook) -> MirzaBracketDiagnostic.BRANCH_LINE_START
+            opensAfterSpace(parenLook, code0) -> MirzaBracketDiagnostic.BRANCH_OPENS
+            else -> MirzaBracketDiagnostic.BRANCH_ELSE
+        }
+        val identity = when (bracketBranch) {
+            MirzaBracketDiagnostic.BRANCH_ELSE -> code0
+            MirzaBracketDiagnostic.BRANCH_RTL_GLYPH -> MirzaParentheses.mirrorOf(code0)
+            else -> MirzaParentheses.openingOf(code0)
+        }
+        // Rule 3 (a closing bracket after a space joins the word before it) only when one of its kind is open on the line:
+        // after a right-to-left letter the key «(» stores a closing bracket also where nothing is open.
+        if (isBracketKey) bracketMayJoin = bracketBranch != MirzaBracketDiagnostic.BRANCH_RTL_GLYPH ||
+            !MirzaParentheses.isClosing(identity) || MirzaParentheses.openOnLine(parenLook?.value?.before ?: "", identity)
         // A beta test build logs what the key did (read before the key: the lazy read is the one the rules used).
         val bracketLog = isBracketKey && MirzaBracketDiagnostic.logOn
         val logComposing = bracketLog && currentComposedWord.typedWord.isNotEmpty()
@@ -1711,7 +1723,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * ordinary text: a password or another non-text field keeps every bracket where it is typed.
      */
     override fun mirzaClosingBracketJoins(separatorKey: Int): Boolean =
-        MirzaParentheses.onlyCloses(separatorKey) && fieldDigits.field.kind == FieldKind.TEXT
+        MirzaParentheses.onlyCloses(separatorKey) && fieldDigits.field.kind == FieldKind.TEXT && bracketMayJoin
+
+    /** False when the bracket key just pressed stored a closing bracket that has nothing open to close (rule 3). */
+    private var bracketMayJoin = true
 
     /** The bracket key (U+0028 for the key labelled «(», U+0029 for «)») that wrote the last character; 0 when it was not one. */
     private var bracketKey = 0
@@ -1836,6 +1851,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun atLineStart(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
         val now = look.value ?: return false
         return now.selStart == now.selEnd && (now.before.isEmpty() || now.before.last() == '\n')
+    }
+
+    /** [MirzaParentheses.drawnRightToLeft] at the cursor, with nothing selected. */
+    private fun drawnRightToLeft(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
+        val now = look.value ?: return false
+        return now.selStart == now.selEnd && MirzaParentheses.drawnRightToLeft(now.before)
     }
 
     /** [MirzaParentheses.opensAfterSpace] at the cursor, with nothing selected. */

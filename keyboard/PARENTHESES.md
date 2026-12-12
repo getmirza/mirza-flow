@@ -9,6 +9,44 @@ keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a b
 `BidiReading`; `MirzaParenthesesCloseTest` (case 14b). Rule 1 was changed by the owner on 3 Dec 2026 (case 12), on
 4 Dec 2026 (case 13) and on 7 Dec 2026 (case 14, with the exception of case 14b; the rule now in force).
 
+## The glyph rule (owner, 12 Dec 2026, after test build alpha15) — it overrides the 11 Dec rule below where they differ
+
+Owner's words: on the Persian keys, the glyph that appears at the cursor must equal the glyph printed on the key
+pressed. The key «)» must show «)» (open side facing left), the key «(» must show «(». The stored code point does not
+count.
+
+Measured on his phone (Samsung SM-S731B, Android 17, alpha15, zoomed screenshots):
+
+1. In a right-to-left run (Persian letters before the cursor, or the keyboard's U+200F after the bracket) a stored
+   U+0028 is drawn «)» and a stored U+0029 is drawn «(»: the platform mirrors. Alpha15 after Persian letters: the key
+   «(» stored U+0028 and showed «)» (wrong); the key «)» in its `else` branch stored U+0029 and showed «(» (wrong). Only
+   its `opens_after_space` branch (the key «)» stores U+0028) showed the right glyph.
+2. Some apps also flip the committed bracket to its pair (Telegram, Bale, the t3code app: `host_flipped=true`); the
+   read-back and one correction of alpha15 stay. Chrome's text box does not flip (`host_flipped=false`).
+3. Alpha15 in t3code and Chrome still showed «)» for the key «(»: its target code point was wrong, not its mechanism.
+
+The rule (test build alpha16, `MirzaParentheses.drawnRightToLeft`, branch `rtl_glyph` in the beta log line): on the
+Persian keys in ordinary text, when the nearest character with a direction before the cursor on its line is right to
+left (a Persian or Arabic letter, or U+200F; digits, spaces and punctuation are passed over), every bracket key stores
+the other bracket of its pair: «(» → U+0029, «)» → U+0028, and the same for «[ ]», «{ }», «< >» and the guillemets. The
+glyph drawn is then the key's label. So after Persian letters a writer opens with «)» and closes with «(»; a smiley
+«:)» after a Persian word stores U+0028 for each mouth. The guesses of 11–12 Dec (opens after a space, a smiley's
+mouth, a list marker «الف)») do not apply there; a list marker after a Persian letter is typed with the key «(». The
+read-back stores what the keyboard intends (the mirrored bracket) and corrects an app that flips it, once. Rule 3 is
+kept: a closing bracket after a typed space joins the word before it only when a bracket of its kind is open on the
+line (`MirzaParentheses.openOnLine`), so «سلام » + «(» with nothing open stays «سلام )». Elsewhere (start of a line,
+after Latin text or digits with no right-to-left letter before them on the line) the 11 Dec rule below is unchanged.
+The text key «()» (both brackets in one key) is committed as it is: a pair is mirrored and reversed as a whole in a
+right-to-left run, so its screen order is «()» either way. Tests: `MirzaParenGlyphRuleTest` (written to fail on
+alpha15); the earlier tests that typed a pair after Persian letters with «(» then «)» now press the key that shows the
+glyph wanted (`GlyphKeys`, `ParenModel.keyFor`), with the same stored text.
+
+Not covered (not measured on the phone): a field fixed left to right with a Persian line and no Latin first letter (no
+U+200F is written there, so the bracket would be drawn unmirrored); a closing bracket typed right after Latin text inside
+a Persian sentence («سلام (hi» + the key «)»): its stored U+0029 is paired with the opening one and drawn mirrored, «(».
+At the start of an empty line in a field whose fallback direction is right to left, the key «(» stores U+0028, drawn
+«)» once the line is laid out right to left.
+
 ## The rule in force (owner, 11 Dec 2026, after test build alpha3) — everything below is history where it differs
 
 Each bracket key writes what its label means: «(» U+0028 (opening), «)» U+0029 (closing); the phone mirrors them in

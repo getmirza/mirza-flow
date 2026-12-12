@@ -61,8 +61,9 @@ class MirzaParenPersianKeysTest {
 
     @Test
     fun `persian labels write a stored pair around a persian name`() {
+        // Rewritten 12 Dec 2026 (glyph rule): after Persian letters the key «)» draws the opening and «(» the closing.
         letters("fa")
-        kb.type("سلام"); kb.space(); symbol('('); kb.type("مهدی"); symbol(')')
+        kb.type("سلام"); kb.space(); symbol(')'); kb.type("مهدی"); symbol('(')
 
         val text = "سلام (مهدی)"
         assertText(text)
@@ -88,25 +89,30 @@ class MirzaParenPersianKeysTest {
 
     @Test
     fun `persian opening label after a word never performs deleted case 14b`() {
+        // Rewritten 12 Dec 2026 (glyph rule): the key «(» after a Persian letter stores U+0029, drawn «(»; no case 14b.
         kb.field.appReplace("سلام (مهدی"); kb.idle(); letters("fa"); symbol('(')
-        assertText("سلام (مهدی(")
+        assertText("سلام (مهدی)")
     }
 
     @Test
-    fun `persian closing label right after a word opens when nothing is open, else writes U+0029`() {
+    fun `persian closing label right after a word stores U+0028, drawn as its label, also when one is open`() {
+        // Rewritten 12 Dec 2026 (glyph rule; alpha15 wrote U+0029 when one was open, drawn «(» on the owner's phone).
         letters("fa"); kb.type("سلام"); symbol(')')
         assertText("سلام(")
         kb.field.appReplace("(", 1); kb.idle(); kb.type("سلام"); symbol(')')
-        assertText("(سلام)")
+        assertText("(سلام(")
     }
 
     @Test
     fun `persian closing label keeps closing a smiley's mouth`() {
-        // Review of alpha13: «سلام :))» was stored «:)(», the second «)» counted as an opening.
+        // Review of alpha13: «سلام :))» was stored «:)(», the second «)» counted as an opening. Rewritten 12 Dec 2026
+        // (glyph rule): after a Persian word every «)» of the mouth stores U+0028, drawn «)» as the key shows.
         for (smiley in listOf(":))", ":-)))", ";))", "=))")) {
             kb.field.appReplace("سلام "); kb.idle(); letters("fa")
             smiley.forEach { c -> if (c == ')') symbol(')') else kb.field.appReplace(kb.field.value + c).also { kb.idle() } }
-            assertText("سلام $smiley")
+            assertText("سلام ${smiley.replace(')', '(')}")
+            val text = kb.field.value
+            assertTrue("every mouth drawn «)»: ${points(text)}", text.indices.filter { text[it] == '(' }.all { BidiReading.shape(text, it, BidiReading.Field.FIRST_LETTER) == ')' })
         }
         // A closed pair still lets the key open again (rule 2): only a smiley's mouth goes on closing.
         kb.field.appReplace("(سلام)"); kb.idle(); letters("fa"); symbol(')')
@@ -126,9 +132,10 @@ class MirzaParenPersianKeysTest {
             org.junit.Assert.assertEquals(
                 listOf(
                     "label=U+0029 wrote=U+0028 branch=line_start composing=false read=ok before=start after=U+0028 host_flipped=false corrected=false $end",
-                    "label=U+0028 wrote=U+0028 branch=else composing=true read=ok before=letter,letter,letter after=letter,letter,U+0028 host_flipped=false corrected=false $end",
-                    "label=U+0029 wrote=U+0029 branch=else composing=false read=ok before=letter,letter,U+0028 after=letter,U+0028,U+0029 host_flipped=false corrected=false $end",
-                    "label=other wrote=U+0028+U+0029 branch=text_key composing=false read=ok before=letter,U+0028,U+0029 after=U+0029,U+0028,U+0029 host_flipped=unchecked corrected=false $end",
+                    // Rewritten 12 Dec 2026 (glyph rule): after Persian letters each key stores the other bracket.
+                    "label=U+0028 wrote=U+0029 branch=rtl_glyph composing=true read=ok before=letter,letter,letter after=letter,letter,U+0029 host_flipped=false corrected=false $end",
+                    "label=U+0029 wrote=U+0028 branch=rtl_glyph composing=false read=ok before=letter,letter,U+0029 after=letter,U+0029,U+0028 host_flipped=false corrected=false $end",
+                    "label=other wrote=U+0028+U+0029 branch=text_key composing=false read=ok before=letter,U+0029,U+0028 after=U+0028,U+0028,U+0029 host_flipped=unchecked corrected=false $end",
                 ),
                 lines,
             )
@@ -171,7 +178,7 @@ class MirzaParenPersianKeysTest {
         assertText("")
 
         letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol('(')
-        assertText("hello سلام (\u200F")
+        assertText("hello سلام )\u200F") // rewritten 12 Dec 2026 (glyph rule): U+0029, drawn «(» before the mark
         kb.backspace()
         assertText("hello سلام ")
     }

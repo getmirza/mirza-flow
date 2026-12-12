@@ -75,10 +75,13 @@ class MirzaParenthesesTest {
     }
 
     /**
-     * In ordinary text the Persian key labelled «)» opens and «(» closes. English keys retain their labels' meanings.
+     * Owner, 12 Dec 2026 (glyph rule): on the Persian keys after a right-to-left letter the key labelled «)» opens and «(»
+     * closes, since the glyph drawn is the glyph on the key ([GlyphKeys]); elsewhere, and on the English keys, each key
+     * writes its label.
      */
-    private fun open() = symbol('(')
-    private fun close() = symbol(')')
+    private fun meaning(c: Char) = if (language() == "fa") GlyphKeys.labelFor(c, kb.field.value, kb.field.cursor) else c
+    private fun open() = symbol(meaning('('))
+    private fun close() = symbol(meaning(')'))
 
     private fun persian(text: String) { letters("fa"); kb.type(text) }
     private fun english(text: String) { letters("en"); kb.type(text) }
@@ -115,26 +118,32 @@ class MirzaParenthesesTest {
         return before to kb.field.value.filter { it == '(' || it == ')' }
     }
 
+    /** The shape drawn for the last parenthesis in the field, as the field lays it out by its first letter. */
+    private fun lastShape(): Char {
+        val text = kb.field.value
+        return BidiReading.shape(text, text.indexOfLast { it == '(' || it == ')' }, FIRST_LETTER)
+    }
+
+    /*
+     * Rewritten for the glyph rule (owner, 12 Dec 2026, alpha15 on his phone): these two tests said the key «(» always
+     * stores U+0028 and the key «)» closes when a bracket is open. After a Persian letter that drew the wrong glyph. Now
+     * the glyph drawn is the key's label; at the start of a line the stored characters are those of 11 Dec.
+     */
     @Test
-    fun `پ۱۴ the persian key labelled opening parenthesis always writes U+0028`() {
+    fun `پ۱۴ the persian key labelled opening parenthesis always draws its label`() {
         for ((name, place) in places) {
-            val (before, after) = pressedAt(place, '(')
-            assertEquals("$name: «${kb.field.value}»", "$before(", after)
+            pressedAt(place, '(')
+            if (name == "at the start of a line") assertEquals("$name: «${kb.field.value}»", "(", kb.field.value)
+            else assertEquals("$name: «${kb.field.value}»", '(', lastShape())
         }
     }
 
     @Test
-    fun `پ۱۴ the persian key labelled closing parenthesis closes, and opens at the start of a line`() {
+    fun `پ۱۴ the persian key labelled closing parenthesis draws its label, and opens at the start of a line`() {
         for ((name, place) in places) {
-            kb.field.appReplace("", 0); kb.idle()
-            place()
-            val text = kb.field.value
-            val before = text.filter { it == '(' || it == ')' }
-            // It opens at the start of a line, and after a space with nothing open (owner, 11 Dec 2026).
-            val opens = name == "at the start of a line" || name == "after a space" || text.count { it == '(' } <= text.count { it == ')' }
-            symbol(')')
-            val after = kb.field.value.filter { it == '(' || it == ')' }
-            assertEquals("$name: «${kb.field.value}»", before + if (opens) "(" else ")", after)
+            pressedAt(place, ')')
+            if (name == "at the start of a line") assertEquals("$name: «${kb.field.value}»", "(", kb.field.value)
+            else assertEquals("$name: «${kb.field.value}»", ')', lastShape())
         }
     }
 
@@ -155,13 +164,15 @@ class MirzaParenthesesTest {
         assertEquals("hello ()", kb.field.value)
     }
 
-    /** The fixed Persian-key rule also applies to the number-row popup labels. */
+    /** The glyph rule also applies to the number-row popup labels (rewritten 12 Dec 2026: the popup «)» opens here). */
     @Test
-    fun `پ۱۴ the long press of the persian number row writes the parenthesis it shows`() {
+    fun `پ۱۴ the long press of the persian number row draws the parenthesis it shows`() {
         kb.type("سلام"); kb.space()
-        kb.longPress('۹'.code, '(')
-        kb.type("۱")
         kb.longPress('۰'.code, ')')
+        assertEquals(')', lastShape())
+        kb.type("۱")
+        kb.longPress('۹'.code, '(')
+        assertEquals('(', lastShape())
         val text = kb.field.value
         assertEquals("سلام ${po}۱$pc", text)
         assertEquals(text, BidiReading.fromRight(text, FIRST_LETTER))
@@ -189,39 +200,45 @@ class MirzaParenthesesTest {
         for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
     }
 
+    /** Rewritten 12 Dec 2026 (glyph rule): after Persian letters the key «)» draws the opening and «(» the closing. */
     @Test
-    fun `پ۱۴ the opening key then the closing key give a persian sentence in parentheses`() {
-        val text = bracketsTyped('(', ')')
+    fun `پ۱۴ the key labelled closing then the key labelled opening give a persian sentence in parentheses`() {
+        val text = bracketsTyped(')', '(')
         assertEquals("سلام ${po}خوبی$pc", text)
         assertEquals(po.code, text.codePointAt(5))
         assertEquals(pc.code, text.codePointAt(10))
         readsAsWritten(text)
     }
 
-    /** Owner, 4 Dec: «)(» came from the opening key twice and «)()(» from the closing key, mid-sentence. */
+    /**
+     * Owner, 4 Dec: «)(» came from the opening key twice and «)()(» from the closing key, mid-sentence. Rewritten 12 Dec
+     * 2026 (glyph rule): the same key twice draws the same glyph twice.
+     */
     @Test
     fun `پ۱۴ the owner's two sequences give two opening and two closing parentheses`() {
-        persian("سلام"); kb.space(); symbol('('); symbol('(')
-        assertEquals("the opening key twice", "سلام $po$po", kb.field.value)
+        persian("سلام"); kb.space(); symbol(')'); symbol(')')
+        assertEquals("the key «)» twice", "سلام $po$po", kb.field.value)
         kb.field.appReplace("", 0); kb.idle()
         kb.field.appReplace("$po$po", 2); kb.idle()
-        persian("سلام"); kb.space(); persian("خوبی"); symbol(')'); symbol(')')
-        assertEquals("the closing key twice, with two open", "$po${po}سلام خوبی$pc$pc", kb.field.value)
+        persian("سلام"); kb.space(); persian("خوبی"); symbol('('); symbol('(')
+        assertEquals("the key «(» twice, with two open", "$po${po}سلام خوبی$pc$pc", kb.field.value)
     }
 
     @Test
-    fun `پ۱۴ the keys pressed the other way round write the other parentheses`() {
-        // Owner, 11 Dec 2026: after a space with nothing open the closing key opens; the opening key always opens.
-        val text = bracketsTyped(')', '(')
-        assertEquals("سلام ${po}خوبی$po", text)
-        // With a bracket open before it, the closing key closes, also when pressed first.
+    fun `پ۱۴ the keys pressed the other way round draw their own labels`() {
+        // Rewritten 12 Dec 2026 (glyph rule; before: the closing key opened after a space with nothing open).
+        val text = bracketsTyped('(', ')')
+        assertEquals("سلام ${pc}خوبی$po", text)
+        assertEquals(')', lastShape())
+        // With a bracket open before it, the key «(» after a typed space closes it and joins the word.
         kb.field.appReplace("$po", 1); kb.idle()
-        assertEquals("${po}سلام$pc خوبی$po", bracketsTyped(')', '('))
+        assertEquals("${po}سلام$pc خوبی$po", bracketsTyped('(', ')'))
     }
 
     @Test
     fun `پ۱۴ a bracket pair at the start of a line`() {
-        symbol('('); persian("خوبی"); symbol(')')
+        // Rewritten 12 Dec 2026 (glyph rule): after the Persian word the key «(» closes.
+        symbol(')'); persian("خوبی"); symbol('(')
         assertEquals("${po}خوبی$pc", kb.field.value)
         readsAsWritten(kb.field.value)
     }
@@ -229,7 +246,8 @@ class MirzaParenthesesTest {
     @Test
     fun `پ۱۴ a list marker after a lone letter or digit at the start of a line`() {
         kb.open(message())
-        persian("الف"); symbol(')'); kb.space(); persian("سلام"); kb.press(KeyCodes.ENTER)
+        // Rewritten 12 Dec 2026 (glyph rule): after a Persian letter the list marker's bracket is drawn «(», its key.
+        persian("الف"); symbol('('); kb.space(); persian("سلام"); kb.press(KeyCodes.ENTER)
         kb.type("۱"); symbol(')'); kb.space(); persian("خوبی")
         val text = kb.field.value
         assertEquals("الف$pc سلام\n۱$pc خوبی", text)
@@ -238,26 +256,27 @@ class MirzaParenthesesTest {
 
     @Test
     fun `پ۱۴ nested brackets and an empty pair`() {
-        persian("سلام"); kb.space(); symbol('('); symbol('('); kb.type("خوبی"); symbol(')'); symbol(')')
+        // Rewritten 12 Dec 2026 (glyph rule): after Persian letters «)» opens and «(» closes.
+        persian("سلام"); kb.space(); symbol(')'); symbol(')'); kb.type("خوبی"); symbol('('); symbol('(')
         val text = kb.field.value
         assertEquals("سلام $po${po}خوبی$pc$pc", text)
         readsAsWritten(text)
         kb.field.appReplace("", 0); kb.idle()
-        persian("سلام"); kb.space(); symbol('('); symbol(')')
+        persian("سلام"); kb.space(); symbol(')'); symbol('(')
         assertEquals("an empty pair, which the 3 Dec rule could not type", "سلام $po$pc", kb.field.value)
     }
 
     /** A picked word leaves a space after it; the closing key puts its bracket against the word. */
     @Test
     fun `پ۱۴ the closing key after a space closes against the word`() {
-        persian("سلام"); kb.space(); symbol('('); kb.type("خوب"); kb.pick("خوبی"); symbol(')')
+        persian("سلام"); kb.space(); open(); kb.type("خوب"); kb.pick("خوبی"); close()
         assertEquals("سلام ${po}خوبی$pc ", kb.field.value)
     }
 
     /** Owner, 9 Dec 2026 (report A): a space the person typed stays before the bracket, the closing one too. */
     @Test
     fun `پ۱۴ a closing parenthesis after a typed space joins the word before it`() {
-        persian("سلام"); kb.space(); symbol('('); kb.type("خوبی"); kb.space(); symbol(')')
+        persian("سلام"); kb.space(); open(); kb.type("خوبی"); kb.space(); close()
         assertEquals("سلام (خوبی) ", kb.field.value)
     }
 

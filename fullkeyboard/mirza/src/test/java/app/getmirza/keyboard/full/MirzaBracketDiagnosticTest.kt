@@ -53,7 +53,7 @@ class MirzaBracketDiagnosticTest {
         kb.field.appReplace("("); kb.idle()
         kb.type("سلام"); kb.space(); kb.type("م"); kb.backspace()
         kb.service.forcePredicting = true
-        kb.press(')'.code)
+        kb.press('('.code) // the closing glyph after a Persian word (glyph rule, 12 Dec 2026; was the key «)»)
         kb.service.forcePredicting = false
         assertEquals("the bracket is not joined", "(سلام )", kb.field.value)
     }
@@ -62,7 +62,7 @@ class MirzaBracketDiagnosticTest {
     fun `a closing bracket left after a word and a space sends one event with no text in it`() {
         kb.field.appReplace("("); kb.idle()
         kb.type("سلام"); kb.space()
-        kb.press(')'.code)
+        kb.press('('.code) // glyph rule, 12 Dec 2026: the closing glyph after a Persian word
         assertEquals("(سلام) ", kb.field.value)
         assertEquals("a joined bracket sends nothing: $events", 0, sent().size)
 
@@ -95,7 +95,7 @@ class MirzaBracketDiagnosticTest {
     fun `a bracket that is not expected to join sends no event`() {
         // two spaces: the person put the bracket apart
         kb.field.appReplace("(سلام  "); kb.idle()
-        kb.press(')'.code)
+        kb.press('('.code) // glyph rule, 12 Dec 2026
         assertEquals("(سلام  )", kb.field.value)
         // an empty pair
         kb.field.appReplace(""); kb.idle()

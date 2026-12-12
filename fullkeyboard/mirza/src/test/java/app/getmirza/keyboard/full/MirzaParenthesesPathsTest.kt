@@ -114,10 +114,11 @@ class MirzaParenthesesPathsTest {
         road.type()
         val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
             ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        // Every road writes what its key shows (owner, 11 Dec 2026); neither place here is the start of a line. But
-        // on the Persian keys in ordinary text «)» after «سل », with nothing open, opens (not on the code page).
-        val opensAfterSpace = !closes && rtlPage && ordinary && !page.name.endsWith("code page") && road.shown == ')'
-        val expected = if (opensAfterSpace) '(' else road.shown
+        // Every road draws what its key shows (owner, 12 Dec 2026, glyph rule; rewritten from the 11 Dec expectation that
+        // «)» after «سل » opens). Both places follow a Persian letter: on the Persian keys in ordinary text (not the code
+        // page, not a text key) the bracket is drawn mirrored, so the road stores the other bracket of the pair.
+        val glyphRule = rtlPage && ordinary && !page.name.endsWith("code page") && !road.name.contains("text key")
+        val expected = if (glyphRule) GlyphKeys.mirror(road.shown) else road.shown
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }

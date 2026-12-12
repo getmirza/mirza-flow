@@ -198,14 +198,16 @@ class MirzaParenthesesMatrixTest {
         val ordinary = field.ordinaryText
         val textKind = field.textKind
         val code = set.page == Page.CODE
-        val openShown = '('
-        val closeShown = ')'
+        // The writer opens and closes by the glyph drawn (owner, 12 Dec 2026): after a Persian letter on the Persian keys
+        // the key «)» opens and «(» closes ([ParenModel.keyFor]; rewritten from fixed keys «(» then «)»).
+        val openShown = ParenModel.keyFor('(', place.prefix, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
         try { pressRoad(set, openShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val marked = ParenModel.marked(place.prefix, rtlKeys, ordinary, set.page == Page.CODE, word.text)
         if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
-        try { pressRoad(set, closeShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val openCh = ParenModel.written(openShown, place.prefix, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
         val closeBefore = place.prefix + (if (marked) ParenModel.RLM.toString() else "") + openCh + word.text
+        val closeShown = ParenModel.keyFor(')', closeBefore, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
+        try { pressRoad(set, closeShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val closeCh = ParenModel.typedBy(closeShown, closeBefore, rtlKeys, textKind, field.address, code,
             suggestions = field != ParenRig.Field.NO_SUGGESTIONS, textKey = set.how == How.TEXT)
         var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text, openCh, closeCh)
@@ -259,10 +261,13 @@ class MirzaParenthesesMatrixTest {
                     for (word in ParenModel.Word.entries) {
                         openField(field); kb.field.appReplace(place.prefix); kb.idle()
                         val textKey = set.how == How.TEXT
-                        val openShown = '('
-                        val closeShown = ')'
+                        val openShown = '(' // the start of a line: no letter before it
                         pressRoad(set, openShown)
                         if (!typeWord(word)) { f.check(false) { "${cfg.name} | ${set.name} | $field | $place | $word | the swipe wrote no word" }; continue }
+                        val openCh0 = ParenModel.written(openShown, "", rtlKeys = true, textField = true, textKey = textKey)
+                        val closeBefore0 = (if (word == ParenModel.Word.PERSIAN) "" else ParenModel.RLM.toString()) + openCh0 + word.text
+                        // Closed by the glyph drawn (owner, 12 Dec 2026): after a Persian word the key «(».
+                        val closeShown = ParenModel.keyFor(')', closeBefore0, rtlKeys = true, textField = true, textKey = textKey)
                         pressRoad(set, closeShown)
                         rig.letters("fa"); kb.space(); kb.type("خوبی")
                         val line = kb.field.value.substringAfterLast('\n')

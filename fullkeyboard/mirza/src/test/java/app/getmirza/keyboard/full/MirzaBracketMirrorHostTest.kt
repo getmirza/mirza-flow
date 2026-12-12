@@ -83,8 +83,9 @@ class MirzaBracketMirrorHostTest {
 
     @Test
     fun `persian keys store the same in an app that mirrors brackets`() {
-        // The owner's phone: the key «)», «سلام», the key «(», the key «)».
-        assertEquals("(سلام()", sameInBoth("owner's sequence") { symbol(')'); kb.type("سلام"); symbol('('); symbol(')') })
+        // The owner's phone: the key «)», «سلام», the key «(», the key «)». Glyph rule (12 Dec 2026): after the Persian
+        // word the key «(» stores U+0029 and «)» U+0028, each drawn as its label (alpha15 stored «(سلام()»).
+        assertEquals("(سلام)(", sameInBoth("owner's sequence") { symbol(')'); kb.type("سلام"); symbol('('); symbol(')') })
         assertTrue("the app mirrored and the keyboard corrected", kb.field.deletes > 0)
         // Word, the key «)», word, the key «(»: «سلام(مهدی)» as the person sees it.
         sameInBoth("word ) word (") { kb.type("سلام"); symbol(')'); kb.type("مهدی"); symbol('(') }
@@ -133,13 +134,14 @@ class MirzaBracketMirrorHostTest {
     @Test
     fun `a field that answers late is not taken for an app that mirrors`() {
         // Review of 2aae5827: the text before the key ends with «(» and the key stores «)»; the late answer still shows «(».
-        field(mirror = false, start = "(سلام("); kb.field.holdBracketCommits = true; symbol(')')
+        // Glyph rule (12 Dec 2026): the key that stores «)» after a Persian letter is the key «(».
+        field(mirror = false, start = "(سلام("); kb.field.holdBracketCommits = true; symbol('(')
         assertEquals("no edit for a late answer", 0, kb.field.deletes)
         assertEquals(1, kb.field.bracketCommits)
         kb.field.releaseHeldCommits(); kb.idle()
         assertEquals("(سلام()", kb.field.value)
         // The same with «bracket space»: the key «)» after a space joins the word before it.
-        field(mirror = false, start = "(سلام "); kb.field.holdBracketCommits = true; symbol(')')
+        field(mirror = false, start = "(سلام "); kb.field.holdBracketCommits = true; symbol('(')
         assertEquals("only the engine's own delete of the space", 1, kb.field.deletes)
         kb.field.releaseHeldCommits(); kb.idle()
         assertEquals("(سلام) ", kb.field.value)
@@ -158,7 +160,8 @@ class MirzaBracketMirrorHostTest {
 
     @Test
     fun `backspace right after a corrected bracket takes it and its own mark only`() {
-        field(mirror = true); letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol('(')
+        // Glyph rule (12 Dec 2026): the opening glyph after a Persian word is on the key «)».
+        field(mirror = true); letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol(')')
         assertEquals("hello سلام (‏", kb.field.value)
         assertTrue("the app mirrored and the keyboard corrected", kb.field.deletes > 0)
         kb.backspace()
@@ -175,7 +178,8 @@ class MirzaBracketMirrorHostTest {
         for (smiley in listOf(":))", ":-)))", ";))", "=))")) {
             field(mirror = true, start = "سلام ")
             smiley.forEach { c -> if (c == ')') symbol(')') else kb.field.appReplace(kb.field.value + c).also { kb.idle() } }
-            assertEquals("سلام $smiley", kb.field.value)
+            // Glyph rule (12 Dec 2026): each mouth stores U+0028, drawn «)» as the key shows.
+            assertEquals("سلام ${smiley.replace(')', '(')}", kb.field.value)
         }
     }
 

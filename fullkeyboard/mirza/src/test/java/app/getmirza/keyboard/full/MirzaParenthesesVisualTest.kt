@@ -50,22 +50,25 @@ class MirzaParenthesesVisualTest {
     private data class Case(val name: String, val keys: String, val stored: String, val visual: String, val before: String = "")
 
     // Owner, 11 Dec 2026: «(» opens and «)» closes; the phone mirrors them in Persian text. At the start of a line the
-    // Persian key «)» opens too.
+    // Persian key «)» opens too. Owner, 12 Dec 2026 (glyph rule, alpha15 on his phone): after a Persian letter the glyph
+    // drawn is the key's label, so a writer opens with «)» and closes with «(» there. The keys of the cases after a
+    // Persian letter were swapped to match (their stored text and reading are unchanged).
     @Test
     fun persian() = checkCases(
         Case("opening at line start", "(", "(", ")"),
         Case("the key «)» at line start opens", ")", "(", ")"),
-        Case("opening right after word", "سلام(", "سلام(", ")مالس"),
-        Case("opening after typed space", "سلام (", "سلام (", ") مالس"),
-        Case("closing right after word", "سلام (ب)", "سلام (ب)", "(ب) مالس"),
+        Case("opening right after word", "سلام)", "سلام(", ")مالس"),
+        Case("the key «(» right after a word draws «(»", "سلام(", "سلام)", "(مالس"),
+        Case("opening after typed space", "سلام )", "سلام (", ") مالس"),
+        Case("closing right after word", "سلام )ب(", "سلام (ب)", "(ب) مالس"),
         Case("opening after Enter", "سلام\n(", "سلام\n(", "مالس\n)"),
-        Case("nested brackets", "سلام (ب (د))", "سلام (ب (د))", "((د) ب) مالس"),
-        Case("Persian digits", "سلام (۱۲)", "سلام (۱۲)", "(۱۲) مالس"),
-        Case("a pair and a question mark", "سلام (ب)؟", "سلام (ب)؟", "؟(ب) مالس"),
-        Case("a closing bracket after a typed space joins the word", "سلام (ب )", "سلام (ب) ", " (ب) مالس"),
+        Case("nested brackets", "سلام )ب )د((", "سلام (ب (د))", "((د) ب) مالس"),
+        Case("Persian digits", "سلام )۱۲(", "سلام (۱۲)", "(۱۲) مالس"),
+        Case("a pair and a question mark", "سلام )ب(؟", "سلام (ب)؟", "؟(ب) مالس"),
+        Case("a closing bracket after a typed space joins the word", "سلام )ب (", "سلام (ب) ", " (ب) مالس"),
         Case("the key «)» after Enter opens", "سلام\n)", "سلام\n(", "مالس\n)"),
-        Case("pair from the popups", "سلام ‹ب›", "سلام (ب)", "(ب) مالس"),
-        Case("a closing key right after a word never opens (no case 14b)", "سلام (ب (د)", "سلام (ب (د)", "(د) ب) مالس"),
+        Case("pair from the popups", "سلام ›ب‹", "سلام (ب)", "(ب) مالس"),
+        Case("the key «(» right after a word closes (no case 14b)", "سلام )ب )د(", "سلام (ب (د)", "(د) ب) مالس"),
     )
 
     @Test
@@ -78,7 +81,7 @@ class MirzaParenthesesVisualTest {
 
     @Test
     fun latinInsidePersian() = checkCases(
-        Case("an English word in Persian brackets", "سلام (⇄hi⇄)", "سلام (hi)", "(hi) مالس"),
+        Case("an English word in Persian brackets", "سلام )⇄hi⇄)", "سلام (hi)", "(hi) مالس"),
         Case("an English call in a Persian line stays print(x)", "تابع ⇄print(x)⇄ را", "تابع print(x) را", "ار print(x) عبات"),
     )
 
@@ -86,16 +89,16 @@ class MirzaParenthesesVisualTest {
     // at once (meaning rule, report B of 10 Dec 2026).
     @Test
     fun persianInALineThatStartsInEnglish() = checkCases(
-        Case("T3: opening after a Persian word in a line that starts with a chip", "سلام (", "@AGENTS.md سلام (\u200F", "@AGENTS.md ) مالس", before = "@AGENTS.md "),
-        Case("T3: a pair there", "سلام (خوبی)", "@AGENTS.md سلام (\u200Fخوبی)\u200F", "@AGENTS.md (یبوخ) مالس", before = "@AGENTS.md "),
-        Case("T3: Backspace takes the opening bracket with its mark", "سلام (⌫", "@AGENTS.md سلام ", "@AGENTS.md مالس ", before = "@AGENTS.md "),
+        Case("T3: opening after a Persian word in a line that starts with a chip", "سلام )", "@AGENTS.md سلام (\u200F", "@AGENTS.md ) مالس", before = "@AGENTS.md "),
+        Case("T3: a pair there", "سلام )خوبی(", "@AGENTS.md سلام (\u200Fخوبی)\u200F", "@AGENTS.md (یبوخ) مالس", before = "@AGENTS.md "),
+        Case("T3: Backspace takes the opening bracket with its mark", "سلام )⌫", "@AGENTS.md سلام ", "@AGENTS.md مالس ", before = "@AGENTS.md "),
         field = FIRST_LETTER,
         pkg = "com.t3tools.t3code",
     )
 
     private val webLtr = listOf(
-        Case("web: opening after a word and a space", "سلام (", "سلام (\u200F", ") مالس"),
-        Case("web: a pair after a word", "سلام (خوبی)", "سلام (\u200Fخوبی)\u200F", "(یبوخ) مالس"),
+        Case("web: opening after a word and a space", "سلام )", "سلام (\u200F", ") مالس"),
+        Case("web: a pair after a word", "سلام )خوبی(", "سلام (\u200Fخوبی)\u200F", "(یبوخ) مالس"),
     )
 
     private val webBox = InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT

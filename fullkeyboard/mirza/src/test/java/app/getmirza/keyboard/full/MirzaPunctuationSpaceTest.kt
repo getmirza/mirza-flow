@@ -92,7 +92,7 @@ class MirzaPunctuationSpaceTest {
         kb.idle()
         kb.type("سلام")
         kb.space()
-        kb.press(')'.code)
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
         assertEquals("a closing bracket after a typed space joins the word", "(سلام) ", kb.field.value)
     }
 
@@ -102,7 +102,7 @@ class MirzaPunctuationSpaceTest {
         switchTo("fa")
         kb.field.appReplace("(سلام ")
         kb.idle()
-        kb.press(')'.code)
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
         assertEquals("(سلام) ", kb.field.value)
         kb.space()
         assertEquals("no second space right after the swap", "(سلام) ", kb.field.value)
@@ -117,13 +117,13 @@ class MirzaPunctuationSpaceTest {
 
         kb.field.appReplace("(واقعا؟ ")
         kb.idle()
-        kb.press(')'.code)
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
         assertEquals("(واقعا؟) ", kb.field.value)
 
         kb.field.appReplace("سلام :")
         kb.idle()
         kb.press(')'.code)
-        assertEquals("a smiley is not touched", "سلام :)", kb.field.value)
+        assertEquals("a smiley is not touched (glyph rule: U+0028, drawn «)»)", "سلام :(", kb.field.value)
     }
 
     @Test

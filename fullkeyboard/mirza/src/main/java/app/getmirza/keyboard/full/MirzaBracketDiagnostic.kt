@@ -27,6 +27,8 @@ internal object MirzaBracketDiagnostic {
     const val BRANCH_LINE_START = "line_start"
     const val BRANCH_OPENS = "opens_after_space"
     const val BRANCH_ELSE = "else"
+    /** The bracket goes in a right-to-left run: the key stores the other bracket of its pair (owner, 12 Dec 2026). */
+    const val BRANCH_RTL_GLYPH = "rtl_glyph"
     const val BRANCH_TEXT_KEY = "text_key"
 
     /**

@@ -50,13 +50,16 @@ class MirzaParenthesesCorrectionTest {
         kb.press(key.primaryCode)
     }
 
-    /** Owner, 11 Dec 2026: on the Persian keys «)» opens and «(» closes. Backspace after the closing bracket undoes the correction. */
+    /**
+     * Owner, 12 Dec 2026 (glyph rule): on the Persian keys after a Persian letter «)» opens and «(» closes (rewritten: the
+     * keys were pressed the other way round). Backspace after the closing bracket undoes the correction.
+     */
     @Test
     fun `پ۱۴ Backspace after a closing bracket undoes the auto-correction of the word`() {
-        letters("fa"); kb.type("سلام"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        letters("fa"); kb.type("سلام"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
-        symbol(')')
+        symbol('(')
         assertTrue("corrected and closed: «${kb.field.value}»", kb.field.value.endsWith("جیمیل)"))
         kb.backspace()
         assertEquals(typed, kb.field.value)
@@ -65,11 +68,11 @@ class MirzaParenthesesCorrectionTest {
     /** A line that starts in English: both brackets carry U+200F, and the undo still works. */
     @Test
     fun `پ۱۴ Backspace after a closing bracket in a line that starts in english undoes the auto-correction`() {
-        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
         assertTrue("the opening bracket carries its mark: «$typed»", typed.contains("(${MirzaParentheses.RLM}"))
-        symbol(')')
+        symbol('(')
         val closed = kb.field.value
         assertTrue("corrected, closed and marked: «$closed»", closed.endsWith("جیمیل)${MirzaParentheses.RLM}"))
         kb.backspace()

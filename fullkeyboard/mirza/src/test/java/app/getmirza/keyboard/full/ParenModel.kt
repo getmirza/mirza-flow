@@ -36,11 +36,16 @@ object ParenModel {
     /**
      * Owner, 11 Dec 2026: each key writes its label. The one exception: on right-to-left keys in ordinary text (not the
      * code page, not a text key), the key «)» at the start of a line writes the opening bracket.
+     * Owner, 12 Dec 2026 (alpha15 on his phone): on those keys the glyph drawn is the glyph on the key. After a right-to-left
+     * letter (the nearest letter with a direction on the line) the bracket is drawn mirrored, so the key writes the other one.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
         codePage: Boolean = false, textKey: Boolean = false,
     ): Char {
+        val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
+        val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
+        if (persianKeys && near == true) return if (shown == '(') ')' else if (shown == ')') '(' else shown
         val lineStart = before.isEmpty() || before.last() == '\n'
         val line = before.substringAfterLast('\n')
         val noneOpen = line.count { it == '(' } <= line.count { it == ')' }
@@ -48,6 +53,20 @@ object ParenModel {
         // Owner, 12 Dec 2026: after a space or a word it opens too when nothing is open on the line.
         val opens = lineStart || (noneOpen && (line.last() == ' ' || afterWord))
         return if (shown == ')' && opens && rtlKeys && textField && !address && !codePage && !textKey) '(' else shown
+    }
+
+    /**
+     * The key a writer presses to write [meaning] («(» opening, «)» closing): on the Persian keys in ordinary text after a
+     * right-to-left letter the bracket is drawn mirrored, so the key that shows the wanted glyph is the other one (owner,
+     * 12 Dec 2026, glyph rule); elsewhere the key that shows [meaning].
+     */
+    fun keyFor(
+        meaning: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
+        codePage: Boolean = false, textKey: Boolean = false,
+    ): Char {
+        val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
+        val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
+        return if (persianKeys && near == true) (if (meaning == '(') ')' else '(') else meaning
     }
 
     private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"

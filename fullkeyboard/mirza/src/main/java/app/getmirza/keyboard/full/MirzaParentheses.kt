@@ -99,6 +99,37 @@ object MirzaParentheses {
         else -> shown
     }
 
+    /**
+     * Owner, 12 Dec 2026 (test build alpha15 on his phone, zoomed screenshots): a bracket typed now is drawn in a
+     * right-to-left run, mirrored, when the nearest character with a direction before the cursor on its line is right
+     * to left (a Persian or Arabic letter, or U+200F). Digits, spaces and punctuation are passed over. On the Persian
+     * keys the key then stores the other bracket of its pair, so the glyph drawn is the glyph on the key.
+     */
+    fun drawnRightToLeft(before: CharSequence): Boolean {
+        var end = before.length
+        while (end > 0) {
+            val code = Character.codePointBefore(before, end)
+            if (Character.getDirectionality(code) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) return false
+            strongRtl(code)?.let { return it }
+            end -= Character.charCount(code)
+        }
+        return false
+    }
+
+    /** A bracket of [closing]'s kind is still open on the line before the cursor ([before]). */
+    fun openOnLine(before: CharSequence, closing: Int): Boolean {
+        val open = openingOf(closing).toChar()
+        val close = closing.toChar()
+        var unmatchedCloses = 0
+        for (i in before.length - 1 downTo 0) {
+            val c = before[i]
+            if (Character.getDirectionality(c) == Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) break
+            if (c == close) unmatchedCloses++
+            else if (c == open) { if (unmatchedCloses == 0) return true; unmatchedCloses-- }
+        }
+        return false
+    }
+
     /** A character's own direction: true right to left (U+200F too), false left to right, null for a neutral or weak one. */
     private fun strongRtl(code: Int): Boolean? = when (Character.getDirectionality(code)) {
         Character.DIRECTIONALITY_LEFT_TO_RIGHT -> false

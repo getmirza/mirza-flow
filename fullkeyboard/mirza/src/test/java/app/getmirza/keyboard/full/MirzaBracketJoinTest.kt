@@ -45,6 +45,16 @@ class MirzaBracketJoinTest {
     private val pairs = listOf('(' to ')', '[' to ']', '{' to '}', '«' to '»')
     private val mark = '\u200F'
 
+    /**
+     * Owner, 12 Dec 2026 (glyph rule): on the Persian keys after a Persian letter a bracket is drawn mirrored, so the
+     * writer presses the key that shows the glyph wanted: the key of the other bracket ([GlyphKeys]). The tests that type
+     * a bracket by its meaning press this key; before 12 Dec they pressed the key of [meaning] itself.
+     */
+    private fun pressMeaning(meaning: Char) {
+        val persian = kb.service.keys().defaultDictionaryLocale.orEmpty().startsWith("fa")
+        kb.press((if (persian) GlyphKeys.labelFor(meaning, kb.field.value, kb.field.cursor) else meaning).code)
+    }
+
     private fun language() = kb.service.keys().defaultDictionaryLocale.orEmpty().take(2)
 
     private fun letters(code: String) {
@@ -87,7 +97,7 @@ class MirzaBracketJoinTest {
         for ((open, close) in pairs) {
             field()
             kb.field.appReplace("$open"); kb.idle()
-            kb.type("سلام"); kb.space(); kb.press(close.code)
+            kb.type("سلام"); kb.space(); pressMeaning(close)
             assertText("Persian keys $close", "${open}سلام$close ")
             kb.type("خوبی")
             assertText("the next word after $close", "${open}سلام$close خوبی")
@@ -108,7 +118,8 @@ class MirzaBracketJoinTest {
             field()
             kb.type("این"); kb.space(); kb.type("جا"); kb.space(); kb.press(close.code)
             assertEquals("$close with nothing open: ${points(kb.field.value)}", "این جا $open", kb.field.value.replace("$mark", ""))
-            kb.type("مثلا"); kb.space(); kb.press(close.code)
+            // Rewritten 12 Dec 2026 (glyph rule): after a Persian word the closing glyph is on the other key.
+            kb.type("مثلا"); kb.space(); pressMeaning(close)
             assertEquals("then $close closes: ${points(kb.field.value)}", "این جا ${open}مثلا$close ", kb.field.value.replace("$mark", ""))
 
             field()
@@ -122,7 +133,7 @@ class MirzaBracketJoinTest {
     fun `every opening bracket typed after a space stays after it`() {
         for (open in pairs.map { it.first } + '<') {
             field()
-            kb.type("سلام"); kb.space(); kb.press(open.code)
+            kb.type("سلام"); kb.space(); pressMeaning(open)
             assertText("Persian keys $open", "سلام $open")
         }
     }
@@ -150,23 +161,25 @@ class MirzaBracketJoinTest {
         kb.press('>'.code)
         assertText("the Markdown quote mark", ">")
 
+        // Rewritten 12 Dec 2026 (glyph rule): after a Persian word the key «>» stores «<», drawn «>» as its label; it
+        // still stays where it is typed.
         field()
         kb.type("سلام"); kb.space(); kb.press('>'.code)
-        assertText("greater than", "سلام >")
+        assertText("greater than", "سلام <")
     }
 
     @Test
     fun `in a web box every bracket after a persian word takes the direction mark`() {
         for ((open, close) in pairs + ('<' to '>')) {
             field(web = true)
-            kb.type("سلام"); kb.space(); kb.press(open.code)
+            kb.type("سلام"); kb.space(); pressMeaning(open)
             assertText("$open", "سلام $open$mark")
             kb.backspace()
             assertText("one backspace removes $open and its mark", "سلام ")
 
             field(web = true)
             kb.field.appReplace("$open"); kb.idle()
-            kb.type("سلام"); kb.press(close.code)
+            kb.type("سلام"); pressMeaning(close)
             assertText("$close", "$open" + "سلام$close$mark")
             kb.backspace()
             assertText("one backspace removes $close and its mark", "$open" + "سلام")
@@ -178,13 +191,13 @@ class MirzaBracketJoinTest {
         for ((open, close) in pairs) {
             field(web = true)
             kb.field.appReplace("$open$open"); kb.idle()
-            kb.type("سلام"); kb.space(); kb.press(close.code)
+            kb.type("سلام"); kb.space(); pressMeaning(close)
             assertText("$close joins", "$open${open}سلام$close$mark ")
             // The space key right after the join: the space is there already. Two spaces stopped the next bracket
             // from joining («سلام)‏  )‏»).
             kb.space()
             assertText("no second space after $close", "$open${open}سلام$close$mark ")
-            kb.press(close.code)
+            pressMeaning(close)
             assertText("the next $close joins too", "$open${open}سلام$close$mark$close$mark ")
         }
     }
@@ -212,7 +225,7 @@ class MirzaBracketJoinTest {
         assertText("a Markdown task", "- [ ]")
         for ((open, close) in pairs) for (web in listOf(false, true)) {
             field(web)
-            kb.type("سلام"); kb.space(); kb.press(open.code); kb.space(); kb.press(close.code)
+            kb.type("سلام"); kb.space(); pressMeaning(open); kb.space(); pressMeaning(close)
             assertEquals("$open $close web=$web: ${points(kb.field.value)}", "سلام $open $close", kb.field.value.replace("$mark", ""))
         }
     }
