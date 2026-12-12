@@ -265,4 +265,22 @@ class OnboardingFlowTest {
         // The voice keyboard has no rewrite bar and no swipe: only dictation.
         assertEquals(listOf(OnboardingFlow.Tip.DICTATION), OnboardingFlow.closingTips(fullKeyboard = false).map { it.kind })
     }
+
+    // ---- Funnel events ------------------------------------------------------------------------------
+
+    @Test fun `first step event has no previous step`() {
+        assertEquals(mapOf("step" to "welcome"), OnboardingFlow.stepProps(WELCOME, null, 0))
+    }
+
+    @Test fun `step event names the step left and the seconds spent on it`() {
+        assertEquals(mapOf("step" to "keyboard", "from" to "download", "prev_s" to 42), OnboardingFlow.stepProps(KEYBOARD, DOWNLOAD, 42_900))
+    }
+
+    @Test fun `a clock that went back never gives negative seconds`() {
+        assertEquals(0, OnboardingFlow.leaveProps(TRY, -5_000)["s"])
+    }
+
+    @Test fun `leave event names the step and the seconds on it`() {
+        assertEquals(mapOf("step" to "try", "s" to 7), OnboardingFlow.leaveProps(TRY, 7_000))
+    }
 }

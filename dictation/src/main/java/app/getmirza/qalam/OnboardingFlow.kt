@@ -55,6 +55,22 @@ object OnboardingFlow {
 
     fun afterSignIn(): OnboardingStep = OnboardingStep.KEYBOARD
 
+    /**
+     * What the funnel learns from a step change: the step, the one left, and the seconds spent on that one. Only
+     * kinds and numbers, never text. [from] is null on the first screen of a run.
+     */
+    fun stepProps(step: OnboardingStep, from: OnboardingStep?, spentMs: Long): Map<String, Any?> = buildMap {
+        put("step", step.name.lowercase())
+        if (from != null) {
+            put("from", from.name.lowercase())
+            put("prev_s", (spentMs.coerceAtLeast(0) / 1000).toInt())
+        }
+    }
+
+    /** The user left the app (home, another app) while [step] showed: where, and after how many seconds on it. */
+    fun leaveProps(step: OnboardingStep, spentMs: Long): Map<String, Any?> =
+        mapOf("step" to step.name.lowercase(), "s" to (spentMs.coerceAtLeast(0) / 1000).toInt())
+
     fun afterDownload(ready: Boolean): OnboardingStep = if (ready) OnboardingStep.KEYBOARD else OnboardingStep.DOWNLOAD
 
     /**

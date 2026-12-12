@@ -218,6 +218,11 @@ class KeyboardActivity : android.app.Activity() {
         if (requestCode == REQ_MIC) { onboarding?.refresh(); refresh(); app.getmirza.qalam.MicPermission.afterResult(this) }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) onboarding?.stopped()
+    }
+
     override fun onResume() {
         super.onResume()
         if (isFinishing) return // the full keyboard went on to its settings page
