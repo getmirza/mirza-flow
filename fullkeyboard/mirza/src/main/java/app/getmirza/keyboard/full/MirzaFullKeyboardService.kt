@@ -793,10 +793,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The same for «[ ]», «{ }», «< >» and the guillemets ([MirzaParentheses.isBracket]; Ali, 11 Dec 2026).
         val isBracketKey = MirzaParentheses.isBracket(primaryCode)
         val parenLook = if (MirzaParentheses.isBracket(code0)) lazy(LazyThreadSafetyMode.NONE) { snapshot(PAREN_LOOK) } else null
-        val identity =
-            if (MirzaParentheses.onlyCloses(code0) && persianBracketKeys() && (atLineStart(parenLook!!) || opensAfterSpace(parenLook, code0))) {
-                MirzaParentheses.openingOf(code0)
-            } else code0
+        val identity = if (MirzaParentheses.onlyCloses(code0) && persianBracketKeys() &&
+            (atLineStart(parenLook!!) || (code0 != ')'.code && opensAfterSpace(parenLook, code0)))
+        ) MirzaParentheses.openingOf(code0) else code0
         if (isBracketKey) { bracketKey = identity; bracketAt = -1; bracketMarkAt = -1 }
         else if (primaryCode > 0 || primaryCode in DELETE_KEYS) bracketKey = 0
         val parenChoice = if (MirzaParentheses.isBracket(identity)) parenChoice(identity, parenLook) else null

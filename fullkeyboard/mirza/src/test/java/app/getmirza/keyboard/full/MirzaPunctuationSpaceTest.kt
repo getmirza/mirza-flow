@@ -109,11 +109,11 @@ class MirzaPunctuationSpaceTest {
         kb.press('،'.code)
         assertEquals("a comma still joins after it", "(سلام)، ", kb.field.value)
 
-        // Owner, 11 Dec 2026: with nothing open, the key «)» of the Persian keys opens after a space.
+        // The closing key still closes when there is no opening bracket on the line.
         kb.field.appReplace("سلام ")
         kb.idle()
         kb.press(')'.code)
-        assertEquals("سلام (", kb.field.value)
+        assertEquals("سلام) ", kb.field.value)
 
         kb.field.appReplace("(واقعا؟ ")
         kb.idle()

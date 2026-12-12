@@ -19,8 +19,8 @@ import org.robolectric.annotation.Config
  * changed by the owner on 4 Dec 2026 (an owner-driven change, not a weakening; it replaces the 3 Dec rule "either key
  * opens or closes by the text before it", which the owner found unpredictable): every key writes the bracket it
  * shows. Each road is
- * checked in two places, after «سل » and inside an open bracket after «(سل». One exception by the text (owner, 11 Dec
- * 2026): on the Persian keys in ordinary text the closing key after a space, with nothing open, opens. The walk covers the letters and every symbols page of both languages (each key's character, its
+ * checked in two places, after «سل » and inside an open bracket after «(سل», proving the result does not depend on the
+ * text before the cursor. The walk covers the letters and every symbols page of both languages (each key's character, its
  * shifted character, its long-press characters and its text), the code page and the phone pad. A new key, page or
  * popup that types a bracket by another road fails here. Emoji, kaomoji and saved texts are typed as written on purpose
  * (they are text, not keys) and are not walked.
@@ -103,8 +103,6 @@ class MirzaParenthesesPathsTest {
     private fun run(page: Page, road: Road, closes: Boolean): String? {
         kb.open(page.field)
         // The bracket already open before the road is only context: the fixed rule must not inspect it.
-        val rtlPage = page.lang != "en"
-        val ordinary = page.field === message
         val opened = '('
         kb.field.appReplace(if (closes) opened.toString() else "")
         kb.idle()
@@ -114,10 +112,7 @@ class MirzaParenthesesPathsTest {
         road.type()
         val written = brackets(kb.field.value).drop(if (closes) 1 else 0).firstOrNull()
             ?: return "${road.name}: nothing written («${kb.field.value}»)"
-        // Every road writes what its key shows (owner, 11 Dec 2026); neither place here is the start of a line. But
-        // on the Persian keys in ordinary text «)» after «سل », with nothing open, opens (not on the code page).
-        val opensAfterSpace = !closes && rtlPage && ordinary && !page.name.endsWith("code page") && road.shown == ')'
-        val expected = if (opensAfterSpace) '(' else road.shown
+        val expected = road.shown
         val place = if (closes) "after «(سل»" else "after «سل »"
         return if (written == expected) null else "${road.name} $place: shows «${road.shown}», wrote «$written» (expected «$expected»)"
     }

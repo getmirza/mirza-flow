@@ -9,18 +9,16 @@ keyboard), `MirzaParenthesesPathsTest` (every key, page and popup that types a b
 `BidiReading`; `MirzaParenthesesCloseTest` (case 14b). Rule 1 was changed by the owner on 3 Dec 2026 (case 12), on
 4 Dec 2026 (case 13) and on 7 Dec 2026 (case 14, with the exception of case 14b; the rule now in force).
 
-## The rule in force (owner, 11 Dec 2026, after test build alpha3) — everything below is history where it differs
+## The rule in force (owner, 12 Dec 2026, restore alpha4)
 
-Each bracket key writes what its label means: «(» U+0028 (opening), «)» U+0029 (closing); the phone mirrors them in
-right-to-left text. No setting, no case 14b. Exceptions: (1) on the Persian keys the key «)» at the start of a line
-writes U+0028; (2) on the Persian keys the key «)» after a space or right after a word writes U+0028 when no parenthesis is still open on
-that line (owner, 11 and 12 Dec 2026, test builds alpha7 and alpha9: he presses it to open, and «این جا)» and «سلام)» were wrong; not after a digit or a smiley's eyes, and not for a lone word of up to three characters at the start of a line, a list marker «الف)»;
-`MirzaParentheses.opensAfterSpace`); (3) when one is open, the closing parenthesis typed after a space closes it and
-joins the word before it, as a comma does. The keyboard looks back at most 200 characters on the line. In a line that
-may be laid out left to right, either bracket after a Persian word takes U+200F after it. Alpha3 had swapped the two
-keys; the owner rejected it. Tests: `MirzaParenPersianKeysTest`, `MirzaParenthesesVisualTest`.
+Each round parenthesis key writes what its label means: «(» U+0028 (opening), «)» U+0029 (closing). The
+phone mirrors them in right-to-left text. On Persian keys, «)» at the start of a line opens as in alpha4.
+After a word or a space on a nonempty line, the two keys write distinct characters, even without an unmatched
+opening parenthesis. A closing parenthesis after a space joins the preceding word as before. In a line that
+may be laid out left to right, the direction mark after a bracket is unchanged. Tests: `MirzaParenPersianKeysTest`,
+`MirzaParenthesesVisualTest`.
 
-The same holds for «[ ]», «{ }» and the guillemets (Ali and the owner, 11 Dec 2026; `MirzaBracketJoinTest`). «< >»
+«[ ]», «{ }» and the guillemets retain their contextual opening rule (Ali and the owner, 11 Dec 2026; `MirzaBracketJoinTest`). «< >»
 take only the direction mark: «>» is also "greater than", an arrow head and the Markdown quote mark, so it does not
 join the word before a space and does not turn into «<» at the start of a line.
 No closing bracket joins in a password or another non-text field, and none joins an opening bracket: an empty pair

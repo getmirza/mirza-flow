@@ -34,9 +34,8 @@ object MirzaParentheses {
     fun openingOf(closing: Int): Int = OPENING[CLOSING.indexOf(closing.toChar())].code
 
     /**
-     * Owner, 11 Dec 2026 (test build alpha7: «این جا)» for an opening parenthesis): on the Persian keys the key «)»
-     * looks like the Persian opening parenthesis. It opens, after a space or right after a word, unless a bracket of
-     * its kind is still open on this line; then it closes (after a space it joins the word before the space).
+     * Contextual opening for the other bracket pairs on Persian keys. Round parentheses use the
+     * alpha4 rule: the closing key only opens at the start of a line.
      */
     fun opensAfterSpace(before: CharSequence, closing: Int): Boolean {
         var end = before.length

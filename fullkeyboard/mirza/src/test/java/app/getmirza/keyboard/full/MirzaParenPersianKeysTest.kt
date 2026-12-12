@@ -93,11 +93,25 @@ class MirzaParenPersianKeysTest {
     }
 
     @Test
-    fun `persian closing label right after a word opens when nothing is open, else writes U+0029`() {
+    fun `persian closing label right after a word writes U+0029`() {
         letters("fa"); kb.type("سلام"); symbol(')')
-        assertText("سلام(")
-        kb.field.appReplace("(", 1); kb.idle(); kb.type("سلام"); symbol(')')
-        assertText("(سلام)")
+        assertText("سلام)")
+    }
+
+    @Test
+    fun `the two persian keys draw opposite shapes after a word in a telegram style field`() {
+        kb.open(EditorInfo().apply {
+            packageName = "org.telegram.messenger.web"
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or
+                EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES
+        })
+        letters("fa")
+        for ((key, shape) in listOf('(' to ')', ')' to '(')) {
+            kb.field.appReplace("سلام", 4); kb.idle(); symbol(key)
+            assertText("سلام$key")
+            val text = kb.field.value
+            org.junit.Assert.assertEquals(shape, BidiReading.shape(text, 4, BidiReading.Field.FIRST_LETTER))
+        }
     }
 
     @Test
