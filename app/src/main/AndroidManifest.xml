@@ -179,6 +179,11 @@
             android:name=".SourceActivity"
             android:exported="false" />
 
+        <!-- The original picture or PDF of a document, seen inside the app. -->
+        <activity
+            android:name=".OriginalViewerActivity"
+            android:exported="false" />
+
         <activity
             android:name=".OutputActivity"
             android:exported="false" />

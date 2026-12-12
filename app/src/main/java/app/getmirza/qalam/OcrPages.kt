@@ -52,17 +52,25 @@ object OcrPages {
         }
     }
 
-    private fun picture(file: File): Pixels {
+    private fun picture(file: File): Pixels = pixels(bitmap(file, MAX_SIDE))
+
+    /** The whole of a picture's sampling: halves while the longest side still reaches [maxSide]. */
+    fun sample(width: Int, height: Int, maxSide: Int): Int {
+        var sample = 1
+        while (max(width, height) / (sample * 2) >= maxSide) sample *= 2
+        return sample
+    }
+
+    /** A picture file upright, on white, its longest side at most [maxSide]; the page viewer shows the same. */
+    fun bitmap(file: File, maxSide: Int): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        var bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        var bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, bounds.outHeight, maxSide) })
             ?: throw java.io.IOException("not a readable picture")
         // Sampling halves only: bring what is left down to the limit, or a large scan runs out of memory every time.
         val longest = max(bitmap.width, bitmap.height)
-        if (longest > MAX_SIDE) {
-            val k = MAX_SIDE.toFloat() / longest
+        if (longest > maxSide) {
+            val k = maxSide.toFloat() / longest
             val smaller = Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * k).toInt()), max(1, (bitmap.height * k).toInt()), true)
             if (smaller !== bitmap) bitmap.recycle()
             bitmap = smaller
@@ -88,7 +96,7 @@ object OcrPages {
             bitmap.recycle()
             bitmap = flat
         }
-        return pixels(bitmap)
+        return bitmap
     }
 
     private fun pixels(bitmap: Bitmap): Pixels {

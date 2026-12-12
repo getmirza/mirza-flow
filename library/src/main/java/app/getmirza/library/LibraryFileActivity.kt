@@ -75,6 +75,8 @@ class LibraryFileActivity : Activity() {
 
     private lateinit var titleView: TextView
     private lateinit var originalView: TextView
+    /** The app's card with the original picture or PDF, where a recording has its player; hidden while empty. */
+    private var originalCard: View? = null
     private lateinit var metaBox: LinearLayout
     private val editBox by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(12)) } }
     private lateinit var playerBox: LinearLayout
@@ -166,6 +168,8 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { key?.let { k -> Monitoring.event("library_original", emptyMap()); host?.showOriginal(this@LibraryFileActivity, k) } }
         }
         column.addView(originalView)
+        originalCard = key?.let { k -> host?.originalCard(this, k) }
+        originalCard?.let { column.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }) }
 
         playerBox = playerCard()
         column.addView(playerBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -418,8 +422,8 @@ class LibraryFileActivity : Activity() {
                 val from = e1 ?: return false
                 val dx = e2.rawX - from.rawX
                 if (abs(dx) < dp(72) || abs(dx) < 2 * abs(e2.rawY - from.rawY)) return false
-                // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe.
-                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox)) return false
+                // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe, and the original's card its tap.
+                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox) || originalCard?.let { from.isOn(it) } == true) return false
                 val forward = if (appLayoutDirection == View.LAYOUT_DIRECTION_RTL) dx > 0 else dx < 0
                 val next = selectedTab + if (forward) 1 else -1
                 if (next !in 0..2) return false
