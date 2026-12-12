@@ -69,6 +69,13 @@ interface LibraryHost {
     /** Opens or shares the original file ([FileInfo.original]). */
     fun showOriginal(activity: Activity, key: String) {}
 
+    /**
+     * A card that shows the original itself (a picture, a PDF's first page) at the top of the page, where a recording
+     * has its player; the app draws it, keeps it hidden until there is something to see, and opens its own viewer on
+     * a tap. Null when the file has no original that can be seen here.
+     */
+    fun originalCard(activity: Activity, key: String): android.view.View? = null
+
     /** Shows [markdown] in [view]. An app with a Markdown reader draws headings, lists and tables; else as written. */
     fun showMarkdown(view: android.widget.TextView, markdown: String) { view.text = markdown }
 

@@ -168,6 +168,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
         }.orEmpty()
     }
 
+    override fun originalCard(activity: Activity, key: String) = OriginalView.card(activity, key)
+
     override fun showOriginal(activity: Activity, key: String) {
         Thread {
             val items = originalItems(activity, key)
