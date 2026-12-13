@@ -361,18 +361,36 @@ class OnboardingScreen(
         body.addView(stepBadge(card.badge), LinearLayout.LayoutParams(WRAP, WRAP))
         body.addView(title(card.label), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         body.addView(line(card.help), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(activity.card { addView(card.picture) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        val action = OnboardingFlow.keyboardAction(on, inUse)
+        // The button and the picture run the one action (owner, 13 Dec: users tapped the picture as if it were the setting).
+        val taps = OnboardingFlow.keyboardTaps(action, { a ->
+            when (a) {
+                OnboardingFlow.KeyboardAction.OPEN_LIST -> { Monitoring.event("onboarding_keyboard_list_opened"); MirzaKeyboard.openList(activity) }
+                OnboardingFlow.KeyboardAction.OPEN_PICKER -> { Monitoring.event("onboarding_keyboard_picker_opened"); MirzaKeyboard.openPicker(activity) }
+                OnboardingFlow.KeyboardAction.ASK_MICROPHONE -> askMicrophone()
+            }
+        }, { name, props -> Monitoring.event(name, props) })
+        val preview = OnboardingFlow.keyboardPreview(action)
+        if (preview != null) body.addView(activity.text(preview.caption, MirzaTokens.Type.label, MirzaTokens.textSecondary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(activity.card {
+            addView(card.picture)
+            if (preview != null) {
+                // An illustration: muted, not announced as a switch or a radio; the words say where the real one is.
+                card.picture.alpha = 0.6f
+                card.picture.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                contentDescription = preview.description
+                addView(activity.text("↓ ${preview.pointer}", MirzaTokens.Type.label, MirzaTokens.textSecondary),
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+                background = UiStyle.rect(MirzaTokens.paper, activity.dp(MirzaTokens.Radius.CARD), MirzaTokens.textDisabled, activity.dp(1))
+            }
+            setOnClickListener { taps.onPicture() }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(if (preview != null) 4 else 16) })
         // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
         // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
         if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton(card.label) {
-            when {
-                !on -> { Monitoring.event("onboarding_keyboard_list_opened"); MirzaKeyboard.openList(activity) }
-                !inUse -> { Monitoring.event("onboarding_keyboard_picker_opened"); MirzaKeyboard.openPicker(activity) }
-                else -> askMicrophone()
-            }
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.primaryButton(card.label) { taps.onButton() }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     /**

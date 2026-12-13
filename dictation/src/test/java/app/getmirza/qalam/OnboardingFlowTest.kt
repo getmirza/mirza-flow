@@ -265,4 +265,41 @@ class OnboardingFlowTest {
         // The voice keyboard has no rewrite bar and no swipe: only dictation.
         assertEquals(listOf(OnboardingFlow.Tip.DICTATION), OnboardingFlow.closingTips(fullKeyboard = false).map { it.kind })
     }
+
+    // Owner, 13 Dec: users tapped the picture of Android's next screen as if it were the setting. The picture now does
+    // what the button does, and says it is only an example.
+    @Test fun `the keyboard step action follows the state of the keyboard`() {
+        assertEquals(OnboardingFlow.KeyboardAction.OPEN_LIST, OnboardingFlow.keyboardAction(on = false, inUse = false))
+        assertEquals(OnboardingFlow.KeyboardAction.OPEN_PICKER, OnboardingFlow.keyboardAction(on = true, inUse = false))
+        assertEquals(OnboardingFlow.KeyboardAction.ASK_MICROPHONE, OnboardingFlow.keyboardAction(on = true, inUse = true))
+    }
+
+    @Test fun `a tap on the picture runs the same action as the button in each of the three cases`() {
+        for (action in OnboardingFlow.KeyboardAction.values()) {
+            val ranByButton = mutableListOf<OnboardingFlow.KeyboardAction>()
+            val buttonEvents = mutableListOf<String>()
+            OnboardingFlow.keyboardTaps(action, { ranByButton += it }) { name, _ -> buttonEvents += name }.onButton()
+            val ranByPicture = mutableListOf<OnboardingFlow.KeyboardAction>()
+            val pictureEvents = mutableListOf<Pair<String, Map<String, Any?>>>()
+            OnboardingFlow.keyboardTaps(action, { ranByPicture += it }) { name, props -> pictureEvents += name to props }.onPicture()
+            assertEquals(listOf(action), ranByButton)
+            assertEquals(ranByButton, ranByPicture)
+            // The button records nothing of its own here (its event is part of the action); the picture records one hint event.
+            assertTrue(buttonEvents.isEmpty())
+            assertEquals(listOf("onboarding_keyboard_hint_tapped" to mapOf<String, Any?>("step" to action.step)), pictureEvents)
+        }
+    }
+
+    @Test fun `the picture is marked as an example in the two picture cases only`() {
+        val list = OnboardingFlow.keyboardPreview(OnboardingFlow.KeyboardAction.OPEN_LIST)
+        val picker = OnboardingFlow.keyboardPreview(OnboardingFlow.KeyboardAction.OPEN_PICKER)
+        assertEquals(list, picker)
+        assertEquals("نمونه‌ی صفحه‌ی بعد", list?.caption)
+        assertEquals("با دکمه‌ی پایین به آنجا بروید", list?.pointer)
+        assertTrue(list?.description, list?.description?.contains("دکمه‌ی پایین") == true)
+        assertNull(OnboardingFlow.keyboardPreview(OnboardingFlow.KeyboardAction.ASK_MICROPHONE))
+        // Persian rules: no Latin letters, no «هٔ».
+        val fa = listOfNotNull(list?.caption, list?.pointer, list?.description).joinToString(" ")
+        assertTrue(fa, !Regex("[A-Za-z]").containsMatchIn(fa) && !fa.contains("هٔ"))
+    }
 }

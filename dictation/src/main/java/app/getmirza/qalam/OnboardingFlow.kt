@@ -169,4 +169,38 @@ object OnboardingFlow {
         if (fullKeyboard) ClosingTip(Tip.SWIPE, tr("تایپ با کشیدن انگشت", "Type by sliding your finger"),
             tr("انگشت را روی حرف‌های واژه بکشید و بردارید؛ واژه نوشته می‌شود.", "Slide your finger over the word's letters and lift it; the word is written.")) else null,
     )
+
+    /** What the keyboard step's primary button does now, by the state of the keyboard in Android. [step] names it in events. */
+    enum class KeyboardAction(val step: String) { OPEN_LIST("list"), OPEN_PICKER("picker"), ASK_MICROPHONE("microphone") }
+
+    fun keyboardAction(on: Boolean, inUse: Boolean): KeyboardAction = when {
+        !on -> KeyboardAction.OPEN_LIST
+        !inUse -> KeyboardAction.OPEN_PICKER
+        else -> KeyboardAction.ASK_MICROPHONE
+    }
+
+    /** The two taps of the keyboard step: the button, and the picture card (the same action, plus one hint event). */
+    class KeyboardTaps(val onButton: () -> Unit, val onPicture: () -> Unit)
+
+    /** The one [perform] is shared by the button and the picture; the picture also records that it was tapped (no personal data). */
+    fun keyboardTaps(action: KeyboardAction, perform: (KeyboardAction) -> Unit, event: (String, Map<String, Any?>) -> Unit): KeyboardTaps {
+        val run = { perform(action) }
+        return KeyboardTaps(run) { event("onboarding_keyboard_hint_tapped", mapOf("step" to action.step)); run() }
+    }
+
+    /** The words that mark the keyboard step's picture as an example, not the real Android setting. */
+    class KeyboardPreview(val caption: String, val pointer: String, val description: String) {
+        override fun equals(other: Any?) = other is KeyboardPreview && caption == other.caption && pointer == other.pointer && description == other.description
+        override fun hashCode() = caption.hashCode()
+    }
+
+    /** The picture of the next screen (the switch, the radio) gets its marks; the microphone step shows no such picture. */
+    fun keyboardPreview(action: KeyboardAction): KeyboardPreview? = when (action) {
+        KeyboardAction.ASK_MICROPHONE -> null
+        else -> KeyboardPreview(
+            caption = tr("نمونه‌ی صفحه‌ی بعد", "Preview of the next screen"),
+            pointer = tr("با دکمه‌ی پایین به آنجا بروید", "Use the button below to go there"),
+            description = tr("نمونه‌ی صفحه‌ی بعد، نه تنظیم واقعی. برای باز کردن تنظیم واقعی، دکمه‌ی پایین را بزنید.", "Preview of the next screen, not the real setting. Use the button below to open the real setting."),
+        )
+    }
 }
