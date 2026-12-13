@@ -29,6 +29,21 @@
             "typed_chars": 4,
             "voice_chars": 0,
             "window_ms": 900
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "L1"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
+            "window_ms": 900
           }
         ]
       },
@@ -64,10 +79,25 @@
             "window_ms": 900
           },
           {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "L1"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
+            "window_ms": 900
+          },
+          {
             "active_ms": 900,
             "app_version": "1.0.37",
             "deleted_chars": 0,
-            "id": "00000000-0000-4000-8000-000000000002",
+            "id": "00000000-0000-4000-8000-000000000003",
             "keyboard": "full",
             "kind": "typing",
             "long_pauses": 0,
@@ -87,6 +117,21 @@
             "swipe_unknown": 0,
             "typed_chars": 4,
             "voice_chars": 0,
+            "window_ms": 900
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "L1"
+            ],
+            "id": "00000000-0000-4000-8000-000000000004",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
             "window_ms": 900
           }
         ]

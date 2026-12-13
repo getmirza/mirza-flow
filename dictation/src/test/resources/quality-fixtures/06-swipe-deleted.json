@@ -29,6 +29,19 @@
             "typed_chars": 0,
             "voice_chars": 0,
             "window_ms": 900
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "W02",
+              "B2"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
+            "window_ms": 700
           }
         ]
       },

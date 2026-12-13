@@ -29,6 +29,28 @@
             "typed_chars": 11,
             "voice_chars": 0,
             "window_ms": 3000
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
+            "window_ms": 3000
           }
         ]
       },

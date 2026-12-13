@@ -114,7 +114,7 @@ class QualityTraceTest {
         t.inputEnded()
         val traces = traceItems(sent)
         assertEquals("one trace, next to the typing summary", 1, traces.size)
-        assertEquals("""["L0","V01","B0"]""", traces[0].getJSONArray("events").toString())
+        assertEquals("""["L0","V02","B0"]""", traces[0].getJSONArray("events").toString())
 
         sent.clear()
         t.inputStarted(sensitive = true)

@@ -740,7 +740,7 @@ class AccountActivity : android.app.Activity() {
 private fun AccountActivity.qualityCard() = card {
     addView(cardTitle(tr("آمار کیفیت دیکته و تایپ", "Dictation and typing quality counts")))
     addView(ToggleRow(this@qualityCard, tr("فرستادن شمار و زمان", "Send counts and times"),
-        tr("فقط شمار و زمان، هرگز متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times only, never your text, never in password fields. Turning it off deletes unsent data.")).apply {
+        tr("شمار و زمان، و ترتیب کلی کارها (نوشتن، فاصله، پاک کردن، دیکته) با فاصله‌ی زمانی تقریبی؛ هرگز حرف‌ها و متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times, and the rough order of actions (typing, space, delete, dictation) with approximate gaps; never your letters or text, never in password fields. Turning it off deletes unsent data.")).apply {
         isChecked = QualityHub.consentOn(this@qualityCard)
         onChange = { QualityHub.setConsent(this@qualityCard, it) }
     })

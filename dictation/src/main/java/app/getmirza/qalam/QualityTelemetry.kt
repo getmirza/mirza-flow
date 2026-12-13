@@ -103,8 +103,8 @@ class QualityTelemetry(
     }
 
     private fun endPeriod() {
-        val trace = acc.takeTrace()
         val s = acc.flush()
+        val trace = acc.takeTrace()
         lastMs = null
         if (enabled()) {
             if (s != null) queue(s)
