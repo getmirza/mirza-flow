@@ -3211,7 +3211,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 }
             }
             val settings = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.SETTINGS, tr("تنظیم زبان‌ها", "Language settings")) { openMirzaSettings() }
-            languageSheet = app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + settings) { dialog ->
+            // Owner, 13 Dec 2026: a way to another keyboard, as Samsung's keyboard has.
+            val other = app.getmirza.qalam.SheetItem(app.getmirza.qalam.Icon.KEYBOARD, tr("کیبورد دیگر", "Another keyboard")) {
+                runCatching { (getSystemService(android.view.inputmethod.InputMethodManager::class.java)).showInputMethodPicker() }
+            }
+            languageSheet = app.getmirza.qalam.MirzaSheet.show(this, tr("انتخاب زبان", "Choose a language"), languages + other + settings) { dialog ->
                 // On the keyboard's window, and never taking the focus from the app (as the engine's dialogs: Chrome
                 // would close the keyboard, and the list with it).
                 dialog.window?.let { window ->
