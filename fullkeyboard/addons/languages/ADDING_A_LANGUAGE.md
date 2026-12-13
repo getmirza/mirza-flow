@@ -69,9 +69,25 @@ Size: 60,000 Turkish words = 620 KB.
 - Python tools run with `python3 -I` (isolated), as in the Persian tools.
 - No gradle outside the worktree; temp files under `~/rjobs/owner-tasks-tmp`, never `/tmp`.
 
-## Per-language notes (not done yet)
+## Pitfalls from de, fr, ru, az (13 Dec 2026)
 
-- **az** Latin Q with `ə ç ğ ı ö ş ü`; Leipzig `aze_*`. **de** QWERTZ (`z`/`y` swapped) with `ä ö ü ß`; `deu_*`.
-  **fr** AZERTY with `é è ê à ç ù â î ô û`; `fra_*`. **ru** Cyrillic ЙЦУКЕН, no shift tricks; `rus_*`.
+- The four packs were made with a throw-away generator that copies the Turkish pack and swaps names, UUIDs, layout, alphabet
+  regex and corpora; the shared-file edits (step 9-12) are the error-prone part, so grep for the last language's name.
+- Row widths: the keys of a row must add to 100%p. 11 keys: `9.09`; 10 keys: `10`; 12 keys: `8.33`. The shift and backspace
+  widths are set per layout (de 18.18, fr 20, ru 13.64, az 12.5).
+- Accents that are only on a long press (French, Russian ё ъ) are not primary codes: tests look at `primaryCode` plus
+  every character of `key.popupCharacters`.
+- Digits on long press: the first ten letter keys carry 1..9,0 first, then the language's extras (`"5ё"`, `"3éèêë€"`).
+  The digit comes first, so it is the first popup key.
+- Leipzig names are not regular: `aze_news_*` does not exist; Azerbaijani uses `aze_wikipedia_2021_100K` and
+  `aze_newscrawl_2013_100K`. Probe with `curl -sI` (HTTP 200 or 404) before writing the corpus names into the notices.
+- French drops apostrophe tokens (`l'`, `d'`) because the word filter is letters only: 55,856 words, not 60,000.
+- German lower-cases nouns, so the list merges `Haus` and `haus`; the engine's case handling covers it.
+- One-letter words are only kept from a short allowed list per language (fr `a à y`, ru `в к с о у я и а`, az `o`, de none).
+- Corpora are fetched into `~/rjobs/kb-lang-more-data` (outside the repo); each pack's `wordlist.py` is a copy with its own
+  alphabet, so a fix in one must be copied to the others.
+
+## Languages still «به‌زودی» (not done)
+
 - **ku** (Kurmanji Latin `ç ê î ş û` or Sorani Arabic script: decide with the owner first), **ur** and **ps** (right-to-left,
-  Arabic-script layouts, key font check; follow the Arabic pack, `ckb`/`urd`/`pus` Leipzig corpora may be small or missing).
+  Arabic-script layouts, key font check; follow the Arabic pack; Leipzig probe, 13 Dec: `urd_wikipedia_2021_100K`, `urd_newscrawl_2016_100K`, `pus_news_2020_100K`, `pus_wikipedia_2021_10K`, `ckb_wikipedia_2021_100K` (Sorani) exist; Kurmanji (`kmr`) has no 100K corpus).
